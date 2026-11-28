@@ -2032,6 +2032,9 @@ _HOLIDAY_AFTER_RX_HE = (r"(?<![\w])(?:מיד |רק |כבר )?(?:אחרי|אחר)
                         + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
 _HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
                         + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+# שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה)
+_HOLIDAY_AFTER_NEG_HE = r"(?<![\w])(?:לא|אי\s+אפשר|אין\s+אפשרות|בלי|ממש\s+לא|בשומ\s+אופנ\s+לא)\s+$"
+_HOLIDAY_AFTER_NEG_EN = r"\b(?:not|never|can'?t|cannot|won'?t)\s+(?:be\s+)?$"
 _HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
 _HOLIDAY_AFTER_SLACK = 7      # «אחרי החג» ⇒ עד שבוע אחרי סופו
 _HOLIDAY_LABEL = {"pesach": "פסח", "sukkot": "סוכות", "rosh": "ראש השנה", "kippur": "יום כיפור", "shavuot": "שבועות",
@@ -2061,12 +2064,19 @@ def _holiday_spans() -> tuple[tuple[str, date, date], ...]:
 def holiday_after(t: str, today: date) -> tuple[date, str] | None:
     """«אחרי פסח» / «after the holidays» ⇒ (מועד מבוקש, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל).
     `t` מנורמל (normalize)."""
-    m = _s(_HOLIDAY_AFTER_RX_HE, t)
-    if m:
-        kind = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}.get(m.group(1))
-    else:
-        me = re.search(_HOLIDAY_AFTER_RX_EN, t, re.I)
-        kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower())) if me else None
+    # מבקר 301🟠 E: «לא אחרי פסח» / «אי אפשר אחרי פסח» / «not after Passover» = ההפך. שלילה **צמודה** לביטוי ⇒ המופע
+    # הזה לא נחשב (מופע אחר, לא שלול, באותה הודעה — כן). «לא אוכל לשלם עד אחרי פסח» (שלילה רחוקה) = אחרי פסח, נשאר.
+    he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
+    kind = None
+    for m in _c(_HOLIDAY_AFTER_RX_HE).finditer(t):
+        if not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]):
+            kind = he_map.get(m.group(1))
+            break
+    if kind is None:
+        for me in re.finditer(_HOLIDAY_AFTER_RX_EN, t, re.I):
+            if not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I):
+                kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
+                break
     if kind is None:
         return None
     for k, start, end in _holiday_spans():

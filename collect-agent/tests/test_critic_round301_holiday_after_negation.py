@@ -33,9 +33,23 @@ def test_after_pesach_resolves_control():
     assert (r.requested_date or r.promise_date) >= PESACH and "אחרי פסח" in r.reply
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 301 E: «לא אחרי פסח» ⇒ נרשם «אחרי פסח (עד 5.5)»")
 @pytest.mark.parametrize("text", ["אשלם לפני פסח, לא אחרי פסח", "לא אחרי פסח, אני אשלם השבוע", "אי אפשר אחרי פסח"])
 def test_negated_after_holiday_not_recorded_as_after(text):
     r = _ask(text)
     d = r.requested_date or r.promise_date
     assert (d is None or d < PESACH) and "אחרי פסח" not in (r.reply or "")
+
+
+@pytest.mark.parametrize("text", ["לא, אחרי פסח", "לא אוכל לשלם עד אחרי פסח", "רק אחרי פסח", "אי אפשר השבוע, אחרי פסח",
+                                  "I'll pay after Passover"])
+def test_real_after_holiday_still_resolves(text):
+    """גבי מנוע 301: הצמצום לא מאבד בקשות אמיתיות — שלילה שאינה צמודה / «לא,» כתשובה ⇒ עדיין «אחרי פסח»."""
+    r = _ask(text)
+    assert (r.requested_date or r.promise_date or date.min) >= PESACH, (text, r.reply)
+
+
+@pytest.mark.parametrize("text", ["not after Passover, I'll pay this week", "I won't be after Passover"])
+def test_negated_after_holiday_en(text):
+    r = _ask(text)
+    d = r.requested_date or r.promise_date
+    assert d is None or d < PESACH, (text, r.reply)
