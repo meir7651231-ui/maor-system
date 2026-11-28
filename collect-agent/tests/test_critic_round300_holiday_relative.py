@@ -1,5 +1,7 @@
 """מבקר סבב 300 (גבי מנוע): ניסוחי מועד יחסיים לחג — «אחרי פסח», «אחרי סוכות», «אחרי החגים».
 
+תוקן — מנהל 481: `holiday_after` מלוח החגים; xfail הוסרו.
+
 נבדק [מאומת], הלקוח במצב «עד מתי?» (AWAITING_DATE):
   ✓ תאריך מפורש ליד חג («ב-15 באפריל») ⇒ נרשם כרגיל.
   🟡 C · app/conversation.py → extract_date_ctx: מועד יחסי לחג לא מפוענח, אף שלוח החגים קיים ב-policy.HOLIDAYS.
@@ -34,7 +36,6 @@ def test_explicit_date_near_holiday_control():
     assert _ask("אשלם ב-15 באפריל", date(2027, 3, 25)).promise_date is not None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 300 C: «אחרי פסח/סוכות/החגים» ⇒ שאלה חוזרת + השהיה 3 ימים לפני החג")
 @pytest.mark.parametrize(("text", "today", "not_before"), [
     ("אשלם אחרי פסח", date(2027, 3, 25), date(2027, 4, 22)),
     ("אמרתי כבר, אחרי פסח", date(2027, 3, 25), date(2027, 4, 22)),
@@ -46,7 +47,6 @@ def test_holiday_relative_date_not_before_holiday(text, today, not_before):
     assert _hold(r) is not None and _hold(r) >= not_before
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 300 D: «after the holidays» במצב «עד מתי?» ⇒ UNKNOWN")
 def test_english_after_the_holidays_is_a_promise():
     r = _ask("after the holidays", date(2027, 9, 20))
     assert r.intent != Intent.UNKNOWN

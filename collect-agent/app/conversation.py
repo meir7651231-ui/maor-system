@@ -2018,6 +2018,71 @@ _NEXT_WD_VAGUE_EN = r"\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|satur
 _HOLIDAY_VAGUE = r"(?:" + _HOLIDAY_VAGUE + r"|" + _HEB_MONTH_VAGUE + r")"
 
 
+# מנהל 481 (מבקר 300🟡 C+D): «אשלם אחרי פסח» ב-25.3 ⇒ היה «עד איזה תאריך בערך?» (אותה שאלה שנענתה) + השהיה 3 ימים ⇒
+# תזכורות **לפני** פסח. עכשיו «אחרי <חג>» (וגם «after the holidays / Passover / Sukkot») נפתר מלוח החגים המובנה
+# (policy.HOLIDAYS): המועד המבוקש = שבוע אחרי סוף החג (פסח עד שביעי של פסח, סוכות עד שמיני עצרת, «החגים» בתשרי = מראש
+# השנה עד שמיני עצרת). רק כשהחג מתחיל בתוך 60 יום — «אחרי החגים» בנובמבר / «אחרי פסח» בדצמבר נשארים מעורפלים (שואלים).
+# «לפני/עד <חג>» וחגים שאינם בטבלה (חנוכה, פורים…) — ללא שינוי (מעורפל). מעבר ל-max_defer_days ⇒ אותו מסלול «בדוק ואשר».
+_HOLIDAY_AFTER_HE = {"פסח": "pesach", "סוכות": "sukkot", "ראש השנה": "rosh", "יום כיפור": "kippur", "יום הכיפורים": "kippur",
+                     "שבועות": "shavuot", "החגים": "any", "החג": "any"}
+_HOLIDAY_AFTER_EN = {"passover": "pesach", "pesach": "pesach", "sukkot": "sukkot", "succot": "sukkot", "sukkos": "sukkot",
+                     "rosh hashana": "rosh", "rosh hashanah": "rosh", "yom kippur": "kippur", "shavuot": "shavuot",
+                     "holidays": "any", "holiday": "any", "chagim": "any", "hagim": "any"}
+_HOLIDAY_AFTER_RX_HE = (r"(?<![\w])(?:מיד |רק |כבר )?(?:אחרי|אחר)\s*-?\s*(?:ה)?("
+                        + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
+                        + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+_HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
+_HOLIDAY_AFTER_SLACK = 7      # «אחרי החג» ⇒ עד שבוע אחרי סופו
+_HOLIDAY_LABEL = {"pesach": "פסח", "sukkot": "סוכות", "rosh": "ראש השנה", "kippur": "יום כיפור", "shavuot": "שבועות",
+                  "tishrei": "החגים"}
+
+
+@cache
+def _holiday_spans() -> tuple[tuple[str, date, date], ...]:
+    """(סוג, התחלה, סוף) מתוך policy.HOLIDAYS — פסח/סוכות כטווח, «tishrei» = ראש השנה עד שמיני עצרת."""
+    from .policy import HOLIDAYS
+    by_year: dict[int, dict[str, list[date]]] = {}
+    for iso, name in HOLIDAYS.items():
+        d = date.fromisoformat(iso)
+        by_year.setdefault(d.year, {}).setdefault(name, []).append(d)
+    out: list[tuple[str, date, date]] = []
+    kinds = (("pesach", ("פסח", "שביעי של פסח")), ("shavuot", ("שבועות",)), ("rosh", ("ראש השנה",)),
+             ("kippur", ("יום כיפור",)), ("sukkot", ("סוכות", "שמיני עצרת")),
+             ("tishrei", ("ראש השנה", "יום כיפור", "סוכות", "שמיני עצרת")))
+    for g in by_year.values():
+        for kind, names in kinds:
+            ds = [x for n in names for x in g.get(n, [])]
+            if ds and (kind != "tishrei" or (g.get("ראש השנה") and g.get("שמיני עצרת"))):
+                out.append((kind, min(ds), max(ds)))
+    return tuple(sorted(out, key=lambda x: (x[1], x[2])))
+
+
+def holiday_after(t: str, today: date) -> tuple[date, str] | None:
+    """«אחרי פסח» / «after the holidays» ⇒ (מועד מבוקש, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל).
+    `t` מנורמל (normalize)."""
+    m = _s(_HOLIDAY_AFTER_RX_HE, t)
+    if m:
+        kind = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}.get(m.group(1))
+    else:
+        me = re.search(_HOLIDAY_AFTER_RX_EN, t, re.I)
+        kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower())) if me else None
+    if kind is None:
+        return None
+    for k, start, end in _holiday_spans():
+        if end < today:
+            continue
+        if kind == "any":
+            if k not in ("pesach", "shavuot", "tishrei"):
+                continue
+        elif k != kind:
+            continue
+        if (start - today).days > _HOLIDAY_AFTER_HORIZON:
+            return None
+        return end + timedelta(days=_HOLIDAY_AFTER_SLACK), _HOLIDAY_LABEL[k]
+    return None
+
+
 # qa21: מענה אוטומטי (מכונה, לא הלקוח). מנורמל (אותיות סופיות ⇒ רגילות).
 _AUTO_REPLY = (r"\bauto(?:matic)?[- ]?(?:reply|response|answer)\b|\bout\s+of\s+(?:the\s+)?office\b|\bdriving\s+focus\b"
                r"|\bi'?ll\s+see\s+your\s+message\s+when\b|\b(?:i\s+am|i'?m)\s+(?:currently\s+)?away\s+(?:until|till|from)\b"
@@ -2105,10 +2170,13 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         y = int(m.group(3)) if m.group(3) else today.year
         if y < 100:
             y += 2000
+        # מנהל 481 (מבקר 300ℹ️): «ב-29.2» בלי שנה בשנה לא-מעוברת ⇒ 28.2 — כמו «29 בפברואר» (_named_date, 299🟡A).
+        # עם שנה מפורשת («29.2.2027») — עדיין לא חוקי.
+        clamp = mo == 2 and d == 29 and not m.group(3)
         try:
-            cand = date(y, mo, d)
+            cand = date(y, mo, 28 if clamp and not calendar.isleap(y) else d)
             if not m.group(3) and cand < today:
-                cand = date(y + 1, mo, d)
+                cand = date(y + 1, mo, 28 if clamp and not calendar.isleap(y + 1) else d)
             return cand, False
         except ValueError:
             continue
@@ -2571,6 +2639,10 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
         bd = _owner_correction_day(t, ctx)
         if bd is not None:
             return bd, False
+    if d is None:
+        ha = holiday_after(t, ctx.today)   # מנהל 481 (מבקר 300 C)
+        if ha is not None:
+            return ha[0], False
     if d is None and not vague and ctx.state == State.IDLE:
         do = _date_only(t, ctx.today)   # מנהל 263: הודעה ראשונה שהיא רק מועד (ב-AWAITING_OWNER — רק תיקון מפורש, 257)
         if do is not None:
@@ -2984,7 +3056,8 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
         d, _vague = extract_date_ctx(t, ctx)
         # מנהל 262: «שלישי הבא» / «next Tuesday» כשהיום הזה עוד לפנינו השבוע ⇒ מעורפל ⇒ שואלים שוב (לא «לא ברור»)
         if d is not None or (_vague and ctx.state == State.AWAITING_DATE and (
-                _s(_HOLIDAY_VAGUE, t) or _s(_NEXT_WD_VAGUE, t) or re.search(_NEXT_WD_VAGUE_EN, t))):
+                _s(_HOLIDAY_VAGUE, t) or _s(_NEXT_WD_VAGUE, t) or re.search(_NEXT_WD_VAGUE_EN, t))) or (
+                ctx.state == State.AWAITING_DATE and re.search(_HOLIDAY_AFTER_RX_EN, t, re.I)):   # מנהל 481 (מבקר 300 D)
             found.add(Intent.PROMISE)
     if ctx is not None and ctx.state in (State.AWAITING_OWNER, State.PROMISED) and \
             _owner_correction_day(t, ctx) is not None:
@@ -4143,13 +4216,15 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             state = State.AWAITING_OWNER
     elif primary == Intent.PROMISE:
         dd, vague = extract_date_ctx(t, ctx)
+        _ha = holiday_after(t, ctx.today) if dd is not None else None   # מנהל 481: «אחרי פסח» ⇒ הנוסח מזכיר את החג
+        _hol = f"אחרי {_ha[1]} (עד " if _ha is not None and _ha[0] == dd else ""
         if dd is not None and dd >= ctx.today:
             promise_date = dd
             days = (dd - ctx.today).days
             if days <= p.max_defer_days:
                 link = f" לתשלום: {ctx.payment_link}" if ctx.payment_link else ""
-                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי עד "
-                         f"{_he_date(dd, ctx.today)}, ולא נשלח תזכורות עד אז.{link}{sig}")
+                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי "
+                         f"{_hol or 'עד '}{_he_date(dd, ctx.today)}{')' if _hol else ''}, ולא נשלח תזכורות עד אז.{link}{sig}")
                 pause_until = dd + timedelta(days=1)
                 bump(s=Stop.PAUSE)
                 state = State.PROMISED
@@ -4164,8 +4239,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 cap = ctx.today + timedelta(days=p.max_defer_days)
                 # סט #21b (מאותה הכרעה): ההבטחה שנרשמת = המועד שהתקבל (cap); המבוקש — requested_date, לבעל העסק
                 promise_date, requested_date = cap, dd
-                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי עד "
-                         f"{_he_date(dd, ctx.today)}. עד {_he_date(cap, ctx.today)} לא נשלח תזכורות; בעל העסק יאשר את המועד המבוקש "
+                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי "
+                         f"{_hol or 'עד '}{_he_date(dd, ctx.today)}{')' if _hol else ''}. עד {_he_date(cap, ctx.today)} לא נשלח תזכורות; בעל העסק יאשר את המועד המבוקש "
                          f"ונעדכן אתכם.{sig}")   # הכרעת ראש צוות 20.11: התשובה אומרת שבעל העסק יאשר את התאריך
                 pause_until = cap + timedelta(days=1)
                 bump(Escalation.NORMAL, Stop.PAUSE)
