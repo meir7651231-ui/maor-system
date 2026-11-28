@@ -12,6 +12,7 @@ rekey של ה-DB: הוא קשור ל-SecretBox (``backup:db``), לא למפתח 
 שימוש:  python -m app.backup create <db> <out>   |   python -m app.backup restore <in> <db_new>
          python -m app.backup snapshot <db> <dir> [keep=14]   (cron; מסבב ישנים)
          python -m app.backup check <dir> [max_hours=48]      (ניטור: 0 = טרי, 1 = ישן/חסר)
+         python -m app.backup rekey <dir>   (אחרי מפתח ראשי חדש: הצפנה מחדש של הגיבויים — מבקר 296)
 """
 from __future__ import annotations
 
@@ -140,6 +141,54 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
     return dest
 
 
+def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
+    """מבקר 296: אחרי הוספת מפתח ראשון חדש ב-COLLECT_MASTER_KEYS — כל קובץ GBK1 בתיקייה שמוצפן במפתח שאינו
+    הפעיל מפוענח, נבדק (integrity_check) ומוצפן מחדש למפתח הפעיל, באותו שם (חותמת הזמן נשמרת ⇒ סבב 30 היום
+    לא משתנה) ובהחלפה אטומית (קובץ זמני 0600 ⇒ אימות ⇒ ``os.replace``). אחרת הוצאת המפתח שדלף משאירה את כל
+    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח לא נוגעים בו ונספר ב-``failed``; קובץ שאינו GBK1
+    מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
+    out = {"rotated": 0, "current": 0, "failed": 0}
+    d = Path(directory)
+    if not d.is_dir():
+        raise SecretError(f"תיקיית הגיבויים לא קיימת: {d}")
+    for p in sorted(d.glob(f"*{SUFFIX}")):
+        if p.is_symlink() or not p.is_file():
+            continue
+        try:
+            text = p.read_text(encoding="ascii")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not text.startswith(MAGIC):
+            continue
+        token = text[len(MAGIC):].strip()
+        try:
+            stale = box.needs_rotation(token)
+        except SecretError:
+            out["failed"] += 1
+            continue
+        if not stale:
+            out["current"] += 1
+            continue
+        tmp = p.with_name(f".{p.name}.rekey")
+        try:
+            new = box.rotate(token, context=CONTEXT)
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "w", encoding="ascii") as f:
+                f.write(MAGIC + new + "\n")
+            verify_backup(tmp, box)   # integrity_check לפני שמחליפים את המקור
+            st = p.stat()
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, p)
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        except (SecretError, OSError, ValueError):
+            tmp.unlink(missing_ok=True)
+            out["failed"] += 1
+            continue
+        out["rotated"] += 1
+    return out
+
+
 PREFIX = "gabi-"
 SUFFIX = ".gbk"
 
@@ -233,6 +282,13 @@ def main(argv: list[str]) -> int:
         ok, msg = check_fresh(argv[2], float(argv[3]) if len(argv) == 4 else 48)
         print(("ok: " if ok else "ALERT: ") + msg, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
+    if argv[1:2] == ["rekey"] and len(argv) == 3:
+        res = reencrypt_backups(argv[2], SecretBox.from_env())
+        print(res)
+        if res["failed"]:
+            print("ALERT: חלק מהגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            return 1
+        return 0
     if argv[1:2] == ["snapshot"] and len(argv) in (4, 5):
         box = SecretBox.from_env()
         conn = _open_source_db(argv[2])

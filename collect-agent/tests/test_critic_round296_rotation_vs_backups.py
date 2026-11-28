@@ -32,7 +32,6 @@ def test_old_backup_unreadable_after_dropping_k1_control(svc, tmp_path):
         verify_backup(bk, SecretBox.from_spec(f"k2:{k2}"))
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 296🟡: שלב הסיבוב ברנבוק לא מזכיר את הגיבויים המוצפנים במפתח הישן")
 def test_runbook_rotation_step_addresses_backups():
     step = next(line for line in RUNBOOK.read_text(encoding="utf-8").splitlines() if "secret_rotation" in line)
     assert "גיבוי" in step or "gbk" in step.lower(), step

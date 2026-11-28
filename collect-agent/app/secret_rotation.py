@@ -56,18 +56,28 @@ def rotate_secretbox_tokens(db, box: SecretBox, *, at: str = "") -> dict:
     return out
 
 
-def main() -> None:   # pragma: no cover — עטיפת CLI דקה
+def main(argv: list[str] | None = None) -> None:   # pragma: no cover — עטיפת CLI דקה
+    """``python -m app.secret_rotation [--backups <dir>]`` — מבקר 296: גם תיקיית הגיבויים (GBK1) עוברת למפתח הפעיל."""
+    import sys
     from datetime import datetime
 
+    from .backup import reencrypt_backups
     from .config import load_settings
     from .db import DB
     from .policy import TZ
 
     s = load_settings()
     res = rotate_secretbox_tokens(DB(s.db_path), SecretBox.from_env(), at=datetime.now(TZ).isoformat())
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["--backups"] and len(args) == 2:
+        bk = reencrypt_backups(args[1], SecretBox.from_env())
+        res = {**res, "backups": bk["rotated"], "backups_current": bk["current"],
+               "failed": res["failed"] + bk["failed"]}
+    elif args:
+        raise SystemExit("שימוש: python -m app.secret_rotation [--backups <dir>]")
     print(res)
     if res["failed"]:
-        raise SystemExit("חלק מהטוקנים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל")
+        raise SystemExit("חלק מהטוקנים/הגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל")
 
 
 if __name__ == "__main__":   # pragma: no cover
