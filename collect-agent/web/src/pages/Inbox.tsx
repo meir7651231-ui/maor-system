@@ -29,7 +29,7 @@ const VIOLATION: Record<string, string> = {
   lawyer: 'איום בעורך דין', court: 'איום בבית משפט', warning_letter: 'מכתב התראה', seizure: 'איום בעיקול', police: 'משטרה',
   credit: 'איום בדירוג אשראי', third_party: 'פנייה לצד שלישי', shaming: 'ביוש', fees: 'הוצאות גבייה', threat: 'איום',
   judgmental: 'ניסוח שיפוטי', pressure: 'לחץ', debt_word: 'המילה "חוב"', foreign_link: 'קישור לא מאושר',
-  no_business_first: 'ההודעה חייבת להתחיל בשם העסק', sms_too_long: 'ה-SMS ארוך מדי',
+  no_business_first: 'ההודעה חייבת להתחיל בשם העסק', sms_too_long: 'ה-SMS ארוך מדי (עד 4 מקטעים; אימוג׳י נספר כשני תווים)',
   brand_bank: 'שם של בנק (נראה כמו הודעה מטעם הבנק)', brand_payapp: 'שם של אפליקציית תשלום (ביט/פייבוקס)',
   brand_authority: 'שם של רשות (רשות המסים, משטרה, בית דין)',
 };

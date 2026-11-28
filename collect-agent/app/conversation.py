@@ -121,7 +121,7 @@ class Context:
     def fits_sms(self, body: str) -> bool:
         """הגוף (לפני שם העסק) + שם העסק + שורת ההסרה ≤ תקרת התשובה ב-SMS."""
         return self.channel != "sms" or \
-            len(frame(body, self)) + self.footer_len <= compliance.SMS_REPLY_MAX
+            compliance.sms_units(frame(body, self)) + self.footer_len <= compliance.SMS_REPLY_MAX
 
     @property
     def total_agorot(self) -> int:

@@ -124,8 +124,15 @@ class Rules:
     own_name: str = ""               # שם העסק המדויק שמותר גם אם מכיל מותג (ברירת מחדל: business)
 
 
+def sms_units(text: str) -> int:
+    """אורך ה-SMS ביחידות UTF-16 — כמו שהספק סופר (integrations.sms.sms_segments). מבקר 297: המסנן ספר תווים,
+    ואימוג'י (מחוץ ל-BMP) = 2 יחידות ⇒ תשובה של 266 «תווים» עם 7 אימוג'י = 273 יחידות = 5 מקטעים ⇒ עברה את
+    האישור ונדחתה רק בשליחה. כל התקרות (SMS_TEMPLATE_MAX / SMS_REPLY_MAX) נמדדות ביחידות האלה."""
+    return sum(2 if ord(c) > 0xFFFF else 1 for c in text)
+
+
 def sms_segments(text: str) -> int:
-    n = len(text)
+    n = sms_units(text)
     return 1 if n <= 70 else -(-n // SMS_SEGMENT)
 
 
@@ -195,7 +202,7 @@ def violations(text: str, r: Rules) -> list[str]:
     in_subject = r.channel == "email" and r.business and r.business in r.subject
     if r.business and not in_subject and not text.lstrip().startswith(r.business):
         out.append("no_business_first")
-    if r.channel == "sms" and len(text) > r.max_sms_chars:
+    if r.channel == "sms" and sms_units(text) > r.max_sms_chars:
         out.append("sms_too_long")
     return out
 

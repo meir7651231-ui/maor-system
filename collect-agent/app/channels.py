@@ -198,7 +198,7 @@ class DryRunSender:
         if rep.final is not None:
             rec["provider"] = rep.final.provider
         if not rep.delivered:
-            raise IntegrationError(f"שליחה נכשלה בכל הספקים: {rep.as_dict()['attempts']}")
+            raise IntegrationError(f"שליחה נכשלה בכל הספקים: {_attempts_text(rep)}")
         self.sent.append(rec)
         # לקישור דוח מסירה (DLR) שיגיע מהספק אל ההודעה שלנו
         self.provider_ids[msg_id] = (rec["provider"], rec["provider_message_id"])
@@ -471,3 +471,13 @@ def _protective_tail(rest: list[str]) -> list[str]:
     found = set(detect(text)) if text else set()
     legal_threat = Intent.LEGAL in found and any(_SIG_MINE.search(x.translate(_SIG_FINALS)) for x in tail)
     return tail if text and (found & (set(_FLOOR_INTENTS) - {Intent.LEGAL}) or legal_threat) else []
+
+
+def _attempts_text(rep: Any) -> str:
+    """מבקר 297ℹ️: הכרטיס לבעל העסק הציג dump גולמי של מבנה Python («[{'provider': '019', …»).
+    עכשיו: «019 (SMS): הודעה ארוכה מדי…; InforU (SMS): …» — ספק, ערוץ והסיבה בלבד."""
+    parts = []
+    for a in rep.attempts:
+        why = (a.error or "").strip() or "לא התקבל אישור מהספק"
+        parts.append(f"{a.provider} ({a.channel.upper() if a.channel == 'sms' else 'מייל'}): {why}")
+    return "; ".join(parts) or "לא הוגדר ספק לערוץ הזה"

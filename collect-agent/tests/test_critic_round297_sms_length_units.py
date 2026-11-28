@@ -31,14 +31,14 @@ def test_plain_long_reply_blocked_by_filter_control(svc):
         svc.inbox.approve_draft(did, body="א" * 300)
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 297🟡: תשובה עם אימוג'י (5 מקטעים) עוברת את המסנן ונדחית רק בשליחה")
+
 def test_emoji_reply_over_segment_cap_blocked_before_approval(svc):
     did = _draft(svc)
     with pytest.raises(ValueError):
         svc.inbox.approve_draft(did, body=EMOJI_BODY)
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 297ℹ️: כרטיס «הטיוטה לא נשלחה» מציג מבנה Python גולמי של הספקים")
+
 def test_send_error_card_is_human_readable(svc):
     did = _draft(svc)
     try:
