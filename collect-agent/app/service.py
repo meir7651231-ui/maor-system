@@ -1418,8 +1418,9 @@ class CollectService:
                       (cid,))
         replaced = []
         for p in self.db.q("SELECT * FROM plans WHERE status='approved'"):
-            if iid in self._plan_invoice_ids(p):
-                self.db.x("UPDATE plans SET status='superseded' WHERE id=?", (p["id"],))
+            # מנהל 477: מותנה ב-approved — הסדר שהושלם/הוחמץ בינתיים לא נדרס ל«הוחלף»
+            if iid in self._plan_invoice_ids(p) and self.db.update(
+                    "UPDATE plans SET status='superseded' WHERE id=? AND status='approved'", (p["id"],)) == 1:
                 replaced.append(p["id"])
         key = f"currency_changed:{iid}:{old_c}:{new_c}:{new_agorot}"
         if not self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)):
@@ -3363,8 +3364,9 @@ class CollectService:
                 cust = self.db.one("SELECT * FROM customers WHERE id=?", (inv["customer_id"],))
                 reason = self._customer_block(cust["id"])
                 if reason:
-                    self.db.x("UPDATE reminders SET status='cancelled', block_reason=? WHERE id=?",
-                              (reason, r["id"]))
+                    # מנהל 477: מותנה ב-approved — ריצה מקבילה שכבר תפסה (sending) לא מסומנת «בוטלה» באמצע שליחה
+                    self.db.x("UPDATE reminders SET status='cancelled', block_reason=? "
+                              "WHERE id=? AND status='approved'", (reason, r["id"]))
                     continue
                 if not gap_ok(_dt(cust["last_sent_at"]), now):
                     continue  # ננסה בסבב הבא
@@ -3421,8 +3423,8 @@ class CollectService:
                     why = "email_bounced" if gated == {"email_bounced"} else (stopped or "opted_out")
                     was_unknown = self.db.one("SELECT 1 FROM reminders WHERE id=? AND status='send_unknown'",
                                               (r["id"],)) is not None
-                    self.db.x("UPDATE reminders SET status='cancelled', block_reason=? "
-                              "WHERE id=?", (why, r["id"]))
+                    self.db.x("UPDATE reminders SET status='cancelled', block_reason=? "   # מנהל 477: רק מהתפיסה שלנו
+                              "WHERE id=? AND status IN ('sending','send_unknown')", (why, r["id"]))
                     if was_unknown:
                         # מנהל 471: שום הודעה לא יצאה והתזכורת בוטלה (הסרה/השהיה/מייל חוזר) ⇒ כרטיס «נקטעה… לפני
                         # שליחה ידנית» מזמין את בעל העסק לשלוח ידנית ללקוח שביקש הסרה. הכרטיס יורד.
@@ -3716,11 +3718,21 @@ class CollectService:
                        f"sendunk:{r['id']}", _iso(now)))
             self.audit("system", "send_unknown", {"reminder": r["id"]})
 
-    def _invalidate(self, r, why: str) -> None:
-        self.db.x("UPDATE reminders SET status='pending_approval', approved_hash=NULL, "
-                  "approved_version=NULL, approved_by=NULL, block_reason=? WHERE id=?",
-                  (why, r["id"]))
+    def _invalidate(self, r, why: str) -> bool:
+        """מנהל 477: מותנה במצב שה-SELECT ראה (`r["status"]`). תזכורת שריצה מקבילה תפסה בינתיים (sending) או
+        שבוטלה/נשלחה — לא חוזרת ל«ממתינה לאישור» (אחרת בעל העסק מאשר שוב משהו שכבר בדרך ⇒ שליחה כפולה)."""
+        if not self.db.update("UPDATE reminders SET status='pending_approval', approved_hash=NULL, "
+                              "approved_version=NULL, approved_by=NULL, block_reason=? WHERE id=? AND status=?",
+                              (why, r["id"], r["status"])):
+            self._state_moved(r, why)
+            return False
         self.audit("system", why, {"reminder": r["id"]})
+        return True
+
+    def _state_moved(self, r, why: str) -> None:
+        cur = self.db.one("SELECT status FROM reminders WHERE id=?", (r["id"],))
+        self.audit("system", "reminder_update_skipped", {"reminder": r["id"], "why": why, "saw": r["status"],
+                                                         "status": cur["status"] if cur else None})
 
     def _refresh_before_send(self, r) -> str:
         """ר-4: הסכום, הסטטוס והקשר נבדקים מול המקור רגע לפני השליחה — לכל חשבונית שבהודעה.
@@ -3738,8 +3750,9 @@ class CollectService:
             if res == "open":
                 still.append(self._invoice(iid))
         if not still or still[0]["id"] != r["invoice_id"]:
-            self.db.x("UPDATE reminders SET status='cancelled', block_reason='invoice_closed' "
-                      "WHERE id=?", (r["id"],))
+            if not self.db.update("UPDATE reminders SET status='cancelled', block_reason='invoice_closed' "
+                                  "WHERE id=? AND status=?", (r["id"], r["status"])):
+                self._state_moved(r, "invoice_closed")   # מנהל 477
             return "closed"
         total = sum(i["amount_agorot"] for i in still)
         sent_amount = r["amount_agorot"] if r["amount_agorot"] is not None else total
@@ -3813,8 +3826,12 @@ class CollectService:
             block = "no_payment_link"
         payload = "[" + ",".join(message_to_json(m) for m in msgs) + "]"
         total = sum(i["amount_agorot"] for i in invs)
-        self.db.x("UPDATE reminders SET payload=?, body=?, body_hash=?, amount_agorot=? WHERE id=?",
-                  (payload, msgs[0].body if msgs else "", _sha(payload), total, r["id"]))
+        # מנהל 477: מותנה במצב שנראה — לא משכתבים נוסח של תזכורת שריצה מקבילה כבר תפסה/שלחה
+        if not self.db.update("UPDATE reminders SET payload=?, body=?, body_hash=?, amount_agorot=? "
+                              "WHERE id=? AND status=?",
+                              (payload, msgs[0].body if msgs else "", _sha(payload), total, r["id"], r["status"])):
+            self._state_moved(r, why)
+            return "skipped"
         self._link_invoices(r["id"], [i["id"] for i in invs])
         self._invalidate(r, block if block in HARD_BLOCKS else why)
         self.audit("system", why, {"invoice": invs[0]["id"], "reminder": r["id"],
@@ -5255,7 +5272,7 @@ class CollectService:
         items = json.loads(p["installments"])
         if any(date.fromisoformat(i["due"]) < self.clock().date() for i in items):
             # critic סבב 30: הצעה ישנה ⇒ אישור ללקוח עם תאריכי תשלום שכבר עברו
-            self.db.x("UPDATE plans SET status='superseded' WHERE id=?", (plan_id,))
+            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
             self.audit("system", "plan_dates_passed", {"plan": plan_id})
             raise ValueError("תאריכי התשלום בהצעה כבר עברו — נדרשת הצעה חדשה")
         total = sum(i["amount_agorot"] for i in items)
@@ -5269,7 +5286,7 @@ class CollectService:
             now_total = invs[0]["amount_agorot"]
             changed = invs[0]["status"] != "open" or now_total != total
         if changed:
-            self.db.x("UPDATE plans SET status='superseded' WHERE id=?", (plan_id,))
+            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
             self.audit("system", "plan_amount_changed", {"plan": plan_id, "plan_total": total,
                                                          "now": now_total})
             raise ValueError("היתרה השתנתה מאז שההסדר הוצע — נדרשת הצעה חדשה")
@@ -5310,11 +5327,18 @@ class CollectService:
             (cust["id"], channel, self.inbox._addr(cust, channel), body,
              "הצעת פריסה שאושרה", plan_id, _iso(self.clock()), _iso(self.clock()), actor,
              self.inbox._open_total(cust["id"])))
-        self.db.x("UPDATE plans SET status='approved' WHERE id=?", (plan_id,))
+        if self.db.update("UPDATE plans SET status='approved' WHERE id=? AND status='approving'", (plan_id,)) != 1:
+            # מנהל 477: התפיסה פגה בינתיים (_recover_stuck_plans / אישור אחר) ⇒ לא שולחים את הטיוטה שנוצרה כאן
+            self.db.x("UPDATE drafts SET status='superseded', decided_by='system:plan_claim_lost' "
+                      "WHERE id=? AND status='approved'", (did,))
+            now_st = self.db.one("SELECT status FROM plans WHERE id=?", (plan_id,))
+            self.audit("system", "plan_claim_lost", {"plan": plan_id, "draft": did,
+                                                     "status": now_st["status"] if now_st else None})
+            raise _plan_not_proposed(now_st["status"]) if now_st else ValueError("הסדר לא קיים או כבר הוכרע")
         sent = self.inbox._try_send(did)
         dr = self.db.one("SELECT status, message_id FROM drafts WHERE id=?", (did,))
         if dr["status"] == "rejected":            # לא יצא (שגיאת ספק/כתובת) ⇒ ההסדר לא נעול
-            self.db.x("UPDATE plans SET status='proposed' WHERE id=?", (plan_id,))
+            self.db.x("UPDATE plans SET status='proposed' WHERE id=? AND status='approved'", (plan_id,))
         else:
             # מנהל 264: הצעה מעודכנת (הלקוח ביקש להזיז מועד/לשנות סכום אחרי שהסדר אושר) מחליפה את ההסדר
             # הקודם. היה: שני הסדרים 'approved' לאותו לקוח ⇒ ברשימת ההסדרים לא ברור איזה לוח בתוקף.

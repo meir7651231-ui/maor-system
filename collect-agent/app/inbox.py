@@ -713,8 +713,9 @@ class ConversationInbox:
             # שבעל העסק מחדש (critic 2.3.4). השהיית plan_reject/plan_request עצמה נשארת.
             last = self.db.one("SELECT id FROM plans WHERE customer_id=? AND status IN "
                                "('proposed','approved') ORDER BY id DESC LIMIT 1", (cid,))
-            if last:
-                self.db.x("UPDATE plans SET status='rejected' WHERE id=?", (last["id"],))
+            # מנהל 477: מותנה — הסדר שבעל העסק תופס לאישור (approving) או שהושלם בינתיים לא נדרס ל«נדחה»
+            if last and self.db.update("UPDATE plans SET status='rejected' WHERE id=? AND status IN "
+                                       "('proposed','approved')", (last["id"],)) == 1:
                 self.svc.audit("customer", "plan_rejected_by_customer", {"plan": last["id"]})
                 # הפעלה 211: כרטיס פתוח של ההסדר שנדחה (בדרך כלל אין — הוא כבר נשלח) נסגר
                 self.svc._supersede_plan_drafts(last["id"], by="system:plan_replaced")
