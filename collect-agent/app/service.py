@@ -4810,7 +4810,17 @@ class CollectService:
             raise KeyError(customer_id)
         if not self._inherited_optout(customer_id):
             raise ValueError("ההסרה של הלקוח לא הגיעה בירושה מפרטי קשר קודמים — אי אפשר לבטל אותה כאן")
-        self.db.x("UPDATE customers SET opted_out=0 WHERE id=?", (customer_id,))
+        # מנהל 483: הבדיקה והביטול באותה פקודה — בקשת הסרה אמיתית של הלקוח שנכנסה בין הבדיקה לעדכון (audit
+        # opt_out על שמו / הכתובת שלו נוספה לרשימת ההסרה) ⇒ לא מבוטלת (§30א); בעל העסק מקבל הודעה.
+        cc = self.db.one("SELECT phone, email FROM customers WHERE id=?", (customer_id,))
+        hashes = (self.addr_hash("sms", cc["phone"]) if cc["phone"] else "",
+                  self.addr_hash("email", cc["email"]) if cc["email"] else "")
+        if not self.db.update(
+                "UPDATE customers SET opted_out=0 WHERE id=? AND opted_out=1 "
+                "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND json_extract(detail,'$.customer')=?) "
+                "AND NOT EXISTS (SELECT 1 FROM suppressions WHERE hash IN (?,?) AND hash!='')",
+                (customer_id, customer_id, *hashes)):
+            raise ValueError("הלקוח ביקש בינתיים הסרה בעצמו — ההסרה לא בוטלה")
         # מנהל 407: מצב השיחה נשמר כ-opted_out מההודעה שנכנסה בזמן הירושה ⇒ בלי איפוס, ההודעה הבאה שלה
         # (גם «מתי צריך לשלם?») נרשמה כבקשת הסרה **שלה** (suppression + audit opt_out) — הפוך מההכרעה.
         self.db.x("UPDATE conversations SET state='idle', updated_at=? WHERE customer_id=? AND state='opted_out'",
@@ -4929,7 +4939,12 @@ class CollectService:
             raise ValueError("הלקוח לא מושהה")
         # critic סבב 66: מחלוקת מסמנת גם disputed=1, ושום מסלול לא ניקה אותו ⇒ «חודשו» ב-200 והלקוח נשאר חסום
         # לתמיד. «חידוש» = בעל העסק סגר את העניין ⇒ משחרר גם את המחלוקת.
-        self.db.x("UPDATE customers SET paused_reason=NULL, disputed=0 WHERE id=?", (customer_id,))
+        # מנהל 483 (המשך 482): השוואה-והחלפה מול המצב שנקרא — הלקוח כתב בינתיים «אני חולק» / «הסר» (מחלוקת או
+        # השהיה חדשה) ⇒ «חידוש» שנלחץ על המצב הישן לא מוחק אותה; בעל העסק מקבל «המצב השתנה» ורואה את החדש.
+        if not self.db.update("UPDATE customers SET paused_reason=NULL, disputed=0 WHERE id=? "
+                              "AND paused_reason IS ? AND disputed=?",
+                              (customer_id, c["paused_reason"], c["disputed"])):
+            raise ValueError("מצב הלקוח השתנה בינתיים (הודעה חדשה מהלקוח) — רעננו את הכרטיס ובדקו שוב")
         self._ledger_hold(customer_id, actor, pause=None, disputed=False)   # «חידוש» גובר על השהיה קודמת ביומן
         # critic סבב 64: «חידוש תזכורות» = בעל העסק טיפל בעניין ⇒ הכרטיסים הפתוחים של הלקוח נסגרים (אחרת
         # AWAITING_OWNER היה ממשיך לעצור את התזכורות שהוא ביקש לחדש)
