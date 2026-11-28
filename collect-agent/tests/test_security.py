@@ -393,15 +393,9 @@ SECRET_PATTERNS = [
 
 
 def test_no_secrets_committed():
-    skip = {".git", "__pycache__", ".pytest_cache", "collect_agent.egg-info", ".venv"}
-    hits = []
-    for p in ROOT.rglob("*"):
-        if not p.is_file() or set(p.parts) & skip or p.suffix in (".pyc", ".sqlite3"):
-            continue
-        txt = p.read_text(encoding="utf-8", errors="ignore")
-        for pat, name in SECRET_PATTERNS:
-            if re.search(pat, txt):
-                hits.append(f"{p.relative_to(ROOT)}: {name}")
+    # הפעלה 479: סריקה משותפת שגוזמת node_modules וסובלת קובץ שנעלם (מרוץ בין רסיסים)
+    from tests.secret_scan import scan_secrets
+    hits = scan_secrets(ROOT, SECRET_PATTERNS)
     assert not hits, hits
     assert not (ROOT / ".env").exists() or ".env" in (ROOT / ".gitignore").read_text()
 

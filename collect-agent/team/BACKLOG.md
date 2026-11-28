@@ -265,6 +265,7 @@
 - ⏳ ממתין לסט חיצוני הבא (תלות, לא משימה פתוחה — המקשר מעביר כשסט חדש נכנס) — ריצה אחת עיוורת, דוח, תיקון + מקרה נעול.
 
 ## גבי בדיקות
+- [x] ✅ מנהל 479 (`tests/secret_scan.py` — os.walk שגוזם node_modules/.venv/מטמונים + קובץ שנעלם בין הרשימה לקריאה מדולג; `tests/test_mgr479_secret_scan_race.py`) **(תשתית/CI) `test_no_secrets_committed` עבר ב-rglob גם על `web/node_modules` ⇒ רסיס מקביל/`npm ci` שמחק קובץ ⇒ FileNotFoundError ⇒ CI אדום בלי סוד.**
 - [ ] **(מבקר 297ℹ️) `web/e2e/app-staff-owner-only.mjs:162` — `[data-fresh="1"]` לא נמצא פעם אחת (סבב 296, תחת עומס pytest): הסימון נמחק אחרי 4 שנ׳ (`web/src/pages/Inbox.tsx:124`) וההמתנה לטוסטים לפניו ארכה יותר; 3/3 בהרצה חוזרת.** הצעה: לחכות ל-data-intent של הכרטיס החדש, לא לסימון זמני. בלי xfail.
 - [ ] **(מבקר 287ℹ️) `web/e2e/app-openlist.mjs:96` — `open-item-9203` לא הופיע תוך 30 שנ׳ אחרי מעבר settings⇒dashboard במובייל (סבב 286, תחת עומס pytest), 3/3 בהרצה חוזרת.** בלי xfail.
 - [ ] **(מבקר 286ℹ️) `web/e2e/live.mjs:184` — «החיפוש שלח 1 בקשות לשרת» נכשל פעם אחת (סבב 285, תחת עומס pytest) ועבר 2/2: המונה סופר כל בקשה ל-base (גם רענון רקע), לא רק בקשות שהחיפוש יזם** — הצעה: לספור רק URL שאינו /dashboard|/me|/owner/inbox, או לכלול את ה-URL בהודעת הכשל. בלי xfail.
