@@ -1827,12 +1827,20 @@ def _weekday_with_day(today: date, wd: int, day: int) -> tuple[date | None, bool
 
 
 def _month_day(today: date, day: int) -> date:
+    # מבקר 299🟡B: יום שלא קיים בשארית החודש («ב-30 לחודש» ב-28.2, «ב-31» ב-30.4) נצמד לסוף החודש = היום ⇒ אין
+    # דחייה והתזכורת יוצאת מחר. מעכשיו: הצמדה לסוף החודש רק כשהיא עתידית; אחרת — החודש הבא («ב-31» ב-5.6 ⇒ 30.6 נשאר).
     y, m = today.year, today.month
     if day <= today.day:
         m += 1
         if m > 12:
             y, m = y + 1, 1
-    return date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    cand = date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    if cand <= today:
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+        cand = date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    return cand
 
 
 # מנהל 251 (qa8): תאריכים באנגלית — «Thursday», «tomorrow morning», «on the 15th» במצב AWAITING_DATE נפלו ל«לא ברור»
@@ -1874,6 +1882,8 @@ def _named_date(today: date, mo: int, day: int | None, part: str = "") -> date |
     for y in (today.year, today.year + 1):
         last = calendar.monthrange(y, mo)[1]
         d = day if day is not None else {"start": 1, "mid": 15, "end": last}[part]
+        if mo == 2 and d == 29 and last == 28:
+            d = 28  # מבקר 299🟡A: «29 בפברואר» בשנה לא-מעוברת ⇒ 28.2 של השנה, לא קפיצה ל-29.2 בעוד שנה
         if not 1 <= d <= last:
             if y == today.year and day is not None and day <= 31 and mo != 2:
                 return None  # «31 בנובמבר» — לא קיים בשום שנה

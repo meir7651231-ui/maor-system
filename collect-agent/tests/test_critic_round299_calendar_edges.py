@@ -50,7 +50,7 @@ def test_day_31_in_30_day_month_control():
     assert _req(_ask("אשלם ב-31", date(2027, 6, 5))) == date(2027, 6, 30)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 299 A: 29 בפברואר בשנה לא-מעוברת ⇒ 29.2 של השנה הבאה")
+
 @pytest.mark.parametrize("text", ["אשלם ב-29 בפברואר", "February 29", "I will pay on the 29th of February"])
 def test_feb29_non_leap_year_not_a_year_away(text):
     r = _ask(text, date(2027, 2, 10))
@@ -59,7 +59,7 @@ def test_feb29_non_leap_year_not_a_year_away(text):
     assert d is None or d <= date(2027, 3, 1)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 299 B: יום-בחודש שלא קיים בשארית החודש ⇒ מתכווץ להיום")
+
 @pytest.mark.parametrize(("text", "today", "want"), [
     ("אשלם ב-30 לחודש", date(2027, 2, 28), date(2027, 3, 30)),
     ("אשלם ב-31 לחודש", date(2027, 4, 30), date(2027, 5, 31)),
