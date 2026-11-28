@@ -2113,6 +2113,26 @@ _ABSENT_TODAY = (r"\b(?:(?:i'?m|i\s+am|we'?re|we\s+are)\s+)?(?:out\s+of\s+(?:the
                  r"|בכנס|בנסיע\w*)\s+(?:כל\s+)?היומ(?![\w])")
 
 
+# מנהל 484 (מבקר 302🟠 F): «לא עכשיו» / «לא היום» / «אין לי עכשיו» / «not today» במצב «עד מתי?» ⇒ נרשם «צפוי עד
+# [היום]» ⇒ תזכורת מחר, אחרי שהלקוח אמר במפורש «לא עכשיו». וגרוע: המועד השלול גבר על מועד אמיתי באותה הודעה
+# («אני לא יכולה עכשיו, רק ב-15» ⇒ היום). עכשיו: «עכשיו/היום/כרגע» בשלילה צמודה (עד שתי מילות-מילוי מרשימה סגורה —
+# «לא בעיה אשלם היום» לא נוגע) נמחקים לפני החילוץ ⇒ מועד אחר נלקח, ואם אין — שאלה.
+_NEG_NOW_FILL_HE = (r"(?:יכול|יכולה|יכולימ|אוכל|נוכל|מסוגל\w*|אשלמ|אעביר|נשלמ|נעביר|אסדר|משלמ\w*|מעביר\w*|יהיה|יהיו"
+                    r"|לי|לנו|כסף|את זה|זה|מתאימ\w*|אפשרי|הולכ\w*|לשלמ|להעביר|ממש|באמת|בדיוק|עדיינ)")
+_NEG_NOW = (r"(?<![\w])(?:לא|אינ\s+(?:לי|לנו)|אינ|אי\s+אפשר|אינני|איני)\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}"
+            r"(?:עכשיו|היומ|כרגע|ממש\s+עכשיו)(?![\w])"
+            r"|(?<![\w])(?:עכשיו|היומ|כרגע)\s+(?:(?:אני|אנחנו|זה)\s+)?(?:לא|אינ|אי\s+אפשר)(?![\w])"
+            r"|\b(?:not|can'?t|cannot|won'?t|unable\s+to|no\s+money)\s+(?:(?:pay|paying|transfer|do|make|afford)\s+)?"
+            r"(?:(?:it|that|this|the\s+payment)\s+)?(?:(?:right|just)\s+)?(?:today|now|tonight)\b"
+            r"|\b(?:today|now|tonight)\s+(?:is\s+)?(?:not|isn'?t|won'?t|doesn'?t|can'?t|i\s+can'?t)\b")
+
+_NEG_NOW_RX = re.compile(_NEG_NOW.translate(_FINALS), re.I)
+
+
+def _strip_neg_now(t: str, sep: str = " ; ") -> str:
+    return _NEG_NOW_RX.sub(sep, t)
+
+
 def extract_date(t: str, today: date) -> tuple[date | None, bool]:
     """מחזיר (תאריך, מעורפל?). מעורפל = יש כוונה לתאריך אבל אי אפשר לקבע אותו."""
     # q21 המשך: «Auto-reply: away until Dec 1. Payment will be sent on the 20th» ⇒ ההבטחה נקבעה ל-1.12 (מועד החזרה
@@ -2133,6 +2153,7 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # ⇒ ההבטחה נקבעה ל**היום** (ההשהיה נגמרת היום ⇒ תזכורת לפני המועד שהובטח). «היום» של היעדרות = למה לא עכשיו,
     # לא מועד תשלום (כמו «עכשיו» של מנהל 260). «I will pay today» לא נוגע.
     t = re.sub(_c(_ABSENT_TODAY), " ", t)
+    t = _strip_neg_now(t)   # מנהל 484 (מבקר 302🟠 F)
     en = _extract_date_en(t, today)
     if en is not None and en[0] is not None:
         return en
@@ -2619,6 +2640,7 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
     if ctx is None:
         return None, False
     t = _promise_prep(t)   # מנהל 263
+    t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
     # מנהל 261 (q13-11): «אשלםב20» — פועל הבטחה צמוד למילת היחס והיום (בלי רווח) ⇒ מפרידים
     t = re.sub(_c(r"(?<![\w])(אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|נפקיד)(ב|עד)(?=-?\d)"), r"\1 \2", t)
     # מנהל 261 (q13-13): «אני משלמת ב-20» (הווה + יום מיד אחריו) = «אשלם ב-20». «אני משלמת כל חודש ב-10» ⇒ לא נוגע.
@@ -2723,6 +2745,13 @@ def _promise_clause_day(t: str, today: date) -> date | None:
         bd = _bare_day(c, today, need_marker=True)
         if bd is not None:
             return bd
+        # מנהל 484: «אני לא במשרד היום אבל אשלם ב-30» ⇒ היה «עד איזה תאריך?» — «אבל» לא חותך משפט, והרישא
+        # («אני לא במשרד היום») מנעה יום-לבד. עכשיו: הסיפא אחרי «אבל/אך/but» נבדקת כמשפט עצמאי (עם פועל הבטחה).
+        for tail in re.split(_c(r"\s(?:אבל|אכ|but)\s"), c)[1:]:
+            if re.search(_c(_PROMISE_VERB_HE), tail) or re.search(_PROMISE_VERB_EN, tail):
+                bd = _bare_day(tail.strip(), today, need_marker=True)
+                if bd is not None:
+                    return bd
     return None
 
 

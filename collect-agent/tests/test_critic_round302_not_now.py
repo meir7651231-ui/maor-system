@@ -34,13 +34,11 @@ def test_not_today_tomorrow_control():
     assert _d("לא אחרי פסח") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 302 F: «לא עכשיו/לא היום» ⇒ הבטחה להיום")
 @pytest.mark.parametrize("text", ["לא עכשיו", "לא היום", "אין לי עכשיו", "not today"])
 def test_negated_now_is_not_today(text):
     assert _d(text) != TODAY
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 302 F: מועד שלול גובר על מועד אמיתי באותה הודעה")
 @pytest.mark.parametrize(("text", "want"), [
     ("אני לא יכולה עכשיו, רק ב-15", date(2027, 4, 15)),
     ("לא היום, אחרי פסח", date(2027, 5, 5)),
