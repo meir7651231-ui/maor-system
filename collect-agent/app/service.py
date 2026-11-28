@@ -965,9 +965,11 @@ class CollectService:
                 out["review"] = held
             return out
         for iid in gone:
-            self.db.x("UPDATE invoices SET status='closed', closed_at=? WHERE id=?", (now, iid))
+            # מנהל 482 (המשך 477): «שולם» של בעל העסק בין ה-SELECT לסגירה ⇒ closed_at שלו לא נדרס ולא נספר פעמיים
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                              (now, iid)):
+                closed += 1
             self._cancel_invoice(iid, "invoice_closed")
-            closed += 1
         if source != "csv":
             self._resolve_mass_vanish()
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
@@ -1084,8 +1086,8 @@ class CollectService:
             if not self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (mid,)):
                 raise ValueError(self._mass_vanish_handled_he(mid))
             for iid in ids:
-                if self.db.one("SELECT 1 FROM invoices WHERE id=? AND status='open'", (iid,)):
-                    self.db.x("UPDATE invoices SET status='closed', closed_at=? WHERE id=?", (now, iid))
+                if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                                  (now, iid)):
                     self._cancel_invoice(iid, "invoice_closed")
                     closed += 1
             self._mark_vanish_resolved(mid)
@@ -1553,8 +1555,9 @@ class CollectService:
         # `:until=`) לא נרשמה ⇒ כשההשהיה הרכה השתחררה (הסדר הוחמץ / המועד עבר) התזכורת יצאה למי שכנראה שילם,
         # והרענון שלפני השליחה לא השהה שוב (ההתראה כבר קיימת). credit_review גובר על השהיה רכה; השהיה קשה נשארת.
         if not old or old.split(":", 1)[0] in self.PLAN_PAUSES or ":until=" in old:
-            self.db.x("UPDATE customers SET paused_reason=? WHERE id=?",
-                      (self.CREDIT_REVIEW, cust["id"]))
+            # מנהל 482: מותנה בהשהיה שנקראה — השהיה קשה שנרשמה בינתיים (מחלוקת/הסרה) לא נדרסת לרכה
+            self.db.update("UPDATE customers SET paused_reason=? WHERE id=? AND COALESCE(paused_reason,'')=?",
+                           (self.CREDIT_REVIEW, cust["id"], old))
         for inv in self.db.q("SELECT id FROM invoices WHERE customer_id=?", (cust["id"],)):
             self._cancel_invoice(inv["id"], self.CREDIT_REVIEW)
         # critic סבב 92: חשבונית שיש עליה קבלה ⇒ חוזרת ל«ממתינה לאישור» ברשימת הפתוחות. «חידוש» של הלקוח לבדו
@@ -1832,9 +1835,11 @@ class CollectService:
                               ("csv:" + num,))
             if not row:
                 continue
-            self.db.x("UPDATE invoices SET status='closed', closed_at=? WHERE id=?", (now, row["id"]))
+            # מנהל 482: מותנה — נסגרה בינתיים במסלול אחר ⇒ לא נדרסת ולא נספרת
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                              (now, row["id"])):
+                n += 1
             self._cancel_invoice(row["id"], "invoice_closed")
-            n += 1
         return n
 
     def _csv_amount_check(self, invoices) -> list[dict]:
@@ -2383,8 +2388,11 @@ class CollectService:
         if inv["status"] != "open":
             raise ValueError("החשבונית כבר לא פתוחה")
         now = _iso(self.clock())
-        self.db.x("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
-                  "owner_paid_at=?, closed_at=? WHERE id=?", (now, now, now, iid))   # critic 157
+        # מנהל 482: מותנה — לחיצה כפולה/שני מכשירים ⇒ השני מקבל «כבר לא פתוחה» (לא audit כפול, closed_at לא נדרס)
+        if not self.db.update("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
+                              "owner_paid_at=?, closed_at=? WHERE id=? AND status='open'",
+                              (now, now, now, iid)):   # critic 157
+            raise ValueError("החשבונית כבר לא פתוחה")
         self._cancel_invoice(iid, "owner_marked_paid")
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
@@ -3799,9 +3807,10 @@ class CollectService:
             self._mark_refresh_failed(r, "refresh_failed", "mass_vanish_hold")
             return "failed"
         if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
-            self.db.x("UPDATE invoices SET status='closed', closed_at=? WHERE id=?",
-                      (_iso(self.clock()), inv["id"]))   # critic 157
-            self.audit("system", "refresh_closed", {"invoice": inv["id"]})
+            # מנהל 482: הרענון יוצא לרשת; «שולם» של בעל העסק בינתיים ⇒ closed_at/owner_paid_at שלו נשמרים
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                              (_iso(self.clock()), inv["id"])):   # critic 157
+                self.audit("system", "refresh_closed", {"invoice": inv["id"]})
             return "closed"
         self.db.x("UPDATE invoices SET synced_at=? WHERE id=?", (_iso(self.clock()), inv["id"]))
         if (doc.currency or "") and (doc.currency or "").upper() != (inv["currency"] or "ILS").upper():
@@ -3896,8 +3905,8 @@ class CollectService:
                 self.audit("system", "refresh_failed", {"invoice": inv["id"], "error": "mass_vanish_hold"})
                 return False
             if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
-                self.db.x("UPDATE invoices SET status='closed', closed_at=? WHERE id=?",
-                          (_iso(self.clock()), inv["id"]))   # critic 157
+                self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
+                               (_iso(self.clock()), inv["id"]))   # critic 157 · מנהל 482: מותנה
                 self._cancel_invoice(inv["id"], "invoice_closed")
             elif (doc.currency or "") and (doc.currency or "").upper() != (inv["currency"] or "ILS").upper():
                 self.db.x("UPDATE invoices SET amount_agorot=?, currency=?, synced_at=?, payment_url=NULL "

@@ -210,7 +210,9 @@ class ConversationInbox:
         # עד שבעל העסק בוחר: אף לקוח מקושר לא מקבל תזכורת או תשובה בכתובת הזו
         for c in linked:
             if not c["paused_reason"]:
-                self.db.x("UPDATE customers SET paused_reason=? WHERE id=?", (card, c["id"]))
+                # מנהל 482: מותנה — השהיה שנרשמה בינתיים במסלול אחר לא נדרסת לכרטיס
+                self.db.x("UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason IS NULL",
+                          (card, c["id"]))
             for inv in self.db.q("SELECT id FROM invoices WHERE customer_id=?", (c["id"],)):
                 self.svc._cancel_invoice(inv["id"], card)
         # מבנה ה-payload נקרא ב-web (notices.ts: linked_customers[].name, stopped_approved) — לא לשנות שמות שדות
@@ -684,11 +686,17 @@ class ConversationInbox:
             base = next((t for t in ("minor", "deceased", "insolvency", "channel_pref", "foreign_language")
                          if t in d.tags), d.intent.value)
             reason = base + (f":until={d.pause_until.isoformat()}" if auto_release else "")
-            old = (self.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"]
-                   or "")
-            if not _keeps_old_pause(old, reason):
-                self.db.x("UPDATE customers SET paused_reason=? WHERE id=?", (reason, cid))
-                self.svc._ledger_hold(cid, "customer", pause=reason)
+            # מנהל 482: השוואה-והחלפה — השהיה שנרשמה בין הקריאה לעדכון (בעל העסק/מסלול מקביל) נשקלת מחדש
+            # מול `_keeps_old_pause` ולא נדרסת בעיוור (חזקה נשמרת; חלשה מוחלפת בסיבוב הבא)
+            for _ in range(3):
+                old = (self.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"]
+                       or "")
+                if _keeps_old_pause(old, reason):
+                    break
+                if self.db.update("UPDATE customers SET paused_reason=? WHERE id=? AND COALESCE(paused_reason,'')=?",
+                                  (reason, cid, old)):
+                    self.svc._ledger_hold(cid, "customer", pause=reason)
+                    break
             if "promise_over_limit" in d.tags and d.requested_date and d.pause_until:
                 # הכרעת ראש צוות q21-19: ההבטחה התקבלה עד max_defer_days; המועד המבוקש ממתין ל«בדוק ואשר» של בעל העסק
                 self.svc.audit("customer", "promise_over_limit", {
@@ -965,8 +973,10 @@ class ConversationInbox:
         n = 0
         for c in self.db.q("SELECT id, paused_reason FROM customers WHERE paused_reason LIKE '%:until=%'"):
             until = c["paused_reason"].split(":until=", 1)[1]
-            if until <= today and c["paused_reason"].startswith(Intent.PROMISE.value):
-                self.db.x("UPDATE customers SET paused_reason=NULL WHERE id=?", (c["id"],))
+            # מנהל 482: מותנה — הבטחה שהוארכה/השהיה אחרת שנרשמה בינתיים לא משתחררת
+            if until <= today and c["paused_reason"].startswith(Intent.PROMISE.value) and self.db.update(
+                    "UPDATE customers SET paused_reason=NULL WHERE id=? AND paused_reason=?",
+                    (c["id"], c["paused_reason"])):
                 self.svc.audit("system", "pause_expired", {"customer": c["id"], "was": c["paused_reason"]})
                 n += 1
         return n
