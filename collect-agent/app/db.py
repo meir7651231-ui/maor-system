@@ -196,7 +196,10 @@ class DB:
                 # מנהל 494 (מבקר 310🟡 Q): סכום שכבר שולם בתשלומים חלקיים בזמן שהחשבונית פתוחה (היתרה ירדה
                 # במקור, לא בזיכוי). «נגבה» = היתרה בסגירה + זה — אחרת פריסת תשלומים נספרת רק בתשלום האחרון
                 ("paid_before_agorot",
-                 "ALTER TABLE invoices ADD COLUMN paid_before_agorot INTEGER NOT NULL DEFAULT 0")):
+                 "ALTER TABLE invoices ADD COLUMN paid_before_agorot INTEGER NOT NULL DEFAULT 0"),
+                # מנהל 496 (מבקר 310🟡 R): סיבת סגירה. 'cancelled' = המסמך בוטל במקור (GI status 3/4, iCount
+                # is_cancelled) ⇒ לא «נגבה». NULL = שולם / לא ידוע ⇒ נספר כמו קודם (DB קיים ביט-זהה)
+                ("close_reason", "ALTER TABLE invoices ADD COLUMN close_reason TEXT")):
             if col not in icols:
                 self.conn.execute(ddl)
         self.conn.commit()

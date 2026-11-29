@@ -14,8 +14,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 
 def _collected(svc):
     return svc.dashboard()["totals"]["collected_agorot"]
@@ -37,7 +35,7 @@ def test_partial_then_full_payment_counts_whole_amount(svc, fake_gi):
     assert _collected(svc) == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 310 R: חשבונית שבוטלה במקור נספרת «נגבה»")
+
 def test_cancelled_in_source_is_not_collected(svc, fake_gi):
     svc.sync()
     fake_gi.docs[0]["status"] = 4

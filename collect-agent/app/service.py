@@ -370,11 +370,24 @@ def _other_currency(open_rows, closed_rows) -> list[dict]:
 def collected_of(row) -> int:
     """מנהל 494 (מבקר 310🟡 Q): כמה נגבה בחשבונית סגורה = היתרה בסגירה + מה ששולם קודם בתשלומים חלקיים.
     שורה בלי העמודה (שאילתה ישנה / DB לפני ההגירה) ⇒ היתרה בלבד, כמו קודם."""
+    if is_cancelled_close(row):
+        return 0    # מנהל 496 (מבקר 310🟡 R): בוטלה במקור — זיכוי/ביטול, לא תשלום
     try:
         before = row["paid_before_agorot"] or 0
     except (KeyError, IndexError):
         before = 0
     return row["amount_agorot"] + max(0, before)
+
+
+CANCELLED_STATUSES = frozenset({3, 4})   # GI: 3 מבטל · 4 מבוטל; iCount is_cancelled ⇒ 4 (מיפוי המחבר)
+
+
+def is_cancelled_close(row) -> bool:
+    """מנהל 496: שורת חשבונית סגורה שבוטלה במקור. שורה בלי העמודה (שאילתה ישנה) ⇒ False (ביט-זהה)."""
+    try:
+        return row["close_reason"] == "cancelled"
+    except (KeyError, IndexError):
+        return False
 
 
 def partial_paid_delta(prev_amount: int, prev_credit: int, new_amount: int, new_credit: int) -> int:
@@ -986,6 +999,8 @@ class CollectService:
                 "status=CASE WHEN invoices.owner_paid_at IS NOT NULL THEN invoices.status "
                 "ELSE 'open' END, "
                 "source=excluded.source, credit_agorot=excluded.credit_agorot, adopted_from=NULL, "
+                # מנהל 496: נפתחה מחדש ⇒ סיבת הסגירה הקודמת (בוטלה) לא רלוונטית
+                "close_reason=CASE WHEN invoices.owner_paid_at IS NOT NULL THEN invoices.close_reason ELSE NULL END, "
                 # סכום השתנה (תשלום חלקי) ⇒ טופס התשלום השמור נבנה על הסכום הישן ⇒ לא בשימוש
                 "payment_url=CASE WHEN invoices.amount_agorot<>excluded.amount_agorot "
                 "THEN NULLIF(excluded.payment_url,'') "
@@ -1036,12 +1051,16 @@ class CollectService:
             if held:
                 out["review"] = held
             return out
+        cancelled = self._cancelled_at_source(gone) if source != "csv" else set()
         for iid in gone:
             # מנהל 482 (המשך 477): «שולם» של בעל העסק בין ה-SELECT לסגירה ⇒ closed_at שלו לא נדרס ולא נספר פעמיים
-            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
-                              (now, iid)):
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
+                              "WHERE id=? AND status='open'",
+                              (now, "cancelled" if iid in cancelled else None, iid)):
                 closed += 1
             self._cancel_invoice(iid, "invoice_closed")
+        if cancelled:
+            self.audit("system", "invoices_cancelled_at_source", {"invoices": len(cancelled)})
         if source != "csv":
             self._resolve_mass_vanish()
             self._flag_csv_unmatched(provider or source, seen)
@@ -1050,6 +1069,29 @@ class CollectService:
         out = {"open": len(seen), "closed": closed}
         if held:
             out["review"] = held   # לקוחות שהושהו לבדיקת זיכוי (2.16) — רק כשיש
+        return out
+
+    CANCEL_CHECK_MAX = 50   # מנהל 496: בדיקת ביטול לכל היותר ל-50 נעלמות בסנכרון (מעבר לזה ⇒ «לא ידוע», כמו קודם)
+
+    def _cancelled_at_source(self, gone: list[int]) -> set[int]:
+        """מנהל 496 (מבקר 310🟡 R): חשבונית שנעלמה מחיפוש הפתוחות — שולמה, או **בוטלה** במקור (GI status 4,
+        iCount is_cancelled). החיפוש לא מבחין, ולכן בוטלה נספרה «נגבה» ו«שיעור החזר» דיווח הכנסה שלא הייתה.
+        שואלים את המקור על כל נעלמת (`get_document`): סטטוס 3/4 ⇒ 'cancelled'. כשל/404/מקור בלי get_document ⇒
+        «לא ידוע» ⇒ נסגרת ונספרת כמו קודם (לא חוסמים סגירה בגלל תקלת רשת)."""
+        get = getattr(self.gi, "get_document", None) if self.gi is not None else None
+        if get is None or not gone:
+            return set()
+        out: set[int] = set()
+        for iid in gone[: self.CANCEL_CHECK_MAX]:
+            row = self.db.one("SELECT external_id FROM invoices WHERE id=?", (iid,))
+            if not row or not self._source_owns(row["external_id"]):
+                continue
+            try:
+                doc = get(row["external_id"])
+            except Exception:  # noqa: BLE001 — כל כשל ⇒ «לא ידוע», הסגירה ממשיכה כרגיל
+                doc = None
+            if doc is not None and getattr(doc, "status", 0) in CANCELLED_STATUSES:
+                out.add(iid)
         return out
 
     def _flag_csv_unmatched(self, provider: str, seen: set) -> int:
@@ -3996,9 +4038,11 @@ class CollectService:
             return "failed"
         if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
             # מנהל 482: הרענון יוצא לרשת; «שולם» של בעל העסק בינתיים ⇒ closed_at/owner_paid_at שלו נשמרים
-            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
-                              (_iso(self.clock()), inv["id"])):   # critic 157
-                self.audit("system", "refresh_closed", {"invoice": inv["id"]})
+            why = "cancelled" if doc is not None and doc.status in CANCELLED_STATUSES else None   # מנהל 496
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
+                              "WHERE id=? AND status='open'",
+                              (_iso(self.clock()), why, inv["id"])):   # critic 157
+                self.audit("system", "refresh_closed", {"invoice": inv["id"], **({"reason": why} if why else {})})
             return "closed"
         self.db.x("UPDATE invoices SET synced_at=? WHERE id=?", (_iso(self.clock()), inv["id"]))
         if (doc.currency or "") and (doc.currency or "").upper() != (inv["currency"] or "ILS").upper():
@@ -4093,8 +4137,10 @@ class CollectService:
                 self.audit("system", "refresh_failed", {"invoice": inv["id"], "error": "mass_vanish_hold"})
                 return False
             if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
-                self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
-                               (_iso(self.clock()), inv["id"]))   # critic 157 · מנהל 482: מותנה
+                why = "cancelled" if doc is not None and doc.status in CANCELLED_STATUSES else None   # מנהל 496
+                self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
+                               "WHERE id=? AND status='open'",
+                               (_iso(self.clock()), why, inv["id"]))   # critic 157 · מנהל 482: מותנה
                 self._cancel_invoice(inv["id"], "invoice_closed")
             elif (doc.currency or "") and (doc.currency or "").upper() != (inv["currency"] or "ILS").upper():
                 self.db.x("UPDATE invoices SET amount_agorot=?, currency=?, synced_at=?, payment_url=NULL "
@@ -5293,7 +5339,8 @@ class CollectService:
                 "email_state": estate(r["cemail"])})
         open_rows = [x for x in rows if x["status"] == "open"]
         outbox = self.sender.sent
-        closed_all = self.db.q("SELECT amount_agorot, paid_before_agorot, currency, closed_at FROM invoices "
+        closed_all = self.db.q("SELECT amount_agorot, paid_before_agorot, currency, closed_at, close_reason "
+                               "FROM invoices "
                                "WHERE status='closed'")
         # הפעלה 131: הסכומים ב-KPI הם שקלים בלבד. $500 ו-1,200 ₪ חוברו ל-«1,700 ₪»; מטבע אחר
         # מוחזר בנפרד ב-other_currency (סכום לכל מטבע, בלי המרה — אין לנו שער).
@@ -5376,7 +5423,7 @@ class CollectService:
         out = [{"week": w.isoformat(), "collected_agorot": 0, "count": 0} for w in weeks]
         other: list[dict[str, int]] = [{} for _ in weeks]
         for r in closed:
-            if not r["closed_at"]:
+            if not r["closed_at"] or is_cancelled_close(r):   # מנהל 496: בוטלה במקור ⇒ לא גבייה בגרף
                 continue
             d = datetime.fromisoformat(r["closed_at"]).date()
             idx = (d - weeks[0]).days // 7
