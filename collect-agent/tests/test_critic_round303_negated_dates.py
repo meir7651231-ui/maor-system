@@ -35,7 +35,6 @@ def test_302_fixed_and_positives_control():
     assert _d("לא עד סוף החודש") == date(2027, 3, 31)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 303 G: מועד שלול נרשם כהבטחה")
 @pytest.mark.parametrize(("text", "negated"), [
     ("לא מחר", date(2027, 3, 26)), ("לא היום ולא מחר", date(2027, 3, 26)), ("not tomorrow", date(2027, 3, 26)),
     ("לא מחרתיים", date(2027, 3, 27)), ("לא בעוד שבוע", date(2027, 4, 1)), ("לא ביום ראשון", date(2027, 3, 28)),
@@ -45,7 +44,6 @@ def test_negated_date_not_recorded(text, negated):
     assert _d(text) != negated
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 303 G: המועד השלול גובר על החלופה")
 @pytest.mark.parametrize(("text", "want"), [
     ("לא מחר, רק ביום ראשון", date(2027, 3, 28)),
     ("not tomorrow, Monday", date(2027, 3, 29)),

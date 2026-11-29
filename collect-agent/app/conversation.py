@@ -2129,8 +2129,32 @@ _NEG_NOW = (r"(?<![\w])(?:לא|אינ\s+(?:לי|לנו)|אינ|אי\s+אפשר|�
 _NEG_NOW_RX = re.compile(_NEG_NOW.translate(_FINALS), re.I)
 
 
+# מנהל 485 (מבקר 303🟠 G): 484 כיסה רק «עכשיו/היום». שלילה צמודה לכל ביטוי מועד — «לא מחר», «לא מחרתיים», «לא בעוד
+# שבוע», «לא ביום ראשון», «לא בשבוע הבא», «לא ב-15 לחודש», «not tomorrow», «not on the 15th» — נרשמה כהבטחה למועד
+# שהלקוח שלל, וגברה על החלופה באותה הודעה («לא מחר, רק ביום ראשון» ⇒ מחר). מנגנון אחד (לא פר-מילה): שלילה (+ עד 3
+# מילות-מילוי מרשימה סגורה) ואחריה מילה שפותחת ביטוי מועד ⇒ הביטוי כולו נמחק עד גבול משפט / פסיק / «רק/אלא/אבל/אז»
+# / פועל הבטחה. מכוון שלא נוגע: «לא עד סוף החודש» / «לא יהיה לי עד מחר» / «not until Monday» (עד/until = המועד
+# עצמו), «לא לפני/אחרי ה-15», «לא יאוחר מ-15», «no later than», «לא בעיה אשלם מחר», «לא, אשלם מחר» (פסיק).
+_NEG_DATE_START_HE = (r"(?:מחרתיימ|מחר|היומ|עכשיו|כרגע|הערב|(?:ב|ל)?עוד\s|תוכ\s|(?:ב|ל)יומ\s|(?:ב|ל)?(?:ה)?שבוע"
+                      r"|(?:ב|ל)?(?:ה)?חודש|(?:ב|ל)?(?:ה)?שנה|(?:ב|ל)?סופ|(?:ב|ל)?תחילת|(?:ב|ל)(?:ראשונ|שני|שלישי|רביעי"
+                      r"|חמישי|שישי)(?![\w])|(?:ב|ל|ה|בה|לה)-?\s*\d{1,2}(?!\d)|(?:ב|ל)?(?:" + _HE_MON + r"))")
+_NEG_DATE_STOP = (r"(?:רק|אלא|אבל|אכ|אז|כנ|אני|אנחנו|אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|אולי|בעצמ|but|only|rather"
+                  r"|instead|then|so|i|i'?ll|we|we'?ll|maybe|probably|how|what|perhaps)(?![\w'])")
+_NEG_DATE_TAIL = r"(?:\s+(?!" + _NEG_DATE_STOP + r")(?:\d+[./]\d+(?:[./]\d+)?|[^\s,.;:!?()]+)){0,5}"
+_NEG_DATE = (r"(?<![\w])ו?(?:לא|אינ\s+(?:לי|לנו)|אינ|אי\s+אפשר|אינני|איני)\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}"
+             r"(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+" + _NEG_DATE_TAIL
+             + r"|\b(?:not|never|can'?t|cannot|won'?t|wouldn'?t|unable\s+to|isn'?t)\s+"
+               r"(?:(?:be|able|to|pay|paying|transfer|make|do|it|that|this|the|payment|afford|have|money|any|really|possible|ok|okay|good)\s+){0,4}"
+               r"(?:(?:on|in|by|at|for|this|next)\s+)?(?:the\s+)?"
+               r"(?=(?:tomorrow|tmrw|tmr|today|tonight|now|day\s+after|week|weekend|month|end|beginning|\d{1,2}(?:st|nd|rd|th)?\b"
+               r"|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may\b|june|july"
+               r"|august|september|october|november|december|a\s+week|a\s+month|two|three|a\s+couple|couple)\b)"
+               r"[^\s,.;:!?()]+" + _NEG_DATE_TAIL)
+_NEG_DATE_RX = re.compile(_NEG_DATE.translate(_FINALS), re.I)
+
+
 def _strip_neg_now(t: str, sep: str = " ; ") -> str:
-    return _NEG_NOW_RX.sub(sep, t)
+    return _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t))
 
 
 def extract_date(t: str, today: date) -> tuple[date | None, bool]:
@@ -2661,6 +2685,12 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
         if wm:
             return _next_weekday_he(ctx.today, _WEEKDAYS[wm.group(1)], wm.group(2) or "")
         bd = _bare_day(t, ctx.today, need_marker=ctx.state == State.PROMISED)
+        if bd is None:
+            # מנהל 485 (מבקר 303🟡): «לא ב-15, רק ב-20» / «לא ב-15 אלא ב-20» / «לא היום אלא ב-15» ⇒ היה UNKNOWN (כרטיס):
+            # אחרי מחיקת המועד השלול נשארים «, רק ב-20» / «אלא ב-20» — החלופה היא יום-לבד עם רישא של פיסוק/«אלא».
+            u = re.sub(_c(r"^\W*(?:(?:אלא|רק|but|only|rather|instead)(?![\w])\W*)*"), "", t)
+            if u != t and u:
+                bd = _bare_day(u, ctx.today, need_marker=True)
         if bd is not None:
             return bd, False
     if d is None:
