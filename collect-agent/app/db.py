@@ -189,7 +189,10 @@ class DB:
         # ברשימת הפתוחות. due_owner_at = בעל העסק קבע את המועד ⇒ סנכרון לא דורס אותו. SQL קבוע (שער האבטחה)
         for col, ddl in (
                 ("due_estimated", "ALTER TABLE invoices ADD COLUMN due_estimated INTEGER NOT NULL DEFAULT 0"),
-                ("due_owner_at", "ALTER TABLE invoices ADD COLUMN due_owner_at TEXT")):
+                ("due_owner_at", "ALTER TABLE invoices ADD COLUMN due_owner_at TEXT"),
+                # מנהל 492 (מבקר 308🟡 N): חשבונית API שעברה לבעלות הקובץ במעבר ל-CSV ⇒ שם המקור הקודם, עד
+                # שקובץ CSV מאשר אותה (NULL = מאומתת במקור הנוכחי)
+                ("adopted_from", "ALTER TABLE invoices ADD COLUMN adopted_from TEXT")):
             if col not in icols:
                 self.conn.execute(ddl)
         self.conn.commit()

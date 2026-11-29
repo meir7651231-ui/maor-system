@@ -411,7 +411,7 @@ test('block_reason: חסימה קשה משביתה; «לאשר מחדש» לא',
     assert.equal(blockKind(b), 'hard', b);
   for (const b of ['compliance', 'no_reply_to']) assert.equal(blockKind(b), 'hard', b);
   // critic סבב 51: CSV שחזר לאישור (24 ש׳ / חסר בייבוא) — השרת מתיר; הממשק השבית עם קוד גולמי
-  for (const b of ['approval_expired', 'approval_invalidated', 'amount_changed', 'amount_check', 'csv_stale', 'csv_missing_from_import']) {
+  for (const b of ['approval_expired', 'approval_invalidated', 'amount_changed', 'amount_check', 'csv_stale', 'csv_missing_from_import', 'csv_from_previous_source']) {
     assert.equal(blockKind(b), 'reapprove', b);
     assert.ok(REAPPROVE_LABEL[b], b);
   }

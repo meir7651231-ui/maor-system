@@ -474,12 +474,33 @@ class CollectService:
         """בחירת מקור. CSV ⇒ אין API. מקור שלא חובר (אין סודות/factory) ⇒ None ⇒ «לא מחובר»."""
         if system == "csv":
             self.gi = None
+            self._adopt_for_csv()
             return
         if system not in self._sources and self._source_factory is not None:
             built = self._source_factory(system)
             if built is not None:
                 self._sources[system] = built
         self.gi = self._sources.get(system)
+
+    def _adopt_for_csv(self) -> int:
+        """מנהל 492 (מבקר 308🟡 N): מעבר API ⇒ CSV השאיר את החשבוניות הפתוחות מה-API יתומות — קובץ עם אותו מספר
+        «יובאו 0» בלי הסבר, שורה «שולם» לא סגרה, ותזכורת מאושרת נתקעה לתמיד ב«ננסה שוב אוטומטית» (אין API).
+        עכשיו: הן עוברות לבעלות הקובץ (`csv:{מספר}`, source=csv) עם ההיסטוריה, הלקוח והמצב — ו-`adopted_from`
+        = המקור הקודם, עד ששורה בקובץ מאשרת אותן. מספר שכבר קיים כ-CSV ⇒ לא נוגעים (אין דריסה). חזרה ל-API ⇒
+        `_merge_csv_twin` מאמץ בחזרה (305). אידמפוטנטי."""
+        n = 0
+        for row in self.db.q("SELECT id, number, external_id FROM invoices WHERE status='open' AND source!='csv' "
+                             "AND number IS NOT NULL AND number!=''"):
+            new_ext = "csv:" + row["number"]
+            if self.db.one("SELECT 1 FROM invoices WHERE external_id=?", (new_ext,)):
+                continue
+            prev = provider_of(row["external_id"])
+            if self.db.update("UPDATE invoices SET external_id=?, source='csv', adopted_from=? "
+                              "WHERE id=? AND status='open' AND source!='csv'", (new_ext, prev, row["id"])):
+                n += 1
+        if n:
+            self.audit("system", "api_invoices_adopted_by_csv", {"invoices": n})
+        return n
 
     @property
     def source_system(self) -> str:
@@ -923,7 +944,7 @@ class CollectService:
                 # גם אם המסמך עדיין פתוח בחשבונית ירוקה
                 "status=CASE WHEN invoices.owner_paid_at IS NOT NULL THEN invoices.status "
                 "ELSE 'open' END, "
-                "source=excluded.source, credit_agorot=excluded.credit_agorot, "
+                "source=excluded.source, credit_agorot=excluded.credit_agorot, adopted_from=NULL, "
                 # סכום השתנה (תשלום חלקי) ⇒ טופס התשלום השמור נבנה על הסכום הישן ⇒ לא בשימוש
                 "payment_url=CASE WHEN invoices.amount_agorot<>excluded.amount_agorot "
                 "THEN NULLIF(excluded.payment_url,'') "
@@ -3800,6 +3821,11 @@ class CollectService:
         if inv["status"] != "open":
             return "closed"
         if inv["source"] == "csv":
+            if inv["adopted_from"]:
+                # מנהל 492 (מבקר 308🟡 N): הגיעה מהמקור הקודם ועוד לא הופיעה בקובץ ⇒ אין מול מה לוודא. חוזרת לאישור
+                # עם סיבה שאפשר לפעול לפיה (להעלות קובץ שכולל אותה / לסמן שולם), לא «ננסה שוב» לתמיד.
+                self._invalidate(r, "csv_from_previous_source")
+                return "failed"
             # review חור 7: תוקף 24 שעות **מאישור «הסכום עדיין פתוח»**, לא מהייבוא. פג ⇒ חוזר לאישור
             approved = _dt(r["decided_at"])
             if approved is None or self.clock() - approved > timedelta(hours=24):
