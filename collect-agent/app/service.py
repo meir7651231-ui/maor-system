@@ -822,6 +822,10 @@ class CollectService:
             return key
         name = self._norm_name(inv.client_name)
         row = self.db.one("SELECT name FROM customers WHERE external_id=?", (key,))
+        if row is None and inv.external_id.startswith("csv:"):
+            api = self._api_customer_for_csv(key, name)
+            if api is not None:
+                return api
         if row is None or not name or not self._norm_name(row["name"]) \
                 or self._norm_name(row["name"]) == name:
             return key
@@ -850,6 +854,42 @@ class CollectService:
                        json.dumps({"rename_invoice": ref["id"], "from_customer": ref["customer_id"]}) if ref else None))
             self.audit("system", "shared_contact_split", {"maybe_rename": True} if maybe_rename else {})
         return alt
+
+    def _api_customer_for_csv(self, key: str, name: str) -> str | None:
+        """מנהל 497 (מבקר 312🟡 U): אחרי מעבר API ⇒ CSV שורה בקובץ (בלי מזהה לקוח) קיבלה מפתח `phone:…`/`email:…`
+        ו«דנה» של ה-API (`cl1`) התפצלה ללקוח חדש — ההתכתבות נשארה אצל הישן, וייצוא בקשת העיון (סעיף 13) של לקוח
+        החשבונית יצא חלקי. עכשיו: כשאין עדיין לקוח במפתח הקשר הזה, ויש **בדיוק** לקוח API אחד באותו טלפון/מייל
+        **ובאותו שם** — זה אותו אדם ⇒ אותו לקוח (כמו ששני חשבוניות באותו טלפון ובאותו שם מתאחדות היום).
+        שם אחר / כמה מועמדים / בלי שם ⇒ ללא שינוי (הפיצול הבטוח של critic 26). עסק CSV בלבד ⇒ אין לקוחות API
+        ⇒ ביט-זהה. האינדקס נבנה פעם אחת לייבוא."""
+        if not name:
+            return None
+        idx = getattr(self, "_api_contact_idx", None)
+        if idx is None:
+            idx = {}
+            for c in self.db.q("SELECT external_id, name, phone, email, blocked_phone, blocked_email FROM customers "
+                               "WHERE external_id NOT LIKE 'phone:%' AND external_id NOT LIKE 'email:%' "
+                               "AND external_id NOT LIKE 'doc:%' AND external_id NOT LIKE 'csv:%'"):
+                cname = self._norm_name(c["name"])
+                if not cname:
+                    continue
+                keys = set()
+                ph = normalize_il_phone(c["phone"] or "")
+                if ph and ph != normalize_il_phone(c["blocked_phone"] or ""):
+                    keys.add("phone:" + ph)
+                em = (c["email"] or "").strip().lower()
+                if valid_email(em) and em != (c["blocked_email"] or "").strip().lower():
+                    keys.add("email:" + em)
+                for k in keys:
+                    idx.setdefault((k, cname), []).append(c["external_id"])
+            self._api_contact_idx = idx
+        hits = idx.get((key, name), [])
+        if len(hits) != 1:
+            return None
+        if not getattr(self, "_api_join_noted", False):
+            self._api_join_noted = True     # פעם אחת לייבוא — לא שורת יומן לכל שורה בקובץ
+            self.audit("system", "csv_joined_api_customer", {})
+        return hits[0]
 
     def _owned_by_same_contact(self, inv: Invoice, key: str) -> bool:
         """מנהל 388: החשבונית **כבר רשומה** אצל לקוח באותו טלפון/מייל (בשם אחר) — כלומר הפיצול נבע מייבוא
@@ -941,6 +981,8 @@ class CollectService:
         # מנהל 383: שמות החשבוניות בייבוא הזה — להבחין בין שינוי שם (כל חשבוניות הלקוח בשם החדש) לשיוך מחדש
         self._batch_names = {i.external_id: self._norm_name(i.client_name) for i in invoices
                              if i.status == 0 and i.amount_agorot > 0}
+        self._api_contact_idx = None   # מנהל 497
+        self._api_join_noted = False
         for inv in invoices:
             if _missing_doc_id(inv.external_id):
                 # critic סבב 43: מסמך בלי מזהה (id=null ב-GI, doc_uuid חסר ב-EZcount) ⇒ "" / "ezcount:" /

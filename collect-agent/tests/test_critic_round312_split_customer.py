@@ -14,8 +14,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 
 def _switched_with_history(svc):
     svc.sync()
@@ -35,7 +33,7 @@ def test_history_exists_before_switch_control(svc):
     assert _switched_with_history(svc) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 312 U: אחרי מעבר API⇒CSV ייצוא העיון של לקוח החשבונית חסר את ההתכתבות")
+
 def test_access_export_of_invoice_customer_includes_history(svc):
     before = _switched_with_history(svc)
     cid = svc.db.one("SELECT customer_id FROM invoices WHERE number='1001'")["customer_id"]
