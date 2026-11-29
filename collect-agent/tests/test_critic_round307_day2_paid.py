@@ -49,7 +49,6 @@ def test_mark_paid_endpoint_exists_control(svc):
     assert svc.db.one("SELECT status FROM invoices WHERE id=?", (iid,))["status"] == "closed"
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 307 L: פעולות לבעל עסק CSV אומרות «בחשבונית ירוקה»")
 @pytest.mark.parametrize("text", ["שילמתי אתמול בהעברה בנקאית", "יש טעות בשם בחשבונית, תתקנו ואשלם",
                                   "זה לא המספר שלי, תפסיקו"])
 def test_csv_business_actions_do_not_name_greeninvoice(svc, text):
@@ -59,7 +58,6 @@ def test_csv_business_actions_do_not_name_greeninvoice(svc, text):
     assert acts and not any("חשבונית ירוקה" in a for a in acts)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 307 M: ב-/app/ החי אין «שולם» (רק במוק)")
 def test_live_app_can_mark_paid():
     api = (WEB / "api.ts").read_text(encoding="utf-8")
     inv = (WEB / "pages" / "Invoices.tsx").read_text(encoding="utf-8")

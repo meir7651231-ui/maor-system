@@ -84,6 +84,20 @@ _GATE_HE = {
 }
 
 
+# מנהל 490 (מבקר 307🟡 L): המנוע (conversation.py, טהור) כותב לבעל העסק «לסמן/לתקן בחשבונית ירוקה» — המקור
+# ההיסטורי. עסק CSV/iCount/רווחית/EZcount ראה «בחשבונית ירוקה» בכרטיס. המיפוי בקריאה (לא בכתיבה) ⇒ גם טיוטות
+# ישנות וגם עסק שהחליף מקור מקבלים את שם המקור הנוכחי. חשבונית ירוקה ⇒ ביט-זהה.
+_SOURCE_IN = {"csv": "במערכת החשבוניות שלכם", "icount": "ב-iCount", "rivhit": "ברווחית", "ezcount": "ב-EZcount"}
+_SOURCE_FROM = {"csv": "ממערכת החשבוניות שלכם", "icount": "מ-iCount", "rivhit": "מרווחית", "ezcount": "מ-EZcount"}
+
+
+def source_wording(text: str, system: str | None) -> str:
+    """«בחשבונית ירוקה» / «מחשבונית ירוקה» ⇒ שם המקור של העסק. מקור לא מוכר / חשבונית ירוקה ⇒ ללא שינוי."""
+    if not text or system not in _SOURCE_IN:
+        return text
+    return text.replace("בחשבונית ירוקה", _SOURCE_IN[system]).replace("מחשבונית ירוקה", _SOURCE_FROM[system])
+
+
 def _iso(dt: datetime) -> str:
     return dt.astimezone(TZ).isoformat(timespec="seconds")
 
@@ -991,7 +1005,9 @@ class ConversationInbox:
         rows = self.db.q(sql + (" WHERE d.status=?" if status else "") +
                          " ORDER BY CASE d.escalate WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, d.id",
                          (status,) if status else ())
-        return [self._with_queue_reason(dict(r) | {"owner_actions": json.loads(r["owner_actions"] or "[]"),
+        system = getattr(getattr(self.svc, "s", None), "source_system", None)
+        return [self._with_queue_reason(dict(r) | {"owner_actions": [source_wording(str(a), system) for a in
+                                                                     json.loads(r["owner_actions"] or "[]")],
                                                    "amount_check": self._amount_check(r)}) for r in rows]
 
     def _amount_check(self, dr) -> list[dict]:
@@ -1194,7 +1210,8 @@ class ConversationInbox:
         if why in ("outside_window", "trial_expired", "restore_hold"):
             return False  # נשאר approved; flush() ישלח בחלון הבא (critic 175: גם אחרי חידוש משחזור)
         if why:
-            self._drop_approved(draft_id, cust, f"system:{why}", _GATE_HE.get(why, "השליחה נחסמה בשער השליחה"))
+            self._drop_approved(draft_id, cust, f"system:{why}", source_wording(
+                _GATE_HE.get(why, "השליחה נחסמה בשער השליחה"), getattr(self.svc.s, "source_system", None)))
             return False
         if self._withdraw_if_stale(dr):
             return False

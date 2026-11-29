@@ -9,7 +9,7 @@ import { TOKEN_KEY, readToken } from './lib/auth.ts';
 const sessionStore = () => { try { return sessionStorage; } catch { return undefined; } };
 import type { WeekPoint } from './lib/series.ts';
 import { systemNotices, type Notice } from './lib/notices.ts';
-import { ALREADY_APPROVED, alreadyDone, refreshOnReturn, retryDelayMs } from './lib/failure.ts';
+import { ALREADY_APPROVED, alreadyDone, failPrefix, refreshOnReturn, retryDelayMs } from './lib/failure.ts';
 import { settingsDraft } from './lib/settings.ts';
 import { toastMs } from './lib/toast.ts';
 import { reminderQueuedText } from './lib/draftQueue.ts';
@@ -63,7 +63,7 @@ interface Ctx {
   notices: Notice[];
   customerOf: (id: string) => Customer;
   approveAndSend: (invoiceId: string, step: Step, channels: Channel[], opts?: { confirmOpen?: boolean; confirmAmount?: boolean; seenHash?: string }) => Promise<void>;
-  markPaid: (invoiceId: string) => void;
+  markPaid: (invoiceId: string) => void | Promise<void>;
   reload: () => Promise<void>;
   toast: string | null;
   showToast: (t: string) => void;
@@ -286,7 +286,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         showToast('✓ אושר ונכנס לתור השליחה (דמו — לא נשלחה הודעה אמיתית)');
       },
-      markPaid: id => { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); },
+      markPaid: async id => {
+        if (!live) { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); return; }
+        // מנהל 490 (מבקר 307🟡 M): בחי — POST /invoices/{iid}/mark-paid. השרת סוגר, מבטל תזכורות ומוריד כרטיס «שילמתי».
+        // 400 «כבר לא פתוחה» (לחיצה כפולה / מכשיר אחר) ⇒ הודעת כשל + רענון, בלי «סומן».
+        try { await api.markPaid(Number(id)); }
+        catch (e) {
+          if (e instanceof AuthError) throw e;
+          await reload().catch(() => { /* stale */ });
+          showFail(failPrefix('לא סומן כשולם', (e as Error).message)); return;
+        }
+        await reload().catch(() => { /* stale ⇒ הפס «הנתונים לא עודכנו» */ });
+        showToast('✓ סומן כשולם — התזכורות ללקוח/ה על החשבונית הזו בוטלו');
+      },
     };
   }, [mode, health, today, business, customers, invoices, pendingBy, mergedBy, totals, series, sendWindow, restoreHold, csvFreshness, outbox, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, me, authNote, stale, dataSeq, dropSession, connect]);
   return <C.Provider value={value}>{children}</C.Provider>;

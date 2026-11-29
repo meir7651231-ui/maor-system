@@ -188,6 +188,8 @@ export const api = {
   // הפעלה 181: רק מה שהדשבורד מציג (6 האחרונות) — לא כל היומן בכל רענון
   outbox: (limit = 6) => j<{ dry_run: true; messages: OutMsg[]; total?: number }>(`/outbox?limit=${limit}`),
   resume: (cid: number) => j<unknown>(`/customers/${cid}/resume`, { method: 'POST' }),
+  // מנהל 490 (מבקר 307🟡 M): «שולם מחוץ למערכת» ב-/app/ החי — אותו מסלול של /ui (סוגר + מבטל תזכורות + audit)
+  markPaid: (iid: number) => j<unknown>(`/invoices/${iid}/mark-paid`, { method: 'POST' }),
   /** מנהל 310: בקשת עיון — כל המידע על לקוח אחד (קריאה בלבד; נרשם ב-access_log וב-audit בשרת) */
   customerData: (cid: number) => j<Record<string, unknown>>(`/customers/${cid}/data`),
   /** מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק + יומן הביקורת המלא — בעל העסק בלבד (403 לעובד/ת), נרשם ב-audit */

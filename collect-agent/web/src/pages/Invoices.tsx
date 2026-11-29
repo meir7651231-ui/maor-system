@@ -32,6 +32,17 @@ export function Invoices() {
     finally { setExporting(null); }
   };
   const live = mode === 'live';
+  // מנהל 490: «שולם» בחי — חימוש בלחיצה הראשונה, ביצוע בשנייה (לא לפני 400ms — מגן דאבל-טאפ)
+  const [armPaid, setArmPaid] = useState<string | null>(null);
+  const [armedAt, setArmedAt] = useState(0);
+  const [paying, setPaying] = useState<string | null>(null);
+  const armOrPay = async (id: string) => {
+    if (paying) return;
+    if (armPaid !== id) { setArmPaid(id); setArmedAt(Date.now()); return; }
+    if (Date.now() - armedAt < 400) return;
+    setPaying(id);
+    try { await markPaid(id); } finally { setPaying(null); setArmPaid(null); }
+  };
   const [q, setQ] = useState('');
   // הפעלה 164: «ועוד N» ממסך הסקירה מגיע עם #/invoices?f=drift ⇒ מסונן לתזכורות שהסכום שלהן השתנה (חי בלבד)
   // הפעלה 174: גם #/invoices?f=paused ⇒ מסונן ללקוחות מושהים
@@ -119,7 +130,12 @@ export function Invoices() {
                         {anchor && <button type="button" data-testid="in-merged" onClick={() => setOpen(anchor)}
                           title={`החשבונית הזו נכללת בתזכורת אחת יחד עם חשבונית ${anchor.number}. לחיצה פותחת את התזכורת`}
                           className="rounded-full bg-ink-50 border border-ink-200 px-2.5 py-1 text-xs font-medium text-ink-500 hover:bg-ink-200/60 cursor-pointer whitespace-nowrap">בתזכורת מאוחדת</button>}
-                        {!live && <Button size="sm" variant="outline" onClick={() => markPaid(i.id)}>שולם</Button>}
+                        {/* מנהל 490 (מבקר 307🟡 M): «שולם» גם בחי — «שולם מחוץ למערכת» (העברה/ביט/מזומן) דרך mark-paid: סוגר
+                            את החשבונית ומבטל תזכורות ⇒ בחי שתי לחיצות (הראשונה מחמשת, 400ms מגן דאבל-טאפ). במוק — כמו קודם. */}
+                        {i.status !== 'paid' && <Button size="sm" variant={live && armPaid === i.id ? 'primary' : 'outline'} data-testid="mark-paid"
+                          disabled={paying === i.id}
+                          title={live ? 'שולם מחוץ למערכת (העברה בנקאית, ביט, מזומן). סוגר את החשבונית בגבי ומבטל את התזכורות שלה' : undefined}
+                          onClick={() => live ? armOrPay(i.id) : markPaid(i.id)}>{paying === i.id ? 'מסמן…' : live && armPaid === i.id ? 'לאשר: שולם?' : 'שולם'}</Button>}
                       </div>
                     </td>
                   </tr>
