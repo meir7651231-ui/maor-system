@@ -7,6 +7,7 @@
 app-email-state, app-staff-owner-only, app-csv-fresh — גם בהרצה חוזרת, גם בלי עומס).
 פער שער: pytest המלא + ruff עברו ב-495 — אין בדיקה שמפרסרת את ה-JS של /ui, ו-20 המסעות לא רצים לפני push.
 הבדיקה: `node --check` על הסקריפט המוטמע.
+תוקן במנהל 496 (המירכאות הוחזרו); ה-xfail הוסר — הבדיקה עכשיו שער קבוע ב-pytest.
 """
 from __future__ import annotations
 
@@ -31,7 +32,6 @@ def test_ui_has_inline_script_control():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node לא מותקן")
-@pytest.mark.xfail(strict=True, reason="סבב 312 🔴: מנהל 495 שבר את תחביר ה-JS של /ui (מירכאות חסרות)")
 def test_ui_script_parses(tmp_path):
     f = tmp_path / "ui.js"
     f.write_text(_script(), encoding="utf-8")
