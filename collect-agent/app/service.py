@@ -452,6 +452,26 @@ def _closable_by(provider: str, external_id: str) -> bool:
     return provider_of(external_id) == provider
 
 
+def source_switch_preview(rows: list[tuple[str, str, str]], current: str) -> dict[str, int]:
+    """מנהל 506 (עיצוב, פתוח מאז 492): כמה חשבוניות **פתוחות** יושפעו ממעבר לכל מקור אחר — כדי שבעל העסק יראה
+    את המספר **לפני** השמירה, לא רק כרטיסים אחריה. טהור. rows = (external_id, source, number) של הפתוחות.
+    • יעד CSV (492 `_adopt_for_csv`): פתוחות שלא מהקובץ, עם מספר, שאין להן כבר תאום `csv:{מספר}` ⇒ יעברו לקובץ.
+    • יעד API (493 `_flag_csv_unmatched` / 495 `_flag_other_provider`): פתוחות שלא שייכות לספק היעד ⇒ ייבדקו
+      מולו בסנכרון הראשון. המקור הנוכחי לא מופיע (אין מעבר). רק ספירות — בלי מספרים/סכומים/PII."""
+    csv_ids = {ext for ext, src, _ in rows if src == "csv"}
+    out: dict[str, int] = {}
+    for key, sysdef in SOURCE_SYSTEMS.items():
+        if key == current:
+            continue
+        if sysdef.kind == "csv":
+            out[key] = sum(1 for ext, src, num in rows
+                           if src != "csv" and (num or "").strip() and "csv:" + num not in csv_ids)
+        else:
+            out[key] = sum(1 for ext, src, _ in rows
+                           if (src == "csv" or provider_of(ext) != key))
+    return out
+
+
 def csv_not_in_source_text(number: str, label: str) -> str:
     """מנהל 493 (מבקר 309🟠 P): כרטיס לבעל העסק — טהור, בלי סכום/פרטי לקוח מעבר למספר."""
     return (f"חשבונית {number} הגיעה מהקובץ (לפני המעבר ל{label}) ולא נמצאה ב{label}. היא לא סומנה כשולמה "
@@ -573,7 +593,11 @@ class CollectService:
         from . import settings_api
         has_csv = self.db.one("SELECT 1 FROM invoices WHERE source='csv' LIMIT 1") is not None
         connected = self.gi is not None and source_provider(self.gi) == self.s.source_system
-        return settings_api.design_view(self.s, self.db, api_connected=connected, has_csv=has_csv)
+        view = settings_api.design_view(self.s, self.db, api_connected=connected, has_csv=has_csv)
+        rows = [(r["external_id"] or "", r["source"] or "", r["number"] or "") for r in
+                self.db.q("SELECT external_id, source, number FROM invoices WHERE status='open'")]
+        view["source"]["switch_preview"] = source_switch_preview(rows, self.s.source_system)
+        return view
 
     def update_design_settings(self, body: dict, actor: str = "owner", is_owner: bool = True) -> dict:
         from . import settings_api

@@ -11,6 +11,22 @@ export const SOURCE_SYSTEMS: { key: SourceSystem; label: string; note: string }[
   { key: 'csv', label: 'קובץ CSV', note: 'ייבוא ידני' },
 ];
 export const sourceLabel = (k: SourceSystem | undefined) => SOURCE_SYSTEMS.find(x => x.key === k)?.label ?? 'חשבונית ירוקה (morning)';
+/** מנהל 506 (עיצוב, פתוח מאז 492): הודעת מעבר מקור — **לפני** השמירה, כמה חשבוניות פתוחות יושפעו ומה יקרה להן
+ *  (492 API⇒CSV: עוברות לקובץ ותזכורות ממתינות לאישור · 493/495 ⇒ API: נבדקות מול המקור החדש, מה שלא נמצא נשאר
+ *  פתוח ומסומן — שום דבר לא נסגר לבד). אין מעבר / אין ספירה מהשרת / 0 ⇒ null (בלי הודעה). טהור. */
+export function sourceSwitchNotice(from: SourceSystem, to: SourceSystem, preview: Partial<Record<SourceSystem, number>> | undefined): string | null {
+  if (from === to || !preview) return null;
+  const n = preview[to];
+  if (!n || n <= 0) return null;
+  const many = n === 1 ? 'חשבונית פתוחה אחת' : `${n} חשבוניות פתוחות`;
+  const prev = from === 'csv' ? 'מהקובץ' : `מ${/^[A-Za-z]/.test(sourceLabel(from)) ? '-' : ''}${sourceLabel(from)}`;
+  if (to === 'csv') {
+    return `${many} ${prev} ${n === 1 ? 'תעבור' : 'יעברו'} לניהול דרך הקובץ. תזכורות ${n === 1 ? 'עליה ימתינו לאישורכם עד שתופיע' : 'עליהן ימתינו לאישורכם עד שיופיעו'} בקובץ שתעלו, או עד שתסמנו «שולם». שום חשבונית לא תיסגר לבד.`;
+  }
+  const lbl = sourceLabel(to);
+  const to_ = `${/^[A-Za-z]/.test(lbl) ? '-' : ''}${lbl}`;
+  return `${many} שלא ${n === 1 ? 'הגיעה' : 'הגיעו'} מ${to_} ${n === 1 ? 'תיבדק' : 'ייבדקו'} מול ${lbl} בסנכרון הראשון. מה שלא יימצא שם יישאר פתוח, יסומן לבדיקה, ותזכורות עליו יחזרו לאישורכם. שום חשבונית לא תיסגר לבד.`;
+}
 /** מנהל 488 (מבקר 305🟡 I): כותרת המשנה במסך החשבוניות — לפי מקור העסק, לא «חשבונית ירוקה» קבוע.
  *  עסק CSV (או מקור ‎type=csv‎ אחרי ייבוא בלי API) ⇒ «מיובא מקובץ CSV»; מערכת API ⇒ «מסונכרן מ<המערכת>».
  *  בדמו ⇒ נוסח הדמו הקודם (ביט-זהה). חי בלי הגדרות מהשרת (sys חסר) ⇒ חשבונית ירוקה, כמו `sourceLabel`. טהור. */
@@ -29,6 +45,8 @@ export interface DesignSettings {
     // מהשרת (DESIGN.md §3ב). אופציונלי — שרת ישן בלי הבחירה ⇒ חשבונית ירוקה
     system?: SourceSystem; system_label?: string; docs_verified?: string;
     secrets?: Record<string, 'set' | 'missing'>; key_intake?: string;
+    /** מנהל 506: כמה חשבוניות פתוחות יושפעו ממעבר לכל מקור אחר (ספירה בלבד). שרת ישן ⇒ חסר ⇒ בלי הודעה. */
+    switch_preview?: Partial<Record<SourceSystem, number>>;
   };
   cadence_days: number[];
   rules: { max_reminders: number; window: string; friday_and_holiday_eve?: string; approval: string };
