@@ -15,8 +15,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 MP = Path(__file__).resolve().parents[1] / "web" / "src" / "components" / "MessagePreview.tsx"
 
 
@@ -25,7 +23,7 @@ def test_modal_is_aria_dialog_with_escape_control():
     assert 'role="dialog"' in src and 'aria-modal="true"' in src and "Escape" in src
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 315 W: מודאל «תצוגה ואישור» בלי לכידת מיקוד ובלי החזרת מיקוד")
+# מנהל 500: ה-xfail הוסר — לכידת Tab + החזרת מיקוד; התנהגות בדפדפן: web/e2e/app-modal-focus.mjs
 def test_modal_traps_and_restores_focus():
     src = MP.read_text(encoding="utf-8")
     traps = re.search(r"key\s*===\s*['\"]Tab['\"]", src) or re.search(r"useFocusTrap|focusTrap|trapFocus", src)

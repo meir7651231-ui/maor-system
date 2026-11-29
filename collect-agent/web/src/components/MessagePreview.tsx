@@ -79,9 +79,28 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
     if (live && pv) { setOn({ sms: !!liveSms, email: !!liveMail }); setTab(liveSms ? 'sms' : 'email'); if (pv.template_key) setStep(pv.template_key); }
   }, [live, pv, liveSms, liveMail]);
   const dialog = useRef<HTMLDivElement>(null);
+  // מנהל 500 (מבקר 315🟡 W): לכידת מיקוד — Tab/Shift+Tab מסתובבים בתוך הדיאלוג (aria-modal), ובסגירה
+  // המיקוד חוזר לכפתור שפתח («תצוגה ואישור»), לא ל-BODY.
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    opener.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
+    return () => { const o = opener.current; if (o && o.isConnected) o.focus(); };
+  }, []);
   useEffect(() => {
     dialog.current?.focus();
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      const isTab = e.key === 'Tab';
+      if (!isTab || !dialog.current) return;
+      const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement);
+      if (!els.length) { e.preventDefault(); dialog.current.focus(); return; }
+      const first = els[0], last = els[els.length - 1];
+      const a = document.activeElement;
+      const inside = a instanceof Node && dialog.current.contains(a);
+      if (e.shiftKey && (a === first || a === dialog.current || !inside)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !inside)) { e.preventDefault(); first.focus(); }
+    };
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [onClose]);
@@ -267,6 +286,8 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
 
 /** הפעלה 158: שלד התצוגה המקדימה בצורת החלון עצמו: עמודת פרטים ומסגרת טלפון עם בועת הודעה. צורות בלבד,
  *  מוסתרות מקורא מסך; הוא שומע «טוען תצוגה מקדימה…» פעם אחת. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 function PreviewSkeleton() {
   const bar = 'rounded-md bg-ink-200';
   return (
