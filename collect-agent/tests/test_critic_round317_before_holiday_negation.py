@@ -36,13 +36,11 @@ def test_before_holiday_positive_and_leading_negation_control():
     assert _d("לא לפני פסח") is None and _d("לא אוכל לשלם לפני פסח") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 317 X: «לפני פסח לא אוכל» ⇒ «עד ערב פסח» (שלילה אחרי הביטוי)")
 @pytest.mark.parametrize(("text", "wrong"), [("לפני פסח לא אוכל", EREV), ("before Passover is impossible", EREV),
                                            ("אחרי פסח לא אוכל", date(2027, 5, 5))])
 def test_trailing_negation_not_recorded(text, wrong):
     assert _d(text) != wrong
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 317: «לפני פסח שעבר» (עבר) ⇒ הבטחה לעתיד")
 def test_last_years_holiday_is_not_a_promise():
     assert _d("לפני פסח שעבר") != EREV

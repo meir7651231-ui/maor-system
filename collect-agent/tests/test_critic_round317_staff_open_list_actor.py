@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.test_critic_round201_staff_promise_decision import _api
 
 
@@ -33,7 +31,6 @@ def test_staff_mark_paid_attributed_control(svc, clock, monkeypatch):
     assert svc.db.one("SELECT actor FROM audit WHERE action='invoice_marked_paid'")["actor"].startswith("user:")
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 317 Y: אישור רשימת הפתוחות ע״י עובדת נרשם כ-owner")
 def test_staff_open_list_confirm_attributed_to_staff(svc, clock, monkeypatch):
     _staff_confirms(svc, clock, monkeypatch)
     assert svc.db.one("SELECT actor FROM audit WHERE action='open_list_confirmed'")["actor"].startswith("user:")

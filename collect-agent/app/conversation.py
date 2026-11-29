@@ -2114,12 +2114,12 @@ def holiday_after(t: str, today: date) -> tuple[date, str] | None:
     he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
     kind = None
     for m in _c(_HOLIDAY_AFTER_RX_HE).finditer(t):
-        if not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]):
+        if not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]) and not _holiday_tail_blocks(t, m.end()):
             kind = he_map.get(m.group(1))
             break
     if kind is None:
         for me in re.finditer(_HOLIDAY_AFTER_RX_EN, t, re.I):
-            if not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I):
+            if not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I) and not _holiday_tail_blocks(t, me.end()):
                 kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
                 break
     if kind is None:
@@ -2159,12 +2159,12 @@ def holiday_before(t: str, today: date) -> tuple[date, str] | None:
     kind = None
     m = _c(_HOLIDAY_BEFORE_RX_HE).search(t)
     if m is not None:
-        if _c(_HOLIDAY_BEFORE_NEG_HE).search(t[:m.start()]):
+        if _c(_HOLIDAY_BEFORE_NEG_HE).search(t[:m.start()]) or _holiday_tail_blocks(t, m.end()):
             return None
         kind = he_map.get(m.group(1))
     else:
         me = re.search(_HOLIDAY_BEFORE_RX_EN, t, re.I)
-        if me is None or re.search(_HOLIDAY_BEFORE_NEG_EN, t[:me.start()], re.I):
+        if me is None or re.search(_HOLIDAY_BEFORE_NEG_EN, t[:me.start()], re.I) or _holiday_tail_blocks(t, me.end()):
             return None
         kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
     if kind is None:
@@ -2266,6 +2266,27 @@ _NEG_REV_EN = (r"(?<!until\s)(?<!till\s)(?<!by\s)(?<!before\s)\b(?:(?:on|this|fo
                r"|won'?t|will\s+not|can'?t|cannot|not)\b"
                r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
 _NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.I)
+
+
+# מנהל 503 (מבקר 317🟠 X): «עד/לפני <חג>» (502) ו«אחרי <חג>» (481) בדקו שלילה רק **לפני** הביטוי — «לפני פסח לא אוכל»,
+# «before Passover is impossible» ⇒ «רשמנו… עד ערב פסח»; «אחרי פסח לא אוכל» ⇒ «אחרי פסח (עד 5.5)» — ההפך ממה שנאמר.
+# עכשיו: אותו מבנה של 487 (כינוי? + שלילה + מילת-המשך מרשימה סגורה או סוף-פסוקית) **צמוד אחרי** הביטוי ⇒ המופע לא נחשב.
+# «לפני פסח, לא אחרי» / «by Passover, not later» / «לפני פסח לא אשכח» / «not before» לא נוגעים. וגם 🟡: «לפני פסח שעבר»
+# / «before last year's Passover» = אזכור עבר, לא הבטחה ⇒ המופע לא נחשב.
+_HOLIDAY_TAIL_NEG_HE = (r"^\s*(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?(?:אינ\s+(?:לי|לנו)|לא|אי\s+אפשר|אינני|איני|בלתי\s+אפשרי)"
+                        r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
+_HOLIDAY_TAIL_NEG_EN = (r"^\s*(?:(?:i|we|it|that)\s+)?(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible"
+                        r"|is\s+not\s+possible|impossible|doesn'?t|does\s+not|won'?t|will\s+not|can'?t|cannot|not)\b"
+                        r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
+_HOLIDAY_TAIL_PAST = (r"^\s*(?:ה)?(?:שעבר|הקודמ|האחרונ|של\s+(?:ה)?שנה\s+(?:ה)?שעברה|אשתקד)(?![\w])"
+                      r"|^\s*(?:last\s+year|of\s+last\s+year|the\s+year\s+before)\b")
+_HOLIDAY_TAIL_RX = re.compile(_HOLIDAY_TAIL_NEG_HE.translate(_FINALS) + "|" + _HOLIDAY_TAIL_NEG_EN + "|"
+                              + _HOLIDAY_TAIL_PAST.translate(_FINALS), re.I)
+
+
+def _holiday_tail_blocks(t: str, end: int) -> bool:
+    """שלילה / אזכור-עבר צמודים **אחרי** ביטוי חג ⇒ המופע לא נחשב (מבקר 317 X)."""
+    return _HOLIDAY_TAIL_RX.search(t[end:]) is not None
 
 
 def _strip_neg_now(t: str, sep: str = " ; ") -> str:
