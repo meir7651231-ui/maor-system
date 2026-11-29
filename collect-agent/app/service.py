@@ -1011,8 +1011,8 @@ class CollectService:
             was_open = None
             if source == "csv":
                 self._csv_contact_moved(inv, cid)
-                reopened = self.db.one("SELECT id FROM invoices WHERE external_id=? AND status='closed' "
-                                       "AND owner_paid_at IS NULL", (inv.external_id,))
+                reopened = self.db.one("SELECT id, adopted_from FROM invoices WHERE external_id=? "
+                                       "AND status='closed' AND owner_paid_at IS NULL", (inv.external_id,))
                 was_open = self.db.one("SELECT id, amount_agorot, currency FROM invoices WHERE external_id=? "
                                        "AND status='open' AND owner_paid_at IS NULL", (inv.external_id,))
             else:
@@ -1064,7 +1064,8 @@ class CollectService:
                         self.db.x("UPDATE invoices SET paid_before_agorot=MAX(0, paid_before_agorot+?) "
                                   "WHERE id=?", (d, prev_cur["id"]))
             if reopened:
-                self._notify_csv_reopened(inv, reopened["id"], api=source != "csv")
+                self._notify_csv_reopened(inv, reopened["id"], api=source != "csv",
+                                          prev_source=reopened["adopted_from"] if source == "csv" else None)
             elif cur_changed:
                 pass   # «היתרה עלתה» בין מטבעות אינה השוואה — כרטיס המטבע מכסה
             elif was_open is not None and inv.amount_agorot > was_open["amount_agorot"] \
@@ -1603,7 +1604,8 @@ class CollectService:
                    "הלקוח הושהה — שום הודעה לא תצא לפרטים הישנים. עדכנו את הטלפון/המייל בכרטיס הלקוח וחדשו.",
                    key, _iso(self.clock())))
 
-    def _notify_csv_reopened(self, inv: Invoice, iid: int, api: bool = False) -> None:
+    def _notify_csv_reopened(self, inv: Invoice, iid: int, api: bool = False,
+                             prev_source: str | None = None) -> None:
         """מבקר 219ב🟡: חשבונית CSV שנסגרה לפי קובץ («שולם» / יתרה 0) ומופיעה שוב כפתוחה (קובץ ישן שהועלה
         בטעות / ייצוא לא מעודכן) נפתחה מחדש בשקט. עכשיו: כרטיס לבעל העסק — התזכורות עליה ממילא דורשות
         אישור פרטני, והכרטיס אומר לו לבדוק לפני שמאשר. כרטיס אחד לחשבונית ליום."""
@@ -1618,6 +1620,11 @@ class CollectService:
         body = (f"חשבונית {inv.number} נסגרה קודם במערכת החשבוניות, ועכשיו היא שוב פתוחה שם (למשל קבלה שבוטלה). "
                 "כדאי לוודא שהחוב באמת פתוח; אם היא נפתחה בטעות — סגרו אותה במערכת החשבוניות או השהו את הלקוח."
                 if api else
+                # מנהל 501: נסגרה במקור הקודם (לפני המעבר לקובץ), לא לפי קובץ — נוסח משלה
+                f"חשבונית {inv.number} נסגרה ב{_src_label(prev_source)} — המקור הקודם, לפני המעבר לקובץ — "
+                "ובקובץ הזה היא פתוחה. כדאי לוודא שהחוב באמת פתוח (אולי שולמה כבר); אם לא — סמנו שולם. "
+                "תזכורת עליה לא תצא בלי אישורכם."
+                if prev_source else
                 f"חשבונית {inv.number} נסגרה לפי קובץ קודם (שולם / יתרה 0), ובקובץ הזה היא שוב פתוחה. "
                 "אם הועלה בטעות קובץ ישן — העלו את הקובץ העדכני; אם החוב באמת פתוח — אפשר להמשיך. "
                 "תזכורת עליה לא תצא בלי אישורכם.")
@@ -1689,6 +1696,8 @@ class CollectService:
         הלקוח ומצבו (השהיה/מחלוקת/הסרה) נשמרים. CSV: מספר שכבר מגיע מה-API ⇒ השורה מדולגת
         (ה-API הוא מקור האמת). False ⇒ לדלג על השורה."""
         if source == "csv":
+            if self.s.source_system == "csv":
+                self._adopt_closed_for_csv(inv)
             return self.db.one("SELECT 1 FROM invoices WHERE number=? AND doc_type=? AND "
                                "source!='csv'", (inv.number, inv.doc_type)) is None
         if inv.doc_type != 305 or self.db.one("SELECT 1 FROM invoices WHERE external_id=?",
@@ -1701,6 +1710,26 @@ class CollectService:
                       (inv.external_id, source, twin["id"]))
             self.audit("system", "csv_invoice_adopted_by_api", {"invoice": twin["id"]})
         return True
+
+    def _adopt_closed_for_csv(self, inv: Invoice) -> None:
+        """מנהל 501 (שארית 🟡 N של 308/492): אחרי מעבר ל-CSV, `_adopt_for_csv` מאמץ רק חשבוניות **פתוחות**. חשבונית
+        שהמקור הקודם **סגר** (שולמה/בוטלה שם) ומופיעה בקובץ כפתוחה באותו מספר דולגה בשקט — «יובאו 0», והחוב
+        לא נראה בשום מקום. עכשיו: הקובץ הוא המקור ⇒ אותה שורה עוברת לבעלותו (`csv:{מספר}`), וה-ingest מזהה אותה
+        כ«נסגרה ונפתחה» ⇒ נפתחת מחדש עם כרטיס `csv_reopened` (נוסח «המקור הקודם») ואישור לפני כל תזכורת.
+        «שולם» של בעל העסק (owner_paid_at) ⇒ לא נוגעים (כמו היום). מספר שכבר קיים כ-CSV ⇒ לא נוגעים."""
+        new_ext = "csv:" + inv.number
+        if self.db.one("SELECT 1 FROM invoices WHERE external_id=?", (new_ext,)):
+            return
+        row = self.db.one("SELECT id, external_id FROM invoices WHERE number=? AND doc_type=? AND source!='csv' "
+                          "AND status='closed' AND owner_paid_at IS NULL ORDER BY id DESC LIMIT 1",
+                          (inv.number, inv.doc_type))
+        if row is None or self.db.one("SELECT 1 FROM invoices WHERE number=? AND doc_type=? AND source!='csv' "
+                                      "AND status='open'", (inv.number, inv.doc_type)):
+            return
+        prev = provider_of(row["external_id"])
+        if self.db.update("UPDATE invoices SET external_id=?, source='csv', adopted_from=? "
+                          "WHERE id=? AND status='closed' AND source!='csv'", (new_ext, prev, row["id"])):
+            self.audit("system", "api_invoice_adopted_reopened_by_csv", {"invoice": row["id"]})
 
     def sync(self) -> dict[str, int]:
         if self.s.source_system == "csv":
