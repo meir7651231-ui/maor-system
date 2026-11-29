@@ -3044,6 +3044,32 @@ _DEFER_UNTIL = (
 )
 
 
+# מנהל 504 («הבא» מ-270…503): «can't pay this week, next week» / «לא יכולה לשלם השבוע, בשבוע הבא» / «השבוע לא, שבוע הבא
+# כן» = לא עכשיו אבל כן במועד שנקב (מתי כן), לא קושי ⇒ היה cant_pay + הצעת פריסה (המועד שהלקוח נתן נבלע), ו«השבוע לא,
+# שבוע הבא כן» בהודעה ראשונה ⇒ «לא ברור». פסוקית-שלילה של התקופה הקרובה בלבד (עכשיו/היום/השבוע/החודש/now/today/this
+# week/this month) נמחקת; אם מה שנשאר בלי סיבת קושי ונותן מועד מאוחר מהיום ⇒ הבטחה. לא נוגע: «אולי/maybe» (היסוס),
+# «can't pay this week, I lost my job» (סיבה), מחלוקת/מצוקה/משפטי, «can't pay this week» לבד.
+_NEAR_HE = r"(?:עכשיו|היומ|כרגע|השבוע|החודש|בשבוע\s+הזה|בחודש\s+הזה)"
+_NOT_NEAR = (
+    r"\b(?:i\s+|we\s+)?(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+    r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+    r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)"
+    r"(?:\s+(?:it|this|that|you|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+(?:right\s+)?"
+    r"(?:now|today|tonight|this\s+(?:week|month))\b"
+    r"|^\W*not\s+(?:right\s+)?(?:now|today|this\s+(?:week|month))\b"
+    r"|(?<![\w])(?:אני\s+|אנחנו\s+)?(?:לא|אינ(?:ני)?|אי\s+אפשר)\s+(?:(?:יכול\w*|אוכל|נוכל|מסתדר\w*|מצליח\w*)\s+)?"
+    r"(?:(?:לשלמ|להעביר|לסדר)\s+)?(?:(?:את\s+)?(?:זה|החשבונ\w*|התשלומ)\s+)?" + _NEAR_HE + r"(?![\w])"
+    r"|(?<![\w])" + _NEAR_HE + r"\s+(?:(?:אני|אנחנו|זה)\s+)?(?:לא|אינ(?:ני)?|אי\s+אפשר)"
+    r"(?:\s+(?:יכול\w*|אוכל|נוכל|מסתדר\w*|מצליח\w*))?(?:\s+(?:לשלמ|להעביר))?(?![\w])"
+)
+_HEDGE = r"(?<![\w])(?:אולי|כנראה|נראה\s+לי|מקווה|נקווה|בתקווה)(?![\w])|\b(?:maybe|perhaps|probably|hopefully|might)\b"
+# מה שנשאר אחרי השלילה הוא פעולה אחרת (שיחה/קישור/בדיקה), לא תשלום ⇒ לא הבטחה.
+_NOT_PAY_ACT = (r"\b(?:call|calling|talk|speak|text|send|sending|email|e-mail|contact|remind|discuss|chat|update|let\s+you\s+know"
+                r"|get\s+back|check|see|look|link|meet|come\s+in|visit)\b"
+                r"|(?<![\w])(?:ו?ת?תקשר\w*|אתקשר|נתקשר|ו?נדבר|אדבר|תדבר\w*|ת?שלח\w*|אשלח|נשלח|תזכיר\w*|אחזור|נחזור|תחזר\w*"
+                r"|תחזור\w*|אבדוק|נבדוק|נראה|אראה|אעדכן|נעדכן|תעדכן\w*|קישור|לינק|נפגש|אגיע|אבוא|ניפגש|נסגור)(?![\w])")
+
+
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
     text = _fold(text)
@@ -3467,6 +3493,16 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             found.discard(Intent.CANT_PAY)
             found.discard(Intent.UNKNOWN)
             found.add(Intent.PROMISE)
+    # מנהל 504: «לא עכשיו/השבוע, אלא <מועד>» ⇒ הבטחה (ראו _NOT_NEAR).
+    if ctx is not None and (not found or found & {Intent.CANT_PAY, Intent.UNKNOWN}) and _s(_NOT_NEAR, t) and not _s(_HEDGE, t) \
+            and found <= {Intent.CANT_PAY, Intent.UNKNOWN, Intent.PROMISE}:
+        t2 = _c(_NOT_NEAR).sub(" ; ", t)
+        if not _hits(RX[Intent.CANT_PAY], t2) and not _s(_NOT_PAY_ACT, t2):
+            d2, _vague = extract_date_ctx(t2, ctx)
+            if d2 is not None and d2 > ctx.today:
+                found.discard(Intent.CANT_PAY)
+                found.discard(Intent.UNKNOWN)
+                found.add(Intent.PROMISE)
     # מנהל 274 (qa16 q16-25 🔴 מלכודת): «I paid a hundred percent attention in class» = ביטוי, לא טענת תשלום
     # ⇒ היה paid_claim (השהיית תזכורות). «paid attention» / «pay attention» נמחק ובודקים שוב.
     if Intent.PAID_CLAIM in found:
