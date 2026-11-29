@@ -2138,6 +2138,51 @@ def holiday_after(t: str, today: date) -> tuple[date, str] | None:
     return None
 
 
+
+# מנהל 502 («הבא» 2 של 501): «אשלם עד פסח» / «לפני ראש השנה» / «by Passover» ⇒ היה מעורפל ⇒ «עד איזה תאריך בערך?» אחרי
+# שהלקוח כבר נקב במועד. עכשיו נפתר מאותו לוח מובנה (policy.HOLIDAYS) ל**ערב החג** (יום לפני היום הראשון; «לפני החגים»
+# בתשרי = ערב ראש השנה). אותם גבולות כמו «אחרי»: רק כשערב החג היום או אחריו והחג מתחיל בתוך 60 יום; חגים שלא בטבלה
+# (חנוכה, פורים…) / רחוק / באמצע החג ⇒ ללא שינוי (מעורפל, שואלים). שלילה **בכל מקום לפני הביטוי באותו משפט**
+# («לא יכולה לשלם עד פסח» = רק אחריו, «not before Passover») ⇒ לא נפתר (שמרני — נשאר שאלה). «לקראת/בפסח» ⇒ ללא שינוי.
+_HOLIDAY_BEFORE_RX_HE = (r"(?<![\w])(?:עד|לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
+                         + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_BEFORE_RX_EN = (r"\b(?:before|by|until|till|ahead\s+of)\s+(?:the\s+)?("
+                         + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+_HOLIDAY_BEFORE_NEG_HE = r"(?<![\w])(?:לא|אי\s+אפשר|אינ|אינני|איני|בלי)(?![\w])[^.!?,;\n]*$"
+_HOLIDAY_BEFORE_NEG_EN = r"\b(?:not|never|can'?t|cannot|won'?t|unable|no\s+way)\b[^.!?,;\n]*$"
+_HOLIDAY_EVE_LABEL = {**_HOLIDAY_LABEL, "tishrei": "ראש השנה"}
+
+
+def holiday_before(t: str, today: date) -> tuple[date, str] | None:
+    """«עד פסח» / «before the holidays» ⇒ (ערב החג, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל). `t` מנורמל."""
+    he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
+    kind = None
+    m = _c(_HOLIDAY_BEFORE_RX_HE).search(t)
+    if m is not None:
+        if _c(_HOLIDAY_BEFORE_NEG_HE).search(t[:m.start()]):
+            return None
+        kind = he_map.get(m.group(1))
+    else:
+        me = re.search(_HOLIDAY_BEFORE_RX_EN, t, re.I)
+        if me is None or re.search(_HOLIDAY_BEFORE_NEG_EN, t[:me.start()], re.I):
+            return None
+        kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
+    if kind is None:
+        return None
+    for k, start, _end in _holiday_spans():
+        eve = start - timedelta(days=1)
+        if eve < today:
+            continue
+        if kind == "any":
+            if k not in ("pesach", "shavuot", "tishrei"):
+                continue
+        elif k != kind:
+            continue
+        if (start - today).days > _HOLIDAY_AFTER_HORIZON:
+            return None
+        return eve, _HOLIDAY_EVE_LABEL[k]
+    return None
+
 # qa21: מענה אוטומטי (מכונה, לא הלקוח). מנורמל (אותיות סופיות ⇒ רגילות).
 _AUTO_REPLY = (r"\bauto(?:matic)?[- ]?(?:reply|response|answer)\b|\bout\s+of\s+(?:the\s+)?office\b|\bdriving\s+focus\b"
                r"|\bi'?ll\s+see\s+your\s+message\s+when\b|\b(?:i\s+am|i'?m)\s+(?:currently\s+)?away\s+(?:until|till|from)\b"
@@ -2775,6 +2820,9 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
         ha = holiday_after(t, ctx.today)   # מנהל 481 (מבקר 300 C)
         if ha is not None:
             return ha[0], False
+        hb = holiday_before(t, ctx.today)   # מנהל 502: «עד פסח» ⇒ ערב החג
+        if hb is not None:
+            return hb[0], False
     if d is None and not vague and ctx.state == State.IDLE:
         do = _date_only(t, ctx.today)   # מנהל 263: הודעה ראשונה שהיא רק מועד (ב-AWAITING_OWNER — רק תיקון מפורש, 257)
         if do is not None:
@@ -4377,7 +4425,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     elif primary == Intent.PROMISE:
         dd, vague = extract_date_ctx(t, ctx)
         _ha = holiday_after(t, ctx.today) if dd is not None else None   # מנהל 481: «אחרי פסח» ⇒ הנוסח מזכיר את החג
-        _hol = f"אחרי {_ha[1]} (עד " if _ha is not None and _ha[0] == dd else ""
+        _hb = holiday_before(t, ctx.today) if dd is not None and _ha is None else None   # מנהל 502
+        _hol = (f"אחרי {_ha[1]} (עד " if _ha is not None and _ha[0] == dd else
+                f"עד ערב {_hb[1]} (" if _hb is not None and _hb[0] == dd else "")
         if dd is not None and dd >= ctx.today:
             promise_date = dd
             days = (dd - ctx.today).days
