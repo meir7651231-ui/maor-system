@@ -2177,8 +2177,33 @@ _NEG_DATE = (r"(?<![\w])ו?(?:לא|אינ\s+(?:לי|לנו)|אינ|אי\s+אפש
 _NEG_DATE_RX = re.compile(_NEG_DATE.translate(_FINALS), re.I)
 
 
+# מנהל 487 (הבא של 485/486): שלילה בסדר הפוך — «מחר אני לא יכולה», «מחר לא מתאים לי», «ביום ראשון אני לא יכולה, רק
+# בשני», «tomorrow doesn't work», «the 15th won't work for me» ⇒ נרשם «צפוי עד <בדיוק המועד שנשלל>», והשלול גבר על
+# החלופה. ביטוי-מועד (אותם פותחים של _NEG_DATE, ועד 3 מילות-המשך שאינן שלילה/כינוי/תנאי) ואחריו (כינוי?) + שלילה ⇒ נמחק.
+# הגנות: אחרי השלילה בעברית חייבת לבוא מילה מרשימה סגורה (יכולה/מתאים/טוב/לי…) או סוף-פסוקית — «מחר אני לא שוכחת»
+# / «ב-15 לא לפני» לא נוגעים; «עד מחר אני לא יכולה» / «until Monday I can't» (= מתי כן) לא נוגעים; «אשלם מחר אם לא
+# יהיה…» / «מחר כי היום לא» — «אם/כי/if/because» עוצרים את המשך-הביטוי; «the 15th, not before» / «not later» לא נוגעים.
+_REV_FILL_HE = (r"(?:" + _NEG_NOW_FILL_HE[3:-1] + r"|טוב|נוח|יסתדר|מסתדר|יעבוד|עובד|אפשר|יילכ|ילכ|יצא|יוצא)")
+_REV_NO_TAIL_HE = (r"(?:לא|ולא|אינ|אי|אינני|איני|אני|אנחנו|זה|לי|לנו|אמ|כי|ש|רק|אלא|אבל|אכ|אז|כנ|עד|ו?אשלמ|ו?נשלמ"
+                   r"|אעביר|נעביר)(?![\w])")
+_NEG_REV_HE = (r"(?<![\w])(?<!עד\s)(?<!עד\sה)(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+"
+               r"(?:\s+(?!" + _REV_NO_TAIL_HE + r")[^\s,.;:!?()]+){0,3}"
+               r"\s+(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?(?:אינ\s+(?:לי|לנו)|לא|אי\s+אפשר|אינני|איני)"
+               r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
+_DATE_EN_START = (r"(?:tomorrow|tmrw|tmr|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+                  r"|next\s+week|this\s+week|next\s+month|this\s+month|end\s+of|the\s+end|\d{1,2}(?:st|nd|rd|th)\b)")
+_REV_NO_TAIL_EN = (r"(?:not|isn'?t|is|doesn'?t|does|won'?t|will|can'?t|cannot|i|we|it|that|if|because|unless|but|and"
+                   r"|or|only|then|so|i'?ll|we'?ll)\b")
+_NEG_REV_EN = (r"(?<!until\s)(?<!till\s)(?<!by\s)(?<!before\s)\b(?:(?:on|this|for)\s+)?(?:the\s+)?(?=" + _DATE_EN_START
+               + r")\S+?(?=[\s,.;:!?()]|$)(?:\s+(?!" + _REV_NO_TAIL_EN + r")[^\s,.;:!?()]+){0,3}"
+               r"\s+(?:(?:i|we|it|that)\s+)?(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|doesn'?t|does\s+not"
+               r"|won'?t|will\s+not|can'?t|cannot|not)\b"
+               r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
+_NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.I)
+
+
 def _strip_neg_now(t: str, sep: str = " ; ") -> str:
-    return _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t))
+    return _NEG_REV_RX.sub(sep, _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t)))
 
 
 def extract_date(t: str, today: date) -> tuple[date | None, bool]:
