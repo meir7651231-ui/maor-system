@@ -13,8 +13,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 H = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך לתשלום\n"
 
 
@@ -36,7 +34,7 @@ def test_twin_adopted_single_thread_control(svc):
     assert [(r["external_id"], r["status"]) for r in rows] == [("doc1", "open")]
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 309 P: חשבונית CSV שה-API לא מכיר נסגרת במעבר ונספרת «נגבה»")
+
 def test_csv_only_invoice_not_counted_collected_after_switch(svc):
     _csv_then_api(svc)
     assert svc.dashboard()["totals"]["collected_agorot"] == 0

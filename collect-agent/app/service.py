@@ -412,10 +412,18 @@ _SYN_PHONE = re.compile(r"^(?:\+?972|0)5\d0000\d{3}$")
 def _closable_by(provider: str, external_id: str) -> bool:
     """סנכרון מלא סוגר רק חשבוניות שהמקור הזה אחראי להן. חשבונית ירוקה — כמו תמיד (הכול, חוץ
     מחשבוניות של adapter אחר); iCount/רווחית/EZcount — רק חשבוניות עם הקידומת שלהם."""
-    owner = provider_of(external_id)
-    if provider == "greeninvoice":
-        return owner in ("greeninvoice", "csv")
-    return owner == provider
+    # מנהל 493 (מבקר 309🟠 P): עד כאן חשבונית ירוקה «סגרה» גם חשבוניות CSV. אחרי מעבר CSV ⇒ API, חשבונית שקיימת
+    # רק בקובץ (חוב ישן / מערכת אחרת) נסגרה בסנכרון המלא הראשון ונספרה «נגבה». תאום באותו מספר כבר מאומץ ל-API
+    # (`_merge_csv_twin`, critic 3.6.4) לפני חישוב הנעלמות — אז מה שנשאר CSV הוא באמת לא של ה-API ⇒ לא נסגר כאן;
+    # `_flag_csv_unmatched` מסמן ומודיע לבעל העסק.
+    return provider_of(external_id) == provider
+
+
+def csv_not_in_source_text(number: str, label: str) -> str:
+    """מנהל 493 (מבקר 309🟠 P): כרטיס לבעל העסק — טהור, בלי סכום/פרטי לקוח מעבר למספר."""
+    return (f"חשבונית {number} הגיעה מהקובץ (לפני המעבר ל{label}) ולא נמצאה ב{label}. היא לא סומנה כשולמה "
+            "ונשארת פתוחה. שולמה? סמנו «שולם». עדיין פתוחה? אשרו מחדש את התזכורת עליה — או הוסיפו אותה "
+            f"ב{label}.")
 
 
 def is_synthetic_contact(phone: str, email: str) -> bool:
@@ -488,6 +496,8 @@ class CollectService:
         עכשיו: הן עוברות לבעלות הקובץ (`csv:{מספר}`, source=csv) עם ההיסטוריה, הלקוח והמצב — ו-`adopted_from`
         = המקור הקודם, עד ששורה בקובץ מאשרת אותן. מספר שכבר קיים כ-CSV ⇒ לא נוגעים (אין דריסה). חזרה ל-API ⇒
         `_merge_csv_twin` מאמץ בחזרה (305). אידמפוטנטי."""
+        # מנהל 493: חזרה לקובץ — הסימון «מהקובץ, לא נמצאה במקור ה-API» כבר לא רלוונטי (הקובץ הוא שוב המקור)
+        self.db.x("UPDATE invoices SET adopted_from=NULL WHERE source='csv' AND adopted_from='csv'")
         n = 0
         for row in self.db.q("SELECT id, number, external_id FROM invoices WHERE status='open' AND source!='csv' "
                              "AND number IS NOT NULL AND number!=''"):
@@ -993,11 +1003,40 @@ class CollectService:
             self._cancel_invoice(iid, "invoice_closed")
         if source != "csv":
             self._resolve_mass_vanish()
+            self._flag_csv_unmatched(provider or source, seen)
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
             out["review"] = held   # לקוחות שהושהו לבדיקת זיכוי (2.16) — רק כשיש
         return out
+
+    def _flag_csv_unmatched(self, provider: str, seen: set) -> int:
+        """מנהל 493 (מבקר 309🟠 P): מעבר CSV ⇒ API. חשבונית פתוחה מהקובץ שהמקור החדש לא מכיר **לא נסגרת** (היא לא
+        נגבתה — אחרת «נגבה» ו«שיעור החזר» מדווחים הכנסה שלא הייתה) ולא מבוטלת בשקט. פעם אחת לחשבונית
+        (`adopted_from='csv'` = «מהקובץ, לא נמצאה במקור הנוכחי»): תזכורת מאושרת עליה חוזרת לאישור עם סיבה
+        `csv_not_in_source`, וכרטיס לבעל העסק — שולמה ⇒ «שולם»; עדיין פתוחה ⇒ אישור מחדש (תקף 24 שעות, כמו CSV).
+        מסמך API באותו מספר בהמשך ⇒ `_merge_csv_twin` מאמץ ו-upsert מנקה את הסימון."""
+        label = SOURCE_SYSTEMS[provider].label if provider in SOURCE_SYSTEMS else "מערכת החשבוניות"
+        n = 0
+        for row in self.db.q("SELECT id, number, external_id, customer_id FROM invoices WHERE status='open' "
+                             "AND source='csv' AND adopted_from IS NULL"):
+            if row["external_id"] in seen or not self.db.update(
+                    "UPDATE invoices SET adopted_from='csv' WHERE id=? AND adopted_from IS NULL", (row["id"],)):
+                continue
+            n += 1
+            for r in self.db.q("SELECT id, status FROM reminders WHERE status='approved' AND (invoice_id=? OR id IN "
+                               "(SELECT reminder_id FROM reminder_invoices WHERE invoice_id=?))",
+                               (row["id"], row["id"])):
+                self._invalidate(r, "csv_not_in_source")
+            key = f"csvunm:{row['id']}"
+            if not self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)):
+                self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                          "message_id,created_at) VALUES(?,'system','owner',?,'csv_not_in_source',1,?,?)",
+                          (row["customer_id"], csv_not_in_source_text(row["number"], label), key,
+                           _iso(self.clock())))
+        if n:
+            self.audit("system", "csv_invoices_not_in_source", {"invoices": n, "provider": provider})
+        return n
 
     MASS_VANISH_MIN = 5   # מבקר 249: פחות מזה — עסק קטן שבאמת נגבה כולו (2–4 חשבוניות) לא נעצר
 
@@ -3821,7 +3860,9 @@ class CollectService:
         if inv["status"] != "open":
             return "closed"
         if inv["source"] == "csv":
-            if inv["adopted_from"]:
+            if inv["adopted_from"] and self.s.source_system == "csv":
+                # מנהל 493: תחת מקור API הסימון הוא «מהקובץ, לא נמצאה במקור» — בעל העסק כבר קיבל כרטיס ואישר מחדש ⇒
+                # כלל ה-24 שעות של CSV חל (למטה), בלי לולאת «חוזרת לאישור» לתמיד.
                 # מנהל 492 (מבקר 308🟡 N): הגיעה מהמקור הקודם ועוד לא הופיעה בקובץ ⇒ אין מול מה לוודא. חוזרת לאישור
                 # עם סיבה שאפשר לפעול לפיה (להעלות קובץ שכולל אותה / לסמן שולם), לא «ננסה שוב» לתמיד.
                 self._invalidate(r, "csv_from_previous_source")

@@ -30,6 +30,7 @@ const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }
   // מבקר 244: מטבע של חשבונית פתוחה השתנה במקור — סכומים במטבעות שונים לא מושווים
   currency_changed: { icon: '💱', title: 'מטבע של חשבונית השתנה במקור — הלקוח הושהה, לבדוק', tone: 'warn' },
   csv_balance_rose: { icon: '📂', title: 'יתרה של חשבונית עלתה בקובץ — אולי קובץ ישן, לבדוק', tone: 'warn' },
+  csv_not_in_source: { icon: '📂', title: 'חשבונית מהקובץ לא נמצאה במערכת החשבוניות — לא סומנה כשולמה, לבדוק', tone: 'warn' },
   doc_without_id: { icon: '🧾', title: 'מסמכים בלי מזהה ממערכת החשבוניות — לא נשלחות עליהם תזכורות', tone: 'warn' },
   // critic סבב 49: התראת הסכום החריג (הפעלה 123) הופיעה ככותרת כללית «הודעה מגבי» בטון מידע
   amount_check: { icon: '🔢', title: 'סכום חריג מאוד מהרגיל ללקוח — לבדוק לפני אישור', tone: 'warn' },
