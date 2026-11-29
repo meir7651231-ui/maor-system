@@ -4433,7 +4433,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"{name} מבקש/ת העתק/פירוט של {_numbers(ctx) or 'החשבונית'}."
         actions.append("לשלוח העתק חשבונית מחשבונית ירוקה")
     elif primary == Intent.HOW_TO_PAY:
-        if ctx.payment_link:
+        if ctx.payment_link and ctx.mixed_currency:
+            # מבקר 314🟡 V: הקישור (של החשבונית הראשונה, inbox._context) גובה מטבע אחד בלבד. היה: «(1,200 ₪ + $300)
+            # בקישור» ⇒ מי ששילמה חשבה שסגרה גם את ה-$. עכשיו: נוקבים רק בסכום שהקישור גובה, ועל השאר — פרטים בנפרד.
+            cur = ctx.invoices[0].currency
+            here = fmt_amount(sum(i.amount_agorot for i in ctx.invoices if i.currency == cur), cur)
+            rest: dict[str, int] = {}
+            for i in ctx.invoices:
+                if i.currency != cur:
+                    rest[i.currency] = rest.get(i.currency, 0) + i.amount_agorot
+            other = " + ".join(fmt_amount(v, c) for c, v in rest.items())
+            reply = (f"אפשר לשלם את {here} בקישור המאובטח: {ctx.payment_link}\n"
+                     f"על {other} נשלח לכם פרטי תשלום בנפרד. תודה!{sig}")
+            bump(Escalation.NORMAL)
+            tags.append("mixed_currency")
+            summary = f"{name} שאל/ה איך משלמים — נשלח קישור ל-{here}; על {other} אין קישור."
+            actions.append(f"לשלוח ללקוח פרטי תשלום ל-{other}")
+        elif ctx.payment_link:
             amt = f" ({total})" if total else ""
             reply = f"אפשר לשלם{amt} בקישור המאובטח: {ctx.payment_link}\nתודה!{sig}"
             summary = f"{name} שאל/ה איך משלמים — נשלח קישור תשלום."
