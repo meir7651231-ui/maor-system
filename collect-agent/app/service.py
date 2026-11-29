@@ -4621,7 +4621,7 @@ class CollectService:
         if self.db.one(decided_sql, (req["id"], cid)):
             raise _already()
         info = json.loads(req["detail"])
-        c = self.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))
+        c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (cid,))
         if approve and not (c and (c["paused_reason"] or "").startswith("promise:until=")):
             raise ValueError("הלקוח כבר לא בהשהיית הבטחה (השהיה אחרת גוברת) — אין מה להאריך")
         until = (date.fromisoformat(info["requested"]) + timedelta(days=1)).isoformat() if approve else None
@@ -4638,7 +4638,13 @@ class CollectService:
                      req["id"], cid)):
                 raise _already()
             if approve:
-                self.db.x("UPDATE customers SET paused_reason=? WHERE id=?", (f"promise:until={until}", cid))
+                # מנהל 486 (מבקר 304🟡 H): העדכון מותנה בהשהיה שנקראה. היה `WHERE id=?` בלבד ⇒ לקוחה שכתבה «אני חולקת»
+                # בין הקריאה לאישור ⇒ paused_reason חזר ל-promise:until (בעל העסק ראה «הבטחה», לא «מחלוקת») ונוצרה טיוטה
+                # «בעל העסק אישר» ללקוחה שחלקה. עכשיו: השהיה השתנתה ⇒ ValueError ⇒ rollback (גם רישום ההכרעה) ⇒ «רעננו».
+                if not self.db.update("UPDATE customers SET paused_reason=? "
+                                      "WHERE id=? AND paused_reason=? AND disputed=?",
+                                      (f"promise:until={until}", cid, c["paused_reason"], c["disputed"])):
+                    raise ValueError("המצב השתנה (הלקוח כבר לא בהשהיית הבטחה — ייתכן שהגיעה מחלוקת) — רעננו")
                 self._ledger_hold(cid, actor, pause=f"promise:until={until}")
                 self.db.x("UPDATE conversations SET pause_until=? WHERE customer_id=?", (until, cid))
                 # מנהל 395 (מבקר 232🟡): החשבונית שעליה ההבטחה עברה בקובץ CSV ללקוח אחר אחרי הבקשה (219א), והוא ירש את
@@ -4664,8 +4670,10 @@ class CollectService:
         if not self._table_exists("drafts"):
             return None
         from .conversation import _far_year, _he_date  # noqa: PLC0415 — אותו פורמט תאריך כמו בתשובה המקורית
-        cust = self.db.one("SELECT id, name, phone, email, opted_out FROM customers WHERE id=?", (cid,))
-        if cust is None or cust["opted_out"]:
+        cust = self.db.one("SELECT id, name, phone, email, opted_out, disputed FROM customers WHERE id=?", (cid,))
+        # מנהל 486 (מבקר 304🟡 H): לקוחה שחלקה על החוב (גם אם המחלוקת נכנסה תוך כדי ההכרעה) לא מקבלת «בעל העסק
+        # אישר/בדק את בקשתכם» — המחלוקת בטיפול בעל העסק, וההודעה הבאה אליה היא שלו.
+        if cust is None or cust["opted_out"] or cust["disputed"]:
             return None
         requested = date.fromisoformat(info["requested"])
         cap = date.fromisoformat(info["until"]) - timedelta(days=1)

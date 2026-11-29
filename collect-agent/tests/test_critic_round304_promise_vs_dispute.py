@@ -24,7 +24,6 @@ import pytest
 
 from app.conversation import respond
 from evals.harness import build_ctx
-from tests.test_critic_round276_more_concurrent_decisions import _run_inside
 
 DANA = "050-1234567"
 
@@ -50,26 +49,64 @@ def test_negated_dates_303_fixed_control():
     assert d("לא ב-15, רק ב-20") == date(2027, 4, 20) and d("no later than the 15th") == date(2027, 4, 15)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 304 H: מחלוקת בזמן «אשר» נדרסת ל-promise:until")
+def _after_read(svc, sql_prefix, during):
+    """מנהל 486: ההתערבות רצה מיד **אחרי** הקריאה «עדיין בהשהיית הבטחה?» (מחוץ ל-batch) — זה חלון המרוץ האמיתי.
+    ההוק המקורי של המבקר (בתוך ה-INSERT שבתוך ה-batch) הריץ את המחלוקת באותה טרנזקציה, ולכן כל תיקון שמבטל
+    (rollback) היה מוחק גם את המחלוקת עצמה — מגבלת הסימולציה בחוט אחד (ראו מנהל 455 ב-_in_thread)."""
+    orig = svc.db.one
+    state = {"done": False}
+
+    def one(sql, args=()):
+        row = orig(sql, args)
+        if not state["done"] and sql.startswith(sql_prefix):
+            state["done"] = True
+            during()
+        return row
+    svc.db.one = one
+
+    def undo():
+        assert state["done"], "ההתערבות לא רצה"
+        svc.db.one = orig
+    return undo
+
+
 def test_dispute_during_approve_is_not_overwritten(svc):
     cid = _promise_request(svc)
     seen = {}
+    drafts_before = svc.db.one("SELECT COUNT(*) n FROM drafts")["n"]
 
     def during():
         svc.inbound("sms", DANA, "אני לא חייבת לכם כלום, החשבונית שגויה")
         seen["pause"] = svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"]
-    undo = _run_inside(svc, "INSERT INTO audit(at,actor,action,detail) SELECT", during)
-    try:
+    undo = _after_read(svc, "SELECT paused_reason, disputed FROM customers", during)
+    with pytest.raises(ValueError, match="המצב השתנה"):
         svc.decide_promise_request(cid, True)
-    except ValueError:
-        pass
     undo()
     assert not seen["pause"].startswith("promise:")
     row = svc.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (cid,))
     assert row["disputed"] == 1 and row["paused_reason"] == seen["pause"]
+    # ההכרעה לא נרשמה (rollback) ואין טיוטת «בעל העסק אישר»
+    assert not svc.db.one("SELECT 1 FROM audit WHERE action='promise_request_approved'")
+    assert not svc.db.one("SELECT 1 FROM drafts WHERE body LIKE '%בעל העסק אישר%'")
+    assert svc.db.one("SELECT COUNT(*) n FROM drafts")["n"] >= drafts_before
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 304 🟡: «לא יאוחר מה-15»/«לא אחרי ה-15» ⇒ אין מועד (באנגלית יש)")
+def test_refuse_after_dispute_sends_no_notice(svc):
+    """מנהל 486: גם «סרב» על לקוחה שבינתיים חלקה — לא «בעל העסק בדק את בקשתכם» ללקוחה במחלוקת."""
+    cid = _promise_request(svc)
+    svc.inbound("sms", DANA, "אני לא חייבת לכם כלום, החשבונית שגויה")
+    assert svc.db.one("SELECT disputed FROM customers WHERE id=?", (cid,))["disputed"] == 1
+    assert svc.decide_promise_request(cid, False)["customer_update"] is None
+    assert not svc.db.one("SELECT 1 FROM drafts WHERE body LIKE '%בעל העסק בדק%'")
+
+
+def test_source_guard_conditional_promise_update():
+    from pathlib import Path
+    full = (Path(__file__).resolve().parents[1] / "app" / "service.py").read_text(encoding="utf-8")
+    src = full[full.index("def decide_promise_request"):full.index("def _promise_decision_notice")]
+    assert "WHERE id=? AND paused_reason=? AND disputed=?" in src
+
+
 @pytest.mark.parametrize("text", ["לא יאוחר מה-15", "לא אחרי ה-15", "אשלם לא יאוחר מה-15"])
 def test_hebrew_no_later_than(text):
     r = respond(text, replace(build_ctx({"state": "awaiting_date"}), today=date(2027, 3, 25)))

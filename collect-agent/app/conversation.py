@@ -325,7 +325,31 @@ def normalize(text: str) -> str:
     # "תודההההה" ⇒ "תודהה". מנהל 270: לא ספרות — «שילמתי 1000» נקרא 100 ₪, «אשלם 1000 לחודש» ⇒ ₪100 (50 תשלומים)
     t = re.sub(r"([^\d])\1{2,}", r"\1\1", t)
     t = re.sub(r"\s+", " ", t)
+    t = _NO_LATER_HE_RX.sub("עד ", t)   # מנהל 486 (מבקר 304🟡)
     return _amount_words_to_digits(t.strip())
+
+
+# מנהל 486 (מבקר 304🟡): «לא יאוחר מה-15» / «לא אחרי ה-15» / «אשלם לא יאוחר ממחר» ⇒ UNKNOWN או הבטחה בלי מועד
+# («עד מתי?» שוב), בעוד «no later than the 15th» ⇒ 15.4. = «עד ה-15» ⇒ משכתבים ל«עד» — רק כשאחריו פותח-ביטוי-מועד
+# (יום בחודש / מחר / יום בשבוע / סוף/תחילת / חודש-בשם), כך ש«לא אחרי פסח» (שלילה, מבקר 301 E) לא נוגע. «לא לפני
+# ה-15» = «ב-15 או אחריו» — לא «עד», לא נוגע (נשאר כרטיס/שאלה).
+def _no_later_he() -> re.Pattern[str]:
+    start = r"(?:יומ\s|-\s*\d{1,2}(?![\d./])|" + _NEG_DATE_START_HE + r")"
+    return re.compile((r"(?<![\w])ו?לא\s+(?:יאוחר|יותר\s+מאוחר|אחרי)\s+(?:מאשר\s+|מנ\s+|מ(?=\S))?(?=" + start + r")")
+                      .translate(_FINALS))
+
+
+class _LazyRx:
+    """התבנית תלויה ב-_NEG_DATE_START_HE שמוגדר בהמשך הקובץ ⇒ קומפילציה בשימוש הראשון."""
+    _rx: re.Pattern[str] | None = None
+
+    def sub(self, repl: str, t: str) -> str:
+        if self._rx is None:
+            type(self)._rx = _no_later_he()
+        return self._rx.sub(repl, t)
+
+
+_NO_LATER_HE_RX = _LazyRx()
 
 
 @cache
