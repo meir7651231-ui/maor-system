@@ -107,6 +107,7 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
+- [ ] **(מבקר 319ℹ️) 2,000 חשבוניות: רשימת הפתוחות (221,206px) ותור האישורים (2,007 כרטיסים, 180,973px) מרונדרים במלואם בלי עימוד; «הכול עדיין פתוח» מקפיא ~2.6 שנ׳ ב-390px. מתחת לסף, אבל גלילה ארוכה במובייל — לשקול עימוד/«הצג עוד».**
 - [x] ✅ מנהל 500 (לכידת Tab + החזרת מיקוד; `web/e2e/app-modal-focus.mjs`) · **(מבקר 315🟡 W) `web/src/components/MessagePreview.tsx` (~82–87): מודאל «תצוגה ואישור» בלי לכידת מיקוד — מ«ביטול» Tab אחד יוצא ל-BODY של הדף שמאחור (למרות aria-modal), ואחרי Escape המיקוד נשאר על BODY ולא חוזר ל«תצוגה ואישור». צפוי: לכידת Tab/Shift+Tab + החזרת מיקוד לכפתור הפותח.** xfail: `tests/test_critic_round315_keyboard_modal.py`
 - [ ] **🔴 (מבקר 312) `app/ui.html` (מנהל 495 `ab9a3f2e`): למחרוזת `csv_not_in_source` נמחקו המירכאות הסוגרות («…אשרו מחדש,») ⇒ כל הסקריפט של /ui נכשל (`pageerror: Invalid or unexpected token`): אין רשימה, תור או כפתורים. 9/20 מסעות e2e נכשלים (ui*, app-email-state, app-staff-owner-only, app-csv-fresh) — גם בהרצה חוזרת. תיקון: להחזיר את `"` לפני הפסיק.** xfail: `tests/test_critic_round312_ui_syntax.py` (node --check)
 - [x] ✅ מנהל 490 (כפתור «שולם» בחי ⇒ mark-paid, חימוש דו-שלבי; `tests/test_mgr490_source_wording_mark_paid.py`) · **(מבקר 307🟡 M) `web/src/pages/Invoices.tsx:122` — «שולם» רק כש-`!live`; ב-/app/ החי אין דרך לסמן «שולם מחוץ למערכת» (קיים ב-/ui ובשרת `POST /invoices/{iid}/mark-paid`), וגם בכרטיס «טוען/ת ששילם/ה» אין כפתור. עסק CSV שבדק בבנק — רק העלאת קובץ חדש. צפוי: «שולם» בחי דרך mark-paid.** xfail: `tests/test_critic_round307_day2_paid.py`
