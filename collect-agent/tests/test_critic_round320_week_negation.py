@@ -8,6 +8,9 @@
     «השבוע לא, בחודש הבא» ⇒ 28.3 («שבוע הבא») — הלקוחה אמרה חודש הבא; באנגלית אותו משפט ⇒ 10.4. התזכורת חוזרת
     שבועיים לפני המועד שנקבה.
   🟡 Z2 · «next week no, this week yes» ⇒ 28.3 — נרשם בדיוק השבוע שנשלל (במקום השבוע הנוכחי / שאלה).
+
+תוקן במנהל 507: Z1 — «הבא» צמוד לשם עצם (_NOUN_NEXT_HE) לא מקבל את יחידת השלילה; Z2 — «no»/«nope» בסוף-פסוקית
+אחרי ביטוי מועד = שלילה הפוכה (_NEG_REV_EN, כמו 487). «no problem/worries» לא נוגעים.
 """
 from __future__ import annotations
 
@@ -34,13 +37,34 @@ def test_week_negation_positives_control():
     assert _d("לא השבוע ולא בשבוע הבא") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 320 Z1: «השבוע לא, החודש הבא» ⇒ שבוע הבא")
 @pytest.mark.parametrize("text", ["השבוע לא, החודש הבא", "לא השבוע, החודש הבא", "השבוע לא, בחודש הבא"])
 def test_hebrew_next_month_after_week_negation(text):
     d = _d(text)
     assert d is not None and d >= date(2027, 4, 1)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 320 Z2: «next week no, this week yes» ⇒ השבוע שנשלל")
 def test_negated_next_week_not_recorded():
     assert _d("next week no, this week yes") != NEXT_WEEK
+
+
+@pytest.mark.parametrize("text", ["next week no", "next week nope, sorry", "tomorrow no"])
+def test_postposed_no_blocks_date(text):
+    assert _d(text) is None
+
+
+@pytest.mark.parametrize("text", ["next week no problem", "next week, no problem", "next week, no worries"])
+def test_no_problem_untouched(text):
+    assert _d(text) == NEXT_WEEK
+
+
+@pytest.mark.parametrize("text,want", [
+    ("לא השבוע, הבא", NEXT_WEEK), ("לא החודש, הבא", date(2027, 4, 10)),
+    ("not this week but next", NEXT_WEEK), ("השבוע לא, שבוע הבא כן", NEXT_WEEK),
+    ("לא השבוע, החודש הבא", date(2027, 4, 10)),
+])
+def test_bare_next_still_works(text, want):
+    assert _d(text) == want
+
+
+def test_next_year_not_coerced_to_next_week():
+    assert _d("השבוע לא, בשנה הבאה") != NEXT_WEEK

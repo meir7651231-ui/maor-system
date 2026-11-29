@@ -2263,7 +2263,7 @@ _REV_NO_TAIL_EN = (r"(?:not|isn'?t|is|doesn'?t|does|won'?t|will|can'?t|cannot|i|
 _NEG_REV_EN = (r"(?<!until\s)(?<!till\s)(?<!by\s)(?<!before\s)\b(?:(?:on|this|for)\s+)?(?:the\s+)?(?=" + _DATE_EN_START
                + r")\S+?(?=[\s,.;:!?()]|$)(?:\s+(?!" + _REV_NO_TAIL_EN + r")[^\s,.;:!?()]+){0,3}"
                r"\s+(?:(?:i|we|it|that)\s+)?(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|doesn'?t|does\s+not"
-               r"|won'?t|will\s+not|can'?t|cannot|not)\b"
+               r"|won'?t|will\s+not|can'?t|cannot|not|no(?=\s*(?:$|[,.;:!?()]))|nope)\b"
                r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
 _NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.I)
 
@@ -3077,6 +3077,8 @@ _BARE_NEXT_EN = r"\b(?:the\s+)?next(?:\s+one)?\b(?!\s*[a-z0-9])"
 _BARE_NEXT_HE = r"(?<![\w])(?:ב?ה|ב)בא(?![\w])"
 _UNIT_EN = {"week": "next week", "month": "next month"}
 _UNIT_HE = {"שבוע": "בשבוע הבא", "חודש": "בחודש הבא"}
+_NOUN_NEXT_HE = (r"(?<![\w])(?:ב|ל)?(?:ה)?(?:שבוע|חודש|שנה|יומ|פעמ|שבת|ראשונ|שני|שלישי|רביעי|חמישי|שישי|תשלומ"
+                 r"|משכורת|שכר)\s+(?:ה)?בא(?:ה)?(?![\w])")
 
 
 def _bare_next_unit(t: str, t2: str) -> str:
@@ -3086,7 +3088,8 @@ def _bare_next_unit(t: str, t2: str) -> str:
         if re.search(rf"\bthis\s+{key}\b", neg):
             return _c(_BARE_NEXT_EN).sub(rep, t2)
     for key, rep in _UNIT_HE.items():
-        if key in neg and not re.search(rf"{key}\s+(?:ה)?בא", t2):
+        # מבקר 320🟡 Z1: «השבוע לא, החודש הבא» — ה«הבא» כבר צמוד לשם עצם (חודש/שנה/יום…) ⇒ לא יתום, לא נוגעים.
+        if key in neg and not _s(_NOUN_NEXT_HE, t2):
             return _c(_BARE_NEXT_HE).sub(rep, t2)
     return t2
 
