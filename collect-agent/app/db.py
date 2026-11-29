@@ -192,7 +192,11 @@ class DB:
                 ("due_owner_at", "ALTER TABLE invoices ADD COLUMN due_owner_at TEXT"),
                 # מנהל 492 (מבקר 308🟡 N): חשבונית API שעברה לבעלות הקובץ במעבר ל-CSV ⇒ שם המקור הקודם, עד
                 # שקובץ CSV מאשר אותה (NULL = מאומתת במקור הנוכחי)
-                ("adopted_from", "ALTER TABLE invoices ADD COLUMN adopted_from TEXT")):
+                ("adopted_from", "ALTER TABLE invoices ADD COLUMN adopted_from TEXT"),
+                # מנהל 494 (מבקר 310🟡 Q): סכום שכבר שולם בתשלומים חלקיים בזמן שהחשבונית פתוחה (היתרה ירדה
+                # במקור, לא בזיכוי). «נגבה» = היתרה בסגירה + זה — אחרת פריסת תשלומים נספרת רק בתשלום האחרון
+                ("paid_before_agorot",
+                 "ALTER TABLE invoices ADD COLUMN paid_before_agorot INTEGER NOT NULL DEFAULT 0")):
             if col not in icols:
                 self.conn.execute(ddl)
         self.conn.commit()

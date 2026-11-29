@@ -363,8 +363,28 @@ def _other_currency(open_rows, closed_rows) -> list[dict]:
             s["at_risk_agorot"] += x["amount_agorot"]
     for r in closed_rows:
         if _cur(r) != "ILS":
-            slot(_cur(r))["collected_agorot"] += r["amount_agorot"]
+            slot(_cur(r))["collected_agorot"] += collected_of(r)
     return [by[c] for c in sorted(by)]
+
+
+def collected_of(row) -> int:
+    """מנהל 494 (מבקר 310🟡 Q): כמה נגבה בחשבונית סגורה = היתרה בסגירה + מה ששולם קודם בתשלומים חלקיים.
+    שורה בלי העמודה (שאילתה ישנה / DB לפני ההגירה) ⇒ היתרה בלבד, כמו קודם."""
+    try:
+        before = row["paid_before_agorot"] or 0
+    except (KeyError, IndexError):
+        before = 0
+    return row["amount_agorot"] + max(0, before)
+
+
+def partial_paid_delta(prev_amount: int, prev_credit: int, new_amount: int, new_credit: int) -> int:
+    """מנהל 494: שינוי ב«שולם קודם» כשיתרה פתוחה זזה באותו מטבע. ירידה שאינה זיכוי חדש = תשלום חלקי (+);
+    עלייה (קבלה שבוטלה במקור / תיקון כלפי מעלה) מחזירה תשלום שנרשם (−, ה-caller חוסם ב-0). טהור."""
+    credit_up = max(0, (new_credit or 0) - (prev_credit or 0))
+    drop = prev_amount - new_amount
+    if drop > 0:
+        return max(0, drop - credit_up)
+    return drop   # ≤ 0
 
 
 def ratio_half_up(num: int, den: int, scale: int = 1) -> int:
@@ -938,8 +958,8 @@ class CollectService:
                 if self._api_contact_changed(inv, cid):   # מנהל 414 (מבקר 247🟠): 219א גם ב-API
                     self._csv_contact_moved(inv, cid, api=True)
             # מבקר 244🟠: מטבע שהשתנה במקור נשאר הישן ⇒ «$1,100» כשהקובץ אומר ₪1,100
-            prev_cur = self.db.one("SELECT id, amount_agorot, currency FROM invoices WHERE external_id=? "
-                                   "AND status='open'", (inv.external_id,))
+            prev_cur = self.db.one("SELECT id, amount_agorot, currency, credit_agorot FROM invoices "
+                                   "WHERE external_id=? AND status='open'", (inv.external_id,))
             self.db.x(
                 "INSERT INTO invoices(external_id,number,doc_type,amount_agorot,currency,issued,"
                 "due,customer_id,status,payment_url,synced_at,source,credit_agorot,due_estimated) "
@@ -965,6 +985,16 @@ class CollectService:
                  inv.credit_agorot, int(bool(getattr(inv, "due_estimated", False)))))
             cur_changed = prev_cur is not None and self._note_currency_change(
                 prev_cur["id"], prev_cur["currency"], inv.currency, prev_cur["amount_agorot"], inv.amount_agorot)
+            if prev_cur is not None:
+                # מנהל 494 (מבקר 310🟡 Q): תשלום חלקי במקור — נצבר, כדי ש«נגבה» יספור את כל מה ששולם
+                if cur_changed:
+                    self.db.x("UPDATE invoices SET paid_before_agorot=0 WHERE id=?", (prev_cur["id"],))
+                else:
+                    d = partial_paid_delta(prev_cur["amount_agorot"], prev_cur["credit_agorot"],
+                                           inv.amount_agorot, inv.credit_agorot)
+                    if d:
+                        self.db.x("UPDATE invoices SET paid_before_agorot=MAX(0, paid_before_agorot+?) "
+                                  "WHERE id=?", (d, prev_cur["id"]))
             if reopened:
                 self._notify_csv_reopened(inv, reopened["id"], api=source != "csv")
             elif cur_changed:
@@ -5195,13 +5225,13 @@ class CollectService:
                 "email_state": estate(r["cemail"])})
         open_rows = [x for x in rows if x["status"] == "open"]
         outbox = self.sender.sent
-        closed_all = self.db.q("SELECT amount_agorot, currency, closed_at FROM invoices "
+        closed_all = self.db.q("SELECT amount_agorot, paid_before_agorot, currency, closed_at FROM invoices "
                                "WHERE status='closed'")
         # הפעלה 131: הסכומים ב-KPI הם שקלים בלבד. $500 ו-1,200 ₪ חוברו ל-«1,700 ₪»; מטבע אחר
         # מוחזר בנפרד ב-other_currency (סכום לכל מטבע, בלי המרה — אין לנו שער).
         closed = [r for r in closed_all if _cur(r) == "ILS"]
         ils_open = [x for x in open_rows if _cur(x) == "ILS"]
-        collected = sum(r["amount_agorot"] for r in closed)
+        collected = sum(collected_of(r) for r in closed)
         open_amt = sum(x["amount_agorot"] for x in ils_open)
         late = [x["days_overdue"] for x in open_rows if x["days_overdue"] > 0]
         messaged = {r["customer_id"] for r in self.db.q(
@@ -5284,10 +5314,10 @@ class CollectService:
             idx = (d - weeks[0]).days // 7
             if 0 <= idx < len(out):
                 if _cur(r) == "ILS":
-                    out[idx]["collected_agorot"] += r["amount_agorot"]
+                    out[idx]["collected_agorot"] += collected_of(r)
                     out[idx]["count"] += 1
                 else:
-                    other[idx][_cur(r)] = other[idx].get(_cur(r), 0) + r["amount_agorot"]
+                    other[idx][_cur(r)] = other[idx].get(_cur(r), 0) + collected_of(r)
         for point, by in zip(out, other, strict=True):
             if by:
                 point["other"] = [{"currency": c, "collected_agorot": by[c]} for c in sorted(by)]

@@ -39,7 +39,8 @@ def beta_metrics(db) -> dict:
             first_sent[r["invoice_id"]] = s
 
     closed_after, days, agorot = 0, [], 0
-    for r in db.q("SELECT id, amount_agorot, currency, closed_at FROM invoices WHERE status='closed' "
+    for r in db.q("SELECT id, amount_agorot, paid_before_agorot, currency, closed_at FROM invoices "
+                  "WHERE status='closed' "
                   "AND closed_at IS NOT NULL"):
         s = first_sent.get(r["id"])
         c = _dt(r["closed_at"])
@@ -47,7 +48,7 @@ def beta_metrics(db) -> dict:
             closed_after += 1
             days.append((c - s).total_seconds() / 86400)
             if (r["currency"] or "ILS") == "ILS":
-                agorot += r["amount_agorot"]
+                agorot += r["amount_agorot"] + max(0, r["paid_before_agorot"] or 0)   # מנהל 494 (310 Q)
 
     sent = db.one("SELECT COUNT(*) n FROM reminders WHERE status IN (?,?,?)", SENT)["n"]
     messaged = {r["customer_id"] for r in db.q(

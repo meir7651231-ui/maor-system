@@ -28,7 +28,6 @@ def test_regular_paid_counts_control(svc, fake_gi):
     assert _collected(svc) == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 310 Q: תשלום חלקי ⇒ «נגבה» סופר רק את היתרה האחרונה")
 def test_partial_then_full_payment_counts_whole_amount(svc, fake_gi):
     svc.sync()
     fake_gi.docs[0]["amount"] = "500.00"
