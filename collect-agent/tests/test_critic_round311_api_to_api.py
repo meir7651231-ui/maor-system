@@ -13,8 +13,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from app.demo_data import demo_source_factory
 
 
@@ -36,7 +34,6 @@ def test_icount_synced_and_nothing_sent_for_old_provider_control(svc):
     assert svc.dispatch() == []
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 311 S: מעבר GI⇒iCount — תזכורות על חשבוניות GI תקועות ב«ננסה שוב» לתמיד")
 def test_old_provider_reminders_get_actionable_reason(svc):
     _gi_then_icount(svc)
     svc.dispatch()

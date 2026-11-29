@@ -446,6 +446,17 @@ def csv_not_in_source_text(number: str, label: str) -> str:
             f"ב{label}.")
 
 
+def api_from_previous_text(number: str, old: str, new: str) -> str:
+    """מנהל 495 (מבקר 311🟡 S): כרטיס לבעל העסק אחרי מעבר בין שני ספקי API — טהור, בלי סכום/פרטי לקוח."""
+    return (f"חשבונית {number} הגיעה מ{old} (לפני המעבר ל{new}), ו{new} לא מכיר אותה — אז גבי לא יכולה לוודא "
+            "מולה שהיא עדיין פתוחה. היא לא סומנה כשולמה ונשארת פתוחה. שולמה? סמנו «שולם». עדיין פתוחה? אשרו "
+            f"מחדש את התזכורת עליה (האישור תקף 24 שעות) — או הוסיפו אותה ב{new}.")
+
+
+def _src_label(provider: str) -> str:
+    return SOURCE_SYSTEMS[provider].label if provider in SOURCE_SYSTEMS else "מערכת החשבוניות"
+
+
 def is_synthetic_contact(phone: str, email: str) -> bool:
     """טלפון בטווח הדמו 05X-000XXXX (או ריק) ומייל בדומיין example.* (או ריק). חייב לפחות אחד."""
     ph = re.sub(r"[\s\-()]", "", phone or "")
@@ -1034,6 +1045,7 @@ class CollectService:
         if source != "csv":
             self._resolve_mass_vanish()
             self._flag_csv_unmatched(provider or source, seen)
+            self._flag_other_provider(provider or source)
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
@@ -1066,6 +1078,48 @@ class CollectService:
                            _iso(self.clock())))
         if n:
             self.audit("system", "csv_invoices_not_in_source", {"invoices": n, "provider": provider})
+        return n
+
+    def _from_other_provider(self, inv) -> bool:
+        """מנהל 495: חשבונית API (לא CSV) של ספק אחר מהמקור הנוכחי — אין מול מה לרענן אותה."""
+        return inv["source"] != "csv" and self.s.source_system != "csv" and \
+            provider_of(inv["external_id"]) != self.s.source_system
+
+    def _unverifiable(self, inv) -> bool:
+        """אין מקור חי לרענון ⇒ בעל העסק מאשר במפורש «הסכום עדיין פתוח» (confirm_open, תקף 24 שעות)."""
+        return inv["source"] == "csv" or bool(inv["adopted_from"]) and self._from_other_provider(inv)
+
+    def _mark_from_previous_provider(self, inv) -> bool:
+        """מנהל 495 (מבקר 311🟡 S): מעבר בין ספקי API (חשבונית ירוקה ⇒ iCount) — החשבוניות הפתוחות של הספק הקודם
+        נשארו יתומות: אף סנכרון לא סוגר אותן (493 — «ה-API סוגר רק את שלו»), ותזכורת מאושרת עליהן נתקעה
+        «ננסה שוב אוטומטית» (refresh_failed) לתמיד. עכשיו, פעם אחת לחשבונית: `adopted_from` = הספק הקודם, תזכורת
+        מאושרת חוזרת לאישור עם `api_from_previous_source`, וכרטיס לבעל העסק (שולמה ⇒ «שולם»; פתוחה ⇒ אישור מחדש
+        עם «הסכום עדיין פתוח», תקף 24 שעות כמו CSV). לא נסגרת ולא נספרת «נגבה». חזרה לספק הקודם ⇒ upsert מנקה."""
+        old = provider_of(inv["external_id"])
+        if not self.db.update("UPDATE invoices SET adopted_from=? WHERE id=? AND adopted_from IS NULL "
+                              "AND status='open' AND source!='csv'", (old, inv["id"])):
+            return False
+        for r in self.db.q("SELECT id, status FROM reminders WHERE status='approved' AND (invoice_id=? OR id IN "
+                           "(SELECT reminder_id FROM reminder_invoices WHERE invoice_id=?))", (inv["id"], inv["id"])):
+            self._invalidate(r, "api_from_previous_source")
+        key = f"apiprev:{inv['id']}"
+        if not self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)):
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                      "message_id,created_at) VALUES(?,'system','owner',?,'api_from_previous_source',1,?,?)",
+                      (inv["customer_id"], api_from_previous_text(inv["number"] or "", _src_label(old),
+                                                                  _src_label(self.s.source_system)),
+                       key, _iso(self.clock())))
+        return True
+
+    def _flag_other_provider(self, provider: str) -> int:
+        """אחרי סנכרון מלא של `provider` — חשבוניות פתוחות של ספק API אחר מסומנות (`_mark_from_previous_provider`)."""
+        if provider != self.s.source_system:
+            return 0
+        n = sum(1 for row in self.db.q("SELECT * FROM invoices WHERE status='open' AND source!='csv' "
+                                       "AND adopted_from IS NULL")
+                if self._from_other_provider(row) and self._mark_from_previous_provider(row))
+        if n:
+            self.audit("system", "api_invoices_from_previous_source", {"invoices": n, "provider": provider})
         return n
 
     MASS_VANISH_MIN = 5   # מבקר 249: פחות מזה — עסק קטן שבאמת נגבה כולו (2–4 חשבוניות) לא נעצר
@@ -3316,7 +3370,7 @@ class CollectService:
                                   "usual_agorot": u, "currency": i["currency"]}
                                  for i, u in self._amount_outliers(invs)],
                 # הפעלה 133: approve דורש confirm_open לחשבונית מ-CSV; הממשק צריך לדעת להציג את התיבה
-                "needs_confirm_open": any(i["source"] == "csv" for i in invs),
+                "needs_confirm_open": any(self._unverifiable(i) for i in invs),   # מנהל 495: גם ספק קודם
                 # הפעלה 135: `/app/` הציג תזכורת מאוחדת כחשבונית העוגן בלבד (מספר אחד, סכום חלקי)
                 "numbers": [i["number"] for i in invs],
                 # הכרעת רכז: אילו מהחשבוניות בתזכורת על מועד מוערך (הנפקה+30, לא מועד מהמקור)
@@ -3365,9 +3419,10 @@ class CollectService:
                                "פתחו אותה שוב, בדקו ואשרו")
         invs = [self._invoice(i) for i in self.reminder_invoice_ids(reminder_id)] or \
             [self._invoice(r["invoice_id"])]
-        if any(i["source"] == "csv" for i in invs) and not confirm_open:
+        if any(self._unverifiable(i) for i in invs) and not confirm_open:
             # review חור 7: ב-CSV אין מקור לרענון ⇒ בעל העסק מאשר במפורש שהסכום עדיין פתוח
-            raise ValueError("חשבונית מ-CSV: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
+            what = "מ-CSV" if any(i["source"] == "csv" for i in invs) else "מהמקור הקודם"   # מנהל 495
+            raise ValueError(f"חשבונית {what}: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
                              "האישור תקף 24 שעות")
         if r["block_reason"] in HARD_BLOCKS:
             raise ValueError({"no_contact": "אין נייד או מייל תקין ללקוח — יש לעדכן בחשבונית ירוקה",
@@ -3910,6 +3965,19 @@ class CollectService:
                 self._invalidate(r, "csv_missing_from_import")
                 return "failed"
             return "open"   # ייבוא חוזר עם יתרה אחרת כבר עדכן את invoices (מבקר סבב 3)
+        if self._from_other_provider(inv):
+            # מנהל 495 (מבקר 311🟡 S): חשבונית של הספק הקודם — היה refresh_failed «ננסה שוב» לתמיד
+            if not inv["adopted_from"]:
+                self._mark_from_previous_provider(inv)   # מחזיר את התזכורת לאישור + כרטיס
+                if self.db.one("SELECT 1 FROM reminders WHERE id=? AND status='approved'", (r["id"],)):
+                    self._invalidate(r, "api_from_previous_source")
+                return "failed"
+            # בעל העסק קיבל כרטיס ואישר מחדש «הסכום עדיין פתוח» ⇒ תקף 24 שעות מהאישור (כמו CSV)
+            approved = _dt(r["decided_at"])
+            if approved is None or self.clock() - approved > timedelta(hours=24):
+                self._invalidate(r, "api_from_previous_source")
+                return "failed"
+            return "open"
         if self.gi is None or not self._source_owns(inv["external_id"]):
             self._mark_refresh_failed(r, "refresh_failed")
             return "failed"
