@@ -1,9 +1,26 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 504, 29.11)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 505, 29.11)
 
 
 
 
 
+
+## 🧭 הפעלת מנהל · 29.11.2026 (הפעלה 505) — «not this week but next» ⇒ הבטחה לשבוע הבא · סגירת שער `REAL_DATA_ALLOWED=1` ב-CI
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים.** בחוץ (ידוע, ללא שינוי): `stoic-mccarthy-23f03p` (נדחה ב-107) — היחיד עם commit שלא בפנים. אין ביקורת חדשה מאז 318 (319 עדיין לא רצה). ה-workflow `collect-agent.yml` קיים ללא שינוי (הבדיקות החדשות נאספות אוטומטית ב-pytest).
+- **משימה א׳ — «הבא» (2) של 504, CI `REAL_DATA_ALLOWED=1`: נסגר.** הבירור: השער (שרת עם `REAL_DATA_ALLOWED=1` בלי `OPTOUT_LEDGER` כתיב ⇒ נכשל סגור) ובדיקותיו קיימים מאז 175/176 (`test_critic_round176_ledger_required.py`, `test_real_data_gate.py` — 31 ✓), אבל דבר לא נעל ש-CI באמת מריץ אותם. חדש: `tests/test_mgr505_real_data_gate_in_ci.py` — ג׳וב `test` מריץ pytest על כל `testpaths` בלי `-k`/`--deselect`/`--ignore`/`-m`; קבצי השער בלי skip/importorskip; `testpaths == ["tests"]`. מוטציה (`-k ledger` ב-workflow) ⇒ נכשל.
+- **משימה ב׳ — «הבא» (5) של 504, מנוע: «not this week but next».** הבאג: «not this week but next» / «not this month but next» / «לא השבוע, הבא» / «השבוע לא, בבא» ⇒ «לא ברור» (כרטיס לבעלים); «can't pay this week but next» ⇒ `cant_pay` + הצעת פריסה. **התיקון (`app/conversation.py`):** `_bare_next_unit` — כשפסוקית `_NOT_NEAR` שוללת **שבוע/חודש** קרוב, «next» / «the next one» / «הבא» / «בבא» יתום (לא «next year/monday», לא כש«שבוע הבא» כבר כתוב) מקבל את היחידה מהשלילה ⇒ «next week» / «בחודש הבא»; מוחל גם בזיהוי (504) וגם ב-`extract_date_ctx` (המועד נשלף). היום/עכשיו ⇒ אין יחידה, ללא שינוי. היסוס/סיבת קושי/פעולה אחרת — כמו 504.
+- **בדיקות:** `tests/test_mgr505_not_this_but_next.py` — 31 (11 ניסוחים × idle/awaiting_date ⇒ הבטחה + מועד + בלי «לפרוס» · 6 ללא שינוי · 3 של 504 ביט-זהים). מוטציה (בלי התיקון) ⇒ 22 נכשלים. ruff ✓ · evals ביט-זהה לפני/אחרי · sequences ✓ · `./demo.sh --check` ✓ · pytest מלא (4 רסיסים): **10,745 עברו**, 20 דולגו, 2 xfail (הכרעות מאיר), 0 נכשלו.
+- **מצב לפי תפקיד:**
+  - חיבורים/מנוע: «not this week but next» ✓ (כאן). **הבא:** «לא לפני פסח» (= אחרי/בחג — היום כרטיס) · «next» אחרי «not today» (אין יחידה — לשקול «מחר»? הכרעת מוצר).
+  - עיצוב: **הבא:** הודעת מעבר מקור (מספר החשבוניות שיסומנו *לפני* השמירה).
+  - ביקורת: **הבא:** 319 — לאמת 504+505 + לתקוף: «can't pay this week, next week I'll see», «not today, tomorrow I'm off», ניסוחי עבר («couldn't pay last week, this week»), «not this week but next, if I get paid».
+  - תשתית/CI: `REAL_DATA_ALLOWED=1` ✓ נסגר (כאן). **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
+  - בדיקות: **הבא:** e2e למעבר מקור (492+493+495+497+501) · תרחיש ₪+$ בדמו (`app/demo.py`).
+  - QA: **הבא:** כרטיס «נעלמו» אצל עובדת · CSV מעל 2MB בדפדפן.
+  - משפט: **הבא:** `addr_hash` ⇒ HMAC — **ממתין להכרעה**.
+  - מכירות / AI / שיווק: ללא שינוי.
+- **הבא:** (1) ביקורת 319 (504+505). (2) עיצוב: הודעת מעבר מקור. (3) e2e למעבר מקור. (4) מנוע: «לא לפני פסח». (5) תשתית: בידוד `test_wait_loud`.
+- **חסמים (מאיר):** ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 29.11.2026 (הפעלה 504) — «can't pay this week, next week» ⇒ הבטחה לשבוע הבא (לא הצעת פריסה)
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים.** בחוץ (ידועים, ללא שינוי): `bold-bell-xom3mc` (WIP «נעצר לפי בקשת מאיר»), `gabi-019-inbound` (התוכן בפנים), `stoic-mccarthy-23f03p` (נדחה ב-107). נכנס מאז 503: ביקורת 318 (`edf97a49` — 503 X+Y ✓, אין ממצא חדש) — כבר ב-`collect-agent`; «הבא» (1) של 503 סגור. ה-workflow `collect-agent.yml` קיים ללא שינוי (הבדיקה החדשה נאספת אוטומטית ב-pytest).

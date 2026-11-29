@@ -2800,6 +2800,7 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
     if ctx is None:
         return None, False
     t = _promise_prep(t)   # מנהל 263
+    t = _bare_next_unit(t, t)   # מנהל 505: «not this week but next» ⇒ «next week» (רק כששלילת שבוע/חודש קרוב)
     t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
     # מנהל 261 (q13-11): «אשלםב20» — פועל הבטחה צמוד למילת היחס והיום (בלי רווח) ⇒ מפרידים
     t = re.sub(_c(r"(?<![\w])(אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|נפקיד)(ב|עד)(?=-?\d)"), r"\1 \2", t)
@@ -3068,6 +3069,26 @@ _NOT_PAY_ACT = (r"\b(?:call|calling|talk|speak|text|send|sending|email|e-mail|co
                 r"|get\s+back|check|see|look|link|meet|come\s+in|visit)\b"
                 r"|(?<![\w])(?:ו?ת?תקשר\w*|אתקשר|נתקשר|ו?נדבר|אדבר|תדבר\w*|ת?שלח\w*|אשלח|נשלח|תזכיר\w*|אחזור|נחזור|תחזר\w*"
                 r"|תחזור\w*|אבדוק|נבדוק|נראה|אראה|אעדכן|נעדכן|תעדכן\w*|קישור|לינק|נפגש|אגיע|אבוא|ניפגש|נסגור)(?![\w])")
+
+# מנהל 505 («הבא» 5 של 504): «not this week but next» / «לא השבוע, הבא» — ה«הבא» בלי שם עצם (week/month נאמר רק
+# בפסוקית השלילה) ⇒ היה «לא ברור». אחרי מחיקת השלילה, «next» / «the next one» / «הבא» / «בבא» יתום (לא «next year»,
+# «next Monday») מקבל את היחידה מהשלילה: שבוע ⇒ «next week», חודש ⇒ «next month». היום/עכשיו ⇒ אין יחידה, ללא שינוי.
+_BARE_NEXT_EN = r"\b(?:the\s+)?next(?:\s+one)?\b(?!\s*[a-z0-9])"
+_BARE_NEXT_HE = r"(?<![\w])(?:ב?ה|ב)בא(?![\w])"
+_UNIT_EN = {"week": "next week", "month": "next month"}
+_UNIT_HE = {"שבוע": "בשבוע הבא", "חודש": "בחודש הבא"}
+
+
+def _bare_next_unit(t: str, t2: str) -> str:
+    m = _s(_NOT_NEAR, t)
+    neg = m.group(0) if m else ""
+    for key, rep in _UNIT_EN.items():
+        if re.search(rf"\bthis\s+{key}\b", neg):
+            return _c(_BARE_NEXT_EN).sub(rep, t2)
+    for key, rep in _UNIT_HE.items():
+        if key in neg and not re.search(rf"{key}\s+(?:ה)?בא", t2):
+            return _c(_BARE_NEXT_HE).sub(rep, t2)
+    return t2
 
 
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
@@ -3496,7 +3517,7 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     # מנהל 504: «לא עכשיו/השבוע, אלא <מועד>» ⇒ הבטחה (ראו _NOT_NEAR).
     if ctx is not None and (not found or found & {Intent.CANT_PAY, Intent.UNKNOWN}) and _s(_NOT_NEAR, t) and not _s(_HEDGE, t) \
             and found <= {Intent.CANT_PAY, Intent.UNKNOWN, Intent.PROMISE}:
-        t2 = _c(_NOT_NEAR).sub(" ; ", t)
+        t2 = _bare_next_unit(t, _c(_NOT_NEAR).sub(" ; ", t))
         if not _hits(RX[Intent.CANT_PAY], t2) and not _s(_NOT_PAY_ACT, t2):
             d2, _vague = extract_date_ctx(t2, ctx)
             if d2 is not None and d2 > ctx.today:
