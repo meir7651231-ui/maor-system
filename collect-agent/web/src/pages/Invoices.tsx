@@ -13,6 +13,7 @@ import { hashParam } from '../router.ts';
 import { failPrefix } from '../lib/failure.ts';
 import { found } from '../lib/search.ts';
 import { api } from '../api.ts';
+import { invoicesSourceLine } from '../lib/settings.ts';
 import { dataExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 
 type Sort = 'late' | 'amount' | 'name';
@@ -20,7 +21,7 @@ type Filter = InvoiceStatus | 'all' | 'drift' | 'paused';
 const FILTERS: [InvoiceStatus | 'all', string][] = [['all', 'הכול'], ['open', 'פתוחות'], ['reminded', 'נשלחה תזכורת'], ['promised', 'הבטיח'], ['disputed', 'במחלוקת']];
 
 export function Invoices() {
-  const { invoices, today, customerOf, markPaid, mode, pendingOf, mergedAnchorOf, showToast, showFail, me } = useApp();
+  const { invoices, today, customerOf, markPaid, mode, pendingOf, mergedAnchorOf, showToast, showFail, me, business } = useApp();
   // מנהל 310: ייצוא בקשת עיון — מזהה הלקוח שההורדה שלו בדרך (מונע לחיצה כפולה)
   const [exporting, setExporting] = useState<number | null>(null);
   const exportData = async (cid: number, name: string) => {
@@ -59,7 +60,7 @@ export function Invoices() {
     <div className="space-y-5">
       <div>
         <h1 className="text-3xl font-extrabold">חשבוניות שלא שולמו</h1>
-        <p className="text-ink-500 mt-1">{live ? 'מסונכרן מחשבונית ירוקה (sandbox מדומה)' : 'מסונכרן מחשבונית ירוקה (דמו)'} · <b className="text-ink-900 num">{rows.length}</b> חשבוניות · <b className="text-ink-900">{fmtTotal(rows)}</b></p>
+        <p className="text-ink-500 mt-1"><span data-testid="inv-source">{invoicesSourceLine(live, business.sourceSystem, business.dataSource)}</span> · <b className="text-ink-900 num">{rows.length}</b> חשבוניות · <b className="text-ink-900">{fmtTotal(rows)}</b></p>
       </div>
       {/* הפעלה 185: במובייל (<640) החיפוש ברוחב מלא כמו המיון, והצ׳יפים 40px+ גובה (יעד-לחיצה) */}
       <div className="flex flex-wrap gap-3 items-center">

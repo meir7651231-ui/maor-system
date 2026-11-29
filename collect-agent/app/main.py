@@ -607,7 +607,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 isinstance(k, str) and k.isdigit() and isinstance(v, str) for k, v in raw_due.items()):
             raise HTTPException(422, "due: {מזהה חשבונית: YYYY-MM-DD}")
         due = {int(k): v for k, v in raw_due.items()}
-        return guard(lambda: svc.confirm_open_list(ids["still_open"], ids["paid"], due=due))
+        return guard(lambda: svc.confirm_open_list(ids["still_open"], ids["paid"], due=due,
+                                                plan_now=True))   # מנהל 488 (מבקר 305🟡 J)
 
     @app.get("/dashboard", dependencies=auth)
     def dashboard(request: Request, view: str | None = None):

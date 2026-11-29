@@ -1884,3 +1884,20 @@ test('תור: תשובה/הצעת פריסה ⇒ «בתור מאז · עוד N �
   assert.match(b.hint, /בתור מאז 20\.11 · עוד 3 ימים עד שתבוטל/); assert.doesNotMatch(b.hint, /יותר מ-4 ימים/);
   assert.match(planBadgeFor({ status: 'approved', offer_queued: true, queued_reason: 'trial_expired' })!.hint, /יותר מ-4 ימים/);
 });
+
+import { invoicesSourceLine } from '../src/lib/settings.ts';
+test('מנהל 488 (מבקר 305🟡 I): כותרת מסך החשבוניות לפי מקור העסק', () => {
+  assert.equal(invoicesSourceLine(false, undefined), 'מסונכרן מחשבונית ירוקה (דמו)');   // דמו ביט-זהה
+  assert.equal(invoicesSourceLine(true, undefined), 'מסונכרן מחשבונית ירוקה (sandbox מדומה)');   // שרת ישן ביט-זהה
+  assert.equal(invoicesSourceLine(true, 'greeninvoice', 'api'), 'מסונכרן מחשבונית ירוקה (sandbox מדומה)');
+  for (const [s, t] of [['csv', 'csv'], ['csv', undefined], ['greeninvoice', 'csv'], ['icount', 'csv']] as const) {
+    const l = invoicesSourceLine(true, s, t);
+    assert.match(l, /CSV/); assert.doesNotMatch(l, /חשבונית ירוקה|iCount/);
+  }
+  assert.match(invoicesSourceLine(true, 'icount', 'api'), /^מסונכרן מ-iCount/);
+  assert.match(invoicesSourceLine(true, 'rivhit', 'api'), /^מסונכרן מרווחית/);
+  assert.match(invoicesSourceLine(true, 'ezcount', 'api'), /EZcount/);
+  const src = readFileSync(new URL('../src/pages/Invoices.tsx', import.meta.url), 'utf-8');
+  assert.ok(!src.includes("'מסונכרן מחשבונית ירוקה (sandbox מדומה)'"));
+  assert.match(src, /invoicesSourceLine\(live, business\.sourceSystem, business\.dataSource\)/);
+});

@@ -145,6 +145,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const fromSettings = st?.business_name?.trim();
     const biz = fromSettings || o.messages.find(x => x.channel === 'sms')?.body.split(':')[0];
     if (biz && biz.length <= 40) setBusiness(b => ({ ...b, name: biz, ownerName: st?.owner_name?.trim() || biz }));
+    // מנהל 488 (מבקר 305🟡 I): מקור העסק מהשרת ⇒ כותרת מסך החשבוניות לפי המקור (עסק CSV לא «מחשבונית ירוקה»)
+    const src = st?.source;
+    if (src?.system || src?.type) setBusiness(b => ({ ...b, ...(src.system ? { sourceSystem: src.system } : {}),
+      dataSource: src.system === 'csv' || src.type === 'csv' ? 'csv' : 'api' }));
     return true;
   }, []);
   // 401 באמצע עבודה (הסשן פג אחרי 12 ש׳, העובד הושבת, יציאה מלשונית אחרת) ⇒ חזרה למסך הכניסה עם הסבר,

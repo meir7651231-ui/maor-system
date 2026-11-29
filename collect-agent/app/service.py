@@ -2339,7 +2339,8 @@ class CollectService:
                 "confirmed": [x for x in items if x["open_reviewed_at"]]}
 
     def confirm_open_list(self, still_open: list[int], paid: list[int],
-                          actor: str = "owner", due: dict[int, str] | None = None) -> dict:
+                          actor: str = "owner", due: dict[int, str] | None = None,
+                          plan_now: bool = False) -> dict:
         """בעל העסק מסמן: still_open ⇒ מותר לתזכר · paid ⇒ שולם מחוץ למערכת (ביט/העברה), נסגר כאן
         ולא יתוזכר. כל חשבונית פתוחה ממתינה עד שמסומנת. חשבונית בשני הצדדים ⇒ שגיאה.
         due = {id: YYYY-MM-DD}: תיקון מועד התשלום (בעיקר למועד מוערך) — רק לחשבונית שמסומנת «עדיין פתוח».
@@ -2377,7 +2378,29 @@ class CollectService:
             self._cancel_invoice(iid, "owner_marked_paid")
             done["paid"].append(iid)
         self.audit(actor, "open_list_confirmed", done)
+        # מנהל 488: plan_now (מסלול ה-API של הממשק) ⇒ טיוטות לאישור מיד; קוראים פנימיים (דמו/cron/CLI) כמקודם
+        done["planned"] = self._plan_after_confirm(still_open) if plan_now else []
         return {**done, **self.open_list()}
+
+    def _plan_after_confirm(self, still_open: list[int]) -> list[int]:
+        """מנהל 488 (מבקר 305🟡 J): אישור רשימת הפתוחות ⇒ מכינים מיד תזכורות **לאישור** ללקוחות של החשבוניות
+        שאושרו (אותו `_plan_customer` של ה-cron — אותם שערים: השהיה/מחלוקת/דחייה/סולם/מועד). היה: עסק חדש אישר
+        ונשאר עם «0 תזכורות מוכנות» + «הכול מטופל ✨» מול חוב באיחור עד ה-cron של הבוקר. לא שולח דבר — רק טיוטות
+        שממתינות לאישור. מנוי/ניסיון לא פעיל ⇒ כלום (כמו plan()). לקוחות אחרים לא נוגעים (ה-cron שלהם)."""
+        if not still_open or not self.trial()["active"]:
+            return []
+        now = self.clock()
+        cids = sorted({self._invoice(i)["customer_id"] for i in still_open})
+        self._roll_episodes(now)
+        created: list[int] = []
+        with self.db.batch():
+            for cid in cids:
+                rid = self._plan_customer(cid, now)
+                if rid:
+                    created.append(rid)
+        if created:
+            self.audit("system", "plan", {"created": created, "after": "open_list_confirmed"})
+        return created
 
     def mark_paid_outside(self, iid: int, actor: str = "owner") -> dict:
         """BACKLOG גבייה סוכן #3: «שולם מחוץ למערכת» (ביט/העברה/מזומן) מכל חשבונית פתוחה בדשבורד.

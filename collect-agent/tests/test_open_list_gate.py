@@ -33,7 +33,9 @@ def test_only_confirmed_invoices_get_reminders(api, svc):
     ids = [x["id"] for x in api.get("/open-list").json()["pending"]]
     r = api.post("/open-list/confirm", json={"still_open": [ids[0]], "paid": [ids[1]]})
     assert r.status_code == 200 and r.json()["pending"] == []
-    created = api.post("/plan").json()["created"]
+    # מנהל 488 (מבקר 305🟡 J): האישור מהממשק מכין מיד את התזכורת (לאישור); ה-cron שאחריו לא מכפיל
+    created = r.json()["planned"]
+    assert api.post("/plan").json()["created"] == []
     assert len(created) == 1
     assert svc.reminder_invoice_ids(created[0]) == [ids[0]]
 

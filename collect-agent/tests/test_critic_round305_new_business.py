@@ -19,14 +19,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.conftest import AUTH, OWNER_TOKEN
 
 WEB = Path(__file__).resolve().parents[1] / "web" / "src" / "pages"
-
 
 def _confirmed(svc):
     svc.sync()
@@ -37,20 +35,19 @@ def _confirmed(svc):
     assert r.status_code == 200, r.text
     return api
 
-
 def test_plan_after_confirm_builds_reminders_control(svc):
+    # מנהל 488: התזכורות כבר הוכנו באישור ⇒ ה-cron שאחריו לא מכין כפילות
     _confirmed(svc)
-    assert svc.plan()
+    before = svc.db.one("SELECT COUNT(*) n FROM reminders")["n"]
+    assert before > 0
+    svc.plan()
+    assert svc.db.one("SELECT COUNT(*) n FROM reminders")["n"] == before
 
-
-@pytest.mark.xfail(strict=True, reason="סבב 305 J: אחרי אישור רשימת הפתוחות אין תזכורת עד ה-cron — «הכול מטופל»")
 def test_confirm_open_list_leaves_something_to_approve(svc):
     api = _confirmed(svc)
     rows = api.get("/reminders?status=pending_approval&view=summary", headers=AUTH).json()
     assert rows
 
-
-@pytest.mark.xfail(strict=True, reason="סבב 305 I: «מסונכרן מחשבונית ירוקה» קבוע גם בעסק CSV")
 def test_invoices_source_label_not_hardcoded():
     src = (WEB / "Invoices.tsx").read_text(encoding="utf-8")
     assert "'מסונכרן מחשבונית ירוקה (sandbox מדומה)'" not in src

@@ -11,6 +11,15 @@ export const SOURCE_SYSTEMS: { key: SourceSystem; label: string; note: string }[
   { key: 'csv', label: 'קובץ CSV', note: 'ייבוא ידני' },
 ];
 export const sourceLabel = (k: SourceSystem | undefined) => SOURCE_SYSTEMS.find(x => x.key === k)?.label ?? 'חשבונית ירוקה (morning)';
+/** מנהל 488 (מבקר 305🟡 I): כותרת המשנה במסך החשבוניות — לפי מקור העסק, לא «חשבונית ירוקה» קבוע.
+ *  עסק CSV (או מקור ‎type=csv‎ אחרי ייבוא בלי API) ⇒ «מיובא מקובץ CSV»; מערכת API ⇒ «מסונכרן מ<המערכת>».
+ *  בדמו ⇒ נוסח הדמו הקודם (ביט-זהה). חי בלי הגדרות מהשרת (sys חסר) ⇒ חשבונית ירוקה, כמו `sourceLabel`. טהור. */
+export function invoicesSourceLine(live: boolean, sys: SourceSystem | undefined, type?: 'api' | 'csv'): string {
+  if (!live) return 'מסונכרן מחשבונית ירוקה (דמו)';
+  if (sys === 'csv' || type === 'csv') return 'מיובא מקובץ CSV — מתעדכן כשמעלים קובץ חדש';
+  const label = sys === 'greeninvoice' || sys === undefined ? 'חשבונית ירוקה' : sourceLabel(sys);
+  return `מסונכרן ${/^[A-Za-z]/.test(label) ? 'מ-' : 'מ'}${label} (sandbox מדומה)`;   // «מ-iCount», «מרווחית»
+}
 export interface DesignSettings {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
   sms: { primary: string; backup: string; sender: string };
