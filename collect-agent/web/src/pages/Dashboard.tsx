@@ -25,7 +25,9 @@ import { planApproveToast, type PlanApproveResult } from '../lib/draftQueue.ts';
 const AGING_COLOR: Record<Aging, string> = { notDue: 'bg-ink-400', d0_30: 'bg-due', d31_60: 'bg-late', d61_90: 'bg-red-500', d90p: 'bg-red-700' };
 
 export function Dashboard() {
-  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series } = useApp();
+  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health } = useApp();
+  // מבקר 306 K: הסימולציה רק כשהשרת מצהיר הדגמה (אין כניסת עובד/נתונים אמיתיים) — אחרת POST /inbound ⇒ 403
+  const demoSim = health?.demo_sim === true;
   const live = mode === 'live';
   const k = kpis(invoices, today);
   const aging = agingBuckets(invoices, today);
@@ -149,7 +151,7 @@ export function Dashboard() {
               ))}
             </ul>
           </Card>
-          {live && <><NeedsYou /><PlansCard /><Outbox /><ReplySim /></>}
+          {live && <><NeedsYou /><PlansCard /><Outbox />{demoSim && <ReplySim />}</>}
         </div>
       </div>
       {open && <MessagePreview invoice={open} onClose={() => setOpen(null)} />}

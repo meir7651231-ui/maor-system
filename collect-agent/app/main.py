@@ -422,6 +422,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if security.verify_webhook(wh_secret, request.headers.get("x-collect-timestamp"),
                                    request.headers.get("x-collect-signature"), body):
             return
+        # מבקר 306 K: סשן משתמש (עובד/ת מחובר/ת) ⇒ 403 מוסבר, לא 401 — אחרת הממשק מפרש «תוקף הכניסה פג» ומנתק
+        presented = security.bearer(request.headers.get("authorization"))
+        if presented and users.actor(presented) is not None:
+            raise HTTPException(403, "סימולציית תשובת לקוח זמינה רק בהדגמה. תשובות אמיתיות מגיעות מספק ה-SMS/המייל")
         raise HTTPException(401, "חתימה לא תקינה")
 
     auth = [Depends(owner)]
@@ -451,7 +455,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 "channels": list(svc.s.channels), "sms_provider": svc.s.sms_provider,
                 "trial": svc.trial(),
                 # הממשק: כש-True מוצגת רק כניסת עובד (מייל+סיסמה+קוד), בלי «קוד גישה משותף»
-                "login_required": require_login}
+                "login_required": require_login,
+                # מבקר 306 K: «סימולציה: לקוח עונה» רק בהדגמה — לא בבטא אמיתית (כניסת עובד). נתונים אמיתיים
+                # בלי REQUIRE_USER_LOGIN נחסמים כבר בעלייה (למעלה) ⇒ הדגל הזה מספיק
+                "demo_sim": not require_login}
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/ui", response_class=HTMLResponse)

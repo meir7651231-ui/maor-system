@@ -38,7 +38,7 @@ export const explainViolation = (msg: string) =>
 
 /** "תשובות לקוחות": כל תשובת חייב ⇒ סיכום לבעל העסק + טיוטת מענה. שום דבר לא נשלח בלי אישור. */
 export function Inbox() {
-  const { mode, drafts } = useApp();
+  const { mode, drafts, health } = useApp();
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
@@ -48,7 +48,7 @@ export function Inbox() {
       {mode !== 'live' ? (
         <Card className="p-8 text-center text-ink-500">התיבה זמינה בחיבור לשרת גבי (<span className="num">./demo.sh</span> ⇒ /app/).</Card>
       ) : drafts.length === 0 ? (
-        <Card className="p-8 text-center text-ink-500" >אין תשובות שמחכות לך ✨ — אפשר לנסות את «סימולציה: לקוח עונה» בסקירה.</Card>
+        <Card className="p-8 text-center text-ink-500" >אין תשובות שמחכות לך ✨{health?.demo_sim === true && ' — אפשר לנסות את «סימולציה: לקוח עונה» בסקירה.'}</Card>
       ) : (
         <ul className="space-y-4" data-testid="drafts">{drafts.map(d => <DraftCard key={d.id} d={d} />)}</ul>
       )}
