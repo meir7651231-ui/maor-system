@@ -326,6 +326,10 @@ def normalize(text: str) -> str:
     t = re.sub(r"([^\d])\1{2,}", r"\1\1", t)
     t = re.sub(r"\s+", " ", t)
     t = _NO_LATER_HE_RX.sub("עד ", t)   # מנהל 486 (מבקר 304🟡)
+    # מנהל 498: «אשלם ב-15 ולא לפני» / «ב-15 ולא לפני כן» — «לא לפני» כמשלים בסוף-פסוקית (בלי מועד אחריו) = המועד
+    # שכבר נאמר ⇒ היה «עד איזה תאריך?» / «לא ברור». נמחק; «לא לפני ה-15» (מועד אחריו) לא נוגע.
+    t = _NOT_BEFORE_TAIL_HE.sub("", t)
+    t = _DEFER_UNTIL_HE_RX.sub("אשלמ עד ", t)   # מנהל 498
     return _amount_words_to_digits(t.strip())
 
 
@@ -339,17 +343,34 @@ def _no_later_he() -> re.Pattern[str]:
                       .translate(_FINALS))
 
 
+_NOT_BEFORE_TAIL_HE = re.compile(r"(?<=\S)\s*,?\s*ו?לא\s+(?:לפני|קודמ)(?:\s+(?:כנ|זה|זה כבר))?(?=\s*(?:$|[,.;:!?()]))"
+                                 .translate(_FINALS))
+
+
+# מנהל 498: «לא יכולה לשלם עד יום שני» / «אני לא יכול לשלם לפני ה-15» = מתי כן ⇒ «אשלם עד …» (ראו _DEFER_UNTIL ב-detect).
+def _defer_until_he() -> re.Pattern[str]:
+    return re.compile((
+        r"(?<![\w])(?:לא|אינני|איני)\s+(?:(?:באמת|ממש|כרגע|עדיינ)\s+)?"
+        r"(?:יכול|יכולה|יכולימ|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלימ)\s+(?:לשלמ|להעביר|לסדר)"
+        r"(?:\s+(?:את\s+)?(?:זה|החוב|הסכומ|התשלומ|היתרה|החשבונית|הכל|הכול))?\s+(?:עד|לפני)\s+"
+        r"(?=(?:ה-?\s*\d{1,2}(?!\d))|" + _NEG_DATE_START_HE + r"|יומ\s|סופ|תחילת)").translate(_FINALS))
+
+
 class _LazyRx:
     """התבנית תלויה ב-_NEG_DATE_START_HE שמוגדר בהמשך הקובץ ⇒ קומפילציה בשימוש הראשון."""
-    _rx: re.Pattern[str] | None = None
+
+    def __init__(self, factory: Callable[[], re.Pattern[str]]) -> None:
+        self._factory = factory
+        self._rx: re.Pattern[str] | None = None
 
     def sub(self, repl: str, t: str) -> str:
         if self._rx is None:
-            type(self)._rx = _no_later_he()
+            self._rx = self._factory()
         return self._rx.sub(repl, t)
 
 
-_NO_LATER_HE_RX = _LazyRx()
+_NO_LATER_HE_RX = _LazyRx(_no_later_he)
+_DEFER_UNTIL_HE_RX = _LazyRx(_defer_until_he)
 
 
 @cache
@@ -2944,6 +2965,16 @@ _DENY_PROMISE = (r"(?<![\w])ו?(?:לא|אף פעמ לא|מעולמ לא|בכלל
                  r"|\b(?:never|didn'?t|did\s+not)\s+(?:say|said|promise|promised|agree|agreed)\b")
 
 
+# מנהל 498: «לא יכול/ה לשלם עד <מועד>» / «can't pay until <date>» — ראו ב-detect.
+_DEFER_UNTIL = (
+    r"\b(?:i\s+|we\s+)?(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+    r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+    r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)"
+    r"(?:\s+(?:it|this|that|you|anything|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+(?:until|till|til|before)\s+"
+    r"(?:the\s+)?(?=" + _DATE_EN_START + r"|(?:" + _EN_MON + r")\b|next\s+(?:monday|tuesday|wednesday|thursday|friday|week|month))"
+)
+
+
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
     text = _fold(text)
@@ -3356,6 +3387,17 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             found.discard(Intent.CANT_PAY)
             if not found:
                 found.add(Intent.UNKNOWN)
+    # מנהל 498 («הבא» מ-485…497): «I can't pay until Monday» / «לא יכולה לשלם עד יום שני» / «can't pay before the 15th»
+    # = דחייה למועד (מתי כן), לא קושי ⇒ היה cant_pay + הצעת פריסה בלי מועד, ו«I won't be able to pay until Monday»
+    # בהודעה ראשונה ⇒ «לא ברור». עכשיו ⇒ הבטחה (המועד נשלף כרגיל). סיבת קושי נוספת באותה הודעה («I lost my job»,
+    # «because I'm broke») ⇒ cant_pay נשאר (כרטיס ופריסה כמו קודם). רק כשאחרי «עד/until/before» בא פותח-ביטוי-מועד —
+    # «not paying until this is fixed» (מחלוקת) / «until I get paid» לא נוגעים.
+    if _s(_DEFER_UNTIL, t):
+        t2 = _c(_DEFER_UNTIL).sub(" ; ", t)
+        if not _hits(RX[Intent.CANT_PAY], t2) and not (found & {Intent.DISPUTE, Intent.DISTRESS, Intent.LEGAL}):
+            found.discard(Intent.CANT_PAY)
+            found.discard(Intent.UNKNOWN)
+            found.add(Intent.PROMISE)
     # מנהל 274 (qa16 q16-25 🔴 מלכודת): «I paid a hundred percent attention in class» = ביטוי, לא טענת תשלום
     # ⇒ היה paid_claim (השהיית תזכורות). «paid attention» / «pay attention» נמחק ובודקים שוב.
     if Intent.PAID_CLAIM in found:
