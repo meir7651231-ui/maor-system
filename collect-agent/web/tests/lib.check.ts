@@ -1901,3 +1901,29 @@ test('מנהל 488 (מבקר 305🟡 I): כותרת מסך החשבוניות ל
   assert.ok(!src.includes("'מסונכרן מחשבונית ירוקה (sandbox מדומה)'"));
   assert.match(src, /invoicesSourceLine\(live, business\.sourceSystem, business\.dataSource\)/);
 });
+
+import { openListSavedToast } from '../src/lib/dueEstimate.ts';
+test('מנהל 491: טוסט אחרי אישור הפתוחות — «הוכנו N תזכורות» מ-planned; שרת ישן/0 ⇒ ביט-זהה', () => {
+  const old = (o: number, p: number, f: number) => `נשמר: ${o} פתוחות${p ? ` · ${p} סומנו כשולמו` : ''}${f ? ` · ${f} מועדים תוקנו` : ''}`;
+  for (const [o, p, f] of [[3, 0, 0], [2, 1, 1], [0, 4, 0]] as const) {
+    assert.equal(openListSavedToast(o, p, f), old(o, p, f));          // שרת ישן (אין planned)
+    assert.equal(openListSavedToast(o, p, f, 0), old(o, p, f));       // ניסיון כבוי / אין מה לתזכר
+  }
+  assert.equal(openListSavedToast(3, 1, 0, 2), 'נשמר: 3 פתוחות · 1 סומנו כשולמו · הוכנו 2 תזכורות שמחכות לאישור שלך (עוד לא נשלח דבר)');
+  assert.match(openListSavedToast(1, 0, 0, 1), /הוכנה תזכורת אחת שמחכה לאישור שלך/);
+  assert.doesNotMatch(openListSavedToast(5, 0, 0, 3), /נשלח(?!ו)? (?!דבר)/);   // לא מבטיחים שליחה
+  const src = readFileSync(new URL('../src/components/OpenListCard.tsx', import.meta.url), 'utf-8');
+  assert.match(src, /openListSavedToast\(open\.length, paid\.length, fixed, res\?\.planned\?\.length\)/);
+});
+
+test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — אותו markPaid, חימוש דו-שלבי, רק לחשבוניות הפתוחות של הלקוח', () => {
+  const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf-8');
+  assert.match(src, /d\.intent === 'paid_claim' && <PaidClaimActions customerId=\{d\.customer_id\} \/>/);
+  const fn = src.slice(src.indexOf('function PaidClaimActions'));
+  assert.match(fn, /i\.status !== 'paid' && customerOf\(i\.customerId\)\?\.backendId === customerId/);   // בחי: c<iid> ⇒ backendId
+  assert.match(fn, /await markPaid\(id\)/);                       // אותו מסלול של מסך החשבוניות (store ⇒ POST mark-paid)
+  assert.match(fn, /if \(arm !== id\) \{ setArm\(id\)/);           // לחיצה ראשונה מחמשת בלבד
+  assert.match(fn, /Date\.now\(\) - armedAt < 400/);                // מגן דאבל-טאפ
+  assert.match(fn, /data-testid="claim-mark-paid"/);
+  assert.doesNotMatch(fn, /api\./);                                 // לא עוקף את ה-store (הודעות הצלחה/כשל אחידות)
+});

@@ -6,7 +6,7 @@ import { useApp } from '../store.tsx';
 import { fmtDate, fmtMoney } from '../lib/format.ts';
 import { Button, Card, inputCls } from './ui.tsx';
 import { DueEstimatedBadge } from './DueEstimatedBadge.tsx';
-import { dueCorrections, humanizeOpenListError, validDue } from '../lib/dueEstimate.ts';
+import { dueCorrections, humanizeOpenListError, openListSavedToast, validDue } from '../lib/dueEstimate.ts';
 
 type Mark = 'open' | 'paid';
 
@@ -38,10 +38,10 @@ export function OpenListCard({ count }: { count: number }) {
       const paid = chosen.filter(i => mark[i.id] === 'paid').map(i => i.id);
       const due = dueCorrections(open, dueEdit, Object.fromEntries(items.map(i => [i.id, i.due])));
       setErr(null);
-      await api.confirmOpenList(open, paid, due);
+      const res = await api.confirmOpenList(open, paid, due);
       setMark({}); setDueEdit({});
       const fixed = Object.keys(due).length;
-      showToast(`נשמר: ${open.length} פתוחות${paid.length ? ` · ${paid.length} סומנו כשולמו` : ''}${fixed ? ` · ${fixed} מועדים תוקנו` : ''}`);
+      showToast(openListSavedToast(open.length, paid.length, fixed, res?.planned?.length));
       await reload();
     } catch (e) {
       // 409 מהשרת (מועד לא תקין / חשבונית לא פתוחה) — ההודעה בעברית מהשרת, גלויה בכרטיס ולא רק בטוסט

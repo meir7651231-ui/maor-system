@@ -29,3 +29,11 @@ export function humanizeOpenListError(msg: string, items: { id: number; number: 
     return it ? `חשבונית ${it.number}` : m;
   });
 }
+
+/** מנהל 491 (הבא של 488/490): הטוסט אחרי אישור רשימת הפתוחות — כולל כמה תזכורות הוכנו לאישור (`planned` מהשרת,
+ *  מנהל 488). אין `planned` (שרת ישן) או 0 ⇒ ביט-זהה לנוסח הקודם. לא נשלח דבר — רק טיוטות שממתינות לאישור. */
+export function openListSavedToast(open: number, paid: number, fixed: number, planned?: number): string {
+  const base = `נשמר: ${open} פתוחות${paid ? ` · ${paid} סומנו כשולמו` : ''}${fixed ? ` · ${fixed} מועדים תוקנו` : ''}`;
+  if (!planned) return base;
+  return `${base} · ${planned === 1 ? 'הוכנה תזכורת אחת שמחכה' : `הוכנו ${planned} תזכורות שמחכות`} לאישור שלך (עוד לא נשלח דבר)`;
+}

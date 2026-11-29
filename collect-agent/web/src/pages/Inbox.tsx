@@ -137,6 +137,7 @@ function DraftCard({ d }: { d: Draft }) {
         {d.owner_actions.length > 0 && (
           <ul className="mt-2 space-y-1 text-sm text-ink-700" data-testid="draft-actions" aria-label="מה לעשות">{d.owner_actions.map(a => <li key={a}>☐ {a}</li>)}</ul>
         )}
+        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} />}
         {isPromiseOverLimit(d) && (
           <div className="mt-3 flex flex-wrap gap-2" data-testid="promise-request" role="group" aria-label="בדוק ואשר — המועד שהלקוח ביקש">
             <Button size="sm" disabled={busy || promiseLocked} data-testid="promise-approve"
@@ -168,5 +169,38 @@ function DraftCard({ d }: { d: Draft }) {
         </div>
       </Card>
     </li>
+  );
+}
+
+/** מנהל 491 (הבא של 490): «טוען/ת ששילם/ה» — בעל העסק בדק ומצא שהכסף נכנס ⇒ «שולם» ישירות מהכרטיס, לכל חשבונית
+ *  פתוחה של הלקוח/ה (אותו mark-paid של מסך החשבוניות: סוגר, מבטל תזכורות, audit). חימוש בלחיצה הראשונה, ביצוע
+ *  בשנייה (400ms מגן דאבל-טאפ). אין עוד פתוחות ⇒ האזור יורד; טיוטת המענה ללקוח נשארת לאישור/סגירה כרגיל. */
+function PaidClaimActions({ customerId }: { customerId: number }) {
+  const { invoices, markPaid, customerOf } = useApp();
+  const [arm, setArm] = useState<string | null>(null);
+  const [armedAt, setArmedAt] = useState(0);
+  const [paying, setPaying] = useState<string | null>(null);
+  // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
+  const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
+  if (!open.length) return null;
+  const click = async (id: string) => {
+    if (paying) return;
+    if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
+    if (Date.now() - armedAt < 400) return;
+    setPaying(id);
+    try { await markPaid(id); } finally { setPaying(null); setArm(null); }
+  };
+  return (
+    <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3" data-testid="paid-claim-actions">
+      <p className="text-sm font-bold text-ink-900">בדקת והכסף נכנס? סמנו «שולם» — החשבונית נסגרת והתזכורות שלה מתבטלות.</p>
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="סימון כשולם">
+        {open.map(i => (
+          <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
+            disabled={paying === i.id} onClick={() => void click(i.id)}>
+            {paying === i.id ? 'מסמן…' : arm === i.id ? `לאשר: #${i.number} שולם?` : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }

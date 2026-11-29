@@ -165,7 +165,7 @@ export interface OutMsg { id: string; channel: 'sms' | 'email'; to: string; body
 /** critic סבב 79: שער «אישור רשימת הפתוחות» — בלי אישור אין תזכורת. */
 export interface OpenItem { id: number; number: string; customer: string; amount_agorot: number; currency: string; due: string | null; source: string;
   /** d018a41: אין מועד במקור ⇒ הנפקה+30; ניתן לתיקון באישור */ due_estimated?: boolean }
-export interface OpenList { enabled: boolean; pending: OpenItem[]; confirmed: OpenItem[] }
+export interface OpenList { enabled: boolean; pending: OpenItem[]; confirmed: OpenItem[]; planned?: number[] }
 
 export const api = {
   openList: () => j<OpenList>('/open-list'),
