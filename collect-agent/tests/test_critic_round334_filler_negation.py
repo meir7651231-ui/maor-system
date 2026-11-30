@@ -8,6 +8,8 @@
     «לפני פסח» (21.4). קיים לפני 523. שער ה-fuzz של 322 כולל «{e} זה לא יקרה» אבל לא מילות מילוי (פשוט/באמת/ממש/כנראה).
   🟡 KK שלילת-שווא: «אוכל בלי בעיה לשלם לפני פסח», «אין לי שום בעיה לשלם לפני פסח», «לא אשכח לשלם לפני פסח» — וכן אותם
     ניסוחים עם «ב-15» ⇒ אין מועד (שאלה חוזרת), בעוד שעם «מחר»/«בשבוע הבא»/«אחרי פסח» ⇒ מועד. קיים לפני 523.
+
+✅ מנהל 525: JJ + KK תוקנו, xfail הוסרו (ראו tests/test_mgr525_filler_positive_idiom.py).
 """
 from __future__ import annotations
 
@@ -32,7 +34,6 @@ def test_523_and_plain_trailing_negation_control():
     assert _d("לפני פסח זה לא יקרה") is None and _d("אוכל בלי בעיה לשלם מחר") == date(2027, 3, 26)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 334 JJ: «X זה פשוט לא יקרה» ⇒ X נרשם")
 @pytest.mark.parametrize(("text", "negated"), [
     ("מחר זה פשוט לא יקרה", date(2027, 3, 26)), ("בשבוע הבא זה פשוט לא יקרה", date(2027, 3, 28)),
     ("אחרי פסח זה פשוט לא יקרה", date(2027, 5, 5)), ("לפני פסח זה פשוט לא יקרה", date(2027, 4, 21)),
@@ -41,7 +42,6 @@ def test_filler_inside_trailing_negation(text, negated):
     assert _d(text) != negated
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 334 KK: «בלי בעיה»/«אין בעיה»/«לא אשכח» + לפני פסח / ב-15 ⇒ אין מועד")
 @pytest.mark.parametrize(("text", "want"), [
     ("אוכל בלי בעיה לשלם לפני פסח", date(2027, 4, 21)), ("לא אשכח לשלם לפני פסח", date(2027, 4, 21)),
     ("אין לי שום בעיה לשלם ב-15", date(2027, 4, 15)),
