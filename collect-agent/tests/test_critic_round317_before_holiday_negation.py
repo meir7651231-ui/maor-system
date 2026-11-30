@@ -33,8 +33,9 @@ def _d(text):
 
 def test_before_holiday_positive_and_leading_negation_control():
     assert _d("אשלם לפני פסח") == EREV and _d("by Passover") == EREV
-    # מנהל 519: «לא לפני פסח» (שלילה צמודה) = מהחג והלאה ⇒ כמו «אחרי פסח» (5.5) — לא ערב החג; השלילה הרחוקה נשארת שאלה.
-    assert _d("לא לפני פסח") == date(2027, 5, 5) and _d("לא אוכל לשלם לפני פסח") is None
+    # מנהל 519: «לא לפני פסח» (שלילה צמודה) = מהחג והלאה ⇒ כמו «אחרי פסח» (5.5) — לא ערב החג.
+    # מנהל 523: גם השלילה הרחוקה («לא אוכל לשלם לפני פסח») = מהחג והלאה (5.5) — לעולם לא ערב החג (היה: שאלה).
+    assert _d("לא לפני פסח") == date(2027, 5, 5) and _d("לא אוכל לשלם לפני פסח") == date(2027, 5, 5)
 
 
 @pytest.mark.parametrize(("text", "wrong"), [("לפני פסח לא אוכל", EREV), ("before Passover is impossible", EREV),

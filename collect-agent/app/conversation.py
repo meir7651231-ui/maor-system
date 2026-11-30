@@ -2089,9 +2089,22 @@ _HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
 # היה שאלה («עד איזה תאריך?») אחרי שהלקוח נקב בגבול. הכרעה שמרנית: כמו «אחרי פסח» (שבוע אחרי סוף החג) — לא רודפים
 # בתוך החג ולא לפני הגבול שהלקוח קבע; מעבר ל-max_defer_days ⇒ אותו «בדוק ואשר». רק שלילה **צמודה** («לא לפני», «not
 # before») — «לא אוכל לשלם לפני פסח» (שלילה רחוקה) ללא שינוי (שאלה). אותם גבולות (60 יום, אזכור-עבר/שלילה אחרי ⇒ לא).
-_HOLIDAY_NOT_BEFORE_RX_HE = (r"(?<![\w])ו?לא\s+(?:לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
+# מנהל 523 («הבא» 5 של 522): שלילה **רחוקה** — «לא אוכל לשלם לפני פסח» / «אני לא יכולה להעביר את זה לפני פסח» / «לא
+# יהיה לי כסף לפני פסח» = אותו גבול כמו «לא לפני פסח» (רק מהחג והלאה) ⇒ היה שאלה («עד איזה תאריך?») אחרי שהלקוח נקב
+# בגבול, ובאנגלית («I can't pay before Passover») ⇒ cant_pay + הצעת פריסה. עכשיו ⇒ כמו 519 (שבוע אחרי סוף החג). פועל
+# מרשימה סגורה בלבד; «עד פסח» («לא אוכל לשלם עד פסח») ללא שינוי (שמרני, 502); סיבת קושי באותה הודעה ⇒ cant_pay נשאר.
+_HOLIDAY_FAR_NEG_HE = (r"(?:אני\s+|אנחנו\s+)?(?:לא|אינני|איני)\s+(?:(?:באמת|ממש|כרגע|עדיינ)\s+)?"
+                       r"(?:(?:יכול|יכולה|יכולימ|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלימ|אצליח|נצליח|מצליח\w*)"
+                       r"(?:\s+(?:לשלמ|להעביר|לסדר))?"
+                       r"(?:\s+(?:את\s+)?(?:זה|החוב|הסכומ|התשלומ|היתרה|החשבונית|הכל|הכול))?"
+                       r"|יהיה\s+(?:לי|לנו)(?:\s+(?:את\s+)?(?:ה)?כסף)?)\s+")
+_HOLIDAY_NOT_BEFORE_RX_HE = (r"(?<![\w])ו?(?:לא\s+|" + _HOLIDAY_FAR_NEG_HE + r")(?:לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
                              + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
-_HOLIDAY_NOT_BEFORE_RX_EN = (r"\b(?:not\s+before|no\s+(?:earlier|sooner)\s+than)\s+(?:the\s+)?("
+_HOLIDAY_FAR_NEG_EN = (r"(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+                       r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+                       r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)(?:\s+(?:it|this|that|you|anything"
+                       r"|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+before")
+_HOLIDAY_NOT_BEFORE_RX_EN = (r"\b(?:not\s+before|no\s+(?:earlier|sooner)\s+than|" + _HOLIDAY_FAR_NEG_EN + r")\s+(?:the\s+)?("
                              + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
 # מנהל 521 (מבקר 331🟡 GG): «לא לפני פסח ולא אחרי» / «neither before nor after Passover» / «not before or after Passover»
 # = סירוב משני הצדדים (או «בתוך החג») — לא «אחרי החג». המשך «ולא/וגם לא/או/nor/or אחרי» אחרי «לא לפני <חג>», או רישא
@@ -3135,6 +3148,10 @@ _DEFER_UNTIL = (
     # מנהל 512 («הבא» 2 של 510/511): «I can't pay until after Passover» = אחרי פסח (כמו «לא אוכל לשלם עד אחרי פסח»),
     # היה cant_pay + הצעת פריסה. «after <חג>» נשאר במחרוזת ⇒ holiday_after פותר (או שאלה כשהחג רחוק).
     r"|(?:right\s+|just\s+)?after\s+(?:the\s+)?(?:"
+    + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b"
+    # מנהל 523: «I can't pay before/until Passover» = מתי כן (לא קושי) ⇒ הבטחה; «before» נפתר ב-holiday_after (519),
+    # «until <חג>» נשאר שאלה (כמו «לא אוכל לשלם עד פסח», 502).
+    r"|(?:"
     + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b)"
 )
 
@@ -3605,8 +3622,10 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     # בהודעה ראשונה ⇒ «לא ברור». עכשיו ⇒ הבטחה (המועד נשלף כרגיל). סיבת קושי נוספת באותה הודעה («I lost my job»,
     # «because I'm broke») ⇒ cant_pay נשאר (כרטיס ופריסה כמו קודם). רק כשאחרי «עד/until/before» בא פותח-ביטוי-מועד —
     # «not paying until this is fixed» (מחלוקת) / «until I get paid» לא נוגעים.
-    if _s(_DEFER_UNTIL, t):
-        t2 = _c(_DEFER_UNTIL).sub(" ; ", t)
+    # מנהל 523: «אני לא יכולה להעביר את זה לפני פסח» = מתי כן (מהחג והלאה) ⇒ הבטחה, באותו שער (סיבת קושי ⇒ cant_pay).
+    _defer_hit = _s(_DEFER_UNTIL, t) or _s(_HOLIDAY_NOT_BEFORE_RX_HE, t)
+    if _defer_hit:
+        t2 = _c(_HOLIDAY_NOT_BEFORE_RX_HE).sub(" ; ", _c(_DEFER_UNTIL).sub(" ; ", t))
         if not _hits(RX[Intent.CANT_PAY], t2) and not (found & {Intent.DISPUTE, Intent.DISTRESS, Intent.LEGAL}):
             found.discard(Intent.CANT_PAY)
             found.discard(Intent.UNKNOWN)

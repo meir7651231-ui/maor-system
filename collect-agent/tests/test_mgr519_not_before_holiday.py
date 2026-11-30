@@ -36,7 +36,7 @@ def test_not_before_resolves_like_after(text):
     ("לא לפני חנוכה", date(2026, 12, 1)),         # לא בטבלה
     ("לא לפני פסח שעבר", TODAY),                  # אזכור עבר
     ("לא לפני פסח לא אוכל", TODAY),               # שלילה אחרי הביטוי
-    ("לא אוכל לשלם לפני פסח", TODAY),             # שלילה רחוקה — ללא שינוי
+    # מנהל 523: «לא אוכל לשלם לפני פסח» (שלילה רחוקה) נפתר עכשיו — ראו test_mgr523_far_neg_before_holiday.
 ])
 def test_not_resolved(text, today):
     assert holiday_after(normalize(text), today) is None
