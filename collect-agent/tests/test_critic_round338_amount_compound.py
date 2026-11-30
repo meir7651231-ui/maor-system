@@ -31,7 +31,7 @@ def test_529_controls(text, agorot):
     assert _paid(text) == agorot
 
 
-@pytest.mark.xfail(strict=True, reason="OO: «אלפי» (סמיכות) נקרא כשקלים")
+# OO תוקן (מנהל 531)
 @pytest.mark.parametrize(("text", "agorot"), [("שילמתי 2 אלפי שקלים", 200000), ("שילמתי 3 אלפי ש\"ח", 300000)])
 def test_construct_thousands(text, agorot):
     assert _paid(text) == agorot
@@ -74,7 +74,7 @@ def test_csv_amount_controls():
     assert got == {"5001": 120000, "5002": 120050, "5003": 85000} and len(errs) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="RR: «1.200» בעמודת הסכום ⇒ 1.20 ₪ בשקט")
+# RR תוקן (מנהל 531): «1.200» ⇒ שגיאה גלויה בשורה
 @pytest.mark.parametrize("cell", ["1.200", "12.500", "350.000"])
 def test_csv_dot_thousands_not_silent_agorot(cell):
     got, _ = _csv_amounts([("5001", cell)])

@@ -148,6 +148,9 @@ def _mark_currency(m: str) -> str:
     return parse_currency(m.replace("׳", "'"))
 
 
+_DOT_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}\.\d{3}")
+
+
 def _amount_cell(v: str) -> tuple[int, str | None]:
     """תא סכום ⇒ (אגורות, מטבע שהופיע בתא או None)."""
     t = v or ""
@@ -192,6 +195,12 @@ def _amount_cell(v: str) -> tuple[int, str | None]:
         raise ValueError(f"סכום לא תקין: {v}")
     if len(marks) > 1:
         raise ValueError(f"שני מטבעות שונים בתא הסכום: {v}")
+    # מבקר 338 · RR: Excel באזור עברי/אירופאי כותב נקודה כמפריד אלפים — «1.200» / «12.500» / «350.000».
+    # קודם נקלט בשקט כ-1.20 / 12.50 / 350 ₪ ⇒ תזכורת על סכום שגוי. סכום בשקלים לא מגיע עם בדיוק 3 ספרות אחרי
+    # נקודה יחידה כשלפניה קבוצת-אלפים (1–3 ספרות, בלי אפס מוביל) — זו צורה דו-משמעית ⇒ שגיאה גלויה בשורה,
+    # לא ניחוש (הכלל «סכום שגוי בתזכורת גרוע מדילוג»). «2.350.000» כבר נדחה ב-parse_amount_agorot.
+    if _DOT_THOUSANDS.fullmatch(t):
+        raise ValueError(f"סכום לא חד-משמעי (נקודה כמפריד אלפים? כתבו 1200 או 1,200): {v}")
     out = parse_amount_agorot(t, max_agorot=10_000_000_000)
     return (-out if neg else out), (next(iter(marks)) if marks else None)
 
