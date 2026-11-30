@@ -12,7 +12,6 @@
 """
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -40,7 +39,7 @@ def test_failed_dlr_creates_owner_card_control(svc):
     assert any("לא נמסר" in b for b in _csv_failed_dlr(svc))
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 330 FF: כרטיס «SMS לא נמסר» בעסק CSV — «בחשבונית ירוקה»")
+
 def test_csv_business_dlr_card_does_not_name_greeninvoice(svc):
     cards = [b for b in _csv_failed_dlr(svc) if "לא נמסר" in b]
     assert cards and not any("חשבונית ירוקה" in b for b in cards)

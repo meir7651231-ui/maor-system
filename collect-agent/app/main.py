@@ -24,6 +24,7 @@ from .bodycap import BodyCapMiddleware
 from .config import SafetyError, Settings, load_settings
 from .db import DB
 from .greeninvoice import GreenInvoiceClient
+from .inbox import source_wording
 from .integrations.base import jstr
 from .ratelimit import RateLimiter, group_for, ip_key
 from .service import SYNC_PAGE_CAP_MSG, CollectService, OwnerOnly, RealDataBlocked, is_page_cap
@@ -1036,8 +1037,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
 
     @app.get("/owner/inbox", dependencies=auth)
     def owner_inbox():
-        return [dict(r) for r in svc.db.q(
-            "SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
+        # מנהל 520 (מבקר 330🟡 FF): כרטיסי מערכת (DLR/bounce) כתבו «בחשבונית ירוקה» קבוע ⇒ שם המקור הנוכחי
+        # בקריאה, כמו owner_actions (490). רק direction='system' — טקסט שהלקוח כתב לא משוכתב.
+        system = getattr(svc.s, "source_system", None)
+        return [dict(r) | ({"body": source_wording(r["body"], system)} if r["direction"] == "system" else {})
+                for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
 
     @app.post("/owner/inbox/{mid}/done", dependencies=auth)
     def owner_inbox_done(mid: int, request: Request):   # critic סבב 34: «טופל» ⇒ יורד מ«דורש טיפול שלך»

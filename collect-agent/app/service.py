@@ -27,6 +27,7 @@ from .channels import (
 from .config import SafetyError, Settings
 from .db import DB, token_hash
 from .greeninvoice import AS_OF, GreenInvoiceClient, Invoice, issued_in_far_future
+from .inbox import source_wording
 from .integrations.base import IntegrationError
 from .integrations.sources import (
     SOURCE_SYSTEMS,
@@ -3563,7 +3564,8 @@ class CollectService:
             raise ValueError(f"חשבונית {what}: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
                              "האישור תקף 24 שעות")
         if r["block_reason"] in HARD_BLOCKS:
-            raise ValueError({"no_contact": "אין נייד או מייל תקין ללקוח — יש לעדכן בחשבונית ירוקה",
+            raise ValueError({"no_contact": source_wording(   # מנהל 520 (מבקר 330 FF): שם המקור של העסק
+                                  "אין נייד או מייל תקין ללקוח — יש לעדכן בחשבונית ירוקה", self.s.source_system),
                               "no_payment_link": "אין קישור תשלום מאובטח — יש להגדיר PAYMENT_LINK",
                               "compliance": "הנוסח נחסם במסנן הניסוח (מילה אסורה/ארוך מדי) — "
                                             "יש לתקן את שם העסק או את הנוסח",
