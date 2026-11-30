@@ -4862,11 +4862,37 @@ class CollectService:
         except (ValueError, TypeError, IndexError, KeyError):
             return []
 
+    def _unsub_settled(self, c, cust) -> bool:
+        """מנהל 515 (מבקר 324ℹ️): ההסרה של הטוקן הזה כבר בוצעה במלואה — «חזרה אחורה» בדפדפן / לחיצה שנייה לא
+        כותבת שוב (`opt_out` / `optout_old_address` כפולים ביומן, שורה כפולה ביומן ההסרה החיצוני). «במלואה» =
+        הלקוח מוסר (לא בירושה — 239) וכל הכתובות שלו ושאליהן יצא הקישור חסומות; או קישור לכתובת קודמת שכבר נחסמה.
+        חסר משהו ⇒ False — ממשיכים במסלול הרגיל (שמרני: עדיף שורה כפולה מהסרה חלקית)."""
+        if cust is None:
+            return False
+        sent = self._token_sent(c)
+        if not cust["opted_out"]:
+            stale = self._stale_link_targets(cust, sent)
+            return bool(stale) and self._targets_suppressed(stale)
+        if self._inherited_optout(cust["id"]):
+            return False
+        need = [(str(ch), str(h)) for ch, h in self._contact_hashes(cust)] + self._delivered_targets(sent)
+        return all(self.db.one("SELECT 1 FROM suppressions WHERE hash=?", (h,)) for _, h in need)
+
+    def unsub_settled(self, token: str) -> bool:
+        """מנהל 515: לעמוד /u/ — ההסרה כבר בוצעה ⇒ מציגים «הוסרתם» במקום הטופס."""
+        c = self._unsub_customer(token)
+        if not c:
+            return False
+        cust = self.db.one("SELECT id, phone, email, opted_out FROM customers WHERE id=?", (c["id"],))
+        return self._unsub_settled(c, cust)
+
     def unsubscribe(self, token: str) -> bool:
         c = self._unsub_customer(token)
         if not c:
             return False
         cust = self.db.one("SELECT id, phone, email, opted_out FROM customers WHERE id=?", (c["id"],))
+        if self._unsub_settled(c, cust):   # מנהל 515: אידמפוטנטי — כבר הוסר, אין מה לכתוב
+            return True
         stale = self._stale_link_targets(cust, self._token_sent(c)) if cust and not cust["opted_out"] else None
         if stale:   # מנהל 457 (מבקר 281🟠): נשלח לכתובת קודמת ⇒ חוסמים אותה, לא את הלקוח
             self._stale_link_opt_out(cust, stale, "link")

@@ -918,6 +918,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not svc.has_unsub_token(token):
             # הפעלה 208 (בדיקת עין): היה משפט בודד בלי כותרת ובלי מה-עושים. עכשיו כמו /p לא-תקף + הכוונה.
             return _unsub_page(_UNSUB_INVALID, 404)
+        if svc.unsub_settled(token):
+            # מנהל 515 (מבקר 324ℹ️): «חזרה אחורה» אחרי ההסרה הציגה שוב «כן, הסירו אותי» — ההסרה כבר בוצעה ⇒
+            # עמוד התוצאה (GET, לא משנה כלום).
+            from urllib.parse import quote
+            return RedirectResponse(f"/u/{quote(token, safe='')}/done", status_code=303)
         from . import legal
         biz = svc.s.business_name
         return _unsub_page(
