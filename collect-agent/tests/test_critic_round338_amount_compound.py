@@ -42,7 +42,6 @@ def test_530_thousand_and_tail():
     assert _paid("שילמתי 1 אלף ו-200") == 120000 and _paid("שילמתי 1 אלף ומאתיים") == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="PP: אלף + יחידות בלי ו׳ החיבור ⇒ רק האלף")
 @pytest.mark.parametrize(("text", "agorot"), [("שילמתי אלף 500", 150000), ("שילמתי 2 אלף 300", 230000)])
 def test_thousand_plus_units(text, agorot):
     assert _paid(text) == agorot

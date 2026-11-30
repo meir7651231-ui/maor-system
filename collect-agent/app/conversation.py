@@ -291,6 +291,8 @@ _HE_PAID_WORDS_RX = re.compile((
     r"(?:(?:לכמ|לכ|לך|כבר|רק|בינתיימ|את|היומ|אתמול|הבוקר|שלשומ|ב-?ביט|ב-?פייבוקס|ב-?העברה)\s+)*"
     r"(?:(?:ה?חצי|חלק|ה?מקדמה)\s*[,:\-]?\s*(?:של\s+|בסכ\s+)?)?)"
     r"((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    # מנהל 533 (מבקר 338 PP): «שילמתי אלף 500» / «אלפיים 300» — יחידות בספרות אחרי מילת-אלף, בלי ו׳ ⇒ נספרות
+    r"(?:(?:(?<=אלפ)|(?<=אלפימ)|(?<=אלפיימ))\s+(?P<ktail>[1-9]\d\d)(?![\d.,/:]))?"
     r"(?=\s*(?P<cur>ש\"ח|שח|שקל\w*)?)" + _PAID_WORDS_GUARD).translate(_FINALS))
 
 
@@ -303,6 +305,16 @@ def _amount_words_to_digits(t: str) -> str:
                 return m.group(0)
             if v is None or (v < 100 and not m.group("cur")):
                 return m.group(0)
+            kt = m.groupdict().get("ktail")
+            if kt:
+                rest = m.group(0)[m.end(2) - m.start(0):]   # «␠500» — נשאר כמו שהוא אם לא נספר
+                if v % 1000 or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
+                    return m.group(1) + str(v) + rest
+                v += int(kt)
+            elif re.match(r" \d", t[m.end():m.end() + 2]):
+                # מנהל 533: «שילמתי חמש מאות 300» ⇒ «500 300» נקרא כמפריד-אלפים ברווח ⇒ 500,300 ₪. מספר שהומר ממילים
+                # לא מתמזג עם הספרות שאחריו (פסיק מפריד) ⇒ 500.
+                return (m.group(1) if g == 2 else "") + str(v) + ","
             return (m.group(1) if g == 2 else "") + str(v)
         return rx.sub(rep, t)
     if any(c.isascii() and c.isalpha() for c in t):
@@ -1763,6 +1775,9 @@ _K_TAIL_RX = _c(
     r"|and\s+(?:(\d{1,3})(?![\d.,])|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)))")
 
 
+_K_BARE_TAIL_RX = _c(r"\s+([1-9]\d\d)(?![\d.,/:])")
+
+
 def _k_scaled(t: str, end: int, cents: int) -> int:
     """סכום ששולם × מכפיל-אלפים, ועם זנב «ו-500» אחרי «אלף» (מנהל 530)."""
     k = _K_RX.match(t, end)
@@ -1773,6 +1788,10 @@ def _k_scaled(t: str, end: int, cents: int) -> int:
         return total + 50000
     tail = _K_TAIL_RX.match(t, k.end())
     if not tail:
+        # מנהל 533 (מבקר 338 PP): «2 אלף 300» (בלי ו׳) ⇒ 2,300 — רק 3 ספרות, רק על אלפים שלמים, בלי מילת-דילוג
+        bare = _K_BARE_TAIL_RX.match(t, k.end())
+        if bare and total % 100000 == 0 and not _PAID_AFTER_SKIP_RX.match(t[bare.end():bare.end() + 20]):
+            return total + int(bare.group(1)) * 100
         return total
     try:
         if tail.group(1) or tail.group(3):
