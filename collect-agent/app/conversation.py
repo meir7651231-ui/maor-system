@@ -1753,6 +1753,40 @@ def _k_mult(t: str, end: int) -> int:
     return 1000 if _m(r"\s*(?:k(?![a-z])|אלפ(?:ימ)?(?![\w])|thousands?\b)", t[end:end + 14]) else 1
 
 
+_K_RX = _c(r"\s*(?:k(?![a-z])|אלפ(?:ימ)?(?![\w])|thousands?\b)")
+# מנהל 530 (שארית מבקר 337): «שילמתי 2 אלף ו-500» ⇒ היה 2,000 (הזנב אבד ⇒ «חלק (2,000 ₪)» במקום 2,500).
+# זנב אחרי «אלף»: «ו-500» / «ו 500» / «וחמש מאות» / «and 500» / «and five hundred» — רק < 1000, בלי פסיק לפני ה-ו׳
+# («2 אלף, ו-500 אשלם מחר» = יתרה עתידית) ובלי מילת-דילוג אחרי הזנב (ימים/תשלומים/אשלם/נשאר/לחודש…).
+_K_TAIL_RX = _c(
+    r"\s+(?:ו-?\s*(?:(\d{1,3})(?![\d.,])|((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w]))"
+    r"|and\s+(?:(\d{1,3})(?![\d.,])|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)))")
+
+
+def _k_scaled(t: str, end: int, cents: int) -> int:
+    """סכום ששולם × מכפיל-אלפים, ועם זנב «ו-500» אחרי «אלף» (מנהל 530)."""
+    k = _K_RX.match(t, end)
+    if not k or _k_mult(t, end) == 1:
+        return cents
+    total = cents * 1000
+    if _m(r"\s+(?:וחצי|and\s+a\s+half)(?![\w])", t[k.end():k.end() + 14]):   # «3 אלף וחצי» ⇒ 3,500
+        return total + 50000
+    tail = _K_TAIL_RX.match(t, k.end())
+    if not tail:
+        return total
+    try:
+        if tail.group(1) or tail.group(3):
+            v: int | None = int(tail.group(1) or tail.group(3))
+        elif tail.group(2):
+            v = _words_value(_he_amount_tokens(tail.group(2)))
+        else:
+            v = _words_value(_en_amount_tokens(tail.group(4)))
+    except (KeyError, ValueError):
+        return total
+    if not v or v >= 1000 or _PAID_AFTER_SKIP_RX.match(t[tail.end():tail.end() + 20]):
+        return total
+    return total + v * 100
+
+
 _PAID_AMOUNT_RX = _c(
     # מנהל 275 (qa16 q16-38): «שילמתי היום 1200 בביט» — תואר-זמן בין הפועל לסכום (טקסט מנורמל: «היומ»)
     r"(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*(?:לכם |לך |כבר |רק |בינתיים |את |היומ |אתמול |הבוקר |שלשומ |עכשיו |ממש עכשיו )*"
@@ -1815,7 +1849,7 @@ def extract_paid_amount(t: str) -> int | None:
         frac = int((m.group(2) or "0").ljust(2, "0"))
         if whole == 0 or whole > 10_000_000:
             continue
-        return (whole * 100 + frac) * _k_mult(t, m.end())
+        return _k_scaled(t, m.end(), whole * 100 + frac)
     for m in _PAID_AMOUNT_EN_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
         if cur in ("$", "dollar", "dollars", "usd") or any(c in cur for c in ("$", "dollar", "usd")):
@@ -1832,7 +1866,7 @@ def extract_paid_amount(t: str) -> int | None:
         if whole == 0 or whole > 10_000_000 or (not cur and 1990 <= whole <= 2100 and "," not in m.group(2)
                                                   and _s(r"\b(?:in|since|from)\s*$", t[:m.start(2)])):
             continue
-        return (whole * 100 + frac) * _k_mult(t, m.end())
+        return _k_scaled(t, m.end(), whole * 100 + frac)
     for m in _PAID_INSTALLMENT_AMOUNT_RX.finditer(t):
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
             continue
