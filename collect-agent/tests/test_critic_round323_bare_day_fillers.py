@@ -35,7 +35,6 @@ def test_bare_day_and_positive_fillers_on_other_expressions_control():
     assert _d("אין בעיה מחר") == date(2027, 3, 26) and _d("לא שכחתי, בשבוע הבא") == date(2027, 3, 28)
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 323 BB: «ב-15» + מילה חיובית ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", ["אין בעיה ב-15", "לא, ב-15", "ב-15 בטוח", "לא שכחתי, ב-15", "אצליח ב-15"])
 def test_bare_day_with_positive_filler(text):
     assert _d(text) == D15

@@ -2480,6 +2480,33 @@ def _bare_day(t: str, today: date, need_marker: bool = False) -> date | None:
     return _month_day(today, day)
 
 
+# מנהל 511 (מבקר 323🟡 BB): תשובה ל«עד מתי?» — «ב-15» לבד ⇒ 15, אבל כל מילה חיובית נוספת הפילה אותו ⇒ UNKNOWN + כרטיס:
+# «אין בעיה ב-15», «לא, ב-15», «ב-15 בטוח», «לא שכחתי, ב-15», «אצליח ב-15», «ב-15 זה אפשרי», «בלי לחץ, ב-15».
+# רשימה **סגורה** של מילים חיוביות לפני/אחרי, ורק ביום עם מילת-יחס (need_marker). רץ **אחרי** _strip_neg_now — שלילה
+# צמודה («לא ב-15», «ב-15 לא בטוח», «אין סיכוי ב-15», «לא אצליח ב-15») כבר נמחקה, ו«לא» לבדו נלקח רק כמילת-תשובה
+# עם פיסוק אחריו («לא, ב-15»). כל מה שלא ברשימה («אני לא חושב שאצליח ב-15») ⇒ ללא שינוי (שאלה/כרטיס).
+_POS_FILL_HE = (r"(?:אין\s+(?:שום\s+)?בעיה|בלי\s+(?:שום\s+)?בעיה|לא\s+בעיה|אין\s+לחץ|בלי\s+לחץ|לא\s+שכחתי|לא\s+שכחנו"
+                r"|אצליח|נצליח|בטוח|בטוחה|בטח|בוודאי|ודאי|בהחלט|כמובן|בסדר\s+גמור|(?:זה\s+)?אפשרי|(?:זה\s+)?מתאים(?:\s+לי)?"
+                r"|לא(?=\s*[,.!;:—–-]))")
+_POS_DAY_LEAD = r"^\W*(?:" + _POS_FILL_HE + r"(?![\w])\W*)+"
+_POS_DAY_TAIL = r"(?:\s*[,.!;:—–-]?\s*(?:" + _POS_FILL_HE + r")(?![\w]))+\W*$"
+_POS_FILL_EN = (r"(?:no\s+problem|no\s+worries|sure|for\s+sure|definitely|of\s+course|absolutely|yes|yeah|yep"
+                r"|that\s+works|works|fine|i\s+didn'?t\s+forget|no(?=\s*[,.!;:—–-]))")
+_POS_DAY_LEAD_EN = r"^\W*(?:" + _POS_FILL_EN + r"\b\W*)+"
+_POS_DAY_TAIL_EN = r"(?:\s*[,.!;:—–-]?\s*(?:" + _POS_FILL_EN + r")\b)+\W*$"
+
+
+def _bare_day_positive(t: str, today: date) -> date | None:
+    """יום-לבד עם מילים חיוביות מרשימה סגורה לפני/אחרי (מבקר 323 BB). רק אחרי מחיקת השלילה הצמודה."""
+    u = re.sub(_c(_POS_DAY_TAIL), "", re.sub(_c(_POS_DAY_LEAD), "", t))
+    if re.search(r"[a-z]", u, re.I):
+        u = re.sub(_POS_DAY_TAIL_EN, "", re.sub(_POS_DAY_LEAD_EN, "", u, flags=re.I), flags=re.I)
+    u = u.strip()
+    if not u or u == t.strip():
+        return None
+    return _bare_day(u, today, need_marker=True)
+
+
 # ═══ מנהל 263 (סט QA #14) · צורות הבטחה שלא נתפסו ═══
 # «ב20 אני משלמת» (תאריך לפני הפועל), «next tuesday אנימשלמת» (אני צמוד), «אשלם בביט ב-19» (אמצעי תשלום בין הפועל
 # ליום), «אשלם שני הבא» (יום בשבוע בלי «ב»/«ביום»). מנרמלים לצורה שהכללים הקיימים כבר מכירים — רק להבטחה ותאריך.
@@ -2856,6 +2883,8 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
             u = re.sub(_c(r"^\W*(?:(?:אלא|רק|but|only|rather|instead)(?![\w])\W*)*"), "", t)
             if u != t and u:
                 bd = _bare_day(u, ctx.today, need_marker=True)
+        if bd is None:
+            bd = _bare_day_positive(t, ctx.today)   # מנהל 511 (מבקר 323🟡 BB)
         if bd is not None:
             return bd, False
     if d is None:
