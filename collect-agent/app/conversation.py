@@ -1840,7 +1840,17 @@ _PAID_INSTALLMENT_AMOUNT_RX = _c(
     r"(₪|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלימ|שקלים|שקל|nis|ils|shekels?)?")
 
 
+# מבקר 338 QQ: סכום בדולר מפורש («750 דולר», «2 אלף דולר», «2 thousand dollars», «$750») ⇒ לא מחולץ כשקלים — אותו
+# כלל שהיה באנגלית («I paid 750 dollars» ⇒ None): לא ממירים מטבע; בעל העסק בודק מול החשבונית. רק כשאין בהודעה
+# גם סימון שקלים מפורש (₪/שקל/ש"ח/nis/ils) — אז הסכום השקלי נשאר.
+_PAID_USD_RX = (r"(?:\d[\d,.]*\s*(?:(?:אלפ\w*|thousand|k)\s*)?(?:דולר\w*|dollars?|usd|\$)(?![\w])"
+                r"|(?:\$|usd)\s*\d)")
+_PAID_ILS_RX = r"₪|(?<![\w])(?:שקל\w*|ש\"ח|שח|nis|ils|shekels?)(?![\w])"
+
+
 def extract_paid_amount(t: str) -> int | None:
+    if _s(_PAID_USD_RX, t) and not _s(_PAID_ILS_RX, t):
+        return None
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
         if _m(r"\s*(?:תשלומים|ימים|יום|לחודש|בחודש|\.\d|/)", after):

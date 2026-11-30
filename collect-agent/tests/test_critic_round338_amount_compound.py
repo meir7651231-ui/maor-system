@@ -48,7 +48,6 @@ def test_thousand_plus_units(text, agorot):
     assert _paid(text) == agorot
 
 
-@pytest.mark.xfail(strict=True, reason="QQ: דולר מפורש נקרא כשקלים")
 @pytest.mark.parametrize("text", ["שילמתי 750 דולר", "שילמתי 2 אלף דולר", "I paid 2 thousand dollars"])
 def test_explicit_dollars_not_shekels(text):
     assert _paid(text) is None
