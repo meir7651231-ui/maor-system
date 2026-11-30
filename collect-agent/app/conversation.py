@@ -2077,6 +2077,14 @@ _HOLIDAY_AFTER_RX_HE = (r"(?<![\w])(?:מיד |רק |כבר )?(?:אחרי|אחר)
                         + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
 _HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
                         + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+# מנהל 519 («הבא» 2 של 512–518): «לא לפני פסח» / «not before Passover» / «no earlier than Passover» = רק מהחג והלאה —
+# היה שאלה («עד איזה תאריך?») אחרי שהלקוח נקב בגבול. הכרעה שמרנית: כמו «אחרי פסח» (שבוע אחרי סוף החג) — לא רודפים
+# בתוך החג ולא לפני הגבול שהלקוח קבע; מעבר ל-max_defer_days ⇒ אותו «בדוק ואשר». רק שלילה **צמודה** («לא לפני», «not
+# before») — «לא אוכל לשלם לפני פסח» (שלילה רחוקה) ללא שינוי (שאלה). אותם גבולות (60 יום, אזכור-עבר/שלילה אחרי ⇒ לא).
+_HOLIDAY_NOT_BEFORE_RX_HE = (r"(?<![\w])ו?לא\s+(?:לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
+                             + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_NOT_BEFORE_RX_EN = (r"\b(?:not\s+before|no\s+(?:earlier|sooner)\s+than)\s+(?:the\s+)?("
+                             + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
 # שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה) — `_HOLIDAY_AFTER_NEG_HE/EN` מוגדרים אחרי לקסיקון השלילה
 # (509 עברית, 510 אנגלית).
 _HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
@@ -2121,6 +2129,16 @@ def holiday_after(t: str, today: date) -> tuple[date, str] | None:
             if not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I) and not _holiday_tail_blocks(t, me.end()):
                 kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
                 break
+    if kind is None:   # מנהל 519: «לא לפני פסח» / «not before Passover» = מהחג והלאה ⇒ כמו «אחרי»
+        for mn in _c(_HOLIDAY_NOT_BEFORE_RX_HE).finditer(t):
+            if not _holiday_tail_blocks(t, mn.end()):
+                kind = he_map.get(mn.group(1))
+                break
+    if kind is None:
+        for mn in re.finditer(_HOLIDAY_NOT_BEFORE_RX_EN, t, re.I):
+            if not _holiday_tail_blocks(t, mn.end()):
+                kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", mn.group(1).lower()))
+                break
     if kind is None:
         return None
     for k, start, end in _holiday_spans():
@@ -2147,7 +2165,7 @@ _HOLIDAY_BEFORE_RX_HE = (r"(?<![\w])(?:עד|לפני|קודמ)\s*-?\s*(?:ערב\
                          + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
 _HOLIDAY_BEFORE_RX_EN = (r"\b(?:before|by|until|till|ahead\s+of)\s+(?:the\s+)?("
                          + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
-_HOLIDAY_BEFORE_NEG_HE = r"(?<![\w])(?:לא|אי\s+אפשר|אינ|אינני|איני|בלי)(?![\w])[^.!?,;\n]*$"
+_HOLIDAY_BEFORE_NEG_HE = r"(?<![\w])ו?(?:לא|אי\s+אפשר|אינ|אינני|איני|בלי)(?![\w])[^.!?,;\n]*$"
 # `_HOLIDAY_BEFORE_NEG_EN` — אחרי לקסיקון השלילה האנגלי (מנהל 510).
 _HOLIDAY_EVE_LABEL = {**_HOLIDAY_LABEL, "tishrei": "ראש השנה"}
 
