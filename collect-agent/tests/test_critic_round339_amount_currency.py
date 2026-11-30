@@ -49,20 +49,20 @@ def test_usd_debt_plain_number_control():
     assert _paid("שילמתי 750", "USD") == 75000
 
 
-@pytest.mark.xfail(strict=True, reason="SS: חוב דולרי — «750 דולר» ⇒ מלוא החוב (רגרסיה מ-QQ)")
+
 @pytest.mark.parametrize("text", ["שילמתי 750 דולר", "שילמתי $750", "I paid 750 dollars", "I paid $750"])
 def test_usd_debt_dollar_partial(text):
     r = respond(text, _ctx("USD"))
     assert r.paid_agorot == 75000 and "$750" in r.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="TT: «750 ₪» על חוב דולרי/אירו נרשם כ-$750/€750")
+
 @pytest.mark.parametrize("cur", ["USD", "EUR"])
 def test_shekel_claim_on_foreign_debt(cur):
     assert _paid("שילמתי 750 ₪", cur) is None
 
 
-@pytest.mark.xfail(strict=True, reason="UU: אירו על חוב שקלי נקרא כשקלים")
+
 @pytest.mark.parametrize("text", ["שילמתי 750 יורו", "שילמתי 750 אירו", "שילמתי 750 €", "I paid 750 euros"])
 def test_euro_on_ils_debt(text):
     assert _paid(text) is None
@@ -84,7 +84,7 @@ def test_rr_dot_thousands_visible_error():
     assert got == {"5002": 120, "5003": 120000} and len(errs) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="VV: קובץ 3-עשרוני — שורות מתחת ל-1,000 נדחות (רגרסיה מ-531)")
+
 def test_three_decimal_export_file():
     got, errs = _csv([("5001", "1200.000"), ("5002", "850.500"), ("5003", "12.000"), ("5004", "3.500")])
     assert got == {"5001": 120000, "5002": 85050, "5003": 1200, "5004": 350} and not errs

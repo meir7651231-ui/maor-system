@@ -149,9 +149,21 @@ def _mark_currency(m: str) -> str:
 
 
 _DOT_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}\.\d{3}")
+# מנהל 532 (מבקר 339 · VV, רגרסיה מ-531): קובץ ERP שמיוצא עם 3 ספרות עשרוניות — «1200.000» לצד «850.500»/«12.000».
+# 531 דחה את השורות מתחת ל-1,000 כ«לא חד-משמעי». תא שהנקודה בו חייבת להיות עשרונית (4+ ספרות או אלפים-בפסיק לפני
+# «.ddd») מוכיח שבקובץ הזה נקודה = עשרונית ⇒ ההכרעה ברמת הקובץ. קובץ בלי הוכחה כזו ⇒ RR כמו קודם (שגיאה גלויה).
+_DOT_DECIMAL_PROOF = re.compile(r"(?<![\d.,])(?:\d{4,}|\d{1,3}(?:,\d{3})+)\.\d{3}(?![\d.,])")
 
 
-def _amount_cell(v: str) -> tuple[int, str | None]:
+_SHORT_DECIMAL = re.compile(r"\d\.\d{1,2}(?![\d.,])")
+
+
+def _file_dot_decimal(cells: list[str]) -> bool:
+    """קובץ 3-עשרוני אחיד: יש תא-הוכחה, ואין אף תא עם 1–2 ספרות אחרי נקודה («1.20» לצד «1.200» ⇒ לא אחיד ⇒ RR)."""
+    return any(_DOT_DECIMAL_PROOF.search(c) for c in cells) and not any(_SHORT_DECIMAL.search(c) for c in cells)
+
+
+def _amount_cell(v: str, dot_decimal: bool = False) -> tuple[int, str | None]:
     """תא סכום ⇒ (אגורות, מטבע שהופיע בתא או None)."""
     t = v or ""
     for ch in _CELL_INVISIBLE:
@@ -199,7 +211,7 @@ def _amount_cell(v: str) -> tuple[int, str | None]:
     # קודם נקלט בשקט כ-1.20 / 12.50 / 350 ₪ ⇒ תזכורת על סכום שגוי. סכום בשקלים לא מגיע עם בדיוק 3 ספרות אחרי
     # נקודה יחידה כשלפניה קבוצת-אלפים (1–3 ספרות, בלי אפס מוביל) — זו צורה דו-משמעית ⇒ שגיאה גלויה בשורה,
     # לא ניחוש (הכלל «סכום שגוי בתזכורת גרוע מדילוג»). «2.350.000» כבר נדחה ב-parse_amount_agorot.
-    if _DOT_THOUSANDS.fullmatch(t):
+    if not dot_decimal and _DOT_THOUSANDS.fullmatch(t):
         raise ValueError(f"סכום לא חד-משמעי (נקודה כמפריד אלפים? כתבו 1200 או 1,200): {v}")
     out = parse_amount_agorot(t, max_agorot=10_000_000_000)
     return (-out if neg else out), (next(iter(marks)) if marks else None)
@@ -322,7 +334,7 @@ _PAID_NO = {"לא", "no", "n", "false", "0", "-", "—"}
 _PAID_YES = {"כן", "yes", "y", "true", "v", "✓", "✔", "שולם", "paid", "x"}
 
 
-def _paid_conflict(v: str) -> None:
+def _paid_conflict(v: str, dot_decimal: bool = False) -> None:
     """מנהל 370: עמודת «סכום/סה״כ» (ברוטו) + עמודת «שולם», בלי עמודת יתרה. קודם: «סכום 1,200 · שולם 800»
     נקלט כחוב של 1,200 ⇒ תזכורת דורשת 800 ₪ ששולמו. לא מחסרים (ניחוש — אולי «שולם» כבר בניכוי זיכוי,
     אולי במטבע אחר): שורה עם תשלום שאינו אפס ⇒ שגיאה גלויה; תשלום ריק/0 ⇒ הסכום הוא היתרה ⇒ נקלט."""
@@ -332,7 +344,7 @@ def _paid_conflict(v: str) -> None:
     if t in _PAID_YES:
         raise ValueError("החשבונית מסומנת «שולם» — לא נקלטה (אם נשארה יתרה, ייצאו עם עמודת «יתרה לתשלום»)")
     try:
-        paid, _ = _amount_cell(v)
+        paid, _ = _amount_cell(v, dot_decimal)
     except ValueError:
         raise ValueError(f"עמודת «שולם» לא קריאה ({v[:20]!r}) — לא נקלט, כי לא ברור כמה נשאר לתשלום") from None
     if paid != 0:
@@ -507,6 +519,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
                   if k in idx and idx[k] < len(r)]
     order = detect_date_order(date_cells)
     out.date_order = order
+    dot_dec = _file_dot_decimal([r[idx[k]] for r in rows[1:] for k in ("amount", "paid")
+                                 if k in idx and idx[k] < len(r)])
     prev: dict[str, str] = {}
     for n, row in enumerate(rows[1:], start=skip + 2):
         def cell(k: str, row=row) -> str:
@@ -538,7 +552,7 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
                 raise ValueError(DRAFT_MSG.format(cell("status").strip()[:30]))
             if cell("doctype"):                            # מנהל 379: קבלה/זיכוי/הצעה ⇒ לא חוב, לא סוגר
                 try:
-                    neg = _amount_cell(cell("amount"))[0] < 0
+                    neg = _amount_cell(cell("amount"), dot_dec)[0] < 0
                 except ValueError:
                     neg = False
                 why = _doctype_block(cell("doctype"), neg)
@@ -552,13 +566,13 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
             if _status_norm(cell("status")) in CLOSED_STATUSES:
                 out.closed.append(num)                     # מסמך סגור/מבוטל ⇒ לא חוב (וסוגר קיימת)
                 continue
-            amount, cell_cur = _amount_cell(cell("amount"))
+            amount, cell_cur = _amount_cell(cell("amount"), dot_dec)
             currency = parse_currency(cell("currency")) if cell("currency").strip() else (cell_cur or "ILS")
             if cell_cur and cell_cur != currency:
                 raise ValueError(f"המטבע בתא הסכום ({cell_cur}) שונה מעמודת המטבע ({currency})"
                                  " — לא נקלט, כדי לא לשלוח תזכורת בסכום שגוי")
             if gross and amount > 0:
-                _paid_conflict(cell("paid"))
+                _paid_conflict(cell("paid"), dot_dec)
             if not amount_is_balance and amount > 0 and _status_partial(cell("status")):
                 raise ValueError(PARTIAL_MSG.format(cell("status").strip()[:30]))
             if amount == 0:

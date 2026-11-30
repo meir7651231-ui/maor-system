@@ -1793,7 +1793,8 @@ _PAID_AMOUNT_RX = _c(
     r"(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*(?:לכם |לך |כבר |רק |בינתיים |את |היומ |אתמול |הבוקר |שלשומ |עכשיו |ממש עכשיו )*"
     r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?"
     # מבקר 337 (NN): מטבע לפני המספר — «שילמתי ₪750» / «ש"ח 750» (היה: אין סכום ⇒ מוצג כמלוא החוב)
-    r"(?:(?:₪|ש\"ח)\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל)?")
+    # מנהל 532 (SS): גם «$750» / «€750» — מטבע-רישא זר נבדק מול מטבע החוב ב-extract_paid_amount (_cur_at)
+    r"(?:(?:₪|ש\"ח|\$|€)\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל)?")
 # מנהל 271: סכום ששולם באנגלית — «I paid 1000» / «I paid 1500 nis» (חוב 5,000) ⇒ היה «טוען/ת ששילם/ה 5,000 ₪»
 # (מלוא החוב, בלי «חלקי») כי רק הפעלים העבריים נקראו. דולר מפורש ⇒ לא מחולץ (המטבע של החוב שקלי; לא ממירים).
 _PAID_AMOUNT_EN_RX = _c(
@@ -1847,23 +1848,54 @@ _PAID_INSTALLMENT_AMOUNT_RX = _c(
 _PAID_USD_RX = (r"(?:\d[\d,.]*\s*(?:(?:אלפ\w*|thousand|k)\s*)?(?:דולר\w*|dollars?|usd|\$)(?![\w])"
                 r"|(?:\$|usd)\s*\d)")
 _PAID_ILS_RX = r"₪|(?<![\w])(?:שקל\w*|ש\"ח|שח|nis|ils|shekels?)(?![\w])"
+# מנהל 532 (מבקר 339 SS/TT/UU): המטבע המפורש נבדק מול מטבע החוב, לא מול «שקל» קבוע. QQ חסם דולר תמיד ⇒ על חוב
+# דולרי «שילמתי 750 דולר» ⇒ אין סכום ⇒ לבעלים «שילם/ה $1,200» (מלוא החוב). עכשיו: מטבע = מטבע החוב ⇒ מחולץ;
+# מטבע אחר בלבד («750 ₪» על חוב דולרי, «750 יורו» על חוב שקלי) ⇒ לא מחולץ (לא ממירים; בעל העסק בודק).
+_PAID_EUR_RX = r"€|(?<![\w])(?:יורו|אירו|euros?|eur)(?![\w])"
+_PAID_CUR_RX = {"USD": _PAID_USD_RX, "EUR": _PAID_EUR_RX, "ILS": _PAID_ILS_RX}
+_CUR_WORD = (r"(?:(?P<ils>₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)|(?P<usd>\$|דולר\w*|dollars?|usd)"
+             r"|(?P<eur>€|יורו|אירו|euros?|eur))(?![\w])")
+_CUR_AFTER_RX = _c(r"\s*(?:(?:אלפ\w*|thousands?|k)\s*)?" + _CUR_WORD)
+_CUR_BEFORE_RX = _c(r"(?:₪|\$|€|ש\"ח|nis|ils|usd|eur)\s*$")
 
 
-def extract_paid_amount(t: str) -> int | None:
-    if _s(_PAID_USD_RX, t) and not _s(_PAID_ILS_RX, t):
+def _cur_kind(m: re.Match | None) -> str | None:
+    if not m:
         return None
+    return "ILS" if m.group("ils") else "USD" if m.group("usd") else "EUR"
+
+
+def _cur_at(t: str, s: int, e: int) -> str | None:
+    """המטבע המפורש של הסכום t[s:e] (רישא צמודה / סיפא צמודה, כולל «אלף») — או None."""
+    pre = _CUR_BEFORE_RX.search(t[max(0, s - 5):s])
+    if pre:
+        p = pre.group(0).strip()
+        return "USD" if p in ("$", "usd") else "EUR" if p in ("€", "eur") else "ILS"
+    return _cur_kind(_CUR_AFTER_RX.match(t, e))
+
+
+def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
+    own = currency if currency in _PAID_CUR_RX else "ILS"
+    said = {c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)}
+    if said and own not in said:
+        return None
+
+    def foreign(s: int, e: int) -> bool:
+        c = _cur_at(t, s, e)
+        return c is not None and c != own
+
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
         if _m(r"\s*(?:תשלומים|ימים|יום|לחודש|בחודש|\.\d|/)", after):
             continue
         whole = _paid_whole(m.group(1))
         frac = int((m.group(2) or "0").ljust(2, "0"))
-        if whole == 0 or whole > 10_000_000:
+        if whole == 0 or whole > 10_000_000 or foreign(m.start(1), m.end(1) if m.group(2) is None else m.end(2)):
             continue
         return _k_scaled(t, m.end(), whole * 100 + frac)
     for m in _PAID_AMOUNT_EN_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
-        if cur in ("$", "dollar", "dollars", "usd") or any(c in cur for c in ("$", "dollar", "usd")):
+        if foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         after = t[m.end():m.end() + 20]
         # «paid 2 payments», «paid 3 days ago», «sent 200 a month», «paid 1.5», «paid 10/11»
@@ -1884,12 +1916,12 @@ def extract_paid_amount(t: str) -> int | None:
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
         whole = _paid_whole(m.group(2))
         frac = int((m.group(3) or "0").ljust(2, "0"))
-        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
+        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100) or foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         return whole * 100 + frac
     for m in _PAID_PARTIAL_AMOUNT_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
-        if any(c in cur for c in ("$", "dollar", "usd")):
+        if foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]) or _s(r"(?:נשאר|נותר|יתרה|left|remaining)\s*$", t[:m.start(2)]):
             continue
@@ -4326,7 +4358,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         actions.append("לבדוק את הטענה ולחזור ללקוח אישית")
         state = State.AWAITING_OWNER
     elif primary == Intent.PAID_CLAIM:
-        paid = extract_paid_amount(t)
+        paid = extract_paid_amount(t, "ILS" if ctx.mixed_currency else ctx.currency)
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
