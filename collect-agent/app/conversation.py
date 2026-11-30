@@ -2214,7 +2214,7 @@ _NEG_HEAD_HE = r"(?:לא|אינ\s+סיכוי|אינ\s+(?:לי|לנו)|אינ|א�
 _NEG_REV_HEAD_HE = r"(?:אינ\s+סיכוי|אינ\s+(?:לי|לנו)|לא|אי\s+אפשר|אינני|איני|בלתי\s+אפשרי)"
 _NEG_NOW_FILL_HE = (r"(?:יכול|יכולה|יכולימ|אוכל|נוכל|מסוגל\w*|אשלמ|אעביר|נשלמ|נעביר|אסדר|משלמ\w*|מעביר\w*|יהיה|יהיו"
                     r"|לי|לנו|כסף|את זה|זה|מתאימ\w*|אפשרי|הולכ\w*|לשלמ|להעביר|ממש|באמת|בדיוק|עדיינ"
-                    r"|אצליח|נצליח|מצליח\w*|מסתדר\w*|יסתדר|בטוח\w*|שאוכל|שנוכל|שאצליח|שנצליח|יקרה|יקרו)")
+                    r"|אצליח|נצליח|מצליח\w*|מסתדר\w*|יסתדר|בטוח\w*|שאוכל|שנוכל|שאצליח|שנצליח|יקרה|יקרו|גמ|אפילו)")
 # מנהל 510 (fuzz שלילה באנגלית — אותה שיטה של מבקר 322 AA): 84/240 צירופים («no chance tomorrow», «I won't manage next
 # week», «I'm not sure I can on Sunday», «I don't intend to pay next month», «it won't work on the 15th», «impossible in a
 # week», «next week is out of the question», «tomorrow, sorry, no», כל «in a week …», «I can't make it after Passover»)
@@ -2226,7 +2226,7 @@ _NEG_HEAD_EN = (r"(?:not|never|can'?t|cannot|won'?t|wouldn'?t|couldn'?t|unable\s
                 r"|does\s+not|no\s+way|no\s+chance|impossible|definitely\s+not)")
 _NEG_FILL_EN = (r"(?:be|able|to|pay|paying|transfer|make|do|it|that|this|the|payment|afford|have|money|any|really|possible"
                 r"|ok|okay|good|manage|work|happen|sure|i|we|can|could|intend|plan|planning|think|want|going|gonna|get"
-                r"|enough|definitely|realistic|likely|probably)")
+                r"|enough|definitely|realistic|likely|probably|even|also)")
 _NEG_REV_EN_WORDS = (r"(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|is\s+not\s+possible|not\s+possible"
                      r"|impossible|is\s+out\s+of\s+(?:the\s+)?question|out\s+of\s+(?:the\s+)?question|unrealistic"
                      r"|is\s+not\s+realistic|not\s+realistic|doesn'?t|does\s+not|won'?t|will\s+not|can'?t|cannot|not"
@@ -2238,9 +2238,9 @@ _HOLIDAY_AFTER_NEG_EN = r"\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+)
 _HOLIDAY_BEFORE_NEG_EN = r"\b(?:" + _NEG_HEAD_EN[3:-1] + r"|unable)\b[^.!?,;\n]*$"
 # 509: «לא אוכל / לא נוכל / לא יהיה לי כסף / אין סיכוי אחרי פסח» — אותו ראש-שלילה + עד 3 מילות-מילוי, צמוד לפני הביטוי.
 # «לא אוכל לשלם עד אחרי פסח» (עד מפריד) = אחרי פסח, ללא שינוי.
-_HOLIDAY_AFTER_NEG_HE = (r"(?<![\w])(?:" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}|אין\s+אפשרות\s+|בלי\s+"
+_HOLIDAY_AFTER_NEG_HE = (r"(?<![\w])(?:" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}|אין\s+אפשרות\s+|בלי\s+"
                          r"|ממש\s+לא\s+|בשומ\s+אופנ\s+לא\s+)$")
-_NEG_NOW = (r"(?<![\w])" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}"
+_NEG_NOW = (r"(?<![\w])" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}"
             r"(?:עכשיו|היומ|כרגע|ממש\s+עכשיו)(?![\w])"
             r"|(?<![\w])(?:עכשיו|היומ|כרגע)\s+(?:(?:אני|אנחנו|זה)\s+)?(?:לא|אינ|אי\s+אפשר)(?![\w])"
             r"|\b(?:not|can'?t|cannot|won'?t|unable\s+to|no\s+money)\s+(?:(?:pay|paying|transfer|do|make|afford)\s+)?"
@@ -2262,7 +2262,7 @@ _NEG_DATE_START_HE = (r"(?:מחרתיימ|מחר|היומ|עכשיו|כרגע|ה
 _NEG_DATE_STOP = (r"(?:רק|אלא|אבל|אכ|אז|כנ|אני|אנחנו|אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|אולי|בעצמ|but|only|rather"
                   r"|instead|then|so|i|i'?ll|we|we'?ll|maybe|probably|how|what|perhaps)(?![\w'])")
 _NEG_DATE_TAIL = r"(?:\s+(?!" + _NEG_DATE_STOP + r")(?:\d+[./]\d+(?:[./]\d+)?|[^\s,.;:!?()]+)){0,5}"
-_NEG_DATE = (r"(?<![\w])ו?" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}"
+_NEG_DATE = (r"(?<![\w])ו?" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}"
              r"(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+" + _NEG_DATE_TAIL
              + r"|\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+){0,5}"
                r"(?:(?:on|in|by|at|for|this|next)\s+)?(?:the\s+)?"
@@ -3852,6 +3852,13 @@ def _numbers(ctx: Context) -> str:
 
 
 # ═══════════════════════════ ההחלטה ═══════════════════════════
+# מנהל 513 (מבקר 325🟡): הסתייגות שמבטלת את ההבטחה — «אשלם מחר, אולי אף פעם», «I can't pay until after Passover, maybe
+# never» ⇒ נרשמה הבטחה למועד. רשימה סגורה: «אולי/ואולי/ייתכן ש» + «אף פעם / בכלל לא / לעולם לא», «maybe/perhaps/possibly
+# never / not at all» בסוף-פסוקית. ההבטחה מבוטלת ⇒ בלי מועד, כרטיס לבעלים. «לא אשכח אף פעם» / «maybe never late» לא נוגעים.
+_NEVER_HEDGE = (r"(?i)(?<![\w])(?:ו?אולי|ייתכנ\s+ש?|יתכנ\s+ש?)\s*(?:אפ\s+פעמ|בכלל\s+לא|לעולמ\s+לא)(?=\s*(?:$|[,.;:!?()]))"
+                r"|\b(?:maybe|perhaps|possibly)\s+(?:never|not\s+at\s+all)(?=\s*(?:$|[,.;:!?()]))")
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
@@ -3898,6 +3905,13 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
                     tags=d.tags + ("promise_hostile_tail",),
                     owner_actions=d.owner_actions + ("בהודעה יש גם ביטול/עוינות/«לא מבטיח» — לקרוא לפני שממשיכים",))
+    if t and d.intent == Intent.PROMISE and _s(_NEVER_HEDGE, t):
+        # מנהל 513: «…, אולי אף פעם» / «…, maybe never» — הלקוח ביטל את ההבטחה באותה הודעה ⇒ לא רושמים מועד
+        d = replace(d, intent=Intent.UNKNOWN, secondary=tuple(dict.fromkeys((Intent.PROMISE,) + d.secondary)),
+                    promise_date=None, requested_date=None, pause_until=None, reply=None, auto_send=False,
+                    next_state=State.AWAITING_OWNER, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                    tags=d.tags + ("promise_never_hedge",),
+                    owner_actions=d.owner_actions + ("ההבטחה מסויגת («אולי אף פעם») — לא נרשם מועד; לברר אישית",))
     if t and Intent.DISPUTE not in d.all_intents and _hits(_C133_DISPUTE, t) and _C133_VETO.search(t):
         # המשך לסבב 134: הווטו מונע מחלוקת-שווא **דחופה** («will pay» / «אשלם» / «כרטיס»), אבל תלונה אמיתית
         # באותה הודעה («I will pay but the technician never came») נבלעה — הבטחה בלי כרטיס. בלי מחלוקת ובלי

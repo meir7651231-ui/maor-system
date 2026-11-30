@@ -10,6 +10,7 @@
     «לא אוכל לשלם גם מחר» ⇒ 26.3, «לא אוכל לשלם גם בחודש הבא» ⇒ 10.4, «לא אוכל לשלם גם אחרי פסח» / «…אפילו אחרי פסח»
     ⇒ «רשמנו שהתשלום צפוי אחרי פסח (עד 5.5)» — ההפך. (בסדר הפוך «גם מחר לא אוכל» ⇒ תקין; באנגלית «not even after» תקין.)
   🟡 «I can't pay until after Passover, maybe never» / «אשלם מחר, אולי אף פעם» ⇒ הבטחה — הסתייגות שמבטלת את ההבטחה.
+✅ תוקן במנהל 513 (גמ/אפילו במילוי הלקסיקון, even/also באנגלית, _NEVER_HEDGE) — ה-xfail הוסרו.
 """
 from __future__ import annotations
 
@@ -34,7 +35,6 @@ def test_512_and_reverse_order_control():
     assert _d("גם מחר לא אוכל") is None and _d("I can't pay, not even after Passover") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 325 CC: «לא אוכל לשלם גם/אפילו X» ⇒ X נרשם")
 @pytest.mark.parametrize(("text", "negated"), [
     ("לא אוכל לשלם גם מחר", date(2027, 3, 26)), ("לא אוכל לשלם גם בחודש הבא", date(2027, 4, 10)),
     ("לא אוכל לשלם גם אחרי פסח", date(2027, 5, 5)), ("לא אוכל לשלם אפילו אחרי פסח", date(2027, 5, 5)),
@@ -43,7 +43,6 @@ def test_gam_afilu_negation(text, negated):
     assert _d(text) != negated
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 325: «…, maybe never» / «אולי אף פעם» ⇒ עדיין הבטחה")
 @pytest.mark.parametrize("text", ["I can't pay until after Passover, maybe never", "אשלם מחר, אולי אף פעם"])
 def test_hedge_cancels_promise(text):
     assert _d(text) is None
