@@ -2077,8 +2077,8 @@ _HOLIDAY_AFTER_RX_HE = (r"(?<![\w])(?:מיד |רק |כבר )?(?:אחרי|אחר)
                         + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
 _HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
                         + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
-# שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה) — `_HOLIDAY_AFTER_NEG_HE` מוגדר אחרי לקסיקון השלילה (509).
-_HOLIDAY_AFTER_NEG_EN = r"\b(?:not|never|can'?t|cannot|won'?t)\s+(?:be\s+)?$"
+# שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה) — `_HOLIDAY_AFTER_NEG_HE/EN` מוגדרים אחרי לקסיקון השלילה
+# (509 עברית, 510 אנגלית).
 _HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
 _HOLIDAY_AFTER_SLACK = 7      # «אחרי החג» ⇒ עד שבוע אחרי סופו
 _HOLIDAY_LABEL = {"pesach": "פסח", "sukkot": "סוכות", "rosh": "ראש השנה", "kippur": "יום כיפור", "shavuot": "שבועות",
@@ -2148,7 +2148,7 @@ _HOLIDAY_BEFORE_RX_HE = (r"(?<![\w])(?:עד|לפני|קודמ)\s*-?\s*(?:ערב\
 _HOLIDAY_BEFORE_RX_EN = (r"\b(?:before|by|until|till|ahead\s+of)\s+(?:the\s+)?("
                          + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
 _HOLIDAY_BEFORE_NEG_HE = r"(?<![\w])(?:לא|אי\s+אפשר|אינ|אינני|איני|בלי)(?![\w])[^.!?,;\n]*$"
-_HOLIDAY_BEFORE_NEG_EN = r"\b(?:not|never|can'?t|cannot|won'?t|unable|no\s+way)\b[^.!?,;\n]*$"
+# `_HOLIDAY_BEFORE_NEG_EN` — אחרי לקסיקון השלילה האנגלי (מנהל 510).
 _HOLIDAY_EVE_LABEL = {**_HOLIDAY_LABEL, "tishrei": "ראש השנה"}
 
 
@@ -2215,6 +2215,27 @@ _NEG_REV_HEAD_HE = r"(?:אינ\s+סיכוי|אינ\s+(?:לי|לנו)|לא|אי\s
 _NEG_NOW_FILL_HE = (r"(?:יכול|יכולה|יכולימ|אוכל|נוכל|מסוגל\w*|אשלמ|אעביר|נשלמ|נעביר|אסדר|משלמ\w*|מעביר\w*|יהיה|יהיו"
                     r"|לי|לנו|כסף|את זה|זה|מתאימ\w*|אפשרי|הולכ\w*|לשלמ|להעביר|ממש|באמת|בדיוק|עדיינ"
                     r"|אצליח|נצליח|מצליח\w*|מסתדר\w*|יסתדר|בטוח\w*|שאוכל|שנוכל|שאצליח|שנצליח|יקרה|יקרו)")
+# מנהל 510 (fuzz שלילה באנגלית — אותה שיטה של מבקר 322 AA): 84/240 צירופים («no chance tomorrow», «I won't manage next
+# week», «I'm not sure I can on Sunday», «I don't intend to pay next month», «it won't work on the 15th», «impossible in a
+# week», «next week is out of the question», «tomorrow, sorry, no», כל «in a week …», «I can't make it after Passover»)
+# נרשמו כהבטחה למועד שהלקוח שלל. כמו בעברית — לקסיקון **אחד**: ראש-שלילה (לפני) · מילות-מילוי · שלילה-הפוכה (אחרי),
+# שמשמש את _NEG_DATE / _NEG_REV / «after <holiday>» / «before <holiday>» / זנב-חג. השער: test_mgr510_negation_fuzz_en.
+# הגנות: «no» לבדו איננו ראש (רק «no way / no chance») — «no problem, tomorrow» / «no worries I'll pay tomorrow» לא נוגעים;
+# «don't worry» / «don't forget» לא במילוי ⇒ לא נוגעים; «until/till» אינם מילוי ⇒ «not until after Passover» = אחרי פסח.
+_NEG_HEAD_EN = (r"(?:not|never|can'?t|cannot|won'?t|wouldn'?t|couldn'?t|unable\s+to|isn'?t|don'?t|do\s+not|doesn'?t"
+                r"|does\s+not|no\s+way|no\s+chance|impossible|definitely\s+not)")
+_NEG_FILL_EN = (r"(?:be|able|to|pay|paying|transfer|make|do|it|that|this|the|payment|afford|have|money|any|really|possible"
+                r"|ok|okay|good|manage|work|happen|sure|i|we|can|could|intend|plan|planning|think|want|going|gonna|get"
+                r"|enough|definitely|realistic|likely|probably)")
+_NEG_REV_EN_WORDS = (r"(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|is\s+not\s+possible|not\s+possible"
+                     r"|impossible|is\s+out\s+of\s+(?:the\s+)?question|out\s+of\s+(?:the\s+)?question|unrealistic"
+                     r"|is\s+not\s+realistic|not\s+realistic|doesn'?t|does\s+not|won'?t|will\s+not|can'?t|cannot|not"
+                     r"|no(?=\s*(?:$|[,.;:!?()]))|nope)\b")
+# «X, sorry, no» / «X — unfortunately not» — פסיק אחרי המועד ואז התנצלות + שלילה בסוף-פסוקית.
+_NEG_REV_EN_SORRY = r"\s*[,—–-]\s*(?:(?:sorry|unfortunately|sadly|i'?m\s+afraid)\s*,?\s*)(?:no|not|nope)(?=\s*(?:$|[,.;:!?()]))"
+_NEG_REV_EN_GUARD = r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)"
+_HOLIDAY_AFTER_NEG_EN = r"\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+){0,5}$"
+_HOLIDAY_BEFORE_NEG_EN = r"\b(?:" + _NEG_HEAD_EN[3:-1] + r"|unable)\b[^.!?,;\n]*$"
 # 509: «לא אוכל / לא נוכל / לא יהיה לי כסף / אין סיכוי אחרי פסח» — אותו ראש-שלילה + עד 3 מילות-מילוי, צמוד לפני הביטוי.
 # «לא אוכל לשלם עד אחרי פסח» (עד מפריד) = אחרי פסח, ללא שינוי.
 _HOLIDAY_AFTER_NEG_HE = (r"(?<![\w])(?:" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}|אין\s+אפשרות\s+|בלי\s+"
@@ -2243,8 +2264,7 @@ _NEG_DATE_STOP = (r"(?:רק|אלא|אבל|אכ|אז|כנ|אני|אנחנו|אש�
 _NEG_DATE_TAIL = r"(?:\s+(?!" + _NEG_DATE_STOP + r")(?:\d+[./]\d+(?:[./]\d+)?|[^\s,.;:!?()]+)){0,5}"
 _NEG_DATE = (r"(?<![\w])ו?" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,3}"
              r"(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+" + _NEG_DATE_TAIL
-             + r"|\b(?:not|never|can'?t|cannot|won'?t|wouldn'?t|unable\s+to|isn'?t)\s+"
-               r"(?:(?:be|able|to|pay|paying|transfer|make|do|it|that|this|the|payment|afford|have|money|any|really|possible|ok|okay|good)\s+){0,4}"
+             + r"|\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+){0,5}"
                r"(?:(?:on|in|by|at|for|this|next)\s+)?(?:the\s+)?"
                r"(?=(?:tomorrow|tmrw|tmr|today|tonight|now|day\s+after|week|weekend|month|end|beginning|\d{1,2}(?:st|nd|rd|th)?\b"
                r"|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may\b|june|july"
@@ -2267,14 +2287,13 @@ _NEG_REV_HE = (r"(?<![\w])(?<!עד\s)(?<!עד\sה)(?=" + _NEG_DATE_START_HE + r"
                r"\s+(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?" + _NEG_REV_HEAD_HE +
                r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
 _DATE_EN_START = (r"(?:tomorrow|tmrw|tmr|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
-                  r"|next\s+week|this\s+week|next\s+month|this\s+month|end\s+of|the\s+end|\d{1,2}(?:st|nd|rd|th)\b)")
+                  r"|next\s+week|this\s+week|next\s+month|this\s+month|end\s+of|the\s+end|\d{1,2}(?:st|nd|rd|th)\b"
+                  r"|in\s+(?:a|one|two|three|\d{1,2})\s+(?:days?|weeks?|months?)\b)")
 _REV_NO_TAIL_EN = (r"(?:not|isn'?t|is|doesn'?t|does|won'?t|will|can'?t|cannot|i|we|it|that|if|because|unless|but|and"
                    r"|or|only|then|so|i'?ll|we'?ll)\b")
 _NEG_REV_EN = (r"(?<!until\s)(?<!till\s)(?<!by\s)(?<!before\s)\b(?:(?:on|this|for)\s+)?(?:the\s+)?(?=" + _DATE_EN_START
                + r")\S+?(?=[\s,.;:!?()]|$)(?:\s+(?!" + _REV_NO_TAIL_EN + r")[^\s,.;:!?()]+){0,3}"
-               r"\s+(?:(?:i|we|it|that)\s+)?(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|doesn'?t|does\s+not"
-               r"|won'?t|will\s+not|can'?t|cannot|not|no(?=\s*(?:$|[,.;:!?()]))|nope)\b"
-               r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
+               r"(?:\s+(?:(?:i|we|it|that)\s+)?" + _NEG_REV_EN_WORDS + _NEG_REV_EN_GUARD + "|" + _NEG_REV_EN_SORRY + ")")
 _NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.I)
 
 
@@ -2285,9 +2304,8 @@ _NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.
 # / «before last year's Passover» = אזכור עבר, לא הבטחה ⇒ המופע לא נחשב.
 _HOLIDAY_TAIL_NEG_HE = (r"^\s*(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?" + _NEG_REV_HEAD_HE +
                         r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
-_HOLIDAY_TAIL_NEG_EN = (r"^\s*(?:(?:i|we|it|that)\s+)?(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible"
-                        r"|is\s+not\s+possible|impossible|doesn'?t|does\s+not|won'?t|will\s+not|can'?t|cannot|not)\b"
-                        r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)")
+_HOLIDAY_TAIL_NEG_EN = (r"^(?:\s*(?:(?:i|we|it|that)\s+)?" + _NEG_REV_EN_WORDS + _NEG_REV_EN_GUARD + "|" + _NEG_REV_EN_SORRY
+                        + ")")
 _HOLIDAY_TAIL_PAST = (r"^\s*(?:ה)?(?:שעבר|הקודמ|האחרונ|של\s+(?:ה)?שנה\s+(?:ה)?שעברה|אשתקד)(?![\w])"
                       r"|^\s*(?:last\s+year|of\s+last\s+year|the\s+year\s+before)\b")
 _HOLIDAY_TAIL_RX = re.compile(_HOLIDAY_TAIL_NEG_HE.translate(_FINALS) + "|" + _HOLIDAY_TAIL_NEG_EN + "|"

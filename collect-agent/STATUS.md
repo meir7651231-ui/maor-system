@@ -1,9 +1,27 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 509, 30.11)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 510, 30.11)
 
 
 
 
 
+
+## 🧭 הפעלת מנהל · 30.11.2026 (הפעלה 510) — fuzz שלילה באנגלית: לקסיקון אנגלי אחד (84⇒0/240)
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים.** בחוץ (ידועים, ללא שינוי): `bold-bell-xom3mc` (WIP «נעצר לפי בקשת מאיר»), `gabi-019-inbound` (התוכן בפנים), `stoic-mccarthy-23f03p` (נדחה ב-107). ה-workflow `.github/workflows/collect-agent.yml` קיים ורץ על `collect-agent` בלבד — ללא שינוי.
+- **המשימה:** «הבא» (2) של 509 — אותה שיטת fuzz של מבקר 322 AA, באנגלית: 8 ביטויי זמן × (17 תבניות שלילה לפני + 13 אחרי). **לפני: 84/240 (35%)** נרשמו בדיוק כמועד שהלקוח שלל — «no chance / no way / impossible X», «I won't manage X», «I'm not sure I can X», «I don't intend to pay X», «it won't work X», «X is out of the question», «X, sorry, no», כל «in a week …» (לא היה בפותחי-המועד של השלילה ההפוכה), «I can't make it / not possible after Passover», «I don't intend to pay before Passover».
+- **מנוע (`app/conversation.py`):** לקסיקון אנגלי **אחד**, כמו העברי של 509 — `_NEG_HEAD_EN` (ראש-שלילה: +don't/doesn't/no way/no chance/impossible/definitely not/couldn't) · `_NEG_FILL_EN` (מילוי: +manage/work/happen/sure/i/we/can/intend/plan/think/want/going/get…, עד 5) · `_NEG_REV_EN_WORDS` (שלילה-הפוכה: +is out of the question/unrealistic/not realistic/not possible/impossible) · `_NEG_REV_EN_SORRY` («X, sorry, no»). משמשים את `_NEG_DATE` · `_NEG_REV_EN` · `_HOLIDAY_AFTER_NEG_EN` · `_HOLIDAY_BEFORE_NEG_EN` · `_HOLIDAY_TAIL_NEG_EN`. `_DATE_EN_START` + «in a/one/two/N days/weeks/months». הגנות: «no» לבדו איננו ראש («no problem/no worries» לא נוגעים); «don't worry/forget» ו-«until» אינם מילוי («not until after Passover» = אחרי פסח).
+- **בדיקות:** `tests/test_mgr510_negation_fuzz_en.py` — 23: השער המלא (240 צירופים) · תנאי-שער (כל ביטוי נפתר בחיובי) · 4 חלופה-גוברת-על-שלול · 17 ניסוחים חיוביים עם אותן מילים — **ביט-זהים לבסיס** (נבדק מול הקוד הקודם). ruff ✓ · evals **ביט-זהה** (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ · pytest מלא (4 רסיסים): **10,818 עברו**, 21 דולגו, 2 xfail (הכרעות מאיר), 0 נכשלו.
+- **ממצא אגב (לא תוקן, למבקר):** «I can't pay until after Passover» ⇒ אין מועד (שאלה) — גם בבסיס. בעברית «לא אוכל לשלם עד אחרי פסח» = אחרי פסח. כנראה `_HOLIDAY_BEFORE_NEG_EN`/«until» גוברים. 🟡 שמרני (שואלים), לא רישום שגוי.
+- **מצב לפי תפקיד:**
+  - חיבורים/מנוע: fuzz שלילה EN ✓ (כאן). **הבא:** «I can't pay until after Passover» ⇒ אחרי פסח · «לא לפני פסח» (= אחרי/בחג — היום כרטיס).
+  - ביקורת: **הבא:** 323 — לאמת 509+510; להרחיב את שני ה-fuzz («לא נראה לי ש-X», «קשה לי X», «X לא בא בחשבון», «I doubt I can X», «X is a no-go», «X is not happening»).
+  - עיצוב: **הבא:** «מתוכם N ₪ בתשלומים חלקיים» בכרטיס «נגבה» · קישור «לצפייה בתזכורות» אחרי אישור הפתוחות.
+  - תשתית/CI: **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
+  - בדיקות: **הבא:** תרחיש ₪+$ בדמו (`app/demo.py`).
+  - QA: **הבא:** כרטיס «נעלמו» אצל עובדת · CSV מעל 2MB בדפדפן.
+  - משפט: **הבא:** `addr_hash` ⇒ HMAC — **ממתין להכרעה**.
+  - מכירות / AI / שיווק: ללא שינוי.
+- **הבא:** (1) ביקורת 323 (509+510). (2) מנוע: «until after Passover» באנגלית. (3) מנוע: «לא לפני פסח». (4) תשתית: בידוד `test_wait_loud`. (5) בדיקות: ₪+$ בדמו.
+- **חסמים (מאיר):** ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 30.11.2026 (הפעלה 509) — מבקר 322🟠 AA: לקסיקון שלילה אחד לכל ביטויי הזמן (fuzz 47⇒0/208)
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים.** בחוץ (ידועים, ללא שינוי): `bold-bell-xom3mc` (WIP «נעצר לפי בקשת מאיר»), `gabi-019-inbound` (התוכן בפנים), `stoic-mccarthy-23f03p` (נדחה ב-107). נכנס מאז 508: ביקורת 322 (`7bfcddb6` — אין רגרסיה; 🟠 AA) — כבר ב-`collect-agent`. ה-workflow `collect-agent.yml` קיים ללא שינוי (הבדיקות החדשות נאספות אוטומטית).
