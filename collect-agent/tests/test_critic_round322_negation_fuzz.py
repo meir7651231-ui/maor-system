@@ -10,6 +10,8 @@
     «X זה לא יקרה» (6); ובמסלול «אחרי פסח» גם שלילה פשוטה לפני: «לא אוכל/לא נוכל/אני לא יכולה/לא יהיה לי כסף אחרי פסח».
     המשך ישיר של E/F/G/X/Z — כל הרחבה של המנתח מקבלת רשימת שלילה משלה. צפוי: מנגנון שלילה אחד (לקסיקון משותף +
     חלון לפני/אחרי) לכל ביטויי הזמן, ובדיקת fuzz כזו כשער.
+✅ תוקן במנהל 509 (לקסיקון שלילה אחד: _NEG_HEAD_HE / _NEG_REV_HEAD_HE / _NEG_NOW_FILL_HE) — ה-xfail הוסרו, השער המלא
+   (208 צירופים) רץ כבדיקה רגילה.
 """
 from __future__ import annotations
 
@@ -35,7 +37,6 @@ def test_covered_negations_control():
                            .replace(" מתאים", "")), t
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 322 AA: מילות שלילה מחוץ לרשימה ⇒ המועד השלול נרשם")
 @pytest.mark.parametrize(("text", "positive"), [
     ("אין סיכוי מחר", "אשלם מחר"), ("לא אצליח בשבוע הבא", "אשלם בשבוע הבא"),
     ("לא מסתדר לי בחודש הבא", "אשלם בחודש הבא"), ("לא בטוח שאוכל ביום ראשון", "אשלם ביום ראשון"),
@@ -63,7 +64,6 @@ def _fuzz_bad() -> list[str]:
     return bad
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 322 AA: 47/208 צירופי שלילה נרשמים כמועד השלול (שער fuzz מלא)")
 def test_negation_fuzz_full_grid():
     bad = _fuzz_bad()
     assert bad == [], f"{len(bad)}/{len(EXPRS) * (len(PRE) + len(POST))}: {bad[:8]}"
