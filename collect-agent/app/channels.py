@@ -51,7 +51,7 @@ class Message:
 def build_adapters(*, provider: str = "019", username: str = "", token: str = "", sender: str = "",
                    backup_username: str = "", backup_token: str = "", inforu_dlr_url: str = "",
                    email_from: str = "no-reply@example.com", smtp_host: str = "smtp.example",
-                   test_endpoint: bool = True):
+                   test_endpoint: bool = True, email_from_name: str = ""):
     """adapters של integrations במצב dry-run (בלי transport). מפתחות חסרים ⇒ UNSET (תצוגה בלבד).
     ⇒ (שרשרת SMS לפי סדר: הראשי ואחריו הגיבוי, מייל). 019 ראשי ⇒ InforU גיבוי, ולהפך."""
     sender = sender or "Gabi"
@@ -62,7 +62,9 @@ def build_adapters(*, provider: str = "019", username: str = "", token: str = ""
             return Sms019(user or UNSET, tok or UNSET, sender, test_endpoint=test_endpoint)
         return SMS_ADAPTERS[name](user or UNSET, tok or UNSET, sender, dlr_url=inforu_dlr_url)
     chain = [mk(provider, username, token), mk(backup, backup_username, backup_token)]
-    return chain, SmtpEmail(smtp_host, 587, "", "", email_from)
+    # מבקר 327 DD: שם תצוגה ב-From (שם העסק) — בלי מעבר שורה/תווי בקרה (header injection), עד 78 תווים
+    name = " ".join("".join(ch if ch.isprintable() else " " for ch in email_from_name).split())[:78]
+    return chain, SmtpEmail(smtp_host, 587, "", "", email_from, from_name=name)
 
 
 DRYRUN_LOG_MAX = 1000   # הפעלה 182: תקרת יומן ה-dry-run בזיכרון (5,000 שליחות ≈ 2.2MB, וגדל לכל חיי התהליך)

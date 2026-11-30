@@ -15,8 +15,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from app.channels import sent_mark, sent_since
 
 
@@ -36,7 +34,7 @@ def test_email_headers_control(svc):
     assert h["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click" and "סטודיו מאיר" in h["Subject"]
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 327 DD: From בלי שם תצוגה — «no-reply@…» במקום שם העסק")
+# ✅ תוקן במנהל 516 (from_name = שם העסק; xfail הוסר)
 def test_email_from_has_business_display_name(svc):
     frm = _first_email_request(svc)["headers"]["From"]
     assert "<" in frm and frm.split("<")[0].strip()
