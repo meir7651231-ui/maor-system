@@ -40,6 +40,5 @@ def test_israel_browser_baseline():
     assert r == {"can": False, "when": "יום רביעי 08:00"}
 
 
-@pytest.mark.xfail(strict=True, reason="LL: חלון-השליחה בממשק לפי שעון הדפדפן ולא לפי שעון ישראל")
 def test_new_york_browser_same_answer_as_israel():
     assert _run("America/New_York") == _run("Asia/Jerusalem")
