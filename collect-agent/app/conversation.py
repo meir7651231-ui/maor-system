@@ -329,6 +329,10 @@ def normalize(text: str) -> str:
     # מנהל 498: «אשלם ב-15 ולא לפני» / «ב-15 ולא לפני כן» — «לא לפני» כמשלים בסוף-פסוקית (בלי מועד אחריו) = המועד
     # שכבר נאמר ⇒ היה «עד איזה תאריך?» / «לא ברור». נמחק; «לא לפני ה-15» (מועד אחריו) לא נוגע.
     t = _NOT_BEFORE_TAIL_HE.sub("", t)
+    # מנהל 521 (מבקר 331🟡): «לא לפני ה-15» / «לא לפני סוף החודש» ⇒ היה כרטיס, בעוד «not before the 15th» ⇒ 15.4 ו«לא לפני
+    # פסח» ⇒ אחרי החג (519). «לא לפני <מועד>» צמוד = מהמועד והלאה ⇒ «ב<מועד>» (כמו האנגלית). רק שלילה **צמודה** ומועד
+    # מיד אחריה (יום בחודש / סוף / תחילת / אמצע) — «לא אוכל לשלם לפני ה-15» (498) ו«לא לפני מחר» (כבר נפתר) לא נוגעים.
+    t = _NOT_BEFORE_DATE_HE_RX.sub(lambda m: m.group(1) + ("ב-" if m.group(2) else "ב"), t)
     t = _DEFER_UNTIL_HE_RX.sub("אשלמ עד ", t)   # מנהל 498
     return _amount_words_to_digits(t.strip())
 
@@ -341,6 +345,10 @@ def _no_later_he() -> re.Pattern[str]:
     start = r"(?:יומ\s|-\s*\d{1,2}(?![\d./])|" + _NEG_DATE_START_HE + r")"
     return re.compile((r"(?<![\w])ו?לא\s+(?:יאוחר|יותר\s+מאוחר|אחרי)\s+(?:מאשר\s+|מנ\s+|מ(?=\S))?(?=" + start + r")")
                       .translate(_FINALS))
+
+
+_NOT_BEFORE_DATE_HE_RX = re.compile(
+    r"(?<![\w])(ו?)לא\s+(?:לפני|קודמ)\s*(?:(?:ה\s*)?-?\s*(?=(\d{1,2})(?!\d))|(?=(?:סופ|תחילת|אמצע)\s))")
 
 
 _NOT_BEFORE_TAIL_HE = re.compile(r"(?<=\S)\s*,?\s*ו?לא\s+(?:לפני|קודמ)(?:\s+(?:כנ|זה|זה כבר))?(?=\s*(?:$|[,.;:!?()]))"
@@ -2085,6 +2093,11 @@ _HOLIDAY_NOT_BEFORE_RX_HE = (r"(?<![\w])ו?לא\s+(?:לפני|קודמ)\s*-?\s*(
                              + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
 _HOLIDAY_NOT_BEFORE_RX_EN = (r"\b(?:not\s+before|no\s+(?:earlier|sooner)\s+than)\s+(?:the\s+)?("
                              + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+# מנהל 521 (מבקר 331🟡 GG): «לא לפני פסח ולא אחרי» / «neither before nor after Passover» / «not before or after Passover»
+# = סירוב משני הצדדים (או «בתוך החג») — לא «אחרי החג». המשך «ולא/וגם לא/או/nor/or אחרי» אחרי «לא לפני <חג>», או רישא
+# «nor/or/או» (אחרי «לא לפני») לפני «אחרי <חג>» ⇒ המופע לא נחשב (נשאר שאלה). יום בחודש («לא לפני ה-15 ולא אחרי») ⇒ ללא שינוי.
+_HOLIDAY_NOR_AFTER_RX = re.compile(r"\s*,?\s*(?:ו?(?:גמ\s+)?לא|או|(?:and\s+)?(?:nor|not)|or)\s+(?:אחרי|אחר|after)(?![\w])", re.I)
+_HOLIDAY_NOR_HEAD_RX = re.compile(r"(?:\bnor|(?:\bnot|\bneither|לא)\s+(?:לפני|before)\s*,?\s*(?:or|או|ו?(?:גמ\s+)?לא))\s+$", re.I)
 # שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה) — `_HOLIDAY_AFTER_NEG_HE/EN` מוגדרים אחרי לקסיקון השלילה
 # (509 עברית, 510 אנגלית).
 _HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
@@ -2121,22 +2134,24 @@ def holiday_after(t: str, today: date) -> tuple[date, str] | None:
     he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
     kind = None
     for m in _c(_HOLIDAY_AFTER_RX_HE).finditer(t):
-        if not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]) and not _holiday_tail_blocks(t, m.end()):
+        if (not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]) and not _holiday_tail_blocks(t, m.end())
+                and not _HOLIDAY_NOR_HEAD_RX.search(t[:m.start()])):
             kind = he_map.get(m.group(1))
             break
     if kind is None:
         for me in re.finditer(_HOLIDAY_AFTER_RX_EN, t, re.I):
-            if not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I) and not _holiday_tail_blocks(t, me.end()):
+            if (not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I) and not _holiday_tail_blocks(t, me.end())
+                    and not _HOLIDAY_NOR_HEAD_RX.search(t[:me.start()])):
                 kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
                 break
     if kind is None:   # מנהל 519: «לא לפני פסח» / «not before Passover» = מהחג והלאה ⇒ כמו «אחרי»
         for mn in _c(_HOLIDAY_NOT_BEFORE_RX_HE).finditer(t):
-            if not _holiday_tail_blocks(t, mn.end()):
+            if not _holiday_tail_blocks(t, mn.end()) and not _HOLIDAY_NOR_AFTER_RX.match(t, mn.end()):
                 kind = he_map.get(mn.group(1))
                 break
     if kind is None:
         for mn in re.finditer(_HOLIDAY_NOT_BEFORE_RX_EN, t, re.I):
-            if not _holiday_tail_blocks(t, mn.end()):
+            if not _holiday_tail_blocks(t, mn.end()) and not _HOLIDAY_NOR_AFTER_RX.match(t, mn.end()):
                 kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", mn.group(1).lower()))
                 break
     if kind is None:

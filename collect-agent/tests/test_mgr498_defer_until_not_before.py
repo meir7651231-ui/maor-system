@@ -63,9 +63,10 @@ def test_dispute_until_fixed_untouched():
 
 
 def test_not_before_with_date_after_untouched():
-    # «לא לפני ה-15» (מועד אחרי) = «ב-15 או אחריו» — נשאר כרטיס כמו קודם (486)
-    assert _r("לא לפני ה-15", "idle").intent == Intent.UNKNOWN
-    assert "לפני" in normalize("לא לפני ה-15")
+    # «לא לפני ה-15» (מועד אחרי) = «ב-15 או אחריו». מנהל 521 (מבקר 331🟡): היה כרטיס — עכשיו «ב-15» (כמו «not before
+    # the 15th»); זנב «ולא לפני» בלי מועד ממשיך להימחק (למטה).
+    assert _r("לא לפני ה-15", "idle").intent == Intent.PROMISE
+    assert normalize("לא לפני ה-15") == "ב-15"
 
 
 def test_not_before_tail_stripped_only_at_clause_end():

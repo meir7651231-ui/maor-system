@@ -32,12 +32,10 @@ def test_not_before_holiday_control():
     assert _d("לא לפני פסח שעבר") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 331 GG: «לא לפני פסח ולא אחרי» ⇒ אחרי פסח")
 def test_neither_before_nor_after_is_not_a_date():
     assert _d("לא לפני פסח ולא אחרי") is None
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 331: «לא לפני ה-15» ⇒ כרטיס, באנגלית ⇒ 15.4")
 @pytest.mark.parametrize(("text", "want"), [
     ("לא לפני ה-15", date(2027, 4, 15)), ("לא לפני סוף החודש", date(2027, 3, 31)),
 ])

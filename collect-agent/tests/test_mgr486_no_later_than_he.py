@@ -1,6 +1,6 @@
 """מנהל 486 (מבקר 304🟡): «לא יאוחר מה-15» / «לא אחרי ה-15» = «עד ה-15» (כמו «no later than the 15th»).
 
-רק כשאחרי «לא יאוחר/אחרי» בא פותח-ביטוי-מועד; «לא אחרי פסח» (שלילה, מבקר 301 E), «לא לפני ה-15», «לא, ב-15»
+רק כשאחרי «לא יאוחר/אחרי» בא פותח-ביטוי-מועד; «לא אחרי פסח» (שלילה, מבקר 301 E), «לא, ב-15»
 וסכומים («לא יאוחר מ-500 שקל») לא נוגעים.
 """
 from __future__ import annotations
@@ -44,7 +44,8 @@ def test_no_later_than_is_until(text, want):
     assert _r(text).intent == Intent.PROMISE
 
 
-@pytest.mark.parametrize("text", ["לא אחרי פסח", "לא לפני ה-15", "לא יאוחר מ-500 שקל"])
+# מנהל 521 (מבקר 331🟡): «לא לפני ה-15» יצא מכאן — עכשיו «ב-15» (tests/test_mgr521_not_before_date.py)
+@pytest.mark.parametrize("text", ["לא אחרי פסח", "לא יאוחר מ-500 שקל"])
 def test_untouched(text):
     assert normalize(text).startswith("לא")
     assert _d(text) is None
