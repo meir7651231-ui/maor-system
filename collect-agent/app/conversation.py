@@ -3098,7 +3098,11 @@ _DEFER_UNTIL = (
     r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
     r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)"
     r"(?:\s+(?:it|this|that|you|anything|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+(?:until|till|til|before)\s+"
-    r"(?:the\s+)?(?=" + _DATE_EN_START + r"|(?:" + _EN_MON + r")\b|next\s+(?:monday|tuesday|wednesday|thursday|friday|week|month))"
+    r"(?:the\s+)?(?=" + _DATE_EN_START + r"|(?:" + _EN_MON + r")\b|next\s+(?:monday|tuesday|wednesday|thursday|friday|week|month)"
+    # מנהל 512 («הבא» 2 של 510/511): «I can't pay until after Passover» = אחרי פסח (כמו «לא אוכל לשלם עד אחרי פסח»),
+    # היה cant_pay + הצעת פריסה. «after <חג>» נשאר במחרוזת ⇒ holiday_after פותר (או שאלה כשהחג רחוק).
+    r"|(?:right\s+|just\s+)?after\s+(?:the\s+)?(?:"
+    + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b)"
 )
 
 
