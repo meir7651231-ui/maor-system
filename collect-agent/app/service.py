@@ -4758,7 +4758,9 @@ class CollectService:
             from .integrations.sms import dlr_019_category, parse_019_dlr
             pid, st = parse_019_dlr(f)
             cat = dlr_019_category(f)
-            res = {"ok": True, "kind": kind, **self.delivery_report("019", pid, st, category=cat)} if pid \
+            is201 = cat == "blocked" and f.get("status", "").strip() == "201"
+            res = {"ok": True, "kind": kind, **self.delivery_report("019", pid, st, category=cat,
+                                                                     blacklist=is201)} if pid \
                 else {"ok": True, "kind": kind, "ignored": True}
             if cat == "blocked" and f.get("status", "").strip() == "201" and res.get("matched"):
                 # 201 «נחסם לפי בקשה» = כמו push מסוג blacklist ⇒ אותו טיפול: עצירת SMS למספר
@@ -5287,15 +5289,32 @@ class CollectService:
                   (cid, "out", msg.channel, redact_tokens(msg.body), mid,
                    redact_tokens(message_to_json(msg)), _iso(now),
                    provider, pid or None, "sent" if pid else None))
+        if pid:
+            self._apply_pending_dlr(provider, pid)
+
+    DLR_PENDING_HOURS = 48       # מנהל 522: DLR מוקדם שלא נמצאה לו רשומת שליחה בזמן הזה ⇒ נזרק
+    DLR_PENDING_MAX = 5000       # תקרה: גם webhook מאומת לא ממלא את הטבלה בלי גבול
+    DLR_CARD_INTENTS = ("sms_undelivered", "sms_account_issue")
 
     def delivery_report(self, provider: str, provider_id: str, status: str, *,
-                        category: str | None = None) -> dict:
+                        category: str | None = None, blacklist: bool = False) -> dict:
         """DLR מהספק ⇒ עדכון ההודעה היוצאת. 'failed' ⇒ התראה לבעל העסק (לא הסרה אוטומטית:
-        מספר שלא קיבל יכול להיות תקלה זמנית אצל המפעיל — ההחלטה של בעל העסק)."""
+        מספר שלא קיבל יכול להיות תקלה זמנית אצל המפעיל — ההחלטה של בעל העסק).
+
+        מנהל 522 (מבקר 330ℹ️): (1) DLR שמגיע לפני שרשומת השליחה נכתבה (הספק עונה מהר מה-INSERT שאחרי send)
+        היה נזרק (`matched: False`, בלי ניסיון חוזר) ⇒ «לא נמסר» אבד בשקט. עכשיו נשמר ב-`dlr_pending` וממומש
+        ב-`_log_out` (`pending: True`). (2) «delivered» אחרי «failed» = ההודעה בכל זאת הגיעה ⇒ הסטטוס «נמסר»
+        והכרטיס «לא נמסר» של אותה הודעה נסגר מעצמו. «failed» אחרי «delivered» — עדיין לא דורס. חסימה (201) לא
+        מבוטלת ולא נסגרת (ההסרה נשארת החלטה של בעל העסק)."""
         row = self.db.one("SELECT * FROM messages WHERE direction='out' AND provider=? AND "
                           "provider_id=?", (provider, provider_id)) if provider_id else None
         if row is None:
+            if provider_id and status in ("delivered", "failed"):
+                self._store_pending_dlr(provider, provider_id, status, category, blacklist)
+                return {"matched": False, "pending": True}
             return {"matched": False}
+        if row["delivery_status"] == "failed" and status == "delivered":
+            return self._late_delivered(row, provider)
         if row["delivery_status"] in ("delivered", "failed"):
             return {"matched": True, "status": row["delivery_status"], "final": True}
         now = _iso(self.clock())
@@ -5308,12 +5327,60 @@ class CollectService:
                 "blocked": ("sms_undelivered", "ה-SMS נחסם אצל הנמען או אצל המפעיל (חסימה לפי בקשה)."),
             }.get(category or "", ("sms_undelivered", "ה-SMS לא נמסר ללקוח (דוח מסירה מהספק). "
                                    "כדאי לבדוק את המספר בחשבונית ירוקה."))
+            # מנהל 522: הכרטיס מצביע על ההודעה (payload) ⇒ «נמסר» מאוחר סוגר בדיוק אותו כרטיס
+            card = json.dumps({"dlr_message": row["id"], "category": category or "recipient"})
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                      "created_at) VALUES(?,'system','sms',?, ?, 1, ?)",
-                      (row["customer_id"], text, intent, now))
+                      "payload,created_at) VALUES(?,'system','sms',?, ?, 1, ?, ?)",
+                      (row["customer_id"], text, intent, card, now))
             self.audit("system", intent, {"message": row["id"], "provider": provider,
                                           "category": category or "recipient"})
         return {"matched": True, "status": status}
+
+    def _late_delivered(self, row, provider: str) -> dict:
+        """מנהל 522: «delivered» אחרי «failed» ⇒ ההודעה הגיעה. הסטטוס מתעדכן, וכרטיס «לא נמסר»/«בעיה בחשבון» של
+        ההודעה הזאת (אם עוד פתוח) נסגר. כרטיס חסימה (blocked) — נשאר: ההסרה כבר בוצעה ובעל העסק צריך לדעת."""
+        now = _iso(self.clock())
+        self.db.x("UPDATE messages SET delivery_status='delivered', delivery_at=? WHERE id=?", (now, row["id"]))
+        closed = 0
+        for c in self.db.q("SELECT id, payload FROM messages WHERE direction='system' AND needs_owner=1 AND "
+                           "customer_id IS ? AND intent IN (?,?)", (row["customer_id"], *self.DLR_CARD_INTENTS)):
+            try:
+                p = json.loads(c["payload"] or "{}")
+            except ValueError:
+                continue
+            if isinstance(p, dict) and p.get("dlr_message") == row["id"] and p.get("category") != "blocked":
+                closed += self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (c["id"],))
+        self.audit("system", "sms_late_delivered", {"message": row["id"], "provider": provider,
+                                                    "cards_closed": closed})
+        return {"matched": True, "status": "delivered", "late": True, "cards_closed": closed}
+
+    def _store_pending_dlr(self, provider: str, provider_id: str, status: str, category: str | None,
+                           blacklist: bool) -> None:
+        now = self.clock()
+        self.db.x("DELETE FROM dlr_pending WHERE at<?", (_iso(now - timedelta(hours=self.DLR_PENDING_HOURS)),))
+        prev = self.db.one("SELECT status FROM dlr_pending WHERE provider=? AND provider_id=?", (provider, provider_id))
+        if prev is None:
+            if self.db.one("SELECT COUNT(*) n FROM dlr_pending")["n"] >= self.DLR_PENDING_MAX:
+                return
+        elif prev["status"] == "delivered":     # כמו ברשומה: «נמסר» גובר — failed מאוחר לא דורס אותו
+            return
+        self.db.x("INSERT OR REPLACE INTO dlr_pending(provider, provider_id, status, category, blacklist, at) "
+                  "VALUES(?,?,?,?,?,?)", (provider, provider_id, status, category, int(blacklist), _iso(now)))
+
+    def _apply_pending_dlr(self, provider: str | None, provider_id: str) -> None:
+        """רשומת שליחה נכתבה ⇒ DLR שחיכה לה (אם יש ולא פג) ממומש עכשיו, כמו שהיה ממומש אילו הגיע אחריה."""
+        if not provider:
+            return
+        p = self.db.one("SELECT * FROM dlr_pending WHERE provider=? AND provider_id=?", (provider, provider_id))
+        if p is None:
+            return
+        self.db.x("DELETE FROM dlr_pending WHERE provider=? AND provider_id=?", (provider, provider_id))
+        if p["at"] < _iso(self.clock() - timedelta(hours=self.DLR_PENDING_HOURS)):
+            return
+        res = self.delivery_report(provider, provider_id, p["status"], category=p["category"])
+        if p["blacklist"] and provider == "019" and res.get("matched"):
+            self._dlr_019_blacklist(provider_id)
+        self.audit("system", "dlr_pending_applied", {"provider": provider, "status": p["status"]})
 
     def resume_customer(self, customer_id: int, actor: str = "owner") -> dict:
         """בעל העסק בדק: התשלום לא התקבל ⇒ חידוש תזכורות ללקוח."""

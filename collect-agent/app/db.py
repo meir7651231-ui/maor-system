@@ -245,6 +245,11 @@ class DB:
                 self.conn.execute(ddl)
         # critic סבב 42: dedupe אטומי ל-webhooks נכנסים (PRIMARY KEY ⇒ רק בקשה אחת «תופסת» מפתח)
         self.conn.execute("CREATE TABLE IF NOT EXISTS webhook_dedupe (key TEXT PRIMARY KEY, at TEXT NOT NULL)")
+        # מנהל 522 (מבקר 330ℹ️): DLR שהגיע לפני שרשומת השליחה נכתבה (הספק מהיר מה-INSERT שאחרי send) ⇒ נשמר
+        # כאן וממומש כשהרשומה נכתבת (`_log_out`). זמני: נמחק אחרי מימוש או אחרי DLR_PENDING_HOURS
+        self.conn.execute("CREATE TABLE IF NOT EXISTS dlr_pending (provider TEXT NOT NULL, provider_id TEXT NOT NULL, "
+                          "status TEXT NOT NULL, category TEXT, blacklist INTEGER NOT NULL DEFAULT 0, "
+                          "at TEXT NOT NULL, PRIMARY KEY(provider, provider_id))")
         # critic סבב 39: מתי נתפסה תזכורת לשליחה (approved ⇒ sending) — לזיהוי שליחה שנתקעה באמצע
         if "claimed_at" not in {r[1] for r in self.conn.execute("PRAGMA table_info(reminders)")}:
             self.conn.execute("ALTER TABLE reminders ADD COLUMN claimed_at TEXT")
