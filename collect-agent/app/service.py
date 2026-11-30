@@ -4732,14 +4732,18 @@ class CollectService:
         from urllib.parse import parse_qs
 
         key = "019:" + hashlib.sha256(raw).hexdigest()
-        # critic סבב 42: התפיסה לפני העיבוד (הרשומה ב-messages נכתבת רק בסוף ⇒ חלון לעיבוד כפול)
-        if not self._claim_webhook(key) or self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)):
-            return {"ok": True, "duplicate": True}
         f = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
         # התיעוד של 019: ה-URL מוגדר לכל סוג push בנפרד, ובגוף ה-DLR **אין** type. בלי זיהוי לפי צורה, DLR
         # אמיתי (shipment_id+status, בלי message) נחשב incoming_sms בלי טקסט ⇒ נבלע בשקט
         kind = f.get("type") or type_hint or (
             "dlr" if f.get("shipment_id") and "status" in f and "message" not in f else "incoming_sms")
+        # critic סבב 42: התפיסה לפני העיבוד (הרשומה ב-messages נכתבת רק בסוף ⇒ חלון לעיבוד כפול).
+        # מנהל 518 (מבקר 329🟠 EE): ב-SMS נכנס של 019 אין מזהה ואין זמן בגוף ⇒ sha256(raw) זהה גם כשהלקוחה כותבת
+        # שוב אותו נוסח ימים אחר כך («שילמתי», «?»). כפילות = retry של הספק בלבד ⇒ חלון קצר
+        # (SMS_INBOUND_DEDUPE_MIN); אחריו המפתח נתפס מחדש והודעה זהה מעובדת כרגיל.
+        window = self.SMS_INBOUND_DEDUPE_MIN if kind == "incoming_sms" else None
+        if not self._claim_webhook(key, window_min=window) or self._webhook_seen(key, window_min=window):
+            return {"ok": True, "duplicate": True}
         if kind == "blacklist" and f.get("phone"):
             # מבקר סבב 3: גם מספר שעוד לא ב-DB נחסם (לקוח שיתווסף אחר כך עם המספר לא יקבל SMS)
             self.suppress("sms", f["phone"], "carrier_blacklist")
@@ -4832,10 +4836,25 @@ class CollectService:
                   " VALUES(NULL,'webhook','sms','dlr',?,?)", (key, _iso(self.clock())))
         return res
 
-    def _claim_webhook(self, key: str) -> bool:
-        """critic סבב 42: True רק לבקשה הראשונה עם המפתח הזה (אטומי). retry של הספק / worker שני ⇒ False."""
-        return self.db.update("INSERT OR IGNORE INTO webhook_dedupe(key, at) VALUES(?,?)",
-                              (key, _iso(self.clock()))) == 1
+    SMS_INBOUND_DEDUPE_MIN = 15
+
+    def _claim_webhook(self, key: str, *, window_min: int | None = None) -> bool:
+        """critic סבב 42: True רק לבקשה הראשונה עם המפתח הזה (אטומי). retry של הספק / worker שני ⇒ False.
+        מנהל 518: window_min ⇒ מפתח שנתפס לפני יותר מ-window_min דקות נתפס מחדש (UPDATE מותנה — עדיין אטומי)."""
+        now = _iso(self.clock())
+        if self.db.update("INSERT OR IGNORE INTO webhook_dedupe(key, at) VALUES(?,?)", (key, now)) == 1:
+            return True
+        if window_min is None:
+            return False
+        cutoff = _iso(self.clock() - timedelta(minutes=window_min))
+        return self.db.update("UPDATE webhook_dedupe SET at=? WHERE key=? AND at<=?", (now, key, cutoff)) == 1
+
+    def _webhook_seen(self, key: str, *, window_min: int | None = None) -> bool:
+        """רשומת ה-webhook ב-messages (גיבוי לטבלת ה-dedupe). window_min ⇒ רק רשומה מתוך החלון נחשבת כפילות."""
+        if window_min is None:
+            return bool(self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)))
+        cutoff = _iso(self.clock() - timedelta(minutes=window_min))
+        return bool(self.db.one("SELECT 1 FROM messages WHERE message_id=? AND created_at>?", (key, cutoff)))
 
     def _release_webhook(self, key: str) -> None:
         """עיבוד נכשל ⇒ משחררים את המפתח, כדי ש-retry של הספק יעובד («הסר» לא הולך לאיבוד)."""

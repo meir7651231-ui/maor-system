@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 RAW = b"type=incoming_sms&phone=0501234567&message=%D7%A9%D7%99%D7%9C%D7%9E%D7%AA%D7%99&dest=StudioMeir"
 
 
@@ -31,7 +29,6 @@ def test_immediate_provider_retry_is_deduped_control(svc):
     assert _inbound_count(svc) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="סבב 329 EE: אותו נוסח SMS מאותו טלפון אחרי 10 ימים ⇒ נבלע כ«כפילות»")
 def test_same_text_days_later_is_processed(svc, clock):
     svc.sync()
     svc.sms_webhook_019(RAW)
