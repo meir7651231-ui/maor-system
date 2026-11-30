@@ -19,7 +19,9 @@ const PORT = 8176, base = `http://127.0.0.1:${PORT}`;
 const TOKEN = randomBytes(32).toString('base64url');
 const USER = { email: 'demo-staffown@biz.example', password: 'demo-staffown-password-1', secretFile: join(tempDir('gabi-e2e-'), 'totp') };
 await assertPortFree(PORT);
-const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel()],
+const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel(),
+  // מנהל 527: תחת עומס fetch ממחזר חיבור keep-alive שה-uvicorn סגר אחרי 5 שנ׳ ⇒ «other side closed» (שורת שינוי התפקיד)
+  '--timeout-keep-alive', '120'],
   { cwd: root, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN, PORT: String(PORT),
     DEMO_USER_EMAIL: USER.email, DEMO_USER_PASSWORD: USER.password, DEMO_USER_SECRET_FILE: USER.secretFile,
     DEMO_STAFF_EMAIL: 'demo-staff2@biz.example', DEMO_STAFF_PASSWORD: 'demo-staff2-password-1' }, stdio: srvStdio('server-staff-owner-only') });
@@ -154,14 +156,22 @@ try {
   const q = await page({ width: 1366, height: 900 }, 'inbox', TOKEN);
   await q.getByTestId('promise-request').first().waitFor();
   if (out) { await q.getByTestId('promise-request').first().scrollIntoViewIfNeeded(); await q.screenshot({ path: `${out}/promise-request-card.png` }); }
+  // מנהל 527 (מבקר 297/335ℹ️): הסימון data-fresh חי 4 שנ׳ בלבד — תחת עומס ההמתנה אחריו פספסה את החלון.
+  // ⇒ רושמים את הכרטיס המסומן ברגע הסימון (MutationObserver לפני הלחיצה) ובודקים את הרישום, לא את ה-DOM החי.
+  await q.evaluate(() => {
+    window.__fresh = null;
+    new MutationObserver(ms => { for (const m of ms) { const el = m.target;
+      if (!window.__fresh && el.getAttribute?.('data-fresh') === '1') window.__fresh = { intent: el.getAttribute('data-intent'),
+        reviews: el.querySelectorAll('[data-testid="promise-request"]').length }; } })
+      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-fresh'] });
+  });
   await q.getByTestId('promise-approve').first().click();
   await q.getByText('המועד המבוקש אושר').first().waitFor();
   // מנהל 360: ההכרעה ניסחה עדכון ללקוח ⇒ הטוסט אומר שהוא ממתין לאישור, והמסך קופץ לכרטיס החדש (מסומן)
   await q.getByText('ממתין לאישורך בתור').first().waitFor();
-  const fresh = q.locator('[data-fresh="1"]');
-  await fresh.first().waitFor();
-  ok(await fresh.getAttribute('data-intent') === 'promise', 'הכרטיס המסומן אינו עדכון ההבטחה');
-  ok(await fresh.getByTestId('promise-request').count() === 0, 'העדכון ללקוח מציג שוב «בדוק ואשר»');
+  const fresh = await (await q.waitForFunction(() => window.__fresh, null, { timeout: 30000 })).jsonValue();
+  ok(fresh.intent === 'promise', `הכרטיס המסומן אינו עדכון ההבטחה (${fresh.intent})`);
+  ok(fresh.reviews === 0, 'העדכון ללקוח מציג שוב «בדוק ואשר»');
   if (out) await q.screenshot({ path: `${out}/promise-decision-update-card.png` });
   await q.close();
   const audit = await (await fetch(`${base}/audit`, { headers: H })).json();

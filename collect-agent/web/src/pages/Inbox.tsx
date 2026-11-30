@@ -7,7 +7,7 @@ import { smsSegments } from '../lib/message.ts';
 import { fmtWhenIL } from '../lib/policy.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '../lib/failure.ts';
-import { isPromiseOverLimit, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
+import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
@@ -116,13 +116,9 @@ function DraftCard({ d }: { d: Draft }) {
     await reload().catch(() => { setBusy(false); });
     showToast(promiseDecisionText(r));
     const id = promiseUpdateAnchor(r);
-    if (id) requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el.setAttribute('data-fresh', '1');
-      window.setTimeout(() => el.removeAttribute('data-fresh'), 4000);
-    });
+    // מנהל 527: לא פריים אחת — מחכים שהכרטיס יופיע (תחת עומס הוא עוד לא ב-DOM אחרי reload)
+    if (id) markFreshWhenReady(() => document.querySelector<HTMLElement>(`[data-testid="${id}"]`),
+      cb => requestAnimationFrame(cb), (cb, ms) => window.setTimeout(cb, ms));
   };
   return (
     <li data-testid={`draft-${d.id}`} data-intent={d.intent} data-escalate={d.escalate}>

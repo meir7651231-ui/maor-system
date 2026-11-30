@@ -27,3 +27,24 @@ export function promiseDecisionText(r: Pick<PromiseDecision, 'approved' | 'custo
 export function promiseUpdateAnchor(r: Pick<PromiseDecision, 'customer_update'>): string | null {
   return r.customer_update ? `draft-${r.customer_update.draft}` : null;
 }
+
+/** מנהל 527 (מבקר 297/335ℹ️ — e2e רועד תחת עומס): הסימון «data-fresh» נקבע ב-requestAnimationFrame **אחד** אחרי
+ *  reload — תחת עומס הכרטיס החדש עוד לא היה ב-DOM באותה פריים ⇒ `if (!el) return` ⇒ בעל העסק לא קפץ לעדכון
+ *  ולא ראה סימון, בשקט. עכשיו: מחפשים בכל פריים עד `maxFrames` (~2 שנ׳ ב-60Hz) ומסמנים ברגע שהכרטיס מופיע.
+ *  ההזרקה (find/raf/later) ⇒ נבדק ביחידה בלי DOM. מחזיר פונקציית ביטול. */
+export type FreshEl = { scrollIntoView(o: ScrollIntoViewOptions): void; setAttribute(k: string, v: string): void;
+  removeAttribute(k: string): void };
+export function markFreshWhenReady(find: () => FreshEl | null, raf: (cb: () => void) => unknown,
+  later: (cb: () => void, ms: number) => unknown, maxFrames = 120, holdMs = 4000): () => void {
+  let left = maxFrames, cancelled = false;
+  const tick = () => {
+    if (cancelled) return;
+    const el = find();
+    if (!el) { if (--left > 0) raf(tick); return; }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.setAttribute('data-fresh', '1');
+    later(() => el.removeAttribute('data-fresh'), holdMs);
+  };
+  raf(tick);
+  return () => { cancelled = true; };
+}
