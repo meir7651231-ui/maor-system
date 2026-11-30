@@ -733,12 +733,20 @@ class ConversationInbox:
             # ההצעה האחרונה כבר נשלחה (status='approved' = בעל העסק אישר לשלוח), והלקוח דחה אותה
             # או ביקש אחרת. בלי זה היא נשארה approved לנצח ⇒ `plan_active` חוסם תזכורות גם אחרי
             # שבעל העסק מחדש (critic 2.3.4). השהיית plan_reject/plan_request עצמה נשארת.
-            last = self.db.one("SELECT id FROM plans WHERE customer_id=? AND status IN "
-                               "('proposed','approved') ORDER BY id DESC LIMIT 1", (cid,))
             # מנהל 477: מותנה — הסדר שבעל העסק תופס לאישור (approving) או שהושלם בינתיים לא נדרס ל«נדחה»
-            if last and self.db.update("UPDATE plans SET status='rejected' WHERE id=? AND status IN "
-                                       "('proposed','approved')", (last["id"],)) == 1:
-                self.svc.audit("customer", "plan_rejected_by_customer", {"plan": last["id"]})
+            last = self.db.one("SELECT id, status FROM plans WHERE customer_id=? AND status IN "
+                               "('proposed','approved') ORDER BY id DESC LIMIT 1", (cid,))
+            # מנהל 514 (מבקר 324ℹ️): הסדר `proposed` (בעל העסק עוד לא אישר — ללקוח לא נשלחה הצעה) והלקוח מבקש
+            # אחר («אפשר ב-6?», `/p/` 3 ⇒ 6) = **החלפת בקשה** ⇒ `superseded`. היה `rejected` — כמו «בעל העסק סירב».
+            # הצעה שנשלחה (`approved`) ונענתה בהצעה נגדית, או סירוב מפורש (PLAN_REJECT) ⇒ `rejected` כמו קודם.
+            swap = bool(last) and last["status"] == "proposed" and Intent.PLAN_REJECT.value not in intents
+            new_st = "superseded" if swap else "rejected"
+            if last and self.db.update("UPDATE plans SET status=? WHERE id=? AND status IN "
+                                       "('proposed','approved')", (new_st, last["id"])) == 1:
+                if swap:
+                    self.svc.audit("customer", "plan_replaced_by_customer", {"plans": [last["id"]]})
+                else:
+                    self.svc.audit("customer", "plan_rejected_by_customer", {"plan": last["id"]})
                 # הפעלה 211: כרטיס פתוח של ההסדר שנדחה (בדרך כלל אין — הוא כבר נשלח) נסגר
                 self.svc._supersede_plan_drafts(last["id"], by="system:plan_replaced")
         if d.plan and d.intent != Intent.PLAN_ACCEPT:
@@ -749,8 +757,12 @@ class ConversationInbox:
                 # הצעה חדשה מחליפה הצעה קודמת שעוד לא אושרה
                 replaced = [r["id"] for r in self.db.q(
                     "SELECT id FROM plans WHERE customer_id=? AND status='proposed'", (cid,))]
-                self.db.x("UPDATE plans SET status='rejected' WHERE customer_id=? AND status='proposed'",
-                          (cid,))
+                # מנהל 514 (מבקר 324ℹ️): הלקוח החליף את בקשתו (3 ⇒ 6 תשלומים) — זו **החלפה**, לא סירוב של בעל העסק.
+                # היה `rejected` ⇒ בדוח/ביומן נראה כמו «בעל העסק סירב». `superseded` + רישום ביומן מי החליף במה.
+                if replaced:
+                    self.db.x("UPDATE plans SET status='superseded' WHERE customer_id=? AND status='proposed'",
+                              (cid,))
+                    self.svc.audit("customer", "plan_replaced_by_customer", {"plans": replaced})
                 # הפעלה 211: הכרטיס הפתוח של ההסדר שנדחה נסגר — אחרת בעל העסק רואה כרטיס שמצביע על
                 # הסדר שאינו בתוקף (`_draft` סוגר רק pending_approval, וכרטיס פריסה הוא needs_owner)
                 for old in replaced:

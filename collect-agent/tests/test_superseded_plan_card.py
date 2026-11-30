@@ -22,11 +22,11 @@ def test_new_plan_request_closes_card_of_rejected_plan(svc):
     api.post(f"/p/{code}/plan", content="n=3", headers=FORM)
     api.post(f"/p/{code}/plan", content="n=4", headers=FORM)
     plans = svc.db.q("SELECT id, status FROM plans ORDER BY id")
-    assert [p["status"] for p in plans] == ["rejected", "proposed"]
+    assert [p["status"] for p in plans] == ["superseded", "proposed"]
     cards = _open(svc)
     assert len(cards) == 1                                   # רק הכרטיס של ההסדר בתוקף
     assert cards[0]["plan_id"] == plans[1]["id"] and cards[0]["ps"] == "proposed"
-    assert not [c for c in _open(svc) if c["ps"] == "rejected"]
+    assert not [c for c in _open(svc) if c["ps"] in ("rejected", "superseded")]
 
 
 def test_closed_card_is_marked_and_audited(svc):
@@ -66,5 +66,5 @@ def test_new_proposal_branch_closes_card_when_state_reset(svc):
     api.post(f"/p/{code}/plan", content="n=3", headers=FORM)
     svc.db.x("UPDATE conversations SET state='idle'")
     api.post(f"/p/{code}/plan", content="n=4", headers=FORM)
-    assert [p["status"] for p in svc.db.q("SELECT status FROM plans ORDER BY id")] == ["rejected", "proposed"]
+    assert [p["status"] for p in svc.db.q("SELECT status FROM plans ORDER BY id")] == ["superseded", "proposed"]
     assert [c["ps"] for c in _open(svc)] == ["proposed"]
