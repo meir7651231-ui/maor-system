@@ -64,6 +64,9 @@ def build_adapters(*, provider: str = "019", username: str = "", token: str = ""
     chain = [mk(provider, username, token), mk(backup, backup_username, backup_token)]
     # מבקר 327 DD: שם תצוגה ב-From (שם העסק) — בלי מעבר שורה/תווי בקרה (header injection), עד 78 תווים
     name = " ".join("".join(ch if ch.isprintable() else " " for ch in email_from_name).split())[:78]
+    # מבקר 328ℹ️: «=?utf-8?b?…?=» בשם ⇒ תוכנת הדואר מפענחת ומציגה שם אחר ממה שבהגדרות. שם מ-env עוקף את
+    # ולידציית ההגדרות ⇒ מנטרלים כאן: «=?» ⇒ «= ?» (כבר לא encoded-word; מוצג מילולית)
+    name = name.replace("=?", "= ?")
     return chain, SmtpEmail(smtp_host, 587, "", "", email_from, from_name=name)
 
 

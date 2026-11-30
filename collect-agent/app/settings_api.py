@@ -74,6 +74,9 @@ class SettingsIn(BaseModel):
         v = " ".join(v.split())
         if re.search(r"[<>{}\\]|https?://", v):
             raise ValueError("שם העסק לא יכול לכלול קישור או תווים מיוחדים")
+        # מבקר 328ℹ️: encoded-word (RFC 2047, «=?utf-8?b?ZXZpbA==?=») ⇒ בתיבת הלקוחה מוצג שם אחר ממה שבהגדרות
+        if "=?" in v:
+            raise ValueError("שם העסק לא יכול לכלול את הרצף «=?» (קידוד מייל)")
         # שם העסק פותח כל SMS ⇒ חייב לעבור את מסנן הניסוח (ר-1)
         bad = compliance.violations(f"{v}: שלום", compliance.Rules(business=v))
         # critic 3.6.5: השם המדויק פטור ממסנן המותגים בהודעות — לכן צירוף בנק/רשות נחסם כאן
