@@ -109,13 +109,28 @@ _PROMO_ALWAYS = (r"קופון|הצטרפ\w*|הירשמו|הרשמו|נשלח ב�
                  r"פטור מ|(?i:\b(?:coupon|promo\s*code|subscribe|sign\s*up|join\s+now)\b)")
 _PROMO_WORD = r"מבצע|הנחה|הנחות|(?<![\w])חדש(?:ה|ים|ות)?(?![\w])|(?i:\b(?:sale|free|discount|promo|deal|offer)\b)"
 _PROMO_OFFER = r"\d|%|₪|\$|!|חינם|מתנה|(?i:\b(?:off|now)\b)"
+# מבקר 357 SSS: צירוף פרסומי בלי ספרה/«!» — שתי מילות מבצע («מבצע הנחה», «מבצע חדש»), מילת מבצע + מגביר
+# («הנחה מיוחדת», «מבצעי סוף שנה»), או קריאה לקנייה («קנו עכשיו»). מילת מבצע אחת בשם («מבצע אריזות») — מותרת.
+_PROMO_CTA = r"(?:קנו|קנה|הזמינו|הזמן|רכשו|מהרו)[\s\-]+(?:עכשיו|היום|מיד)|(?i:\b(?:buy|shop|order)\s+(?:now|today)\b)"
+_PROMO_INTENS = (r"מיוחד(?:ת|ים|ות)?|סוף[\s\-]+ה?(?:שנה|עונה)|חיסול|בלעדי(?:ת|ים|ות)?|ענק(?![\w])|"
+                 r"(?i:\b(?:special|mega|limited|exclusive|clearance)\b)")
 # אותיות גדולות בשם מותרות (מותג), אבל לא מילות לחץ באנגלית
 _NAME_PRESSURE = (r"(?i:\b(?:pay[\s\-_]*(?:now|today|immediately)|act[\s\-_]*now|urgent|asap|final\s+notice|"
                   r"warning|alert|action\s+required|immediately|overdue)\b)")
 
 
+def _promo_count(name: str) -> int:
+    pf = _PROMO_WORD.translate(_FINALS)
+    return max((max(len(re.findall(_PROMO_WORD, v)), len(re.findall(pf, v.translate(_FINALS))))
+                for v in _variants(name)), default=0)
+
+
 def _promo_name(name: str) -> bool:
-    return _hit(_PROMO_ALWAYS, name) or (_hit(_PROMO_WORD, name) and _hit(_PROMO_OFFER, name))
+    if _hit(_PROMO_ALWAYS, name) or _hit(_PROMO_CTA, name):
+        return True
+    if not _hit(_PROMO_WORD, name):
+        return False
+    return _hit(_PROMO_OFFER, name) or _hit(_PROMO_INTENS, name) or _promo_count(name) >= 2
 
 
 def business_name_violations(name: str) -> list[str]:
