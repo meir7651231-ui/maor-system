@@ -3047,10 +3047,16 @@ def plan_change_amount(t: str) -> int | None:
     a = extract_monthly_amount(t)
     if a:
         return a
-    m = _s(r"(?:ל|to)\s*-?\s*(\d{1,3}(?:,\d{3})+|\d{2,})\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils)?(?![\d\w])", _c(_CHG_NOT).sub(" ", t))
+    # מנהל 539: אגורות גם בנתיב «ל-» — «להוריד ל-250,50» / «lower it to 250.50» ⇒ היה 250 ₪ (האגורות אבדו);
+    # «ל-1.200» (נקודת-אלפים) ⇒ היה None. אותו `_MON_NUM` של 538. צורת-תאריך («ל-15.11»: יום ≤31 + נקודה + חודש 1–12)
+    # ⇒ השבר לא נספר (כמו קודם: 15).
+    m = _s(r"(?:ל|to)\s*-?\s*" + _MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils)?(?![\d\w])", _c(_CHG_NOT).sub(" ", t))
     if m:
-        v = int(m.group(1).replace(",", ""))
-        return v * 100 if 10 <= v <= 1_000_000 else None
+        v = int(re.sub(r"[,. ]", "", m.group(1)))
+        f = int(m.group(2) or 0)
+        if f and v <= 31 and 1 <= f <= 12 and t[m.end(1):m.end(1) + 1] == ".":
+            f = 0
+        return v * 100 + f if 10 <= v <= 1_000_000 else None
     return None
 
 
