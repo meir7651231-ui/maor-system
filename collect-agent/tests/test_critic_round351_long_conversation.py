@@ -48,7 +48,19 @@ def test_bot_turns_cap_hands_to_owner(svc, fake_gi, clock):
     assert last == "needs_owner"
 
 
-@pytest.mark.xfail(strict=True, reason="NNN: הודעת הרגעה בלי תאריך מקצרת הבטחה קיימת ל-3 ימים")
 @pytest.mark.parametrize("second", ["אשלם בקרוב", "אני אשלם, אל דאגה", "אשלם אחרי החגים"])
 def test_vague_followup_keeps_existing_promise(svc, fake_gi, clock, second):
+    # מנהל 549: תוקן — ההבטחה הקיימת נשמרת, בלי «עד איזה תאריך?» חוזר
     assert _promise_then(svc, clock, second) == "promise:until=2026-11-19"
+    assert svc.db.one("SELECT state, pause_until FROM conversations")["pause_until"] == "2026-11-19"
+    last = svc.db.one("SELECT body FROM drafts ORDER BY id DESC LIMIT 1")["body"]
+    assert "עד איזה תאריך" not in last and "בתוקף" in last
+
+
+def test_vague_followup_near_promise_still_asks(svc, fake_gi, clock):
+    """מנהל 549: הבטחה קרובה (מחר) ⇒ הרגעה בלי תאריך — אין מה לשמור מעבר ל-3 ימים ⇒ ההתנהגות הקודמת."""
+    svc.sync()
+    svc.inbound("sms", "050-1234567", "אשלם מחר")
+    clock.now += timedelta(hours=1)
+    svc.inbound("sms", "050-1234567", "אשלם בקרוב")
+    assert svc.db.one("SELECT state FROM conversations")["state"] == "awaiting_date"

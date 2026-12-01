@@ -117,6 +117,9 @@ class Context:
     manual_old: bool = False          # ר-7: יש חשבונית פתוחה מעל 3 שנים ⇒ אין הצעת פריסה אוטומטית
     footer_len: int = 0               # אורך שורת ההסרה שתתווסף ב-SMS (נשמר מקום בתקציב 268)
     plan_approved: bool = False       # מנהל 265: בעל העסק כבר אישר ושלח את ההסדר (plans.status='approved')
+    # מנהל 549 (מבקר 351 NNN): במצב PROMISED — יום שחרור ההשהיה של ההבטחה הקיימת (מועד+1). הודעת הרגעה בלי
+    # תאריך («אשלם בקרוב», «אל דאגה») לא מקצרת אותו ל-3 ימים ולא שואלת שוב «עד מתי?».
+    promised_until: date | None = None
 
     def fits_sms(self, body: str) -> bool:
         """הגוף (לפני שם העסק) + שם העסק + שורת ההסרה ≤ תקרת התשובה ב-SMS."""
@@ -4925,6 +4928,19 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 if Intent.PLAN_REJECT in allset:   # מנהל 278
                     summary = f"{name} דחה/תה את הצעת הפריסה. " + summary
                 actions.append(f"בדוק ואשר: לאשר את {_he_date(dd, ctx.today)} — או לסרב (התזכורות יחזרו אחרי {_he_date(cap, ctx.today)})")
+        elif ctx.state == State.PROMISED and ctx.promised_until is not None and \
+                ctx.promised_until > ctx.today + timedelta(days=3):
+            # מנהל 549 (מבקר 351 NNN): כבר יש מועד מוסכם מאוחר יותר ⇒ הרגעה בלי תאריך שומרת אותו. היה: השהיה
+            # ל-3 ימים + «עד איזה תאריך?» ⇒ תזכורת יכלה לצאת שבוע לפני המועד שהלקוח התחייב אליו.
+            promise_date = ctx.promised_until - timedelta(days=1)
+            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! המועד שרשמנו — "
+                     f"עד {_he_date(promise_date, ctx.today)} — בתוקף, ולא נשלח תזכורות עד אז.{sig}")
+            pause_until = ctx.promised_until
+            bump(s=Stop.PAUSE)
+            state = State.PROMISED
+            tags.append("promise_kept")
+            summary = (f"{name} חזר/ה ואמר/ה שישלם/תשלם (בלי תאריך חדש). ההבטחה הקיימת עד "
+                       f"{_he_date(promise_date, ctx.today)} נשמרה.")
         else:
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! כדי שלא נטריד סתם — "
                      f"עד איזה תאריך בערך יהיה נוח לכם?{sig}")

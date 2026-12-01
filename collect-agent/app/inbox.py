@@ -641,6 +641,15 @@ class ConversationInbox:
         if conv and conv["offered_plan"]:
             offered = tuple(Installment(i["n"], date.fromisoformat(i["due"]), i["amount_agorot"])
                             for i in json.loads(conv["offered_plan"]))
+        promised_until = None
+        if state == State.PROMISED:
+            # מנהל 549 (NNN): ההשהיה בפועל — paused_reason (כולל הארכה שבעל העסק אישר) ואחרת זו של השיחה
+            m = re.match(r"promise:until=(\d{4}-\d{2}-\d{2})$", cust["paused_reason"] or "")
+            raw = m.group(1) if m else conv["pause_until"]
+            try:
+                promised_until = date.fromisoformat(raw) if raw else None
+            except ValueError:
+                promised_until = None
         return Context(
             today=self.svc.clock().date(), business=self.svc.s.business_name,
             customer_name=cust["name"] or "",
@@ -648,7 +657,7 @@ class ConversationInbox:
                                        date.fromisoformat(r["due"]) if r["due"] else None)
                            for r in invs),
             payment_link=link, channel=channel, state=state, offered_plan=offered,
-            bot_turns=conv["bot_turns"] if conv else 0, policy=self.policy,
+            bot_turns=conv["bot_turns"] if conv else 0, policy=self.policy, promised_until=promised_until,
             manual_old=any(invoice_too_old(r, self.svc.clock().date()) for r in invs),
             # critic סבב 25: מקום לשורת ההסרה (`_with_footer`, טוקן של 22 תווים) בתקציב ה-SMS
             footer_len=len("\nלהפסקה: " + self.svc.unsub_url("x" * 22)),
