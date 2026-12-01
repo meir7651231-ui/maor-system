@@ -1820,7 +1820,8 @@ _PAID_AMOUNT_EN_RX = _c(
     r"\b(?:paid|payed|transferred|wired|deposited|sent|made)\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|"
     r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
-    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?")
+    # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
+    r"((?:₪|\$|€)\s*|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
 # מנהל 272: «העברתי את החצי» / «שילמתי את המקדמה» (ה׳ הידיעה) לא סומנו חלקי ⇒ «שילם/ה 1,200 ₪» (מלוא החוב)
 _PARTIAL_WORDS = _c(r"(?<![\w])(?:חלק|חלקי|ה?חצי|מחצית|ה?מקדמה|רק חלק|את רוב|קצת|חלק מה)"
                     r"|\b(?:half|part\s+of|partial(?:ly)?|a\s+portion|a\s+deposit|down\s*payment|some\s+of\s+it)\b"
@@ -1891,6 +1892,20 @@ def _cur_at(t: str, s: int, e: int) -> str | None:
         p = pre.group(0).strip()
         return "USD" if p in ("$", "usd") else "EUR" if p in ("€", "eur") else "ILS"
     return _cur_kind(_CUR_AFTER_RX.match(t, e))
+
+
+def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | None, str]:
+    """מבקר 340 YY: הסכום ששולם + המטבע שלו, מול חוב שעשוי להיות מעורב (₪ + $).
+    חוב במטבע יחיד ⇒ בדיוק extract_paid_amount. חוב מעורב: הלקוח ציין מטבע אחד מבין מטבעות החוב שאינו שקל
+    («שילמתי 300 דולר» על 1,200 ₪ + $500) ⇒ נבדק מול אותו מטבע ⇒ ($300). אחרת — שקל, כמו קודם (ביט-זהה)."""
+    debt = tuple(dict.fromkeys(c if c in _PAID_CUR_RX else "ILS" for c in currencies)) or ("ILS",)
+    if len(debt) == 1:
+        return extract_paid_amount(t, debt[0]), debt[0]
+    said = {c for c in debt if _s(_PAID_CUR_RX[c], t)}
+    if len(said) == 1 and "ILS" not in said:
+        c = next(iter(said))
+        return extract_paid_amount(t, c), c
+    return extract_paid_amount(t, "ILS"), "ILS"
 
 
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
@@ -4377,7 +4392,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         actions.append("לבדוק את הטענה ולחזור ללקוח אישית")
         state = State.AWAITING_OWNER
     elif primary == Intent.PAID_CLAIM:
-        paid = extract_paid_amount(t, "ILS" if ctx.mixed_currency else ctx.currency)
+        paid, pcur = extract_paid_in_debt(t, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
@@ -4386,8 +4401,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 r"(?<![\w])(?:את\s+)?(?:הכל|הכול)(?![\w])|(?<![\w])(?:את\s+)?כל\s+ה(?:סכומ|חוב|חשבונית|יתרה)(?![\w])"
                 r"|\b(?:in\s+full|the\s+full\s+(?:amount|balance)|everything|the\s+whole\s+(?:amount|thing|bill))\b", t):
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
+        # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
+        # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
         partial = bool(_PARTIAL_WORDS.search(t)) or (bool(hedged) and paid is None) or (
-            paid is not None and ctx.total_agorot and paid < ctx.total_agorot)
+            paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
             inst = None   # סכום מפורש אחר מהתשלום בהסדר ⇒ נשאר כמו קודם (חלקי עם הסכום שנאמר)
@@ -4418,7 +4435,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                        f"לבדוק איזה תשלום התקבל ולסמן אותו.")
         elif partial:
             tags.append("partial")
-            got = f" ({fmt_amount(paid, ctx.currency)})" if paid else ""
+            got = f" ({fmt_amount(paid, pcur)})" if paid else ""
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם חלק מהסכום{got}. "
                      f"נבדוק מול הרישומים ונחזור אליכם לגבי "
                      + ("חלוקת היתרה לתשלומים" if Intent.PLAN_REQUEST in allset else "היתרה")

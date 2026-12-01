@@ -79,14 +79,16 @@ def test_function_default_is_ils_bit_identical():
     assert extract_paid_amount(normalize("שילמתי 750 דולר"), "XYZ") is None   # מטבע לא מוכר ⇒ כמו שקל
 
 
-def test_mixed_currency_ctx_keeps_shekel_rule():
+def test_mixed_currency_ctx_amount_in_its_currency():
+    """הוחלף במנהל 534 (מבקר 340 YY): בחוב מעורב «750 דולר» היה None ⇒ «שילם/ה הכול»; עכשיו $750 (חלקי)."""
     ctx = _ctx("USD", 120000, (OpenInvoice("1002", 50000, "ILS"),))
     assert ctx.mixed_currency
-    assert respond("שילמתי 750 דולר", ctx).paid_agorot is None
+    assert respond("שילמתי 750 דולר", ctx).paid_agorot == 75000
     assert respond("שילמתי 750 ₪", ctx).paid_agorot == 75000
+    assert respond("שילמתי 750 יורו", ctx).paid_agorot is None
 
 
 def test_source_guard_respond_passes_debt_currency():
     src = inspect.getsource(c)
-    assert "extract_paid_amount(t, \"ILS\" if ctx.mixed_currency else ctx.currency)" in src
+    assert "extract_paid_in_debt(t, tuple(i.currency for i in ctx.invoices)" in src   # מנהל 534 (YY)
     assert "def foreign(" in inspect.getsource(c.extract_paid_amount)

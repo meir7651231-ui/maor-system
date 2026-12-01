@@ -45,14 +45,12 @@ def test_532_533_controls(ctx, text, agorot):
     assert respond(text, ctx).paid_agorot == agorot
 
 
-@pytest.mark.xfail(strict=True, reason="YY: חוב מעורב ₪+$ — תשלום דולרי מוצג כאילו הכול שולם")
 @pytest.mark.parametrize("text", ["שילמתי 300 דולר", "שילמתי 500 דולר", "I paid $300"])
 def test_mixed_debt_dollar_payment(text):
     r = respond(text, MIXED)
     assert r.paid_agorot is not None and "1,200 ₪ + $500. התזכורות" not in r.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="XX: «I paid €750» על חוב באירו ⇒ מלוא החוב")
 def test_english_euro_prefix_on_eur_debt():
     assert respond("I paid €750", EUR).paid_agorot == 75000
 
