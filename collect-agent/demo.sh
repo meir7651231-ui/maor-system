@@ -306,6 +306,25 @@ assert pl["status"] == "approved" and pg["done"] == 1 and pg["count"] == 3 and p
     and pg["next"]["n"] == 2 and pg["next"]["amount_agorot"] == 60000, pl
 print("✅ הסדר תשלומים (1,800 ₪): «אפשר ב-3 תשלומים?» ⇒ 3 × 600 ₪ מוצע לאישור; אישור הבעלים (פעם אחת בלבד); "
       "תשלום ראשון במקור ⇒ 1/3, הבא = תשלום 2, החשבונית נשארת פתוחה")
+# הפעלה 550 (בדיקות, «הבא» 2 מ-549): השלמת ההסדר — תשלום 2 (600 ₪ חלקי) ⇒ 2/3, הבא = 3, עדיין פתוחה;
+#   תשלום 3 סוגר את החשבונית במקור (קבלה) ⇒ סנכרון + ריצת התכנון היומית ⇒ ההסדר completed, 3/3, אין «הבא», החשבונית יורדת מהפתוחות.
+gpost("/_mock/documents/demo13/partial", {"paid": 600})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "approved" and pg["done"] == 2 and pg["paid_agorot"] == 120000 \
+    and pg["next"]["n"] == 3 and pg["next"]["amount_agorot"] == 60000, pl
+gpost("/_mock/documents/demo13/pay", {})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 10, (c_, sy)   # התשלום האחרון סגר את החשבונית
+c_, _ = post("/plan", {}, AUTH)   # הריצה היומית (תכנון) סוגרת הסדר שכל תשלומיו התקבלו — לא הסנכרון
+assert c_ == 200, c_
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "completed" and pg["done"] == 3 and pg["paid_agorot"] == 180000 and not pg.get("next"), pl
+print("✅ השלמת ההסדר: תשלום 2 ⇒ 2/3 (הבא = 3, עדיין פתוחה); תשלום 3 סוגר במקור ⇒ ההסדר הושלם 3/3, "
+      "החשבונית ירדה מהפתוחות")
 import http.client
 hc = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5); hc.request("GET", "/landing")
 loc = hc.getresponse().getheader("location"); assert loc in ("/app/", "/ui"), f"/landing לא מפנה: {loc}"
