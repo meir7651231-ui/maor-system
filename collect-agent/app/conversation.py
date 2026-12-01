@@ -1818,7 +1818,8 @@ _PAID_AMOUNT_RX = _c(
     r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?"
     # מבקר 337 (NN): מטבע לפני המספר — «שילמתי ₪750» / «ש"ח 750» (היה: אין סכום ⇒ מוצג כמלוא החוב)
     # מנהל 532 (SS): גם «$750» / «€750» — מטבע-רישא זר נבדק מול מטבע החוב ב-extract_paid_amount (_cur_at)
-    r"(?:(?:₪|ש\"ח|\$|€)\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
+    # מבקר 342 DDD: גם קוד-מטבע לפני הסכום — «שילמתי USD 300» (היה: אין סכום ⇒ מלוא החוב); זר מסונן ב-_cur_at
+    r"(?:(?:₪|ש\"ח|\$|€|usd|eur|nis|ils)\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
 # מנהל 271: סכום ששולם באנגלית — «I paid 1000» / «I paid 1500 nis» (חוב 5,000) ⇒ היה «טוען/ת ששילם/ה 5,000 ₪»
 # (מלוא החוב, בלי «חלקי») כי רק הפעלים העבריים נקראו. דולר מפורש ⇒ לא מחולץ (המטבע של החוב שקלי; לא ממירים).
 _PAID_AMOUNT_EN_RX = _c(
@@ -1906,7 +1907,13 @@ def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | Non
     («שילמתי 300 דולר» על 1,200 ₪ + $500) ⇒ נבדק מול אותו מטבע ⇒ ($300). אחרת — שקל, כמו קודם (ביט-זהה)."""
     debt = tuple(dict.fromkeys(c if c in _PAID_CUR_RX else "ILS" for c in currencies)) or ("ILS",)
     if len(debt) == 1:
-        return extract_paid_amount(t, debt[0]), debt[0]
+        v = extract_paid_amount(t, debt[0])
+        if v is None and _s(_PAID_CUR_RX[debt[0]], t) and any(
+                _s(rx, t) for c, rx in _PAID_CUR_RX.items() if c != debt[0]):
+            # מבקר 342 CCC: חוב חד-מטבעי, שני מטבעות בהודעה — «שילמתי 300 דולר ו-500 שקל» על 1,200 ₪ ⇒ 500 ₪
+            # (היה: אין סכום ⇒ «שילם/ה 1,200 ₪»). רק הסכום שבמטבע החוב, אחרי ו׳/and/+; הזר לא מומר.
+            v = _paid_conj_amount(t, debt[0])
+        return v, debt[0]
     said = {c for c in debt if _s(_PAID_CUR_RX[c], t)}
     if len(said) == 1 and "ILS" not in said:
         c = next(iter(said))
@@ -1934,20 +1941,26 @@ def extract_paid_parts(t: str, currencies: tuple[str, ...]) -> list[tuple[int, s
     for c in said:
         v = extract_paid_amount(t, c)
         if v is None:
-            for m in _PAID_CONJ_RX.finditer(t):
-                e = m.end(2) if m.group(3) is None else m.end(3)
-                if _cur_at(t, m.start(2), e) != c or _PAID_AFTER_SKIP_RX.match(t[_CUR_AFTER_RX.match(t, e).end()
-                                                                                    if _CUR_AFTER_RX.match(t, e) else e:][:20]):
-                    continue
-                if _s(r"(?:נשאר|נותר|יתרה|left|remaining|still|owe)\w*\s*$", t[:m.start()]):
-                    continue
-                whole = _paid_whole(m.group(2))
-                if 0 < whole <= 10_000_000:
-                    v = _k_scaled(t, e, whole * 100 + int((m.group(3) or "0").ljust(2, "0")))
-                    break
+            v = _paid_conj_amount(t, c)
         if v:
             out.append((v, c))
     return out
+
+
+def _paid_conj_amount(t: str, c: str) -> int | None:
+    """מבקר 341 AAA / 342 CCC: הסכום במטבע c שאחרי ו׳/and/+ («…300 דולר ו-500 שקל») — רק עם מטבע מפורש = c,
+    בלי «נשאר/left» לפני ובלי מילת-דילוג אחרי. None ⇒ לא נמצא."""
+    for m in _PAID_CONJ_RX.finditer(t):
+        e = m.end(2) if m.group(3) is None else m.end(3)
+        cm = _CUR_AFTER_RX.match(t, e)
+        if _cur_at(t, m.start(2), e) != c or _PAID_AFTER_SKIP_RX.match(t[cm.end() if cm else e:][:20]):
+            continue
+        if _s(r"(?:נשאר|נותר|יתרה|left|remaining|still|owe)\w*\s*$", t[:m.start()]):
+            continue
+        whole = _paid_whole(m.group(2))
+        if 0 < whole <= 10_000_000:
+            return _k_scaled(t, e, whole * 100 + int((m.group(3) or "0").ljust(2, "0")))
+    return None
 
 
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:

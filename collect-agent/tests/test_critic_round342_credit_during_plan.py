@@ -43,13 +43,11 @@ def test_535_536_controls(ctx, text, agorot):
     assert respond(text, ctx).paid_agorot == agorot
 
 
-@pytest.mark.xfail(strict=True, reason="CCC: חוב שקלי — «300 דולר ו-500 שקל» ⇒ מלוא החוב")
 def test_ils_debt_dollar_and_shekel_payment():
     r = respond("שילמתי 300 דולר ו-500 שקל", ILS)
     assert r.paid_agorot == 50000
 
 
-@pytest.mark.xfail(strict=True, reason="DDD: «שילמתי USD 300» ⇒ מלוא החוב")
 def test_hebrew_verb_currency_code():
     assert respond("שילמתי USD 300", USD).paid_agorot == 30000
 
@@ -68,7 +66,6 @@ def test_credit_during_plan_not_collected(svc, fake_gi):
     assert svc.dashboard()["totals"]["collected_agorot"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="EEE: זיכוי בזמן הסדר נספר כתשלום 1, בלי כרטיס")
 def test_credit_during_plan_flagged_not_counted(svc, fake_gi):
     pid = _plan_with_credit(svc, fake_gi)
     prog = svc.plan_progress(svc.db.one("SELECT * FROM plans WHERE id=?", (pid,)))

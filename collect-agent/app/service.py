@@ -111,6 +111,18 @@ def plan_raised_text(name: str | None, number: str, old_agorot: int, new_agorot:
     return head + " — כדאי לתאם עם הלקוח. " + tail
 
 
+def plan_dropped_text(name: str | None, number: str, old_agorot: int, new_agorot: int, paid_agorot: int,
+                      left_installments_agorot: int, currency: str = "ILS") -> str:
+    """מנהל 537 (מבקר 342 EEE): יתרת חשבונית ירדה בזמן הסדר פעיל בסכום שלא תואם את לוח התשלומים. גבי לא יכולה
+    לדעת אם זה תשלום (חלקי/עודף) או זיכוי/הנחה במקור — ההסדר סופר את הירידה כתשלום; ההכרעה של בעל העסק."""
+    who = name or "לקוח"
+    f = lambda a: templates.fmt_amount(a, currency)   # noqa: E731
+    return (f"היתרה של חשבונית {number} ({who}) ירדה מ-{f(old_agorot)} ל-{f(new_agorot)} בזמן שהסדר התשלומים שלו פעיל, "
+            f"בסכום שלא תואם את תשלומי ההסדר. ההסדר סופר את הירידה כתשלום (נספר עד עכשיו: {f(paid_agorot)}). "
+            f"אם הלקוח שילם — אין צורך בפעולה. אם זה זיכוי או הנחה במקור — הלקוח לא שילם את זה, ותשלומי ההסדר "
+            f"שנותרו ({f(left_installments_agorot)}) כבר לא תואמים את היתרה; כדאי לעדכן את ההסדר מול הלקוח.")
+
+
 def csv_balance_rose_text(number: str, old_agorot: int, new_agorot: int, currency: str = "ILS") -> str:
     """מבקר 225ב: יתרה של חשבונית CSV פתוחה עלתה בין קבצים — לרוב קובץ ישן שהועלה בטעות."""
     return (f"היתרה של חשבונית {number} עלתה מ-{templates.fmt_amount(old_agorot, currency)} ל-"
@@ -3854,14 +3866,18 @@ class CollectService:
     def _note_plan_raises(self, before: dict[int, int], *, csv: bool = False) -> None:
         """מבקר 203🟠: חשבונית בהסדר פעיל שהסכום שלה **עלה** ⇒ התוספת נרשמת על ההסדר (`raised_agorot`), כך
         ש«שולם» נמדד מול הסכום שאושר — תשלום בזמן לא נספר «לא התקבל» וההסדר לא «מוחמץ»; ובעל העסק מקבל כרטיס.
-        ירידה = תשלום (כמו קודם). ירידה שהיא בעצם ביטול התוספת — לא ניתנת להבחנה; נספרת כתשלום."""
+        ירידה = תשלום (כמו קודם). ירידה שהיא בעצם ביטול התוספת — לא ניתנת להבחנה; נספרת כתשלום.
+        מנהל 537: ירידה שלא נופלת על גבול תשלום ⇒ כרטיס (`_note_plan_drop`)."""
         if not before:
             return
         for p in self.db.q("SELECT * FROM plans WHERE status='approved'"):
             for iid in self._plan_invoice_ids(p):
                 old = before.get(iid)
                 inv = self.db.one("SELECT * FROM invoices WHERE id=?", (iid,))
-                if old is None or not inv or inv["status"] != "open" or inv["amount_agorot"] <= old:
+                if old is None or not inv or inv["status"] != "open" or inv["amount_agorot"] == old:
+                    continue
+                if inv["amount_agorot"] < old:
+                    self._note_plan_drop(p, inv, old)   # מנהל 537 (מבקר 342 EEE)
                     continue
                 delta = inv["amount_agorot"] - old
                 self.db.x("UPDATE plans SET raised_agorot=COALESCE(raised_agorot,0)+? WHERE id=?", (delta, p["id"]))
@@ -3874,6 +3890,39 @@ class CollectService:
                           (p["customer_id"], body, f"plan_raised:{p['id']}:{iid}:{inv['amount_agorot']}", now))
                 self.audit("system", "plan_amount_changed_active",
                            {"plan": p["id"], "invoice": iid, "was": old, "now": inv["amount_agorot"]})
+
+    def _note_plan_drop(self, p, inv, old: int) -> None:
+        """מנהל 537 (מבקר 342 EEE🟡): ירידה ביתרה בזמן הסדר מאושר נספרת כתשלום (כמו קודם — אי אפשר להבחין בין
+        תשלום לזיכוי במקור כשאין סימן זיכוי). זיכוי 500 על הסדר 3×400 נראה «תשלום 1 שולם», וההחמצה מוסתרת. עכשיו:
+        כשהמצטבר-ששולם אחרי הירידה **לא נופל על גבול תשלום** (0 / 400 / 800 …) — כרטיס `plan_amount_changed`
+        לבעל העסק (פעם אחת לכל הסדר+חשבונית+סכום; יורד מעצמו כשההסדר הושלם/החשבונית נסגרה, 237). תשלום בדיוק
+        לפי הלוח ⇒ בלי כרטיס (ביט-זהה). החישוב עצמו (plan_progress/_sweep_plans) ללא שינוי."""
+        items = json.loads(p["installments"])
+        total = sum(i["amount_agorot"] for i in items)
+        open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
+                               "AND id IN (SELECT value FROM json_each(?))",
+                               (json.dumps(self._plan_invoice_ids(p)),))["n"]
+        paid = max(0, total + self._plan_raised(p) - open_now)
+        if paid >= total:
+            return   # כל ההסדר כוסה ⇒ ההשלמה מטפלת
+        acc, bounds = 0, {0}
+        for i in items:
+            acc += i["amount_agorot"]
+            bounds.add(acc)
+        if paid in bounds:
+            return
+        mid = f"plan_dropped:{p['id']}:{inv['id']}:{inv['amount_agorot']}"
+        if self.db.one("SELECT 1 FROM messages WHERE message_id=?", (mid,)):
+            return
+        cust = self.db.one("SELECT name FROM customers WHERE id=?", (p["customer_id"],))
+        left = sum(i["amount_agorot"] for i in items) - max(b for b in bounds if b <= paid)
+        body = plan_dropped_text(cust["name"] if cust else None, inv["number"], old, inv["amount_agorot"], paid,
+                                 left, self.plan_currency(p))
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(?,'system','owner',?,'plan_amount_changed',1,?,?)",
+                  (p["customer_id"], body, mid, _iso(self.clock())))
+        self.audit("system", "plan_amount_dropped_active",
+                   {"plan": p["id"], "invoice": inv["id"], "was": old, "now": inv["amount_agorot"]})
 
     def _note_outside_invoices(self, p, ids: list[int], today: date) -> None:
         """מבקר 204ב🟡: `plan_active` חוסם את **הלקוח** כולו, כך שחשבונית חדשה שלא בהסדר שותקת עד סוף ההסדר (חודשים)
