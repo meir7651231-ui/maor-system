@@ -245,6 +245,40 @@ se1 = json.loads(get("/dashboard"))["totals"]["sent_email"]
 assert se1 == se0, f"המייל לבעלים נספר כ«מייל שנשלח» בדשבורד: {se0} ⇒ {se1}"
 assert len(json.loads(get("/outbox"))["messages"]) - n0 == 2, "ב-/outbox צריכים להיות 2 מיילים לבעלים (שינוי+החזרה)"
 print("✅ שינוי הגדרות רגישות: מייל לבעלים ב-/outbox לכתובת הקודמת (owner@), לא לחדשה + התראה בתיבה; «מיילים שנשלחו» בדשבורד ללא שינוי")
+# הפעלה 547 (בדיקות, «הבא» מ-539): לקוח עם חוב בשני מטבעות — 1,200 ₪ + $300 (אבי מזרחי, בדוי). שתי החשבוניות
+# נוצרות ב-mock (webhook «מסמך נוצר» ⇒ סנכרון), ואז שתי הודעות נכנסות מהלקוח:
+#   «איך אפשר לשלם?» ⇒ נוקבים רק בסכום שהקישור באמת גובה (מנהל 499) + טיוטה לאישור + פעולה לבעלים על ה-$
+#   «שילמתי 300 דולר» ⇒ «חלקי ($300) מתוך 1,200 ₪ + $300» לבדיקת הבעלים — בלי המרה ובלי סגירה (מנהל 534)
+def gpost(path, body):
+    rq = urllib.request.Request(gi + path, data=json.dumps(body).encode(), method="POST",
+                                headers={"content-type": "application/json"})
+    return json.loads(urllib.request.urlopen(rq, timeout=5).read())
+MX = {"id": "dcl11", "name": "אבי מזרחי (דמו)", "phone": "050-0000011", "emails": ["avi@example.com"]}
+for i, amt, cur in ((11, "1200.00", "ILS"), (12, "300.00", "USD")):
+    gpost("/_mock/documents", {"id": f"demo{i}", "number": str(2000 + i), "type": 305, "amount": amt,
+                               "currency": cur, "documentDate": "2026-09-20", "dueDate": "2026-10-20",
+                               "client": dict(MX)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 10, (c_, sy)
+t3 = json.loads(get("/dashboard"))["totals"]; t3o, oc = t3["open_agorot"], t3["other_currency"]
+assert t3["open_invoices"] == 10 and t3o == 872530 + 120000, t3  # ה-₪ נכנס לשקלים, ה-$ לא מתחבר אליהם
+assert [(o["currency"], o["open_invoices"], o["open_agorot"]) for o in oc] == [("USD", 1, 30000)], oc
+c_, r1 = post("/inbound", {"channel": "sms", "sender": "050-0000011", "text": "איך אפשר לשלם?"}, AUTH)
+assert c_ == 200 and r1["intent"] == "how_to_pay" and r1["tags"] == ["mixed_currency"], r1
+assert r1["escalation"] == "normal" and not r1["auto_sent"] and r1["draft_id"], r1
+assert any("$300" in a for a in r1["owner_actions"]), r1["owner_actions"]
+dr = [x for x in json.loads(get("/conversation/drafts")) if x["id"] == r1["draft_id"]]
+assert len(dr) == 1, dr
+body1 = dr[0].get("body") or dr[0].get("text") or ""
+assert body1.count("https://") == 1 and "את 1,200 ₪ בקישור" in body1 and "על $300 נשלח" in body1 \
+    and "1,200 ₪ + $300" not in body1, body1
+c_, r2 = post("/inbound", {"channel": "sms", "sender": "050-0000011", "text": "שילמתי 300 דולר"}, AUTH)
+assert c_ == 200 and r2["intent"] == "paid_claim" and r2["tags"] == ["partial"] and not r2["auto_sent"], r2
+assert "חלק ($300) מתוך 1,200 ₪ + $300" in r2["owner_summary"], r2["owner_summary"]
+t4 = json.loads(get("/dashboard"))["totals"]
+assert t4["open_agorot"] == t3o and t4["other_currency"][0]["open_agorot"] == 30000, t4  # טענה ≠ תשלום: אין סגירה
+print("✅ חוב בשני מטבעות (1,200 ₪ + $300): «איך משלמים» ⇒ קישור רק ל-₪ + פרטים בנפרד ל-$ (טיוטה לאישור); "
+      "«שילמתי 300 דולר» ⇒ חלקי מול ה-$, בלי המרה ובלי סגירה")
 import http.client
 hc = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5); hc.request("GET", "/landing")
 loc = hc.getresponse().getheader("location"); assert loc in ("/app/", "/ui"), f"/landing לא מפנה: {loc}"
