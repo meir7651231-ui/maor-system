@@ -1931,6 +1931,18 @@ def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | Non
     return extract_paid_amount(t, "ILS"), "ILS"
 
 
+def extract_paid_foreign(t: str, currencies: tuple[str, ...]) -> tuple[int, str] | None:
+    """מנהל 540: הלקוח טוען תשלום **רק** במטבע שאינו מטבע החוב («שילמתי 300 דולר» על 1,200 ₪) ⇒ (30000, "USD").
+    היה: אין סכום ⇒ בעל העסק ראה «טוען/ת ששילם/ה 1,200 ₪» (הכול). לא ממירים — רק מסמנים לבעל העסק.
+    מטבע החוב נאמר גם הוא ⇒ None (המסלולים של 341/342 מטפלים)."""
+    debt = {c if c in _PAID_CUR_RX else "ILS" for c in currencies} or {"ILS"}
+    said = [c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)]
+    if not said or any(c in debt for c in said) or len(said) != 1:
+        return None
+    v = extract_paid_amount(t, said[0])
+    return (v, said[0]) if v else None
+
+
 # מבקר 341 AAA: סכום שני אחרי ו׳/and/+ — «שילמתי 300 דולר ו-500 שקל» / «I paid $300 and 500 nis». רק עם מטבע מפורש.
 _PAID_CONJ_RX = _c(r"(?:(?<![\w])ו-?\s*|\band\s+|\+\s*|&\s*)((?:₪|\$|€)\s*|(?:nis|ils|usd|eur)\s+)?" + _PAID_NUM + _PAID_FRAC)
 
@@ -4500,6 +4512,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} טוען/ת ששילם/ה תשלום אחד מההסדר שבתוקף{amt}, בלי לציין איזה מתוך {n_all} "
                        f"({plan_lines(ctx.offered_plan, ctx.currency)}). יתרת החוב {total}. התזכורות הושהו עד שתבדקו — "
                        f"לבדוק איזה תשלום התקבל ולסמן אותו.")
+        elif paid is None and (foreign := extract_paid_foreign(
+                t, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))):
+            # מנהל 540: תשלום במטבע שאינו מטבע החוב ⇒ אות לבעל העסק (לא «שילם/ה הכול»); לא ממירים ולא רושמים סכום.
+            tags.append("paid_foreign_currency")
+            fx = fmt_amount(*foreign)
+            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם {fx}. "
+                     f"נבדוק מול הרישומים ונחזור אליכם לגבי היתרה, אם נשארה. "
+                     f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
+            summary = (f"💱 {name} טוען/ת ששילם/ה {fx} — במטבע שאינו מטבע החוב ({total or 'אין כרגע חשבונית פתוחה'}). "
+                       f"לא בוצעה המרה. התזכורות הושהו עד שתבדקו — לבדוק כמה התקבל בפועל ולעדכן יתרה.")
         elif partial:
             tags.append("partial")
             got = f" ({fmt_amount(paid, pcur)})" if paid else ""
