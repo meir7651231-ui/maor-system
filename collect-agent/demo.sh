@@ -279,6 +279,33 @@ t4 = json.loads(get("/dashboard"))["totals"]
 assert t4["open_agorot"] == t3o and t4["other_currency"][0]["open_agorot"] == 30000, t4  # טענה ≠ תשלום: אין סגירה
 print("✅ חוב בשני מטבעות (1,200 ₪ + $300): «איך משלמים» ⇒ קישור רק ל-₪ + פרטים בנפרד ל-$ (טיוטה לאישור); "
       "«שילמתי 300 דולר» ⇒ חלקי מול ה-$, בלי המרה ובלי סגירה")
+# הפעלה 548 (בדיקות, «הבא» 5 מ-547): הסדר תשלומים מקצה לקצה — רונית לוי (בדויה), חשבונית 1,800 ₪ ב-mock.
+#   «אפשר לפרוס ל-3 תשלומים?» ⇒ הסדר מוצע (3 × 600 ₪, מדויק לאגורה), טיוטה לאישור — לא יוצא לבד
+#   אישור הבעלים ⇒ approved (אישור שני ⇒ 409, אין הסדר כפול) · תשלום ראשון במקור (600 ₪, חלקי) ⇒ סנכרון ⇒
+#   התקדמות 1/3 + «הבא» = תשלום 2; החשבונית נשארת פתוחה (שולם רק חלק) — בלי סגירה מוקדמת.
+RL = {"id": "dcl12", "name": "רונית לוי (דמו)", "phone": "050-0000012", "emails": ["ronit@example.com"]}
+gpost("/_mock/documents", {"id": "demo13", "number": "2013", "type": 305, "amount": "1800.00", "currency": "ILS",
+                           "documentDate": "2026-09-25", "dueDate": "2026-10-25", "client": dict(RL)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+c_, r3 = post("/inbound", {"channel": "sms", "sender": "050-0000012", "text": "אפשר לפרוס ל-3 תשלומים?"}, AUTH)
+assert c_ == 200 and r3.get("plan_id") and not r3["auto_sent"], r3
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+assert pl["status"] == "proposed" and pl["customer"] == RL["name"] and pl["currency"] == "ILS", pl
+assert [i["amount_agorot"] for i in pl["installments"]] == [60000, 60000, 60000], pl["installments"]
+c_, ap = post(f"/plans/{r3['plan_id']}/approve", {}, AUTH)
+assert c_ == 200, (c_, ap)
+c_, _ = post(f"/plans/{r3['plan_id']}/approve", {}, AUTH)
+assert c_ == 409, f"אישור שני של אותו הסדר: {c_}"
+gpost("/_mock/documents/demo13/partial", {"paid": 600})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)   # שולם רק התשלום הראשון ⇒ החשבונית עדיין פתוחה
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "approved" and pg["done"] == 1 and pg["count"] == 3 and pg["paid_agorot"] == 60000 \
+    and pg["next"]["n"] == 2 and pg["next"]["amount_agorot"] == 60000, pl
+print("✅ הסדר תשלומים (1,800 ₪): «אפשר ב-3 תשלומים?» ⇒ 3 × 600 ₪ מוצע לאישור; אישור הבעלים (פעם אחת בלבד); "
+      "תשלום ראשון במקור ⇒ 1/3, הבא = תשלום 2, החשבונית נשארת פתוחה")
 import http.client
 hc = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5); hc.request("GET", "/landing")
 loc = hc.getresponse().getheader("location"); assert loc in ("/app/", "/ui"), f"/landing לא מפנה: {loc}"
