@@ -75,7 +75,11 @@ PAYMENT_APPS: tuple[tuple[str, str], ...] = (
 BRANDS = INSTITUTION + PAYMENT_APPS
 # שם שולח (Sender ID, לטיני עד 11 תווים): "BankLeumi"/"PayBox" = התחזות. ללא גבולות מילה (אין רווחים)
 _SENDER_BRANDS = re.compile(r"bank|leumi|poalim|discount|mizrahi|tefahot|mercantile|otsar|otzar|"
-                            r"yahav|massad|pagi|onezero|paybox|pepper|police|misim|^bit$|^bitpay", re.I)
+                            r"yahav|massad|pagi|onezero|paybox|pepper|police|misim|^bit\d*$|^bitpay|"
+                            # מבקר 347 KKK: חברות אשראי/תשלום ורשויות — «Isracard», «Visa», «TaxIL», «Gov», «BTL»
+                            r"isracard|paypal|mastercard|diners|(?<![a-z])visa(?!ge)|(?<![a-z])amex|"
+                            r"(?<![a-z])idf|(?<![a-z])gov(?!in)|(?<![a-z])btl|bituach|(?<![a-z])tax(?!i(?!l))|"
+                            r"israelpost|mishtara|tzahal", re.I)
 
 
 # critic 167: רשויות שמותרות בגוף הודעה («ביטוח לאומי» בהסבר) אבל לא כ**שם השולח/פותח** («מס הכנסה: שלום…»)
@@ -98,6 +102,31 @@ def business_name_violations(name: str) -> list[str]:
         out.append("brand_authority")
     if invisible_chars(name):
         out.append("invisible_chars")
+    return out
+
+
+# מבקר 347 III: מילה אסורה באותיות מופרדות («ת ב י ע ה», «ד ח ו ף») או עם מקף/נקודה בתוך המילה («תבי-עה»)
+_SPACED_RUN = re.compile(r"(?<!\S)\w(?:[\s.\-_]+\w(?!\w)){1,}")
+_INWORD_SEP = re.compile(r"(?<=\w)[\-._\u05be](?=\w)")
+# מבקר 347 JJJ: דומיין בלי www/http («x.co») — בטלפון הוא קישור לחיץ
+BARE_DOMAIN = re.compile(r"(?i)(?<![\w.@])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:co\.il|org\.il|com|net|org|info|io|"
+                         r"me|ly|il|co|biz|app|xyz|link|site|online|shop|store|to|gl|cc|tv|ai|dev|us|uk|ru|de)(?![\w])")
+
+
+def despaced_variants(name: str) -> list[str]:
+    """עותקים «מכווצים» של שם: רצף אותיות בודדות מחובר, מפרידים בתוך מילה מוסרים. רק לבדיקה — מחמיר, לא מקל."""
+    a = _SPACED_RUN.sub(lambda m: re.sub(r"[\s.\-_]+", "", m.group(0)), name or "")
+    b = _INWORD_SEP.sub("", a)
+    return [v for v in dict.fromkeys((a, b)) if v != name]
+
+
+def business_name_evasions(name: str) -> list[str]:
+    """מבקר 347: עקיפות של מסנן הניסוח בשם העסק — אותיות מופרדות / מקף בתוך מילה (III), דומיין חשוף (JJJ)."""
+    out: list[str] = []
+    for v in despaced_variants(name):
+        out += [n for n, pat in LEGAL_BLACKLIST if _hit(pat, v) and n not in out]
+    if BARE_DOMAIN.search(_qnorm(skeleton(name or ""))) or BARE_DOMAIN.search(name or ""):
+        out.append("foreign_link")
     return out
 
 

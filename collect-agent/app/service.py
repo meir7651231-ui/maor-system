@@ -453,6 +453,8 @@ class RealDataBlocked(PermissionError):
 
 REAL_DATA_MSG = ("שלב בטא (dry-run): מותרים רק נתוני דמו מסומנים (טלפון 05X-000XXXX, מייל בדומיין example.*). "
                  "נתונים אמיתיים חסומים עד שמתקיימים שערי legal/BETA-GATE.md. לא נשמר דבר.")
+# מבקר 347 HHH: 7+ ספרות (עם מפרידים) בשם לקוח = מספר טלפון
+_PHONE_IN_NAME = re.compile(r"(?:\d[\s\-.()]*){7,}")
 _SYN_PHONE = re.compile(r"^(?:\+?972|0)5\d0000\d{3}$")
 
 
@@ -2359,15 +2361,17 @@ class CollectService:
                                    unsubscribe_url=unsub))
             return out
 
-        msgs = _render(cust["name"])
-        if msgs is None:
+        # מבקר 347 HHH: טלפון בשם הלקוח («050-9999999 התקשרו») ⇒ מספר זר + הנחיה מגיעים ללקוח ⇒ פנייה בלי שם
+        nm = "" if _PHONE_IN_NAME.search(cust["name"] or "") else cust["name"]
+        msgs = _render(nm)
+        if msgs is None and nm:
             # מבקר 346 GGG: שם לקוח לגיטימי שנתפס במסנן («IKEA ישראל», «עו״ד רחל לוי», «משה פרקליט»,
             # «רחל עקל») חסם את התזכורת כולה, עם סיבה שמפנה לשם העסק. השם הוא הגורם ⇒ פנייה בלי שם
             # («שלום,», כמו שם שהוא מספר). ההגנה של מבקר 3 נשמרת: השם עם «תביעה»/קישור זר **לא מגיע ללקוח**.
             # הנוסח בלי השם עדיין נבדק במלואו — אם גם הוא נחסם, החסימה נשארת.
-            msgs = _render("") if cust["name"] else None
-            if msgs is None:
-                return [], "compliance"
+            msgs = _render("")
+        if msgs is None:
+            return [], "compliance"
         if msgs:
             return msgs, None
         return msgs, ("no_reply_to" if email_ok else "no_contact")

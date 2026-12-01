@@ -54,24 +54,20 @@ def test_sender_id_controls(svc, sid):
     assert not _set(svc, sms_sender_id=sid)
 
 
-@pytest.mark.xfail(strict=True, reason="KKK: שם שולח שמתחזה לחברת אשראי/רשות מתקבל")
 @pytest.mark.parametrize("sid", ["Isracard", "Visa", "Paypal", "IDF", "TaxIL", "Bituach", "IsraelPost"])
 def test_sender_id_impersonation_blocked(svc, sid):
     assert not _set(svc, sms_sender_id=sid)
 
 
-@pytest.mark.xfail(strict=True, reason="III: מילה אסורה עם רווחים/מקף בשם העסק עוקפת את המסנן")
 @pytest.mark.parametrize("biz", ["ת ב י ע ה בע\"מ", "ד ח ו ף", "תבי-עה בע\"מ"])
 def test_business_name_spaced_evasion(svc, biz):
     assert not _set(svc, business_name=biz)
 
 
-@pytest.mark.xfail(strict=True, reason="JJJ: דומיין בלי www בשם העסק מתקבל")
 def test_business_name_bare_domain(svc):
     assert not _set(svc, business_name="סטודיו x.co")
 
 
-@pytest.mark.xfail(strict=True, reason="HHH: טלפון בשם הלקוח מגיע ללקוח")
 def test_phone_in_customer_name_not_sent(svc, fake_gi):
     pv = _previews(svc, fake_gi, ["050-9999999 התקשרו"])[0]
     assert not any("9999999" in m["body"] for m in pv["messages"])
