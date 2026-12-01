@@ -1039,9 +1039,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\bpay\s+(?:it\s+|this\s+|the\s+\w+\s+)?(?:in|over)\s+(?:a\s+few\s+|several\s+|\d{1,2}\s+|two\s+|three\s+|four\s+)?(?:monthly\s+)?(?:payments|parts|chunks|months)\b",
         r"\b(?:prefer|want|wanna|would like|'d like|need|can (?:i|we) (?:make|do)|could (?:i|we) (?:make|do))\s+(?:\w+\s+){0,2}?monthly payments\b", r"(?<![\w])ב?תשלומיים(?![\w])", r"(?:\d{1,2}|" + "|".join(_NUM_STEMS) + r") (?:צ'?קים|צ'?יקים|צקים)",
         r"(?:לפצל|לחלק) (?:את )?(?:זה|הסכום|התשלום|החוב|החשבון)", r"פעימות", r"הוראת קבע",
-        r"\d{2,}\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל|בכל) חודש", r"\d{3,}\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:לחודש|בחודש)(?! ה)",
+        # מנהל 538: אגורות — «אוכל לשלם 300,50 לחודש» / «300.50 a month» ⇒ היה «לא ברור»
+        r"\d{2,}(?:[.,]\d{2})?\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל|בכל) חודש", r"\d{3,}(?:[.,]\d{2})?\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:לחודש|בחודש)(?! ה)",
         # מנהל 268: «I can pay 200 a month», «what about ₪150 per month?» — היה «לא ברור»
-        r"(?:₪|\$)?\d{3,}\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)"),
+        r"(?:₪|\$)?\d{3,}(?:[.,]\d{2})?\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)"),
     Intent.PLAN_ACCEPT: _rx(
         r"^\W*(?:מאשר|מאשרת|מאשרים|מסכים|מסכימה|מסכימים|כן|סגור|סגרנו|מתאים|מתאים לי|מעולה|אוקיי|אוקי|ok|okay|בסדר|יאללה|דיל|עובד)\b",
         r"(?:מאשר|מאשרת|מאשרים|מסכים|מסכימה|מסכימים) (?:את )?(?:ה)?(?:הצעה|הסדר|פריסה|זה)",
@@ -1724,12 +1725,16 @@ def extract_installments(t: str) -> int | None:
     return n if 1 <= n <= 36 else None
 
 
-_MONTHLY_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?![\d]|[.,]\d)|\d{2,})\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))")
+# מנהל 538: אגורות בסכום החודשי — «אוכל לשלם 300,50 לחודש» / «300.50 a month» ⇒ היה ₪50 לחודש (הספרות שאחרי
+# המפריד נקראו כסכום; הצעה של 24 תשלומים במקום 4). שבר = נקודה/פסיק + 2 ספרות בדיוק; «1.200» / «1,200» = אלפים כמו קודם.
+_MON_FRAC = r"(?:[.,](\d{2})(?!\d))?"
+_MON_NUM = r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?!\d|[.,]\d(?!\d(?!\d)))|\d{2,})" + _MON_FRAC
+_MONTHLY_RX = _c(_MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))")
 
 
 # מנהל 268: סכום חודשי באנגלית — «200 a month», «200 per month», «₪200/month», «200 monthly». היה: לא זוהה בכלל
 # («can we do 200 a month?» ⇒ «לא ברור», גם באמצע הצעת פריסה). רק 3 ספרות ומעלה או מטבע מפורש (כמו בעברית).
-_MONTHLY_EN_RX = _c(r"(?:₪|\$|nis\s*|ils\s*)?(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?![\d]|[.,]\d)|\d{2,})\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*"
+_MONTHLY_EN_RX = _c(r"(?:₪|\$|nis\s*|ils\s*)?" + _MON_NUM + r"\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*"
                     r"(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)")
 
 
@@ -1745,7 +1750,7 @@ def extract_monthly_amount(t: str) -> int | None:
     if not m:
         return None
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
-    return v * 100 if 10 <= v <= 1_000_000 else None
+    return v * 100 + int(m.group(2) or 0) if 10 <= v <= 1_000_000 else None
 
 
 _AMOUNT_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils)?")
@@ -2978,7 +2983,7 @@ def plan_counter(t: str, current: int = 0, pending: bool = False) -> int | None:
 #  · AWAITING «אולי 200 בחודש?» ⇒ «ביקש/ה 20 תשלומים ⚠️ מעל התקרה» (ספרה לבד נקראה מתוך 200).
 # הסכום שאחרי הסמן («אולי / אפשר / מה עם / can we do / what about / how about / maybe»), רק כשיש עוגן חודשי
 # בהודעה (בחודש / לחודש / a month / monthly — ליד הסכום החדש או ליד הישן) ⇒ אחרת «אולי 300?» יכול להיות תשלום חד-פעמי.
-_CTR_AMT = r"(?:₪|\$|nis\s*|ils\s*)?(?P<a>\d{1,3}(?:,\d{3})+|\d{2,5})(?![\d.,/:])"
+_CTR_AMT = r"(?:₪|\$|nis\s*|ils\s*)?(?P<a>\d{1,3}(?:,\d{3})+|\d{2,5})(?:[.,](?P<f>\d{2}))?(?![\d.,/:])"   # מנהל 538: אגורות
 _CTR_HE = (r"(?:^|[\s,.;!?(])(?:אולי|אפשר|ואמ|ומה אמ|מה עמ|מה לגבי|ואולי)\s+(?:בעצמ\s+|רק\s+|גמ\s+)?(?:לשלמ\s+)?(?:ב|ל)?-?\s*"
            + _CTR_AMT)
 _CTR_EN = (r"\b(?:(?:can|could)\s+(?:we|i)\s+(?:do|make\s+it|pay|go\s+with)|what\s+about|how\s+about|make\s+it|maybe)\s+"
@@ -3006,12 +3011,13 @@ def plan_counter_amount(t: str, current: int = 0) -> int | None:
             v = int(m.group("a").replace(",", ""))
             if not 10 <= v <= 1_000_000:
                 continue
+            f = int(m.group("f") or 0)
             # עד 2 ספרות בלי מטבע מפורש = מספר תשלומים או יום בחודש («אפשר ב-20 לחודש?» = תאריך)
             if v < 100 and not (_m(r"\s*(?:₪|ש\"ח|שח|שקל|nis|ils)", after) or _s(r"[₪$]|nis|ils", m.group(0))):
                 continue
-            if v * 100 == current:
+            if v * 100 + f == current:
                 continue
-            return v * 100
+            return v * 100 + f
     return None
 
 
