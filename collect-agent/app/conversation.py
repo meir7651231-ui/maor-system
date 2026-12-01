@@ -1751,7 +1751,12 @@ def extract_monthly_amount(t: str) -> int | None:
 _AMOUNT_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils)?")
 # critic סבב 131: מפריד אלפים ישראלי — «שילמתי 1.200» ⇒ היה 1.20 ₪ («שילם/ה חלק (1.20 ₪)» גם בטיוטה ללקוח),
 # «1 200» ⇒ 1 ₪. נקודה = אלפים רק בקבוצות של 3 ספרות בדיוק ובלי ספרה אחריהן; רווח רק לפני מטבע / סוף משפט.
-_PAID_NUM = (r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+(?![\d]|[.,]\d)"
+# מנהל 535: פסיק עשרוני — «שילמתי 12,50» ⇒ היה 12 ₪ (האגורות אבדו); «1.200,50» ⇒ היה 1.20 ₪ (!); «1,5 אלף» ⇒ היה 1 ₪.
+# פסיק = עשרוני רק עם 2 ספרות בדיוק אחריו (בלי ספרה/פסיק-ספרה/נקודה-ספרה אחריהן), או ספרה אחת שאחריה מכפיל-אלפים.
+# «12,500» / «1,200» = אלפים כמו קודם; «300,50 נשאר» = 300 (יתרה, לא אגורות); «300,5» (ספרה אחת בלי אלף) / «300, 50» (רווח) ⇒ כמו קודם.
+_DEC_COMMA = r",(?=\d{2}(?![\d]|[.,]\d|\s*(?:נשאר|נותר|יתר|left|remain))|\d\s*(?:k(?![a-z])|אלפ|thousand))"
+_PAID_FRAC = r"(?:(?:\.|" + _DEC_COMMA + r")(\d{1,2}))?"
+_PAID_NUM = (r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+(?![\d]|\.\d|,(?!\d{2}(?![\d]|[.,]\d))\d)"
              r"|\d{1,3}(?: \d{3})+(?=\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)|\s*[.,!?]*\s*$)|\d+)")
 
 
@@ -1813,7 +1818,7 @@ _PAID_AMOUNT_RX = _c(
     r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?"
     # מבקר 337 (NN): מטבע לפני המספר — «שילמתי ₪750» / «ש"ח 750» (היה: אין סכום ⇒ מוצג כמלוא החוב)
     # מנהל 532 (SS): גם «$750» / «€750» — מטבע-רישא זר נבדק מול מטבע החוב ב-extract_paid_amount (_cur_at)
-    r"(?:(?:₪|ש\"ח|\$|€)\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל)?")
+    r"(?:(?:₪|ש\"ח|\$|€)\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
 # מנהל 271: סכום ששולם באנגלית — «I paid 1000» / «I paid 1500 nis» (חוב 5,000) ⇒ היה «טוען/ת ששילם/ה 5,000 ₪»
 # (מלוא החוב, בלי «חלקי») כי רק הפעלים העבריים נקראו. דולר מפורש ⇒ לא מחולץ (המטבע של החוב שקלי; לא ממירים).
 _PAID_AMOUNT_EN_RX = _c(
@@ -1821,7 +1826,7 @@ _PAID_AMOUNT_EN_RX = _c(
     r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
     # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
-    r"((?:₪|\$|€)\s*|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
+    r"((?:₪|\$|€)\s*|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
 # מנהל 272: «העברתי את החצי» / «שילמתי את המקדמה» (ה׳ הידיעה) לא סומנו חלקי ⇒ «שילם/ה 1,200 ₪» (מלוא החוב)
 _PARTIAL_WORDS = _c(r"(?<![\w])(?:חלק|חלקי|ה?חצי|מחצית|ה?מקדמה|רק חלק|את רוב|קצת|חלק מה)"
                     r"|\b(?:half|part\s+of|partial(?:ly)?|a\s+portion|a\s+deposit|down\s*payment|some\s+of\s+it)\b"
@@ -1837,7 +1842,7 @@ _PAID_PARTIAL_AMOUNT_RX = _c(
     r"(?:ה?חצי|חלק|ה?מקדמה|half|part\s+of\s+it|part|a\s+portion|deposit|down\s*payment|some\s+of\s+it)"
     r"(?:\s+(?:מה(?:חוב|סכום|תשלום)|of\s+it|of\s+the\s+(?:amount|bill|debt)))?"
     r"\s*[,:\-–—]?\s*(?:(?:של|of|about|around|כ-?|בסך|that'?s|which\s+is|=)\s*)?"
-    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 _PAID_AFTER_SKIP_RX = _c(
     r"\s*(?:payments?|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
     r"texts?|photos?|pictures?|screenshots?|(?:a|per|each|every)\s+month|monthly|\.\d|/|st\b|nd\b|rd\b|th\b|am\b|pm\b|:|"
@@ -1859,7 +1864,7 @@ _PAID_INSTALLMENT_AMOUNT_RX = _c(
     r"|\b(?:paid|payed|transferred|wired|sent|made)\s+(?:(?:you|u|already|just|today|yesterday)\s+)*(?:the|my)\s+"
     r"(?:" + _ORD_EN + r"(?:\s+(?:installment|instalment|payment))?|(?:installment|instalment|payment)))"
     r"\s*[,:\-–—]?\s*(?:(?:של|בסך|of|for)\s*)?"
-    r"(₪|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלימ|שקלים|שקל|nis|ils|shekels?)?")
+    r"(₪|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלימ|שקלים|שקל|nis|ils|shekels?)?")
 
 
 # מבקר 338 QQ: סכום בדולר מפורש («750 דולר», «2 אלף דולר», «2 thousand dollars», «$750») ⇒ לא מחולץ כשקלים — אותו
