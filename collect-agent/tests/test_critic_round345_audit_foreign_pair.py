@@ -33,7 +33,7 @@ def test_539_plan_with_agorot():
     assert respond("אפשר ל-300.50 לחודש?", build_ctx({"total": 500000})).intent.value == "plan_request"
 
 
-@pytest.mark.xfail(strict=True, reason="FFF: שני מטבעות זרים ⇒ «שילם/ה 1,200 ₪» בלי 💱")
+# FFF תוקן במנהל 541 (היה xfail strict)
 def test_two_foreign_currencies_flagged():
     r = respond("שילמתי 300 דולר ו-200 יורו", build_ctx({}))
     assert "paid_foreign_currency" in r.tags

@@ -1943,6 +1943,24 @@ def extract_paid_foreign(t: str, currencies: tuple[str, ...]) -> tuple[int, str]
     return (v, said[0]) if v else None
 
 
+def extract_paid_foreign_parts(t: str, currencies: tuple[str, ...]) -> list[tuple[int, str]]:
+    """מבקר 345 FFF: **כמה** מטבעות זרים בהודעה ואף אחד מהם אינו מטבע החוב («שילמתי 300 דולר ו-200 יורו» על ₪)
+    ⇒ [(30000, "USD"), (20000, "EUR")]. היה: אין תג ⇒ «טוען/ת ששילם/ה 1,200 ₪» (הכול). לא ממירים.
+    מטבע יחיד / מטבע החוב נאמר / אין אף סכום ⇒ [] (המסלולים של 540/341/342)."""
+    debt = {c if c in _PAID_CUR_RX else "ILS" for c in currencies} or {"ILS"}
+    said = sorted((c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)), key=lambda c: c != "ILS")   # שקל קודם, כמו 341
+    if len(said) < 2 or any(c in debt for c in said):
+        return []
+    out: list[tuple[int, str]] = []
+    for c in said:
+        v = extract_paid_amount(t, c)
+        if v is None:
+            v = _paid_conj_amount(t, c)
+        if v:
+            out.append((v, c))
+    return out
+
+
 # מבקר 341 AAA: סכום שני אחרי ו׳/and/+ — «שילמתי 300 דולר ו-500 שקל» / «I paid $300 and 500 nis». רק עם מטבע מפורש.
 _PAID_CONJ_RX = _c(r"(?:(?<![\w])ו-?\s*|\band\s+|\+\s*|&\s*)((?:₪|\$|€)\s*|(?:nis|ils|usd|eur)\s+)?" + _PAID_NUM + _PAID_FRAC)
 
@@ -4512,11 +4530,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} טוען/ת ששילם/ה תשלום אחד מההסדר שבתוקף{amt}, בלי לציין איזה מתוך {n_all} "
                        f"({plan_lines(ctx.offered_plan, ctx.currency)}). יתרת החוב {total}. התזכורות הושהו עד שתבדקו — "
                        f"לבדוק איזה תשלום התקבל ולסמן אותו.")
-        elif paid is None and (foreign := extract_paid_foreign(
-                t, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))):
+        elif paid is None and (foreign := (
+                [f] if (f := extract_paid_foreign(t, _dcur := tuple(i.currency for i in ctx.invoices) or (ctx.currency,)))
+                else extract_paid_foreign_parts(t, _dcur))):
             # מנהל 540: תשלום במטבע שאינו מטבע החוב ⇒ אות לבעל העסק (לא «שילם/ה הכול»); לא ממירים ולא רושמים סכום.
+            # מבקר 345 FFF: גם שני מטבעות זרים («300 דולר ו-200 יורו») ⇒ «$300 + €200».
             tags.append("paid_foreign_currency")
-            fx = fmt_amount(*foreign)
+            fx = " + ".join(fmt_amount(v, c) for v, c in foreign)
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם {fx}. "
                      f"נבדוק מול הרישומים ונחזור אליכם לגבי היתרה, אם נשארה. "
                      f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
