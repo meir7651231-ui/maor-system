@@ -124,10 +124,12 @@ if [[ "${1:-}" != "--check" ]]; then
 fi
 
 LOG="$(mktemp)"
+# מנהל 554: DEMO_CLOCK=1 (רק בשירות דמו) ⇒ בדיקת «הסדר שהוחמץ» בסוף; DEMO_TRIAL_START קבוע (לא יורש מהסביבה) ⇒ הניסיון
+# לא נגמר באמצע הזזת השעון (14 יום מ-15.11; שעון הדמו 8.11) — אחרת ריצת הבוקר לא רצה וההסדר לא מוחמץ.
 # עובד דמו + סוד TOTP בקובץ זמני ⇒ בודקים כניסה אמיתית (מייל+סיסמה+קוד) מקצה לקצה
 OWN_SECRET="$(mktemp)"
 export DEMO_USER_EMAIL="dana@example.co.il" DEMO_USER_PASSWORD="demo-pass-12345" DEMO_USER_SECRET_FILE="$OWN_SECRET"
-DEMO=1 python3 -m uvicorn app.main:_lazy_app --factory --host 127.0.0.1 --port "$PORT" --log-level warning >"$LOG" 2>&1 &
+DEMO=1 DEMO_CLOCK=1 DEMO_TRIAL_START=2026-11-15 python3 -m uvicorn app.main:_lazy_app --factory --host 127.0.0.1 --port "$PORT" --log-level warning >"$LOG" 2>&1 &
 PID=$!
 wait_up "http://127.0.0.1:${PORT}/health" "$PID" "שרת גבי" "$LOG" -f
 cat "$LOG"
@@ -328,6 +330,43 @@ pg = pl["progress"]
 assert pl["status"] == "completed" and pg["done"] == 3 and pg["paid_agorot"] == 180000 and not pg.get("next"), pl
 print("✅ השלמת ההסדר: תשלום 2 ⇒ 2/3 (הבא = 3, עדיין פתוחה); תשלום 3 סוגר במקור ⇒ ההסדר הושלם 3/3, "
       "החשבונית ירדה מהפתוחות")
+# מנהל 554 (בדיקות, «הבא» 2 מ-553): הסדר שהוחמץ — יוסי כהן (בדוי), חשבונית 900 ₪, 3 × 300 ₪, אושר ולא שולם כלום.
+#   השעון (DEMO_CLOCK=1, רק בשירות דמו) זז ליום האחרון של 7 ימי החסד ⇒ ריצת הבוקר ⇒ עדיין approved (בקרה, אין התראה);
+#   עוד יום ⇒ missed + התראת plan_missed אחת ב«דורש טיפול» + audit; ריצה שנייה באותו יום לא מכפילה את ההתראה.
+#   ההסדר של רונית (completed) לא נוגע. השעון זז רק כאן — בסוף הבדיקה, אחרי כל מה שתלוי בתאריך הדמו (TOTP/סשנים).
+YK = {"id": "dcl14", "name": "יוסי כהן (דמו)", "phone": "050-0000014", "emails": ["yossi@example.com"]}
+gpost("/_mock/documents", {"id": "demo14", "number": "2014", "type": 305, "amount": "900.00", "currency": "ILS",
+                           "documentDate": "2026-09-25", "dueDate": "2026-10-25", "client": dict(YK)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+c_, r4 = post("/inbound", {"channel": "sms", "sender": "050-0000014", "text": "אפשר לפרוס ל-3 תשלומים?"}, AUTH)
+assert c_ == 200 and r4.get("plan_id") and not r4["auto_sent"], r4
+c_, _ = post(f"/plans/{r4['plan_id']}/approve", {}, AUTH)
+assert c_ == 200, c_
+pm = {p["id"]: p for p in json.loads(get("/plans"))}[r4["plan_id"]]
+assert pm["status"] == "approved" and [i["amount_agorot"] for i in pm["installments"]] == [30000] * 3, pm
+from datetime import date as _d
+missed_notes = lambda: [m for m in json.loads(get("/owner/inbox")) if m["intent"] == "plan_missed"]
+today0 = _d.fromisoformat(json.loads(get("/dashboard"))["today"])
+due1 = _d.fromisoformat(pm["installments"][0]["due"])
+GRACE = 7
+c_, adv = post(f"/demo/advance?days={(due1 - today0).days + GRACE}", {}, AUTH)
+assert c_ == 200 and adv["trial_active"], (c_, adv)   # הניסיון נגמר ⇒ הסבב לא ירוץ ⇒ הבדיקה תיכשל בהסבר
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_
+pm = {p["id"]: p for p in json.loads(get("/plans"))}[r4["plan_id"]]
+assert pm["status"] == "approved" and not missed_notes(), ("הוחמץ כבר ביום האחרון של החסד", pm)
+c_, adv = post("/demo/advance?days=1", {}, AUTH)
+assert c_ == 200 and adv["trial_active"], (c_, adv)
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_   # ריצה שנייה באותו יום — אין התראה כפולה
+plans_now = {p["id"]: p for p in json.loads(get("/plans"))}
+pm = plans_now[r4["plan_id"]]
+assert pm["status"] == "missed" and pm["progress"]["done"] == 0 and pm["progress"]["paid_agorot"] == 0, pm
+assert plans_now[r3["plan_id"]]["status"] == "completed", plans_now[r3["plan_id"]]   # ההסדר שהושלם לא נוגע
+mn = missed_notes()
+assert len(mn) == 1, mn
+print(f"✅ הסדר שהוחמץ (900 ₪, 3 × 300 ₪): ביום האחרון של {GRACE} ימי החסד עדיין פעיל; יום אחרי ⇒ «הוחמץ» "
+      "+ התראה אחת לבעל העסק (גם בריצה שנייה); ההסדר שהושלם לא נוגע")
 import http.client
 hc = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5); hc.request("GET", "/landing")
 loc = hc.getresponse().getheader("location"); assert loc in ("/app/", "/ui"), f"/landing לא מפנה: {loc}"
