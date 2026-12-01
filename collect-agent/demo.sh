@@ -307,7 +307,7 @@ assert pl["status"] == "approved" and pg["done"] == 1 and pg["count"] == 3 and p
 print("✅ הסדר תשלומים (1,800 ₪): «אפשר ב-3 תשלומים?» ⇒ 3 × 600 ₪ מוצע לאישור; אישור הבעלים (פעם אחת בלבד); "
       "תשלום ראשון במקור ⇒ 1/3, הבא = תשלום 2, החשבונית נשארת פתוחה")
 # הפעלה 550 (בדיקות, «הבא» 2 מ-549): השלמת ההסדר — תשלום 2 (600 ₪ חלקי) ⇒ 2/3, הבא = 3, עדיין פתוחה;
-#   תשלום 3 סוגר את החשבונית במקור (קבלה) ⇒ סנכרון + ריצת התכנון היומית ⇒ ההסדר completed, 3/3, אין «הבא», החשבונית יורדת מהפתוחות.
+#   תשלום 3 סוגר את החשבונית במקור (קבלה) ⇒ סנכרון ⇒ ההסדר completed (מנהל 552: כבר בסנכרון), 3/3, אין «הבא», החשבונית יורדת מהפתוחות.
 gpost("/_mock/documents/demo13/partial", {"paid": 600})
 c_, sy = post("/sync", {}, AUTH)
 assert c_ == 200 and sy["open"] == 11, (c_, sy)
@@ -318,7 +318,10 @@ assert pl["status"] == "approved" and pg["done"] == 2 and pg["paid_agorot"] == 1
 gpost("/_mock/documents/demo13/pay", {})
 c_, sy = post("/sync", {}, AUTH)
 assert c_ == 200 and sy["open"] == 10, (c_, sy)   # התשלום האחרון סגר את החשבונית
-c_, _ = post("/plan", {}, AUTH)   # הריצה היומית (תכנון) סוגרת הסדר שכל תשלומיו התקבלו — לא הסנכרון
+# מנהל 552: ההסדר מסומן «הושלם» כבר בסנכרון (לא «מאושר 3/3» עד הבוקר); הריצה היומית לא משנה אותו
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+assert pl["status"] == "completed" and pl["progress"]["done"] == 3, pl
+c_, _ = post("/plan", {}, AUTH)
 assert c_ == 200, c_
 pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
 pg = pl["progress"]

@@ -2045,16 +2045,26 @@ class CollectService:
         """מנהל 402: הסדר שסומן «הוחמץ» וכל חשבוניותיו נסגרו מאז (קובץ/סנכרון/סימון ידני) ⇒ `completed`, כמו
         ב-`_sweep_plans` (אותו כלל: יתרה פתוחה ≤ התוספת שנרשמה). לפני כן נשאר «הוחמץ» לנצח והכרטיס «לא התקבל»
         נשאר ב«דורש טיפול» על חשבונית ששולמה. תשלום חלקי ⇒ ללא שינוי (חזרה ל-approved = הכרעת בעל העסק).
-        audit `plan_completed` עם `after_missed` (בלי PII)."""
+        audit `plan_completed` עם `after_missed` (בלי PII).
+        מנהל 552 (ℹ️ 550): אותו דבר להסדר `approved` — עד עכשיו רק ריצת התכנון היומית (`_sweep_plans`) סימנה
+        «הושלם», ואחרי הסנכרון/הקובץ/הסימון הידני שסגר את התשלום האחרון בעל העסק ראה «מאושר 3/3» עד הבוקר. אותן
+        תופעות לוואי בדיוק כמו ב-`_sweep_plans` (ניקוי ההצעה, שחרור השהיית ההסדר); הסדר בלי לוח — ללא שינוי."""
         done: list[int] = []
-        for p in self.db.q("SELECT * FROM plans WHERE status='missed' ORDER BY id"):
+        for p in self.db.q("SELECT * FROM plans WHERE status IN ('missed','approved') ORDER BY id"):
+            was = p["status"]
+            if was == "approved" and not json.loads(p["installments"] or "[]"):
+                continue
             open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
                                    "AND id IN (SELECT value FROM json_each(?))",
                                    (json.dumps(self._plan_invoice_ids(p)),))["n"]
             if open_now > self._plan_raised(p):
                 continue
-            if self.db.update("UPDATE plans SET status='completed' WHERE id=? AND status='missed'", (p["id"],)) == 1:
-                self.audit("system", "plan_completed", {"plan": p["id"], "after_missed": True})
+            if self.db.update("UPDATE plans SET status='completed' WHERE id=? AND status=?", (p["id"], was)) == 1:
+                if was == "missed":
+                    self.audit("system", "plan_completed", {"plan": p["id"], "after_missed": True})
+                else:   # ההצעה בשיחה נשארת עד ריצת התכנון (`_sweep_plans` ⇒ `_clear_completed_offers`), כדי ש«מאשר»
+                    # מאותו יום יקבל את כרטיס האמת של 399 («סומנה כשולמה», בלי טיוטה) ולא «❓ לא זיהיתי»
+                    self.audit("system", "plan_completed", {"plan": p["id"], "at_sync": True})
                 self._release_completed_plan_pause(p, self.clock().date())
                 done.append(p["id"])
         return done
@@ -4001,6 +4011,7 @@ class CollectService:
         מוחזר: מזהי ההסדרים לפי מצב חדש."""
         today = self.clock().date()
         out: dict[str, list[int]] = {"completed": [], "missed": [], "expired": []}
+        self._clear_completed_offers()   # מנהל 552
         for p in self.db.q("SELECT * FROM plans WHERE status IN ('proposed','approved') ORDER BY id"):
             items = json.loads(p["installments"])
             if not items:
@@ -4060,6 +4071,16 @@ class CollectService:
             self.audit("system", "plan_missed", {"plan": p["id"], "installment": late["n"], "of": len(items)})
             out["missed"].append(p["id"])
         return out
+
+    def _clear_completed_offers(self) -> None:
+        """מנהל 552: הסדר שהושלם כבר בסנכרון (`_complete_missed_plans`, at_sync) משאיר את ההצעה בשיחה עד ריצת
+        התכנון הבאה — כאן היא יורדת (אותו `_clear_plan_offer` של מבקר 204: רק אם ההצעה בשיחה היא הלוח של ההסדר)."""
+        if not self._table_exists("conversations"):
+            return
+        for p in self.db.q("SELECT p.* FROM plans p JOIN conversations c ON c.customer_id=p.customer_id "
+                           "WHERE p.status='completed' AND c.offered_plan IS NOT NULL "
+                           "AND c.state IN ('awaiting_plan_reply','plan_pending_owner') ORDER BY p.id"):
+            self._clear_plan_offer(p)
 
     def _release_plan_pause(self, p, today: date, action: str, reason: str | None = None) -> str:
         """משחרר את השהיית **ההסדר** (plan_request / plan_accept / cant_pay) של לקוח ההסדר; מחזיר את ההשהיה שנשארה.

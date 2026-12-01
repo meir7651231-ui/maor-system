@@ -831,6 +831,10 @@ class ConversationInbox:
         הישנים») ⇒ האישור היה יוצא לטלפון הישן. עכשיו: בלי טיוטה, וכרטיס שאומר את האמת."""
         plan = self.db.one("SELECT * FROM plans WHERE customer_id=? AND status IN ('approved','proposed') "
                            "ORDER BY id DESC LIMIT 1", (cust["id"],))
+        # מנהל 552: ההסדר כבר הושלם בסנכרון/בקובץ של היום (ההצעה בשיחה יורדת רק בריצת התכנון) ⇒ אותה בדיקה
+        done = None if plan else self.db.one("SELECT * FROM plans WHERE customer_id=? AND status='completed' "
+                                             "ORDER BY id DESC LIMIT 1", (cust["id"],))
+        plan = plan or done
         if not plan:
             return self._plan_accept_currency_check(cust, d)
         ids = self.svc._plan_invoice_ids(plan)
@@ -850,6 +854,14 @@ class ConversationInbox:
                                           f"{'חשבונית ' + nums + ' סומנה' if one else 'החשבוניות ' + nums + ' סומנו'}"
                                           " כשולמ" + ("ה" if one else "ות") + ". לא נוסחה הודעה על תשלום ראשון."),
                            owner_actions=("לבדוק בבנק/בסליקה ולסגור את ההסדר ב«הסדרים» אם הכול שולם",))
+        if done is not None:   # הושלם, אבל חשבונית שעלתה בזמן ההסדר עוד פתוחה — אין «תשלום ראשון» לבשר עליו
+            self.svc.audit("system", "plan_accept_held_completed", {"plan": plan["id"]})
+            return replace(d, reply=None, auto_send=False,
+                           escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
+                           tags=d.tags + ("plan_accept_completed",),
+                           owner_summary=(f"{name} אישר/ה את ההסדר, אבל כל תשלומי ההסדר כבר התקבלו וההסדר הושלם. "
+                                          "לא נוסחה הודעה על תשלום ראשון."),
+                           owner_actions=("לבדוק מול הלקוח/ה מה נשאר פתוח (חשבונית " + nums + ")",))
         cards = [r for r in rows if r["external_id"] and self.db.one(
             "SELECT 1 FROM messages WHERE intent='csv_contact_plan' AND needs_owner=1 AND message_id=?",
             (f"csv_contact_plan:{r['external_id']}",))]
