@@ -17,8 +17,6 @@ from __future__ import annotations
 import json
 import re
 
-import pytest
-
 
 def _setup(svc):
     svc.sync()
@@ -47,13 +45,21 @@ def test_export_controls(svc, fake_gi):
     assert not re.search(r'"(?:totp_secret|password_hash)"', s)
 
 
-@pytest.mark.xfail(strict=True, reason="PPP: טוקן הסרה חי מטיוטה ממתינה יוצא בייצוא הלקוח")
 def test_customer_export_no_live_unsub_token(svc, fake_gi):
     _setup(svc)
     assert _live_tokens(svc, svc.customer_data_export(1)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="PPP: טוקן הסרה חי מטיוטה ממתינה יוצא בייצוא העסקי")
 def test_business_export_no_live_unsub_token(svc, fake_gi):
     _setup(svc)
     assert _live_tokens(svc, svc.business_export()) == []
+
+
+def test_pending_draft_keeps_live_link_in_db(svc, fake_gi):
+    """מנהל 553: ההסוואה רק בקובץ — הטיוטה ב-DB שומרת קישור הסרה עובד (הלקוח צריך אותו כשתישלח)."""
+    _setup(svc)
+    svc.customer_data_export(1)
+    svc.business_export()
+    bodies = " ".join(r["body"] or "" for r in svc.db.q("SELECT body FROM drafts"))
+    live = [t for t in re.findall(r"/u/([A-Za-z0-9_-]{10,})", bodies) if svc.has_unsub_token(t)]
+    assert live, "הטיוטה חייבת להמשיך לשאת טוקן חי"

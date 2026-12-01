@@ -3252,6 +3252,9 @@ class CollectService:
         plans_ = [dict(r) for r in self.db.q(
             "SELECT id,invoice_id,installments,status,created_at FROM plans WHERE customer_id=? "
             "ORDER BY id", (customer_id,))]
+        # מנהל 553 (מבקר 354 🟡 PPP): טיוטה ממתינה / תזכורת שטרם יצאה נושאות טוקן הסרה **חי** (/u/<token>) —
+        # בקובץ הייצוא מוסווה כמו בהודעות שנשלחו (critic 6). ה-DB לא משתנה: הטיוטה עדיין יוצאת עם הקישור העובד.
+        reminders, messages, drafts = (_redact_rows(x) for x in (reminders, messages, drafts))
         self.audit(actor, "customer_data_export", {"customer": customer_id})
         return {"customer": customer, "invoices": invoices, "reminders": reminders,
                 "messages": messages, "plans": plans_, "drafts": drafts,
@@ -3284,7 +3287,7 @@ class CollectService:
             if not self._table_exists(name):
                 out[name] = []
                 continue
-            out[name] = [{k: r[k] for k in r.keys() if k not in hide} for r in self.db.q(sql)]
+            out[name] = _redact_rows([{k: r[k] for k in r.keys() if k not in hide} for r in self.db.q(sql)])
         self.audit(actor, "business_export", {k: len(v) for k, v in out.items()})
         out["generated_at"] = _iso(self.clock())
         out["note"] = ("ייצוא כל נתוני העסק (תנאי השימוש §9, DPA 4.3). סודות, מפתחות גישה, טוקני הסרה, גיבובי "
@@ -6188,6 +6191,11 @@ def redact_tokens(text):
     בעותקים של ההודעות שנשלחו (messages.body/payload, reminders.payload). מי שקורא את ה-DB יכול
     להסיר כל לקוח. אחרי השליחה שומרים רק מסווה. הקישור עצמו ממשיך לעבוד דרך ה-hash."""
     return _UNSUB_TOKEN.sub(r"\1[redacted]", text) if text else text
+
+
+def _redact_rows(rows: list[dict]) -> list[dict]:
+    """מנהל 553 (PPP): מסווה טוקני הסרה חיים בכל שדה טקסט של שורות ייצוא (לא נוגע ב-DB)."""
+    return [{k: (redact_tokens(v) if isinstance(v, str) else v) for k, v in r.items()} for r in rows]
 
 
 def _estimated(row) -> bool:
