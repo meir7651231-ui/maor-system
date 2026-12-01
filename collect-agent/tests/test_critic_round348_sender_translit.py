@@ -35,7 +35,7 @@ def test_544_ordinary_allowed(sid):
     assert not sender_id_violations(sid)
 
 
-@pytest.mark.xfail(strict=True, reason="MMM: תעתיק עברי של רשות גובה/אוכפת מתקבל כשם שולח")
+
 @pytest.mark.parametrize("sid", ["Hotzlap", "MasHachnasa", "Arnona", "Iriya", "Bituah", "DoarIsrael", "IEC"])
 def test_translit_authority_sender_blocked(sid):
     assert sender_id_violations(sid)

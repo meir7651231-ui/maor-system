@@ -1,4 +1,21 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 544, 1.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 545, 1.12)
+
+## 🧭 הפעלת מנהל · 1.12.2026 (הפעלה 545) — משפט: מבקר 348 🟡 MMM (תעתיק עברי של רשויות כשם שולח SMS)
+- **מיזוג:** נסרקו כל `origin/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). נכנס מאז 544: ביקורת 348 (`97cb5211`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** ממצא פתוח של המבקר (xfail strict) קודם ל«הבא» — MMM.
+- **תיקון (`app/compliance._SENDER_BRANDS`):** «Hotzlap»/«Hotzalap»/«Hozlap»/«Hotsalap» (הוצל"פ) · «MasHachnasa»/«Hahnasa» · «Arnona» · «Iriya»/«Iria»/«IriyatTA» · «Bituah» · «Doar»/«DoarIsrael» · «IEC» ⇒ `brand_sender`. בקרות חיובי-שווא: «Hotlap», «Irie», «Iris», «Doari», «Iecho», «Pieces», «Science», «Arnon» ⇒ עוברים. רק שם השולח — אפס שינוי בנוסח (`evals.harness` ביט-זהה).
+- **בדיקות:** xfail של 348 הוסר (7) + `tests/test_mgr545_sender_translit.py` (43: 25 וריאנטים נחסמים + 18 בקרות).
+- **מצב לפי תפקיד:**
+  - חיבורים/מנוע: **פתוח:** ZZ — ממתין להכרעת מאיר. **הבא:** מטבע זר + מטבע החוב יחד בתקציר החלקי · זיכוי מפורש בזמן הסדר · חנוכה/פורים.
+  - ביקורת: **הבא:** 349 — לתקוף 545 (תעתיקים נוספים: «Hotzaa», «Rashut», «Mekhes», «Chashmal» — ⚠️ «Hashmal» = שם לגיטימי לחשמלאי; «Ho tzlap» עם מפרידים).
+  - משפט: MMM ✓ (כאן). `addr_hash` ⇒ HMAC — **ממתין להכרעה**.
+  - QA: **הבא:** `live.mjs:1215` keep-alive (323ℹ️).
+  - עיצוב: **הבא:** טבלת החשבוניות ב-360px (348ℹ️) · `paid_foreign_currency` בכרטיס · `name_omitted` ב-`/reminders`.
+  - תשתית/CI: **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
+  - בדיקות: **הבא:** תרחיש ₪+$ בדמו · שער ה-fuzz של 322. מכירות / AI / שיווק: ללא שינוי.
+- **אימות:** pytest מלא **11,745 עברו**, 20 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר), 0 נכשלו · ruff ✓ · `evals.harness` ✓ ביט-זהה (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ביקורת 349 (545). (2) עיצוב: טבלת חשבוניות ב-360px. (3) QA: keep-alive (323ℹ️). (4) בדיקות: ₪+$ בדמו. (5) תשתית: בידוד `test_wait_loud`.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 1.12.2026 (הפעלה 544) — משפט/שירות: מבקר 347 🟠 KKK + 🟡 III/JJJ/HHH (עקיפות מסנן הניסוח)
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound` — תוכנם כבר נכנס/ממוזג-היסטוריה). נכנס מאז 543: ביקורת 347 (`2376fe92`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

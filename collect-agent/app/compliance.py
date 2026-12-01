@@ -79,7 +79,11 @@ _SENDER_BRANDS = re.compile(r"bank|leumi|poalim|discount|mizrahi|tefahot|mercant
                             # מבקר 347 KKK: חברות אשראי/תשלום ורשויות — «Isracard», «Visa», «TaxIL», «Gov», «BTL»
                             r"isracard|paypal|mastercard|diners|(?<![a-z])visa(?!ge)|(?<![a-z])amex|"
                             r"(?<![a-z])idf|(?<![a-z])gov(?!in)|(?<![a-z])btl|bituach|(?<![a-z])tax(?!i(?!l))|"
-                            r"israelpost|mishtara|tzahal", re.I)
+                            r"israelpost|mishtara|tzahal|"
+                            # מבקר 348 MMM: תעתיק עברי של רשויות גובות/אוכפות — «Hotzlap», «MasHachnasa», «Arnona»,
+                            # «Iriya», «Bituah», «DoarIsrael», «IEC» (חברת החשמל)
+                            r"hotz[ae]?lap|hozlap|hotsalap|hachnasa|hahnasa|arnona|(?<![a-z])iriy?a(?![a-z])|(?<![a-z])iriyat|"
+                            r"bituah|(?<![a-z])doar(?:israel|$|\d)|(?<![a-z])iec(?![a-z])", re.I)
 
 
 # critic 167: רשויות שמותרות בגוף הודעה («ביטוח לאומי» בהסבר) אבל לא כ**שם השולח/פותח** («מס הכנסה: שלום…»)
