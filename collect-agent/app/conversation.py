@@ -1826,7 +1826,8 @@ _PAID_AMOUNT_EN_RX = _c(
     r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
     # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
-    r"((?:₪|\$|€)\s*|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
+    # מבקר 341 BBB: גם קוד-מטבע לפני הסכום — «I paid EUR 750» / «USD 300» (היה: אין סכום ⇒ מלוא החוב)
+    r"((?:₪|\$|€)\s*|nis\s*|ils\s*|usd\s*|eur\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
 # מנהל 272: «העברתי את החצי» / «שילמתי את המקדמה» (ה׳ הידיעה) לא סומנו חלקי ⇒ «שילם/ה 1,200 ₪» (מלוא החוב)
 _PARTIAL_WORDS = _c(r"(?<![\w])(?:חלק|חלקי|ה?חצי|מחצית|ה?מקדמה|רק חלק|את רוב|קצת|חלק מה)"
                     r"|\b(?:half|part\s+of|partial(?:ly)?|a\s+portion|a\s+deposit|down\s*payment|some\s+of\s+it)\b"
@@ -1910,7 +1911,43 @@ def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | Non
     if len(said) == 1 and "ILS" not in said:
         c = next(iter(said))
         return extract_paid_amount(t, c), c
+    if len(said) > 1:
+        # מבקר 341 AAA: «שילמתי 300 דולר ו-500 שקל» — שני מטבעות בהודעה ⇒ החלק השקלי קודם, אחרת המטבע הבא
+        parts = extract_paid_parts(t, currencies)
+        if parts:
+            return parts[0]
     return extract_paid_amount(t, "ILS"), "ILS"
+
+
+# מבקר 341 AAA: סכום שני אחרי ו׳/and/+ — «שילמתי 300 דולר ו-500 שקל» / «I paid $300 and 500 nis». רק עם מטבע מפורש.
+_PAID_CONJ_RX = _c(r"(?:(?<![\w])ו-?\s*|\band\s+|\+\s*|&\s*)((?:₪|\$|€)\s*|(?:nis|ils|usd|eur)\s+)?" + _PAID_NUM + _PAID_FRAC)
+
+
+def extract_paid_parts(t: str, currencies: tuple[str, ...]) -> list[tuple[int, str]]:
+    """מבקר 341 AAA: חוב מעורב + כמה מטבעות בהודעה ⇒ הסכום ששולם בכל מטבע של החוב שנאמר במפורש (שקל קודם).
+    חוב במטבע יחיד, או מטבע אחד בהודעה ⇒ [] (המסלול הרגיל של extract_paid_in_debt)."""
+    debt = tuple(dict.fromkeys(c if c in _PAID_CUR_RX else "ILS" for c in currencies))
+    said = [c for c in sorted(debt, key=lambda c: c != "ILS") if _s(_PAID_CUR_RX[c], t)]
+    if len(debt) < 2 or len(said) < 2:
+        return []
+    out: list[tuple[int, str]] = []
+    for c in said:
+        v = extract_paid_amount(t, c)
+        if v is None:
+            for m in _PAID_CONJ_RX.finditer(t):
+                e = m.end(2) if m.group(3) is None else m.end(3)
+                if _cur_at(t, m.start(2), e) != c or _PAID_AFTER_SKIP_RX.match(t[_CUR_AFTER_RX.match(t, e).end()
+                                                                                    if _CUR_AFTER_RX.match(t, e) else e:][:20]):
+                    continue
+                if _s(r"(?:נשאר|נותר|יתרה|left|remaining|still|owe)\w*\s*$", t[:m.start()]):
+                    continue
+                whole = _paid_whole(m.group(2))
+                if 0 < whole <= 10_000_000:
+                    v = _k_scaled(t, e, whole * 100 + int((m.group(3) or "0").ljust(2, "0")))
+                    break
+        if v:
+            out.append((v, c))
+    return out
 
 
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
@@ -4441,6 +4478,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         elif partial:
             tags.append("partial")
             got = f" ({fmt_amount(paid, pcur)})" if paid else ""
+            if ctx.mixed_currency and paid:
+                # מבקר 341 AAA: שני מטבעות בהודעה ⇒ שני הסכומים בתצוגה («500 ₪ + $300»), לא רק הראשון
+                parts = extract_paid_parts(t, tuple(i.currency for i in ctx.invoices))
+                if len(parts) > 1:
+                    got = " (" + " + ".join(fmt_amount(v, c) for v, c in parts) + ")"
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם חלק מהסכום{got}. "
                      f"נבדוק מול הרישומים ונחזור אליכם לגבי "
                      + ("חלוקת היתרה לתשלומים" if Intent.PLAN_REQUEST in allset else "היתרה")

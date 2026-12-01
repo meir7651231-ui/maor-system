@@ -48,13 +48,13 @@ def test_currency_changed_in_source_after_approve(svc, fake_gi):
     assert svc.db.one("SELECT count(*) n FROM messages WHERE intent = 'currency_changed'")["n"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="AAA: «300 דולר ו-500 שקל» על חוב מעורב ⇒ «שילם/ה הכול»")
+# AAA תוקן במנהל 536 (xfail הוסר)
 @pytest.mark.parametrize("text", ["שילמתי 300 דולר ו-500 שקל", "I paid $300 and 500 nis"])
 def test_two_currency_payment_not_all(text):
     r = respond(text, MIXED)
     assert "ששילם/ה 1,200 ₪ + $500. התזכורות" not in r.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="BBB: «I paid EUR 750» ⇒ מלוא החוב")
+# BBB תוקן במנהל 536 (xfail הוסר)
 def test_currency_code_prefix():
     assert respond("I paid EUR 750", EUR).paid_agorot == 75000
