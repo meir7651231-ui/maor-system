@@ -655,6 +655,7 @@ async function show(id,info,stale){
       :`<div class="err" id="blockNote">חסום: ${esc(pause(p.block_reason))}</div>`):""}
     ${p.amount_drift?`<div class="note" id="driftNote" role="status">${esc(driftText(p.amount_drift))}</div>`:""}
     ${sharedWarn(p.shared_warning)?`<div class="err" id="sharedWarn" role="alert">⚠ לבדוק לפני אישור: ${esc(sharedWarn(p.shared_warning))}</div>`:""}
+    ${p.name_omitted?`<div class="note" id="nameNote" role="status">שם הלקוח הושמט מהפנייה («שלום,») כי נתפס במסנן הניסוח. ההודעה תישלח בלי השם — אפשר לתקן את השם במקור</div>`:""}
     <div class="previews"><div><h2>SMS</h2>${smsHtml}</div><div><h2>מייל</h2>${mailHtml}</div></div>
     ${checks}
     <div class="decide">${p.status==="pending_approval"?`<button class="primary" id="ok" ${can?"":"disabled"}>אישור ושליחה</button>`:""}

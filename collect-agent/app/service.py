@@ -3545,8 +3545,32 @@ class CollectService:
                 "due_estimated": [i["number"] for i in invs if i["due_estimated"]],
                 # מנהל 365: קטין/מצוקה/משפטי מכתובת משותפת שבעל העסק שייך ל«אף אחד מהם» ⇒ סימון באישור
                 "shared_warning": self.inbox.released_nobody_warning(invs[0]["customer_id"]),
+                # מנהל 543 (הבא של 542): שם הלקוח הושמט מהפנייה כי נתפס במסנן הניסוח ⇒ סימון לבעל העסק
+                "name_omitted": self.name_omitted(self._customer_name(invs[0]["customer_id"]), msgs),
                 **totals,
                 "messages": [self.sender.preview(m) for m in msgs]}
+
+    def _customer_name(self, cid) -> str:
+        row = self.db.one("SELECT name FROM customers WHERE id=?", (cid,))
+        return (row["name"] if row else "") or ""
+
+    @staticmethod
+    def name_omitted(name: str, msgs: list[Message]) -> bool:
+        """מנהל 543: build_messages (542) משמיט שם לקוח שנתפס במסנן הניסוח («IKEA ישראל», «משה פרקליט») ושולח
+        «שלום,». בעל העסק ראה בתצוגה «שלום,» בלי הסבר. True ⇒ ערוץ שבו השם היה אמור להופיע והוא לא שם.
+        שם שהתבנית משמיטה ממילא (ריק / מספר / ממלא-מקום ⇒ clean_client_name ריק; שם פרטי ארוך מ-FIRST_MAX ב-SMS)
+        ⇒ False — זו התנהגות התבנית, לא המסנן. ההשוואה מדויקת לתבנית: SMS « {first},» · מייל «שלום {name},»."""
+        cn = templates.clean_client_name(name)
+        if not cn:
+            return False
+        first = templates.first_name(cn)
+        for m in msgs:
+            want = f" {first}," if m.channel == "sms" else f"שלום {cn},"
+            if m.channel == "sms" and not first:
+                continue
+            if want not in (m.body or ""):
+                return True
+        return False
 
     def reminder_amount_drift(self, r) -> dict | None:
         """הפעלה 157: אותו פער כמו ב-/preview, לשורה ברשימת התזכורות (`/reminders`). הרשימה ב-/ui סימנה תזכורת

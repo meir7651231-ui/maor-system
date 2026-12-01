@@ -126,6 +126,8 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
           <b>⚠️ {DRIFT_LABEL}.</b> {driftText({ was: drift.was_text, now: drift.now_text })} הנוסח למטה הוא מה שאישרתם, על הסכום הקודם.</div>}
         {sharedWarn && <div role="alert" data-testid="mp-shared-warning" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
           <b>⚠️ לבדוק לפני אישור.</b> {sharedWarn}</div>}
+        {live && pv?.name_omitted && <div role="status" data-testid="mp-name-omitted" className="mx-5 mt-4 rounded-xl bg-ink-50 ring-1 ring-inset ring-ink-200 text-ink-900 px-4 py-3 text-sm">
+          <b>שם הלקוח הושמט מהפנייה.</b> השם נתפס במסנן הניסוח, ולכן ההודעה נפתחת ב«שלום,». אפשר לתקן את השם במקור.</div>}
         {changed && <div role="alert" data-testid="mp-stale" className="mx-5 mt-4 rounded-xl bg-amber-50 text-amber-900 px-4 py-3 text-sm font-bold">⚠️ {changed}</div>}
         {loading ? <PreviewSkeleton /> : failed ? (
           <div role="alert" data-testid="mp-error" className="p-8 text-center">
