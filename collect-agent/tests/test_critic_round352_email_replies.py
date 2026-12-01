@@ -57,7 +57,7 @@ def test_email_forms_controls(svc, fake_gi, body, subject, intent):
     assert r["intent"] == intent
 
 
-@pytest.mark.xfail(strict=True, reason="OOO: מענה אוטומטי במצב IDLE ⇒ כרטיס «לא זיהיתי» לבעל העסק")
+
 @pytest.mark.parametrize(("body", "subject"), [
     ("אני מחוץ למשרד עד 20.11 ואחזור לענות כשאשוב.", "Automatic reply: תזכורת"),
     ("I am out of the office until November 20 with limited access to email.", "Out of Office: Re: reminder"),
@@ -65,3 +65,9 @@ def test_email_forms_controls(svc, fake_gi, body, subject, intent):
 def test_out_of_office_in_idle_no_owner_card(svc, fake_gi, body, subject):
     _, c, d = _mail(svc, body, subject, "ooo")
     assert (d is None or d["status"] != "needs_owner") and c["paused_reason"] is None
+
+
+def test_out_of_office_in_idle_with_payment_word_not_swallowed(svc, fake_gi):
+    """מנהל 551 (בקרה ל-OOO): מסנן המענה האוטומטי ב-IDLE לא בולע הודעה אנושית עם מילת תשלום."""
+    r, c, _ = _mail(svc, "אני בחופשה עד 20.11, אשלם כשאחזור", "Re: תזכורת", "ooo-pay")
+    assert r["intent"] == "promise" and c["paused_reason"] is not None

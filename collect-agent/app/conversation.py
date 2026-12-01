@@ -4222,8 +4222,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                     owner_actions=d.owner_actions + (
                         "מספר/כתובת שגויים + בקשת הסרה (מתועדת) — לעדכן פרטי קשר נכונים בחשבונית ירוקה; לא נשלחה תשובה",))
     if t and d.intent in (Intent.UNKNOWN, Intent.PROMISE, Intent.CALLBACK) and not d.secondary and \
-            ctx.state in (State.AWAITING_PLAN_REPLY, State.PROMISED, State.PLAN_PENDING_OWNER, State.AWAITING_DATE,
-                          State.AWAITING_OWNER) and \
+            ctx.state in (State.IDLE, State.AWAITING_PLAN_REPLY, State.PROMISED, State.PLAN_PENDING_OWNER,
+                          State.AWAITING_DATE, State.AWAITING_OWNER) and \
             _s(_AUTO_REPLY, t) and not _s(_PAY_WORD, t):
         # q21 המשך: אחרי «עד מתי?» (AWAITING_DATE) «Automatic reply: I'm away until 30 November» ⇒ היה **הבטחה ל-30.11**
         # מתוך מכונה (השהיה עד אז, בלי שהלקוח הבטיח דבר). בהמתנה לבעלים — כרטיס רעש נוסף.
