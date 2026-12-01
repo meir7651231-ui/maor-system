@@ -69,9 +69,14 @@ def test_drafts_and_plans_are_not_rewritten_in_place():
     src = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "app").glob("*.py"))
     stmts = re.findall(r'"(UPDATE drafts SET [^"]*)"', src)
     body_writes = [w for w in stmts if re.search(r"\bbody=", w)]
-    # מותר רק: אישור (status='approved', body=? — מה שבעל העסק ראה/ערך) ומחיקת מידע אישי (body='')
-    allowed = [w for w in body_writes if "status='approved'" in w or "to_addr=NULL" in w]
-    assert len(body_writes) == len(allowed) == 2, body_writes
+    # מותר רק: אישור (status='approved', body=? — מה שבעל העסק ראה/ערך), מחיקת מידע אישי (body='')
+    # ומנהל 555 (QQQ): מסווה טוקן ההסרה **אחרי** השליחה (status='sent_dry_run' — מצב סופי, ההכרעה כבר נעשתה;
+    # הגוף שיצא נעול ב-body_sha של audit). שני מעברים: רגיל + מ-send_unknown.
+    allowed = [w for w in body_writes if "status='approved'" in w or "to_addr=NULL" in w
+               or "status='sent_dry_run'" in w]
+    assert len(body_writes) == len(allowed) == 4, body_writes
+    src_inbox = (ROOT / "app" / "inbox.py").read_text(encoding="utf-8")
+    assert "kept = redact_tokens(dr[\"body\"])" in src_inbox, "כתיבת הגוף אחרי שליחה חייבת להיות המסווה בלבד"
     plans = re.findall(r'"(UPDATE plans SET [^"]*)"', src)
     assert plans, "המגן לא מצא אף עדכון של plans (הביטוי שבור)"
     sets = [w.split(" WHERE ")[0] for w in plans]   # רק חלק ה-SET (customer_id= ב-WHERE מותר)

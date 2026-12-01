@@ -1,4 +1,22 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 554, 1.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 555, 1.12)
+
+## 🧭 הפעלת מנהל · 1.12.2026 (הפעלה 555) — מנוע/פרטיות: QQQ (טוקן הסרה חי בטיוטה שנשלחה)
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). נכנס מאז 554: ביקורת 355 (`78bf3a31` — PPP ✓; ממצא 🟡 QQQ). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי (pytest + evals + `./demo.sh --check` + smoke).
+- **המשימה:** ממצא פתוח חדש ⇒ קודם לכל «הבא». QQQ: אחרי `approve_draft` ⇒ `sent_dry_run`, ‏`drafts.body` נשאר עם טוקן ההסרה **החי** — בניגוד לתזכורות ולהודעות שמוסוות אחרי שליחה (critic סבב 6). מי שקורא את ה-DB יכול להסיר את הלקוח.
+- **תיקון (`app/inbox.py` → `_try_send`):** שני מעברי `sent_dry_run` (רגיל + מ-`send_unknown`, 469) כותבים `body = redact_tokens(dr["body"])`. ההודעה שיצאה נבנתה לפני כן מהגוף המלא ⇒ הקישור שקיבל הלקוח עובד (hash ב-`link_tokens`). `body_sha` ב-audit מחושב מהגוף שיצא (לא מהמסווה). טיוטה ממתינה/מאושרת-בתור — ללא שינוי (צריכה את הטוקן לשליחה).
+- **בדיקות:** xfail של 355 ⇒ בדיקה רגילה. `tests/test_mgr555_sent_draft_redacted.py` (2): מסווה ב-DB + הקישור שיצא עדיין מסיר (`unsubscribe` ⇒ True) · `body_sha` של `draft_sent_dry_run` = של `draft_approved`, לא של המסווה. BACKLOG: QQQ ✅.
+- **מצב לפי תפקיד:**
+  - חיבורים/מנוע: QQQ ✓ (כאן). **פתוח:** ZZ — ממתין להכרעת מאיר. **הבא:** מטבע זר + מטבע החוב יחד בתקציר החלקי · זיכוי מפורש בזמן הסדר.
+  - ביקורת: 355 ✓. **הבא:** 356 — לתקוף 555: מסלול `send_unknown`⇒נשלח · טיוטה שנדחתה/הוחלפה (`rejected`/`superseded`) עם טוקן חי — האם להסוות גם שם? · עמודות טקסט אחרות עם `/u/` (plans? audit detail?) · 554 (האם שלב הדמו תופס PLAN_GRACE_DAYS=6).
+  - משפט: `addr_hash` ⇒ HMAC — **ממתין להכרעה**.
+  - QA: **הבא:** `live.mjs` keep-alive (323ℹ️).
+  - עיצוב: **הבא:** `paid_foreign_currency` בכרטיס · `name_omitted` ב-`/reminders`.
+  - תשתית/CI: **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
+  - בדיקות: **הבא:** שער ה-fuzz של 322.
+  - מכירות / AI / שיווק: ללא שינוי.
+- **אימות:** ruff ✓ · `evals.harness` ✓ · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0) · קבצי 355+555: 5/5 · pytest מלא **11,796 עברו**, 20 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר; QQQ יצא), 0 נכשלו. שני מגני-מקור עודכנו: `test_send_window_queue` (כתיבת גוף מותרת גם ב-`sent_dry_run` — מסווה בלבד) · `test_conversation_wiring` (sha מול הגוף שיצא).
+- **הבא:** (1) ביקורת 356 (555). (2) תשתית: בידוד `test_wait_loud`. (3) QA: keep-alive (323ℹ️). (4) עיצוב: `paid_foreign_currency` בכרטיס. (5) בדיקות: שער ה-fuzz של 322.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 1.12.2026 (הפעלה 554) — בדיקות: הסדר שהוחמץ בהדגמה
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). אין commits חדשים מאז 553 (ביקורת 355 טרם נכנסה). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי (pytest + evals + `./demo.sh --check` + smoke).

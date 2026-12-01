@@ -16,8 +16,6 @@ from __future__ import annotations
 import json
 import re
 
-import pytest
-
 
 def _live(svc, s):
     return [t for t in re.findall(r"/u/([A-Za-z0-9_-]{10,})", s or "") if svc.has_unsub_token(t)]
@@ -49,8 +47,8 @@ def test_sent_messages_redacted(svc, fake_gi):
     assert all(not _live(svc, r["body"]) for r in svc.db.q("SELECT body FROM reminders"))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQ: טיוטה שנשלחה שומרת טוקן הסרה חי ב-drafts.body")
 def test_sent_draft_body_redacted(svc, fake_gi):
+    """מנהל 555: QQQ תוקן — היה xfail strict. אחרי שליחה drafts.body מוסווה; הקישור שיצא עדיין עובד."""
     did = _setup(svc)
     svc.inbox.approve_draft(did)
     row = svc.db.one("SELECT status, body FROM drafts WHERE id=?", (did,))

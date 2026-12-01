@@ -191,8 +191,13 @@ def test_draft_approval_and_send_record_body_hash(svc):
     svc.sync()
     r = svc.inbound("sms", DANA, "איך אפשר לשלם?")
     svc.inbox.approve_draft(r["draft_id"])
-    body = _draft(svc, r["draft_id"])["body"]
+    # מנהל 555 (QQQ): אחרי השליחה drafts.body מוסווה ⇒ ה-sha נבדק מול הגוף שיצא בפועל (יומן השולח),
+    # והגוף שנשמר = אותו גוף עם מסווה טוקן ההסרה.
+    from app.service import redact_tokens
+    out = svc.sender.sent[-1]
+    body = out.get("body") if isinstance(out, dict) else getattr(out, "body", str(out))
     sha = hashlib.sha256(body.encode()).hexdigest()[:16]
     rows = {a["action"]: json.loads(a["detail"]) for a in svc.db.q(
         "SELECT action, detail FROM audit WHERE action IN ('draft_approved','draft_sent_dry_run')")}
     assert rows["draft_approved"]["body_sha"] == sha == rows["draft_sent_dry_run"]["body_sha"]
+    assert _draft(svc, r["draft_id"])["body"] == redact_tokens(body)
