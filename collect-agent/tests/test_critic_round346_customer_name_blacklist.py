@@ -46,7 +46,6 @@ def test_ordinary_and_titled_names_get_reminders(svc, fake_gi):
     assert sum(": שלום, חשבונית" in s for s in sms.values()) == 1   # השם שהוא מספר ⇒ «שלום,»
 
 
-@pytest.mark.xfail(strict=True, reason="GGG: שם לקוח לגיטימי במסנן הניסוח ⇒ אין תזכורת, סיבה מטעה")
 @pytest.mark.parametrize("name", BLOCKED)
 def test_legit_customer_name_not_hard_blocked(svc, fake_gi, name):
     pv = _blocks(svc, fake_gi, [name])[name]

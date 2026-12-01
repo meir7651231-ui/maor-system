@@ -117,7 +117,10 @@ def test_email_with_blacklisted_name_is_blocked(svc, fake_gi):
     fake_gi.docs[0]["client"]["phone"] = ""
     svc.sync()
     rid = next(i for i in svc.plan() if svc._reminder(i)["invoice_id"] == 1)
-    assert svc._reminder(rid)["block_reason"] == "compliance"
+    # מנהל 542 (מבקר 346 GGG): ההגנה = השם עם «תביעה» לא מגיע ללקוח. היה: חסימת התזכורת כולה; עכשיו: פנייה בלי שם
+    pv = svc.preview(rid)
+    assert pv["block_reason"] is None and pv["messages"]
+    assert all("תביעה" not in m["body"] and "תביעה" not in (m.get("subject") or "") for m in pv["messages"])
 
 
 # 🟠 7 · ביטויי הסרה + blacklist/הסר ממספר לא מוכר (optout2.py, bl.py)

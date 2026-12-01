@@ -2313,44 +2313,61 @@ class CollectService:
         unsub = self.unsub_url(self.new_unsub_token(cust["id"], "email", cust["email"]))
         short = self.short_url(inv_row)
         step: templates.Step | templates.MultiStep
-        if len(invs) == 1:
-            step = templates.STEPS[step_idx]
-            f = templates.fields(biz=self.s.business_name, name=cust["name"], num=inv_row["number"],
-                                 amount_agorot=inv_row["amount_agorot"],
-                                 currency=inv_row["currency"], link=link, unsub=unsub, short=short,
-                                 two_way=self.s.sms_two_way)
-        else:
-            step = templates.STEPS_MULTI[step_idx]
+        step = templates.STEPS[step_idx] if len(invs) == 1 else templates.STEPS_MULTI[step_idx]
+        if len(invs) != 1:
             link = short
-            f = templates.fields_multi(biz=self.s.business_name, name=cust["name"],
-                                       invoices=[(r["number"], r["amount_agorot"]) for r in invs],
-                                       currency=inv_row["currency"], link=link, unsub=unsub,
-                                       short=short, two_way=self.s.sms_two_way)
-        msgs: list[Message] = []
+
+        def _fields(name: str) -> dict[str, str]:
+            if len(invs) == 1:
+                return templates.fields(biz=self.s.business_name, name=name, num=inv_row["number"],
+                                        amount_agorot=inv_row["amount_agorot"],
+                                        currency=inv_row["currency"], link=link, unsub=unsub, short=short,
+                                        two_way=self.s.sms_two_way)
+            return templates.fields_multi(biz=self.s.business_name, name=name,
+                                          invoices=[(r["number"], r["amount_agorot"]) for r in invs],
+                                          currency=inv_row["currency"], link=link, unsub=unsub,
+                                          short=short, two_way=self.s.sms_two_way)
+
         phone = normalize_il_phone(cust["phone"])
-        if "sms" in self.s.channels and is_il_mobile(phone):
-            sms = templates.render_sms(step, f)
-            # ר-1 (team/legal.md): מסנן הניסוח חוסם — לא מזהיר
-            bad = compliance.violations(sms, compliance.Rules(
-                business=self.s.business_name, payment_link=short,
-                max_sms_chars=templates.SMS_HARD_MAX,
-                allow_debt_word=templates.debt_word_allowed(step.key)))
-            if bad:
-                return [], "compliance"
-            msgs.append(Message("sms", phone, sms))
+        sms_on = "sms" in self.s.channels and is_il_mobile(phone)
         email_ok = "email" in self.s.channels and valid_email(cust["email"])
         # review חור 6: המייל אומר «השיבו למייל הזה». בלי Reply-To לתיבה של העסק (או ל-inbound שלנו)
         # «שילמתי» הולך לכתובת מתה והתזכורות ממשיכות ⇒ ערוץ המייל חסום עד שמוגדר Reply-To.
-        if email_ok and valid_email(self.s.email_reply_to):
-            subj, text, html = templates.render_email(step, f)
-            # ר-1 גם על המייל (מבקר סבב 3 🟠): שם לקוח מ-CSV עם «תביעה»/קישור זר נחסם
-            bad = compliance.violations(subj + "\n" + text, compliance.Rules(
-                business="", payment_link=link, unsubscribe_url=unsub, channel="email",
-                own_name=self.s.business_name, allow_debt_word=templates.debt_word_allowed(step.key)))
-            if bad:
+        email_on = email_ok and valid_email(self.s.email_reply_to)
+
+        def _render(name: str) -> list[Message] | None:
+            f = _fields(name)
+            out: list[Message] = []
+            if sms_on:
+                sms = templates.render_sms(step, f)
+                # ר-1 (team/legal.md): מסנן הניסוח חוסם — לא מזהיר
+                if compliance.violations(sms, compliance.Rules(
+                        business=self.s.business_name, payment_link=short,
+                        max_sms_chars=templates.SMS_HARD_MAX,
+                        allow_debt_word=templates.debt_word_allowed(step.key))):
+                    return None
+                out.append(Message("sms", phone, sms))
+            if email_on:
+                subj, text, html = templates.render_email(step, f)
+                # ר-1 גם על המייל (מבקר סבב 3 🟠): שם לקוח מ-CSV עם «תביעה»/קישור זר נחסם
+                if compliance.violations(subj + "\n" + text, compliance.Rules(
+                        business="", payment_link=link, unsubscribe_url=unsub, channel="email",
+                        own_name=self.s.business_name,
+                        allow_debt_word=templates.debt_word_allowed(step.key))):
+                    return None
+                out.append(Message("email", cust["email"], text, subject=subj, html=html,
+                                   unsubscribe_url=unsub))
+            return out
+
+        msgs = _render(cust["name"])
+        if msgs is None:
+            # מבקר 346 GGG: שם לקוח לגיטימי שנתפס במסנן («IKEA ישראל», «עו״ד רחל לוי», «משה פרקליט»,
+            # «רחל עקל») חסם את התזכורת כולה, עם סיבה שמפנה לשם העסק. השם הוא הגורם ⇒ פנייה בלי שם
+            # («שלום,», כמו שם שהוא מספר). ההגנה של מבקר 3 נשמרת: השם עם «תביעה»/קישור זר **לא מגיע ללקוח**.
+            # הנוסח בלי השם עדיין נבדק במלואו — אם גם הוא נחסם, החסימה נשארת.
+            msgs = _render("") if cust["name"] else None
+            if msgs is None:
                 return [], "compliance"
-            msgs.append(Message("email", cust["email"], text, subject=subj, html=html,
-                                unsubscribe_url=unsub))
         if msgs:
             return msgs, None
         return msgs, ("no_reply_to" if email_ok else "no_contact")
