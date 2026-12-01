@@ -1,6 +1,6 @@
 import { EmailStateNote } from '../components/EmailStateNote.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../store.tsx';
 import { daysOverdue, fmtDate, fmtMoney, fmtTotal } from '../lib/format.ts';
 import { STEP_LABEL, nextStep } from '../lib/message.ts';
@@ -15,6 +15,7 @@ import { found } from '../lib/search.ts';
 import { api } from '../api.ts';
 import { invoicesSourceLine } from '../lib/settings.ts';
 import { dataExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
+import { showScrollHint } from '../lib/scrollHint.ts';
 
 type Sort = 'late' | 'amount' | 'name';
 type Filter = InvoiceStatus | 'all' | 'drift' | 'paused';
@@ -66,6 +67,22 @@ export function Invoices() {
         ? customerOf(a.customerId).name.localeCompare(customerOf(b.customerId).name, 'he')
         : daysOverdue(b.dueAt, today) - daysOverdue(a.dueAt, today));
   }, [invoices, q, f, sort, today, customerOf]);
+  // מנהל 546 (מבקר 348ℹ️): ב-360px הטבלה רחבה מהמסך — רמז «עוד עמודות» + צל בקצה, עד שגוללים לסוף
+  const scroller = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState(false);
+  const checkHint = useCallback(() => {
+    const el = scroller.current;
+    if (el) setHint(showScrollHint(el.scrollWidth, el.clientWidth, el.scrollLeft));
+  }, []);
+  useEffect(() => {
+    checkHint();
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(checkHint);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [checkHint, rows]);
   
   return (
     <div className="space-y-5">
@@ -87,11 +104,13 @@ export function Invoices() {
         </select>
       </div>
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+      <Card className="overflow-hidden relative">
+        {hint && <p data-testid="inv-scroll-hint" className="px-3 pt-2 pb-1 text-xs font-medium text-ink-500">גוללים הצידה לעוד עמודות (סטטוס, תזכורות, פעולות) ←</p>}
+        {hint && <div aria-hidden="true" data-testid="inv-scroll-edge" className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-8 bg-linear-to-r from-ink-900/15 to-transparent" />}
+        <div ref={scroller} onScroll={checkHint} className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-ink-50 text-ink-500 text-right">
-              <tr>{['לקוח', 'חשבונית', 'סכום', 'מועד תשלום', 'איחור', 'סטטוס', 'תזכורות', ''].map(h => <th key={h} className="px-4 py-3 font-bold whitespace-nowrap">{h}</th>)}</tr>
+              <tr>{['לקוח', 'חשבונית', 'סכום', 'מועד תשלום', 'איחור', 'סטטוס', 'תזכורות', ''].map(h => <th key={h} className="px-3 sm:px-4 py-3 font-bold whitespace-nowrap">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-ink-200">
               {rows.map(i => {
@@ -101,29 +120,29 @@ export function Invoices() {
                 return (
                   <Fragment key={i.id}>
                   <tr className="hover:bg-ink-50/60">
-                    <td className="px-4 py-3"><div className="font-bold">{c.name}</div>{i.note && (i.queued
+                    <td className="px-3 sm:px-4 py-3 min-w-30"><div className="font-bold">{c.name}</div>{i.note && (i.queued
                       ? <div className="text-xs font-medium text-amber-800" data-testid="inv-queued">{i.note}</div>
                       : <div className="text-xs text-ink-500">📝 {i.note}</div>)}
                       {live && c.backendId != null && exportOwnerOnly(me) && <div className="mt-1" data-testid="data-export-owner-only" title="ייצוא מידע (בקשת עיון) — בעל העסק בלבד">
-                        <button type="button" disabled className="min-h-9 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-700 underline opacity-60 cursor-not-allowed">⬇ ייצוא מידע (בקשת עיון)</button>
+                        <button type="button" disabled className="min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-700 underline opacity-60 cursor-not-allowed">⬇ ייצוא מידע (בקשת עיון)</button>
                         <OwnerBadge testId="export-owner-badge" /></div>}
                       {live && c.backendId != null && !exportOwnerOnly(me) && <button type="button" data-testid="data-export" disabled={exporting !== null}
                         onClick={() => exportData(c.backendId!, c.name)}
                         title="לבקשת עיון של הלקוח: קובץ עם כל המידע ששמור עליו בגבי (חשבוניות, תזכורות, הודעות, הסדרים)"
-                        className="mt-1 min-h-9 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
+                        className="mt-1 min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
                         {exporting === c.backendId ? 'מכין קובץ…' : '⬇ ייצוא מידע (בקשת עיון)'}</button>}
                       {live && i.status !== 'paid' && <EmailStateNote state={c.emailState} source={i.source} />}</td>
-                    <td className="px-4 py-3"><span className="num">{i.number}</span>{i.source === 'csv' && <span className="ms-1.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5" title="יובאה מקובץ CSV — לא מתעדכנת לבד">CSV</span>}</td>
-                    <td className="px-4 py-3 font-bold whitespace-nowrap">{fmtMoney(i.amount, i.currency)}</td>
-                    <td className="px-4 py-3"><span className="num">{fmtDate(i.dueAt)}</span>{i.dueEstimated && <DueEstimatedBadge />}</td>
-                    <td className="px-4 py-3 whitespace-nowrap"><LateBadge days={d} /></td>
-                    <td className="px-4 py-3"><StatusBadge status={i.status} />
+                    <td className="px-3 sm:px-4 py-3"><span className="num">{i.number}</span>{i.source === 'csv' && <span className="ms-1.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5" title="יובאה מקובץ CSV — לא מתעדכנת לבד">CSV</span>}</td>
+                    <td className="px-3 sm:px-4 py-3 font-bold whitespace-nowrap">{fmtMoney(i.amount, i.currency)}</td>
+                    <td className="px-3 sm:px-4 py-3"><span className="num">{fmtDate(i.dueAt)}</span>{i.dueEstimated && <DueEstimatedBadge />}</td>
+                    <td className="px-3 sm:px-4 py-3 whitespace-nowrap"><LateBadge days={d} /></td>
+                    <td className="px-3 sm:px-4 py-3"><StatusBadge status={i.status} />
                       {live && i.amountDrift && <span data-testid="amount-drift-chip" className="mt-1.5 flex w-fit rounded-full bg-amber-50 ring-1 ring-inset ring-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-800 whitespace-nowrap">{DRIFT_LABEL}</span>}</td>
-                    <td className="px-4 py-3 text-xs text-ink-500 whitespace-nowrap">
+                    <td className="px-3 sm:px-4 py-3 text-xs text-ink-500 whitespace-nowrap">
                       {last && i.lastSent?.unknown ? <span data-testid="sent-cell" className="text-amber-700 font-bold" title="השליחה האחרונה נקטעה באמצע. בדקו ביומן היוצאים לפני שליחה ידנית">{i.reminders.length} · אחרונה: לא ידוע אם יצאה ⚠️</span>
                         : last ? <span data-testid="sent-cell">{i.reminders.length}{last.at && <> · אחרונה {fmtDate(last.at)}</>} {sentChannels(i).map(c => c === 'sms' ? '📱' : '✉️').join('')}</span> : 'טרם נשלחה'}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 sm:px-4 py-3">
                       <div className="flex gap-1.5 justify-end">
                         {(live ? !!pendingOf(i.id) : (i.status === 'open' || i.status === 'reminded') && d > 0) &&
                           <Button size="sm" onClick={() => setOpen(i)} title={STEP_LABEL[nextStep(i)]}>תזכורת</Button>}
@@ -142,7 +161,7 @@ export function Invoices() {
                   {/* הפעלה 160: תזכורת מאושרת שהסכום שלה השתנה במקור. ההסבר בשורה משלו, מתחילת הטבלה: גלוי גם
                       במובייל (עמודת הסטטוס שם מחוץ למסך עד גלילה) ובמגע (אין ריחוף ל-title). */}
                   {live && i.amountDrift && <tr data-testid="amount-drift" className="bg-amber-50/60 border-t-0">
-                    <td colSpan={8} className="px-4 pb-3 pt-0 text-xs text-amber-900">
+                    <td colSpan={8} className="px-3 sm:px-4 pb-3 pt-0 text-xs text-amber-900">
                       <p className="max-w-[min(42rem,calc(100vw-4rem))] leading-snug">⚠️ <b>חשבונית <span className="num">{i.number}</span>:</b> {driftText(i.amountDrift)}</p>
                       {/* הפעלה 163: פותח את הנוסח שאושר, לקריאה בלבד */}
                       {i.amountDrift.reminderId && <button type="button" data-testid="drift-open" onClick={() => setOpen(i)}

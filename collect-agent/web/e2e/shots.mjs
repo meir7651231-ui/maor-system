@@ -170,6 +170,21 @@ try {
       await pp.close();
     }
   }
+  // מנהל 546 (מבקר 348ℹ️): ב-360/320px עמודת הסכום גלויה במלואה בתוך הכרטיס, ורמז «עוד עמודות» עד שגוללים לסוף
+  for (const w of [360, 320]) {
+    await m.setViewportSize({ width: w, height: 760 });
+    await m.goto(base + '#/dashboard'); await m.waitForTimeout(150); await m.goto(base + '#/invoices'); await m.getByTestId('inv-scroll-hint').waitFor();
+    const cut = await m.evaluate(() => {
+      const card = document.querySelector('[data-testid=inv-scroll-hint]').parentElement.getBoundingClientRect();
+      const th = [...document.querySelectorAll('thead th')].find(t => t.textContent === 'סכום').getBoundingClientRect();
+      return { card: [card.left, card.right], amount: [th.left, th.right] };
+    });
+    ok(cut.amount[0] >= cut.card[0] && cut.amount[1] <= cut.card[1], `${w}px: עמודת הסכום חתוכה: ` + JSON.stringify(cut));
+    await m.evaluate(() => { const el = document.querySelector('table').parentElement; el.scrollLeft = -el.scrollWidth; el.dispatchEvent(new Event('scroll')); });
+    await m.getByTestId('inv-scroll-hint').waitFor({ state: 'detached' });
+  }
+  await m.setViewportSize({ width: 1280, height: 800 }); await m.goto(base + '#/invoices'); await m.getByTestId('inv-find').waitFor(); await m.waitForTimeout(200);
+  ok(await m.getByTestId('inv-scroll-hint').count() === 0, 'דסקטופ: רמז גלילה בלי גלילה');
   await m.setViewportSize({ width: 320, height: 700 });
   for (const r of ['#/dashboard', '#/invoices', '#/inbox', '#/settings']) { await m.goto(base + r); await m.waitForTimeout(300); await noHScroll(m, `320px ${r}`); }
   await m.goto(base + '#/dashboard'); await m.getByTestId('queue-find').waitFor();
