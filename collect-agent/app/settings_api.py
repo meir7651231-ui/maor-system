@@ -80,7 +80,7 @@ class SettingsIn(BaseModel):
         # שם העסק פותח כל SMS ⇒ חייב לעבור את מסנן הניסוח (ר-1)
         bad = compliance.violations(f"{v}: שלום", compliance.Rules(business=v))
         # critic 3.6.5: השם המדויק פטור ממסנן המותגים בהודעות — לכן צירוף בנק/רשות נחסם כאן
-        bad += compliance.business_name_violations(v)
+        bad += [b for b in compliance.business_name_violations(v) if b not in bad]
         bad += [b for b in compliance.business_name_evasions(v) if b not in bad]
         if bad:
             raise ValueError(f"שם העסק נחסם במסנן הניסוח: {', '.join(bad)}")

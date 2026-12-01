@@ -39,7 +39,7 @@ def test_business_name_controls(svc, name):
     assert _ok(svc, business_name=name)
 
 
-@pytest.mark.xfail(strict=True, reason="RRR: שם עסק לגיטימי עם «חדש»/«מבצע»/«הנחה»/FREE נחסם")
+# RRR תוקן — מנהל 556
 @pytest.mark.parametrize("name", ["דור חדש בע\"מ", "בית חדש שיפוצים", "מבצע אריזות", "הנחה פלוס", "FREE Spirit"])
 def test_legit_business_name_accepted(svc, name):
     assert _ok(svc, business_name=name)

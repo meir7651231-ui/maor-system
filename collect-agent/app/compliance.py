@@ -37,6 +37,10 @@ LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("pressure", r"!!|[!\u2757\u2755]{2,}|\U0001F6A8|\u26A0|\U0001F198|"
                  r"דחוף|מיידי|מייד(?![\w])|ללא דיחוי|\b[A-Z]{4,}\b"),
 )
+# מבקר 356 RRR: «צעקה» באותיות גדולות נבדקת על הנוסח **בלי** שם העסק המדויק — «FREE Spirit» הוא שם, לא צעקה.
+# מילות הלחץ («דחוף», «!!», 🚨) נבדקות כרגיל גם בתוך השם.
+PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
+_PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")
 MARKETING_BLACKLIST: tuple[tuple[str, str], ...] = (
@@ -99,9 +103,28 @@ def invisible_chars(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cf" for ch in text or "")
 
 
+# מבקר 356 RRR: שם העסק פטור מ-MARKETING_BLACKLIST (מילה כמו «מבצע»/«חדש»/«הנחה» בשם לגיטימי). מה שעדיין
+# הופך את השם לפרסומת שפותחת כל SMS: מילת קריאה לפעולה/ויתור — תמיד; מילת מבצע **עם הצעה** (מספר, %, ₪, !, חינם).
+_PROMO_ALWAYS = (r"קופון|הצטרפ\w*|הירשמו|הרשמו|נשלח באמצעות|מוצר חדש|שירות חדש|מחילה|נוותר|לוותר על|נמחק את|"
+                 r"פטור מ|(?i:\b(?:coupon|promo\s*code|subscribe|sign\s*up|join\s+now)\b)")
+_PROMO_WORD = r"מבצע|הנחה|הנחות|(?<![\w])חדש(?:ה|ים|ות)?(?![\w])|(?i:\b(?:sale|free|discount|promo|deal|offer)\b)"
+_PROMO_OFFER = r"\d|%|₪|\$|!|חינם|מתנה|(?i:\b(?:off|now)\b)"
+# אותיות גדולות בשם מותרות (מותג), אבל לא מילות לחץ באנגלית
+_NAME_PRESSURE = (r"(?i:\b(?:pay[\s\-_]*(?:now|today|immediately)|act[\s\-_]*now|urgent|asap|final\s+notice|"
+                  r"warning|alert|action\s+required|immediately|overdue)\b)")
+
+
+def _promo_name(name: str) -> bool:
+    return _hit(_PROMO_ALWAYS, name) or (_hit(_PROMO_WORD, name) and _hit(_PROMO_OFFER, name))
+
+
 def business_name_violations(name: str) -> list[str]:
     """שם העסק (בהגדרות): צירוף בנק/רשות ⇒ חסום (התחזות). אפליקציות תשלום בשם העסק — מותרות."""
     out = [n for n, pat in INSTITUTION if re.search(pat, name or "")]
+    if _promo_name(name or ""):
+        out.append("marketing")
+    if _hit(_NAME_PRESSURE, name or ""):
+        out.append("pressure")
     if "brand_authority" not in out and re.search(NAME_ONLY_AUTHORITIES, name or ""):
         out.append("brand_authority")
     if invisible_chars(name):
@@ -212,11 +235,15 @@ def violations(text: str, r: Rules) -> list[str]:
     # "צעקה" ו-"BDI" בתוך טוקן אינו אשראי. (באג שנתפס כבדיקה מהבהבת: 0.26% מהקודים נחסמו.)
     # הקישורים עצמם נבדקים בנפרד מול רשימת המותרים.
     prose = _URL.sub(" ", text)
-    for name, pat in LEGAL_BLACKLIST:
-        if _hit(pat, prose):
-            out.append(name)
     own = r.own_name or r.business
     branded = prose.replace(own, " ") if own else prose
+    for name, pat in LEGAL_BLACKLIST:
+        if name == "pressure" and own:
+            # מבקר 356 RRR: אותיות גדולות בשם העסק המדויק אינן צעקה
+            if _hit(_PRESSURE_NOCAPS, prose) or _hit(PRESSURE_CAPS, branded):
+                out.append(name)
+        elif _hit(pat, prose):
+            out.append(name)
     for name, pat in BRANDS:
         if _qhit(pat, branded):
             out.append(name)
@@ -225,7 +252,9 @@ def violations(text: str, r: Rules) -> list[str]:
     for name, pat in MARKETING_BLACKLIST:
         if name == "discount" and r.allow_discount:
             continue
-        if _hit(pat, prose):
+        # מבקר 356 RRR: שם העסק המדויק («מבצע אריזות», «דור חדש», «הנחה פלוס») אינו פרסומת — נבדק בנוסח בלעדיו.
+        # שם שהוא עצמו הצעה («מבצע 50%!», «קופון») נחסם כבר בהגדרות (`business_name_violations` → promo).
+        if _hit(pat, branded):
             out.append(name)
     allowed = {u.rstrip(".,)") for u in (r.payment_link, r.unsubscribe_url) if u}
     for m in _URL.finditer(text):
