@@ -14,7 +14,7 @@
   - תשתית/CI: **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
   - בדיקות: **הבא:** השלמת ההסדר בדמו (תשלומים 2–3 ⇒ completed) · שער ה-fuzz של 322.
   - מכירות / AI / שיווק: ללא שינוי.
-- **אימות:** ruff ✓ · `evals.harness` ✓ ביט-זהה (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0) · קובץ 351: 7/7 · pytest מלא — רץ בזמן ה-commit (יעודכן).
+- **אימות:** ruff ✓ · `evals.harness` ✓ ביט-זהה (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0) · קובץ 351: 7/7 · pytest מלא **11,769 עברו**, 20 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר; NNN יצא), 0 נכשלו.
 - **הבא:** (1) ביקורת 352 (NNN + 548). (2) בדיקות: השלמת ההסדר בדמו. (3) QA: keep-alive (323ℹ️). (4) תשתית: בידוד `test_wait_loud`. (5) עיצוב: `paid_foreign_currency` בכרטיס.
 - **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · השאר ללא שינוי (ראו 378 + 402).
 
