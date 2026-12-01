@@ -14,7 +14,7 @@
   - תשתית/CI: **הבא:** בידוד `test_wait_loud` מ-`.venv` קיים.
   - בדיקות: **הבא:** הסדר שהוחמץ בדמו (שעון מעבר ל-7 ימי חסד ⇒ `missed` + כרטיס) · שער ה-fuzz של 322.
   - מכירות / AI / שיווק: ללא שינוי.
-- **אימות:** ruff ✓ · `evals.harness` ✓ ביט-זהה (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0) · קובץ 354: 4/4 · pytest מלא: FULL_RESULT.
+- **אימות:** ruff ✓ · `evals.harness` ✓ ביט-זהה (diff ריק מול הבסיס) · `evals.sequences` ✓ · `./demo.sh --check` ✓ (exit 0) · קובץ 354: 4/4 · pytest מלא **11,788 עברו**, 20 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר; PPP יצא), 0 נכשלו.
 - **הבא:** (1) ביקורת 355 (553). (2) בדיקות: הסדר שהוחמץ בדמו. (3) QA: keep-alive (323ℹ️). (4) תשתית: בידוד `test_wait_loud`. (5) עיצוב: `paid_foreign_currency` בכרטיס.
 - **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · השאר ללא שינוי (ראו 378 + 402).
 
