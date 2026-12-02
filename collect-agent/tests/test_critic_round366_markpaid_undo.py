@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 from tests.conftest import gi_doc
 
 
@@ -43,7 +41,7 @@ def _mark_then_syncs(svc, fake_gi, clock):
     return iid
 
 
-@pytest.mark.xfail(strict=True, reason="DDDD: «שולם» ידני סופי — אין ביטול ואין כרטיס כשהמקור נשאר פתוח")
+
 def test_mistaken_mark_paid_recoverable(svc, fake_gi, clock):
     iid = _mark_then_syncs(svc, fake_gi, clock)
     has_undo = any(hasattr(svc, n) for n in ("reopen_invoice", "undo_mark_paid", "unmark_paid"))

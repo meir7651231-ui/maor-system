@@ -2851,6 +2851,28 @@ class CollectService:
         self._resolve_paid_claims_closed_at_source(inv["customer_id"], "paid_claim_confirmed_by_owner")
         return dict(self._invoice(iid))
 
+    def reopen_invoice(self, iid: int, actor: str = "owner") -> dict:
+        """מנהל 570 (מבקר 366🟡 DDDD): ביטול «שולם» ידני שסומן בטעות. היה: הסימון סופי — הסנכרון לא פותח
+        (owner_paid_at), התזכורת בוטלה, «נגבה» סופר את הסכום ⇒ חוב שנעלם מהגבייה לתמיד. עכשיו: רק חשבונית שנסגרה
+        ע״י «שולם» ידני (לא ע״י המקור/ביטול) ושלא הותממה (ר-10) נפתחת; owner_paid_at/closed_at מתאפסים ⇒ הסנכרון
+        הבא שוב קובע לפי המקור (נסגרה במקור ⇒ נסגרת שוב). התזכורות שבוטלו לא חוזרות — התכנון הבא מכין טיוטה
+        **לאישור** (לא שליחה אוטומטית). מותנה (שתי לחיצות ⇒ השנייה «לא סומנה כשולמה»), audit."""
+        inv = self._invoice(iid)
+        if inv is None:
+            raise KeyError(iid)
+        if inv["status"] != "closed" or not inv["owner_paid_at"]:
+            raise ValueError("החשבונית לא סומנה «שולם» ידנית — אין מה לבטל")
+        if inv["purged_at"]:
+            raise ValueError("החשבונית כבר הותממה (90 יום מסגירה) — לא ניתן לפתוח מחדש")
+        if not self.db.update("UPDATE invoices SET status='open', owner_paid_at=NULL, closed_at=NULL, "
+                              "close_reason=NULL WHERE id=? AND status='closed' AND owner_paid_at IS NOT NULL "
+                              "AND purged_at IS NULL", (iid,)):
+            raise ValueError("החשבונית לא סומנה «שולם» ידנית — אין מה לבטל")
+        self.audit(actor, "invoice_mark_paid_undone", {"invoice": iid, "number": inv["number"],
+                                                       "amount_agorot": inv["amount_agorot"],
+                                                       "marked_at": inv["owner_paid_at"]})
+        return dict(self._invoice(iid))
+
     def plan(self) -> list[int]:
         now = self.clock()
         t = self.trial()
@@ -5746,6 +5768,8 @@ class CollectService:
                 "hold_with": holds.get(r["customer_id"]) if block == SHARED_CONTACT_HOLD else None,   # q26-10
                 "phone": r["cphone"], "email": r["cemail"], "amount_agorot": r["amount_agorot"],
                 "currency": r["currency"], "due": r["due"], "status": r["status"],
+                # מנהל 570 (DDDD): נסגרה ב«שולם» ידני (ולא הותממה) ⇒ כפתור «בטל סימון» לבעל העסק
+                "owner_marked_paid": r["status"] == "closed" and bool(r["owner_paid_at"]) and not r["purged_at"],
                 # הכרעת רכז: מועד מוערך (הנפקה+30) גלוי ⇒ תג «מועד מוערך» בממשק
                 "due_estimated": bool(r["due_estimated"]),
                 # web: חשבונית CSV ⇒ תיבת «הסכום עדיין פתוח» לפני אישור (confirm_open)

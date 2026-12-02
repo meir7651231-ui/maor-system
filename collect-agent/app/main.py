@@ -681,6 +681,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def mark_paid(iid: int, request: Request):
         return guard(svc.mark_paid_outside, iid, request.state.actor)
 
+    @app.post("/invoices/{iid}/unmark-paid", dependencies=auth)
+    def unmark_paid(iid: int, request: Request):
+        # מנהל 570 (מבקר 366 DDDD): ביטול «שולם» ידני = החזרת חוב לגבייה ⇒ בעל העסק בלבד (כמו ביטול השהיית-בעלים)
+        owner_only(request, "invoice_mark_paid_undo", {"invoice": iid}, "רק בעל העסק מבטל סימון «שולם»")
+        return guard(svc.reopen_invoice, iid, request.state.actor)
+
     @app.post("/customers/{cid}/resume", dependencies=auth)
     def resume(cid: int, request: Request):
         # critic סבב 191א: השהיה שבעל העסק סימן (OWNER_HOLDS — קטין/פטירה/חדלות פירעון, ר-6 «השהיה קשה») בוטלה ע״י

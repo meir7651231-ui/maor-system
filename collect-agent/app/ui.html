@@ -511,7 +511,9 @@ function drawDebts(){
     x.status==="open"&&x.paused_reason&&(x.customer_block===x.paused_reason||x.customer_block==="disputed")
       ?(holdOwnerOnly(x.paused_reason)?` <span data-testid="resume-owner-only"><button class="resume" disabled data-owner-only="1" title="השהיה שבעל העסק סימן — רק הוא יכול לחדש">↻ חידוש תזכורות</button>${OWNER_BADGE}</span>`
         :` <button class="resume" data-cid="${x.customer_id}"${busy?" disabled":""}${PROTECT.has(String(x.paused_reason).split(":until=")[0])?' data-protect="1"':""} title="${PROTECT.has(String(x.paused_reason).split(":until=")[0])?"שימו לב: חידוש ישלח שוב תזכורות תשלום לאותו נייד/מייל. חדשו רק אחרי שבדקתם":"בדקתם והתשלום לא התקבל? התזכורות ללקוח יחודשו"}">↻ חידוש תזכורות</button>`):""}</td><td>${esc(x.number)}${
-    x.status==="open"?` <button class="markpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="הלקוח שילם בביט/העברה/מזומן? החשבונית תיסגר כאן ולא יישלחו עליה תזכורות">✓ שולם מחוץ למערכת</button>`:""}</td>
+    x.status==="open"?` <button class="markpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="הלקוח שילם בביט/העברה/מזומן? החשבונית תיסגר כאן ולא יישלחו עליה תזכורות">✓ שולם מחוץ למערכת</button>`
+    :x.owner_marked_paid?(isStaff()?` <span data-testid="unmark-owner-only"><button class="unmarkpaid" disabled data-owner-only="1">↺ בטל סימון «שולם»</button>${OWNER_BADGE}</span>`
+      :` <button class="unmarkpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="סומן «שולם» בטעות? החשבונית תחזור לגבייה; תזכורת תוכן לאישורכם">↺ בטל סימון «שולם»</button>`):""}</td>
     <td class="num">${esc(fmtCur(x.amount_agorot,x.currency))}</td><td>${esc(x.due||"")}${x.due_estimated?" "+estBadge(false):""}</td>
     <td class="${x.days_overdue>0?"late":""}">${x.days_overdue>0?x.days_overdue+" ימים":"—"}</td>
     <td class="num sent">${x.reminders_sent}${esc(lastSent(x))}</td><td><span class="chip ${x.status==="open"&&!x.customer_block&&L&&(L.status==="pending_approval"||L.amount_drift)?"pending":""}">${esc(st)}</span></td></tr>`}).join("");
@@ -526,6 +528,11 @@ $("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.
 $("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.markpaid");if(!b||busy)return;
   if(!b.dataset.armed){b.dataset.armed="1";b.textContent=b.dataset.protect?"סיבה מגינה! בדקתם? לחצו שוב":"בטוח? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="✓ שולם מחוץ למערכת"}},4000);return}
   b.disabled=true;b.dataset.going="1";try{await api(`/invoices/${b.dataset.iid}/mark-paid`,{method:"POST"});await load()}
+  catch(err){failed(err,m=>{delete b.dataset.going;b.disabled=busy;b.textContent="שגיאה: "+m})}});
+// מנהל 570 (DDDD): ביטול «שולם» ידני שסומן בטעות — בעל העסק בלבד, חימוש דו-שלבי כמו הסימון
+$("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.unmarkpaid");if(!b||busy||b.dataset.ownerOnly)return;
+  if(!b.dataset.armed){b.dataset.armed="1";b.textContent="להחזיר לגבייה? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="↺ בטל סימון «שולם»"}},4000);return}
+  b.disabled=true;b.dataset.going="1";try{await api(`/invoices/${b.dataset.iid}/unmark-paid`,{method:"POST"});await load()}
   catch(err){failed(err,m=>{delete b.dataset.going;b.disabled=busy;b.textContent="שגיאה: "+m})}});
 // הפעלה 142: כשל ב-/dashboard נבלע בשקט (הטבלה נשארה ריקה או ישנה), וכשל ב-/reminders השאיר תור ריק בלי הסבר.
 // עכשיו: פס שגיאה עם «נסו שוב»; מה שכבר על המסך נשאר, עם האזהרה שאולי אינו עדכני.
