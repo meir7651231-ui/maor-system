@@ -33,7 +33,10 @@ def test_uppercase_docnum_shown_and_not_blocked(svc, fake_gi, num):
 
 @pytest.mark.parametrize("num", ["URGENT-1", "PAYNOW-5", "ASAP-3"])
 def test_pressure_word_in_docnum_still_blocks(svc, fake_gi, num):
-    assert _pv(svc, fake_gi, [num])["block_reason"] == "compliance"
+    # מנהל 566: מילת הלחץ במספר עדיין נתפסת — אבל במקום לחסום את כל התזכורת, המספר מוסתר (כמו GGG בשם)
+    pv = _pv(svc, fake_gi, [num])
+    assert pv["block_reason"] is None and pv["messages"]
+    assert all(num not in m["body"] for m in pv["messages"])
 
 
 def test_exemption_is_only_for_the_number_itself():

@@ -2399,14 +2399,24 @@ class CollectService:
         if len(invs) != 1:
             link = short
 
-        def _fields(name: str) -> dict[str, str]:
+        link_full = link
+        link_nonum = link
+        if len(invs) == 1 and link and link == self._payment_link(inv_row):
+            # מנהל 566: מספר שהוסתר מהנוסח לא נשאר ב-`invoice=` של הקישור הסטטי (כמו YYY)
+            link_nonum = paylinks.resolve(doc_link=inv_row["payment_url"] or "", static_link=self.s.payment_page,
+                                          number="", allowed=self.s.allowed_payment_domains) or link
+
+        def _fields(name: str, hide_num: bool = False) -> dict[str, str]:
+            link = link_nonum if hide_num else link_full
             if len(invs) == 1:
-                return templates.fields(biz=self.s.business_name, name=name, num=inv_row["number"],
+                return templates.fields(biz=self.s.business_name, name=name,
+                                        num="" if hide_num else inv_row["number"],
                                         amount_agorot=inv_row["amount_agorot"],
                                         currency=inv_row["currency"], link=link, unsub=unsub, short=short,
                                         two_way=self.s.sms_two_way)
             return templates.fields_multi(biz=self.s.business_name, name=name,
-                                          invoices=[(r["number"], r["amount_agorot"]) for r in invs],
+                                          invoices=[("" if hide_num else r["number"], r["amount_agorot"])
+                                                    for r in invs],
                                           currency=inv_row["currency"], link=link, unsub=unsub,
                                           short=short, two_way=self.s.sms_two_way)
 
@@ -2419,14 +2429,16 @@ class CollectService:
 
         shown = tuple(templates.shown_doc_number(r["number"]) for r in invs)   # מנהל 565 AAAA
 
-        def _render(name: str) -> list[Message] | None:
-            f = _fields(name)
+        def _render(name: str, hide_num: bool = False) -> list[Message] | None:
+            f = _fields(name, hide_num)
+            nums = () if hide_num else shown
+            link = link_nonum if hide_num else link_full
             out: list[Message] = []
             if sms_on:
                 sms = templates.render_sms(step, f)
                 # ר-1 (team/legal.md): מסנן הניסוח חוסם — לא מזהיר
                 if compliance.violations(sms, compliance.Rules(
-                        business=self.s.business_name, payment_link=short, doc_numbers=shown,
+                        business=self.s.business_name, payment_link=short, doc_numbers=nums,
                         max_sms_chars=templates.SMS_HARD_MAX,
                         allow_debt_word=templates.debt_word_allowed(step.key))):
                     return None
@@ -2435,7 +2447,7 @@ class CollectService:
                 subj, text, html = templates.render_email(step, f)
                 # ר-1 גם על המייל (מבקר סבב 3 🟠): שם לקוח מ-CSV עם «תביעה»/קישור זר נחסם
                 if compliance.violations(subj + "\n" + text, compliance.Rules(
-                        business="", payment_link=link, unsubscribe_url=unsub, channel="email", doc_numbers=shown,
+                        business="", payment_link=link, unsubscribe_url=unsub, channel="email", doc_numbers=nums,
                         own_name=self.s.business_name,
                         allow_debt_word=templates.debt_word_allowed(step.key))):
                     return None
@@ -2452,6 +2464,12 @@ class CollectService:
             # («שלום,», כמו שם שהוא מספר). ההגנה של מבקר 3 נשמרת: השם עם «תביעה»/קישור זר **לא מגיע ללקוח**.
             # הנוסח בלי השם עדיין נבדק במלואו — אם גם הוא נחסם, החסימה נשארת.
             msgs = _render("")
+        if msgs is None and any(shown):
+            # מנהל 566 (המשך AAAA): כמו GGG בשם — מספר מסמך שהוא עצמו לחץ («URGENT-12», «תביעה 5», «דחוף 12»)
+            # לא מפיל את התזכורת כולה: הוא לא מגיע ללקוח («חשבונית ע"ס…»), והנוסח בלעדיו נבדק במלואו.
+            msgs = _render(nm, hide_num=True)
+            if msgs is None and nm:
+                msgs = _render("", hide_num=True)
         if msgs is None:
             return [], "compliance"
         if msgs:
