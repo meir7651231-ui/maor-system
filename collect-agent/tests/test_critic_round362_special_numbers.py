@@ -38,7 +38,6 @@ def test_563_legit_numbers_kept(svc, fake_gi, num):
     assert f"חשבונית {num} " in _sms(svc, fake_gi, num)
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZ: 1-900/1-800/1700/כוכבית במספר החשבונית מגיעים ללקוח")
 @pytest.mark.parametrize("num", ["1-900-123-456", "1900-123-456", "1-800-800-800", "1700-500-500", "1001 חייגו *6789"])
 def test_special_numbers_hidden(svc, fake_gi, num):
     sms = _sms(svc, fake_gi, num)
