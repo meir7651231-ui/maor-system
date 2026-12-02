@@ -25,6 +25,14 @@ DEPS='import fastapi, httpx, uvicorn, cryptography, pydantic'
 PY_OK='import sys; sys.exit(sys.version_info < (3, 11))'
 # הפעלה 215 (QA, מ-213): .venv שהמפרש שלו מת (symlink למפרש שנמחק — פייתון זמני, brew שהוסר) ⇒ `-x` שקרי,
 # ו-`python3 -m venv` על התיקייה הישנה השאיר קישור מת. בונים מחדש.
+# מנהל 558 (תשתית, «בידוד test_wait_loud»): DEMO_NO_VENV=1 ⇒ לא נוגעים ב-.venv בכלל — לא משתמשים בו, לא בונים
+# מחדש (rm -rf!) ולא מתקינים בו. בדיקות pytest שמריצות את demo.sh האמיתי מתוך העץ (test_wait_loud,
+# test_demo_sh_inherited_env) מחקו את ה-.venv של המפתח כשהיה שבור/ישן, או התקינו בו, או התנגשו בו בין רסיסים.
+# במצב הזה python3 מ-PATH חייב להיות 3.11+ עם התלויות — אחרת עצירה בהסבר (הבדיקה שאחרי הבלוק).
+if [[ "${DEMO_NO_VENV:-}" == "1" ]]; then
+  python3 -c "$PY_OK" 2>/dev/null || {
+    echo "❌ DEMO_NO_VENV=1: דרוש python3 3.11 ומעלה ב-PATH (נמצא: $(python3 --version 2>&1 || echo 'אין python3'))." >&2; exit 1; }
+else
 if [[ -d .venv ]] && [[ ! -x .venv/bin/python3 ]]; then
   echo "▶ .venv שבור (המפרש שלו לא קיים) — יוצר מחדש"; rm -rf .venv
 fi
@@ -46,6 +54,7 @@ if ! python3 -c "$PY_OK" 2>/dev/null || ! python3 -c "$DEPS" 2>/dev/null; then
   echo "▶ מתקין תלויות ב-.venv (נעולות, sha256)…"
   python3 -m pip install -q --disable-pip-version-check --require-hashes -r requirements-dev.lock
   python3 -m pip install -q --disable-pip-version-check --no-deps -e .
+fi
 fi
 python3 -c "$DEPS" 2>/dev/null || {
   echo "❌ חסרות תלויות ל-$(command -v python3): הריצו  python3 -m pip install --require-hashes -r requirements-dev.lock && python3 -m pip install --no-deps -e ." >&2; exit 1; }
