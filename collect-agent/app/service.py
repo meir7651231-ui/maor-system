@@ -3464,11 +3464,19 @@ class CollectService:
             if not (m["_third"] and m["direction"] == "in"):
                 continue
             stranger_from = stranger_from or m["created_at"]
+            # מנהל 581 (מבקר 373 🟡 OOOO): ההליכה אחורה רק בתוך אותה שיחה — נעצרת בפער של יותר מ-
+            # STRANGER_CHAIN_GAP_DAYS בין הודעות נכנסות רצופות באותו ערוץ. «שילמתי אתמול» של הלקוחה עצמה מלפני
+            # 60 יום (המספר היה עדיין שלה) אינו חלק מההתכתבות עם הזר ⇒ נשאר בעיון שלה.
+            anchor = _dt(m["created_at"])
             for prev in reversed(raw_msgs[:i]):
                 if prev["channel"] != m["channel"] or prev["direction"] != "in":
                     continue
                 if prev["_third"]:
                     break
+                at = _dt(prev["created_at"])
+                if anchor and at and anchor - at > timedelta(days=self.STRANGER_CHAIN_GAP_DAYS):
+                    break
+                anchor = at or anchor
                 prev["_third"] = True
                 stranger_from = min(stranger_from, prev["created_at"])
         messages = []
@@ -3497,6 +3505,9 @@ class CollectService:
                 "generated_at": _iso(self.clock()),
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים."}
+
+    # מנהל 581 (OOOO): פער מרבי בין הודעות נכנסות רצופות שעוד נחשבות לאותה התכתבות עם מי שענה «מספר שגוי»
+    STRANGER_CHAIN_GAP_DAYS = 7
 
     # מנהל 429 (מבקר 259🟡): ייצוא עסקי מלא — TERMS §9 / DPA 4.3 «30 יום לייצוא», «היומן מיוצא לעסק לפני המחיקה».
     # רשימת טבלאות קבועה (SQL קבוע, בלי שמות דינמיים מקלט); עמודות לפי denylist כדי שעמודה חדשה תיוצא מעצמה.

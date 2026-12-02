@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 from app import restore_guard
 from tests.conftest import gi_doc
 from tests.test_mgr579_restore_paid_marks import _noop, _restore
@@ -42,7 +40,6 @@ def test_mark_on_invoice_synced_after_backup(svc, fake_gi, clock, tmp_path):
     assert s2.db.one("SELECT status FROM invoices WHERE number='1008'")["status"] == "closed"
 
 
-@pytest.mark.xfail(strict=True, reason="OOOO: הודעת הלקוחה עצמה מלפני 60 יום מוסתרת כהודעת זר")
 def test_own_old_message_not_masked(svc, clock):
     svc.sync()
     for r in svc.plan():
