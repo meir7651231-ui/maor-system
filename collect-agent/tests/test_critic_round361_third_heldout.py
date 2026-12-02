@@ -58,7 +58,7 @@ def test_third_heldout_promo_miss_rate_under_20pct(svc):
     assert len(missed) <= 6, missed
 
 
-@pytest.mark.xfail(strict=True, reason="YYY: טלפון + «התקשרו» במספר החשבונית מגיע ללקוח ב-SMS")
+# YYY ✓ מנהל 563 — customer_doc_number (xfail הוסר)
 def test_phone_in_invoice_number_not_sent(svc, fake_gi):
     from tests.conftest import gi_doc
     d = gi_doc(1)

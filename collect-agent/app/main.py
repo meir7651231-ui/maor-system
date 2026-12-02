@@ -1479,7 +1479,8 @@ def landing_page(info: dict | None) -> str:
     if len(items) > 1:   # הודעה מאוחדת (critic 15.1/2.12): כל החשבוניות שבה + סה״כ
         head = f'<h1>{e(info["business"])}</h1><div class="m">{len(items)} חשבוניות פתוחות</div>'
     else:
-        head = (f'<h1>{e(info["business"])}</h1><div class="m">חשבונית {e(info["number"] or "(ללא מספר)")}'
+        num = security.customer_doc_number(info["number"])   # מנהל 563 (YYY): טלפון במספר לא מוצג לחייב
+        head = (f'<h1>{e(info["business"])}</h1><div class="m">חשבונית {e(num or "(ללא מספר)")}'
                 + (f' · מועד {e(fmt_due(info["due"]))}' if info["due"] else "") + "</div>")
     if not info["open"]:
         return _PAGE.format(title="שולם", body=head + "<p>החשבונית סגורה. תודה רבה!</p>")
@@ -1488,7 +1489,7 @@ def landing_page(info: dict | None) -> str:
     if len(items) > 1:
         amount = info["total"]
         rows = "".join(
-            f'<li><span><span class="n">חשבונית {e(i["number"] or "(ללא מספר)")}</span>'
+            f'<li><span><span class="n">חשבונית {e(security.customer_doc_number(i["number"]) or "(ללא מספר)")}</span>'
             f' — <span class="n">{e(i["amount"])}</span>'
             + (f' · <span class="n">מועד {e(fmt_due(i["due"]))}</span>' if i["due"] else "") + "</span>"
             + ("" if info["pay_shared"] or not i["can_pay"] else

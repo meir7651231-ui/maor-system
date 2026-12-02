@@ -31,6 +31,7 @@ from . import compliance
 from .confusables import fold as _fold
 from .confusables import skeleton as _skeleton
 from .plans import Installment, _add_months
+from .security import customer_doc_number
 from .templates import fmt_amount
 
 log = logging.getLogger(__name__)
@@ -4136,7 +4137,8 @@ def _hi(ctx: Context) -> str:
 
 
 def _numbers(ctx: Context) -> str:
-    nums = [i.number for i in ctx.invoices if i.number]   # הפעלה 116: מספר ריק ⇒ לא «חשבונית »
+    # מנהל 563 (מבקר 361 YYY): מספר עם טלפון לא מצוטט ללקוח (כמו ב-SMS)
+    nums = [n for n in (customer_doc_number(i.number) for i in ctx.invoices) if n]   # הפעלה 116: ריק ⇒ לא «חשבונית »
     if not nums:
         return ""
     return ("חשבונית " + nums[0]) if len(nums) == 1 else ("חשבוניות " + ", ".join(nums))

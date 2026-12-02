@@ -49,7 +49,7 @@ from .policy import (
     gap_ok,
     invoice_too_old,
 )
-from .security import clean_client_name
+from .security import clean_client_name, customer_doc_number
 
 # ימים אחרי מועד-התשלום לכל שלב
 STEP_OFFSETS_DAYS = (1, 7, 14)   # 3 תזכורות לכל היותר (הכרעת מאיר) ⇒ עצירה + התראה לבעל העסק
@@ -2168,7 +2168,8 @@ class CollectService:
         """קישור לעמוד התשלום של העסק (Green Invoice/Meshulam/Bit) — רק מדומיין מותר.
         לא נוצר שום מסמך/דף תשלום בחשבונית ירוקה (ממצא מבקר 2.0.5; הכרעת מאיר 6.11)."""
         return paylinks.resolve(doc_link=inv_row["payment_url"] or "",
-                                static_link=self.s.payment_page, number=inv_row["number"],
+                                # מנהל 563 (YYY): מספר עם טלפון ⇒ בלי `invoice=` (העמוד הכללי), כמו מספר ריק (47)
+                                static_link=self.s.payment_page, number=customer_doc_number(inv_row["number"]),
                                 allowed=self.s.allowed_payment_domains)
 
     def _invoice_obj(self, r) -> Invoice:

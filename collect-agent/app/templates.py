@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from html import escape
 
-from .security import clean_client_name, clean_doc_number, sanitize_field
+from .security import clean_client_name, customer_doc_number, sanitize_field
 
 MARKETING_WORDS = ("מבצע", "הנחה", "הטבה", "מתנה", "קופון", "חדש!", "הזדמנות", "במיוחד בשבילך")
 THREAT_WORDS = ("הוצאה לפועל", "תביעה", "משטרה", "עונש", "עו\"ד", "עורך דין", "אחרונה!")
@@ -175,7 +175,7 @@ def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
     name = clean_client_name(name)
     return {"biz": sanitize_field(biz), "name": name or "לקוח/ה יקר/ה",
             "first": first_name(name) or "שלום",
-            "num": sanitize_field(clean_doc_number(num), 30), "amount": fmt_amount(amount_agorot, currency),
+            "num": sanitize_field(customer_doc_number(num), 30), "amount": fmt_amount(amount_agorot, currency),
             "link": link, "unsub": unsub, "short": short or link,
             "stop": STOP_REPLY if two_way else STOP_LINK,
             "ask": " שאלות? השיבו." if two_way else "",
@@ -185,7 +185,7 @@ def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
 def fields_multi(*, biz: str, name: str, invoices: list[tuple[str, int]], currency: str,
                  link: str, unsub: str, short: str = "", two_way: bool = False) -> dict[str, str]:
     """invoices = [(מספר, סכום באגורות)] לפי מועד. {amount} = הסה״כ (מטבע אחד בלבד)."""
-    nums = [sanitize_field(clean_doc_number(n), 30) for n, _ in invoices]
+    nums = [sanitize_field(customer_doc_number(n), 30) for n, _ in invoices]
     joined = ", ".join(n for n in nums if n)    # הפעלה 116: מספר ריק לא משאיר ", ," ברשימה
     total = sum(a for _, a in invoices)
     f = fields(biz=biz, name=name, num=joined, amount_agorot=total, currency=currency,
