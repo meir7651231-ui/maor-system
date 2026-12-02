@@ -7,6 +7,7 @@ set -uo pipefail
 
 PROTECTED="main|master|production"
 REPO=$(git rev-parse --show-toplevel)
+GABI_TOUCHED=""   # מבקר 368 · FFFF: האם הדחיפה נוגעת ב-collect-agent/ (גבי)
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # חסום push לענף מוגן ללא קובץ אישור מפורש
@@ -31,7 +32,38 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     SHORT=$(git log --format="%h %s" "${BASE}..${local_sha}" 2>/dev/null | awk '{ if (length($0) < 20) { print $1; exit } }')
     [[ -z "$SHORT" ]] || { echo "❌ commit עם הודעה קצרה מדי: $SHORT" >&2; exit 1; }
   fi
+  # גבי: קבצים שהשתנו בטווח הנדחף (מחיקת ענף = local_sha אפסים ⇒ אין מה לבדוק)
+  if [[ "$local_sha" != "0000000000000000000000000000000000000000" ]]; then
+    if [[ -n "$BASE" ]]; then
+      CHANGED=$(git diff --name-only "$BASE" "$local_sha" 2>/dev/null || echo "collect-agent/?")
+    else
+      CHANGED="collect-agent/?"   # אין בסיס לחישוב ⇒ שמרני: מריצים את השער
+    fi
+    echo "$CHANGED" | grep -q '^collect-agent/' && GABI_TOUCHED=1
+  fi
 done
+
+# ═══ שער גבי (collect-agent/) — ruff + pytest לפני היציאה מהדלת (מבקר 368 · FFFF) ═══
+# הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
+if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
+  GABI_DIR="$REPO/collect-agent"
+  GABI_PYTHON=""
+  for cand in "$GABI_DIR/.venv/bin/python" "${GABI_PYTHON_BIN:-}" python3 python3.13 python3.12 python3.11; do
+    [[ -n "$cand" ]] || continue
+    if "$cand" -c "import pytest" >/dev/null 2>&1; then GABI_PYTHON="$cand"; break; fi
+  done
+  command -v ruff >/dev/null 2>&1 || { echo "❌ שער גבי: ruff לא מותקן (pip install ruff) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
+  [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
+  echo "🐍 שער push (גבי): ruff check . + pytest -q"
+  ( cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+  GABI_LOG=$(mktemp)
+  ( cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+    tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
+    echo "❌ pytest של collect-agent נכשל — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
+    exit 1
+  }
+  tail -n 1 "$GABI_LOG"; rm -f "$GABI_LOG"
+fi
 
 # ═══ fast-gate: ה-build המלא — פעם אחת לפני היציאה מהדלת ═══
 if [[ -z "${MAOR_SKIP_BUILD:-}" ]]; then

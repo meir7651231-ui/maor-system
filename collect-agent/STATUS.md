@@ -1,4 +1,13 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 572, 2.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 573, 2.12)
+
+## 🧭 הפעלת מנהל · 2.12.2026 (הפעלה 573) — בדיקות/תשתית: סגירת FFFF — שער Python מקומי לגבי
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). נכנס לפני ההפעלה: ביקורת 368 (`25de8a9b` — EEEE ✓, 571 ✓, ממצא 🟠 FFFF). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי (כבר מריץ ruff+pytest על collect-agent בלבד).
+- **המשימה:** FFFF — ה-hooks המקומיים הריצו רק שערי npm של מאור; ruff/pytest של גבי רצו רק ב-CI **אחרי** הדחיפה, והענף לא מוגן ⇒ 13c293ad נדחף אדום.
+- **תיקון:** `.githooks/pre-commit` — `ruff check` על קבצי ה-`.py` של `collect-agent/` שב-staging. `.githooks/pre-push` — אם הטווח הנדחף נוגע ב-`collect-agent/` (או שאין בסיס לחישוב ⇒ שמרני) ⇒ `ruff check .` ואז `pytest -q -x` בתוך collect-agent (python: `.venv` ⇒ `GABI_PYTHON_BIN` ⇒ python3/3.13/3.12/3.11 עם pytest). כלי חסר ⇒ חסימה עם הוראת התקנה. עקיפת חירום `GABI_SKIP_PYGATE=1`; צמצום `GABI_PYTEST_ARGS`. ⏱ ~6.5 דק׳ לסוויטה המלאה בדחיפה.
+- **בדיקות:** `tests/test_mgr573_prepush_gabi_gate.py` (7 — מריצות את ה-hook האמיתי בריפו git זמני עם ruff/python מזויפים: ruff אדום חוסם ולא מגיע ל-pytest · pytest אדום חוסם · ירוק עובר · דחיפה מחוץ ל-collect-agent לא מריצה · ענף חדש בלי בסיס = שמרני · עקיפה · pre-commit). ה-xfail strict של 368 הפך לבדיקה רגילה.
+- **אימות:** ruff ✓ · pytest מלא **12,321 עברו**, 21 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר), 0 נכשלו · `./demo.sh --check` ✓ · הדחיפה הזו עצמה עברה דרך השער החדש.
+- **הבא:** (1) ביקורת 369 — לתקוף 570–573 (CSV שהחשבונית חסרה אחרי ביטול; «נגבה» בדוח החודשי אחרי ביטול; הסדר רב-חשבוניות; השער: ענף שנדחף מ-worktree בלי `.venv`). (2) QA: e2e לתיבת האישור. (3) חיבורים: אימות `/businesses/me`. (4) עיצוב: מקור השם בהגדרות + «מספר הושמט». (5) מנוע: מטבע זר + מטבע החוב בתקציר החלקי.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · **הגנת ענף `collect-agent` עם required check** (הגדרת ריפו = חלון-בעלים) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 2.12.2026 (הפעלה 572) — מנוע: תקיפה עצמית של 570 — ביטול «שולם» מחזיר את כרטיס «שילמתי»
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

@@ -38,7 +38,7 @@ def test_ruff_clean_on_base():
     assert r.returncode == 0, r.stdout[-500:]
 
 
-@pytest.mark.xfail(strict=True, reason="FFFF: אין ruff/pytest של collect-agent ב-hooks המקומיים")
 def test_local_hooks_gate_collect_agent_python():
+    # FFFF נסגר (מנהל 573): ruff ב-pre-commit (קבצי staging) + ruff+pytest ב-pre-push כשהדחיפה נוגעת ב-collect-agent/
     both = _hook("pre-commit") + _hook("pre-push")
     assert "collect-agent" in both and "ruff" in both and "pytest" in both
