@@ -34,6 +34,8 @@ def test_purge_scrubs_dryrun_outbox(svc, clock, fake_gi):
     # Message-ID של הספק אקראי (<…digits…@domain>) ולא מכיל מידע של הלקוח — אבל ספרות אקראיות יכולות
     # להכיל «1001» במקרה (CI 769, 3.13 2cda454b: …9073887384620561001@example.com). מסירים אותו לפני הבדיקה.
     out = re.sub(r"<\d+(?:\.\d+)+@[^<>\s\"]+>", "<msgid>", api.get("/outbox").text)
+    # גם המזהה הפנימי «dryrun.<12 hex>» אקראי ויכול להכיל «1001» (מנהל 580: dryrun.4240c1001fb7)
+    out = re.sub(r"dryrun\.[0-9a-f]{12}", "dryrun.<id>", out)
     for pii in (PHONE, MAIL, NAME, "1001"):
         assert pii not in out, f"«{pii}» נשאר ב-/outbox אחרי מחיקת ר-10"
     assert api.get("/outbox", params={"limit": 50}).json()["total"] == total     # המונים לא נפגעו

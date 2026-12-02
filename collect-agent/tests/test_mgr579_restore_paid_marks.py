@@ -47,7 +47,7 @@ def test_mark_after_backup_restored_and_reported(svc, clock, tmp_path):
     assert inv["status"] == "closed" and inv["owner_paid_at"]
     assert "1 חשבוניות נסגרו שוב" in _hold_msg(s2)
     a = s2.db.one("SELECT detail FROM audit WHERE action='restore_paid_marks'")
-    assert json.loads(a["detail"]) == {"paid_marks": 1, "paid_unmarks": 0}
+    assert json.loads(a["detail"]) == {"paid_marks": 1, "paid_unmarks": 0, "paid_pending": 0}
     # אחרי השחזור הסימון ניתן לביטול כרגיל (owner_paid_at נשמר)
     assert s2.reopen_invoice(_iid(s2))["status"] == "open"
 
@@ -87,5 +87,5 @@ def test_closed_at_source_not_touched(svc, clock, tmp_path):
     k = restore_guard.invoice_key(s2.db.one("SELECT external_id FROM invoices WHERE number='1001'")["external_id"],
                                   _iid(s2))
     rows[0]["key"] = k
-    assert restore_guard.paid_marks_apply(s2.db.conn, rows) == {"paid_marks": 0, "paid_unmarks": 0}
+    assert restore_guard.paid_marks_apply(s2.db.conn, rows) == {"paid_marks": 0, "paid_unmarks": 0, "paid_pending": 0}
     assert s2.db.one("SELECT status FROM invoices WHERE number='1001'")["status"] == "closed"

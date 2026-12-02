@@ -281,7 +281,7 @@ def paid_marks_apply(conn, rows: list[dict]) -> dict:
     **המצב האחרון** ביומן לכל חשבונית: paid=True על חשבונית פתוחה ⇒ נסגרת כמו mark_paid_outside (owner_paid_at =
     רגע הסימון, תזכורות פעילות מבוטלות); paid=False על חשבונית שנסגרה ב«שולם» ידני (סימון לפני הגיבוי, ביטול אחריו)
     ⇒ נפתחת כמו reopen_invoice. חשבונית שהותממה / נסגרה במקור — לא נוגעים. מחזיר {paid_marks, paid_unmarks}."""
-    res = {"paid_marks": 0, "paid_unmarks": 0}
+    res = {"paid_marks": 0, "paid_unmarks": 0, "paid_pending": 0}
     state: dict[str, dict] = {}
     for r in rows:
         if r["kind"] == "inv_paid" and isinstance(r.get("paid"), bool):
@@ -289,9 +289,12 @@ def paid_marks_apply(conn, rows: list[dict]) -> dict:
     if not state or not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoices'").fetchone():
         return res
     from .service import ACTIVE
+    # כל חשבונית שקיימת (גם מותממת) = יש יעד ⇒ לא ממתין
+    seen: set[str] = {invoice_key(e, i) for i, e in conn.execute("SELECT id, external_id FROM invoices")}
     for iid, ext, status, opa in conn.execute(
             "SELECT id, external_id, status, owner_paid_at FROM invoices WHERE purged_at IS NULL").fetchall():
-        st = state.get(invoice_key(ext, iid))
+        k = invoice_key(ext, iid)
+        st = state.get(k)
         if not st:
             continue
         at = st.get("at") or datetime.now().isoformat(timespec="seconds")
@@ -306,11 +309,38 @@ def paid_marks_apply(conn, rows: list[dict]) -> dict:
             conn.execute("UPDATE invoices SET status='open', owner_paid_at=NULL, closed_at=NULL, close_reason=NULL "
                          "WHERE id=? AND status='closed' AND owner_paid_at IS NOT NULL", (iid,))
             res["paid_unmarks"] += 1
-    if (res["paid_marks"] or res["paid_unmarks"]) and _cols(conn, "audit"):
+    # מנהל 580 (תקיפה עצמית של 579): «שולם» על חשבונית שבזמן הגיבוי עוד לא הייתה ב-DB — אין לה יעד כאן. היה: נבלע,
+    # והסנכרון הבא יצר אותה «פתוחה» (המקור עדיין מציג אותה פתוחה — לכן סומנה ידנית) ⇒ תזכורת על חשבונית ששולמה.
+    # עכשיו נשמר כממתין ומוחל כשהסנכרון יוצר אותה (pending_paid_take — רק לפי external_id). גיבוב בלבד.
+    pend = [(k, st.get("at") or datetime.now().isoformat(timespec="seconds"))
+            for k, st in state.items() if st["paid"] and k not in seen]
+    if pend:
+        conn.execute(_PENDING_SCHEMA)
+        conn.executemany("INSERT OR REPLACE INTO restore_paid_pending(key, at) VALUES(?,?)", pend)
+        res["paid_pending"] = len(pend)
+    if (res["paid_marks"] or res["paid_unmarks"] or res["paid_pending"]) and _cols(conn, "audit"):
         conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), "system", "restore_paid_marks", json.dumps(res)))
     conn.commit()
     return res
+
+
+_PENDING_SCHEMA = "CREATE TABLE IF NOT EXISTS restore_paid_pending (key TEXT PRIMARY KEY, at TEXT NOT NULL)"
+
+
+def pending_paid_take(conn, external_id: str | None) -> str | None:
+    """מנהל 580: סימון «שולם» ממתין (משחזור) לחשבונית שהסנכרון יצר עכשיו ⇒ מחזיר את רגע הסימון ומוחק (נצרך פעם
+    אחת — ביטול הסימון אחר כך לא ייסגר שוב בסנכרון הבא). רק external_id: מזהה פנימי אחרי שחזור עלול להיות
+    חשבונית אחרת."""
+    if not external_id or not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='restore_paid_pending'").fetchone():
+        return None
+    k = invoice_key(external_id, 0)
+    row = conn.execute("SELECT at FROM restore_paid_pending WHERE key=?", (k,)).fetchone()
+    if not row:
+        return None
+    conn.execute("DELETE FROM restore_paid_pending WHERE key=?", (k,))
+    return row[0]
 
 
 # ---------- עצירה אחרי שחזור ----------
@@ -346,6 +376,10 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
             if n_pm or n_pu:
                 rev += (f"סימוני «שולם» ידניים מאז הגיבוי הוחזרו: {n_pm} חשבוניות נסגרו שוב ו-{n_pu} ביטולי סימון "
                         "הוחלו. ")
+            n_pp = revocations.get("paid_pending", 0)
+            if n_pp:
+                rev += (f"{n_pp} סימוני «שולם» על חשבוניות שנוצרו אחרי הגיבוי ימתינו לסנכרון הבא — הן ייסגרו כשולמו "
+                        "כשיחזרו מהמקור. ")
             if revocations.get("skipped"):
                 rev += (f"⚠️ {revocations['skipped']} לא הוחלו כי אחרת לא היה נשאר בעל עסק פעיל — "
                         "בדקו במסך «צוות ותפקידים». ")

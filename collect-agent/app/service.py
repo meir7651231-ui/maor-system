@@ -1159,6 +1159,8 @@ class CollectService:
                  inv.issued.isoformat() if inv.issued else None,
                  inv.due.isoformat() if inv.due else None, cid, inv.payment_url, now, source,
                  inv.credit_agorot, int(bool(getattr(inv, "due_estimated", False)))))
+            if prev_cur is None:
+                self._apply_pending_paid_mark(inv.external_id)   # מנהל 580
             cur_changed = prev_cur is not None and self._note_currency_change(
                 prev_cur["id"], prev_cur["currency"], inv.currency, prev_cur["amount_agorot"], inv.amount_agorot)
             if prev_cur is not None:
@@ -2876,6 +2878,22 @@ class CollectService:
         self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
         self._restore_paid_claims_resolved_by_mark(inv["customer_id"], inv["owner_paid_at"])
         return dict(self._invoice(iid))
+
+    def _apply_pending_paid_mark(self, external_id: str) -> None:
+        """מנהל 580 (תקיפה עצמית של 579): «שולם» ידני על חשבונית שבזמן הגיבוי עוד לא הייתה ב-DB נשמר בשחזור כממתין
+        (restore_guard.paid_marks_apply). כשהסנכרון יוצר אותה — נסגרת כמו בסימון (owner_paid_at = רגע הסימון ⇒ ניתן
+        לביטול כרגיל). רק חשבונית פתוחה שלא סומנה; הממתין נצרך פעם אחת. audit בלי PII."""
+        at = restore_guard.pending_paid_take(self.db.conn, external_id)
+        if not at:
+            return
+        row = self.db.one("SELECT id FROM invoices WHERE external_id=? AND status='open' AND owner_paid_at IS NULL "
+                          "AND purged_at IS NULL", (external_id,))
+        if row is None:
+            return
+        self.db.x("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
+                  "owner_paid_at=?, closed_at=? WHERE id=? AND status='open'", (at, at, at, row["id"]))
+        self._cancel_invoice(row["id"], "restored_paid_mark")
+        self.audit("system", "restore_paid_mark_pending_applied", {"invoice": row["id"]})
 
     def _ledger_paid(self, iid: int, external_id: str | None, paid: bool, actor: str) -> None:
         """מנהל 579 (מבקר 372 NNNN): «שולם» ידני וביטולו נרשמים גם ביומן השלילות מחוץ ל-DB — שחזור מגיבוי מחיל אותם

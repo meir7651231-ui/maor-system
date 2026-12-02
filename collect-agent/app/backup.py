@@ -321,6 +321,8 @@ def main(argv: list[str]) -> int:
         print(f"  יומן שלילות: {rv['users_off']} השבתות ו-{rv['users_demoted']} הורדות מבעלים הוחזרו, "
               f"{rv.get('holds', 0)} השהיות מגנות, {rv.get('legal', 0)} עצירות משפטיות"   # מבקר 289
               f" ו-{rv.get('paid_marks', 0) + rv.get('paid_unmarks', 0)} סימוני «שולם» ידניים"   # מנהל 579
+              + (f" (+{rv['paid_pending']} ממתינים לסנכרון — חשבוניות שנוצרו אחרי הגיבוי)"   # מנהל 580
+                 if rv.get("paid_pending") else "")
               + (f", {rv['skipped']} לא הוחלו (בעל העסק האחרון)." if rv["skipped"] else ".") if rv is not None else
               "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
               "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
