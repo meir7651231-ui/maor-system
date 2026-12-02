@@ -83,9 +83,12 @@ def ledger_apply(conn, rows: list[dict]) -> int:
 #   ent_iat                   iat של זכאות שבה השתנה המצב (מונוטוניות מחוץ ל-DB)
 #   cust_hold                 מבקר 289: השהיה מגנה ללקוח (קטין/פטירה/חדלות/מחלוקת/הבטחה/עצירה משפטית) או שחרורה
 #                             (מפתח = גיבוב מזהה הלקוח; שדות pause/disputed/legal — בלי הערה ובלי PII)
+#   inv_paid                  מנהל 579 (מבקר 372 NNNN): «שולם» ידני (paid=True) או ביטולו (paid=False) — מפתח = גיבוב
+#                             מזהה החשבונית; בלי סכום/מספר/PII
 # בשחזור — השבתות/הורדות מוחלות מחדש; סודות וזכאויות נבדקים מול היומן בזמן ריצה (verify / ingest).
 REVOCATION_ENV = "REVOCATION_LEDGER"
-_REV_KINDS = ("user_off", "user_on", "user_demote", "user_promote", "handoff_secret", "ent_iat", "cust_hold")
+_REV_KINDS = ("user_off", "user_on", "user_demote", "user_promote", "handoff_secret", "ent_iat", "cust_hold",
+              "inv_paid")
 
 
 def revocation_path(env=None) -> str | None:
@@ -107,6 +110,12 @@ def customer_key(external_id: str | None, cid: int) -> str:
     """מזהה יציב בין גיבוי לשחזור: external_id (ממערכת החשבוניות), ובלעדיו המזהה הפנימי. גיבוב בלבד."""
     base = f"ext:{external_id}" if external_id else f"id:{cid}"
     return hashlib.sha256(f"cust:{base}".encode()).hexdigest()
+
+
+def invoice_key(external_id: str | None, iid: int) -> str:
+    """כמו customer_key — external_id (מהמקור) יציב בין גיבוי לשחזור; בלעדיו המזהה הפנימי. גיבוב בלבד."""
+    base = f"ext:{external_id}" if external_id else f"id:{iid}"
+    return hashlib.sha256(f"inv:{base}".encode()).hexdigest()
 
 
 def secret_key(secret: str) -> str:
@@ -265,6 +274,45 @@ def holds_apply(conn, rows: list[dict]) -> dict:
     return res
 
 
+# ---------- «שולם» ידני (מנהל 579, מבקר 372 NNNN) ----------
+def paid_marks_apply(conn, rows: list[dict]) -> dict:
+    """מבקר 372🟡 NNNN: «שולם» ידני שבעל העסק סימן אחרי הגיבוי נעלם בשחזור ⇒ החשבונית חזרה «פתוחה» ואחרי שחרור
+    העצירה plan() הכין תזכורת גבייה על חשבונית ששולמה (המקור עדיין מציג אותה פתוחה — לכן סומנה ידנית). מחיל לפי
+    **המצב האחרון** ביומן לכל חשבונית: paid=True על חשבונית פתוחה ⇒ נסגרת כמו mark_paid_outside (owner_paid_at =
+    רגע הסימון, תזכורות פעילות מבוטלות); paid=False על חשבונית שנסגרה ב«שולם» ידני (סימון לפני הגיבוי, ביטול אחריו)
+    ⇒ נפתחת כמו reopen_invoice. חשבונית שהותממה / נסגרה במקור — לא נוגעים. מחזיר {paid_marks, paid_unmarks}."""
+    res = {"paid_marks": 0, "paid_unmarks": 0}
+    state: dict[str, dict] = {}
+    for r in rows:
+        if r["kind"] == "inv_paid" and isinstance(r.get("paid"), bool):
+            state[r["key"]] = r
+    if not state or not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='invoices'").fetchone():
+        return res
+    from .service import ACTIVE
+    for iid, ext, status, opa in conn.execute(
+            "SELECT id, external_id, status, owner_paid_at FROM invoices WHERE purged_at IS NULL").fetchall():
+        st = state.get(invoice_key(ext, iid))
+        if not st:
+            continue
+        at = st.get("at") or datetime.now().isoformat(timespec="seconds")
+        if st["paid"] and status == "open":
+            conn.execute("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
+                         "owner_paid_at=?, closed_at=? WHERE id=? AND status='open'", (at, at, at, iid))
+            conn.execute("UPDATE reminders SET status='cancelled', block_reason='restored_paid_mark' WHERE status IN "
+                         "(?,?) AND (invoice_id=? OR id IN (SELECT reminder_id FROM reminder_invoices "
+                         "WHERE invoice_id=?))", (*ACTIVE, iid, iid))
+            res["paid_marks"] += 1
+        elif not st["paid"] and status == "closed" and opa:
+            conn.execute("UPDATE invoices SET status='open', owner_paid_at=NULL, closed_at=NULL, close_reason=NULL "
+                         "WHERE id=? AND status='closed' AND owner_paid_at IS NOT NULL", (iid,))
+            res["paid_unmarks"] += 1
+    if (res["paid_marks"] or res["paid_unmarks"]) and _cols(conn, "audit"):
+        conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
+                     (datetime.now().isoformat(timespec="seconds"), "system", "restore_paid_marks", json.dumps(res)))
+    conn.commit()
+    return res
+
+
 # ---------- עצירה אחרי שחזור ----------
 def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
                   revocations: dict | None = None) -> None:
@@ -285,7 +333,8 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
             rev = ("⚠️ אין יומן שלילות (REVOCATION_LEDGER) — עובדות שהושבתו או הורדו מבעלים אחרי הגיבוי חזרו "
                    "להרשאה הקודמת, וסוד-מסירה של אורביט שהוחלף אחריו עובד שוב: בדקו במסך «צוות ותפקידים» "
                    "והנפיקו סוד-מסירה חדש. השהיות קטין/פטירה/מחלוקת ועצירות משפטיות שהוצבו אחרי הגיבוי נמחקו — "
-                   "סמנו אותן מחדש לפני החידוש. ")
+                   "סמנו אותן מחדש לפני החידוש. סימוני «שולם» ידניים מאז הגיבוי בוטלו — "
+                   "סמנו שוב חשבוניות ששולמו מחוץ למערכת. ")
         else:
             n_u = revocations.get("users_off", 0) + revocations.get("users_demoted", 0)
             rev = (f"יומן השלילות הוחל: {n_u} השבתות/הורדות הרשאה מאז הגיבוי הוחזרו. " if n_u else "")
@@ -293,6 +342,10 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
             if n_h or n_l:
                 rev += (f"השהיות מגנות מאז הגיבוי הוחזרו: {n_h} השהיות (קטין/פטירה/מחלוקת/הבטחה) ו-{n_l} עצירות "
                         "משפטיות. ")
+            n_pm, n_pu = revocations.get("paid_marks", 0), revocations.get("paid_unmarks", 0)
+            if n_pm or n_pu:
+                rev += (f"סימוני «שולם» ידניים מאז הגיבוי הוחזרו: {n_pm} חשבוניות נסגרו שוב ו-{n_pu} ביטולי סימון "
+                        "הוחלו. ")
             if revocations.get("skipped"):
                 rev += (f"⚠️ {revocations['skipped']} לא הוחלו כי אחרת לא היה נשאר בעל עסק פעיל — "
                         "בדקו במסך «צוות ותפקידים». ")

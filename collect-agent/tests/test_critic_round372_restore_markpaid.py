@@ -15,8 +15,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.test_critic_round289_restore_drops_protective_holds import _restored_after
 
 
@@ -33,7 +31,7 @@ def test_resume_after_backup_kept(svc, clock, tmp_path):
     assert s2.db.one("SELECT paused_reason FROM customers WHERE id=1")["paused_reason"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="NNNN: «שולם» ידני אחרי הגיבוי נעלם בשחזור ⇒ תזכורת על חשבונית ששולמה")
+
 def test_manual_paid_survives_restore(svc, clock, tmp_path):
     s2 = _restored_after(svc, clock, tmp_path, _mark)
     assert s2.db.one("SELECT owner_paid_at FROM invoices WHERE number='1001'")["owner_paid_at"]

@@ -119,7 +119,8 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
             # מבקר 289: + השהיות מגנות (קטין/פטירה/מחלוקת/עצירה משפטית) מאז הגיבוי — מאותו יומן
             if restore_guard.revocation_path(e):
                 rev_rows = restore_guard.revocations_read(e)
-                rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows)}
+                rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows),
+                       **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
             else:
                 rev = None
             restore_guard.mark_restored(out, at=datetime.now(UTC).isoformat(timespec="seconds"), source=str(src),
@@ -318,10 +319,11 @@ def main(argv: list[str]) -> int:
               file=sys.stdout if rep.get("ledger") else sys.stderr)
         rv = rep.get("revocations")   # מבקר 288א
         print(f"  יומן שלילות: {rv['users_off']} השבתות ו-{rv['users_demoted']} הורדות מבעלים הוחזרו, "
-              f"{rv.get('holds', 0)} השהיות מגנות ו-{rv.get('legal', 0)} עצירות משפטיות"   # מבקר 289
+              f"{rv.get('holds', 0)} השהיות מגנות, {rv.get('legal', 0)} עצירות משפטיות"   # מבקר 289
+              f" ו-{rv.get('paid_marks', 0) + rv.get('paid_unmarks', 0)} סימוני «שולם» ידניים"   # מנהל 579
               + (f", {rv['skipped']} לא הוחלו (בעל העסק האחרון)." if rv["skipped"] else ".") if rv is not None else
-              "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו והשהיות קטין/פטירה/מחלוקת/משפטיות "
-              "שהוצבו אחרי הגיבוי חזרו. בדקו ידנית.",
+              "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
+              "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
               file=sys.stdout if rv is not None else sys.stderr)
         return 0
     print("ok")

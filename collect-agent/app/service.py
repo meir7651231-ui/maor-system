@@ -2844,6 +2844,7 @@ class CollectService:
                               (now, now, now, iid)):   # critic 157
             raise ValueError("החשבונית כבר לא פתוחה")
         self._cancel_invoice(iid, "owner_marked_paid")
+        self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
         # מבקר 284ℹ️: בעל העסק סימן «שולם» בעצמו = הבדיקה של «שילמתי» נעשתה ⇒ הכרטיס יורד מיד (אותו כלל של 224:
@@ -2871,9 +2872,18 @@ class CollectService:
         self.audit(actor, "invoice_mark_paid_undone", {"invoice": iid, "number": inv["number"],
                                                        "amount_agorot": inv["amount_agorot"],
                                                        "marked_at": inv["owner_paid_at"]})
+        self._ledger_paid(iid, inv["external_id"], False, actor)
         self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
         self._restore_paid_claims_resolved_by_mark(inv["customer_id"], inv["owner_paid_at"])
         return dict(self._invoice(iid))
+
+    def _ledger_paid(self, iid: int, external_id: str | None, paid: bool, actor: str) -> None:
+        """מנהל 579 (מבקר 372 NNNN): «שולם» ידני וביטולו נרשמים גם ביומן השלילות מחוץ ל-DB — שחזור מגיבוי מחיל אותם
+        מחדש (restore_guard.paid_marks_apply). גיבוב מזהה החשבונית בלבד. כשל כתיבה לא מבטל את הסימון — רק audit."""
+        st = restore_guard.revoke("inv_paid", restore_guard.invoice_key(external_id, iid), at=_iso(self.clock()),
+                                  paid=paid)
+        if st == "failed":
+            self.audit(actor, "revocation_ledger_failed", {"invoice": iid, "kind": "inv_paid"})
 
     def _restore_paid_claims_resolved_by_mark(self, cid: int, marked_at: str) -> list[int]:
         """מנהל 572 (תקיפה עצמית של 570): «שילמתי» ⇒ השהיית `paid_claim` + כרטיס «לבדוק מול הרישומים». «שולם» ידני
