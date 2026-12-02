@@ -1444,16 +1444,26 @@ class CollectService:
                      else " (נבחר «השאר פתוחות»)")
         return self.already_decided_he(base, row)
 
-    def _notify_malformed(self, n: int) -> None:
+    def _notify_malformed(self, n: int, info: list | None = None) -> None:
         key = "malformed:" + self.clock().date().isoformat()
         if self.db.one("SELECT 1 FROM messages WHERE intent='doc_malformed' AND message_id=?", (key,)):
             return
+        info = list(info or [])
+        # מבקר 365 · CCCC: הסיבה האמיתית (מטבע / סכום או תאריך) ומספרי המסמכים — לא «סכום או תאריך» קבוע.
+        reasons = [r for r in ("מטבע", "סכום או תאריך") if any(x[0] == r for x in info)] or ["סכום או תאריך"]
+        nums = list(dict.fromkeys(x[1] for x in info if x[1]))
+        why = " / ".join(reasons)
+        body = f"{n} מסמכים ממערכת החשבוניות הגיעו עם נתון לא תקין ({why}), ולכן דולגו. "
+        if nums:
+            shown = ", ".join(nums[:5]) + (f" ועוד {len(nums) - 5}" if len(nums) > 5 else "")
+            body += f"מספרי מסמך: {shown}. "
+        if "מטבע" in reasons:
+            body += "קוד מטבע לא מוכר — יש לתקן את המטבע במסמך במערכת החשבוניות. "
+        body += "בסנכרון הזה גבי לא סגרה אף חשבונית, כדי לא לסמן בטעות חוב פתוח כשולם."
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(NULL,'system','owner',?,'doc_malformed',1,?,?)",
-                  (f"{n} מסמכים ממערכת החשבוניות הגיעו עם נתון לא תקין (סכום או תאריך), ולכן דולגו. "
-                   "בסנכרון הזה גבי לא סגרה אף חשבונית, כדי לא לסמן בטעות חוב פתוח כשולם.", key,
-                   _iso(self.clock())))
-        self.audit("system", "doc_malformed", {"count": n})
+                  (body, key, _iso(self.clock())))
+        self.audit("system", "doc_malformed", {"count": n, "reasons": reasons})
 
     def _notify_sync_page_cap(self, provider: str) -> None:
         """מנהל 431: כרטיס פתוח אחד (לא אחד ליום — הבעיה נמשכת עד שתטופל), בלי PII. יורד בסנכרון הבא שמצליח."""
@@ -1849,6 +1859,7 @@ class CollectService:
                                "(שלב 1: mock בלבד)")
         provider = source_provider(self.gi)
         self.gi.__dict__["malformed"] = 0
+        self.gi.__dict__["malformed_info"] = []
         # הפעלה 121: "היום" של חישוב המועד = שעון השירות (הנפקה רחוקה בעתיד = טעות בשנה)
         as_of_token = AS_OF.set(self.clock().date())
         try:
@@ -1879,7 +1890,7 @@ class CollectService:
         self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
         bad = self.gi.__dict__.get("malformed", 0)
         if bad:
-            self._notify_malformed(bad)
+            self._notify_malformed(bad, self.gi.__dict__.get("malformed_info") or [])
         out = self.ingest(invs, review=review, provider=provider, full=not bad)
         self._resolve_paid_claims_closed_at_source()   # מבקר 224
         self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב

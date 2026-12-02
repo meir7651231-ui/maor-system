@@ -182,9 +182,36 @@ def safe_map(owner: Any, fn: Any, *args: Any) -> Any:
     ב-`owner.malformed`. השירות לא סוגר חשבוניות בסנכרון שבו היה מסמך פגום (אולי זה הוא), ומתריע."""
     try:
         return fn(*args)
-    except (ValueError, ArithmeticError, TypeError, KeyError):
+    except (ValueError, ArithmeticError, TypeError, KeyError) as e:
         owner.__dict__["malformed"] = owner.__dict__.get("malformed", 0) + 1
+        # מבקר 365 · CCCC: הכרטיס לבעל העסק אמר תמיד «סכום או תאריך» — גם כשהמסמך נדחה בגלל מטבע (568),
+        # ובלי מספר מסמך. נרשמים הסיבה ומספר המסמך (אם קריא) כדי שהכרטיס יצביע על הבעיה האמיתית.
+        owner.__dict__.setdefault("malformed_info", []).append(
+            (malformed_reason(e), _doc_number_of(args[0] if args else None)))
         return None
+
+
+_DOC_NUMBER_KEYS = ("number", "documentNumber", "docnum", "doc_number", "document_number", "docNumber")
+_SAFE_DOC_NUMBER = re.compile(r"^[A-Za-z0-9\u0590-\u05FF/_.-]{1,20}$")
+
+
+def malformed_reason(e: BaseException) -> str:
+    """סיבת דחייה קריאה לבעל העסק: «מטבע» (parse_currency) או «סכום או תאריך» (כל השאר — ביט-זהה לניסוח הקודם)."""
+    msg = str(e.args[0]) if getattr(e, "args", None) and isinstance(e.args[0], str) else ""
+    return "מטבע" if msg.startswith("מטבע") else "סכום או תאריך"
+
+
+def _doc_number_of(doc: Any) -> str | None:
+    """מספר המסמך ממסמך גולמי של הספק — רק ערך קצר ונקי (לא טקסט חופשי לכרטיס)."""
+    if not isinstance(doc, dict):
+        return None
+    for k in _DOC_NUMBER_KEYS:
+        v = doc.get(k)
+        if isinstance(v, (int, str)) and not isinstance(v, bool):
+            t = str(v).strip()
+            if _SAFE_DOC_NUMBER.match(t):
+                return t
+    return None
 
 
 class IntegrationError(RuntimeError):

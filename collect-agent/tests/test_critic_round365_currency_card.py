@@ -48,7 +48,7 @@ def test_565_ack_bound_to_exact_name(svc):
         svc.update_settings({"business_name": "מבצע הנחה גדול"}, "owner", True)
 
 
-@pytest.mark.xfail(strict=True, reason="CCCC: כרטיס «מסמך פגום» אומר «סכום או תאריך» כשהסיבה היא מטבע")
+
 def test_malformed_card_names_currency(svc, fake_gi):
     _sync_cur(svc, fake_gi, "XYZ")
     body = svc.db.one("SELECT body FROM messages WHERE needs_owner=1")["body"]
