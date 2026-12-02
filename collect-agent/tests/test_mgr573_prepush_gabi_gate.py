@@ -144,3 +144,9 @@ def test_emergency_bypass(repo, tmp_path):
 def test_precommit_runs_ruff_on_staged_gabi_python():
     s = (ROOT / ".githooks" / "pre-commit").read_text(encoding="utf-8")
     assert "GABI_PY" in s and "ruff check" in s and "GABI_SKIP_PYGATE" in s
+
+
+def test_prepush_clears_git_env_for_gabi_tools():
+    # נמצא בדחיפה של 573 עצמה: מ-worktree ה-hook רץ עם GIT_DIR ⇒ tracked_sh() (git ls-files) נפל ב-pytest
+    s = HOOK.read_text(encoding="utf-8")
+    assert s.count("git rev-parse --local-env-vars") >= 2

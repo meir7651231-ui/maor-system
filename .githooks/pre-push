@@ -55,9 +55,10 @@ if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   command -v ruff >/dev/null 2>&1 || { echo "❌ שער גבי: ruff לא מותקן (pip install ruff) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
   [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
   echo "🐍 שער push (גבי): ruff check . + pytest -q"
-  ( cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+  ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+  # hook רץ עם GIT_DIR וכו׳ (worktree) ⇒ בדיקות שקוראות ל-git ls-files ייכשלו; מנקים את משתני git המקומיים
   GABI_LOG=$(mktemp)
-  ( cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+  ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
     tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
     echo "❌ pytest של collect-agent נכשל — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
     exit 1
