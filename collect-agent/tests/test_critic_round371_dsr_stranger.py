@@ -13,8 +13,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 
 def _stranger(svc):
     svc.sync()
@@ -25,7 +23,6 @@ def _stranger(svc):
     svc.inbound("sms", "050-1234567", "זה מספר שגוי, אני לא דנה")
     cid = svc.db.one("SELECT id FROM customers WHERE external_id='cl1'")["id"]
     return svc.customer_data_export(cid)
-
 
 def test_576_promise_in_customer_export(svc, fake_gi):
     svc.sync()
@@ -39,17 +36,12 @@ def test_576_promise_in_customer_export(svc, fake_gi):
     assert "customer_id" not in conv
     assert svc.business_export()["conversations"]
 
-
 def test_stranger_drafts_excluded(svc, fake_gi):
     assert _stranger(svc)["drafts"] == []
 
-
-@pytest.mark.xfail(strict=True, reason="LLLL: ההסדר שהוצע לזר מופיע בשורת השיחה בייצוא של הלקוחה")
 def test_stranger_plan_not_in_customer_conversation(svc, fake_gi):
     conv = _stranger(svc)["conversation"]
     assert conv is None or conv["offered_plan"] is None
 
-
-@pytest.mark.xfail(strict=True, reason="LLLL: הודעת הזר לפני «מספר שגוי» מיוצאת בתוכן מלא")
 def test_stranger_earlier_message_content_withheld(svc, fake_gi):
     assert not any("שלושה תשלומים" in (m.get("body") or "") for m in _stranger(svc)["messages"])

@@ -3417,14 +3417,35 @@ class CollectService:
                     third_mids.add(mid)
                 continue
             drafts.append(dr)
-        messages = []
+        raw_msgs = []
         for r in self.db.q("SELECT id,direction,channel,body,intent,created_at,delivery_status,message_id,"
                            "payload FROM messages WHERE customer_id=? ORDER BY id", (customer_id,)):
             m = dict(r)
             payload = m.pop("payload") or ""
             if m.pop("message_id") in third_mids and m["direction"] == "out":
                 continue
-            if m["intent"] == "wrong_person" or (m["direction"] == "in" and payload == compliance.THIRD_PARTY_PAYLOAD):
+            m["_third"] = m["intent"] == "wrong_person" or (
+                m["direction"] == "in" and payload == compliance.THIRD_PARTY_PAYLOAD)
+            raw_msgs.append(m)
+        # מנהל 578 (מבקר 371 🟡 LLLL): מי שענה «מספר שגוי» לא תמיד פותח בזה — «אפשר בשלושה תשלומים?» ואחר כך
+        # «זה מספר שגוי». כל הודעה נכנסת באותו ערוץ שקדמה לסימון (עד סימון «מספר שגוי» קודם באותו ערוץ) נשלחה
+        # מאותה כתובת — של הזר ⇒ השורה נשארת (התאריך = עובדה על הטיפול בחוב) בלי התוכן. כיוון זהיר: עדיף להסתיר
+        # גוף הודעה של הלקוחה עצמה (מופיע בייצוא העסקי) מאשר למסור לה תוכן של צד שלישי.
+        stranger_from: str | None = None
+        for i, m in enumerate(raw_msgs):
+            if not (m["_third"] and m["direction"] == "in"):
+                continue
+            stranger_from = stranger_from or m["created_at"]
+            for prev in reversed(raw_msgs[:i]):
+                if prev["channel"] != m["channel"] or prev["direction"] != "in":
+                    continue
+                if prev["_third"]:
+                    break
+                prev["_third"] = True
+                stranger_from = min(stranger_from, prev["created_at"])
+        messages = []
+        for m in raw_msgs:
+            if m.pop("_third"):
                 m["body"] = self._EXPORT_THIRD_PARTY_NOTE
             messages.append(m)
         plans_ = [dict(r) for r in self.db.q(
@@ -3439,6 +3460,9 @@ class CollectService:
             c = self.db.one("SELECT state,offered_plan,pause_until,updated_at FROM conversations "
                             "WHERE customer_id=?", (customer_id,))
             conversation = dict(c) if c else None
+            # LLLL: הסדר שהוצע בתוך ההתכתבות עם הזר (עודכן מאז ההודעה הראשונה שלו) הוצע לו, לא ללקוחה
+            if conversation and stranger_from and (conversation["updated_at"] or "") >= stranger_from:
+                conversation["offered_plan"] = None
         self.audit(actor, "customer_data_export", {"customer": customer_id})
         return {"customer": customer, "invoices": invoices, "reminders": reminders,
                 "messages": messages, "plans": plans_, "drafts": drafts, "conversation": conversation,
