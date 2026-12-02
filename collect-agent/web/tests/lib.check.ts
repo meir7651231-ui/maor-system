@@ -888,7 +888,17 @@ test('הפעלה 144: כתיבה שנקטעה ⇒ «לא ידוע אם נרשמ�
   assert.deepEqual(diffPatch(...Object.values(mergeServerForm(base, typed, { ...base, owner_name: 'רות' })) as [typeof base, typeof base]), {});
   const st = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');
   assert.match(st, /if \(!on \|\| my !== reqSeq\.current\) return;/, 'תשובה ישנה לא נכתבת לטופס');
-  assert.match(st, /reqSeq\.current\+\+;[^\n]*\n\s*const s = await api\.saveSettings\(patch\);\n\s*reqSeq\.current\+\+;/);
+  assert.match(st, /reqSeq\.current\+\+;[^\n]*\n\s*const sent = f;[^\n]*\n\s*const s = await api\.saveSettings\(patch\);\n\s*reqSeq\.current\+\+;/);
+  // מנהל 577 (CI אדום מאז 574): «שמירה» באוויר, המשתמש מקליד שם אחר ⇒ התשובה (setF(toForm(s))) דרסה את מה
+  // שהוקלד, הטופס חזר ל«לא נערך» ו«שמירה» נשארה כבויה. עכשיו התשובה ממוזגת מול מה שנשלח.
+  assert.doesNotMatch(st, /setF\(toForm\(s\)\)/, 'תשובת השמירה לא דורסת עריכה שהוקלדה בזמן השמירה');
+  assert.match(st, /mergeServerForm\(sent, cur\.current\.f, toForm\(s\)\)/);
+  const sent = { ...base, business_name: 'מבצע 50%' };
+  const during = { ...sent, business_name: 'הנחה מיוחדת' };   // הוקלד אחרי ששלחנו
+  const saved = mergeServerForm(sent, during, { ...sent, owner_name: 'נועה א' });
+  assert.equal(saved.f.business_name, 'הנחה מיוחדת'); assert.equal(saved.f.owner_name, 'נועה א');
+  assert.deepEqual(diffPatch(saved.orig, saved.f), { business_name: 'הנחה מיוחדת' });   // «שמירה» נשארת פעילה
+  assert.deepEqual(mergeServerForm(sent, sent, sent), { orig: sent, f: sent });       // בלי הקלדה ⇒ כמו קודם
 });
 
 test('הפעלה 145: טיוטת ההגדרות שורדת סשן שפג (בזיכרון בלבד) ונמחקת ביציאה יזומה; ה-toast בהגדרות לא על סרגל השמירה', async () => {

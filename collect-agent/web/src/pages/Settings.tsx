@@ -105,10 +105,12 @@ export function Settings() {
     try {
       if (live) {
         reqSeq.current++;   // טעינה שכבר באוויר משקפת את המצב שלפני השמירה
+        const sent = f;      // מנהל 577: מה שנשלח — עריכה שהוקלדה בזמן שהשמירה באוויר לא נדרסת בתשובה
         const s = await api.saveSettings(patch);
         reqSeq.current++;
         setPromoAck(false);
-        setServer(s); setOrig(toForm(s)); setF(toForm(s));
+        const m = mergeServerForm(sent, cur.current.f, toForm(s));
+        setServer(s); setOrig(m.orig); setF(m.f);
         await reload().catch(() => { /* נשמר; כשל ברענון ⇒ הפס «הנתונים לא עודכנו» */ }); // שם העסק בהודעות מתעדכן
         showToast('✓ נשמר בשרת');
       } else {

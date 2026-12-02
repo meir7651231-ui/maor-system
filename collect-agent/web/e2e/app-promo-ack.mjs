@@ -84,8 +84,11 @@ try {
     const prevOwner = await owner.inputValue();
     const nextOwner = prevOwner ? prevOwner + ' א' : 'בעלת העסק';
     await owner.fill(nextOwner);
+    // מנהל 577: מחכים לתשובת ה-PUT ולסוף השמירה — ההודעה «✓ נשמר בשרת» של שלב 2 עוד על המסך ולא מעידה על כלום
+    const r3 = p.waitForResponse(r => /\/settings$/.test(r.url()) && r.request().method() === 'PUT');
     await save.click();
-    await p.getByText('✓ נשמר בשרת').first().waitFor();
+    ok((await r3).status() === 200, `${name}: שמירת שם החתימה נכשלה`);
+    await p.waitForFunction(() => document.querySelector('[data-testid="settings-save"]')?.disabled);   // נשמר ⇒ אין מה לשמור
     ok(await p.getByTestId('promo-ack').count() === 0, `${name}: אישור התבקש שוב לאותו שם`);
     const s2 = await settings();
     ok(JSON.stringify(s2).includes(nextOwner), `${name}: שם החתימה לא נשמר`);
