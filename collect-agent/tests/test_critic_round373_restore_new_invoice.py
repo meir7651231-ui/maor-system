@@ -29,7 +29,6 @@ def test_579_mark_after_backup_restored(svc, clock, tmp_path):
     assert s2.db.one("SELECT status FROM invoices WHERE number='1001'")["status"] == "closed"
 
 
-@pytest.mark.xfail(strict=True, reason="PPPP: «שולם» על חשבונית שנקלטה אחרי הגיבוי לא מוחל — נקלטת מחדש פתוחה")
 def test_mark_on_invoice_synced_after_backup(svc, fake_gi, clock, tmp_path):
     def after(s):
         fake_gi.docs.append(gi_doc(8))
