@@ -56,7 +56,6 @@ def test_559_uuu_examples_blocked(svc, name):
     assert not _ok(svc, name)
 
 
-@pytest.mark.xfail(strict=True, reason="VVV: 43/60 צירופים פרסומיים עוברים כשם עסק")
 def test_promo_fuzz_miss_rate_under_10pct(svc):
     missed = [n for n in PROMO if _ok(svc, n)]
     assert len(missed) <= len(PROMO) // 10, missed
