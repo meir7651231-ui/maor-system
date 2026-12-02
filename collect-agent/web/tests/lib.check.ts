@@ -292,7 +292,7 @@ test('הודעות מערכת לבעל העסק: רק direction=system, סוף �
   assert.equal(n[1].title, 'הודעה מגבי');
 });
 
-import { diffPatch, explainImportError, explainSettingsError, SOURCE_SYSTEMS, sourceLabel, toForm, validate, vatOk, type DesignSettings } from '../src/lib/settings.ts';
+import { diffPatch, explainImportError, explainSettingsError, needsPromoAck, SOURCE_SYSTEMS, sourceLabel, toForm, validate, vatOk, type DesignSettings } from '../src/lib/settings.ts';
 test('הגדרות: PUT חלקי בלבד, ולידציה כמו בשרת, שגיאות בעברית', () => {
   const s: DesignSettings = {
     business_name: 'סטודיו דמו', owner_name: '', vat_id: '', reply_email: 'owner@example.com',
@@ -314,6 +314,12 @@ test('הגדרות: PUT חלקי בלבד, ולידציה כמו בשרת, שג�
   assert.ok(validate({ ...a, pay_url: 'http://pay.example/x' }).pay_url);
   assert.ok(validate({ ...a, business_name: 'x' }).business_name);
   assert.equal(explainSettingsError("sms_sender_id: String should match pattern '^[A-Za-z0-9]{1,11}$'"), 'שם השולח: ערך לא תקין');
+  // מנהל 574: 422 של שם פרסומי ⇒ שורה קצרה שמפנה לתיבה, בלי שם השדה הטכני ובלי לשכפל את ההסבר
+  const promo = explainSettingsError('שם העסק נראה כמו פרסומת (מבצע/הנחה/דחיפות). אם זה באמת השם של העסק — אשרו פעם אחת. האישור נרשם (business_name_promo_ack).');
+  assert.ok(!promo.includes('business_name_promo_ack') && !promo.includes('ס׳30א') && promo.includes('בתיבה'));
+  // …והתיבה עדיין נפתחת מהשגיאה (needsPromoAck היה תלוי בשם השדה שבטקסט — נמצא ב-e2e)
+  assert.equal(needsPromoAck(null, `לא נשמר: ${promo}`), true);
+  assert.equal(needsPromoAck(null, 'לא נשמר: שם העסק: 2–40 תווים'), false);
   assert.equal(explainSettingsError('קישור התשלום חייב להיות https בדומיין של bit: pay.example'), 'קישור התשלום חייב להיות https בדומיין של bit: pay.example');
 });
 

@@ -57,8 +57,10 @@ export interface DesignSettings {
 }
 /** מנהל 565: השרת דחה שם שסומן כפרסומי וממתין לאישור חד-פעמי (לא חסימה). */
 export const PROMO_ACK_FIELD = 'business_name_promo_ack';
+/** מנהל 574: ההודעה הקצרה ליד «שמירה» כשהשרת דורש אישור לשם (במקום ההסבר המלא עם שם השדה הטכני). */
+export const PROMO_ACK_ERR = 'שם העסק צריך אישור חד-פעמי — סמנו «זה השם האמיתי של העסק» בתיבה למעלה ושמרו שוב';
 export const needsPromoAck = (s: DesignSettings | null, err: string | null) =>
-  !!s?.business_name_promo?.needs_ack || !!err?.includes(PROMO_ACK_FIELD);
+  !!s?.business_name_promo?.needs_ack || !!err?.includes(PROMO_ACK_FIELD) || !!err?.includes(PROMO_ACK_ERR);
 export interface SettingsForm {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
   sender: string; pay_provider: PayProvider; pay_url: string;
@@ -154,6 +156,9 @@ const FIELD_HE: Record<string, string> = {
 };
 /** הודעת 422 מהשרת ⇒ עברית (קודי שדה של pydantic מתורגמים; טקסט עברי נשאר כמו שהוא). */
 export function explainSettingsError(detail: string): string {
+  // מנהל 574 (נמצא ב-e2e app-promo-ack): שם שסומן כפרסומי ⇒ ההסבר המלא כבר בתיבת האישור. כאן היה משוכפל כולו,
+  // עם שם השדה הטכני «(business_name_promo_ack)» ⇒ שורה קצרה שמפנה לתיבה.
+  if (detail.includes(PROMO_ACK_FIELD)) return PROMO_ACK_ERR;
   return detail.split('; ').map(part => {
     const m = /^(\w+): (.*)$/.exec(part);
     if (!m) return part;
