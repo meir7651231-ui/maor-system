@@ -56,7 +56,11 @@ def test_missed_plan_moves_invoice_and_drops_card(svc, clock):
     assert a["why"] == "moved"
     mv = svc.db.one("SELECT detail FROM audit WHERE action='csv_contact_changed'")["detail"]
     assert json.loads(mv)["deferred"] is True
-    assert "דנה" not in mv and "050" not in mv
+    detail = json.loads(mv)
+    # IIII (מבקר 369): mv כולל old_code_sha (hex אקראי) ⇒ «050» כתת-מחרוזת נכשל ~1.5%. בודקים את הערכים, לא את ה-hash.
+    vals = [str(v) for k, v in detail.items() if not k.endswith("_sha")]
+    assert not any("דנה" in v or "050" in v for v in vals), detail
+    assert "דנה" not in mv
 
 
 def test_pause_is_released_and_not_inherited(svc, clock):

@@ -7,6 +7,7 @@ set -uo pipefail
 
 PROTECTED="main|master|production"
 REPO=$(git rev-parse --show-toplevel)
+GABI_SHA=""       # מבקר 369 · GGGG: ה-commit שנדחף (לא עץ העבודה) הוא מה שנבדק
 GABI_TOUCHED=""   # מבקר 368 · FFFF: האם הדחיפה נוגעת ב-collect-agent/ (גבי)
 
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -39,7 +40,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     else
       CHANGED="collect-agent/?"   # אין בסיס לחישוב ⇒ שמרני: מריצים את השער
     fi
-    echo "$CHANGED" | grep -q '^collect-agent/' && GABI_TOUCHED=1
+    echo "$CHANGED" | grep -q '^collect-agent/' && { GABI_TOUCHED=1; GABI_SHA="$local_sha"; }
   fi
 done
 
@@ -47,8 +48,20 @@ done
 # הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
 if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   GABI_DIR="$REPO/collect-agent"
+  # GGGG (מבקר 369): בודקים את ה-commit שנדחף, לא את עץ העבודה. HEAD==הנדחף ו-collect-agent/ נקי ⇒ במקום (מהיר);
+  # אחרת (תיקון לא-מקומט / git push X:collect-agent / ענף אחר) ⇒ worktree זמני מנותק על ה-commit הנדחף.
+  GABI_TMPWT=""
+  if [[ -n "$GABI_SHA" ]]; then
+    if [[ "$(git rev-parse HEAD 2>/dev/null)" != "$GABI_SHA" || -n "$(git status --porcelain -- collect-agent 2>/dev/null)" ]]; then
+      GABI_TMPWT=$(mktemp -d)/wt
+      git worktree add -q --detach "$GABI_TMPWT" "$GABI_SHA" >/dev/null 2>&1 || { echo "❌ שער גבי: לא הצלחתי לחלץ את ה-commit הנדחף ${GABI_SHA:0:9} לבדיקה (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+      trap 'git worktree remove --force "$GABI_TMPWT" >/dev/null 2>&1; rm -rf "$(dirname "$GABI_TMPWT")"' EXIT
+      echo "🔎 שער גבי: עץ העבודה שונה מה-commit הנדחף ⇒ בודק את ${GABI_SHA:0:9} ב-worktree זמני"
+      GABI_DIR="$GABI_TMPWT/collect-agent"
+    fi
+  fi
   GABI_PYTHON=""
-  for cand in "$GABI_DIR/.venv/bin/python" "${GABI_PYTHON_BIN:-}" python3 python3.13 python3.12 python3.11; do
+  for cand in "$REPO/collect-agent/.venv/bin/python" "${GABI_PYTHON_BIN:-}" python3 python3.13 python3.12 python3.11; do
     [[ -n "$cand" ]] || continue
     if "$cand" -c "import pytest" >/dev/null 2>&1; then GABI_PYTHON="$cand"; break; fi
   done

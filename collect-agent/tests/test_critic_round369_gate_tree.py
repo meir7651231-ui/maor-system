@@ -23,8 +23,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 from tests.test_mgr573_prepush_gabi_gate import _commit, _git, _push, repo  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,7 +45,6 @@ def test_573_committed_red_blocks(repo):  # noqa: F811
     assert _push(r, b, base).returncode == 1
 
 
-@pytest.mark.xfail(strict=True, reason="GGGG: השער בודק את עץ העבודה, לא את ה-commit שנדחף")
 def test_gate_checks_pushed_commit_not_worktree(repo):  # noqa: F811
     r, b = repo
     base = _git(r, "rev-parse", "HEAD")
@@ -57,7 +54,6 @@ def test_gate_checks_pushed_commit_not_worktree(repo):  # noqa: F811
     assert _push(r, b, base).returncode == 1
 
 
-@pytest.mark.xfail(strict=True, reason="IIII: «050» נבדק כתת-מחרוזת בתוך sha אקראי ⇒ נכשל ~1.5%")
 def test_mgr409_pii_check_not_substring_of_hash():
     src = (ROOT / "collect-agent" / "tests" / "test_mgr409_plan_contact_card_after_plan.py").read_text(encoding="utf-8")
     assert not re.search(r'"050" not in mv\b', src)
