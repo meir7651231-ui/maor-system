@@ -42,8 +42,8 @@ def test_566_doc_numbers(svc, fake_gi, num, shown):
     assert pv["block_reason"] is None and ((f"חשבונית {num} " in sms) is shown)
 
 
-@pytest.mark.xfail(strict=True, reason="BBBB: קוד מטבע לא מוכר מה-API (XYZ) נשלח ללקוח")
 def test_unknown_api_currency_not_sent(svc, fake_gi):
+    """מנהל 568: BBBB תוקן — היה xfail strict. XYZ ⇒ מסמך פגום, לא נקלט."""
     _sync(svc, fake_gi, currency="XYZ")
     rows = svc.db.q("SELECT id FROM reminders")
     msgs = svc.preview(rows[0]["id"])["messages"] if rows else []

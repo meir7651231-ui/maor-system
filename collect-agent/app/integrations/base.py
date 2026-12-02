@@ -71,6 +71,18 @@ _CURRENCY_ALIASES = {
     "GBP": "GBP", "£": "GBP", "ליש\"ט": "GBP",
 }
 _ISO_CODE = re.compile(r"^[A-Z]{3}$")
+# מנהל 568 (מבקר 364 · BBBB): «XYZ» מה-API התאים לתבנית 3 האותיות ⇒ «ע"ס XYZ 1,200» ב-SMS לחייב.
+# עכשיו רק קודי ISO 4217 פעילים (מטבעות מדינה). קודי X (מתכות, XTS בדיקה, XXX «אין מטבע») ושאר
+# 3 אותיות שאינן מטבע ⇒ ValueError (CSV: שורה נדחית · API: מסמך פגום + כרטיס לבעל העסק).
+_ISO_4217 = frozenset("""
+AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD
+GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT
+LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR
+NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP
+STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF
+XPF YER ZAR ZMW ZWL
+""".split())
 
 
 def parse_currency(v: Any) -> str:
@@ -79,7 +91,7 @@ def parse_currency(v: Any) -> str:
     'ש"ח'/'NIS'/'ils'/'₪' נשמרו כמטבעות **שונים** מ-ILS: התזכורת הציגה 'ש"ח 1,200' / 'NIS 1,200'
     במקום '1,200 ₪', ושתי חשבוניות של אותו לקוח (ILS + 'ש"ח') נחשבו «מטבעות מעורבים» ⇒ אין תזכורת
     מאוחדת. וגם: טקסט חופשי (קישור, שורה חדשה) נכנס כמו שהוא לגוף ה-SMS. עכשיו: כינוי מוכר ⇒ קוד,
-    קוד ISO של 3 אותיות ⇒ כמו שהוא, וכל השאר ⇒ ValueError (CSV: שורה נדחית · API: מסמך פגום)."""
+    קוד ISO 4217 פעיל ⇒ כמו שהוא (568), וכל השאר ⇒ ValueError (CSV: שורה נדחית · API: מסמך פגום)."""
     if v is None:
         return "ILS"
     if not isinstance(v, str):
@@ -92,7 +104,7 @@ def parse_currency(v: Any) -> str:
     code = _CURRENCY_ALIASES.get(t) or _CURRENCY_ALIASES.get(t.upper())
     if code:
         return code
-    if _ISO_CODE.match(t.upper()) and t.isascii():
+    if _ISO_CODE.match(t.upper()) and t.isascii() and t.upper() in _ISO_4217:
         return t.upper()
     raise ValueError(f"מטבע לא מוכר: {v!r}")
 
