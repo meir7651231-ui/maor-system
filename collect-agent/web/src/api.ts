@@ -159,6 +159,8 @@ export interface Draft {
   queued_reason?: string; decided_at?: string | null;
   /** מנהל 450: בתור מאז + ימים שלמים עד חזרה לאישור / ביטול (inbox._queued_age). חסר בשרת ישן. */
   queued_since?: string | null; queued_days_left?: number | null;
+  /** מנהל 562: תגי מנוע מותרים לכרטיס (inbox._CARD_TAGS) — paid_foreign_currency. חסר בשרת ישן. */
+  tags?: string[];
 }
 export interface InboundResult { intent: string; escalate?: boolean; escalation?: string; auto_reply?: string | null; draft_id?: number | null; owner_summary?: string; owner_actions?: string[] }
 export interface OutMsg { id: string; channel: 'sms' | 'email'; to: string; body: string }

@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS drafts (
   created_at TEXT NOT NULL,
   decided_at TEXT, decided_by TEXT, edited INTEGER NOT NULL DEFAULT 0,
   sent_at TEXT, message_id TEXT,
-  total_agorot INTEGER                -- יתרה פתוחה ברגע הניסוח (אימות סכום לפני שליחה)
+  total_agorot INTEGER,               -- יתרה פתוחה ברגע הניסוח (אימות סכום לפני שליחה)
+  tags TEXT                           -- מנהל 562: תגי המנוע (JSON) — אותות לכרטיס (💱 מטבע זר)
 );
 -- critic סבב 64: _customer_block בודק «הודעה של הלקוח ממתינה לבעל העסק» לכל חשבונית בדשבורד ובתכנון
 CREATE INDEX IF NOT EXISTS ix_drafts_cust ON drafts(customer_id, status);
@@ -164,6 +165,19 @@ def _alert_kind(d: Decision) -> str:
     return d.intent.value
 
 
+# מנהל 562: תגים שהכרטיס מציג (allowlist — לא חושפים את כל תגי המנוע לממשק). 💱 = «שילם/ה במטבע זר»:
+# כפתור «✓ שולם · 1,200 ₪» על «שילמתי 300 דולר» הזמין סגירת כל החשבונית בלי המרה.
+_CARD_TAGS = ("paid_foreign_currency",)
+
+
+def _card_tags(r) -> list[str]:
+    try:
+        raw = json.loads(r["tags"] or "[]") if "tags" in r.keys() else []
+    except (ValueError, TypeError):
+        return []
+    return [t for t in raw if t in _CARD_TAGS] if isinstance(raw, list) else []
+
+
 # כוונות שהופכות הודעה מכתובת משותפת לכרטיס דחוף אחד (נושא 5)
 _SHARED_URGENT = (Intent.DISTRESS, Intent.MINOR, Intent.LEGAL, Intent.DISPUTE, Intent.OPT_OUT,
                   Intent.WRONG_PERSON)
@@ -183,6 +197,8 @@ class ConversationInbox:
                 self.db.conn.execute("ALTER TABLE drafts ADD COLUMN total_agorot INTEGER")
             if "claimed_at" not in cols:    # critic סבב 40: תפיסה לשליחה (כמו reminders, 39.1)
                 self.db.conn.execute("ALTER TABLE drafts ADD COLUMN claimed_at TEXT")
+            if "tags" not in cols:          # מנהל 562: DB קיים מלפני העמודה ⇒ NULL = אין תגים
+                self.db.conn.execute("ALTER TABLE drafts ADD COLUMN tags TEXT")
             self.db.conn.commit()
 
     # ---------- כתובת משותפת + דחוף (נושא 5) ----------
@@ -963,12 +979,13 @@ class ConversationInbox:
         body = self._with_footer(cust, channel, d.reply, d.intent.value) if d.reply else ""
         return self.db.x(
             "INSERT INTO drafts(customer_id,channel,to_addr,body,intent,status,escalate,owner_summary,"
-            "owner_actions,plan_id,created_at,total_agorot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "owner_actions,plan_id,created_at,total_agorot,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cust["id"], channel, self._addr(cust, channel), body, d.intent.value, status,
              d.escalate.value,
              d.owner_summary,
              json.dumps(list(d.owner_actions), ensure_ascii=False), plan_id,
-             _iso(self.svc.clock()), self._open_total(cust["id"])))
+             _iso(self.svc.clock()), self._open_total(cust["id"]),
+             json.dumps([t for t in d.tags if t in _CARD_TAGS])))
 
     # ---------- הסרה בכל הודעה + אימות סכום ----------
     def _open_total(self, cid: int) -> int:
@@ -1041,7 +1058,8 @@ class ConversationInbox:
         system = getattr(getattr(self.svc, "s", None), "source_system", None)
         return [self._with_queue_reason(dict(r) | {"owner_actions": [source_wording(str(a), system) for a in
                                                                      json.loads(r["owner_actions"] or "[]")],
-                                                   "amount_check": self._amount_check(r)}) for r in rows]
+                                                   "amount_check": self._amount_check(r),
+                                                   "tags": _card_tags(r)}) for r in rows]
 
     def _amount_check(self, dr) -> list[dict]:
         """critic סבב 48: כמו הפעלה 123 בתזכורות — טיוטה עם כסף ללקוח שיש לו חשבונית פתוחה בסכום חריג (פי 50

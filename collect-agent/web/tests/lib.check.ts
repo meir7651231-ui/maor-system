@@ -1918,7 +1918,8 @@ test('מנהל 491: טוסט אחרי אישור הפתוחות — «הוכנו
 
 test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — אותו markPaid, חימוש דו-שלבי, רק לחשבוניות הפתוחות של הלקוח', () => {
   const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf-8');
-  assert.match(src, /d\.intent === 'paid_claim' && <PaidClaimActions customerId=\{d\.customer_id\} \/>/);
+  // מנהל 562: + foreign={foreign} (💱 מטבע זר) — אותו רכיב, אותו גידור
+  assert.match(src, /d\.intent === 'paid_claim' && <PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} \/>/);
   const fn = src.slice(src.indexOf('function PaidClaimActions'));
   assert.match(fn, /i\.status !== 'paid' && customerOf\(i\.customerId\)\?\.backendId === customerId/);   // בחי: c<iid> ⇒ backendId
   assert.match(fn, /await markPaid\(id\)/);                       // אותו מסלול של מסך החשבוניות (store ⇒ POST mark-paid)
