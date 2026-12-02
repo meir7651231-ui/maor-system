@@ -19,12 +19,9 @@ from __future__ import annotations
 import contextlib
 from datetime import timedelta
 
-import pytest
-
 from tests.test_critic_round344_team_concurrency import _api
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQ: הודעת זר 10 ימים לפני «מספר שגוי» גלויה בעיון של הלקוחה")
 def test_stranger_message_10_days_before_masked(svc, clock):
     svc.sync()
     for r in svc.plan():

@@ -3460,6 +3460,8 @@ class CollectService:
         # מאותה כתובת — של הזר ⇒ השורה נשארת (התאריך = עובדה על הטיפול בחוב) בלי התוכן. כיוון זהיר: עדיף להסתיר
         # גוף הודעה של הלקוחה עצמה (מופיע בייצוא העסקי) מאשר למסור לה תוכן של צד שלישי.
         stranger_from: str | None = None
+        own = {a for a in (normalize_il_phone(row["phone"] or ""), (row["email"] or "").strip().lower()) if a}
+        review: dict[int, dict] = {}
         for i, m in enumerate(raw_msgs):
             if not (m["_third"] and m["direction"] == "in"):
                 continue
@@ -3475,12 +3477,18 @@ class CollectService:
                     break
                 at = _dt(prev["created_at"])
                 if anchor and at and anchor - at > timedelta(days=self.STRANGER_CHAIN_GAP_DAYS):
+                    # מנהל 582 (מבקר 374 🟡 QQQQ): זמן לבדו לא מבדיל בין «שילמתי» של הלקוחה מלפני 60 יום לבין זר
+                    # שכתב «רונית, 054-7777777» 10 ימים לפני «מספר שגוי». מעבר לפער: הודעה עם טלפון/מייל שאינם
+                    # של הלקוחה ⇒ פרטי צד שלישי ⇒ מוסתרת; השאר נשאר גלוי אבל מסומן «לבדוק לפני מסירה».
+                    self._export_review_older(raw_msgs[:raw_msgs.index(prev) + 1], m["channel"], own, review)
                     break
                 anchor = at or anchor
                 prev["_third"] = True
                 stranger_from = min(stranger_from, prev["created_at"])
         messages = []
         for m in raw_msgs:
+            if m["_third"]:
+                review.pop(m["id"], None)
             if m.pop("_third"):
                 m["body"] = self._EXPORT_THIRD_PARTY_NOTE
             messages.append(m)
@@ -3502,9 +3510,40 @@ class CollectService:
         self.audit(actor, "customer_data_export", {"customer": customer_id})
         return {"customer": customer, "invoices": invoices, "reminders": reminders,
                 "messages": messages, "plans": plans_, "drafts": drafts, "conversation": conversation,
+                "review_before_handover": sorted(review.values(), key=lambda r: r["message_id"]),
                 "generated_at": _iso(self.clock()),
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים."}
+
+    _EXPORT_REVIEW_NOTE = ("נשלחה מהכתובת שסומנה מאוחר יותר «מספר שגוי», לפני הסימון. ייתכן שנכתבה ע״י צד שלישי — "
+                           "בדקו לפני מסירת העיון.")
+
+    def _export_review_older(self, older: list[dict], channel: str, own: set[str], review: dict) -> None:
+        """מנהל 582 (QQQQ): הודעות נכנסות באותו ערוץ שקודמות לפער — עד סימון «מספר שגוי» קודם. טלפון/מייל זר
+        בגוף ⇒ _third (מוסתר); אחרת נשאר גלוי ונכנס לרשימת «לבדוק לפני מסירה» (בלי תוכן)."""
+        for prev in reversed(older):
+            if prev["channel"] != channel or prev["direction"] != "in":
+                continue
+            if prev["_third"]:
+                break
+            if self._has_foreign_contact(prev["body"] or "", own):
+                prev["_third"] = True
+            else:
+                review[prev["id"]] = {"message_id": prev["id"], "created_at": prev["created_at"],
+                                      "note": self._EXPORT_REVIEW_NOTE}
+
+    @staticmethod
+    def _has_foreign_contact(body: str, own: set[str]) -> bool:
+        from .conversation import _PHONE_RX
+        # חלק מקומי ASCII — «ל-c1@example.com» לא נבלע לתוך הכתובת (\w תופס עברית)
+        for e in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+", body):
+            if e.strip(".-_%+").lower() not in own:
+                return True
+        for ph in _PHONE_RX.findall(body):
+            n = normalize_il_phone(ph)
+            if n and n not in own:   # אסמכתא/מספר חשבונית ארוך ⇒ לא טלפון ⇒ לא נחשב
+                return True
+        return False
 
     # מנהל 581 (OOOO): פער מרבי בין הודעות נכנסות רצופות שעוד נחשבות לאותה התכתבות עם מי שענה «מספר שגוי»
     STRANGER_CHAIN_GAP_DAYS = 7
