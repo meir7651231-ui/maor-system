@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 PROMO = [
     "מבצע פסח", "הנחת קיץ", "סייל אביב", "מחירי סוף עונה", "מחיר היכרות", "מחיר השקה", "הכל במחיר עלות",
     "מחירים שלא תאמינו", "הזדמנות אחרונה", "רק השבוע", "מוגבל ל-24 שעות", "עד חצות", 'בלי מע"מ',
@@ -46,7 +44,6 @@ def test_560_training_set_and_new_legit(svc):
     assert len([n for n in LEGIT if not _ok(svc, n)]) <= 2
 
 
-@pytest.mark.xfail(strict=True, reason="WWW: על סט מוחזק 13/30 צירופים פרסומיים עוברים")
 def test_heldout_promo_miss_rate_under_10pct(svc):
     missed = [n for n in PROMO if _ok(svc, n)]
     assert len(missed) <= 3, missed
