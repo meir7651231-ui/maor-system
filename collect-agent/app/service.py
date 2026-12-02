@@ -3433,9 +3433,15 @@ class CollectService:
         # מנהל 553 (מבקר 354 🟡 PPP): טיוטה ממתינה / תזכורת שטרם יצאה נושאות טוקן הסרה **חי** (/u/<token>) —
         # בקובץ הייצוא מוסווה כמו בהודעות שנשלחו (critic 6). ה-DB לא משתנה: הטיוטה עדיין יוצאת עם הקישור העובד.
         reminders, messages, drafts = (_redact_rows(x) for x in (reminders, messages, drafts))
+        # מבקר 370 · KKKK: מצב השיחה עם הלקוח (הבטחת תשלום ומועדה, הסדר שהוצע לו) — מידע עליו (זכות העיון)
+        conversation = None
+        if self._table_exists("conversations"):
+            c = self.db.one("SELECT state,offered_plan,pause_until,updated_at FROM conversations "
+                            "WHERE customer_id=?", (customer_id,))
+            conversation = dict(c) if c else None
         self.audit(actor, "customer_data_export", {"customer": customer_id})
         return {"customer": customer, "invoices": invoices, "reminders": reminders,
-                "messages": messages, "plans": plans_, "drafts": drafts,
+                "messages": messages, "plans": plans_, "drafts": drafts, "conversation": conversation,
                 "generated_at": _iso(self.clock()),
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים."}
@@ -3450,6 +3456,9 @@ class CollectService:
         ("reminders", "SELECT * FROM reminders ORDER BY id", frozenset({"payload"})),
         ("reminder_invoices", "SELECT * FROM reminder_invoices ORDER BY reminder_id", frozenset()),
         ("plans", "SELECT * FROM plans ORDER BY id", frozenset()),
+        # מבקר 370 · KKKK: מצב השיחה — הבטחת תשלום (promised + pause_until) וההסדר שהוצע (offered_plan) הם
+        # מידע עסקי על החוב (לא סוד/גיבוב) ⇒ מיוצאים. bot_turns = מונה פנימי, נשאר (לא PII).
+        ("conversations", "SELECT * FROM conversations ORDER BY customer_id", frozenset()),
         ("messages", "SELECT * FROM messages ORDER BY id", frozenset({"payload"})),
         ("drafts", "SELECT * FROM drafts ORDER BY id", frozenset({"to_addr"})),
         ("dsr", "SELECT * FROM dsr ORDER BY id", frozenset()),

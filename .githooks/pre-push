@@ -7,7 +7,7 @@ set -uo pipefail
 
 PROTECTED="main|master|production"
 REPO=$(git rev-parse --show-toplevel)
-GABI_SHA=""       # מבקר 369 · GGGG: ה-commit שנדחף (לא עץ העבודה) הוא מה שנבדק
+GABI_SHAS=""      # מבקר 369 · GGGG: ה-commit שנדחף (לא עץ העבודה) הוא מה שנבדק · מבקר 370 · JJJJ: כל ref שנוגע — לא רק האחרון
 GABI_TOUCHED=""   # מבקר 368 · FFFF: האם הדחיפה נוגעת ב-collect-agent/ (גבי)
 
 while read -r local_ref local_sha remote_ref remote_sha; do
@@ -40,26 +40,13 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     else
       CHANGED="collect-agent/?"   # אין בסיס לחישוב ⇒ שמרני: מריצים את השער
     fi
-    echo "$CHANGED" | grep -q '^collect-agent/' && { GABI_TOUCHED=1; GABI_SHA="$local_sha"; }
+    echo "$CHANGED" | grep -q '^collect-agent/' && { GABI_TOUCHED=1; case " $GABI_SHAS " in *" $local_sha "*) ;; *) GABI_SHAS="$GABI_SHAS $local_sha";; esac; }
   fi
 done
 
 # ═══ שער גבי (collect-agent/) — ruff + pytest לפני היציאה מהדלת (מבקר 368 · FFFF) ═══
 # הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
 if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
-  GABI_DIR="$REPO/collect-agent"
-  # GGGG (מבקר 369): בודקים את ה-commit שנדחף, לא את עץ העבודה. HEAD==הנדחף ו-collect-agent/ נקי ⇒ במקום (מהיר);
-  # אחרת (תיקון לא-מקומט / git push X:collect-agent / ענף אחר) ⇒ worktree זמני מנותק על ה-commit הנדחף.
-  GABI_TMPWT=""
-  if [[ -n "$GABI_SHA" ]]; then
-    if [[ "$(git rev-parse HEAD 2>/dev/null)" != "$GABI_SHA" || -n "$(git status --porcelain -- collect-agent 2>/dev/null)" ]]; then
-      GABI_TMPWT=$(mktemp -d)/wt
-      git worktree add -q --detach "$GABI_TMPWT" "$GABI_SHA" >/dev/null 2>&1 || { echo "❌ שער גבי: לא הצלחתי לחלץ את ה-commit הנדחף ${GABI_SHA:0:9} לבדיקה (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
-      trap 'git worktree remove --force "$GABI_TMPWT" >/dev/null 2>&1; rm -rf "$(dirname "$GABI_TMPWT")"' EXIT
-      echo "🔎 שער גבי: עץ העבודה שונה מה-commit הנדחף ⇒ בודק את ${GABI_SHA:0:9} ב-worktree זמני"
-      GABI_DIR="$GABI_TMPWT/collect-agent"
-    fi
-  fi
   GABI_PYTHON=""
   for cand in "$REPO/collect-agent/.venv/bin/python" "${GABI_PYTHON_BIN:-}" python3 python3.13 python3.12 python3.11; do
     [[ -n "$cand" ]] || continue
@@ -67,16 +54,32 @@ if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   done
   command -v ruff >/dev/null 2>&1 || { echo "❌ שער גבי: ruff לא מותקן (pip install ruff) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
   [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
-  echo "🐍 שער push (גבי): ruff check . + pytest -q"
-  ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
-  # hook רץ עם GIT_DIR וכו׳ (worktree) ⇒ בדיקות שקוראות ל-git ls-files ייכשלו; מנקים את משתני git המקומיים
-  GABI_LOG=$(mktemp)
-  ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
-    tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
-    echo "❌ pytest של collect-agent נכשל — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
-    exit 1
-  }
-  tail -n 1 "$GABI_LOG"; rm -f "$GABI_LOG"
+  GABI_TMPDIRS=""
+  trap 'for d in $GABI_TMPDIRS; do git worktree remove --force "$d/wt" >/dev/null 2>&1; rm -rf "$d"; done' EXIT
+  # GGGG (מבקר 369): בודקים את ה-commit שנדחף, לא את עץ העבודה. HEAD==הנדחף ו-collect-agent/ נקי ⇒ במקום (מהיר);
+  # אחרת (תיקון לא-מקומט / git push X:collect-agent / ענף אחר) ⇒ worktree זמני מנותק על ה-commit הנדחף.
+  # JJJJ (מבקר 370): כל sha נדחף שנוגע ב-collect-agent/ נבדק בנפרד (push של כמה refs / --all).
+  GABI_HEAD=$(git rev-parse HEAD 2>/dev/null)
+  GABI_DIRTY=$(git status --porcelain -- collect-agent 2>/dev/null)
+  for GABI_SHA in $GABI_SHAS; do
+    GABI_DIR="$REPO/collect-agent"
+    if [[ "$GABI_HEAD" != "$GABI_SHA" || -n "$GABI_DIRTY" ]]; then
+      GABI_T=$(mktemp -d); GABI_TMPDIRS="$GABI_TMPDIRS $GABI_T"
+      git worktree add -q --detach "$GABI_T/wt" "$GABI_SHA" >/dev/null 2>&1 || { echo "❌ שער גבי: לא הצלחתי לחלץ את ה-commit הנדחף ${GABI_SHA:0:9} לבדיקה (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+      echo "🔎 שער גבי: עץ העבודה שונה מה-commit הנדחף ⇒ בודק את ${GABI_SHA:0:9} ב-worktree זמני"
+      GABI_DIR="$GABI_T/wt/collect-agent"
+    fi
+    echo "🐍 שער push (גבי · ${GABI_SHA:0:9}): ruff check . + pytest -q"
+    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent (${GABI_SHA:0:9}) — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
+    # hook רץ עם GIT_DIR וכו׳ (worktree) ⇒ בדיקות שקוראות ל-git ls-files ייכשלו; מנקים את משתני git המקומיים
+    GABI_LOG=$(mktemp)
+    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+      tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
+      echo "❌ pytest של collect-agent נכשל (${GABI_SHA:0:9}) — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
+      exit 1
+    }
+    tail -n 1 "$GABI_LOG"; rm -f "$GABI_LOG"
+  done
 fi
 
 # ═══ fast-gate: ה-build המלא — פעם אחת לפני היציאה מהדלת ═══

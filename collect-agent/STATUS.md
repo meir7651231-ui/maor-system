@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 575, 2.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 576, 2.12)
+
+## 🧭 הפעלת מנהל · 2.12.2026 (הפעלה 576) — סגירת JJJJ (שער: כל ref נבדק) + KKKK (שיחות בייצוא)
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). נכנס לפני ההפעלה: ביקורת 370 (`0ab474fc`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** שני ה-xfail strict של 370 ⇒ קודמים לכל «הבא».
+- **JJJJ — תיקון:** `.githooks/pre-push` אוסף **כל** sha נדחף שנוגע ב-`collect-agent/` (`GABI_SHAS`, בלי כפילות) ומריץ ruff+pytest על כל אחד (במקום כש-HEAD==sha ונקי, אחרת worktree זמני משלו); כל ה-worktrees מנוקים ב-`trap EXIT` אחד. בדיקת הכלים (ruff/python) פעם אחת לפני הלולאה.
+- **KKKK — תיקון:** `app/service.py` — `conversations` נוספה ל-`_BUSINESS_EXPORT_TABLES` (הבטחת תשלום, `pause_until`, הסדר שהוצע); `customer_data_export` מחזיר `conversation` (state/offered_plan/pause_until/updated_at, או `None`) — זכות העיון.
+- **בדיקות:** שני ה-xfail של 370 ⇒ רגילות. `tests/test_mgr576_jjjj_kkkk.py` (6: ref אדום ראשון או אחרון חוסם · שני refs ירוקים ⇒ שתי בדיקות + ניקוי · אותו sha פעמיים ⇒ בדיקה אחת · שורת שיחה בייצוא העסקי + ספירה ב-audit · שיחה בייצוא הלקוח · לקוח בלי שיחה ⇒ None).
+- **אימות:** ruff ✓ · pytest ממוקד 22/22 ✓ · pytest מלא **12,339 עברו**, 21 דולגו, 3 xfail (ZZ + 2 הכרעות מאיר), 0 נכשלו · `./demo.sh --check` ✓ · הדחיפה הזו עצמה עברה דרך השער המעודכן.
+- **הבא:** (1) ביקורת 371 — לתקוף 576 (ייצוא: `offered_plan` כ-JSON גולמי — קריא?; שער: `--all` עם ענף שנמחק + ענף חדש בלי בסיס). (2) חיבורים: אימות `/businesses/me` (דורש sandbox — חלון-בעלים). (3) עיצוב: מקור השם בהגדרות + «מספר הושמט». (4) מנוע: מטבע זר + מטבע החוב בתקציר החלקי. (5) תשתית: שורת «CI אחרון» אוטומטית ב-STATUS.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 2.12.2026 (הפעלה 575) — תשתית/בדיקות: סגירת GGGG (השער בודק את ה-commit הנדחף) + IIII (בדיקה לא יציבה)
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
