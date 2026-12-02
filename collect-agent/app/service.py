@@ -5682,7 +5682,8 @@ class CollectService:
     # הפעלה 170: `/ui` מבקש את `/dashboard` המלא בכל רענון (2.46MB על 5,000 חשבוניות) ומשתמש רק בחלק מהשדות.
     # `view="list"` = אותם ערכים, רק השדות ש-`/ui` מציג: בלי email/source לחשבונית, ובתזכורת האחרונה רק
     # id/step/status/block_reason/amount_drift (בלי invoice_ids/template_key/sent_at), ובלי series/send_window.
-    DASH_LIST_INVOICE = ("invoice_id", "number", "owner_marked_paid", "customer", "customer_id", "paused_reason", "phone",
+    DASH_LIST_INVOICE = ("invoice_id", "number", "owner_marked_paid", "customer", "customer_id", "paused_reason",
+                         "phone",
                          "amount_agorot", "currency", "due", "due_estimated", "status", "days_overdue",
                          "reminders_sent",
                          "last_sent", "last_reminder", "customer_block", "email_state",
