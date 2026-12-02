@@ -59,7 +59,6 @@ def test_paid_click_then_partial_source_keeps_hold(svc, fake_gi):
     assert svc.db.one("SELECT paused_reason FROM customers WHERE external_id='cl1'")["paused_reason"] == "paid_claim"
 
 
-@pytest.mark.xfail(strict=True, reason="UUU: צירוף פרסומי שלא ברשימה עובר כשם העסק")
 @pytest.mark.parametrize("name", ["מבצע מטורף", "הנחה ענקית", "מבצע השבוע", "קנו מהר", "חסלו מלאי", "סייל ענק"])
 def test_promo_phrase_outside_list_blocked(svc, name):
     assert not _ok(svc, name)
