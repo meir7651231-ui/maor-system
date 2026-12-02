@@ -52,19 +52,17 @@ def test_561_previous_set_and_no_false_positives(svc):
     assert [n for n in LEGIT if not _ok(svc, n)] == []
 
 
-@pytest.mark.xfail(strict=True, reason="XXX: על סט מוחזק שלישי 20/30 צירופים פרסומיים עוברים")
-def test_third_heldout_promo_miss_rate_under_20pct(svc):
+def test_xxx_owner_decision_frozen_classifier_and_ack_route(svc):
+    """הכרעת Grok (מנהל 565): מפסיקים את מרדף הכללים. המסווג **מוקפא** ושיעור ההחטאה מוצהר כמגבלה ידועה (20/30);
+    שם שהמסווג כן מסמן — לא נחסם בשקט אלא דורש אישור חד-פעמי מפורש של בעל העסק, שנרשם ב-DB."""
+    from app import settings_api
+    from app.service import PromoNameNeedsAck
     missed = [n for n in PROMO if _ok(svc, n)]
-    assert len(missed) <= 6, missed
-
-
-# YYY ✓ מנהל 563 — customer_doc_number (xfail הוסר)
-def test_phone_in_invoice_number_not_sent(svc, fake_gi):
-    from tests.conftest import gi_doc
-    d = gi_doc(1)
-    d["number"] = "1001 התקשרו 050-9999999"
-    fake_gi.docs[:] = [d]
-    svc.sync()
-    svc.plan()
-    pv = svc.preview(svc.db.q("SELECT id FROM reminders")[0]["id"])
-    assert not any("9999999" in m["body"] for m in pv["messages"])
+    assert len(missed) == 20, ("המסווג מוקפא (הכרעת Grok) — שינוי בשיעור ההחטאה = הרחבת מחלקות; לעדכן את "
+                               "STATUS ואת ההכרעה במפורש", missed)
+    flagged = next(n for n in PROMO if n not in missed)
+    with pytest.raises(PromoNameNeedsAck, match="אשרו פעם אחת"):
+        svc.update_settings({"business_name": flagged}, "owner", True)
+    svc.update_settings({"business_name": flagged, "business_name_promo_ack": True}, "owner", True)
+    assert svc.s.business_name == flagged
+    assert settings_api.promo_ack(svc.db)["name"] == flagged

@@ -4,7 +4,7 @@ import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { RULES } from '../lib/domain.ts';
-import { diffPatch, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -91,7 +91,11 @@ export function Settings() {
   const ownerOnly = settingsOwnerOnly(me);
   const lk = (k: keyof SettingsForm) => fieldLocked(me, k);
   const errs = validate(f);
-  const patch = diffPatch(orig, f);
+  // מנהל 565: אישור חד-פעמי לשם שסומן כפרסומי — שמירה אפשרית גם כשרק האישור סומן
+  const [promoAck, setPromoAck] = useState(false);
+  const askAck = live && needsPromoAck(server, saveErr);
+  const formPatch = diffPatch(orig, f);
+  const patch: Record<string, unknown> = askAck && promoAck ? { ...formPatch, [PROMO_ACK_FIELD]: true } : formPatch;
   const dirty = Object.keys(patch).length > 0;
   const set = <K extends keyof SettingsForm>(k: K, v: SettingsForm[K]) => { setF({ ...f, [k]: v }); setSaveErr(null); };
   const cadence = server?.cadence_days ?? business.cadenceDays;
@@ -103,6 +107,7 @@ export function Settings() {
         reqSeq.current++;   // טעינה שכבר באוויר משקפת את המצב שלפני השמירה
         const s = await api.saveSettings(patch);
         reqSeq.current++;
+        setPromoAck(false);
         setServer(s); setOrig(toForm(s)); setF(toForm(s));
         await reload().catch(() => { /* נשמר; כשל ברענון ⇒ הפס «הנתונים לא עודכנו» */ }); // שם העסק בהודעות מתעדכן
         showToast('✓ נשמר בשרת');
@@ -151,6 +156,12 @@ export function Settings() {
           <Field label="ע.מ. / ח.פ." hint={err('vat_id')}><input className={`${inputCls} num text-right`} inputMode="numeric" disabled={lk('vat_id')} value={f.vat_id} onChange={e => set('vat_id', e.target.value)} /></Field>
           <Field label="מייל לתשובות לקוחות" hint={err('reply_email')}><input className={`${inputCls} num text-right`} type="email" disabled={lk('reply_email')} value={f.reply_email} onChange={e => set('reply_email', e.target.value)} /></Field>
         </div>
+        {askAck && !lk('business_name') && (
+          <div role="alert" data-testid="promo-ack" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
+            <p><b>שם העסק נראה כמו פרסומת.</b> {server?.business_name_promo?.explain?.replace(/\s*\(business_name_promo_ack\)/, '') ?? 'אם זה באמת השם של העסק — אשרו פעם אחת.'} עד האישור התזכורות ממתינות (לא נשלחות).</p>
+            <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={promoAck} onChange={e => setPromoAck(e.target.checked)} data-testid="promo-ack-check" /> זה השם האמיתי של העסק — אני מאשר/ת אותו (נרשם)</label>
+          </div>
+        )}
       </Card>
 
       <Card className="p-5 space-y-4">

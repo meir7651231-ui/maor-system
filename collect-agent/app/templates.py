@@ -168,6 +168,11 @@ def first_name(name: str) -> str:
     return first
 
 
+def shown_doc_number(num: object) -> str:
+    """מספר המסמך בדיוק כפי שהוא מופיע בהודעה ללקוח (מנהל 565 · AAAA: פטור הצעקה במסנן חל רק על המחרוזת הזו)."""
+    return sanitize_field(customer_doc_number(num), 30)
+
+
 def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
            link: str, unsub: str, short: str = "", two_way: bool = False) -> dict[str, str]:
     # שם/מספר מגיעים מחשבונית ירוקה = קלט חיצוני. CR/LF ב-Subject היה מפיל את בניית
@@ -175,7 +180,7 @@ def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
     name = clean_client_name(name)
     return {"biz": sanitize_field(biz), "name": name or "לקוח/ה יקר/ה",
             "first": first_name(name) or "שלום",
-            "num": sanitize_field(customer_doc_number(num), 30), "amount": fmt_amount(amount_agorot, currency),
+            "num": shown_doc_number(num), "amount": fmt_amount(amount_agorot, currency),
             "link": link, "unsub": unsub, "short": short or link,
             "stop": STOP_REPLY if two_way else STOP_LINK,
             "ask": " שאלות? השיבו." if two_way else "",
@@ -185,7 +190,7 @@ def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
 def fields_multi(*, biz: str, name: str, invoices: list[tuple[str, int]], currency: str,
                  link: str, unsub: str, short: str = "", two_way: bool = False) -> dict[str, str]:
     """invoices = [(מספר, סכום באגורות)] לפי מועד. {amount} = הסה״כ (מטבע אחד בלבד)."""
-    nums = [sanitize_field(customer_doc_number(n), 30) for n, _ in invoices]
+    nums = [shown_doc_number(n) for n, _ in invoices]
     joined = ", ".join(n for n in nums if n)    # הפעלה 116: מספר ריק לא משאיר ", ," ברשימה
     total = sum(a for _, a in invoices)
     f = fields(biz=biz, name=name, num=joined, amount_agorot=total, currency=currency,

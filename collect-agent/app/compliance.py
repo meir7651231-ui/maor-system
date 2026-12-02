@@ -205,11 +205,26 @@ def _promo_name(name: str) -> bool:
     return _hit(_PROMO_OFFER, name) or _hit(_PROMO_INTENS, name) or _promo_count(name) >= 2
 
 
+# מנהל 565 (הכרעת Grok על XXX): מסווג שם-ההצעה **מוקפא** — לא מרחיבים מחלקות. שם שסומן כפרסומי ("marketing")
+# אינו חסימה שקטה אלא דורש אישור חד-פעמי מפורש של בעל העסק (`settings_api.PROMO_ACK_KEY`). שיעור ההחטאה הנמדד
+# (סט מוחזק 361: 20/30) הוא מגבלה ידועה ומוצהרת ב-STATUS. ויתור/מחילה על חוב בשם העסק — לא ניתן לאישור (טענה
+# מטעה על החוב, לא פרסומת).
+PROMO_ACKABLE = "marketing"
+_NAME_WAIVER = r"מחילה|נוותר|לוותר על|נמחק את|פטור מ|נשלח באמצעות"
+
+
+def promo_business_name(name: str) -> bool:
+    """המסווג הקיים (מוקפא) — האם שם העסק נראה כפרסומת. שימוש: שער האישור החד-פעמי."""
+    return _promo_name(name or "")
+
+
 def business_name_violations(name: str) -> list[str]:
     """שם העסק (בהגדרות): צירוף בנק/רשות ⇒ חסום (התחזות). אפליקציות תשלום בשם העסק — מותרות."""
     out = [n for n, pat in INSTITUTION if re.search(pat, name or "")]
     if _promo_name(name or ""):
         out.append("marketing")
+        if _hit(_NAME_WAIVER, name or ""):
+            out.append("waiver_claim")   # מנהל 565: לא ניתן לאישור
     if _hit(_NAME_PRESSURE, name or ""):
         out.append("pressure")
     if "brand_authority" not in out and re.search(NAME_ONLY_AUTHORITIES, name or ""):
@@ -265,6 +280,9 @@ class Rules:
     max_sms_chars: int = SMS_REPLY_MAX
     subject: str = ""                # במייל: שם העסק בנושא = "בתחילת ההודעה"
     own_name: str = ""               # שם העסק המדויק שמותר גם אם מכיל מותג (ברירת מחדל: business)
+    # מנהל 565 (מבקר 363 · AAAA): מספרי המסמכים כפי שהוצגו — מזהה מהמקור («ORDER-12», «SALES-001») אינו צעקה.
+    # הפטור הוא מבדיקת האותיות-הגדולות בלבד; מילת לחץ באנגלית במספר («URGENT-1», «PAYNOW») עדיין חוסמת.
+    doc_numbers: tuple[str, ...] = ()
 
 
 def sms_units(text: str) -> int:
@@ -325,9 +343,13 @@ def violations(text: str, r: Rules) -> list[str]:
     own = r.own_name or r.business
     branded = prose.replace(own, " ") if own else prose
     for name, pat in LEGAL_BLACKLIST:
-        if name == "pressure" and own:
-            # מבקר 356 RRR: אותיות גדולות בשם העסק המדויק אינן צעקה
-            if _hit(_PRESSURE_NOCAPS, prose) or _hit(PRESSURE_CAPS, branded):
+        if name == "pressure" and (own or r.doc_numbers):
+            # מבקר 356 RRR: אותיות גדולות בשם העסק המדויק אינן צעקה; מנהל 565 AAAA: גם לא במספר המסמך
+            caps = branded
+            for n in sorted((n for n in r.doc_numbers if n), key=len, reverse=True):
+                caps = caps.replace(n, " ")
+            if _hit(_PRESSURE_NOCAPS, prose) or _hit(PRESSURE_CAPS, caps) or \
+                    any(n and _hit(_NAME_PRESSURE, n) for n in r.doc_numbers):
                 out.append(name)
         elif _hit(pat, prose):
             out.append(name)

@@ -6,6 +6,8 @@
   POST   /account/token        {id, secret, grant_type="client_credentials"} ⇒ {token, expires}
                                (expires = epoch שניות; תוקף שעה — לאמת)
   GET    /users/me             בדיקת טוקן
+  GET    /businesses/me        פרופיל העסק {id, name, taxId} (מנהל 565; נתיב ושדות — לאמת). ב-mock: רק אם
+                               הוגדר business_name, אחרת 404 (בלי שינוי לבדיקות קיימות)
   POST   /documents/search     {page, pageSize, type[], status[], fromDate, toDate, sort}
                                ⇒ {total, page, pageSize, pages, items[]}
   GET    /documents/{id}
@@ -64,8 +66,10 @@ class GreenInvoiceMock:
 
     def __init__(self, *, api_id: str = "demo-id", api_secret: str = "demo-secret",  # noqa: S107 — mock
                  docs: list[dict] | None = None, clock: Callable[[], float] = time.time,
-                 deliver: Callable[[str, dict], None] | None = None) -> None:
+                 deliver: Callable[[str, dict], None] | None = None,
+                 business_name: str | None = None, tax_id: str = "") -> None:
         self.api_id, self.api_secret = api_id, api_secret
+        self.business_name, self.tax_id = business_name, tax_id   # מנהל 565: GET /businesses/me
         self.clock = clock
         self.tokens: dict[str, float] = {}
         self.docs: dict[str, dict] = {}
@@ -176,6 +180,10 @@ class GreenInvoiceMock:
         self._auth(h)
         if (m, p) == ("GET", "/users/me"):
             return {"id": "user-mock", "email": "owner@example.com", "businessName": "עסק דמו"}
+        if (m, p) == ("GET", "/businesses/me"):
+            if not self.business_name:
+                raise MockError(404, 404, "Business not found")
+            return {"id": "biz-mock", "name": self.business_name, "taxId": self.tax_id}
         if (m, p) == ("POST", "/documents/search"):
             return self._search_docs(b if isinstance(b, dict) else {})
         if m == "GET" and len(parts) == 2 and parts[0] == "documents":

@@ -41,7 +41,6 @@ def test_564_legit_kept(svc, fake_gi, num):
     assert pv["block_reason"] is None and any(f"חשבונית {num} " in m["body"] for m in pv["messages"])
 
 
-@pytest.mark.xfail(strict=True, reason="AAAA: מספר חשבונית עם 4+ אותיות גדולות ⇒ אין תזכורת (compliance)")
 @pytest.mark.parametrize("num", ["ORDER-12", "INVOICE-2026-1", "SALES-001", "PROJ-12", "WORK-2026-3"])
 def test_uppercase_doc_number_not_blocking(svc, fake_gi, num):
     pv = _pv(svc, fake_gi, num)

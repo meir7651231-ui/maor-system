@@ -63,7 +63,10 @@ SHARED_CONTACT_HOLD = "shared_contact_hold"
 # סיבה נפרדת לתצוגה; ההתנהגות זהה (opted_out=1 ⇒ אין שליחה).
 INHERITED_OPTOUT = "inherited_optout"
 AMOUNT_CHECK = "amount_check"   # הפעלה 123: סכום חריג ⇒ אישור מפורש (לא חסימה קשה)
-HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to"}
+HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack"}
+# מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
+# לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
+BIZ_NAME_ACK = "business_name_ack"
 
 # מנהל 322 (פתוח-לביקורת ממבקר 170): כשל רענון בגלל גבול 10,000 קבלות/זיכויים מאז תאריך החשבונית ⇒
 # סיבה נפרדת, כי היא לא חולפת מעצמה בריצה הבאה כמו תקלת רשת. ההתנהגות זהה ל-refresh_failed:
@@ -443,6 +446,11 @@ def build_dry_sender(s: Settings) -> DryRunSender:
 
 TRIAL_WARN_DAYS = 3
 
+class PromoNameNeedsAck(ValueError):
+    """מנהל 565: שם עסק שסומן כפרסומי — לא חסימה שקטה; צריך אישור חד-פעמי מפורש (business_name_promo_ack)."""
+    code = "business_name_promo_ack_required"
+
+
 class OwnerOnly(PermissionError):
     """מבקר 192: פעולה שמותרת לבעל העסק בלבד (עובד/ת מחובר/ת בתפקיד staff ⇒ 403 + audit)."""
 
@@ -639,6 +647,18 @@ class CollectService:
         except ValidationError as e:
             raise ValueError("; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}"
                                        for x in e.errors())) from None
+        # מנהל 565 (הכרעת Grok): שם שהמסווג (המוקפא) סימן כפרסומי ⇒ אישור חד-פעמי מפורש של בעל העסק, נרשם ב-DB
+        ack_name = None
+        target = data.business_name if data.business_name is not None else self.s.business_name
+        if data.business_name_promo_ack:
+            if not is_owner:
+                self.audit(actor, "settings_sensitive_refused", {"fields": ["business_name_promo_ack"]})
+                raise OwnerOnly("רק בעל העסק יכול לאשר את שם העסק")
+            if compliance.promo_business_name(target):
+                ack_name = target
+        if data.business_name is not None and ack_name is None and \
+                settings_api.promo_needs_ack(self.db, data.business_name):
+            raise PromoNameNeedsAck(settings_api.PROMO_ACK_EXPLAIN)
         new, keys = settings_api.apply(self.s, data)
         if not is_owner:
             # מבקר 192: מאז critic 179 יש תפקידים — אבל עובד/ת עדיין החליף/ה את קישור התשלום (לעמוד שלו/ה אצל אותו
@@ -656,6 +676,12 @@ class CollectService:
         old_s = self.s
         settings_api.save_overrides(self.db, new, keys, _iso(self.clock()))
         keys += settings_api.save_profile(self.db, data, _iso(self.clock()))
+        if "business_name" in keys:
+            settings_api.save_name_source(self.db, "manual", _iso(self.clock()))
+        if ack_name is not None:
+            settings_api.save_promo_ack(self.db, ack_name, actor, _iso(self.clock()))
+            self.audit(actor, "business_name_promo_ack", {"name": ack_name})
+            keys.append("business_name_promo_ack")
         switched = new.source_system != self.s.source_system
         self.s = new
         if switched:
@@ -666,9 +692,50 @@ class CollectService:
         if not self._custom_sender:
             self.sender = build_dry_sender(new) if not self.sender.sent else \
                 _rebuild_keep_log(self.sender, new)
+        self._release_name_ack_holds()
         self.audit(actor, "settings_updated", {"fields": keys})
         self._notify_sensitive_settings(old_s, new, actor)
         return self.settings_view()
+
+    def business_name_needs_ack(self) -> bool:
+        """מנהל 565: שם העסק הנוכחי סומן כפרסומי ועוד לא אושר במפורש."""
+        from . import settings_api
+        return settings_api.promo_needs_ack(self.db, self.s.business_name)
+
+    def _release_name_ack_holds(self) -> None:
+        """טיוטות שהמתינו לאישור השם משתחררות (חוזרות לאישור רגיל) כשהשם כבר לא צריך אישור."""
+        if not self.business_name_needs_ack():
+            self.db.x("UPDATE reminders SET block_reason=NULL WHERE status='pending_approval' AND block_reason=?",
+                      (BIZ_NAME_ACK,))
+
+    def adopt_source_business_name(self) -> str | None:
+        """מנהל 565 (הכרעת Grok): ברירת המחדל לשם שנשלח ללקוח = השם בפרופיל העסק במערכת החשבוניות.
+        רק כששם העסק לא נערך ידנית בהגדרות. שם מהפרופיל שנכשל בבדיקות הקשות (קישור/תווים בלתי-נראים/התחזות)
+        — לא נלקח. נראה פרסומי ⇒ נלקח, והטיוטות ממתינות לאישור חד-פעמי (כמו שם ידני). כשל ⇒ שקט, לא מפיל סנכרון."""
+        from . import settings_api
+        get = getattr(self.gi, "business_profile", None)
+        if get is None or settings_api.name_source(self.db) == "manual":
+            return None
+        try:
+            name = " ".join(str(get().get("name") or "").split())
+        except Exception:   # noqa: BLE001 — נתיב לא מאומת (לאמת); לא מפילים סנכרון
+            return None
+        if not name or name == self.s.business_name:
+            return None
+        try:
+            data = settings_api.SettingsIn.model_validate({"business_name": name})
+        except Exception:   # noqa: BLE001 — שם מהפרופיל שלא עובר את הבדיקות הקשות
+            self.audit("system", "business_name_profile_rejected", {"len": len(name)})
+            return None
+        new, keys = settings_api.apply(self.s, data)
+        settings_api.save_overrides(self.db, new, keys, _iso(self.clock()))
+        settings_api.save_name_source(self.db, self.s.source_system, _iso(self.clock()))
+        self.s = new
+        if not self._custom_sender:
+            self.sender = build_dry_sender(new) if not self.sender.sent else _rebuild_keep_log(self.sender, new)
+        self.audit("system", "business_name_from_source", {"source": self.s.source_system,
+                                                            "needs_ack": self.business_name_needs_ack()})
+        return name
 
     def notify_owner_sensitive(self, text: str, actor: str) -> None:
         """critic סבב 73: פעולה רגישה שאינה הגדרה (ניתוק אורביט) ⇒ אותה הודעה לבעל העסק כמו settings_changed,
@@ -1809,6 +1876,7 @@ class CollectService:
             if blocked:
                 self.audit("system", "api_sync_blocked", {"docs": blocked, "provider": provider})
                 raise RealDataBlocked(REAL_DATA_MSG)
+        self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
         bad = self.gi.__dict__.get("malformed", 0)
         if bad:
             self._notify_malformed(bad)
@@ -2349,6 +2417,8 @@ class CollectService:
         # «שילמתי» הולך לכתובת מתה והתזכורות ממשיכות ⇒ ערוץ המייל חסום עד שמוגדר Reply-To.
         email_on = email_ok and valid_email(self.s.email_reply_to)
 
+        shown = tuple(templates.shown_doc_number(r["number"]) for r in invs)   # מנהל 565 AAAA
+
         def _render(name: str) -> list[Message] | None:
             f = _fields(name)
             out: list[Message] = []
@@ -2356,7 +2426,7 @@ class CollectService:
                 sms = templates.render_sms(step, f)
                 # ר-1 (team/legal.md): מסנן הניסוח חוסם — לא מזהיר
                 if compliance.violations(sms, compliance.Rules(
-                        business=self.s.business_name, payment_link=short,
+                        business=self.s.business_name, payment_link=short, doc_numbers=shown,
                         max_sms_chars=templates.SMS_HARD_MAX,
                         allow_debt_word=templates.debt_word_allowed(step.key))):
                     return None
@@ -2365,7 +2435,7 @@ class CollectService:
                 subj, text, html = templates.render_email(step, f)
                 # ר-1 גם על המייל (מבקר סבב 3 🟠): שם לקוח מ-CSV עם «תביעה»/קישור זר נחסם
                 if compliance.violations(subj + "\n" + text, compliance.Rules(
-                        business="", payment_link=link, unsubscribe_url=unsub, channel="email",
+                        business="", payment_link=link, unsubscribe_url=unsub, channel="email", doc_numbers=shown,
                         own_name=self.s.business_name,
                         allow_debt_word=templates.debt_word_allowed(step.key))):
                     return None
@@ -2385,7 +2455,7 @@ class CollectService:
         if msgs is None:
             return [], "compliance"
         if msgs:
-            return msgs, None
+            return msgs, (BIZ_NAME_ACK if self.business_name_needs_ack() else None)
         return msgs, ("no_reply_to" if email_ok else "no_contact")
 
     # ---------- שער שליחה יחיד (ממצא מבקר 2.6 §5) ----------
@@ -3635,6 +3705,9 @@ class CollectService:
             what = "מ-CSV" if any(i["source"] == "csv" for i in invs) else "מהמקור הקודם"   # מנהל 495
             raise ValueError(f"חשבונית {what}: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
                              "האישור תקף 24 שעות")
+        if r["block_reason"] == BIZ_NAME_ACK and not self.business_name_needs_ack():
+            self._release_name_ack_holds()   # השם אושר/הוחלף בינתיים
+            r = self._reminder(reminder_id)
         if r["block_reason"] in HARD_BLOCKS:
             raise ValueError({"no_contact": source_wording(   # מנהל 520 (מבקר 330 FF): שם המקור של העסק
                                   "אין נייד או מייל תקין ללקוח — יש לעדכן בחשבונית ירוקה", self.s.source_system),
@@ -3642,7 +3715,9 @@ class CollectService:
                               "compliance": "הנוסח נחסם במסנן הניסוח (מילה אסורה/ארוך מדי) — "
                                             "יש לתקן את שם העסק או את הנוסח",
                               "no_reply_to": "ללקוח יש רק מייל, ולא הוגדרה כתובת תשובה (Reply-To) "
-                                             "לעסק — הגדירו אותה ב-/settings"
+                                             "לעסק — הגדירו אותה ב-/settings",
+                              BIZ_NAME_ACK: "שם העסק נראה כמו פרסומת ועוד לא אושר — אשרו אותו פעם אחת "
+                                            "בהגדרות (או החליפו את השם), והתזכורת תשתחרר",
                               }[r["block_reason"]])
         # הפעלה 123: נבדק מחדש על הסכומים של עכשיו (גם אחרי בנייה מחדש, כש-block_reason הוא amount_changed)
         if self._amount_outliers(invs) and not confirm_amount:

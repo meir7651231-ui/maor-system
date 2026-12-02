@@ -51,7 +51,14 @@ export interface DesignSettings {
   cadence_days: number[];
   rules: { max_reminders: number; window: string; friday_and_holiday_eve?: string; approval: string };
   pricing?: { month_ils: number; year_ils: number; trial_days: number; card_required: boolean };
+  /** מנהל 565: מקור השם (manual/greeninvoice/default) ושער האישור החד-פעמי לשם שסומן כפרסומי. שרת ישן ⇒ חסר. */
+  business_name_source?: string;
+  business_name_promo?: { needs_ack: boolean; acked: { name: string; by: string; at: string } | null; explain: string };
 }
+/** מנהל 565: השרת דחה שם שסומן כפרסומי וממתין לאישור חד-פעמי (לא חסימה). */
+export const PROMO_ACK_FIELD = 'business_name_promo_ack';
+export const needsPromoAck = (s: DesignSettings | null, err: string | null) =>
+  !!s?.business_name_promo?.needs_ack || !!err?.includes(PROMO_ACK_FIELD);
 export interface SettingsForm {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
   sender: string; pay_provider: PayProvider; pay_url: string;

@@ -402,6 +402,12 @@ class GreenInvoiceClient:
     def me(self) -> dict[str, Any]:
         return self._request("GET", "/users/me", what="users/me")
 
+    def business_profile(self) -> dict[str, str]:
+        """מנהל 565 (הכרעת Grok): שם העסק כפי שרשום בחשבונית ירוקה — ברירת המחדל לשם שנשלח ללקוח.
+        GET /businesses/me ⇒ {name, taxId}. **לאמת** מול sandbox (נתיב ושמות שדות). קריאה בלבד."""
+        b = self._request("GET", "/businesses/me", what="businesses/me")
+        return {"name": str(b.get("name") or "").strip(), "tax_id": str(b.get("taxId") or "").strip()}
+
     def create_payment_form(self, inv: Invoice, *, notify_url: str = "") -> str:
         """**חסום.** POST /payments/form (type 400) יוצר בחשבונית ירוקה דף תשלום שמנפיק **קבלה** בשם העסק.
         הכרעת מאיר (6.11): לא יוצרים קבלות ולא כותבים ל-GI. «גבי רק קורא» (דף הנחיתה, ה-FAQ, התנאים).
