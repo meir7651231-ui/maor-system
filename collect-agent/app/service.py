@@ -2872,7 +2872,26 @@ class CollectService:
                                                        "amount_agorot": inv["amount_agorot"],
                                                        "marked_at": inv["owner_paid_at"]})
         self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
+        self._restore_paid_claims_resolved_by_mark(inv["customer_id"], inv["owner_paid_at"])
         return dict(self._invoice(iid))
+
+    def _restore_paid_claims_resolved_by_mark(self, cid: int, marked_at: str) -> list[int]:
+        """מנהל 572 (תקיפה עצמית של 570): «שילמתי» ⇒ השהיית `paid_claim` + כרטיס «לבדוק מול הרישומים». «שולם» ידני
+        הוריד את הכרטיס (`paid_claim_confirmed_by_owner`, מבקר 284) — ההשהיה נשארת (בלי תאריך, רק בעל העסק משחרר).
+        ביטול הסימון פתח את החשבונית אבל **לא החזיר את הכרטיס** ⇒ חוב פתוח, לקוח מושהה לתמיד, ושום דבר ב«דורש טיפול»
+        — אף תזכורת לא יוצאת ובעל העסק לא יודע. עכשיו: כרטיס שירד בגלל הסימון (audit ≥ marked_at, אותו לקוח) חוזר
+        ל«דורש טיפול» — הטענה «שילמתי» שוב לא נבדקה. audit `paid_claim_reopened_after_unmark` (בלי PII)."""
+        back: list[int] = []
+        for a in self.db.q("SELECT detail FROM audit WHERE action='paid_claim_confirmed_by_owner' AND at>=? "
+                           "AND json_extract(detail,'$.customer')=? ORDER BY id", (marked_at, cid)):
+            mid = json.loads(a["detail"] or "{}").get("message")
+            if not isinstance(mid, int) or mid in back:
+                continue
+            if self.db.update("UPDATE messages SET needs_owner=1 WHERE id=? AND customer_id=? AND intent='paid_claim' "
+                              "AND needs_owner=0", (mid, cid)) == 1:
+                self.audit("system", "paid_claim_reopened_after_unmark", {"message": mid, "customer": cid})
+                back.append(mid)
+        return back
 
     def _reopen_plans_completed_by_mark(self, iid: int, marked_at: str) -> list[int]:
         """מנהל 571 (תקיפה עצמית של 570): «שולם» ידני בטעות על חשבונית של הסדר מאושר סימן את ההסדר «הושלם»
