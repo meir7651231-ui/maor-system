@@ -2871,7 +2871,43 @@ class CollectService:
         self.audit(actor, "invoice_mark_paid_undone", {"invoice": iid, "number": inv["number"],
                                                        "amount_agorot": inv["amount_agorot"],
                                                        "marked_at": inv["owner_paid_at"]})
+        self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
         return dict(self._invoice(iid))
+
+    def _reopen_plans_completed_by_mark(self, iid: int, marked_at: str) -> list[int]:
+        """מנהל 571 (תקיפה עצמית של 570): «שולם» ידני בטעות על חשבונית של הסדר מאושר סימן את ההסדר «הושלם»
+        (`_complete_missed_plans`/`_sweep_plans`) ושחרר את השהיית ההסדר. ביטול הסימון פתח רק את החשבונית ⇒ ההסדר נשאר
+        «הושלם», בלי השהיה, והתכנון הבא הכין **תזכורת גבייה רגילה** ללקוח שעומד בהסדר (התשלום הראשון עוד לא הגיע).
+        עכשיו: הסדר שהושלם **מאז** הסימון (audit `plan_completed` ≥ marked_at) וכולל את החשבונית ⇒ חוזר למצבו הקודם
+        (`approved`, או `missed` אם הושלם אחרי «הוחמץ»), בתנאי שהוא באמת כבר לא שולם (יתרה פתוחה > התוספת שנרשמה);
+        השהיית ההסדר ששוחררה באותה השלמה חוזרת — רק אם ללקוח אין כרגע השהיה אחרת. audit `plan_reopened_after_unmark`."""
+        back: list[int] = []
+        for p in self.db.q("SELECT * FROM plans WHERE status='completed' ORDER BY id"):
+            ids = self._plan_invoice_ids(p)
+            if iid not in ids:
+                continue
+            done = self.db.one("SELECT detail FROM audit WHERE action='plan_completed' AND at>=? "
+                               "AND json_extract(detail,'$.plan')=? ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
+            if done is None:
+                continue
+            open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
+                                   "AND id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))["n"]
+            if open_now <= self._plan_raised(p):
+                continue
+            prev = "missed" if json.loads(done["detail"] or "{}").get("after_missed") else "approved"
+            if self.db.update("UPDATE plans SET status=? WHERE id=? AND status='completed'", (prev, p["id"])) != 1:
+                continue
+            detail = {"plan": p["id"], "invoice": iid, "status": prev}
+            rel = self.db.one("SELECT detail FROM audit WHERE action='plan_completed_pause_released' AND at>=? "
+                              "AND json_extract(detail,'$.plan')=? ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
+            was = json.loads(rel["detail"] or "{}").get("was") if rel else None
+            if was in self.PLAN_PAUSES and self.db.update(
+                    "UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason IS NULL",
+                    (was, p["customer_id"])) == 1:
+                detail["pause"] = was
+            self.audit("system", "plan_reopened_after_unmark", detail)
+            back.append(p["id"])
+        return back
 
     def plan(self) -> list[int]:
         now = self.clock()
@@ -5682,7 +5718,8 @@ class CollectService:
     # הפעלה 170: `/ui` מבקש את `/dashboard` המלא בכל רענון (2.46MB על 5,000 חשבוניות) ומשתמש רק בחלק מהשדות.
     # `view="list"` = אותם ערכים, רק השדות ש-`/ui` מציג: בלי email/source לחשבונית, ובתזכורת האחרונה רק
     # id/step/status/block_reason/amount_drift (בלי invoice_ids/template_key/sent_at), ובלי series/send_window.
-    DASH_LIST_INVOICE = ("invoice_id", "number", "owner_marked_paid", "customer", "customer_id", "paused_reason", "phone",
+    DASH_LIST_INVOICE = ("invoice_id", "number", "owner_marked_paid", "customer", "customer_id", "paused_reason",
+                         "phone",
                          "amount_agorot", "currency", "due", "due_estimated", "status", "days_overdue",
                          "reminders_sent",
                          "last_sent", "last_reminder", "customer_block", "email_state",
