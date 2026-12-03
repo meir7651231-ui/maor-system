@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 """
 
 
+_INACTIVE_OWNER = "עובד מושבת לא יכול להיות בעל העסק — קודם הפעילו אותו מחדש"
+
+
 def hash_pw(pw: str, salt: bytes | None = None) -> str:
     salt = salt or os.urandom(16)
     h = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
@@ -144,15 +147,23 @@ class Users:
         u = self.db.one("SELECT id, role, active FROM users WHERE email=?", (email,))
         if u is None:
             raise KeyError(email)
+        if role == "owner" and not u["active"]:
+            # מנהל 588 (תקיפה עצמית של 587): גם ב-CLI, לא רק ב-set_role_id — בעלים מושבת לא משחרר כלום
+            raise ValueError(_INACTIVE_OWNER)
         if role == "staff" and u["role"] == "owner" and self.db.one(
                 "SELECT COUNT(*) c FROM users WHERE role='owner' AND active=1 AND id<>?", (u["id"],))["c"] == 0:
             # בלי בעלים פעיל אף אחד לא משחרר עצירת שחזור (critic 179) — לא מורידים את האחרון
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         # מנהל 587 (מבקר 378 🟠 WWWW): הבדיקה למעלה היא מסלול מהיר בלבד. שתי הורדות-בעלים מקבילות עברו שתיהן את
         # ה-COUNT ⇒ אפס בעלים פעילים. התנאי עצמו בתוך ה-UPDATE (אטומי ב-SQLite) ⇒ השנייה לא נכתבת.
-        if not self.db.update("UPDATE users SET role=? WHERE id=? AND NOT (? = 'staff' AND role='owner' AND "
+        # מנהל 588: והמרוץ ההפוך — קידום לבעלים כשבמקביל אותו/ה עובד/ת מושבת/ת (הבדיקה ב-set_role_id קראה
+        # «פעיל/ה») ⇒ «בעלים מושבת/ת» ברשימה, בניגוד לחוזה. התנאי active=1 בתוך אותו UPDATE.
+        if not self.db.update("UPDATE users SET role=? WHERE id=? AND NOT (? = 'owner' AND active<>1) "
+                              "AND NOT (? = 'staff' AND role='owner' AND "
                               "NOT EXISTS (SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 "
-                              "AND o.id<>users.id))", (role, u["id"], role)):
+                              "AND o.id<>users.id))", (role, u["id"], role, role)):
+            if role == "owner":
+                raise ValueError(_INACTIVE_OWNER)
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u["role"] != role:   # critic 180: audit לכל שינוי תפקיד, גם מ-CLI
             self._audit(actor, "team_role_changed", {"user": u["id"], "from": u["role"], "to": role})
@@ -181,7 +192,7 @@ class Users:
         """מחזיר {name, from, to}. עובד מושבת לא מקודם (בעלים מושבת לא משחרר כלום)."""
         u = self._by_id(uid)
         if role == "owner" and not u["active"]:
-            raise ValueError("עובד מושבת לא יכול להיות בעל העסק — קודם הפעילו אותו מחדש")
+            raise ValueError(_INACTIVE_OWNER)
         self.set_role(u["email"], role, actor=actor)
         return {"name": u["name"], "from": u["role"], "to": role}
 
