@@ -47,7 +47,8 @@ describe('🛠 ratchet — ADMINHUB: כניסת-ניהול גלויה למנהל
   it('🛡 האשף בארגון-ענן = מייל-על בלבד (5.8 — "למה כל לקוח יכול לראות אשף הקמה")', () => {
     // הבאג: isAdminUser מחזיר true-לכולם כשאין adminEmails, וארגון-פלטפורמה
     // נולד בלי ⇒ כל לקוח שהקליד #builder קיבל את האשף המלא (כולל המחירון!).
-    expect(appSrc).toMatch(/canBuilder =\s*\n?\s*cloud\.enabled && config\.cloudRoot !== true && config\.slug !== 'default'\s*\n?\s*\? isSuperAdmin\(cloud\.user\?\.email\)/);
+    expect(appSrc).toMatch(/canBuilderBase =\s*\n?\s*cloud\.enabled && config\.cloudRoot !== true && config\.slug !== 'default'\s*\n?\s*\? isSuperAdmin\(cloud\.user\?\.email\)/);
+    expect(appSrc).toContain('const canBuilder = canBuilderBase && !tuitionDemoOn(config);');
     expect(appSrc).toContain('(!canBuilder ? (');
   });
 

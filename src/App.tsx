@@ -775,10 +775,12 @@ export default function App() {
   // isAdminUser מחזיר true-לכולם (ארגון-פלטפורמה נולד בלי adminEmails) ⇒ כל
   // לקוח שהקליד #builder קיבל את האשף המלא כולל המחירון. בארגון-ענן האשף =
   // מייל-על בלבד; שורש/דמו/אופליין — התנהגות קיימת (adminEmails).
-  const canBuilder =
+  const canBuilderBase =
     cloud.enabled && config.cloudRoot !== true && config.slug !== 'default'
       ? isSuperAdmin(cloud.user?.email)
       : isAdmin;
+  // הדמו-המולבש (demo-tt): אין אשף — לחיצה אחת בו הייתה הופכת את הדמו לעמותה (ביקורת 3.12).
+  const canBuilder = canBuilderBase && !tuitionDemoOn(config);
   // swarm-b (N1): כפתור-החזרה של מסכי-האין-הרשאה (#builder / #builder=slug / #platform) —
   // משותף, כדי שאף מסך-נעילה לא יהיה מבוי-סתום. מנקה את ה-hash וסוגר את המודאל.
   const denyBackBtn = (close: () => void) => (
