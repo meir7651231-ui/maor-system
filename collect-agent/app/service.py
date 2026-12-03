@@ -2289,12 +2289,14 @@ class CollectService:
                 code = "".join(secrets.choice(_B62) for _ in range(7))
                 if not self.db.one("SELECT 1 FROM invoices WHERE short_code=?", (code,)):
                     break
-            if self.db.update("UPDATE invoices SET short_code=? WHERE id=? AND short_code IS NULL",
-                              (code, inv_row["id"])) == 1:
+            # מנהל 593 (ביקורת 383 על 592): לא מנפיקים קוד לחשבונית שהותממה (ר-10 איפס את הקוד והקישור) — היה:
+            # שורה שנקראה לפני `purge_closed` ⇒ קוד חדש נכתב על שורה מותממת (ר-10 = אין קישור חי)
+            if self.db.update("UPDATE invoices SET short_code=? WHERE id=? AND short_code IS NULL "
+                              "AND purged_at IS NULL", (code, inv_row["id"])) == 1:
                 return code
-            cur = self.db.one("SELECT short_code FROM invoices WHERE id=?", (inv_row["id"],))
-            if cur is None:
-                return code
+            cur = self.db.one("SELECT short_code, purged_at FROM invoices WHERE id=?", (inv_row["id"],))
+            if cur is None or cur["purged_at"]:
+                return code   # לא נשמר ⇒ /p/{code} = 404, כמו כל קוד שאינו קיים
         return cur["short_code"]
 
     def revoke_short_codes(self, customer_id: int, why: str) -> int:
@@ -2803,6 +2805,10 @@ class CollectService:
         התיקון מבטל את ה«מוערך» ונשמר מול הסנכרון (due_owner_at)."""
         if set(still_open) & set(paid):
             raise ValueError("אותה חשבונית סומנה גם «פתוחה» וגם «שולמה»")
+        # מנהל 593 (ביקורת 383 על 591): אותה חשבונית פעמיים באותה רשימה (לחיצה כפולה בממשק / לקוח API) — היה:
+        # ב-paid הכתיבה השנייה נכשלה (כבר נסגרה — ע״י הפעולה הזו עצמה) ⇒ דווחה גם ב-already_closed ⇒ «נסגרה
+        # בינתיים» על חשבונית שבעל העסק סגר עכשיו; ב-still_open — confirmed/due_fixed כפולים ב-audit.
+        still_open, paid = list(dict.fromkeys(still_open)), list(dict.fromkeys(paid))
         due = due or {}
         if set(due) - set(still_open):
             raise ValueError("תיקון מועד רק לחשבונית שמסומנת «עדיין פתוח»")
