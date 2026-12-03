@@ -6,7 +6,7 @@ import { useApp } from '../store.tsx';
 import { fmtDate, fmtMoney } from '../lib/format.ts';
 import { Button, Card, inputCls } from './ui.tsx';
 import { DueEstimatedBadge } from './DueEstimatedBadge.tsx';
-import { dueCorrections, humanizeOpenListError, openListSavedToast, validDue } from '../lib/dueEstimate.ts';
+import { dueCorrections, humanizeOpenListError, openListSavedToast, splitConfirmResult, validDue } from '../lib/dueEstimate.ts';
 
 type Mark = 'open' | 'paid';
 
@@ -41,7 +41,9 @@ export function OpenListCard({ count }: { count: number }) {
       const res = await api.confirmOpenList(open, paid, due);
       setMark({}); setDueEdit({});
       const fixed = Object.keys(due).length;
-      showToast(openListSavedToast(open.length, paid.length, fixed, res?.planned?.length));
+      // מנהל 596: מה שנסגר בינתיים (already_closed) לא נספר כ«נשמר» — מוצג בשמו
+      const got = splitConfirmResult(open, paid, res?.already_closed, id => items.find(i => i.id === id)?.number);
+      showToast(openListSavedToast(got.open, got.paid, fixed, res?.planned?.length, got.closed));
       await reload();
     } catch (e) {
       // 409 מהשרת (מועד לא תקין / חשבונית לא פתוחה) — ההודעה בעברית מהשרת, גלויה בכרטיס ולא רק בטוסט

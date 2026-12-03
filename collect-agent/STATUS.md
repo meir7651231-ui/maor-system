@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 595, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 596, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 596) — עיצוב: «נסגרה בינתיים» בכרטיס אישור הרשימה
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (3)» של 595 (ZZZZ חסום בהכרעת מאיר; (2) נסרק — `reopen_invoice` ו-`resume_customer` כבר מותנים, אין `merge_customers` ידני, `update_settings` בתהליך יחיד — אין ממצא).
+- **באג (🟡 UX/אמון):** השרת (591) מחזיר `already_closed` — חשבוניות שנסגרו בין הצגת הרשימה לאישור — אבל `/app` (`OpenListCard`) ו-`/ui` התעלמו ממנו וספרו אותן ב«נשמר: N פתוחות / M סומנו כשולמו» ⇒ בעל העסק חשב שהסימון נרשם.
+- **תיקון:** `web/src/lib/dueEstimate.ts` — `splitConfirmResult` (פיצול לפי תשובת השרת; שרת ישן ⇒ ביט-זהה) + `closedMeanwhileNote` («N חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #…», עד 3 + «ועוד N»); `openListSavedToast` מקבל `closed`. `/ui` (`app/ui.html`) — אותו כלל ב-`#olDone`. טיפוס `OpenList.already_closed?`.
+- **בדיקות:** `web/tests/lib.check.ts` (מנהל 596 — פיצול/כפולים/טקסט/שרת-ישן + הגנת-מקור מעודכנת) · `tests/test_mgr596_already_closed_shown.py` (2: השדה שורד את המיזוג עם `open_list()` · הגנת-מקור על `/ui`).
+- **אימות:** ruff ✓ · tsc ✓ · web tests 167/167 ✓ · pytest מלא **12,499 עברו**, 21 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) תשתית: שורת «CI אחרון» אוטומטית. (3) ⚪ `actor()` חסין ל-`expires_at` פגום. (4) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (5) e2e לכרטיס הפתוחות עם סגירה באמצע (playwright, `web/e2e/app-openlist.mjs`).
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · ZZZZ (שחזור סיסמה/TOTP) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 595) — ביקורת 384 (תקיפה עצמית של 593–594): סשנים שפגו נמחקים
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

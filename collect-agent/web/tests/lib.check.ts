@@ -1929,7 +1929,8 @@ test('מנהל 491: טוסט אחרי אישור הפתוחות — «הוכנו
   assert.match(openListSavedToast(1, 0, 0, 1), /הוכנה תזכורת אחת שמחכה לאישור שלך/);
   assert.doesNotMatch(openListSavedToast(5, 0, 0, 3), /נשלח(?!ו)? (?!דבר)/);   // לא מבטיחים שליחה
   const src = readFileSync(new URL('../src/components/OpenListCard.tsx', import.meta.url), 'utf-8');
-  assert.match(src, /openListSavedToast\(open\.length, paid\.length, fixed, res\?\.planned\?\.length\)/);
+  // מנהל 596: הספירה מגיעה מ-splitConfirmResult (בניכוי already_closed), לא מאורך המסומנות
+  assert.match(src, /openListSavedToast\(got\.open, got\.paid, fixed, res\?\.planned\?\.length, got\.closed\)/);
 });
 
 test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — אותו markPaid, חימוש דו-שלבי, רק לחשבוניות הפתוחות של הלקוח', () => {
@@ -1960,4 +1961,22 @@ test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהש�
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
   assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
   assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
+});
+
+import { closedMeanwhileNote, splitConfirmResult } from '../src/lib/dueEstimate.ts';
+test('מנהל 596: «נסגרה בינתיים» — already_closed לא נספר כנשמר ומוצג בשמו', () => {
+  // שרת ישן (אין already_closed) ⇒ הכול נשמר, הטוסט ביט-זהה
+  const old = splitConfirmResult([1, 2], [3], undefined, id => `90${id}`);
+  assert.deepEqual(old, { open: 2, paid: 1, closed: [] });
+  assert.equal(openListSavedToast(old.open, old.paid, 0, undefined, old.closed), openListSavedToast(2, 1, 0));
+  // אחת פתוחה ואחת «שולם» נסגרו בינתיים
+  const r = splitConfirmResult([1, 2], [3], [2, 3], id => `90${id}`);
+  assert.deepEqual(r, { open: 1, paid: 0, closed: ['902', '903'] });
+  assert.equal(openListSavedToast(r.open, r.paid, 0, undefined, r.closed),
+    'נשמר: 1 פתוחות · 2 חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #902, #903');
+  assert.match(openListSavedToast(1, 0, 0, 2, ['5']), /עוד לא נשלח דבר\) · חשבונית אחת נסגרה בינתיים במקום אחר ולא שונו: #5$/);
+  // כפול (אותו מזהה פעמיים) נספר פעם אחת; מספר לא ידוע ⇒ המזהה
+  assert.deepEqual(splitConfirmResult([7, 7], [], [7], () => undefined).closed, ['7']);
+  assert.equal(closedMeanwhileNote([]), '');
+  assert.equal(closedMeanwhileNote(['1', '2', '3', '4', '5']), ' · 5 חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #1, #2, #3 ועוד 2');
 });

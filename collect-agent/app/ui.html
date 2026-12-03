@@ -349,8 +349,11 @@ $("#olOk").onclick=async()=>{const ids=m=>Object.keys(olMark).filter(k=>olMark[k
   // תיקון מועד: רק לפתוחות, רק כשהשתנה ותקין (השרת: 409 אחרת)
   const due={};for(const id of open){const i=olItems.find(x=>x.id===id),v=(olDue[id]||"").trim();if(i&&v&&v!==(i.due||"")&&validDue(v))due[String(id)]=v}
   const fixed=Object.keys(due).length;
-  try{await api("/open-list/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({still_open:open,paid,...(fixed?{due}:{})})});
-    olMark={};olDue={};$("#olDone").textContent=`נשמר: ${open.length} פתוחות${paid.length?` · ${paid.length} סומנו כשולמו ולא יתוזכרו`:""}${fixed?` · ${fixed} מועדים תוקנו`:""}`;$("#olDone").hidden=false}
+  try{const r=await api("/open-list/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({still_open:open,paid,...(fixed?{due}:{})})});
+    // מנהל 596: already_closed (נסגרה בין ההצגה לאישור) לא נספרת כ«נשמר» ומוצגת במספרה
+    const gone=new Set((r&&r.already_closed)||[]),so=open.filter(i=>!gone.has(i)).length,sp=paid.filter(i=>!gone.has(i)).length,
+      gn=[...new Set([...open,...paid].filter(i=>gone.has(i)))].map(i=>{const it=olItems.find(o=>o.id===i);return "#"+(it?it.number:i)});
+    olMark={};olDue={};$("#olDone").textContent=`נשמר: ${so} פתוחות${sp?` · ${sp} סומנו כשולמו ולא יתוזכרו`:""}${fixed?` · ${fixed} מועדים תוקנו`:""}${gn.length?` · נסגרו בינתיים במקום אחר ולא שונו: ${gn.join(", ")}`:""}`;$("#olDone").hidden=false}
   catch(e){failed(e,m=>{$("#olErr").textContent="האישור לא נשמר: "+m.replace(/חשבונית (\d+)/g,(x,id)=>{const it=olItems.find(o=>o.id===Number(id));return it?`חשבונית ${it.number}`:x})})}
   finally{olBusy=false;await load()}};
 // הפעלה 232: critic סבב 95 — לקוח כתב משהו (טיוטה/כרטיס בתור) ⇒ awaiting_owner עוצר את התזכורות אליו, ו-/ui הציג
