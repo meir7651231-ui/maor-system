@@ -24,7 +24,15 @@
     "courses.bulkadmin": false,
     "reports.management": false,
     "families.finder": false,
-    "courses.roomslive": false
+    "courses.roomslive": false,
+    "reports.punch": false,
+    "reports.donations": false,
+    "reports.ayin": false,
+    "settings.org.goals": false,
+    "settings.teachers.pay": false,
+    "families.health": false,
+    "courses.punch.buy": false,
+    "courses.perlesson": false
   },
   "terms": {
     "nav.courses": "כיתות",
@@ -37,7 +45,9 @@
     "entity.member": "ילד",
     "entity.members": "ילדים",
     "entity.enrollment": "רישום",
-    "entity.enrollments": "רישומים"
+    "entity.enrollments": "רישומים",
+    "entity.donations": "תשלומים",
+    "entity.donation": "תשלום"
   },
   "site": {
     "enabled": false,

@@ -10,7 +10,8 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useApp, type View } from './store/useApp';
 import { nsLsKey, parseBackupFile } from './store/persist';
-import { applyFavicon, featureOn, integrationOn, isDemoSlug, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf } from './lib/config';
+import { applyFavicon, featureOn, integrationOn, isDemoSlug, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf, tuitionDemoOn } from './lib/config';
+import { installDemoDress } from './lib/demoDress';
 import { applyOrgManifest, isIos, isStandalone, promptInstall, registerPwa } from './lib/pwa';
 import { runOriginGuard } from './lib/originGuard';
 import { setDemoLocked, setExportBlocked } from './lib/exportGate';
@@ -256,6 +257,10 @@ export default function App() {
       ? (config.orgName || 'אורביט') + ' — מערכת הניהול שלכם'
       : (config.orgName || dbOrgName || 'אורביט') + ' — מערכת ניהול';
   }, [onSignupScreen, config.orgName, dbOrgName]);
+
+  // 👔 דמו-מולבש לתלמוד-תורה: הלבשת ניסוחים-קבועים (תצוגה בלבד). אצל כל ארגון אחר — לא רץ.
+  const dressOn = tuitionDemoOn(config);
+  useEffect(() => (dressOn ? installDemoDress() : undefined), [dressOn]);
 
   // דמו ציבורי (?org=demo): זריעה אוטומטית של נתוני-ההדגמה פעם בכל סשן — פרוספקט
   // נוחת במערכת מלאה בלי הרשמה (הקונפיג בלי firebase ⇒ אין שער-ענן). sessionStorage:

@@ -8,6 +8,8 @@ import { DEMO_SLUGS, isDemoSlug, integrationOn, tuitionDemoOn } from '../config'
 import { DEFAULT_CONFIG } from '../../types/config';
 import coursesSrc from '../../components/courses/CoursesView.tsx?raw';
 import familiesSrc from '../../components/families/FamiliesView.tsx?raw';
+import { dressText } from '../demoDress';
+import appSrc from '../../App.tsx?raw';
 import tuitionSrc from '../../components/courses/TuitionCenter.tsx?raw';
 
 describe('🔒 isDemoSlug — רשימה סגורה, לא קידומת', () => {
@@ -41,5 +43,20 @@ describe('🏦 מסך-ההדמיה «שכר לימוד» — רק ב-demo-tt, ב
   it('הגנת-מקור: המסך לא כותב ל-store, לא לרשת, לא לאחסון ולא מוריד קובץ', () => {
     for (const bad of ['fetch(', 'localStorage', 'sessionStorage', 'new Blob', 'clipboard', 'download', 'addPayment', 'addDonation', 'setDb', 'restoreDb'])
       expect(tuitionSrc).not.toContain(bad);
+  });
+});
+
+describe('👔 הלבשת-ניסוח — רק בדמו-המולבש', () => {
+  it('dressText מחליף ניסוחי-חוגים בניסוחי תלמוד-תורה; ארוך לפני קצר', () => {
+    expect(dressText('28 קורסים פעילים')).toBe('28 כיתות פעילות');
+    expect(dressText('מנוי חודשי')).toBe('שכר לימוד חודשי');
+    expect(dressText('כיתות פעילים וניקובים')).toBe('כיתות ושכר לימוד');
+    expect(dressText('כל הסמסטרים')).toBe('כל השנים');
+    expect(dressText('משפחת כהן')).toBe('משפחת כהן');
+  });
+  it('הגנת-מקור: App מתקין את ההלבשה רק תחת tuitionDemoOn', () => {
+    expect(appSrc).toContain('const dressOn = tuitionDemoOn(config);');
+    expect(appSrc).toContain('useEffect(() => (dressOn ? installDemoDress() : undefined), [dressOn]);');
+    expect(appSrc.match(/installDemoDress\(/g)?.length).toBe(1);
   });
 });
