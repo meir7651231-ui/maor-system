@@ -34,18 +34,42 @@ def test_sole_owner_still_protected(svc):
     assert _owners(svc) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="WWWW: COUNT ואז UPDATE בלי תנאי ⇒ שתי הורדות מקבילות ⇒ 0 בעלים")
+def _interleave(svc, monkeypatch, prefix, other):
+    """מנהל 587: השזירה תופסת גם `db.update` (התיקון כותב דרכו) — אחרת הבדיקה הייתה עוברת בלי שהמרוץ קרה."""
+    fired = []
+    for name in ("x", "update"):
+        real = getattr(svc.db, name)
+
+        def w(sql, *a, _real=real, **k):
+            if sql.startswith(prefix) and not fired:
+                fired.append(1)   # ב׳ פועל/ת אחרי שהבדיקה של א׳ כבר עברה, לפני הכתיבה שלו/ה
+                with contextlib.suppress(ValueError):
+                    other()
+            return _real(sql, *a, **k)
+        monkeypatch.setattr(svc.db, name, w)
+    return fired
+
+
 def test_mutual_demotion_leaves_an_owner(svc, monkeypatch):
     u = _two_owners(svc)
-    real_x, fired = svc.db.x, []
-
-    def x(sql, *a, **k):
-        if sql.startswith("UPDATE users SET role=") and not fired:
-            fired.append(1)   # ב׳ מוריד/ה את א׳ אחרי שהבדיקה של א׳ כבר עברה, לפני הכתיבה שלו/ה
-            with contextlib.suppress(ValueError):
-                u.set_role("a@s.example", "staff")
-        return real_x(sql, *a, **k)
-    monkeypatch.setattr(svc.db, "x", x)
+    fired = _interleave(svc, monkeypatch, "UPDATE users SET role=", lambda: u.set_role("a@s.example", "staff"))
     with contextlib.suppress(ValueError):
         u.set_role("b@s.example", "staff")   # א׳ מוריד/ה את ב׳
-    assert _owners(svc) >= 1
+    assert fired and _owners(svc) == 1
+
+
+def test_mutual_deactivation_leaves_an_owner(svc, monkeypatch):
+    """מנהל 587: אותו דפוס ב-`deactivate` (המבקר: «אותו דפוס») — שתי השבתות מקבילות."""
+    u = _two_owners(svc)
+    fired = _interleave(svc, monkeypatch, "UPDATE users SET active=0", lambda: u.deactivate("a@s.example"))
+    with contextlib.suppress(ValueError):
+        u.deactivate("b@s.example")
+    assert fired and _owners(svc) == 1
+
+
+def test_demote_and_deactivate_cross_race(svc, monkeypatch):
+    u = _two_owners(svc)
+    fired = _interleave(svc, monkeypatch, "UPDATE users SET role=", lambda: u.deactivate("a@s.example"))
+    with contextlib.suppress(ValueError):
+        u.set_role("b@s.example", "staff")
+    assert fired and _owners(svc) == 1

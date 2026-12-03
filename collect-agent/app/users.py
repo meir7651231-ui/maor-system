@@ -148,7 +148,12 @@ class Users:
                 "SELECT COUNT(*) c FROM users WHERE role='owner' AND active=1 AND id<>?", (u["id"],))["c"] == 0:
             # בלי בעלים פעיל אף אחד לא משחרר עצירת שחזור (critic 179) — לא מורידים את האחרון
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
-        self.db.x("UPDATE users SET role=? WHERE id=?", (role, u["id"]))
+        # מנהל 587 (מבקר 378 🟠 WWWW): הבדיקה למעלה היא מסלול מהיר בלבד. שתי הורדות-בעלים מקבילות עברו שתיהן את
+        # ה-COUNT ⇒ אפס בעלים פעילים. התנאי עצמו בתוך ה-UPDATE (אטומי ב-SQLite) ⇒ השנייה לא נכתבת.
+        if not self.db.update("UPDATE users SET role=? WHERE id=? AND NOT (? = 'staff' AND role='owner' AND "
+                              "NOT EXISTS (SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 "
+                              "AND o.id<>users.id))", (role, u["id"], role)):
+            raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u["role"] != role:   # critic 180: audit לכל שינוי תפקיד, גם מ-CLI
             self._audit(actor, "team_role_changed", {"user": u["id"], "from": u["role"], "to": role})
             self._revoke("user_demote" if u["role"] == "owner" else "user_promote", email, actor, u["id"])
@@ -299,9 +304,13 @@ class Users:
         u = self.db.one("SELECT id, role, active FROM users WHERE email=?", (email.strip().lower(),))
         if u is not None and self._last_active_owner(u):
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
+        # מנהל 587 (WWWW): אותו מרוץ — שתי השבתות-בעלים מקבילות. התנאי בתוך ה-UPDATE ⇒ האחרון לא מושבת.
+        if u is not None and not self.db.update(
+                "UPDATE users SET active=0 WHERE id=? AND NOT (role='owner' AND active=1 AND NOT EXISTS "
+                "(SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 AND o.id<>users.id))", (u["id"],)):
+            raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u is not None and u["active"]:
             self._audit(actor, "team_deactivated", {"user": u["id"]})
-        self.db.x("UPDATE users SET active=0 WHERE email=?", (email.strip().lower(),))
         self.db.x("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email=?)",
                   (email.strip().lower(),))
         if u is not None:
