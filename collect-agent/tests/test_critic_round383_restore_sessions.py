@@ -9,15 +9,12 @@
 """
 from datetime import timedelta
 
-import pytest
-
 from app.backup import create_backup, restore_backup
 from app.db import DB
 from app.users import Users, token_hash
 from tests.test_backup import _box
 
 PW = "correct-horse-battery-9"
-
 
 def _live(tmp_path, clock):
     db = DB(str(tmp_path / "live.db"))
@@ -30,7 +27,6 @@ def _live(tmp_path, clock):
          (token_hash(tok), sid, (clock() + timedelta(hours=12)).isoformat()))
     return db, u, tok
 
-
 def test_deactivated_after_backup_stays_out(tmp_path, clock):
     db, u, tok = _live(tmp_path, clock)
     box = _box()
@@ -39,8 +35,6 @@ def test_deactivated_after_backup_stays_out(tmp_path, clock):
     dest = restore_backup(out, tmp_path / "r.db", box)
     assert Users(DB(str(dest)), clock).actor(tok) is None
 
-
-@pytest.mark.xfail(strict=True, reason="AAAAA: sessions משוחזרת מהגיבוי — סשן שנסגר ב-logout חוזר לתוקף")
 def test_logged_out_session_not_revived_by_restore(tmp_path, clock):
     db, u, tok = _live(tmp_path, clock)
     box = _box()

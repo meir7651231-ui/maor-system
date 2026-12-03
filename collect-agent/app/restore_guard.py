@@ -163,6 +163,15 @@ def max_entitlement_iat(env=None) -> int | None:
     return max(vals) if vals else None
 
 
+def sessions_clear(conn) -> int:
+    """מנהל 594 (מבקר 383 · AAAAA): הגיבוי מעתיק את טבלת ``sessions`` — סשן שנסגר ב-``logout`` אחרי הגיבוי
+    (מחשב משותף / מכשיר שנגנב) היה חוזר לתוקף. בשחזור כל הסשנים נמחקים ⇒ כולם נכנסים מחדש עם סיסמה+TOTP.
+    גיבוי ישן בלי הטבלה ⇒ 0."""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
+        return 0
+    return conn.execute("DELETE FROM sessions").rowcount or 0
+
+
 def revocations_apply(conn, rows: list[dict]) -> dict:
     """מחיל השבתות/הורדות על DB משוחזר — לפי **המצב האחרון** ביומן לכל משתמש (הפעלה-מחדש אחרי השבתה מבטלת אותה).
     לא משבית/מוריד את בעל העסק הפעיל האחרון (אף אחד לא ישחרר את העצירה) — נספר ב-``skipped``.

@@ -113,6 +113,8 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
                 if out.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or \
                         dbcrypt.table_counts(out) != dbcrypt.table_counts(mem):
                     raise SecretError("שחזור מוצפן לא תואם לגיבוי")
+            # מנהל 594 (מבקר 383 · AAAAA): סשנים מהגיבוי לא חוזרים לתוקף — אחרי בדיקת ההתאמה למוצפן
+            n_sess = restore_guard.sessions_clear(out)
             rows = restore_guard.ledger_read(ledger) if ledger else []
             applied = restore_guard.ledger_apply(out, rows)
             # מבקר 288א: השבתות/הורדות הרשאה מאז הגיבוי חוזרות מיומן השלילות (מחוץ ל-DB)
@@ -127,7 +129,7 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
                                         ledger_rows=len(rows), applied=applied, revocations=rev)
             if report is not None:
                 report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied,
-                              revocations=rev)
+                              revocations=rev, sessions_cleared=n_sess)
         finally:
             out.close()
         if enc:
@@ -316,6 +318,7 @@ def main(argv: list[str]) -> int:
         restore_backup(argv[2], argv[3], box, report=rep)
         # critic 175: לא «ok» סתמי — השחזור עוצר שליחה עד אישור, ואומר אם הסרות שאחרי הגיבוי הוחזרו
         print("ok: שוחזר. השליחה ללקוחות עצורה עד אישור בעל העסק (/app/).")
+        print(f"  {rep.get('sessions_cleared', 0)} סשנים פתוחים נסגרו — כל הצוות ייכנס מחדש (סיסמה+קוד).")   # מנהל 594
         print(f"  יומן הסרות: {rep['ledger_rows']} שורות, {rep['reapplied']} הסרות הוחזרו." if rep.get("ledger") else
               "  ⚠️ אין OPTOUT_LEDGER — הסרות שהתבקשו אחרי הגיבוי לא הוחזרו. יש להחיל אותן ידנית לפני החידוש.",
               file=sys.stdout if rep.get("ledger") else sys.stderr)
