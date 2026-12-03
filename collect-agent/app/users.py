@@ -273,7 +273,27 @@ class Users:
         self.db.x("DELETE FROM login_locks WHERE email=? AND ip=?", (lk, ip))
         self.db.x("INSERT INTO sessions VALUES(?,?,?)",
                   (token_hash(tok), u["id"], (now + timedelta(hours=SESSION_HOURS)).isoformat()))
+        self.purge_expired_sessions()
         return tok
+
+    def purge_expired_sessions(self) -> int:
+        """מנהל 595 (ביקורת 384): סשן שפג לא נמחק מעולם — רק logout/השבתה מחקו. השורות (גיבוב הטוקן) הצטברו
+        לנצח ונסעו בכל גיבוי. כאן: כל כניסה מוחקת את מה שפג. ההשוואה ב-Python (fromisoformat) ולא כמחרוזת
+        ב-SQL — חותמות עם היסטי אזור-זמן שונים (שעון קיץ/חורף) לא ממוינות נכון לקסיקוגרפית. שורה פגומה ⇒
+        נשארת (actor() ממילא דוחה אותה)."""
+        now = self._now()
+        dead = []
+        for r in self.db.q("SELECT token_hash, expires_at FROM sessions"):
+            try:
+                if datetime.fromisoformat(r["expires_at"]) <= now:
+                    dead.append(r["token_hash"])
+            except (TypeError, ValueError):
+                continue
+        if dead:
+            with self.db.batch():
+                for h in dead:
+                    self.db.x("DELETE FROM sessions WHERE token_hash=?", (h,))
+        return len(dead)
 
     def _fail_ip(self, lk: str, ip: str, ll, now: datetime) -> None:
         # מנהל 590: ההגדלה בתוך ה-UPSERT (login_locks.fails+1), לא מ-`ll` שנקרא בתחילת login —
