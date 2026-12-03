@@ -211,7 +211,11 @@ class Users:
         u = self._by_id(uid)
         if u["active"]:
             return {"name": u["name"], "was_active": True}
-        self.db.x("UPDATE users SET active=1, role='staff' WHERE id=?", (u["id"],))
+        # מנהל 589 (מבקר 379 🟡 XXXX): הקריאה «מושבת/ת» למעלה ישנה — בינתיים (לשונית שנייה / בקשה איטית)
+        # אותו/ה אדם הופעל/ה, קודם/ה לבעלים והבעלים הקודם ירד ⇒ כתיבה לא-מותנית החזירה ל-staff ⇒ 0 בעלים.
+        # התנאי active=0 בתוך אותו UPDATE (אטומי): אם כבר פעיל/ה — לא נוגעים בתפקיד, בלי audit/ביטול כפול.
+        if not self.db.update("UPDATE users SET active=1, role='staff' WHERE id=? AND active=0", (u["id"],)):
+            return {"name": u["name"], "was_active": True}
         self._audit(actor, "team_reactivated", {"user": u["id"], "role": "staff"})
         self._revoke("user_on", u["email"], actor, u["id"])
         return {"name": u["name"], "was_active": False}

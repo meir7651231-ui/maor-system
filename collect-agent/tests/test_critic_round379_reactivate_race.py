@@ -8,8 +8,6 @@ WWWW ✓ (587): `set_role` ו-`deactivate` כותבים ב-UPDATE מותנה א�
 """
 import contextlib
 
-import pytest
-
 from app.users import Users
 
 PW = "correct-horse-battery-9"
@@ -29,23 +27,29 @@ def test_587_normal_handover_still_works(svc):
     assert _owners(svc) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="XXXX: reactivate_id כותב role='staff' בלי תנאי active=0")
 def test_stale_reactivate_cannot_demote_last_owner(svc, monkeypatch):
     u = Users(svc.db, svc.clock)
     u.create("a@s.example", "א", PW)
     u.create("d@s.example", "ד", PW, role="staff")
     did = svc.db.one("SELECT id FROM users WHERE email='d@s.example'")["id"]
     u.deactivate("d@s.example")
-    real_x, fired = svc.db.x, []
+    # מנהל 589: ה-hook עוטף גם x וגם update — כך הבדיקה נכשלת על הקוד הישן (x לא מותנה) ועוברת על המתוקן
+    fired = []
 
-    def x(sql, *a, **k):
-        if sql.startswith("UPDATE users SET active=1") and not fired:
-            fired.append(1)   # בקשה ישנה שכבר קראה «מושבת» — בינתיים הכול קרה בלשונית אחרת
-            real_x(sql, *a, **k)
-            u.set_role_id(did, "owner")
-            u.set_role("a@s.example", "staff")
-        return real_x(sql, *a, **k)
-    monkeypatch.setattr(svc.db, "x", x)
+    def wrap(name):
+        real = getattr(svc.db, name)
+
+        def hook(sql, *a, **k):
+            if sql.startswith("UPDATE users SET active=1") and not fired:
+                fired.append(1)   # בקשה ישנה שכבר קראה «מושבת» — בינתיים הכול קרה בלשונית אחרת
+                real(sql, *a, **k)
+                u.set_role_id(did, "owner")
+                u.set_role("a@s.example", "staff")
+            return real(sql, *a, **k)
+        monkeypatch.setattr(svc.db, name, hook)
+    wrap("x")
+    wrap("update")
     with contextlib.suppress(ValueError):
         u.reactivate_id(did)
+    assert fired
     assert _owners(svc) >= 1

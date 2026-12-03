@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 588, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 589, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 589) — שרת+אבטחה: סגירת XXXX 🟡 (מבקר 379) — «הפעלה מחדש» ישנה לא מורידה בעלים
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** ה-xfail strict של מבקר 379 (XXXX) — קודם לכל «הבא».
+- **באג:** `reactivate_id` קרא «מושבת/ת?» ואז `UPDATE users SET active=1, role='staff' WHERE id=?` בלי תנאי ⇒ בקשה ישנה (לשונית שנייה) אחרי שאותו/ה אדם הופעל/ה, קודם/ה לבעלים והבעלים הקודם ירד ⇒ חזרה ל-staff ⇒ **0 בעלים פעילים**.
+- **תיקון:** `db.update(... WHERE id=? AND active=0)` — אטומי; 0 שורות ⇒ `was_active: True`, בלי audit «team_reactivated» ובלי ביטול סשנים כפול. CLI (`python -m app.users reactivate`) עובר באותו מסלול.
+- **בדיקות:** xfail של 379 ⇒ רגילה; ה-hook עוטף גם `x` וגם `update` (אומת: נכשלת על הקוד הישן). `tests/test_mgr589_reactivate_conditional.py` (3: הפעלה רגילה ללא שינוי+audit · בקשה ישנה שומרת owner ובלי audit · כבר-פעיל/ה = no-op). **אומת:** בלי התיקון 1/3 + בדיקת המבקר נכשלות.
+- **אימות:** ruff ✓ · ממוקד (589+379+588) 10/10 ✓ · pytest מלא **12,459 עברו**, 21 דולגו, 3 xfail, 0 נכשלו · `./demo.sh --check` ✓.
+- **הבא:** (0) ביקורת 380 — לתקוף 588–589 (`hidden` כשאותה הודעה בשרשרת ובערוץ אחר; נוסח הכרטיס כשכל הפריטים מוסתרים). (1) סריקת UPDATE לא-מותנים אחרי קריאה ב-`app/users.py`/`app/service.py` (unlock, reset_totp). (2) תשתית: שורת «CI אחרון» אוטומטית.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 588) — תקיפה עצמית של 587: קידום-לבעלים × השבתה של אותו משתמש
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
