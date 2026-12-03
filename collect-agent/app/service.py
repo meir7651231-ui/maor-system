@@ -12,7 +12,7 @@ from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from . import compliance, orbit_entitlement, paylinks, plans, restore_guard, templates
+from . import compliance, jsonsafe, orbit_entitlement, paylinks, plans, restore_guard, templates
 from .channels import (
     DryRunSender,
     Message,
@@ -294,7 +294,7 @@ _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "sha
 
 def _linked_ids(payload) -> set:
     try:
-        return {x.get("id") for x in json.loads(payload or "{}").get("linked_customers", [])}
+        return {x.get("id") for x in jsonsafe.loads(payload or "{}").get("linked_customers", [])}
     except (ValueError, AttributeError, TypeError, RecursionError):
         return set()
 
@@ -302,7 +302,7 @@ def _linked_ids(payload) -> set:
 def _stored_json(raw):
     """מנהל 603: JSON שמור ⇒ ערך מפוענח; פגום (שבור / מקונן-עמוק — RecursionError / לא-מחרוזת) ⇒ None."""
     try:
-        return json.loads(raw)
+        return jsonsafe.loads(raw)
     except (ValueError, RecursionError, TypeError):
         return None
 
@@ -331,7 +331,7 @@ def _promise_info_ok(info) -> bool:
 def _scrub_linked_names(payload, only: int | None = None):
     """שמות הלקוחות המקושרים ⇒ None (כולם, או רק `only`); המזהים ושאר ה-payload נשמרים. JSON פגום ⇒ NULL."""
     try:
-        info = json.loads(payload or "{}")
+        info = jsonsafe.loads(payload or "{}")
         for x in info.get("linked_customers", []):
             if only is None or x.get("id") == only:
                 x["name"] = None
@@ -350,7 +350,7 @@ def _mark_unverified(payload) -> str:
     """critic סבב 169: מייל שלא עבר SPF/DKIM/DMARC ⇒ `email_verified: false` ב-payload של הכרטיס. JSON פגום/לא-מילון ⇒
     מילון חדש (הסימן חשוב יותר מתוכן פגום שממילא לא מוצג)."""
     try:
-        info = json.loads(payload or "{}")
+        info = jsonsafe.loads(payload or "{}")
         if not isinstance(info, dict):
             info = {}
     except (ValueError, TypeError, RecursionError):
@@ -1387,7 +1387,7 @@ class CollectService:
         שמסמנים את הכרטיס `resolved`. אחרת ה-dispatch הבא היה סוגר אותן ב-404 מיד אחרי «השאר פתוחות»."""
         for row in self.db.q("SELECT payload FROM messages WHERE intent='api_mass_vanish'"):
             try:
-                p = json.loads(row["payload"] or "{}")
+                p = jsonsafe.loads(row["payload"] or "{}")
                 if not p.get("resolved") and iid in {int(x) for x in p.get("invoice_ids", [])}:
                     return True
             except (ValueError, TypeError, AttributeError, RecursionError):
@@ -1400,7 +1400,7 @@ class CollectService:
             if mid is not None and row["id"] != mid:
                 continue
             try:
-                p = json.loads(row["payload"] or "{}")
+                p = jsonsafe.loads(row["payload"] or "{}")
             except (ValueError, TypeError, RecursionError):
                 p = {}
             if not isinstance(p, dict) or p.get("resolved"):
@@ -1414,7 +1414,7 @@ class CollectService:
         resolved. כרטיס שעדיין יש בו חשבונית פתוחה — נשאר (לא סוגרים חוב בלי הכרעה)."""
         for row in self.db.q("SELECT id, payload FROM messages WHERE intent='api_mass_vanish' AND needs_owner=1"):
             try:
-                ids = [int(x) for x in json.loads(row["payload"] or "{}").get("invoice_ids", [])]
+                ids = [int(x) for x in jsonsafe.loads(row["payload"] or "{}").get("invoice_ids", [])]
             except (ValueError, TypeError, AttributeError, RecursionError):
                 continue
             if any(self.db.one("SELECT 1 FROM invoices WHERE id=? AND status='open'", (i,)) for i in ids):
@@ -1442,7 +1442,7 @@ class CollectService:
             self.audit(actor, "api_mass_close_refused", {"message": mid})
             raise OwnerOnly("רק בעל העסק מאשר שכל החשבוניות האלה שולמו.")
         try:
-            ids = [int(x) for x in json.loads(row["payload"] or "{}").get("invoice_ids", [])]
+            ids = [int(x) for x in jsonsafe.loads(row["payload"] or "{}").get("invoice_ids", [])]
         except (ValueError, TypeError, AttributeError, RecursionError):
             ids = []
         now = _iso(self.clock())
@@ -1676,7 +1676,7 @@ class CollectService:
                            "AND "
                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.from')=? "
                            "ORDER BY id", (after_audit_id, cid)):
-            iid = json.loads(a["detail"]).get("invoice")
+            iid = jsonsafe.loads(a["detail"]).get("invoice")
             if iid in seen:
                 continue
             seen.add(iid)
@@ -1740,7 +1740,7 @@ class CollectService:
                                 "AND "
                                 "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.invoice')=? "
                                 "ORDER BY id DESC LIMIT 1", (row["id"],))
-                to = json.loads(a["detail"]).get("to") if a else None
+                to = jsonsafe.loads(a["detail"]).get("to") if a else None
                 if not to or to == from_cid or not self.db.one("SELECT 1 FROM customers WHERE id=?", (to,)):
                     continue   # audit ישן בלי יעד ⇒ הכרטיס נשאר, בעל העסק מעדכן ידנית
                 prev = self.db.one("SELECT opted_out, disputed, paused_reason, legal_hold FROM customers WHERE id=?",
@@ -2218,7 +2218,7 @@ class CollectService:
         for m in self.db.q("SELECT id, payload, created_at FROM messages WHERE needs_owner=1 "
                            "AND intent='shared_contact' AND payload IS NOT NULL"):
             try:
-                info = json.loads(m["payload"] or "{}")
+                info = jsonsafe.loads(m["payload"] or "{}")
                 iid, frm = info.get("rename_invoice"), info.get("from_customer")
             except (ValueError, AttributeError):
                 continue
@@ -2245,7 +2245,7 @@ class CollectService:
         for a in self.db.q("SELECT detail FROM audit WHERE action='csv_contact_changed' AND at>=? ORDER BY id DESC",
                            (at,)):
             try:
-                d = json.loads(a["detail"] or "{}")
+                d = jsonsafe.loads(a["detail"] or "{}")
             except ValueError:
                 continue
             if d.get("invoice") == iid:
@@ -2257,7 +2257,7 @@ class CollectService:
         for a in self.db.q("SELECT detail FROM audit WHERE action='csv_balance_rose' AND at=? ORDER BY id DESC",
                            (at,)):
             try:
-                d = json.loads(a["detail"] or "{}")
+                d = jsonsafe.loads(a["detail"] or "{}")
             except ValueError:
                 continue
             if d.get("invoice") == iid and d.get("now") == risen and isinstance(d.get("was"), int):
@@ -2426,7 +2426,7 @@ class CollectService:
         for m in self.db.q("SELECT channel, payload FROM messages WHERE customer_id=? AND direction='out' "
                            "AND instr(body, ?) > 0", (cid, f"/p/{code}")):
             try:
-                to = str(json.loads(m["payload"] or "{}").get("to") or "")
+                to = str(jsonsafe.loads(m["payload"] or "{}").get("to") or "")
             except (ValueError, AttributeError):
                 to = ""
             if to and m["channel"] in ("sms", "email"):
@@ -2726,7 +2726,7 @@ class CollectService:
                 # וכך כל שבועיים
                 first = self.db.one("SELECT value FROM business_settings WHERE key=?", (ORBIT_FIRST_LINK,))
                 try:
-                    f = date.fromisoformat(str(json.loads(first["value"]))[:10]).isoformat() if first else ""
+                    f = date.fromisoformat(str(jsonsafe.loads(first["value"]))[:10]).isoformat() if first else ""
                 except (ValueError, TypeError, RecursionError):
                     f = ""
                 if f and f < trial_start:
@@ -2738,7 +2738,7 @@ class CollectService:
                 first = self.db.one("SELECT value FROM business_settings WHERE key=?", (ORBIT_FIRST_LINK,))
                 if first:
                     try:
-                        trial_start = date.fromisoformat(str(json.loads(first["value"]))[:10]).isoformat()
+                        trial_start = date.fromisoformat(str(jsonsafe.loads(first["value"]))[:10]).isoformat()
                     except (ValueError, TypeError, RecursionError):   # סימון פגום ⇒ שמרני: הניסיון כבר נגמר
                         trial_start = (self.clock().date() - timedelta(days=self.s.trial_days)).isoformat()
         if not trial_start:
@@ -2999,7 +2999,7 @@ class CollectService:
                            "AND "
                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
                            "ORDER BY id", (marked_at, cid)):
-            mid = json.loads(a["detail"] or "{}").get("message")
+            mid = jsonsafe.loads(a["detail"] or "{}").get("message")
             if not isinstance(mid, int) or mid in back:
                 continue
             if self.db.update("UPDATE messages SET needs_owner=1 WHERE id=? AND customer_id=? AND intent='paid_claim' "
@@ -3030,7 +3030,7 @@ class CollectService:
                                    "AND id IN (SELECT value FROM json_each(?))", (json.dumps(ids),))["n"]
             if open_now <= self._plan_raised(p):
                 continue
-            prev = "missed" if json.loads(done["detail"] or "{}").get("after_missed") else "approved"
+            prev = "missed" if jsonsafe.loads(done["detail"] or "{}").get("after_missed") else "approved"
             if self.db.update("UPDATE plans SET status=? WHERE id=? AND status='completed'", (prev, p["id"])) != 1:
                 continue
             detail = {"plan": p["id"], "invoice": iid, "status": prev}
@@ -3038,7 +3038,7 @@ class CollectService:
                               "AND "
                               "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.plan')=? "
                               "ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
-            was = json.loads(rel["detail"] or "{}").get("was") if rel else None
+            was = jsonsafe.loads(rel["detail"] or "{}").get("was") if rel else None
             if was in self.PLAN_PAUSES and self.db.update(
                     "UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason IS NULL",
                     (was, p["customer_id"])) == 1:
@@ -3713,7 +3713,7 @@ class CollectService:
         moves: dict[int, list[dict]] = {}
         for a in self.db.q("SELECT at, detail FROM audit WHERE action='csv_contact_changed' ORDER BY id"):
             try:
-                d = json.loads(a["detail"] or "{}")
+                d = jsonsafe.loads(a["detail"] or "{}")
                 moves.setdefault(int(d["invoice"]), []).append(
                     {"at": a["at"], "from": int(d["from"]), "upto": d.get("upto_reminder")})
             except (ValueError, KeyError, TypeError):
@@ -4290,7 +4290,7 @@ class CollectService:
         if not p["invoice_ids"]:
             return [p["invoice_id"]]
         try:
-            ids = json.loads(p["invoice_ids"])
+            ids = jsonsafe.loads(p["invoice_ids"])
         except (ValueError, RecursionError, TypeError):
             ids = None
         if isinstance(ids, list) and ids and all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -4305,7 +4305,7 @@ class CollectService:
         if raw is None or raw == "":
             return []
         try:
-            items = json.loads(raw)
+            items = jsonsafe.loads(raw)
         except (ValueError, RecursionError, TypeError):
             return None
         if not isinstance(items, list):
@@ -4623,7 +4623,7 @@ class CollectService:
     def _reminder_messages(payload) -> list[Message] | None:
         """מנהל 602: payload של תזכורת ⇒ הודעות. JSON שבור/מקונן-עמוק/לא-רשימה/פריט שאינו Message ⇒ None."""
         try:
-            raw = json.loads(payload)
+            raw = jsonsafe.loads(payload)
         except (ValueError, RecursionError, TypeError):
             return None
         if not isinstance(raw, list):
@@ -5221,7 +5221,7 @@ class CollectService:
                               "AND provider_id=?", (mid,))
             if row:
                 try:
-                    sent_to = clean_email(json.loads(row["payload"] or "{}").get("to") or "")
+                    sent_to = clean_email(jsonsafe.loads(row["payload"] or "{}").get("to") or "")
                 except ValueError:
                     sent_to = None
                 break
@@ -5259,7 +5259,7 @@ class CollectService:
                               "AND provider_id=?", (mid,))
             if row:
                 try:
-                    sent_to = clean_email(json.loads(row["payload"] or "{}").get("to") or "")
+                    sent_to = clean_email(jsonsafe.loads(row["payload"] or "{}").get("to") or "")
                 except ValueError:
                     sent_to = None
                 break
@@ -5282,7 +5282,7 @@ class CollectService:
         self.db.x("UPDATE messages SET delivery_status='failed', delivery_at=? WHERE id=?", (now, row["id"]))
         # critic 188: הכתובת שאליה יצא המייל (מה-payload; אחרת מה-DSN) מסומנת ⇒ השער מדלג על מייל אליה
         try:
-            dead = json.loads(row["payload"] or "{}").get("to") or b["recipient"]
+            dead = jsonsafe.loads(row["payload"] or "{}").get("to") or b["recipient"]
         except (ValueError, AttributeError):
             dead = b["recipient"]
         if dead and b.get("address_invalid", True):
@@ -5384,7 +5384,7 @@ class CollectService:
         if not row:
             return
         try:
-            sent_to = str(json.loads(row["payload"] or "{}").get("to") or "")
+            sent_to = str(jsonsafe.loads(row["payload"] or "{}").get("to") or "")
         except (ValueError, AttributeError):
             sent_to = ""
         sent_to = sent_to or (row["phone"] or "")          # רשומה ישנה בלי payload ⇒ ההתנהגות הקודמת
@@ -5485,7 +5485,7 @@ class CollectService:
     @staticmethod
     def _token_sent(c) -> list:
         try:
-            return json.loads(c["sent_to"] or "[]")
+            return jsonsafe.loads(c["sent_to"] or "[]")
         except (ValueError, TypeError, IndexError, KeyError):
             return []
 
@@ -5957,7 +5957,7 @@ class CollectService:
         for c in self.db.q("SELECT id, payload FROM messages WHERE direction='system' AND needs_owner=1 AND "
                            "customer_id IS ? AND intent IN (?,?)", (row["customer_id"], *self.DLR_CARD_INTENTS)):
             try:
-                p = json.loads(c["payload"] or "{}")
+                p = jsonsafe.loads(c["payload"] or "{}")
             except ValueError:
                 continue
             if isinstance(p, dict) and p.get("dlr_message") == row["id"] and p.get("category") != "blocked":

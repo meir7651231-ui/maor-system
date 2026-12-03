@@ -20,7 +20,7 @@ from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from . import compliance
+from . import compliance, jsonsafe
 from .channels import Message, is_il_mobile, normalize_il_phone, valid_email
 from .conversation import (
     Context,
@@ -121,7 +121,7 @@ def _stored_list(raw: Any) -> list | None:
     if raw is None or raw == "":
         return []
     try:
-        out = json.loads(raw)
+        out = jsonsafe.loads(raw)
     except (ValueError, RecursionError, TypeError):
         return None
     return out if isinstance(out, list) else None
@@ -159,7 +159,7 @@ def _plan_items_ok(items: Any) -> bool:
 def _stored_dict(raw: Any) -> dict:
     """כמו _stored_list למילון (audit.detail / payload): פגום או לא-מילון ⇒ {}."""
     try:
-        out = json.loads(raw or "{}")
+        out = jsonsafe.loads(raw or "{}")
     except (ValueError, RecursionError, TypeError):
         return {}
     return out if isinstance(out, dict) else {}
@@ -225,7 +225,7 @@ _CARD_TAGS = ("paid_foreign_currency",)
 
 def _card_tags(r) -> list[str]:
     try:
-        raw = json.loads(r["tags"] or "[]") if "tags" in r.keys() else []
+        raw = jsonsafe.loads(r["tags"] or "[]") if "tags" in r.keys() else []
     except (ValueError, TypeError, RecursionError):   # מנהל 604: + מקונן-עמוק
         return []
     return [t for t in raw if t in _CARD_TAGS] if isinstance(raw, list) else []
@@ -979,7 +979,7 @@ class ConversationInbox:
         hit = False
         for a in self.db.q("SELECT detail FROM audit WHERE action='currency_changed'"):
             try:
-                hit = last["id"] in (json.loads(a["detail"] or "{}").get("plans_superseded") or [])
+                hit = last["id"] in (jsonsafe.loads(a["detail"] or "{}").get("plans_superseded") or [])
             except (ValueError, AttributeError, TypeError, RecursionError):   # מנהל 604: + מקונן-עמוק / רשימה
                 hit = False
             if hit:
@@ -1507,4 +1507,4 @@ def _plan_json(plan: tuple[Installment, ...]) -> str:
 
 def decision_dict(d: Decision) -> dict:
     out = asdict(d)
-    return json.loads(json.dumps(out, default=str))
+    return jsonsafe.loads(json.dumps(out, default=str))

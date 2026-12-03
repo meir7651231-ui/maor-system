@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import gzip
 import hmac
-import json
 import logging
 import os
 import re
@@ -19,7 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import csp, dbcrypt, security
+from . import csp, dbcrypt, jsonsafe, security
 from .bodycap import BodyCapMiddleware
 from .config import SafetyError, Settings, load_settings
 from .db import DB
@@ -249,6 +248,20 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     app = FastAPI(title=SLOGAN + " (dry-run)", docs_url="/docs" if docs else None,
                   redoc_url=None, openapi_url="/openapi.json" if docs else None)
     app.state.svc = svc
+
+    # מנהל 605: מפייתון 3.13 `json.loads` עמיד לקינון ⇒ גוף `[[[[…` (5K) מתפענח, נכשל בוולידציה, ו-jsonable_encoder
+    # של FastAPI נופל ב-RecursionError על ה-input המקונן בתוך הודעת השגיאה ⇒ 500 (/api/pay הציבורי, webhooks עם מודל).
+    # קלט רגיל ⇒ המטפל המקורי (ביט-זהה); רק כשהקידוד קורס — אותן שגיאות בלי input/ctx ⇒ 422.
+    from fastapi.exception_handlers import request_validation_exception_handler
+    from fastapi.exceptions import RequestValidationError
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        try:
+            return await request_validation_exception_handler(request, exc)
+        except RecursionError:
+            errs = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+            return JSONResponse(status_code=422, content={"detail": errs})
     web_dist = Path(os.environ.get("WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist"))
     rl = limiter if limiter is not None else RateLimiter()
     app.state.limiter = rl
@@ -585,7 +598,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # מנהל 599: שורה אחת עם payload פגום (DB שנערך ידנית / שחזור חלקי) הפילה את כל הרשימה ל-500 ⇒ [] + corrupt
         def _payload(r):
             try:
-                v = json.loads(r["payload"])
+                v = jsonsafe.loads(r["payload"])
             except (*_BAD_JSON, TypeError):
                 return [], True
             return (v, False) if isinstance(v, list) else ([], True)
@@ -605,7 +618,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         body = {}
         if await request.body():
             try:
-                body = await request.json()
+                body = jsonsafe.loads(await request.body())
             except _BAD_JSON:
                 raise HTTPException(400, "JSON לא תקין") from None
         body = body if isinstance(body, dict) else {}
@@ -634,7 +647,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/open-list/confirm", dependencies=auth)
     async def open_list_confirm(request: Request):
         try:
-            body = await request.json()
+            body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         if not isinstance(body, dict) or set(body) - {"still_open", "paid", "due"}:
@@ -752,7 +765,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/customers/{cid}/promise-request", dependencies=auth)
     async def promise_request_decide(cid: int, request: Request):
         try:
-            body = await request.json()
+            body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         approve = body.get("approve") if isinstance(body, dict) else None
@@ -831,7 +844,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > MAX_WEBHOOK_BODY:
             raise HTTPException(413, "too large")
         try:
-            ev = json.loads(raw or b"{}")
+            ev = jsonsafe.loads(raw or b"{}")
         except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict) or not ev.get("id"):
@@ -862,7 +875,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > MAX_WEBHOOK_BODY:
             raise HTTPException(413, "too large")
         try:
-            ev = json.loads(raw or b"{}")
+            ev = jsonsafe.loads(raw or b"{}")
         except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict):
@@ -1015,7 +1028,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.put("/api/settings", dependencies=auth)
     async def put_settings(request: Request):
         try:
-            raw = await request.json()
+            raw = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
@@ -1035,7 +1048,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.put("/settings", dependencies=auth)
     async def put_design_settings(request: Request):
         try:
-            raw = await request.json()
+            raw = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
@@ -1132,7 +1145,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # מנהל 599: installments פגום (JSON שבור / מקונן / פריט בלי amount_agorot) הפיל את כל לוח ההסדרים ל-500.
             # שורה פגומה ⇒ installments=[] + corrupt, בלי progress/check (שניהם מפענחים שוב); השאר ללא שינוי.
             try:
-                items = json.loads(r["installments"])
+                items = jsonsafe.loads(r["installments"])
                 if not isinstance(items, list):
                     raise ValueError("installments")
                 return {**dict(r), "installments": items, "amount_check": check(r),
@@ -1203,7 +1216,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > 6144:   # מסירה (≤2048) + זכאות (≤2048) + מעטפת
             raise HTTPException(413, "too large")
         try:
-            body = json.loads(raw or b"{}")
+            body = jsonsafe.loads(raw or b"{}")
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         tok = body.get("token") if isinstance(body, dict) else None
@@ -1320,7 +1333,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/owner/shared-cards/{card_id}/assign", dependencies=auth)
     async def shared_card_assign(card_id: int, request: Request):
         try:
-            body = await request.json()
+            body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         cid = body.get("customer_id") if isinstance(body, dict) else "bad"
@@ -1338,7 +1351,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not request.state.is_owner:
             raise HTTPException(403, "רק בעל העסק מחדש שליחה אחרי שחזור")
         try:
-            body = await request.json()
+            body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         note = body.get("note") if isinstance(body, dict) else None
@@ -1369,7 +1382,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def team_role(uid: int, request: Request):
         _owner_only(request, "משנה תפקידים")
         try:
-            body = await request.json()
+            body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         role = body.get("role") if isinstance(body, dict) else None

@@ -42,7 +42,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from urllib.parse import urlsplit
 
-from . import restore_guard
+from . import jsonsafe, restore_guard
 
 VERSION = 1
 SIG_CONTEXT = "gabi-entitlement-v1."
@@ -174,7 +174,7 @@ def safe_billing_url(s: str) -> bool:
 def parse_claims(payload_b64: str) -> dict:
     """פענוח + סכמה סגורה. **לא** מאמת חתימה."""
     try:
-        c = json.loads(_b64d(payload_b64).decode("utf-8"))
+        c = jsonsafe.loads(_b64d(payload_b64).decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):   # מנהל 598: JSON מקונן עמוק (לפני החתימה!)
         raise EntitlementRejected("format") from None
     if not isinstance(c, dict) or set(c) != set(_CLAIM_KEYS):

@@ -33,7 +33,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from . import restore_guard
+from . import jsonsafe, restore_guard
 from .business_secrets import BusinessSecrets
 from .db import DB
 from .secretbox import SecretBox
@@ -122,7 +122,7 @@ def parse_claims(payload_b64: str) -> dict:
     """פענוח + סכמה סגורה (בלי שדות עודפים, טיפוסים מדויקים). **לא** מאמת חתימה."""
     try:
         raw = _b64d(payload_b64)
-        c = json.loads(raw.decode("utf-8"))
+        c = jsonsafe.loads(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):   # מנהל 598: JSON מקונן עמוק (לפני החתימה!)
         raise HandoffRejected("format") from None
     if not isinstance(c, dict) or set(c) != set(_CLAIM_KEYS):
