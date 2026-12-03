@@ -31,3 +31,24 @@ export function downloadJson(fileName: string, data: unknown): void {
   document.body.appendChild(a); a.click(); a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** מנהל 585 (מבקר 375 🟡 RRRR): השרת (582) מחזיר ב-`review_before_handover` הודעות שנשארו גלויות בעיון אבל ייתכן
+ *  שנכתבו ע״י צד שלישי (לפני שהכתובת סומנה «מספר שגוי»). בעל העסק חייב לראות אותן **לפני** שהוא מוסר את הקובץ —
+ *  האזהרה בתוך הקובץ מגיעה גם ללקוחה. קלט לא תקין ⇒ רשימה ריקה (לא מפילים את ההורדה). */
+export type ReviewItem = { messageId: number; createdAt: string };
+export function reviewBeforeHandover(data: unknown): ReviewItem[] {
+  const raw = (data as { review_before_handover?: unknown } | null)?.review_before_handover;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap(r => {
+    const id = Math.trunc(Number((r as { message_id?: unknown })?.message_id));
+    const at = (r as { created_at?: unknown })?.created_at;
+    return Number.isFinite(id) && id > 0 ? [{ messageId: id, createdAt: typeof at === 'string' ? at : '' }] : [];
+  });
+}
+
+/** הודעת הסיום אחרי ההורדה: «זה כל המידע» רק כשאין מה לבדוק; אחרת — אזהרה לפני מסירה. */
+export function dataExportDoneText(name: string, reviewCount: number): string {
+  if (reviewCount <= 0) return `הקובץ של ${name} ירד — זה כל המידע ששמור עליו/ה בגבי`;
+  const n = reviewCount === 1 ? 'הודעה אחת' : `${reviewCount} הודעות`;
+  return `הקובץ של ${name} ירד — לפני שמוסרים אותו: ${n} לבדיקה ידנית (ייתכן שנכתבו ע״י אדם אחר)`;
+}

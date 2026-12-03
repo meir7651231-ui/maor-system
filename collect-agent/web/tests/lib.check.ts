@@ -1944,3 +1944,17 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
   assert.match(fn, /data-testid="claim-mark-paid"/);
   assert.doesNotMatch(fn, /api\./);                                 // לא עוקף את ה-store (הודעות הצלחה/כשל אחידות)
 });
+
+import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
+test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00' }]);
+  assert.deepEqual(reviewBeforeHandover({}), []);
+  assert.deepEqual(reviewBeforeHandover(null), []);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '' }]);
+  assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
+  assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
+  assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
+  assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
+});

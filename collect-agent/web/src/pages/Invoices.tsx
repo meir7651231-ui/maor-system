@@ -14,7 +14,7 @@ import { failPrefix } from '../lib/failure.ts';
 import { found } from '../lib/search.ts';
 import { api } from '../api.ts';
 import { invoicesSourceLine } from '../lib/settings.ts';
-import { dataExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
+import { dataExportDoneText, dataExportFileName, downloadJson, exportOwnerOnly, reviewBeforeHandover, type ReviewItem } from '../lib/dataExport.ts';
 import { showScrollHint } from '../lib/scrollHint.ts';
 
 type Sort = 'late' | 'amount' | 'name';
@@ -25,10 +25,19 @@ export function Invoices() {
   const { invoices, today, customerOf, markPaid, mode, pendingOf, mergedAnchorOf, showToast, showFail, me, business } = useApp();
   // מנהל 310: ייצוא בקשת עיון — מזהה הלקוח שההורדה שלו בדרך (מונע לחיצה כפולה)
   const [exporting, setExporting] = useState<number | null>(null);
+  // מנהל 585 (RRRR): הודעות «לבדוק לפני מסירה» מהייצוא האחרון — נשארות על המסך עד סגירה ידנית
+  const [review, setReview] = useState<{ name: string; items: ReviewItem[] } | null>(null);
   const exportData = async (cid: number, name: string) => {
     if (exporting !== null) return;
     setExporting(cid);
-    try { downloadJson(dataExportFileName(cid, today), await api.customerData(cid)); showToast(`הקובץ של ${name} ירד — זה כל המידע ששמור עליו/ה בגבי`); }
+    try {
+      const data = await api.customerData(cid);
+      downloadJson(dataExportFileName(cid, today), data);
+      // מנהל 585 (RRRR): `review_before_handover` (582) מוצג לבעל העסק לפני המסירה — לא רק בתוך הקובץ
+      const review = reviewBeforeHandover(data);
+      setReview(review.length ? { name, items: review } : null);
+      showToast(dataExportDoneText(name, review.length));
+    }
     catch (e) { showFail(failPrefix('הייצוא לא בוצע', (e as Error).message)); }
     finally { setExporting(null); }
   };
@@ -103,6 +112,17 @@ export function Invoices() {
           <option value="late">מיון: הכי באיחור</option><option value="amount">מיון: סכום</option><option value="name">מיון: שם לקוח</option>
         </select>
       </div>
+
+      {review && <div role="alert" data-testid="export-review" className="rounded-2xl bg-amber-50 ring-1 ring-inset ring-amber-200 p-4 text-sm text-amber-900">
+        <div className="flex items-start gap-3">
+          <div className="flex-1">
+            <b>לפני שמוסרים את הקובץ של {review.name}:</b> {review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} נשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי».
+            ייתכן שנכתבו ע״י אדם אחר — פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
+            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}</li>)}</ul>
+          </div>
+          <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-10 min-w-10 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
+        </div>
+      </div>}
 
       <Card className="overflow-hidden relative">
         {hint && <p data-testid="inv-scroll-hint" className="px-3 pt-2 pb-1 text-xs font-medium text-ink-500">גוללים הצידה לעוד עמודות (סטטוס, תזכורות, פעולות) ←</p>}

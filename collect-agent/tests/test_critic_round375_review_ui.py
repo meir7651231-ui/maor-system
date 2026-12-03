@@ -13,8 +13,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 WEB = Path(__file__).resolve().parents[1] / "web" / "src"
 
 
@@ -43,8 +41,10 @@ def test_582_phone_masked_name_flagged(svc, clock):
     assert not any("054 777" in (m["body"] or "") for m in ex["messages"])
 
 
-@pytest.mark.xfail(strict=True, reason="RRRR: review_before_handover לא מוצג לבעל העסק בממשק")
 def test_review_list_surfaced_in_ui():
     src = (WEB / "pages" / "Invoices.tsx").read_text(encoding="utf-8") + (WEB / "lib" / "dataExport.ts").read_text(
         encoding="utf-8")
     assert "review_before_handover" in src
+    # מנהל 585: לא רק אזכור — הרשימה מוצגת על המסך וההודעה לא אומרת «זה כל המידע» כשיש מה לבדוק
+    assert "reviewBeforeHandover(data)" in src and 'data-testid="export-review"' in src
+    assert "dataExportDoneText(name, review.length)" in src
