@@ -1438,7 +1438,8 @@ class CollectService:
         """מנהל 459: מה קרה לכרטיס api_mass_vanish — «כולן שולמו» (api_mass_close_accepted) או «השאר פתוחות»
         (owner_message_done) — עם מי ומתי (already_decided_he)."""
         row = self.db.one("SELECT at, actor, action FROM audit WHERE action IN "
-                          "('api_mass_close_accepted','owner_message_done') AND json_extract(detail,'$.message')=? "
+                          "('api_mass_close_accepted','owner_message_done') AND "
+                          "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.message')=? "
                           "ORDER BY id DESC LIMIT 1", (mid,))
         base = "הכרטיס כבר טופל"
         if row:
@@ -1580,16 +1581,20 @@ class CollectService:
         מכסה רק: (1) היה ביטול ל-cid, (2) לפניו כבר עברה חשבונית מ-prev_cid ל-cid, (3) prev_cid לא ביקש הסרה
         מחדש אחרי הביטול. בקשת הסרה חדשה של הקודם ⇒ עוברת (שמרני) + כרטיס חדש (`_inherited_optout_card`)."""
         lift = self.db.one("SELECT MAX(id) m FROM audit WHERE action='inherited_optout_lifted' "
-                           "AND json_extract(detail,'$.customer')=?", (cid,))
+                           "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?", (cid,))
         lid = lift["m"] if lift else None
         if not lid:
             return False
         if not self.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed' AND id<? "
-                           "AND json_extract(detail,'$.from')=? AND json_extract(detail,'$.to')=?",
+                           "AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.from')=? AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.to')=?",
                            (lid, prev_cid, cid)):
             return False
         return not self.db.one("SELECT 1 FROM audit WHERE action='opt_out' AND id>? "
-                               "AND json_extract(detail,'$.customer')=?", (lid, prev_cid))
+                               "AND "
+                               "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?",
+                               (lid, prev_cid))
 
     def _last_reminder_id(self, invoice_id: int) -> int:
         """מנהל 405 (מבקר 240ב): התזכורת האחרונה שנבנתה לחשבונית לפני מעבר — כל תזכורת עד אליה שייכת ללקוח הקודם."""
@@ -1639,7 +1644,9 @@ class CollectService:
         219א) ועדיין רשומות על הלקוח שאליו עברו. מזהים פנימיים + מספר חשבונית + שם הלקוח הנוכחי (לכרטיס של בעל העסק)."""
         out, seen = [], set()
         for a in self.db.q("SELECT id, detail FROM audit WHERE action='csv_contact_changed' AND id>? "
-                           "AND json_extract(detail,'$.from')=? ORDER BY id", (after_audit_id, cid)):
+                           "AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.from')=? "
+                           "ORDER BY id", (after_audit_id, cid)):
             iid = json.loads(a["detail"]).get("invoice")
             if iid in seen:
                 continue
@@ -1701,7 +1708,9 @@ class CollectService:
             from_cid = m["customer_id"]
             if row["customer_id"] == from_cid:
                 a = self.db.one("SELECT detail FROM audit WHERE action='csv_contact_changed_in_plan' "
-                                "AND json_extract(detail,'$.invoice')=? ORDER BY id DESC LIMIT 1", (row["id"],))
+                                "AND "
+                                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.invoice')=? "
+                                "ORDER BY id DESC LIMIT 1", (row["id"],))
                 to = json.loads(a["detail"]).get("to") if a else None
                 if not to or to == from_cid or not self.db.one("SELECT 1 FROM customers WHERE id=?", (to,)):
                     continue   # audit ישן בלי יעד ⇒ הכרטיס נשאר, בעל העסק מעדכן ידנית
@@ -2957,7 +2966,9 @@ class CollectService:
         ל«דורש טיפול» — הטענה «שילמתי» שוב לא נבדקה. audit `paid_claim_reopened_after_unmark` (בלי PII)."""
         back: list[int] = []
         for a in self.db.q("SELECT detail FROM audit WHERE action='paid_claim_confirmed_by_owner' AND at>=? "
-                           "AND json_extract(detail,'$.customer')=? ORDER BY id", (marked_at, cid)):
+                           "AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
+                           "ORDER BY id", (marked_at, cid)):
             mid = json.loads(a["detail"] or "{}").get("message")
             if not isinstance(mid, int) or mid in back:
                 continue
@@ -2980,7 +2991,9 @@ class CollectService:
             if iid not in ids:
                 continue
             done = self.db.one("SELECT detail FROM audit WHERE action='plan_completed' AND at>=? "
-                               "AND json_extract(detail,'$.plan')=? ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
+                               "AND "
+                               "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.plan')=? "
+                               "ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
             if done is None:
                 continue
             open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
@@ -2992,7 +3005,9 @@ class CollectService:
                 continue
             detail = {"plan": p["id"], "invoice": iid, "status": prev}
             rel = self.db.one("SELECT detail FROM audit WHERE action='plan_completed_pause_released' AND at>=? "
-                              "AND json_extract(detail,'$.plan')=? ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
+                              "AND "
+                              "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.plan')=? "
+                              "ORDER BY id DESC LIMIT 1", (marked_at, p["id"]))
             was = json.loads(rel["detail"] or "{}").get("was") if rel else None
             if was in self.PLAN_PAUSES and self.db.update(
                     "UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason IS NULL",
@@ -3816,8 +3831,10 @@ class CollectService:
         CSV וגם API) וכל החשבוניות שעברו ממנו כבר נמחקו (purged_at) או אינן קיימות. לקוח שמעולם לא היו לו
         חשבוניות — False (ההתנהגות הקודמת נשמרת)."""
         r = self.db.one("SELECT COUNT(*) n, SUM(CASE WHEN i.id IS NULL OR i.purged_at IS NOT NULL THEN 1 ELSE 0 END) "
-                        "done FROM audit a LEFT JOIN invoices i ON i.id=json_extract(a.detail,'$.invoice') "
-                        "WHERE a.action='csv_contact_changed' AND json_extract(a.detail,'$.from')=?", (cid,))
+                        "done FROM audit a LEFT JOIN invoices i ON i.id="
+                        "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.invoice') "
+                        "WHERE a.action='csv_contact_changed' AND "
+                        "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.from')=?", (cid,))
         return bool(r["n"]) and r["done"] == r["n"]
 
     def _open_urgent_shared_cards(self, floor: str):
@@ -4042,7 +4059,8 @@ class CollectService:
             act = "reject"
         else:
             return None
-        row = self.db.one("SELECT at, actor FROM audit WHERE action=? AND json_extract(detail,'$.reminder')=? "
+        row = self.db.one("SELECT at, actor FROM audit WHERE action=? AND "
+                          "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.reminder')=? "
                           "ORDER BY id DESC LIMIT 1", (act, reminder_id))
         return (lambda he: self.already_decided_he(he, row)) if row else None
 
@@ -4267,7 +4285,9 @@ class CollectService:
         """הלקוח כתב משהו מגן (שילמתי / מחלוקת / מצוקה …) או שנמצאה קבלה/זיכוי לבדיקה, מאז שבעל העסק חידש אותו
         לאחרונה (או מאז ומעולם)."""
         last = self.db.one("SELECT MAX(at) at FROM audit WHERE action='resume_customer' "
-                           "AND json_extract(detail,'$.customer')=?", (cid,))["at"] or ""
+                           "AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?",
+                           (cid,))["at"] or ""
         # זרע 5494: גם התראת קבלה/זיכוי (credit_review) — בקשת הסדר אחריה דורסת את ההשהיה שלה
         return self.db.one("SELECT 1 FROM messages WHERE customer_id=? AND created_at>? AND ("
                            "(direction='in' AND intent IN (SELECT value FROM json_each(?))) OR intent=?)",
@@ -4887,7 +4907,9 @@ class CollectService:
         (החוב כבר לא רשום על שמו), «הפסיקו» מסיר את **הנמען** (מי שקיבל את הקישור ולחץ), ו«שילמתי»/פריסה ⇒
         כרטיס לבעל העסק בלי השפעה על הלקוח הנוכחי של החשבונית. לא נמצא / הקודם נמחק ⇒ 404 כמו קוד לא קיים."""
         a = self.db.one("SELECT detail FROM audit WHERE action='csv_contact_changed' "
-                        "AND json_extract(detail,'$.old_code_sha')=? ORDER BY id DESC LIMIT 1", (_sha(code),))
+                        "AND "
+                        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha')=? "
+                        "ORDER BY id DESC LIMIT 1", (_sha(code),))
         if a is None:
             raise KeyError(code)
         d = json.loads(a["detail"])
@@ -5471,15 +5493,19 @@ class CollectService:
         ובעל העסק מכריע על המועד המבוקש. מאשר ⇒ ההשהיה (promise:until) נמשכת עד יום אחרי המועד המבוקש. מסרב ⇒ נשאר
         עד max_defer_days, ואז התזכורות חוזרות. רק על הבקשה האחרונה שעוד לא הוכרעה, ורק כשהלקוח עדיין בהשהיית הבטחה."""
         req = self.db.one("SELECT id, detail FROM audit WHERE action='promise_over_limit' "
-                          "AND json_extract(detail,'$.customer')=? ORDER BY id DESC LIMIT 1", (cid,))
+                          "AND "
+                          "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
+                          "ORDER BY id DESC LIMIT 1", (cid,))
         if req is None:
             raise KeyError(cid)
         decided_sql = ("SELECT 1 FROM audit WHERE action IN ('promise_request_approved','promise_request_refused') "
-                       "AND id>? AND json_extract(detail,'$.customer')=?")
+                       "AND id>? AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?")
         def _already() -> ValueError:
             row = self.db.one("SELECT at, actor, action FROM audit WHERE action IN "
                               "('promise_request_approved','promise_request_refused') AND id>? "
-                              "AND json_extract(detail,'$.customer')=? ORDER BY id LIMIT 1", (req["id"], cid))
+                              "AND "
+                              "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
+                              "ORDER BY id LIMIT 1", (req["id"], cid))
             base = "הבקשה כבר הוכרעה" + (
                 "" if not row else " (אושרה)" if row["action"] == "promise_request_approved" else " (נדחתה)")
             return ValueError(self.already_decided_he(base, row))
@@ -5650,17 +5676,18 @@ class CollectService:
             return False
         if (c["phone"] and self.suppressed("sms", c["phone"])) or (c["email"] and self.suppressed("email", c["email"])):
             return False
-        if self.db.one("SELECT 1 FROM audit WHERE action='opt_out' AND json_extract(detail,'$.customer')=?", (cid,)):
+        if self.db.one("SELECT 1 FROM audit WHERE action='opt_out' AND "
+                       "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?", (cid,)):
             return False
         return bool(self.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed' "
-                                "AND json_extract(detail,'$.to')=?", (cid,)))
+                                "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.to')=?", (cid,)))
 
     def _inherited_optout_card(self, cid: int) -> None:
         """מבקר 239🟡: הודעה מלקוח שההסרה שלו ירושה, והיא אינה בקשת הסרה ⇒ לא נרשמת כבקשה שלו (בלי suppression,
         בלי audit `opt_out` על שמו — §30א). העצירה נשארת (שמרני: אין תזכורות), ובעל העסק מכריע. כרטיס אחד ללקוח."""
         key = f"inherited_optout:{cid}"
         lift = self.db.one("SELECT MAX(id) m FROM audit WHERE action='inherited_optout_lifted' "
-                           "AND json_extract(detail,'$.customer')=?", (cid,))
+                           "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?", (cid,))
         if lift and lift["m"]:
             # מנהל 407 (מבקר 241): הסרה שעברה שוב **אחרי** ביטול (בקשת הסרה חדשה של הקודם) ⇒ כרטיס חדש
             key = f"{key}:{lift['m']}"
@@ -5691,7 +5718,8 @@ class CollectService:
                   self.addr_hash("email", cc["email"]) if cc["email"] else "")
         if not self.db.update(
                 "UPDATE customers SET opted_out=0 WHERE id=? AND opted_out=1 "
-                "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND json_extract(detail,'$.customer')=?) "
+                "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?) "
                 "AND NOT EXISTS (SELECT 1 FROM suppressions WHERE hash IN (?,?) AND hash!='')",
                 (customer_id, customer_id, *hashes)):
             raise ValueError("הלקוח ביקש בינתיים הסרה בעצמו — ההסרה לא בוטלה")

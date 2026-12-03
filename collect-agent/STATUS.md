@@ -1,4 +1,15 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 600, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 601, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 601) — שרת/עמידות: «הבא (3)» של 600 — `json_extract` על `audit.detail` פגום הפיל את לוח הבקרה ואת ריצת השליחה
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (3)» של 600 (ZZZZ חסום בהכרעת מאיר).
+- **באג (🟠):** SQLite זורק `malformed JSON` על **כל השאילתה** כש-`json_extract` נתקל בשורה אחת שאינה JSON — לא רק על השורה. 25 שאילתות סינון על `audit.detail` (הסרה בירושה, «עבר ללקוח אחר», הבטחות, תשלום-נטען…). שורת audit פגומה אחת עם action תואם (למשל `opt_out`) + לקוח אחד מוסר ⇒ `_customer_blocks` ⇒ **500 ב-`/dashboard`** ו-**`dispatch` (ריצת השליחה) זורק** ⇒ אף תזכורת לא יוצאת.
+- **באג (🟠, אותו סעיף):** `_context` פענח `conversations.offered_plan` בלי הגנה ⇒ הצעת פריסה פגומה ⇒ **תשובת הלקוח נופלת** (בלי כרטיס לבעל העסק). `released_nobody_warning` תפס רק `ValueError` (מקונן-עמוק/לא-מילון ⇒ 500 בכרטיס החשבונית).
+- **תיקון:** כל `json_extract(detail,…)`/`json_extract(a.detail,…)` ב-`service.py`/`inbox.py` ⇒ `json_extract(CASE WHEN json_valid(detail) THEN detail END,…)` (CASE — סדר הערכה מובטח; פגום ⇒ NULL ⇒ לא מתאים; שורה תקינה מתאימה כמקודם). `offered_plan` דרך `_stored_list` + בדיקת פריטים ⇒ פגום ⇒ `()` (כאילו לא הוצעה). `released_nobody_warning` דרך `_stored_dict`.
+- **בדיקות:** `tests/test_mgr601_corrupt_audit_detail_sql.py` (6: לוח בקרה + `/dashboard` + `moved_away_open` ×3 סוגי זבל · `_customer_blocks`+`dispatch` · התאמה תקינה נשמרת (ירושה מזוהה, opt_out אמיתי מבטל) · הגנת-מקור: אין `json_extract(detail,` ישיר · `offered_plan` ×6 סוגי זבל + `handle_customer("כן")` · `released_nobody` ×3). **אומת:** על הקוד הישן 5/6 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 6/6 ✓ · pytest מלא **12,527 עברו**, 20 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) עיצוב: תג «נתונים פגומים, פנו לתמיכה» ב-`/app`/`/ui` לטיוטה/הסדר/תזכורת `corrupt`. (3) המשך סריקה: `service.py` `json.loads` ללא הגנה על נתונים שמורים — 297/305/324 (payload של linked_customers), 1361–1416 (invoice_ids), 2182/2209/2221, 3907/4137 (`Message(**m)` על payload), 4231/4242/4327/4388 (installments). (4) תשתית: שורת «CI אחרון» אוטומטית. (5) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (6) e2e לכרטיס הפתוחות עם סגירה באמצע.
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 600) — שרת/עמידות: «הבא (4)» של 599 — תור הטיוטות לא נופל על נתונים שמורים פגומים
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

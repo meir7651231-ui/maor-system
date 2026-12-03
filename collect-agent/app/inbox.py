@@ -326,7 +326,9 @@ class ConversationInbox:
     def _already_handled_he(self, card_id: int) -> str:
         """מנהל 454 (מבקר 275/276ℹ️): «הכרטיס כבר טופל» + מי שייך ולמי, ומתי — מהשיוך האחרון ביומן."""
         row = self.db.one("SELECT at, actor, detail FROM audit WHERE action='shared_contact_assigned' "
-                          "AND json_extract(detail,'$.card')=? ORDER BY id DESC LIMIT 1", (card_id,))
+                          "AND "
+                          "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.card')=? "
+                          "ORDER BY id DESC LIMIT 1", (card_id,))
         base = "הכרטיס כבר טופל"
         if row:
             cid = _stored_dict(row["detail"]).get("customer")
@@ -472,10 +474,7 @@ class ConversationInbox:
         """הכרטיס האחרון שבו קטין/מצוקה/משפטי הגיע מכתובת משותפת ללקוח הזה ובעל העסק בחר «אף אחד מהם»."""
         for r in self.db.q("SELECT id, channel, payload, created_at FROM messages WHERE intent=? AND needs_owner=0 "
                            "AND payload LIKE '%released_nobody%' ORDER BY id DESC", (self.SHARED_URGENT,)):
-            try:
-                info = json.loads(r["payload"] or "{}")
-            except ValueError:
-                continue
+            info = _stored_dict(r["payload"])   # מנהל 601: מקונן-עמוק/לא-מילון ⇒ {} ⇒ מדולג (לא 500)
             if not info.get("released_nobody") or info.get("urgent") not in self.RELEASED_WARN_INTENTS:
                 continue
             if customer_id in {x.get("id") for x in info.get("linked_customers", [])}:
@@ -676,8 +675,13 @@ class ConversationInbox:
             state = State.OPTED_OUT
         offered: tuple[Installment, ...] = ()
         if conv and conv["offered_plan"]:
-            offered = tuple(Installment(i["n"], date.fromisoformat(i["due"]), i["amount_agorot"])
-                            for i in json.loads(conv["offered_plan"]))
+            # מנהל 601: offered_plan פגום (JSON שבור/מקונן/פריט חסר) ⇒ כאילו לא הוצעה פריסה — תשובת הלקוח
+            # מטופלת (ולא נופלת ל-500 בלי שום כרטיס); «כן» לפריסה שאינה קריאה עובר לבעל העסק כרגיל.
+            try:
+                offered = tuple(Installment(int(i["n"]), date.fromisoformat(i["due"]), int(i["amount_agorot"]))
+                                for i in (_stored_list(conv["offered_plan"]) or []))
+            except (KeyError, TypeError, ValueError):
+                offered = ()
         promised_until = None
         if state == State.PROMISED:
             # מנהל 549 (NNN): ההשהיה בפועל — paused_reason (כולל הארכה שבעל העסק אישר) ואחרת זו של השיחה
