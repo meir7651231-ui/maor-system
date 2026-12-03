@@ -1,4 +1,17 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 605, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 606, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 606) — שרת/עמידות: «הבא (4)» של 605 — JSON שמור ב-`settings_api` וב-`morning`
+- **צעד 0 (CI):** ריצת ה-CI האחרונה על `collect-agent` (`3481ec7a`, 605) — **ירוקה** (אחרי 4 אדומות 601–604).
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (4)». `conversation.py`/`dsr.py` — **אין בהם JSON כלל** (נבדק). הסריקה עברה לקוראים הנותרים של JSON שמור: `settings_api.load_overrides/overlay` ו-`morning.py`.
+- **באג (🔴):** `load_overrides` פענח את כל `business_settings` בבת אחת — שורה פגומה אחת ⇒ חריגה ב-`CollectService.__init__` ⇒ **כל האפליקציה למטה** (כל בקשה, cron הבוקר, ריצת השליחה) עד תיקון ידני של ה-DB.
+- **באג (🔴):** `overlay` — ערך שמור מסוג זר (רשימה ב-`business_name`, מחרוזת ב-`holidays`, `sms_two_way` לא-בוליאני) או שנכשל בוולידציה של `Settings` (`payment_link` http, `sms_sender_id` עברי, ספק תשלום לא מוכר) ⇒ אותה נפילה באתחול.
+- **באג (🟠):** `morning_runs.summary` פגום ⇒ ריצת בוקר חוזרת באותו יום ו-`morning.check()` (הניטור) נפלו. סימון `csv_last_import` פגום ⇒ `_csv_freshness` נפל ⇒ סיכום הבוקר, `/api/status` וחסימת CSV נפלו.
+- **תיקון:** `load_overrides(db, corrupt=None)` — פענוח פר-שורה דרך `jsonsafe`, פגומה מדולגת ונרשמת. `overlay_report` (ו-`overlay` עוטף) — בדיקת סוג פר-מפתח, ניסיון הכול-יחד (ביט-זהה כשתקין) ⇒ כשל ⇒ מפתח-מפתח; הפגום חוזר לברירת המחדל מהסביבה. `CollectService.settings_corrupt` ⇒ `corrupt_settings` ב-`/api/settings` (רק כשיש). `morning._summary_of` (פגום/לא-dict ⇒ `summary_corrupt: true`), `_stamp_iso` (סימון פגום ⇒ כאילו אין ⇒ «העלו קובץ עדכני», שמרני). `source_system` מחרוזת לא מוכרת — מתעלמים כמו קודם (לא «פגום»).
+- **בדיקות:** `tests/test_mgr606_corrupt_settings_morning.py` (56 כולל פרמטרים: שורה פגומה ×5 ב-load_overrides ובאתחול · ערך לא-תקין ×9 · תקין ביט-זהה · API עולה עם הגדרה פגומה · ריצת-בוקר חוזרת ×8 · check ×14 · סימון CSV ×9 · ratchet: אין `json.loads` חשוף ב-`settings_api`/`morning`). **אומת:** על הקוד הישן 51/56 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 56/56 ✓ · pytest מלא **3.11: 12,670 עברו** · **3.13: 12,670 עברו** (21 דולגו, 4 xfail, 0 נכשלו) · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (0) **צעד 0: סטטוס CI של `collect-agent` — אדום ⇒ קודם.** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) עיצוב: תג «נתונים פגומים, פנו לתמיכה» ב-`/app`/`/ui` + תוויות עבריות ל-`payload_corrupt`/`plan_corrupt`/`shared_card_corrupt`/`assign_claim_corrupt`/**`corrupt_settings`** (חדש: מסך ההגדרות צריך להראות «הגדרה X אופסה לברירת המחדל»). (3) תשתית בדיקות: fixture `svc_active` — מ-603. (4) המשך סריקת JSON שמור: `channels.py:221` (`Message(**json.loads)`), `restore_guard.py` (שורות יומן), `integrations/sms.py:185`, ושאר `inbox.py` (`_link_card_dsr`/`_requeue_stopped_for_others` על info חלקי). (5) תשתית: שורת «CI אחרון» אוטומטית. (6) API: דחיית כפולים ב-`/open-list/confirm`. (7) מוצר: כלי «שחרור השהיות יתומות» (מ-604).
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 605) — תשתית/CI: CI אדום 7 ריצות (מ-`c4b260df`, הפעלה 598) — ב-Python 3.13 בלבד
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

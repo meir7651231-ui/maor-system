@@ -579,7 +579,10 @@ class CollectService:
         from . import settings_api
         self.db = db
         # הגדרות שבעל העסק שמר דרך /api/settings גוברות על ברירות המחדל (בלי סודות)
-        settings = settings_api.overlay(settings, settings_api.load_overrides(db))
+        # מנהל 606: שורה/ערך פגומים לא מפילים את האתחול — נשארים על ברירת המחדל ומדווחים ב-settings_view
+        _corrupt: list[str] = []
+        settings, _dropped = settings_api.overlay_report(settings, settings_api.load_overrides(db, _corrupt))
+        self.settings_corrupt: list[str] = sorted(set(_corrupt) | set(_dropped))
         self.s = settings
         self._custom_sender = sender is not None
         self.sender = sender or build_dry_sender(settings)
@@ -641,7 +644,10 @@ class CollectService:
     # ---------- הגדרות עסק (API מאומת) ----------
     def settings_view(self) -> dict:
         from . import settings_api
-        return {**settings_api.public_view(self.s), "profile": settings_api.profile(self.db)}
+        view = {**settings_api.public_view(self.s), "profile": settings_api.profile(self.db)}
+        if getattr(self, "settings_corrupt", None):   # מנהל 606: הגדרה שמורה פגומה ⇒ ברירת מחדל + אומרים זאת
+            view["corrupt_settings"] = list(self.settings_corrupt)
+        return view
 
     def design_settings(self) -> dict:
         from . import settings_api

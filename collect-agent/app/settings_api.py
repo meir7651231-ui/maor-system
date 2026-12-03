@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import compliance, paylinks
+from . import compliance, jsonsafe, paylinks
 from .config import PAYMENT_PROVIDERS, Settings
 from .integrations.sources import SOURCE_SYSTEMS, public_systems
 from .policy import MAX_REMINDERS_PER_INVOICE, MIN_GAP, WINDOWS
@@ -186,9 +186,17 @@ def apply(s: Settings, data: SettingsIn) -> tuple[Settings, list[str]]:
     return new, sorted(changes)
 
 
-def load_overrides(db) -> dict:
-    rows = db.q("SELECT key, value FROM business_settings")
-    return {r["key"]: json.loads(r["value"]) for r in rows}
+def load_overrides(db, corrupt: list | None = None) -> dict:
+    """מנהל 606: פענוח פר-שורה. שורה פגומה (JSON שבור / מקונן-עמוק / לא-מחרוזת) ⇒ מדולגת (המפתח חוזר לברירת
+    המחדל) ונרשמת ב-`corrupt` אם הועבר. קודם שורה אחת כזו הפילה את `CollectService.__init__` ⇒ האפליקציה למטה."""
+    out: dict = {}
+    for r in db.q("SELECT key, value FROM business_settings"):
+        try:
+            out[r["key"]] = jsonsafe.loads(r["value"])
+        except (ValueError, TypeError, RecursionError):
+            if corrupt is not None:
+                corrupt.append(r["key"])
+    return out
 
 
 def save_overrides(db, s: Settings, keys: list[str], now_iso: str) -> None:
@@ -199,12 +207,54 @@ def save_overrides(db, s: Settings, keys: list[str], now_iso: str) -> None:
              (k, json.dumps(list(v) if isinstance(v, tuple) else v, ensure_ascii=False), now_iso))
 
 
+_OVERLAY_KEYS = ("business_name", "sms_sender_id", "payment_provider", "payment_link",
+                 "email_reply_to", "holidays", "sms_two_way", "source_system")
+
+
+def _overlay_value_ok(k: str, v) -> bool:
+    """מנהל 606: סוג הערך השמור תואם לשדה. ערך מסוג זר (רשימה ב-business_name, מחרוזת ב-holidays…) ⇒ נזרק."""
+    if k == "holidays":
+        return isinstance(v, (list, tuple)) and all(isinstance(x, str) for x in v)
+    if k == "sms_two_way":
+        return isinstance(v, bool)
+    return isinstance(v, str)
+
+
+def overlay_report(s: Settings, overrides: dict) -> tuple[Settings, list[str]]:
+    """כמו overlay, ומחזיר גם את המפתחות שנזרקו (סוג זר / נכשלו בוולידציה של Settings).
+    מנהל 606: קודם ערך שמור אחד שלא עובר את `Settings.__post_init__` (או מסוג זר) הפיל את `CollectService.__init__`
+    ⇒ **כל האפליקציה** למטה (כל בקשה, cron הבוקר, ריצת השליחה) עד תיקון ידני של ה-DB. עכשיו: מנסים הכול יחד
+    (ביט-זהה כשתקין); כשל ⇒ מפתח-מפתח, והפגום נשאר על ברירת המחדל מהסביבה."""
+    if not isinstance(overrides, dict):
+        return s, []
+    dropped: list[str] = []
+    ok: dict = {}
+    for k, v in overrides.items():
+        if k not in _OVERLAY_KEYS:
+            continue
+        if not _overlay_value_ok(k, v) or (k == "source_system" and v not in SOURCE_SYSTEMS):
+            if k != "source_system" or not isinstance(v, str):
+                dropped.append(k)
+            continue
+        ok[k] = tuple(v) if k == "holidays" else v
+    if not ok:
+        return s, sorted(dropped)
+    try:
+        return dataclasses.replace(s, **ok), sorted(dropped)
+    except Exception:   # noqa: BLE001 — SafetyError/ValueError/TypeError מ-__post_init__: מבודדים את המפתח הפגום
+        cur = s
+        for k in _OVERLAY_KEYS:
+            if k not in ok:
+                continue
+            try:
+                cur = dataclasses.replace(cur, **{k: ok[k]})
+            except Exception:   # noqa: BLE001
+                dropped.append(k)
+        return cur, sorted(dropped)
+
+
 def overlay(s: Settings, overrides: dict) -> Settings:
-    ok = {k: (tuple(v) if k == "holidays" else v) for k, v in overrides.items()
-          if k in {"business_name", "sms_sender_id", "payment_provider", "payment_link",
-                   "email_reply_to", "holidays", "sms_two_way", "source_system"}
-          and not (k == "source_system" and v not in SOURCE_SYSTEMS)}
-    return dataclasses.replace(s, **ok) if ok else s
+    return overlay_report(s, overrides)[0]
 
 
 def promo_ack(db) -> dict | None:

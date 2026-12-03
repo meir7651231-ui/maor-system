@@ -22,6 +22,7 @@ import sys
 from datetime import datetime, timedelta
 from typing import Any
 
+from . import jsonsafe
 from .policy import TZ
 
 _DDL = ("CREATE TABLE IF NOT EXISTS morning_runs (day TEXT PRIMARY KEY, at TEXT NOT NULL, "
@@ -64,11 +65,37 @@ def _csv_freshness(svc) -> dict[str, Any]:
     # מנהל 374 (מבקר 217): גם ייבוא שלא השאיר חשבונית פתוחה (הכול «שולם») הוא קובץ טרי
     stamp = svc.db.one("SELECT value FROM business_settings WHERE key=?", (CSV_LAST_IMPORT_KEY,))
     if stamp:
-        v = json.loads(stamp["value"])
-        last = max(filter(None, (last, v)), key=lambda x: _aware(datetime.fromisoformat(x)))
+        v = _stamp_iso(stamp["value"])
+        if v:
+            last = max(filter(None, (last, v)), key=lambda x: _aware(datetime.fromisoformat(x)))
     last_dt = _aware(datetime.fromisoformat(last)) if last else None
     return {"csv_last_import": last_dt.astimezone(TZ).date().isoformat() if last_dt else None,
             "csv_upload_needed": last_dt is None or svc.clock() - last_dt > CSV_FRESH}
+
+
+def _stamp_iso(raw) -> str | None:
+    """מנהל 606: סימון «ייבוא אחרון» פגום (JSON שבור / לא-מחרוזת / לא-תאריך) ⇒ None (כאילו אין סימון —
+    שמרני: «העלו קובץ עדכני»). קודם: חריגה ⇒ סיכום הבוקר, /api/status וחסימת שליחת CSV נפלו."""
+    try:
+        v = jsonsafe.loads(raw)
+        if not isinstance(v, str):
+            return None
+        datetime.fromisoformat(v)
+        return v
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
+def _summary_of(row) -> dict[str, Any]:
+    """מנהל 606: `morning_runs.summary` פגום ⇒ {"summary_corrupt": True} במקום חריגה. קודם: ריצה חוזרת באותו יום
+    (cron כפול / הפעלה ידנית) וגם `check()` של הניטור נפלו על שורה אחת."""
+    try:
+        v = jsonsafe.loads(row["summary"])
+    except (ValueError, TypeError, RecursionError):
+        return {"summary_corrupt": True}
+    if not isinstance(v, dict):
+        return {"summary_corrupt": True}
+    return {k: x for k, x in v.items() if k not in ("day", "status", "already_ran")}
 
 
 def run_morning(svc, now: datetime | None = None, *, force: bool = False) -> dict[str, Any]:
@@ -78,7 +105,7 @@ def run_morning(svc, now: datetime | None = None, *, force: bool = False) -> dic
     prev = svc.db.one("SELECT * FROM morning_runs WHERE day=?", (day,))
     if prev and not force:
         return {"day": day, "status": prev["status"], "already_ran": True,
-                **json.loads(prev["summary"])}
+                **_summary_of(prev)}
     if svc.policy.window(now.date()) is None:
         out: dict[str, Any] = {"day": day, "status": "closed_day",
                                "reason": svc.policy.reason_closed(now) or "אין חלון שליחה היום"}
@@ -122,12 +149,13 @@ def check(db, max_hours: float = 26, now: datetime | None = None) -> tuple[bool,
         return False, (f"עבודת הבוקר האחרונה ({row['day']}) לפני {age.total_seconds() / 3600:.0f} שעות "
                        f"(מעל {max_hours:g}) — ה-cron נעצר?")
     if row["status"] == "sync_failed":
-        if json.loads(row["summary"]).get("sync_reason") == "page_cap":
+        if _summary_of(row).get("sync_reason") == "page_cap":
             return False, (f"עבודת הבוקר ({row['day']}): הסנכרון נעצר — יותר מ-10,000 חשבוניות פתוחות במקור "
                            "(תקרת עמודים). לא נסגר אף חוב; להגדיל max_pages או לסנכרן לפי תאריך")
         return False, f"עבודת הבוקר ({row['day']}) רצה אבל הסנכרון נכשל — לבדוק את החיבור למקור"
     if row["status"] == "sync_suspect":
-        sync = json.loads(row["summary"]).get("sync") or {}
+        sync = _summary_of(row).get("sync")
+        sync = sync if isinstance(sync, dict) else {}
         return False, (f"עבודת הבוקר ({row['day']}): המקור החזיר {sync.get('open', 0)} חשבוניות פתוחות ו-"
                        f"{sync.get('vanish_held', 0)} חובות שנעלמו מוחזקים פתוחים (לא נסגרו) — לבדוק את החיבור למקור")
     return True, f"עבודת הבוקר ({row['day']}, {row['status']}) לפני {age.total_seconds() / 3600:.1f} שעות"
