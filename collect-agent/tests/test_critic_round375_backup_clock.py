@@ -1,4 +1,4 @@
-"""גבי מבקר סבב 375 · SSSS 🟠 — פצצת שעון בסבב הגיבויים.
+"""גבי מבקר סבב 375 · SSSS 🟠 — פצצת שעון בסבב הגיבויים. ✓ תוקן במנהל 583 (שמירה).
 
 `app/backup.py` → `snapshot_backup(now=...)` משתמש ב-``now`` רק לשם הקובץ, אבל קורא ל-
 `rotate_backups(d, keep)` בלי ``now`` ⇒ מחיקת-הגיל (30 יום) נמדדת מול שעון-הקיר.
@@ -6,12 +6,9 @@
 נכשלת בכל הרצה: הגיבוי של 3.11 נמחק כ«ישן» ⇒ נשארים 2 במקום 3. השער (pre-push, pytest -x)
 וה-CI אדומים לכל הצוות. כאן אותו תרחיש עם חותמות 2020 ⇒ דטרמיניסטי, לא תלוי בתאריך ההרצה.
 """
-import pytest
-
 from tests.test_backup import _box, _db  # noqa: F401
 
 
-@pytest.mark.xfail(strict=True, reason="SSSS: snapshot_backup לא מעביר now ל-rotate_backups")
 def test_snapshot_rotation_uses_injected_now(tmp_path):
     from app.backup import snapshot_backup
     db, box = _db(tmp_path), _box()
