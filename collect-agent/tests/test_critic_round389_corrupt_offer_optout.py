@@ -1,4 +1,6 @@
-"""מבקר סבב 389 · DDDDD 🟠: `conversations.offered_plan` פגום ⇒ «הסר אותי» נופל ⇒ ההסרה לא נרשמת (§30א).
+"""מבקר סבב 389 · DDDDD 🟠 (נסגר ב-601: `_context` דרך `_stored_list` + try; xfail ⇒ רגילות, סבב 390).
+
+`conversations.offered_plan` פגום ⇒ «הסר אותי» נופל ⇒ ההסרה לא נרשמת (§30א).
 
 `app/inbox.py` → בניית ההקשר (`json.loads(conv["offered_plan"])` + `Installment(i["n"], i["due"], …)`) בלי הגנה,
 ומחושבת **לפני** טיפול בבקשת ההסרה. `{not json` / `[{"n":1}]` / `5` ⇒ JSONDecodeError / KeyError / TypeError.
@@ -35,7 +37,6 @@ def _corrupt(svc, cid, junk):
              (cid, "idle", junk, "2026-12-01T00:00:00"))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDD: offered_plan פגום ⇒ «הסר» נופל ולא נרשם")
 @pytest.mark.parametrize("junk", ["{not json", '[{"n":1}]', "5"])
 def test_opt_out_survives_corrupt_offered_plan(svc, cust, junk):
     _corrupt(svc, cust["id"], junk)
@@ -46,7 +47,6 @@ def test_opt_out_survives_corrupt_offered_plan(svc, cust, junk):
     assert opted == 1
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDD: ה-webhook של 019 מחזיר 500 בכל ניסיון — ההסרה אובדת")
 def test_019_opt_out_with_corrupt_offered_plan(svc, cust):
     _corrupt(svc, cust["id"], "{not json")
     svc.s = dataclasses.replace(svc.s, sms_webhook_key="w" * 32)
