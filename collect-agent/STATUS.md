@@ -1,4 +1,16 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 599, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 600, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 600) — שרת/עמידות: «הבא (4)» של 599 — תור הטיוטות לא נופל על נתונים שמורים פגומים
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (4)» — המשך סריקת `json.loads` על נתונים שמורים במסלולי הדשבורד (ZZZZ חסום בהכרעת מאיר).
+- **באג (🟠):** `ConversationInbox.drafts()` (= `GET /conversation/drafts`, התור הראשי של בעל העסק) פענח `owner_actions` של כל השורות ב-comprehension אחד ⇒ כרטיס אחד פגום ⇒ 500 לכל התור ⇒ אף כרטיס לאישור לא מוצג.
+- **באג (🟠, נמצא בדרך):** `_queued_age` פענח `plans.installments` של טיוטה מאושרת עם הצעת פריסה בלי הגנה ⇒ **הסדר פגום (התרחיש של 599) הפיל גם את תור הטיוטות** — 599 תיקן רק את `/plans`.
+- **באג (⚪):** `_already_handled_he` — `audit.detail` תקין-JSON אך לא-מילון ⇒ AttributeError.
+- **תיקון:** עזרים `_stored_list`/`_stored_dict` ב-`inbox.py` (JSON שבור/מקונן-עמוק/לא-רשימה ⇒ None/{}). `drafts()` פר-שורה: פגום ⇒ `corrupt: true` + הוראה «נתוני הכרטיס פגומים — לבדוק את השיחה ידנית», השאר `corrupt: false`. `_queued_age` מדלג על פריטים פגומים (המועד נספר מ-decided_at). טיפוס `Draft.corrupt?` ב-`web/src/api.ts`.
+- **בדיקות:** `tests/test_mgr600_corrupt_drafts_queue.py` (3: עזרים · תור עם owner_actions ×4 סוגי זבל גם דרך ה-API · `queued_age` עם installments ×6 סוגי זבל). **אומת:** על הקוד הישן 2/2 בדיקות ההתנהגות נכשלות.
+- **אימות:** ruff ✓ · tsc ✓ · web tests 167/167 ✓ · ממוקד 3/3 ✓ · pytest מלא **12,520 עברו**, 21 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) עיצוב: תג «נתונים פגומים, פנו לתמיכה» ב-`/app`/`/ui` לטיוטה/הסדר/תזכורת `corrupt` (כעת 3 משטחים מחזירים את השדה). (3) המשך סריקה: `service.py` 1643/1705 — `json_extract` ב-SQL על `audit.detail` שבור זורק `malformed JSON` ברמת SQLite (צריך `CASE WHEN json_valid(detail)`), ו-`inbox.py` 455/659 (payload/offered_plan). (4) תשתית: שורת «CI אחרון» אוטומטית. (5) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (6) e2e לכרטיס הפתוחות עם סגירה באמצע.
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 599) — שרת/עמידות: «הבא (6)+(3)» של 598 — נתונים שמורים פגומים לא מפילים את לוח הבקרה
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

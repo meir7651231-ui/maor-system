@@ -153,7 +153,7 @@ export interface Plan { id: number; customer_id: number; invoice_id: number; sta
 export interface Draft {
   id: number; customer_id: number; customer: string; channel: 'sms' | 'email'; to_addr: string; body: string;
   intent: string; status: 'pending_approval' | 'needs_owner' | string; escalate: 'urgent' | 'normal' | 'none' | string;
-  owner_summary: string; owner_actions: string[]; plan_id: number | null; created_at: string;
+  owner_summary: string; owner_actions: string[]; /** מנהל 600: owner_actions פגום ב-DB ⇒ true והוראת בדיקה ידנית. חסר בשרת ישן. */ corrupt?: boolean; plan_id: number | null; created_at: string;
   amount_check?: AmountCheck[];
   /** status=approved בלבד: למה עוד לא נשלח (outside_window / trial_expired / restore_hold / retry) */
   queued_reason?: string; decided_at?: string | null;

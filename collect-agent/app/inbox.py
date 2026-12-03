@@ -112,6 +112,27 @@ def _parse_iso(value: str | None) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=TZ)
 
 
+def _stored_list(raw: Any) -> list | None:
+    """מנהל 600 («הבא (4)» של 599): JSON שמור (owner_actions / installments) ⇒ רשימה. פגום (JSON שבור, מקונן
+    עמוק — RecursionError, לא-רשימה, לא-מחרוזת) ⇒ None. ריק/NULL ⇒ [] (תקין — אין פריטים)."""
+    if raw is None or raw == "":
+        return []
+    try:
+        out = json.loads(raw)
+    except (ValueError, RecursionError, TypeError):
+        return None
+    return out if isinstance(out, list) else None
+
+
+def _stored_dict(raw: Any) -> dict:
+    """כמו _stored_list למילון (audit.detail / payload): פגום או לא-מילון ⇒ {}."""
+    try:
+        out = json.loads(raw or "{}")
+    except (ValueError, RecursionError, TypeError):
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
 STALE_DRAFT_HOURS = 96   # critic סבב 30: טיוטה מאושרת שחיכתה מעבר לזה מהשאלה ⇒ לא נשלחת
 
 
@@ -308,7 +329,7 @@ class ConversationInbox:
                           "AND json_extract(detail,'$.card')=? ORDER BY id DESC LIMIT 1", (card_id,))
         base = "הכרטיס כבר טופל"
         if row:
-            cid = json.loads(row["detail"] or "{}").get("customer")
+            cid = _stored_dict(row["detail"]).get("customer")
             if cid is None:
                 base += " («אף אחד מהם»)"
             else:
@@ -1056,10 +1077,18 @@ class ConversationInbox:
                          " ORDER BY CASE d.escalate WHEN 'urgent' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, d.id",
                          (status,) if status else ())
         system = getattr(getattr(self.svc, "s", None), "source_system", None)
-        return [self._with_queue_reason(dict(r) | {"owner_actions": [source_wording(str(a), system) for a in
-                                                                     json.loads(r["owner_actions"] or "[]")],
-                                                   "amount_check": self._amount_check(r),
-                                                   "tags": _card_tags(r)}) for r in rows]
+        out = []
+        for r in rows:
+            # מנהל 600: owner_actions פגום בשורה אחת ⇒ היה 500 לכל התור (בעל העסק לא רואה אף כרטיס). עכשיו:
+            # הכרטיס מוצג עם corrupt:true והוראה לבדוק ידנית, השאר תקינים.
+            acts = _stored_list(r["owner_actions"])
+            corrupt = acts is None
+            if corrupt:
+                acts = ["נתוני הכרטיס פגומים — לבדוק את השיחה ידנית (או לפנות לתמיכה)"]
+            out.append(self._with_queue_reason(dict(r) | {
+                "owner_actions": [source_wording(str(a), system) for a in acts],
+                "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt}))
+        return out
 
     def _amount_check(self, dr) -> list[dict]:
         """critic סבב 48: כמו הפעלה 123 בתזכורות — טיוטה עם כסף ללקוח שיש לו חשבונית פתוחה בסכום חריג (פי 50
@@ -1138,7 +1167,12 @@ class ConversationInbox:
         deadline = since + timedelta(hours=STALE_DRAFT_HOURS)
         if d.get("plan_id"):
             row = self.db.one("SELECT installments FROM plans WHERE id=?", (d["plan_id"],))
-            dues = [date.fromisoformat(i["due"]) for i in json.loads(row["installments"] or "[]")] if row else []
+            dues = []
+            for i in (_stored_list(row["installments"]) or []) if row else []:
+                try:   # מנהל 600: הסדר פגום (599) לא מפיל את תור הטיוטות — המועד נספר מ-decided_at בלבד
+                    dues.append(date.fromisoformat(str(i["due"])[:10]))
+                except (ValueError, TypeError, KeyError):
+                    continue
             if dues:   # past_due = due < now.date() ⇒ מתחיל בחצות שאחרי המועד
                 deadline = min(deadline, datetime.combine(min(dues) + timedelta(days=1), datetime.min.time(),
                                                           tzinfo=now.tzinfo))
