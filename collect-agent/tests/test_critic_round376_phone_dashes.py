@@ -18,7 +18,6 @@ def test_583_formats_still_detected(body):
     assert C._has_foreign_contact(body, OWN)
 
 
-@pytest.mark.xfail(strict=True, reason="TTTT: מקף-en/em, קו תחתון, לוכסן, מקף לא-שביר לא נחשבים מפריד")
 def test_unicode_dash_separators_detected():
     missed = [b for b in ("054–7777777", "054—777—7777", "054_7777777",
                           "054/7777777", "054‑7777777")
