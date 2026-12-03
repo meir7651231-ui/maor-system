@@ -2789,22 +2789,35 @@ class CollectService:
             if not fixed[iid]:
                 raise ValueError(f"מועד לא תקין לחשבונית {iid} (YYYY-MM-DD)")
         now = _iso(self.clock())
-        done: dict = {"confirmed": [], "paid": [], "due_fixed": []}
+        done: dict = {"confirmed": [], "paid": [], "due_fixed": [], "already_closed": []}
+        invs: dict[int, dict] = {}
         for iid in still_open + paid:
             inv = self._invoice(iid)
             if inv is None or inv["status"] != "open":
                 raise ValueError(f"חשבונית {iid} לא קיימת או לא פתוחה")
+            invs[iid] = dict(inv)
+        # מנהל 591 (סריקת check-then-write): כל כתיבה מותנית status='open' — חשבונית שנסגרה בין הבדיקה לכתיבה
+        # («שולם» ממכשיר אחר / המקור סגר בסנכרון) לא נדרסת: לא owner_paid_at על סגירת-מקור, לא audit «שולם» כפול,
+        # לא «אושרה» בדיעבד. היא מדווחת ב-already_closed.
         for iid in still_open:
-            if iid in fixed:
-                self.db.x("UPDATE invoices SET due=?, due_estimated=0, due_owner_at=? WHERE id=?",
-                          (fixed[iid], now, iid))
+            if iid in fixed and self.db.update(
+                    "UPDATE invoices SET due=?, due_estimated=0, due_owner_at=? WHERE id=? AND status='open'",
+                    (fixed[iid], now, iid)):
                 done["due_fixed"].append(iid)
-            self.db.x("UPDATE invoices SET open_reviewed_at=? WHERE id=?", (now, iid))
-            done["confirmed"].append(iid)
+            if self.db.update("UPDATE invoices SET open_reviewed_at=? WHERE id=? AND status='open'", (now, iid)):
+                done["confirmed"].append(iid)
+            else:
+                done["already_closed"].append(iid)
         for iid in paid:
-            self.db.x("UPDATE invoices SET status='closed', open_reviewed_at=?, owner_paid_at=?, "
-                      "closed_at=? WHERE id=?", (now, now, now, iid))   # critic 157: closed_at ⇒ ר-10
+            if not self.db.update("UPDATE invoices SET status='closed', open_reviewed_at=?, owner_paid_at=?, "
+                                  "closed_at=? WHERE id=? AND status='open'",
+                                  (now, now, now, iid)):   # critic 157: closed_at ⇒ ר-10
+                done["already_closed"].append(iid)
+                continue
             self._cancel_invoice(iid, "owner_marked_paid")
+            # מנהל 591: אותו מסלול כמו «שולם» מהדשבורד — יומן השלילות (שורד שחזור, 579) + כרטיס «שילמתי» (284)
+            self._ledger_paid(iid, invs[iid]["external_id"], True, actor)
+            self._resolve_paid_claims_closed_at_source(invs[iid]["customer_id"], "paid_claim_confirmed_by_owner")
             done["paid"].append(iid)
         self.audit(actor, "open_list_confirmed", done)
         # מנהל 488: plan_now (מסלול ה-API של הממשק) ⇒ טיוטות לאישור מיד; קוראים פנימיים (דמו/cron/CLI) כמקודם

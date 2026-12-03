@@ -1,4 +1,15 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 590, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 591, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 591) — שרת: סריקת check-then-write ב-`service.py` — «שולם» דרך אישור רשימת הפתוחות
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (1)» מ-590 — אותה סריקה ב-`service.py` (טבלאות לא-users). ממצא מרכזי ב-`confirm_open_list` (אישור רשימת הפתוחות):
+  - 🟠 **«שולם» ברשימה ≠ «שולם» בדשבורד:** לא נרשם ביומן השלילות ⇒ שחזור מגיבוי שקדם לאישור מחזיר את החשבונית ל«פתוחה» ⇒ תזכורת על חוב ששולם (NNNN/579 תוקן רק ב-`mark_paid_outside`); וגם כרטיס «שילמתי» נשאר ב«דורש טיפול» (284 — רק בדשבורד).
+  - 🟡 **check-then-write:** «פתוחה?» ואז `UPDATE … status='closed', owner_paid_at` בלי תנאי ⇒ «שולם» ממכשיר אחר באמצע = audit כפול + closed_at נדרס; המקור סגר באמצע (סנכרון) ⇒ owner_paid_at על סגירת-מקור ⇒ «בטל שולם» פותח חשבונית שנסגרה במקור. גם «עדיין פתוח»/תיקון מועד נכתבו על חשבונית שנסגרה באמצע.
+- **תיקון:** כל כתיבה ב-`confirm_open_list` מותנית `AND status='open'` (`db.update`); 0 שורות ⇒ `already_closed` (מפתח חדש בתשובה, תוספתי) בלי audit/ביטול/יומן. מסלול «שולם» קורא עכשיו `_ledger_paid` + `_resolve_paid_claims_closed_at_source(…, "paid_claim_confirmed_by_owner")` — זהה לדשבורד (וכך גם `reopen_invoice`/572 מחזיר את הכרטיס).
+- **בדיקות:** `tests/test_mgr591_confirm_open_paid.py` (6: «שולם» מקבילי מהדשבורד ⇒ audit אחד · סגירת-מקור באמצע ⇒ אין owner_paid_at · «עדיין פתוח»+מועד על נסגרת ⇒ לא נוגעים · סדרתי ללא שינוי + ניתן לביטול · שורד שחזור · כרטיס «שילמתי» יורד). השזירה עוטפת `x` וגם `update`. **אומת:** על הקוד הישן 6/6 נכשלות.
+- **אימות:** ruff ✓ · ממוקד (כל קובצי open_list) 220/220 ✓ · pytest מלא **12,471 עברו**, 21 דולגו, 3 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (0) ביקורת 381 — לתקוף 590–591 (`confirm_open_list` עם אותה חשבונית פעמיים ב-still_open; `already_closed` בממשק — להציג «נסגרה בינתיים»?). (1) המשך הסריקה ב-`service.py`: `merge/move customer` (`UPDATE invoices SET customer_id=? WHERE id=?` ב-1546/1616/1702) ו-`short_code` (2270) — לבדוק check-then-write. (2) עיצוב: הודעת «נסגרה בינתיים» בכרטיס אישור הרשימה. (3) תשתית: שורת «CI אחרון» אוטומטית.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 590) — אבטחה: סריקת check-then-write ב-`users.py` — קוד TOTP נוצל פעמיים במקביל + מוני כשלונות
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי. מבקר 380 סגר את כל 14 הממצאים — אין xfail פתוח.
