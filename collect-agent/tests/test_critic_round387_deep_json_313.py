@@ -2,7 +2,7 @@
 
 598 מניח ש-JSON מקונן עמוק מעלה RecursionError — נכון רק ב-Python 3.11.
 
-ב-3.12/3.13 (‏CI: ‏test (3.13) ו-sqlcipher (3.13) אדומים על c4b260df; שער ה-push המקומי רץ ב-3.13) `json.loads`
+ב-3.12/3.13 (CI: test (3.13) ו-sqlcipher (3.13) אדומים על c4b260df; שער ה-push המקומי רץ ב-3.13) `json.loads`
 מפענח `[`×5000 בלי חריגה ⇒
   - `/api/pay/{code}/{action}` (ציבורי): FastAPI מחזיר 422 עם `input` = הרשימה המקוננת, ו-`jsonable_encoder`
     רקורסיבי עליה ⇒ RecursionError ⇒ **500**;

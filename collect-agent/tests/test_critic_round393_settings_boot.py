@@ -1,4 +1,6 @@
-"""מבקר סבב 393 · GGGGG 🟠: שורה פגומה אחת ב-`business_settings` ⇒ השירות לא עולה בכלל.
+"""מבקר סבב 393 · GGGGG 🟠 (נסגר ב-606; xfail ⇒ רגילות):
+
+שורה פגומה אחת ב-`business_settings` ⇒ השירות לא עולה בכלל.
 
 `app/settings_api.py` → `load_overrides` (`json.loads(r["value"])` בלי הגנה) + `overlay` (`tuple(v)` ל-holidays,
 `dataclasses.replace` עם סוג שגוי) — נקראים ב-`CollectService.__init__`. `{not json` ⇒ JSONDecodeError; holidays=`5`
@@ -13,7 +15,6 @@ import pytest
 from app.service import CollectService
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGG: הגדרה פגומה אחת מונעת את עליית השירות")
 @pytest.mark.parametrize("key,value", [("business_name", "{not json"), ("holidays", "5"),
                                        ("business_name", "123"), ("payment_link", "[1]")])
 def test_service_boots_with_corrupt_setting(svc, gi_client, clock, key, value):

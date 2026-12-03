@@ -5,7 +5,7 @@
 `app/inbox.py` → בניית ההקשר (`json.loads(conv["offered_plan"])` + `Installment(i["n"], i["due"], …)`) בלי הגנה,
 ומחושבת **לפני** טיפול בבקשת ההסרה. `{not json` / `[{"n":1}]` / `5` ⇒ JSONDecodeError / KeyError / TypeError.
 ב-webhook של 019 ⇒ 500 בכל ניסיון חוזר של הספק (המפתח משוחרר) ⇒ הלקוח לעולם לא מוסר. אותו דפוס:
-`app/service.py` (`json.loads(conv["offered_plan"])` ב-~6361/6384). ‏599/600 הגנו על payload/installments/owner_actions
+`app/service.py` (`json.loads(conv["offered_plan"])` ב-~6361/6384). 599/600 הגנו על payload/installments/owner_actions
 — לא על offered_plan.
 """
 from __future__ import annotations
