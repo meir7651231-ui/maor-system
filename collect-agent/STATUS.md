@@ -1,4 +1,15 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 591, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 592, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 592) — שרת: סריקת check-then-write ב-`service.py` — הקוד הקצר (/p/) והעברת חשבונית בין לקוחות
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (1)» מ-591 — `short_code` ו-`merge/move customer`.
+  - 🟠 **`_short_code`:** «אין קוד?» נבדק על השורה **שהועברה** ואז `UPDATE … SET short_code=?` בלי תנאי ⇒ (א) שתי הנפקות מקבילות (תזכורת + עמוד/תשובה בשיחה) — השנייה דורסת ⇒ הקישור בהודעה הראשונה מחזיר 404; (ב) שורה שנקראה לפני `revoke_short_codes` («זה לא המספר שלי») ⇒ הקוד **המבוטל** נשלח שוב.
+  - 🟡 **מעבר חשבונית** (219א / 396 / 409 — שלושה מקומות): «אצל מי?» ואז `UPDATE invoices SET customer_id=?` לא-מותנה ⇒ שני מעברים מקבילים (סנכרון + קובץ) ⇒ audit `csv_contact_changed` כפול עם `from` שגוי (עליו נשענים `moved_away_open`, `_optout_lift_covers`, `_moved_landing`).
+- **תיקון:** `_short_code` קורא מה-DB ומנפיק ב-UPDATE מותנה `short_code IS NULL` (0 שורות ⇒ קורא שוב ומחזיר את הקוד שנכתב). `_move_invoice` חדש — UPDATE מותנה `customer_id=from` + סיבוב הקוד (280) **באותה טרנזקציה** (`db.batch`) ⇒ אין רגע שבו החשבונית אצל החדש עם הקוד של הקודם; 0 שורות ⇒ בלי ביטול/audit (במסלול הדחוי 409 — הכרטיס נבדק שוב בסבב הבא).
+- **בדיקות:** `tests/test_mgr592_short_code_and_move_cas.py` (5: הנפקה מקבילית ⇒ קוד אחד חי · שורה ישנה אחרי ביטול ⇒ קוד חדש, הישן 404 · קוד קיים יציב · מעבר מקבילי ⇒ audit אחד מדנה ושרשרת from/to עקבית · מעבר סדרתי ללא שינוי + «עברה» בקישור הישן). **אומת:** על הקוד הישן 3/3 בדיקות-המרוץ נכשלות.
+- **אימות:** ruff ✓ · ממוקד (short/move/contact/landing/revoke/rotate) 401/401 ✓ · pytest מלא **12,480 עברו**, 21 דולגו, 3 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (0) ביקורת 383 — לתקוף 590–592 (`confirm_open_list` עם אותה חשבונית פעמיים ב-still_open; `_short_code` על חשבונית מותממת `purged_at` — מנפיק קוד חדש?). (1) המשך הסריקה ב-`service.py`: `merge_customers` ידני/`reopen_invoice`/`settings` — check-then-write. (2) עיצוב: הודעת «נסגרה בינתיים» (`already_closed`) בכרטיס אישור הרשימה. (3) תשתית: שורת «CI אחרון» אוטומטית.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 591) — שרת: סריקת check-then-write ב-`service.py` — «שולם» דרך אישור רשימת הפתוחות
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

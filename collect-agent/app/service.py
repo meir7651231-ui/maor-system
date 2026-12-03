@@ -1542,12 +1542,26 @@ class CollectService:
                       "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) WHERE id=?",
                       (inherit, prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"],
                        cid))
-        rot = self._rotate_code_on_move(old["id"])
-        self.db.x("UPDATE invoices SET customer_id=? WHERE id=?", (cid, old["id"]))
+        rot = self._move_invoice(old["id"], old["customer_id"], cid)
+        if rot is None:
+            return
         self._cancel_invoice(old["id"], "contact_changed")
         self.audit("system", "csv_contact_changed", {"invoice": old["id"], "from": old["customer_id"], "to": cid,
                                                      **({"api": True, "contact": True} if api else {}),
                                                      "upto_reminder": self._last_reminder_id(old["id"]), **rot})
+
+    def _move_invoice(self, invoice_id: int, from_cid: int, to_cid: int) -> dict | None:
+        """מנהל 592 (סריקת check-then-write): העברת חשבונית ללקוח אחר מותנית בכך שהיא **עדיין** אצל הלקוח שנבדק
+        (`customer_id=from`). היה: «אצל מי?» ואז UPDATE לא-מותנה ⇒ סנכרון API וייבוא CSV מקבילים (או הסבב
+        המושהה 409) העבירו את אותה חשבונית פעמיים — audit `csv_contact_changed` כפול עם `from` שגוי (הכרטיס
+        «עברה ללקוח אחר» ו-`_optout_lift_covers` נשענים עליו) וביטול תזכורת של הלקוח החדש.
+        0 שורות ⇒ None (לא זזים, הקוד הקצר לא מסובב).
+        המעבר וסיבוב הקוד (280) באותה טרנזקציה ⇒ אין רגע שבו החשבונית אצל החדש עם הקוד של הקודם."""
+        with self.db.batch():
+            if self.db.update("UPDATE invoices SET customer_id=? WHERE id=? AND customer_id=?",
+                              (to_cid, invoice_id, from_cid)) != 1:
+                return None
+            return self._rotate_code_on_move(invoice_id)
 
     def _rotate_code_on_move(self, invoice_id: int) -> dict:
         """מבקר 280🟠: הקוד הקצר (/p/) נשלח לנמען מסוים. חשבונית שעוברת ללקוח אחר ⇒ הקוד הישן יוצא ממנה (הלקוח
@@ -1612,8 +1626,9 @@ class CollectService:
                       "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) WHERE id=?",
                       (inherit, prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"],
                        cid))
-        rot = self._rotate_code_on_move(old["id"])
-        self.db.x("UPDATE invoices SET customer_id=? WHERE id=?", (cid, old["id"]))
+        rot = self._move_invoice(old["id"], old["customer_id"], cid)
+        if rot is None:
+            return
         self._cancel_invoice(old["id"], "contact_changed")
         self.audit("system", "csv_contact_changed", {"invoice": old["id"], "from": old["customer_id"], "to": cid,
                                                      "api": True, "upto_reminder": self._last_reminder_id(old["id"]),
@@ -1698,8 +1713,9 @@ class CollectService:
                     self.db.x("UPDATE customers SET opted_out=MAX(opted_out, ?), disputed=MAX(disputed, ?), "
                               "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) "
                               "WHERE id=?", (inherit, prev["disputed"], pause, prev["legal_hold"], to))
-                rot = self._rotate_code_on_move(row["id"])
-                self.db.x("UPDATE invoices SET customer_id=? WHERE id=?", (to, row["id"]))
+                rot = self._move_invoice(row["id"], from_cid, to)
+                if rot is None:
+                    continue   # הועברה בינתיים (סבב/קובץ מקבילי) — הכרטיס ייבדק שוב בסבב הבא
                 self._cancel_invoice(row["id"], "contact_changed")
                 self.audit("system", "csv_contact_changed", {"invoice": row["id"], "from": from_cid, "to": to,
                                                              "deferred": True,
@@ -2261,14 +2277,25 @@ class CollectService:
                        c["email"])
 
     def _short_code(self, inv_row) -> str:
-        if inv_row["short_code"]:
-            return inv_row["short_code"]
-        while True:
-            code = "".join(secrets.choice(_B62) for _ in range(7))
-            if not self.db.one("SELECT 1 FROM invoices WHERE short_code=?", (code,)):
-                break
-        self.db.x("UPDATE invoices SET short_code=? WHERE id=?", (code, inv_row["id"]))
-        return code
+        """מנהל 592 (סריקת check-then-write): הקוד נקרא **מה-DB** ולא מהשורה שהועברה (ייתכן שנקראה לפני ביטול
+        `revoke_short_codes` / מעבר `_rotate_code_on_move` ⇒ היה נשלח קוד מבוטל, או קוד של הלקוח הקודם ללקוח
+        החדש). הנפקה = UPDATE מותנה `short_code IS NULL`: שתי הנפקות מקבילות (תזכורת + עמוד/תשובה) לא דורסות
+        זו את זו — היה: השנייה דרסה ⇒ הקישור בהודעה הראשונה החזיר 404."""
+        cur = self.db.one("SELECT short_code FROM invoices WHERE id=?", (inv_row["id"],))
+        if cur is None:   # שורה שאינה ב-DB (קריאה ישירה בבדיקות) — ההתנהגות הקודמת
+            cur = {"short_code": inv_row["short_code"]}
+        while not cur["short_code"]:
+            while True:
+                code = "".join(secrets.choice(_B62) for _ in range(7))
+                if not self.db.one("SELECT 1 FROM invoices WHERE short_code=?", (code,)):
+                    break
+            if self.db.update("UPDATE invoices SET short_code=? WHERE id=? AND short_code IS NULL",
+                              (code, inv_row["id"])) == 1:
+                return code
+            cur = self.db.one("SELECT short_code FROM invoices WHERE id=?", (inv_row["id"],))
+            if cur is None:
+                return code
+        return cur["short_code"]
 
     def revoke_short_codes(self, customer_id: int, why: str) -> int:
         """מבקר סבב 163: הקוד הקצר (/p/{code}) נשלח לכתובת שהתבררה כשגויה ⇒ מי שמחזיק אותו הוא זר. הקוד
