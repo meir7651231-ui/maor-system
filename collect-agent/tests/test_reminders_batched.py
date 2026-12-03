@@ -62,7 +62,8 @@ def _reference_summary(svc, status=None):
 
 
 def _reference_full(svc, status=None):
-    return [{**dict(r), "payload": json.loads(r["payload"]), "invoice_ids": svc.reminder_invoice_ids(r["id"]),
+    return [{**dict(r), "payload": json.loads(r["payload"]), "corrupt": False,  # מנהל 599
+             "invoice_ids": svc.reminder_invoice_ids(r["id"]),
              **svc.reminder_totals(r["id"], r["invoice_id"]), "amount_drift": svc.reminder_amount_drift(r)}
             for r in _rows(svc, FULL_Q, status)]
 

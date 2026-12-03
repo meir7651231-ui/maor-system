@@ -1,4 +1,15 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 597, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 599, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 599) — שרת/עמידות: «הבא (6)+(3)» של 598 — נתונים שמורים פגומים לא מפילים את לוח הבקרה
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (6)» (סריקת `json.loads` על נתונים שמורים) + «הבא (3)» (`actor()` חסין) — ZZZZ חסום בהכרעת מאיר.
+- **באג (🟠):** `GET /reminders` ו-`GET /plans` פיענחו `payload`/`installments` של כל השורות ב-comprehension אחד ⇒ **שורה אחת פגומה** (DB שנערך ידנית / שחזור חלקי / כתיבה שנקטעה) ⇒ 500 לכל הרשימה ⇒ `/app` לא מציג אף תזכורת/הסדר. ב-`/plans` גם `plan_progress` (פריט בלי `amount_agorot` ⇒ KeyError).
+- **באג (⚪⇒תוקן):** `Users.actor()` על `expires_at` פגום ⇒ `ValueError` ⇒ 500 בכל בקשה עם הטוקן (גם `whoami`/`is_owner`).
+- **תיקון:** `/reminders` — payload שאינו רשימת JSON תקינה ⇒ `payload: []` + `corrupt: true`, השאר `corrupt: false`. `/plans` — פענוח פר-שורה; פגום (JSON שבור/מקונן/לא-רשימה/פריט חסר) ⇒ `installments: []`, `progress: null`, `amount_check: []`, `corrupt: true` (הלוח ב-`/app` מדלג עליו — `plansVisible` דורש progress). `actor()` — תאריך פגום ⇒ None (לא מחובר ⇒ 401). טיפוס `Plan.corrupt?` ב-`web/src/api.ts`.
+- **בדיקות:** `tests/test_mgr599_corrupt_stored_json.py` (3: תזכורות ×3 סוגי זבל · הסדרים ×3 סוגי זבל, ההסדר השני תקין · סשן עם `expires_at` זבל ⇒ None ו-401). **אומת:** על הקוד הישן 3/3 נכשלות.
+- **אימות:** ruff ✓ · tsc ✓ · web tests 167/167 ✓ · ממוקד 3/3 ✓ · pytest מלא **12,516 עברו**, 21 דולגו, 4 xfail, 1 נכשלה — `test_reminders_batched` (רפרנס ביט-זהה ל-`/reminders` לא הכיר את השדה `corrupt`; הרפרנס עודכן, הקובץ רץ מחדש 7/7 ✓ ⇒ 12,517/0) · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) תשתית: שורת «CI אחרון» אוטומטית. (3) עיצוב: הסדר/תזכורת `corrupt` — תג «נתונים פגומים, פנו לתמיכה» ב-`/app` וב-`/ui` במקום הסתרה שקטה. (4) המשך סריקה: `json.loads` על `audit.detail`/`drafts.owner_actions` במסלולי הדשבורד (`inbox.py` 175/1060, `service.py` 1643/1705) — אותו דפוס. (5) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (6) e2e לכרטיס הפתוחות עם סגירה באמצע.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · ZZZZ (שחזור סיסמה/TOTP) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 598) — אבטחה/שרת: «הבא (6)» של 597 — סריקת שאר הנתיבים הציבוריים: JSON מקונן עמוק ⇒ 500
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

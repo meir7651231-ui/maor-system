@@ -340,7 +340,12 @@ class Users:
         קיים רק בטבלת users, שנמחקת. אחרי מחיקה היומן נשאר ראיה, אבל בלי זהות."""
         r = self.db.one("SELECT u.id, u.email, u.active, s.expires_at FROM sessions s "
                         "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?", (token_hash(token),))
-        if r is None or not r["active"] or datetime.fromisoformat(r["expires_at"]) <= self._now():
+        if r is None or not r["active"]:
+            return None
+        try:   # מנהל 599: expires_at פגום (DB שנערך ידנית) ⇒ לא מחובר, לא ValueError ⇒ 500 בכל בקשה
+            if datetime.fromisoformat(r["expires_at"]) <= self._now():
+                return None
+        except (ValueError, TypeError):
             return None
         return f"user:{r['id']}"
 

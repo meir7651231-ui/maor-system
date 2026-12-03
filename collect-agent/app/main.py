@@ -582,7 +582,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         rows = svc.db.q(sql + " ORDER BY r.id", args)
         # תזכורת מאוחדת (critic 15.1/2.12): כל החשבוניות שבהודעה; invoice_id = העוגן
         ex = svc.reminder_extras_many(rows)   # הפעלה 179: אותם שדות, שתי שאילתות לכל הרשימה
-        return [{**dict(r), "payload": json.loads(r["payload"]),
+        # מנהל 599: שורה אחת עם payload פגום (DB שנערך ידנית / שחזור חלקי) הפילה את כל הרשימה ל-500 ⇒ [] + corrupt
+        def _payload(r):
+            try:
+                v = json.loads(r["payload"])
+            except (*_BAD_JSON, TypeError):
+                return [], True
+            return (v, False) if isinstance(v, list) else ([], True)
+        return [{**dict(r), "payload": _payload(r)[0], "corrupt": _payload(r)[1],
                  "invoice_ids": ex[r["id"]]["invoice_ids"],
                  # הפעלה 134: number/currency הם של העוגן בלבד; הרשימה מציגה כמה חשבוניות ואת הסה״כ לפי מטבע
                  "invoice_count": ex[r["id"]]["invoice_count"], "total_text": ex[r["id"]]["total_text"],
@@ -1121,10 +1128,21 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             q = svc.inbox._with_queue_reason(dict(dr))   # מנהל 450: + queued_since/queued_days_left (ספירה לאחור)
             return {"offer_queued": True, "queued_reason": q["queued_reason"],
                     "queued_since": q["queued_since"], "queued_days_left": q["queued_days_left"]}
-        return [{**dict(r), "installments": json.loads(r["installments"]), "amount_check": check(r),
-                 "progress": progress(r), "currency": svc.plan_currency(r),
-                 "customer": names.get(r["customer_id"], ""), **queued(r)}
-                for r in svc.db.q("SELECT * FROM plans ORDER BY id")]
+        def row(r):
+            # מנהל 599: installments פגום (JSON שבור / מקונן / פריט בלי amount_agorot) הפיל את כל לוח ההסדרים ל-500.
+            # שורה פגומה ⇒ installments=[] + corrupt, בלי progress/check (שניהם מפענחים שוב); השאר ללא שינוי.
+            try:
+                items = json.loads(r["installments"])
+                if not isinstance(items, list):
+                    raise ValueError("installments")
+                return {**dict(r), "installments": items, "amount_check": check(r),
+                        "progress": progress(r), "currency": svc.plan_currency(r),
+                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r)}
+            except (*_BAD_JSON, TypeError, KeyError, AttributeError):
+                return {**dict(r), "installments": [], "amount_check": [], "progress": None,
+                        "currency": svc.plan_currency(r), "customer": names.get(r["customer_id"], ""),
+                        "corrupt": True}
+        return [row(r) for r in svc.db.q("SELECT * FROM plans ORDER BY id")]
 
     @app.post("/plans/{pid}/approve", dependencies=auth)
     def approve_plan(pid: int, request: Request, e: DraftEdit | None = None):
