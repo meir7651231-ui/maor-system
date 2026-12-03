@@ -2159,8 +2159,9 @@ class CollectService:
         done: list[int] = []
         for p in self.db.q("SELECT * FROM plans WHERE status IN ('missed','approved') ORDER BY id"):
             was = p["status"]
-            if was == "approved" and not json.loads(p["installments"] or "[]"):
-                continue
+            items = self._plan_items(p)
+            if items is None or (was == "approved" and not items):
+                continue   # מנהל 602: לוח פגום ⇒ לא משלימים בעיוור (ולא מפילים את כל הריצה)
             open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
                                    "AND id IN (SELECT value FROM json_each(?))",
                                    (json.dumps(self._plan_invoice_ids(p)),))["n"]
@@ -4146,14 +4147,21 @@ class CollectService:
                 shared = [last_by_contact[k] for k in self._contacts_of(cust) if k in last_by_contact]
                 if shared and not gap_ok(max(shared), now):
                     continue  # critic סבב 66: אותה כתובת קיבלה תזכורת (של לקוח אחר) לפני פחות מ-72 שעות
+                msgs = self._reminder_messages(r["payload"])
+                if msgs is None:
+                    # מנהל 602: payload פגום ⇒ התזכורת מבוטלת (מותנה ב-approved) ונרשמת ביומן; התכנון הבא יוצר חדשה
+                    # מנתונים טריים. קודם: חריגה ⇒ כל ריצת השליחה נפלה ⇒ אף תזכורת אחרת לא יצאה.
+                    if self.db.update("UPDATE reminders SET status='cancelled', block_reason='payload_corrupt' "
+                                      "WHERE id=? AND status='approved'", (r["id"],)):
+                        self.audit("system", "reminder_payload_corrupt", {"reminder": r["id"]})
+                    continue
                 if not self._claim_reminder(r["id"]):
                     continue   # critic סבב 39: ריצה אחרת כבר תפסה אותה (אין שליחה כפולה במקביל)
                 ids = []
                 failed = False
                 gated: set[str] = set()
                 stopped = None
-                for n, m in enumerate(json.loads(r["payload"])):
-                    msg = Message(**m)
+                for n, msg in enumerate(msgs):
                     if n:
                         # מבקר 277ℹ️: בין ה-SMS למייל של אותה תזכורת — שורת לקוח טרייה. «הסר אותי»/«שולם»/השהיה
                         # שהגיעו אחרי שההודעה הראשונה יצאה עוצרים את השאר (gate רואה opted_out עדכני).
@@ -4246,7 +4254,42 @@ class CollectService:
     PLAN_GRACE_DAYS = 7   # מנהל 332: ימי חסד אחרי מועד תשלום בהסדר לפני שהוא נחשב «הוחמץ»
 
     def _plan_invoice_ids(self, p) -> list[int]:
-        return json.loads(p["invoice_ids"]) if p["invoice_ids"] else [p["invoice_id"]]
+        """מנהל 602: `invoice_ids` פגום (JSON שבור/מקונן-עמוק/לא-רשימת-מספרים) ⇒ חשבונית העוגן בלבד — לא 500 בתכנון
+        היומי/בסנכרון. העוגן תמיד חלק מההסדר, כך שההחזקה עליו נשמרת."""
+        if not p["invoice_ids"]:
+            return [p["invoice_id"]]
+        try:
+            ids = json.loads(p["invoice_ids"])
+        except (ValueError, RecursionError, TypeError):
+            ids = None
+        if isinstance(ids, list) and ids and all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            return ids
+        return [p["invoice_id"]] if p["invoice_id"] is not None else []
+
+    @staticmethod
+    def _plan_items(p) -> list[dict] | None:
+        """מנהל 602: `installments` שמור ⇒ רשימת תשלומים תקינה (כל פריט: amount_agorot שלם, due תאריך ISO).
+        ריק/NULL ⇒ []. פגום מכל סוג ⇒ None — הקוראים מדלגים על ההסדר (לא משלימים/מחמיצים/מפילים את הריצה)."""
+        raw = p["installments"]
+        if raw is None or raw == "":
+            return []
+        try:
+            items = json.loads(raw)
+        except (ValueError, RecursionError, TypeError):
+            return None
+        if not isinstance(items, list):
+            return None
+        for i in items:
+            if not isinstance(i, dict):
+                return None
+            amt, due = i.get("amount_agorot"), i.get("due")
+            if not isinstance(amt, int) or isinstance(amt, bool) or not isinstance(due, str):
+                return None
+            try:
+                date.fromisoformat(due[:10])
+            except ValueError:
+                return None
+        return items
 
     def plan_currency(self, p) -> str:
         """מבקר 185 🔴: מטבע ההסדר = מטבע חשבונית העוגן. הסדר תמיד חד-מטבעי (`open_debt` מחזיר 0 על מטבעות
@@ -4344,7 +4387,9 @@ class CollectService:
         כשהמצטבר-ששולם אחרי הירידה **לא נופל על גבול תשלום** (0 / 400 / 800 …) — כרטיס `plan_amount_changed`
         לבעל העסק (פעם אחת לכל הסדר+חשבונית+סכום; יורד מעצמו כשההסדר הושלם/החשבונית נסגרה, 237). תשלום בדיוק
         לפי הלוח ⇒ בלי כרטיס (ביט-זהה). החישוב עצמו (plan_progress/_sweep_plans) ללא שינוי."""
-        items = json.loads(p["installments"])
+        items = self._plan_items(p)
+        if not items:
+            return   # מנהל 602: לוח פגום ⇒ בלי כרטיס (ולא מפילים את הסנכרון)
         total = sum(i["amount_agorot"] for i in items)
         open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
                                "AND id IN (SELECT value FROM json_each(?))",
@@ -4405,7 +4450,7 @@ class CollectService:
         out: dict[str, list[int]] = {"completed": [], "missed": [], "expired": []}
         self._clear_completed_offers()   # מנהל 552
         for p in self.db.q("SELECT * FROM plans WHERE status IN ('proposed','approved') ORDER BY id"):
-            items = json.loads(p["installments"])
+            items = self._plan_items(p)   # מנהל 602: פגום ⇒ None ⇒ מדולג (הסדר אחד לא מפיל את התכנון היומי)
             if not items:
                 continue
             if p["status"] == "proposed":
@@ -4540,6 +4585,20 @@ class CollectService:
                        "מההודעות יצא — היא לא תישלח שוב אוטומטית. בדקו ב«יומן יוצאים» לפני שליחה ידנית.",
                        f"sendunk:{r['id']}", _iso(now)))
             self.audit("system", "send_unknown", {"reminder": r["id"]})
+
+    @staticmethod
+    def _reminder_messages(payload) -> list[Message] | None:
+        """מנהל 602: payload של תזכורת ⇒ הודעות. JSON שבור/מקונן-עמוק/לא-רשימה/פריט שאינו Message ⇒ None."""
+        try:
+            raw = json.loads(payload)
+        except (ValueError, RecursionError, TypeError):
+            return None
+        if not isinstance(raw, list):
+            return None
+        try:
+            return [Message(**m) for m in raw]
+        except TypeError:
+            return None
 
     def _invalidate(self, r, why: str) -> bool:
         """מנהל 477: מותנה במצב שה-SELECT ראה (`r["status"]`). תזכורת שריצה מקבילה תפסה בינתיים (sending) או

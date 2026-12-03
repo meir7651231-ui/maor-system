@@ -1,4 +1,15 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 601, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 602, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 602) — שרת/עמידות: «הבא (3)» של 601 — הסדר/תזכורת פגומים הפילו את התכנון היומי ואת ריצת השליחה
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (3)» של 601 — המשך סריקת `json.loads` ללא הגנה ב-`service.py`, בעדיפות למסלולי ה-cron (ZZZZ חסום בהכרעת מאיר).
+- **באג (🟠):** `plan()` (התכנון היומי) ⇒ `_sweep_plans`/`_complete_missed_plans` פיענחו `plans.installments` בלי הגנה ⇒ **הסדר פגום אחד ⇒ חריגה ⇒ אף תזכורת לא מתוכננת לאף לקוח**. אותו דבר ב-`_note_plan_drop` (סנכרון) וב-`_plan_invoice_ids` (`invoice_ids` פגום ⇒ גם השער `_in_live_plan`).
+- **באג (🟠):** `dispatch` — `json.loads(payload)` + `Message(**m)` אחרי תפיסת התזכורת ⇒ payload פגום (שעבר את בדיקת הגיבוב — שחזור חלקי) ⇒ **כל ריצת השליחה נפלה** והתזכורת נתקעה ב-`sending`.
+- **תיקון:** `_plan_items(p)` (סטטי) — רשימת פריטים תקינה (amount_agorot שלם, due ISO) או None; הסדר פגום **מדולג** (לא מושלם/מוחמץ בעיוור). `_plan_invoice_ids` — פגום ⇒ חשבונית העוגן בלבד (ההחזקה נשמרת). `_reminder_messages(payload)` — נבדק **לפני** התפיסה; פגום ⇒ התזכורת `cancelled`/`payload_corrupt` (מותנה ב-approved) + יומן `reminder_payload_corrupt`; התכנון הבא יוצר חדשה מנתונים טריים. תקין ⇒ ביט-זהה.
+- **בדיקות:** `tests/test_mgr602_corrupt_plans_dispatch.py` (5: העזר ×7 סוגי זבל · `plan()` ×7 סוגי זבל וההסדר נשאר approved · `invoice_ids` ×6 ⇒ עוגן + `_in_live_plan` · `dispatch` ממשיך לתזכורות האחרות · עזר ההודעות). **אומת:** על הקוד הישן 4/5 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 5/5 ✓ · pytest מלא **12,532 עברו**, 20 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) עיצוב: תג «נתונים פגומים, פנו לתמיכה» ב-`/app`/`/ui` לטיוטה/הסדר/תזכורת `corrupt` + תווית עברית ל-`payload_corrupt`. (3) המשך סריקה: `preview` (3924 — 500 בתצוגת תזכורת פגומה), `plan_progress`/`_approve_plan_claimed`/`_clear_plan_offer` (installments), `_moved_landing` ו-`decide_promise_request` (`audit.detail` ללא הגנה), `_promise_decision_notice` (owner_actions); ו-`RecursionError` חסר ב-`except` של `_linked_ids`/`_vanish_held` וכו׳. (4) תשתית: שורת «CI אחרון» אוטומטית. (5) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (6) e2e לכרטיס הפתוחות עם סגירה באמצע.
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 601) — שרת/עמידות: «הבא (3)» של 600 — `json_extract` על `audit.detail` פגום הפיל את לוח הבקרה ואת ריצת השליחה
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
