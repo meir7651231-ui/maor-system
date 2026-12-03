@@ -240,7 +240,9 @@ def snapshot_backup(conn: sqlite3.Connection, directory: str | Path, box: Secret
     os.chmod(d, 0o700)
     stamp = now or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = create_backup(conn, d / f"{PREFIX}{stamp}{SUFFIX}", box)
-    rotate_backups(d, keep)
+    # מנהל 583: גיל הגיבויים נמדד מול אותו שעון שקבע את החותמת. היה: rotate_backups(d, keep) ⇒ שעון אמיתי
+    # גם כשהחותמת הוזרקה ⇒ פצצת-זמן בבדיקה (3.12.2026: גיבוי «3.11» בן 30 יום נמחק) ושעון לא עקבי בקוד.
+    rotate_backups(d, keep, now=_stamp_dt(out) if now else None)
     return out
 
 

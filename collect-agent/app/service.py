@@ -3534,16 +3534,32 @@ class CollectService:
 
     @staticmethod
     def _has_foreign_contact(body: str, own: set[str]) -> bool:
-        from .conversation import _PHONE_RX
         # חלק מקומי ASCII — «ל-c1@example.com» לא נבלע לתוך הכתובת (\w תופס עברית)
         for e in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]+", body):
             if e.strip(".-_%+").lower() not in own:
                 return True
-        for ph in _PHONE_RX.findall(body):
-            n = normalize_il_phone(ph)
-            if n and n not in own:   # אסמכתא/מספר חשבונית ארוך ⇒ לא טלפון ⇒ לא נחשב
+        for n in CollectService._phone_candidates(body):
+            if n not in own:   # אסמכתא/מספר חשבונית ארוך ⇒ לא טלפון ⇒ לא נחשב
                 return True
         return False
+
+    # מנהל 583: קבוצת ספרות + מפרידים אפשריים בטלפון (רווח/מקף/נקודה/סוגריים, + בינלאומי)
+    _PHONE_GROUPS_RX = re.compile(r"\+?\(?\d+\)?(?:[ .\-]{1,2}\(?\d+\)?)*")
+
+    @staticmethod
+    def _phone_candidates(body: str) -> set[str]:
+        """מנהל 583 (תקיפת 582): כל טלפון ישראלי תקין שמופיע בגוף — מכל תת-רצף רציף של קבוצות ספרות.
+        קודם כל הרצף נורמל כמקשה אחת ⇒ «054-7777777 3 תשלומים» / שני טלפונים צמודים ⇒ 11+ ספרות ⇒ «לא טלפון»;
+        סוגריים/נקודות («(054) 777-7777») לא נתפסו כלל. קבוצה אחת ארוכה (אסמכתא) לא מתפצלת ⇒ עדיין לא טלפון."""
+        out: set[str] = set()
+        for run in CollectService._PHONE_GROUPS_RX.findall(body):
+            groups = re.findall(r"\d+", run)
+            for i in range(len(groups)):
+                for j in range(i + 1, min(len(groups), i + 6) + 1):
+                    n = normalize_il_phone("".join(groups[i:j]))
+                    if n:
+                        out.add(n)
+        return out
 
     # מנהל 581 (OOOO): פער מרבי בין הודעות נכנסות רצופות שעוד נחשבות לאותה התכתבות עם מי שענה «מספר שגוי»
     STRANGER_CHAIN_GAP_DAYS = 7
