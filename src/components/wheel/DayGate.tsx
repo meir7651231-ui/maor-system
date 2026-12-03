@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useApp } from '../../store/useApp';
-import { featureOn } from '../../lib/config';
+import { featureOn, isDemoSlug } from '../../lib/config';
 import { hebDateFull } from '../../lib/hebrew';
 import { isoToday as isoTodayLocal } from '../../lib/date-util';
 import { nsLsKey } from '../../store/persist';
@@ -47,7 +47,7 @@ export function DayGate() {
   if (!featureOn(config, 'core.daygate')) return null;
   // בדמו אין טקס פתיחת יום: המודאל כיסה את הסרט, והקשה על «פתחו אתר משלכם» נבלעה ברקע שלו
   // (גם 'שחזור מגיבוי' ו'קובץ גיבוי יירד' לא שייכים למבקר — הגיבוי האוטומטי כבר חסום בדמו)
-  if (config.slug === 'demo') return null;
+  if (isDemoSlug(config.slug)) return null;
   if (phase !== 'open') return null;
 
   const today = isoToday();

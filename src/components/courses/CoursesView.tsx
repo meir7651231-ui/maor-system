@@ -7,7 +7,7 @@ import type { Course, Weekday } from '../../types/domain';
 import { useApp, useCourse } from '../../store/useApp';
 import { useListScrollRestore } from '../../lib/scrollMemory';
 import { useRemembered } from '../../lib/filterMemory';
-import { featureOn, isSuperAdmin, roleOf, teacherIdOf, termOf } from '../../lib/config';
+import { featureOn, isSuperAdmin, tuitionDemoOn, roleOf, teacherIdOf, termOf } from '../../lib/config';
 import { normSearch } from '../../lib/validate';
 import { isoToday } from '../../lib/date-util';
 import { Btn, Empty, Modal, PageHead, Select, TextInput } from '../ui';
@@ -20,6 +20,7 @@ import { CourseDetail } from './CourseDetail';
 import { CourseWheel } from '../wheel/CourseWheel';
 import { CoursesCockpit } from './CoursesCockpit';
 import { CollectionCenter } from './CollectionCenter';
+import { TuitionCenter } from './TuitionCenter';
 import { CoursesDashboard } from './CoursesDashboard';
 import { TeacherPanel } from './TeacherPanel';
 import { RetentionCenter } from './RetentionCenter';
@@ -135,6 +136,9 @@ function CoursesList(props: { onOpenWheel: () => void }) {
   // 💰 מרכז-גבייה (פאזה 5) — כל החייבים חוצה-חוגים, מגודר courses.collect.
   const collectOn = featureOn(cfg, 'courses.collect') && !myTeacherId;
   const [collectOpen, setCollectOpen] = useState(false);
+  // 🏦 שכר-לימוד — הדמיה בלבד: רק בדמו-המולבש ‎?org=demo-tt‎. ראו TuitionCenter.
+  const tuitionOn = tuitionDemoOn(cfg) && !myTeacherId;
+  const [tuitionOpen, setTuitionOpen] = useState(false);
   // 📊 דשבורד-חוגים (פאזה 8) — מבט-על פר-חוג, מגודר courses.dashboard (ולא-מורה).
   const dashboardOn = featureOn(cfg, 'courses.dashboard') && !myTeacherId;
   const [dashboardOpen, setDashboardOpen] = useState(false);
@@ -370,6 +374,7 @@ function CoursesList(props: { onOpenWheel: () => void }) {
                 💰 גבייה
               </Btn>
             )}
+            {tuitionOn && <Btn onClick={() => setTuitionOpen(true)}>🏦 שכר לימוד</Btn>}
             {dashboardOn && (
               <Btn onClick={() => setDashboardOpen(true)} title="דשבורד-חוגים — תפוסה, חוב, נשירה והחוגים-המבוקשים במבט-אחד">
                 📊 דשבורד
@@ -709,6 +714,7 @@ function CoursesList(props: { onOpenWheel: () => void }) {
 
       {formOpen && <CourseForm course={null} onClose={() => setFormOpen(false)} />}
       {collectOpen && <CollectionCenter onClose={() => setCollectOpen(false)} />}
+      {tuitionOpen && <TuitionCenter onClose={() => setTuitionOpen(false)} />}
       {dashboardOpen && <CoursesDashboard onClose={() => setDashboardOpen(false)} />}
       {retentionOpen && <RetentionCenter onClose={() => setRetentionOpen(false)} />}
 

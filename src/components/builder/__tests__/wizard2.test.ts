@@ -122,7 +122,7 @@ describe('הגנות-מקור — אשף 2.0 מחווט בפועל', () => {
 describe('הגנת-מקור — בדמו: תמחור והורדת-החבילה חסומים (בקשת-בעלים 15.10)', () => {
   it('isDemo נגזר מ-slug=demo ועוטף את התמחור+ההורדה; מתגי-ההגדרה נשארים', () => {
     // הגדרת הדגל
-    expect(wizardSrc).toContain("const isDemo = (config.slug || 'default') === 'demo';");
+    expect(wizardSrc).toContain("const isDemo = isDemoSlug(config.slug);");
     // התמחור ואזור-ההורדה עטופים ב-{!isDemo && (<>…</>)}
     expect(wizardSrc).toContain('{!isDemo && (<>');
     expect(wizardSrc).toContain('</>)}');

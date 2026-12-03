@@ -23,7 +23,7 @@
  * מחוץ לדמו שום דבר כאן לא רץ — הלקוח-החי ביט-זהה.
  */
 import type { OrgConfig } from '../types/config';
-import { orgSlugFromUrl } from './config';
+import { isDemoSlug, orgSlugFromUrl } from './config';
 
 export const DEMO_SLUG = 'demo';
 
@@ -39,7 +39,7 @@ export const DEMO_LOCK_ATTR = 'data-demo-lock';
  * מזהה-הלקוח בתוך האשף לא יפתח את המנעול באמצע הסשן.
  */
 export function isDemoSession(cfg: Pick<OrgConfig, 'slug'>, urlSlug: string | null = orgSlugFromUrl()): boolean {
-  return cfg.slug === DEMO_SLUG || urlSlug === DEMO_SLUG;
+  return isDemoSlug(cfg.slug) || isDemoSlug(urlSlug);
 }
 
 /** האם צירוף-המקשים הוא הדפסה (P) או שמירת-הדף (S) — גם בפריסה עברית (לפי code). */

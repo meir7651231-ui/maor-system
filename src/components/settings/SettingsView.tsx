@@ -10,7 +10,7 @@ import type { Db } from '../../types/domain';
 import { useApp } from '../../store/useApp';
 import { whoLabel } from '../platform/lib';
 import { useDbWatch } from '../../store/dbWatch';
-import { featureOn, integrationOn, isAdminAuthority, isSuperAdmin, termOf, moduleOn } from '../../lib/config';
+import { featureOn, integrationOn, isDemoSlug, isAdminAuthority, isSuperAdmin, termOf, moduleOn } from '../../lib/config';
 import { readAiKey, writeAiKey } from '../../lib/ai';
 import { receiptVerifyCode } from '../../lib/receipt';
 import { Btn, Chip, Field, FormError, PageHead, TextInput } from '../ui';
@@ -117,7 +117,7 @@ export function SettingsView() {
   // הסתרת-לשונית בלבד; הסעיף עצמו ממשיך להיגדר בעצמו — מקור-האמת לא זז).
   // בדמו: מסך-ההגדרות מציג רק את קבוצת-ההגדרה ('הארגון שלי', כמקביל לאשף) —
   // קבוצות 'נתונים'/'אבטחה'/'מתקדם' (גיבוי, ייצוא, ייבוא, איפוס, מפתחות…) חסומות למבקר.
-  const isDemo = config.slug === 'demo';
+  const isDemo = isDemoSlug(config.slug);
   const groupHas: Record<GroupId, boolean> = {
     org: true, // sec-org לעולם אינו מוסתר
     data: !isDemo && (featureOn(config, 'settings.backup') || secOn('sec-export') || secOn('sec-import') || secOn('sec-audit')),

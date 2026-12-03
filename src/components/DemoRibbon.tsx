@@ -18,9 +18,13 @@ export function DemoRibbon() {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch(`${import.meta.env.BASE_URL}demo.json`, { cache: 'no-store' });
+      // דמו-מולבש (?org=demo-<שם>): קובץ-הזריעה שלו, בלי הזזת-תאריכים — כמו ב-App
+      const slug = useApp.getState().config.slug;
+      const variant = !!slug && slug !== 'demo';
+      const res = await fetch(`${import.meta.env.BASE_URL}${variant ? `c/${slug}/demo.json` : 'demo.json'}`, { cache: 'no-store' });
       if (!res.ok) throw new Error('קובץ הדמו לא נמצא');
-      restoreDb(freshenDemoDb(parseBackupFile(await res.text()), isoToday()));
+      const seed = parseBackupFile(await res.text());
+      restoreDb(variant ? seed : freshenDemoDb(seed, isoToday()));
       toast('הדמו אופס — נתוני הדגמה טריים ✓');
     } catch (e) {
       toast('⚠ איפוס הדמו נכשל — ' + (e instanceof Error ? e.message : 'נסו שוב'));

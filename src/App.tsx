@@ -10,7 +10,7 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useApp, type View } from './store/useApp';
 import { nsLsKey, parseBackupFile } from './store/persist';
-import { applyFavicon, featureOn, integrationOn, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf } from './lib/config';
+import { applyFavicon, featureOn, integrationOn, isDemoSlug, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf } from './lib/config';
 import { applyOrgManifest, isIos, isStandalone, promptInstall, registerPwa } from './lib/pwa';
 import { runOriginGuard } from './lib/originGuard';
 import { setDemoLocked, setExportBlocked } from './lib/exportGate';
@@ -261,20 +261,24 @@ export default function App() {
   // נוחת במערכת מלאה בלי הרשמה (הקונפיג בלי firebase ⇒ אין שער-ענן). sessionStorage:
   // אם ניקה וטען-מחדש באותו סשן, לא נזרע שוב (מכבד את הפעולה); סשן חדש = דמו רענן.
   useEffect(() => {
-    if (!ready || config.slug !== 'demo' || famCount > 0) return;
+    if (!ready || !isDemoSlug(config.slug) || famCount > 0) return;
+    // דמו-מולבש (?org=demo-<שם>): קובץ-זריעה משלו בתיקיית-הארגון, בלי הזזת-תאריכים
+    const variant = config.slug !== 'demo';
+    const seededKey = variant ? `maor_demo_seeded:${config.slug}` : 'maor_demo_seeded';
     try {
-      if (sessionStorage.getItem('maor_demo_seeded') === '1') return;
+      if (sessionStorage.getItem(seededKey) === '1') return;
     } catch {
       /* sessionStorage חסום — הבאנר הידני עדיין זמין */
     }
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(`${import.meta.env.BASE_URL}demo.json`, { cache: 'no-store' });
+        const res = await fetch(`${import.meta.env.BASE_URL}${variant ? `c/${config.slug}/demo.json` : 'demo.json'}`, { cache: 'no-store' });
         if (!res.ok || cancelled) return;
-        restoreDb(freshenDemoDb(parseBackupFile(await res.text()), isoToday()));
+        const seed = parseBackupFile(await res.text());
+        restoreDb(variant ? seed : freshenDemoDb(seed, isoToday()));
         try {
-          sessionStorage.setItem('maor_demo_seeded', '1');
+          sessionStorage.setItem(seededKey, '1');
         } catch {
           /* חסום */
         }
@@ -559,7 +563,7 @@ export default function App() {
     let pending = false; // תוזמן ל-idle וטרם רץ — לא לתזמן שוב מהטיק הבא
     const tick = setInterval(() => {
       try {
-        if (useApp.getState().config.slug === 'demo') return; // בדמו אין הורדת-גיבוי אוטומטית למבקר
+        if (isDemoSlug(useApp.getState().config.slug)) return; // בדמו אין הורדת-גיבוי אוטומטית למבקר
         if (!featureOn(useApp.getState().config, 'core.dayendbackup')) return;
         const today = isoToday();
         if (localStorage.getItem(nsLsKey('maor_autoexp')) === today) return;
@@ -976,10 +980,10 @@ export default function App() {
         <LockScreen kind="secondary" onUnlock={onAdminUnlock} />
       ) : (
         <>
-          {config.slug === 'demo' && <DemoRibbon />}
+          {isDemoSlug(config.slug) && <DemoRibbon />}
           {/* 14.9: בארגון-ענן (יש firebase, לא ?org=demo) המאגר-המקומי ריק לרגע לפני המשיכה מהענן —
                כפתור-הדמו במצב הזה מיזג דמו לתוך נתונים אמיתיים. מוסתר שם; הדמו הציבורי נשאר. */}
-          {featureOn(config, 'shell.demodrop') && famCount === 0 && !(config.firebase && config.slug !== 'demo') && <DemoDrop />}
+          {featureOn(config, 'shell.demodrop') && famCount === 0 && !(config.firebase && !isDemoSlug(config.slug)) && <DemoDrop />}
           <DayGate />
           {/* ⚡ ‏#13: המסך-הנוכחי עצל — נפילת-הטעינה מקומית, הכרום נשאר חי */}
           <Suspense fallback={<div className="empty">⏳ טוען את המסך…</div>}>

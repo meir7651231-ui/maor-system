@@ -79,6 +79,6 @@ describe('הגנות-מקור', () => {
   });
   it('App: כפתור-הדמו מוסתר בארגון-ענן (יש firebase ולא ?org=demo)', () => {
     const s = src('../../App.tsx');
-    expect(s).toContain("famCount === 0 && !(config.firebase && config.slug !== 'demo') && <DemoDrop />");
+    expect(s).toContain("famCount === 0 && !(config.firebase && !isDemoSlug(config.slug)) && <DemoDrop />");
   });
 });
