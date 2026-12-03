@@ -3251,16 +3251,6 @@ class CollectService:
         c = self.db.one("SELECT c.email FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=?", (mid,))
         return bool(c) and self.email_bounce_pending(c["email"] or "")
 
-    def _actor_is_owner(self, actor: str) -> bool:
-        """מבקר 195: בעל העסק = הטוקן המשותף (owner) או משתמש פעיל בתפקיד owner. = request.state.is_owner ב-main."""
-        if not actor.startswith("user:"):
-            return True
-        try:
-            r = self.db.one("SELECT role, active FROM users WHERE id=?", (int(actor.split(":", 1)[1]),))
-        except Exception:  # noqa: BLE001 — בלי טבלת users (דמו) אין עובדים
-            return True
-        return bool(r) and r["role"] == "owner" and bool(r["active"])
-
     def _self_dismiss_blocked(self, row, actor: str) -> bool:
         """הפעלה 199 (critic סבב 72, המגבלה שנשארה): ההתראה settings_changed נכנסת לתיבה המשותפת, ומי שהחליף את
         קישור התשלום יכול היה לסמן אותה «טופל» מיד — ובעל העסק לא רואה כלום. עכשיו: עובד (user:N) שביצע את השינוי
@@ -3489,6 +3479,11 @@ class CollectService:
         for m in raw_msgs:
             if m["_third"]:
                 review.pop(m["id"], None)
+            # מנהל 587 (UUUU, הצעת המבקר השנייה): הודעה שהוסתרה **רק** לפי היוריסטיקת-תוכן (טלפון/מייל זר מעבר
+            # לפער) — ייתכן שהלקוחה עצמה כתבה אותה («המספר של בעלי 052…») ⇒ בעל העסק יודע שחסרה, לא רק שקיימת.
+            if m.pop("_heur", False) and m["_third"]:
+                review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"], "hidden": True,
+                                   "note": self._EXPORT_HIDDEN_NOTE}
             if m.pop("_third"):
                 m["body"] = self._EXPORT_THIRD_PARTY_NOTE
             messages.append(m)
@@ -3518,6 +3513,9 @@ class CollectService:
     _EXPORT_REVIEW_NOTE = ("נשלחה מהכתובת שסומנה מאוחר יותר «מספר שגוי», לפני הסימון. ייתכן שנכתבה ע״י צד שלישי — "
                            "בדקו לפני מסירת העיון.")
 
+    _EXPORT_HIDDEN_NOTE = ("הוסתרה בעיון כי מכילה טלפון/מייל שאינם של הלקוח, אחרי שהכתובת סומנה «מספר שגוי». "
+                           "אם הלקוח/ה כתב/ה אותה בעצמו/ה (למשל מספר של בן/בת זוג) — הוסיפו אותה לפני המסירה.")
+
     def _export_review_older(self, older: list[dict], channel: str, own: set[str], review: dict) -> None:
         """מנהל 582 (QQQQ): הודעות נכנסות באותו ערוץ שקודמות לפער — עד סימון «מספר שגוי» קודם. טלפון/מייל זר
         בגוף ⇒ _third (מוסתר); אחרת נשאר גלוי ונכנס לרשימת «לבדוק לפני מסירה» (בלי תוכן)."""
@@ -3527,7 +3525,7 @@ class CollectService:
             if prev["_third"]:
                 break
             if self._has_foreign_contact(prev["body"] or "", own):
-                prev["_third"] = True
+                prev["_third"] = prev["_heur"] = True
             else:
                 review[prev["id"]] = {"message_id": prev["id"], "created_at": prev["created_at"],
                                       "note": self._EXPORT_REVIEW_NOTE}
@@ -5826,8 +5824,11 @@ class CollectService:
         self.audit("system", "dlr_pending_applied", {"provider": provider, "status": p["status"]})
 
     def _actor_is_owner(self, actor: str) -> bool:
-        """מנהל 586: «user:N» ⇒ התפקיד הנוכחי בטבלת users (עובד/ת פעיל/ה בתפקיד owner); כל שחקן אחר (הטוקן המשותף
-        «owner», cli, מערכת) ⇒ בעל העסק, כמו קודם."""
+        """מבקר 195 + מנהל 586: «user:N» ⇒ התפקיד הנוכחי בטבלת users (עובד/ת פעיל/ה בתפקיד owner); כל שחקן אחר
+        (הטוקן המשותף «owner», cli, מערכת) ⇒ בעל העסק. = request.state.is_owner ב-main.
+        מנהל 587: הגדרה **יחידה**. 586 הוסיף הגדרה שנייה בלי למחוק את של 195 ⇒ פייתון השתמש בשקט רק באחרונה,
+        גם ב-`accept_mass_close`/`_OWNER_ONLY_NOTICES`. ההתנהגות בפועל = זו (fail-closed: מזהה פגום / אין טבלת
+        users ⇒ לא בעלים; בהגדרה הישנה «user:abc» ⇒ חריג נבלע ⇒ «בעלים»). ננעל ב-test_no_duplicate_defs."""
         if not actor.startswith("user:"):
             return True
         try:

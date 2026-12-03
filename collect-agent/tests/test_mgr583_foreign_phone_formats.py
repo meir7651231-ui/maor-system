@@ -39,7 +39,10 @@ def test_foreign_phone_formats_masked(svc, clock, body):
     svc.inbound("sms", "050-1234567", "מספר שגוי")
     exp = svc.customer_data_export(_cid(svc))
     assert not any("רונית" in (m["body"] or "") for m in exp["messages"])
-    assert exp["review_before_handover"] == []
+    # מנהל 587: ההודעה המוסתרת מסומנת לבעל העסק («הוסתרה — לוודא»), בלי התוכן עצמו
+    rv = exp["review_before_handover"]
+    assert len(rv) == 1 and rv[0]["hidden"] is True
+    assert 'רונית' not in str(rv)
 
 
 @pytest.mark.parametrize("body", [

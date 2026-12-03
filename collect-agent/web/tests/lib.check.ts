@@ -1948,11 +1948,14 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
 import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
 test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
-    [{ messageId: 7, createdAt: '2026-11-20T10:00:00' }]);
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false }]);
   assert.deepEqual(reviewBeforeHandover({}), []);
   assert.deepEqual(reviewBeforeHandover(null), []);
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
-  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '' }]);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false }]);
+  // מנהל 587: hidden רק כש-true מפורש (לא "true"/1)
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 4, hidden: true }, { message_id: 5, hidden: 'true' }] }),
+    [{ messageId: 4, createdAt: '', hidden: true }, { messageId: 5, createdAt: '', hidden: false }]);
   assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
   assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);

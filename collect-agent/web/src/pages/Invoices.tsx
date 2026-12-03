@@ -118,7 +118,7 @@ export function Invoices() {
           <div className="flex-1">
             <b>לפני שמוסרים את הקובץ של {review.name}:</b> {review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} נשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי».
             ייתכן שנכתבו ע״י אדם אחר — פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
-            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}</li>)}</ul>
+            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
           </div>
           <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-10 min-w-10 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
         </div>

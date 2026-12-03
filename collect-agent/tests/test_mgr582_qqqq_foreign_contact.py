@@ -28,7 +28,10 @@ def test_foreign_email_beyond_gap_masked(svc, clock):
     svc.inbound("sms", "050-1234567", "מספר שגוי")
     exp = svc.customer_data_export(_cid(svc))
     assert not any("ronit@" in (m["body"] or "") for m in exp["messages"])
-    assert exp["review_before_handover"] == []
+    # מנהל 587: ההודעה המוסתרת מסומנת לבעל העסק («הוסתרה — לוודא»), בלי התוכן עצמו
+    rv = exp["review_before_handover"]
+    assert len(rv) == 1 and rv[0]["hidden"] is True
+    assert 'ronit@' not in str(rv)
 
 
 def test_own_claim_beyond_gap_visible_and_flagged(svc, clock):
