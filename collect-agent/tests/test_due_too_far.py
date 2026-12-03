@@ -20,14 +20,15 @@ from tests.test_dates_external import _ezcount, _gi, _icount, _rivhit
 
 def test_rule_unit():
     i = date(2026, 9, 1)
+    t = date(2026, 9, 1)  # הפעלה 584: «היום» מוזרק — בלעדיו הבדיקה מאדימה מ-2.9.2027 (2028-09-01 כבר לא «מעל שנה»)
     assert MAX_TERMS_DAYS == 730
-    assert due_or_estimate(date(2062, 10, 1), i) == (date(2026, 10, 1), True)
-    assert due_or_estimate(date(2028, 9, 1), i) == (date(2026, 10, 1), True)        # 731 יום
-    assert due_or_estimate(date(2028, 8, 31), i) == (date(2028, 8, 31), False)      # 730 — גבול, נשמר
-    assert due_or_estimate(date(2027, 3, 1), i) == (date(2027, 3, 1), False)        # שוטף+180 אמיתי
+    assert due_or_estimate(date(2062, 10, 1), i, today=t) == (date(2026, 10, 1), True)
+    assert due_or_estimate(date(2028, 9, 1), i, today=t) == (date(2026, 10, 1), True)        # 731 יום
+    assert due_or_estimate(date(2028, 8, 31), i, today=t) == (date(2028, 8, 31), False)      # 730 — גבול, נשמר
+    assert due_or_estimate(date(2027, 3, 1), i, today=t) == (date(2027, 3, 1), False)        # שוטף+180 אמיתי
     # טעות בשנה היא טעות גם במסמך מקושר
-    assert due_or_estimate(date(2062, 10, 1), i, inherited=True) == (date(2026, 10, 1), True)
-    assert due_or_estimate(date(2062, 10, 1), None) == (date(2062, 10, 1), False)   # בלי הנפקה — אין מה להשוות
+    assert due_or_estimate(date(2062, 10, 1), i, inherited=True, today=t) == (date(2026, 10, 1), True)
+    assert due_or_estimate(date(2062, 10, 1), None, today=t) == (date(2062, 10, 1), False)   # בלי הנפקה — אין מה להשוות
 
 
 def test_every_api_source_estimates_when_due_too_far():

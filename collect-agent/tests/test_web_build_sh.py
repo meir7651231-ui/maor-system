@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -42,7 +41,9 @@ def _web(tmp_path, *, dist=True, modules=True):
     if dist:
         (web / "dist").mkdir()
         (web / "dist" / "index.html").write_text("<html>old</html>")
-    old = time.time() - 1000
+    # הפעלה 584: גיל יחסי לשעון מערכת-הקבצים (mtime של קובץ שנכתב עכשיו), לא ל-time.time() — בסריקת
+    # פצצות-זמן (שעון מדומה) time.time() קופץ קדימה וה-mtime האמיתי של «changed» נראה ישן מה-dist.
+    old = (web / "package.json").stat().st_mtime - 1000
     for p in [*web.rglob("*")]:
         os.utime(p, (old, old))
     if dist:  # dist חדש מהמקור
