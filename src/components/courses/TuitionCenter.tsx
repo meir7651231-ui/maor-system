@@ -107,8 +107,16 @@ export function TuitionCenter(props: { onClose: () => void }) {
   const mailable = debtors.filter((r) => r.email);
   const pctOf = (ym: string) => Math.round((rows.reduce((a, r) => a + (r.paidBy[ym] || 0), 0) / Math.max(1, sum(rows))) * 100);
   /** שורות-התנועה בקובץ כפי שהוא עכשיו (גם אחרי עריכה) — הכותרת נגזרת מהקובץ, לא מהרשימה */
-  const fileRows = fileText.split('\n').filter((l) => l.startsWith('1'));
-  const fileSum = fileRows.reduce((a, l) => a + (Number(l.slice(35, 48)) || 0) / 100, 0);
+  // שורת-תנועה תקינה בלבד: מתחילה ב-1 ושדה-הסכום 13 ספרות בטווח סביר — שורת-זבל/סכום-ענק לא נספרים
+  const amtOf = (l: string) => (/^\d{13}$/.test(l.slice(35, 48)) ? Number(l.slice(35, 48)) / 100 : -1);
+  const fileRows = fileText.split('\n').filter((l) => l.startsWith('1') && amtOf(l) > 0 && amtOf(l) < 100000);
+  const fileSum = fileRows.reduce((a, l) => a + amtOf(l), 0);
+  /** רשומת-הסיכום (5) נבנית מחדש מהשורות בסיום-עריכה — הכותרת, הקובץ והסיכום תמיד תואמים */
+  const retail = (text: string) => {
+    const ls = text.split('\n').filter((l) => l.trim() && !l.startsWith('5'));
+    const ok = ls.filter((l) => l.startsWith('1') && amtOf(l) > 0 && amtOf(l) < 100000);
+    return [...ls, `5123456780026121000001${pad(Math.round(ok.reduce((a, l) => a + amtOf(l), 0) * 100), 15)}${pad(ok.length, 7)}`].join('\n');
+  };
   const hokBack = hok.filter((r) => r.debt > 0 && !marks['h' + r.id]).length;
   const toDeposit = chk.filter((r) => !marks['c' + r.id + '0']);
   const chkDeposited = chk.filter((r) => marks['c' + r.id + '0']).length;
@@ -146,7 +154,9 @@ export function TuitionCenter(props: { onClose: () => void }) {
   );
   const kpis = (...k: ReactNode[]) => <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '10px 0' }}>{k}</div>;
   const tbl = (head: string[], body: ReactNode) => (
-    <div className="card" style={{ padding: 0, overflowX: 'auto', maxHeight: 340, overflowY: 'auto' }}>
+    <div className="card tt-tbl" style={{ padding: 0, overflowX: 'auto', maxHeight: 340, overflowY: 'auto' }}>
+      {/* כפתור-הפעולה נשאר גלוי גם בגלילה-אופקית בטלפון */}
+      <style>{'.tt-tbl td:last-child{position:sticky;inset-inline-end:0;background:var(--surface,#fff)}'}</style>
       <table className="table">
         <thead>
           <tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr>
@@ -256,7 +266,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
                   <b style={{ marginInlineEnd: 'auto' }}>
                     <span dir="ltr">MSV-1226.txt</span> · {fileRows.length} תנועות · {nis(fileSum)} · <span style={good}>פתוח לעריכה</span>
                   </b>
-                  <Btn sm onClick={() => setEditFile((v) => !v)}>{editFile ? '✓ סיום עריכה' : '✎ עריכת הקובץ'}</Btn>
+                  <Btn sm onClick={() => { if (editFile) setFileText(retail(fileText)); setEditFile((v) => !v); }}>{editFile ? '✓ סיום עריכה' : '✎ עריכת הקובץ'}</Btn>
                   <Btn sm kind="primary" onClick={() => toast('🔒 בדמו אי אפשר לשמור קבצים למחשב — במערכת שלכם הקובץ נשמר ומוכן לשידור לבנק')}>⬇ שמירה למחשב</Btn>
                 </div>
                 {editFile ? (
@@ -287,14 +297,14 @@ export function TuitionCenter(props: { onClose: () => void }) {
         <>
           {bar(
             'צ׳קים דחויים',
-            <Btn key="a" onClick={() => setNewChk({ fam: chk[0]?.name || '', no: '', date: '2027-04-10', amt: String(chk[0]?.monthly || 550) })}>➕ קליטת צ׳ק</Btn>,
+            <Btn key="a" onClick={() => setNewChk({ fam: chk[0]?.id || '', no: '', date: '2027-04-10', amt: String(chk[0]?.monthly || 550) })}>➕ קליטת צ׳ק</Btn>,
             <Btn key="b" kind="primary" disabled={!!busy} onClick={() => run('dep', 'הפקת טופס הפקדה', ['אוסף צ׳קים לפירעון החודש…', 'מסכם לפי בנק…'])}>🏦 טופס הפקדה</Btn>,
           )}
-          {kpis(kpi(chk.length * 3 + addedChk.length - chkDeposited, 'צ׳קים בכספת'), kpi(nis(sum(chk.filter((r) => !marks['c' + r.id + '0']))), 'לפירעון ב-10/01'), kpi(chk.filter((r) => r.debt > 0).length, 'צ׳קים שחזרו', true))}
+          {kpis(kpi(chk.length * 3 + addedChk.length - chkDeposited, 'צ׳קים בכספת'), kpi(nis(sum(chk.filter((r) => !marks['c' + r.id + '0']))), 'לפירעון ב-10/01'), kpi(chk.filter((r) => r.debt > 0 && !marks['c' + r.id + '0']).length, 'צ׳קים שחזרו', true))}
           {newChk && (
             <div className="card" style={{ padding: '12px 14px', margin: '10px 0', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
               <label style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>משפחה
-                <select value={newChk.fam} onChange={(e) => setNewChk({ ...newChk, fam: e.target.value })}>{chk.map((r) => <option key={r.id}>{r.name}</option>)}</select>
+                <select value={newChk.fam} onChange={(e) => setNewChk({ ...newChk, fam: e.target.value })}>{chk.map((r) => <option key={r.id} value={r.id}>{r.name + ' (' + r.kids.join(', ') + ')'}</option>)}</select>
               </label>
               <label style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>מס׳ צ׳ק
                 <input inputMode="numeric" style={{ width: 110 }} value={newChk.no} onChange={(e) => setNewChk({ ...newChk, no: e.target.value })} />
@@ -311,9 +321,12 @@ export function TuitionCenter(props: { onClose: () => void }) {
                   const amt = Number(newChk.amt);
                   if (!/^\d{4,9}$/.test(newChk.no.trim())) return toast('⚠ מספר צ׳ק — 4 עד 9 ספרות');
                   if (!/^\d{4}-\d{2}-\d{2}$/.test(newChk.date)) return toast('⚠ חסר תאריך פירעון');
-                  if (!(amt > 0 && amt < 100000)) return toast('⚠ סכום לא תקין');
-                  const fam = chk.find((r) => r.name === newChk.fam);
-                  setAddedChk((l) => [{ fam: newChk.fam, bank: fam?.bank || '—', no: newChk.no.trim(), date: newChk.date.split('-').reverse().join('/'), amt }, ...l]);
+                  if (newChk.date < '2026-12-03') return toast('⚠ תאריך הפירעון כבר עבר');
+                  if (!/^\d{1,5}(\.\d{1,2})?$/.test(newChk.amt.trim()) || !(amt >= 1 && amt < 100000)) return toast('⚠ סכום לא תקין');
+                  const no = newChk.no.trim();
+                  if (addedChk.some((c) => c.no === no) || chk.some((r) => CHK_DATES.some((_, i) => String(r.chk + i) === no))) return toast('⚠ צ׳ק עם המספר הזה כבר קיים בכספת');
+                  const fam = chk.find((r) => r.id === newChk.fam);
+                  setAddedChk((l) => [{ fam: fam?.name || '—', bank: fam?.bank || '—', no: newChk.no.trim(), date: newChk.date.split('-').reverse().join('/'), amt }, ...l]);
                   setNewChk(null);
                   toast('✓ הצ׳ק נקלט לכספת');
                 }}

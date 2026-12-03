@@ -48,6 +48,9 @@ describe('🏦 מסך-ההדמיה «שכר לימוד» — רק ב-demo-tt, ב
 
 import { slugify } from '../../components/platform/lib';
 
+import dressSrc from '../demoDress.ts?raw';
+import { HIDE_FIELDS } from '../demoDress';
+
 describe('👔 הלבשת-ניסוח — רק בדמו-המולבש', () => {
   it('dressText מחליף ניסוחי-חוגים בניסוחי תלמוד-תורה; ארוך לפני קצר', () => {
     expect(dressText('28 קורסים פעילים')).toBe('28 כיתות פעילות');
@@ -65,6 +68,22 @@ describe('👔 הלבשת-ניסוח — רק בדמו-המולבש', () => {
     expect(dressText('מלמד או מורה')).toBe('מלמד');
     expect(dressText('🎨 ערכת נושא')).toBe('🎨 ערכת נושא');
     for (const t of ['קורסים פעילים', 'סיום סמסטר', 'כרטיס קורס', 'מנוי שנתי']) expect(dressText(dressText(t))).toBe(dressText(t));
+  });
+  it('ביקורת-דפדפן 3.12: אין אנגלית/חוגים בחיסורים ובטופס; שדות לא-שייכים ברשימת-ההסתרה; CSS תחום ל-data-dress', () => {
+    expect(dressText('No-Show — לא הגיע/ה ללא הודעה')).toBe('לא הגיע, ללא הודעה');
+    expect(dressText('No-Show וזכאות לשיעור השלמה')).toBe('חיסורים לפי תלמיד');
+    expect(dressText('מרכז-גבייה — כל החייבים חוצה-חוגים')).toBe('מרכז-גבייה — כל החייבים מכל הכיתות');
+    expect(dressText('הודעת-וואטסאפ מרוכזת לכל תלמידי החוג')).toBe('הודעת-וואטסאפ מרוכזת לכל תלמידי הכיתה');
+    expect(dressText('🎨 חוגים')).toBe('📖 כיתות');
+    for (const f of ['קופת צדקה', 'ילדים נשואים', 'תעריף השכרה לשעה (₪)', 'קהל']) expect(HIDE_FIELDS.has(f)).toBe(true);
+    expect(dressSrc).toContain("document.documentElement.setAttribute('data-dress', 'school');");
+    expect(dressSrc.match(/html\[data-dress="school"\]/g)?.length).toBeGreaterThanOrEqual(3);
+    // אף כלל-CSS של ההלבשה אינו גלובלי
+    expect(dressSrc).not.toMatch(/`\s*\.crs-detail-grid/);
+  });
+  it('הגנת-מקור: האשף חסום בדמו-המולבש, והניווט-לרשימה מגודר לדמו בלבד', () => {
+    expect(appSrc).toContain('const canBuilder = canBuilderBase && !tuitionDemoOn(config);');
+    expect(appSrc).toContain('if (tuitionDemoOn(config) && v === view) {');
   });
   it('מזהי-הדמו שמורים: slugify לא מחלק אותם ללקוח', () => {
     expect(slugify('Demo TT', [])).not.toBe('demo-tt');

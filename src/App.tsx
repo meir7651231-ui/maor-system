@@ -168,6 +168,14 @@ export default function App() {
   const uiTheme = useApp((s) => s.db.ui.theme);
   const openFamilyForm = useApp((s) => s.openFamilyForm);
   const selectCourse = useApp((s) => s.selectCourse);
+  // דמו-מולבש בלבד: לחיצה על הלשונית הפעילה סוגרת כרטיס פתוח (חזרה לרשימה) — אצל כל ארגון אחר go() כרגיל.
+  const navGo = (v: View) => {
+    if (tuitionDemoOn(config) && v === view) {
+      selectCourse(null);
+      useApp.getState().selectFamily(null);
+    }
+    go(v);
+  };
   const navHistLen = useApp((s) => s.navHist.length);
   const goBack = useApp((s) => s.goBack);
   useViewScrollMemory(view); // ↩ חזרה בין מסכים — למיקום-הגלילה הקודם, לא לראש העמוד (5.9)
@@ -1016,7 +1024,7 @@ export default function App() {
             <button
               key={n.view}
               className={view === n.view ? 'active' : ''}
-              onClick={() => go(n.view)}
+              onClick={() => navGo(n.view)}
             >
               {labelOf(n)}
             </button>
@@ -1069,7 +1077,7 @@ export default function App() {
       {/* UX סבב-ב׳: ניווט-תחתון קבוע במובייל — במקום גלילה-אופקית נסתרת שמעלימה מודולים */}
       <nav className="bottom-nav" aria-label="ניווט תחתון">
         {nav.slice(0, 4).map((n) => (
-          <button key={n.view} className={view === n.view ? 'active' : ''} onClick={() => go(n.view)}>
+          <button key={n.view} className={view === n.view ? 'active' : ''} onClick={() => navGo(n.view)}>
             <span aria-hidden>{n.icon}</span>
             <span>{labelOf(n)}</span>
           </button>
@@ -1101,7 +1109,7 @@ export default function App() {
               <button
                 key={n.view}
                 className={'side-link' + (view === n.view ? ' active' : '')}
-                onClick={() => go(n.view)}
+                onClick={() => navGo(n.view)}
                 title={label}
               >
                 <span className="side-ico" aria-hidden>{n.icon}</span>
@@ -1170,7 +1178,7 @@ export default function App() {
               <button
                 key={n.view}
                 className={'side-link' + (view === n.view ? ' active' : '')}
-                onClick={() => go(n.view)}
+                onClick={() => navGo(n.view)}
                 title={label}
                 aria-label={label}
               >

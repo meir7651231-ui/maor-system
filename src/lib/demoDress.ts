@@ -18,7 +18,6 @@ export const SCHOOL_DRESS: readonly (readonly [string, string])[] = [
   ['ישתקף אוטומטית', 'תשתקף אוטומטית'],
   [", בלוח השנה ובגלגל \"מצא כיתה\"", ' ובלוח השנה'],
   ['כרטיסייה (ניקובים)', 'תשלום חד-פעמי'],
-  ['קטגוריה (לגלגל)', 'סניף'],
   ['כל החייבים חוצה-חוגים', 'כל החייבים מכל הכיתות'],
   ['דשבורד-חוגים', 'דשבורד כיתות'],
   ['והחוגים-המבוקשים', 'והכיתות המבוקשות'],
@@ -43,8 +42,20 @@ export const SCHOOL_DRESS: readonly (readonly [string, string])[] = [
   ['לניקוב ←', 'לנוכחות ←'],
   ['הסתר מקבלי צדקה', 'הסתרת פרטים רגישים'],
   ['לא להזיז את הפסנתר', 'לנעול בסוף היום'],
+  ['כללי · מלמד:', 'מלמד:'],
+  ['הכיתה עודכן —', 'הכיתה עודכנה —'],
+  ['הכיתה נוסף', 'הכיתה נוספה'],
+  ['הכיתה נמחק', 'הכיתה נמחקה'],
+  ['הכיתה מלא', 'הכיתה מלאה'],
+  ['קיבולת (משתתפים)', 'קיבולת (תלמידים)'],
+  ['מטבח מאובזר', 'מטבחון'],
+  ['פסנתר', 'לוח חכם'],
+  ['מראות', 'ספרייה'],
+  ['הנתונים שוחזרו מהגיבוי ✓', 'נתוני ההדגמה נטענו ✓'],
+  ['משתקף ביומן החדרים', 'משתקף בכרטיס הכיתה'],
   ['כיתות פעילים וניקובים', 'כיתות ושכר לימוד'],
-  ['אין מפגשי כיתות היום', 'אין לימודים היום'],
+  ['אין מפגשי כיתות היום', 'שנת הלימודים תשפ״ז'],
+  ['אין כיתות לומדות היום', 'שנת הלימודים תשפ״ז'],
   ['המפגשים של היום', 'הכיתות שלומדות היום'],
   ['מפגשים היום', 'כיתות לומדות היום'],
   ['סיכומי רישום, נוכחות, תרומות ומשפחות', 'סיכומי רישום, נוכחות, תשלומים ומשפחות'],
@@ -102,6 +113,27 @@ export function dressText(s: string, dict: readonly (readonly [string, string])[
   return out;
 }
 
+/** שדות-טופס (לפי תווית) שאינם שייכים לתלמוד-תורה — מוסתרים בדמו-המולבש. */
+export const HIDE_FIELDS: ReadonlySet<string> = new Set([
+  'קופת צדקה', 'ילדים נשואים', 'ספח מלא', 'משך משבצת ביומן', 'תעריף השכרה לשעה (₪)', 'תעריף לשעה (ש"ח)',
+  'קטגוריה (לגלגל)', 'קטגוריה — אחר *', 'מסלול תקופה', 'מסלול תקופה — אחר *', 'קהל', 'מכיתה', 'עד כיתה', 'ימי מפגש', 'ימי לימוד',
+]);
+/** עמודות-טבלה (לפי כותרת) שמוסתרות. שלוש הראשונות — רק בטבלת-התלמידים של כרטיס-הכיתה (יש בה גם «מסלול»). */
+const HIDE_COLS_CLASS: ReadonlySet<string> = new Set(['מצב משפחתי', 'קבוצה', 'יתרה']);
+const HIDE_COLS_ANY: ReadonlySet<string> = new Set(['תעריף לשעה']);
+/** אלמנט-עלה שמוסתר בעצמו / ששורת-ההורה שלו מוסתרת, לפי טקסט מדויק. */
+const HIDE_SELF: ReadonlySet<string> = new Set(['פתחו אתר משלכם →', 'ספח מלא ✓', 'חסר ספח מלא', 'כרטיסייה (ניקובים)', 'תשלום חד-פעמי']);
+const HIDE_PARENT: ReadonlySet<string> = new Set(['קופת צדקה']);
+const LEAF_TAGS = new Set(['LABEL', 'TH', 'OPTION', 'A', 'SPAN', 'BUTTON']);
+
+/** CSS תחום ל-html[data-dress="school"] — אצל כל ארגון אחר התכונה לא קיימת והכללים לא חלים. */
+const DRESS_CSS =
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `html[data-dress="school"] table.dz-c${n} tr>:nth-child(${n}){display:none}`).join('') +
+  `@media (max-width:640px){
+html[data-dress="school"] .crs-detail-grid section.card>div:first-child{flex-wrap:wrap;gap:8px}
+html[data-dress="school"] .crs-detail-grid section.card>div:first-child>div{flex-wrap:wrap}
+}`;
+
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT', 'PRE', 'CODE']);
 
 /** מתקין את ההלבשה על המסמך; מחזיר פונקציית-ניקוי. */
@@ -122,18 +154,49 @@ export function installDemoDress(dict: readonly (readonly [string, string])[] = 
       if (d !== v) el.setAttribute(a, d);
     }
   };
+  const hide = (el: HTMLElement) => { el.style.display = 'none'; };
+  const fixLeaf = (el: Element) => {
+    if (!LEAF_TAGS.has(el.tagName) || el.childElementCount > 0) return;
+    const t = (el.textContent || '').trim();
+    if (!t || t.length > 40) return;
+    const h = el as HTMLElement;
+    if (el.tagName === 'LABEL' && HIDE_FIELDS.has(t)) {
+      const f = el.closest('.field');
+      if (f) hide(f as HTMLElement);
+    } else if (el.tagName === 'TH') {
+      const row = el.parentElement;
+      const table = el.closest('table');
+      if (!row || !table) return;
+      const heads = Array.from(row.children).map((c) => (c.textContent || '').trim());
+      const classTbl = heads.includes('מסלול') && heads.includes('קבוצה');
+      if (HIDE_COLS_ANY.has(t) || (classTbl && HIDE_COLS_CLASS.has(t))) table.classList.add('dz-c' + (Array.from(row.children).indexOf(el) + 1));
+    } else if (el.tagName === 'OPTION') {
+      if (HIDE_SELF.has(t)) { (el as HTMLOptionElement).hidden = true; (el as HTMLOptionElement).disabled = true; }
+    } else if (HIDE_SELF.has(t)) hide(h);
+    else if (HIDE_PARENT.has(t) && el.tagName === 'SPAN' && el.parentElement) hide(el.parentElement);
+  };
   const walk = (root: Node) => {
-    if (root.nodeType === Node.TEXT_NODE) return fixText(root);
+    if (root.nodeType === Node.TEXT_NODE) {
+      fixText(root);
+      if (root.parentElement) fixLeaf(root.parentElement);
+      return;
+    }
     if (root.nodeType !== Node.ELEMENT_NODE) return;
     const el = root as Element;
     fixAttrs(el);
+    fixLeaf(el);
     // option בתוך select — הטקסט שלו כן מולבש (ה-SKIP חל על ה-select עצמו כהורה-ישיר בלבד)
     const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) {
       if (n.nodeType === Node.TEXT_NODE) fixText(n);
-      else fixAttrs(n as Element);
+      else { fixAttrs(n as Element); fixLeaf(n as Element); }
     }
   };
+  document.documentElement.setAttribute('data-dress', 'school');
+  const css = document.createElement('style');
+  css.id = 'demo-dress-css';
+  css.textContent = DRESS_CSS;
+  document.head.appendChild(css);
   walk(document.body);
   const mo = new MutationObserver((muts) => {
     for (const m of muts) {
@@ -143,5 +206,9 @@ export function installDemoDress(dict: readonly (readonly [string, string])[] = 
     }
   });
   mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
-  return () => mo.disconnect();
+  return () => {
+    mo.disconnect();
+    css.remove();
+    document.documentElement.removeAttribute('data-dress');
+  };
 }

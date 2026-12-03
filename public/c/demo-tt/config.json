@@ -52,7 +52,16 @@
     "home.goldbook": false,
     "home.community": false,
     "home.punchlow": false,
-    "courses.gradeimg": false
+    "courses.gradeimg": false,
+    "home.today": false,
+    "shell.a11yfab": false,
+    "courses.reenroll": false,
+    "courses.reenroll.bulk": false,
+    "courses.reenroll.familypanel": false,
+    "calendar.layers.joins": false,
+    "calendar.layers.enrolls": false,
+    "calendar.layers.calls": false,
+    "calendar.ics.sessions": false
   },
   "terms": {
     "nav.courses": "כיתות",
@@ -66,7 +75,7 @@
     "entity.members": "ילדים",
     "entity.enrollment": "רישום",
     "entity.enrollments": "רישומים",
-    "entity.donations": "תשלומים",
+    "entity.donations": "גבייה",
     "entity.donation": "תשלום"
   },
   "site": {
