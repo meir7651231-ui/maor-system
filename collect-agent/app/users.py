@@ -252,11 +252,13 @@ class Users:
                               last_counter=u["totp_last"]) if ok else None
         if counter is None:
             until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
+            # מנהל 591 (מבקר 381 YYYY): כשלון לא מנקה נעילה (ELSE locked_until) — ניסיון שעבר את בדיקת הנעילה
+            # לפני שניסיון מקביל נעל מחק אותה (fails אופס ל-0 ⇒ ELSE NULL). נעילה שפגה נשארת כחותמת עבר (נבדק > now).
             # מנהל 590: מונה הכשלונות עולה בתוך ה-UPDATE (fails+1), לא מערך שנקרא קודם — שני ניסיונות
             # מקבילים שקראו fails=N כתבו שניהם N+1 ⇒ ניחוש מבוזר נספר חלקית והנעילה הגלובלית התעכבה.
             self.db.x("UPDATE users SET "
                       "fails=CASE WHEN fails+1>=? THEN 0 ELSE fails+1 END, "
-                      "locked_until=CASE WHEN fails+1>=? THEN ? ELSE NULL END WHERE id=?",
+                      "locked_until=CASE WHEN fails+1>=? THEN ? ELSE locked_until END WHERE id=?",
                       (MAX_FAILS_GLOBAL, MAX_FAILS_GLOBAL, until, u["id"]))
             self._fail_ip(lk, ip, ll, now)
             return None
@@ -281,7 +283,7 @@ class Users:
         self.db.x("INSERT INTO login_locks(email,ip,fails,locked_until) VALUES(?,?,?,?) "
                   "ON CONFLICT(email,ip) DO UPDATE SET "
                   "fails=CASE WHEN login_locks.fails+1>=? THEN 0 ELSE login_locks.fails+1 END, "
-                  "locked_until=CASE WHEN login_locks.fails+1>=? THEN ? ELSE NULL END",
+                  "locked_until=CASE WHEN login_locks.fails+1>=? THEN ? ELSE login_locks.locked_until END",
                   (lk, ip, 0 if first_lock else 1, first_lock, MAX_FAILS, MAX_FAILS, until))
 
     def ip_locked_for(self, email: str, ip: str) -> int:

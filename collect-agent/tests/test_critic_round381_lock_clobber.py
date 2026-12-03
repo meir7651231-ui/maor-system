@@ -9,8 +9,6 @@
 """
 import contextlib
 
-import pytest
-
 from app.users import MAX_FAILS_GLOBAL, Users
 
 PW = "correct-horse-battery-9"
@@ -33,7 +31,6 @@ def test_590_sequential_global_lock(svc):
     assert _locked(svc) is not None
 
 
-@pytest.mark.xfail(strict=True, reason="YYYY: ELSE NULL בכשלון מנקה נעילה שניסיון מקביל קבע")
 def test_inflight_failure_keeps_fresh_lock(svc, monkeypatch):
     u = _setup(svc)
     real_x, fired = svc.db.x, []
