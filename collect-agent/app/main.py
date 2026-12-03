@@ -38,6 +38,28 @@ from .users import Users
 GZIP_MIN = 1400
 
 
+_INSTALLMENTS_RE = re.compile(r"[0-9]{1,3}")
+_HEB_RE = re.compile(r"[\u0590-\u05ff]")
+
+
+def _installments(v) -> int | None:
+    """מנהל 597 (BBBBB): מספר תשלומים מקלט ציבורי — int אמיתי (לא bool) או 1–3 ספרות ASCII; אחרת None.
+    «²»/«٣» (isdigit אמת, int נכשל) ומחרוזות של אלפי ספרות לא מגיעים ל-int()."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v if 0 <= v <= 999 else None
+    if isinstance(v, str) and _INSTALLMENTS_RE.fullmatch(v):
+        return int(v)
+    return None
+
+
+def _public_err(e: ValueError) -> str:
+    """הודעת שגיאה לחייב: רק הודעה מנוסחת שלנו (עברית); חריגה פנימית של Python ⇒ ניסוח קבוע."""
+    msg = str(e)
+    return msg if _HEB_RE.search(msg) else "הבקשה אינה תקינה — בעל העסק ייצור איתכם קשר"
+
+
 def _accepts_gzip(request: Request) -> bool:
     for part in request.headers.get("accept-encoding", "").lower().split(","):
         name, _, params = part.strip().partition(";")
@@ -895,14 +917,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def paylink_post(code: str, action: str, request: Request):
         from urllib.parse import parse_qs
 
-        form = {k: v[0] for k, v in parse_qs((await request.body()).decode()).items()}
-        n = form.get("n", "")
+        # מנהל 597 (BBBBB): נתיב ציבורי — גוף שאינו UTF-8 לא מפיל ל-500, ו-n רק ספרות ASCII קצרות.
+        form = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8", errors="replace")).items()}
         try:
-            res = svc.landing_action(code, action, int(n) if n.isdigit() else None)
+            res = svc.landing_action(code, action, _installments(form.get("n")))
         except KeyError:
             raise HTTPException(404, "לא נמצא") from None
         except ValueError as e:
-            raise HTTPException(400, str(e)) from e
+            raise HTTPException(400, _public_err(e)) from e
         # הפעלה 209 (PRG): עמוד ישיר מ-POST ⇒ רענון/«חזרה» בדפדפן שולח את הטופס שוב (טיוטת «שילמתי»
         # או בקשת פריסה כפולה אצל בעל העסק). 303 ⇒ GET על עמוד תוצאה שלא משנה כלום.
         from urllib.parse import quote
@@ -1429,13 +1451,13 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
 
     @app.post("/api/pay/{code}/{action}")
     def pay_action(code: str, action: str, body: dict | None = None):
-        n = (body or {}).get("installments")
+        n = (body or {}).get("installments") if isinstance(body, dict) else None
         try:
-            res = svc.landing_action(code, action, int(n) if isinstance(n, int) or str(n).isdigit() else None)
+            res = svc.landing_action(code, action, _installments(n))
         except KeyError:
             raise HTTPException(404, "לא נמצא") from None
         except ValueError as e:
-            raise HTTPException(400, str(e)) from e
+            raise HTTPException(400, _public_err(e)) from e
         return {"action": action, "ok": bool(res.get("ok"))}   # בלי פרטי השיחה הפנימיים
 
     # הממשק המעוצב (web/, React) — מוגש מ-/app/ אם נבנה (`npm run build`). אותו origin ⇒ הממשק

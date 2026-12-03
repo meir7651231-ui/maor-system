@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 596, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 597, 3.12)
+
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 597) — שרת+אבטחה: סגירת BBBBB 🟡 (מבקר 385) — קלט שבור בעמוד התשלום הציבורי
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`; `bridge-gabi-engine-*` לא נוגעים ב-`collect-agent/`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** ה-xfail strict של מבקר 385 (BBBBB) — קודם לכל «הבא».
+- **באג:** `paylink_post` (`/p/{code}/{action}`) ו-`pay_action` (`/api/pay/{code}/{action}`) — נתיבים ציבוריים בלי אימות: גוף טופס שאינו UTF-8 ⇒ 500; n=«²» (isdigit אמת, int נכשל) או אלפי ספרות ⇒ 400 עם **הודעת החריגה של Python** לחייב; גוף JSON שאינו אובייקט ⇒ `.get` על רשימה.
+- **תיקון:** `decode("utf-8", errors="replace")`; `_installments` — int אמיתי (לא bool) 0–999 או 1–3 ספרות ASCII, אחרת None; `_public_err` — הודעת ValueError מוצגת רק אם היא מנוסחת שלנו (עברית), אחרת ניסוח קבוע «הבקשה אינה תקינה — בעל העסק ייצור איתכם קשר»; גוף שאינו dict ⇒ None.
+- **בדיקות:** xfail ×2 של 385 ⇒ רגילות. `tests/test_mgr597_paylink_input.py` (4: המפרש · הסתרת טקסט Python · פריסה תקינה עדיין 303/200 · JSON רשימה לא 500).
+- **אימות:** ruff ✓ · ממוקד 7/7 ✓ · pytest מלא **12,506 עברו**, 21 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓.
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) תשתית: שורת «CI אחרון» אוטומטית. (3) ⚪ `actor()` חסין ל-`expires_at` פגום. (4) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (5) e2e לכרטיס הפתוחות עם סגירה באמצע. (6) סריקת שאר הנתיבים הציבוריים (`/u/`, webhooks) לאותו דפוס `.decode()`/`str(e)`.
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · ZZZZ (שחזור סיסמה/TOTP) · השאר ללא שינוי (ראו 378 + 402).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 596) — עיצוב: «נסגרה בינתיים» בכרטיס אישור הרשימה
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.

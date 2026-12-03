@@ -14,8 +14,6 @@ BBBBB 🟡 `app/main.py` → `paylink_post` / `pay_action`: קלט לא תקין
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.test_critic_round350_customer_pages import _links
 
 FORM = {"content-type": "application/x-www-form-urlencoded"}
@@ -36,14 +34,14 @@ def test_revoked_code_is_uniform_404(svc, fake_gi):
     assert api.post(f"/api/pay/{c}/stop").status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBB: גוף שאינו UTF-8 ⇒ 500 בנתיב ציבורי")
+
 def test_non_utf8_form_body_not_500(svc, fake_gi):
     api, codes, _ = _links(svc)
     r = api.post(f"/p/{codes[0]}/plan", content=b"n=\xff\xfe", headers=FORM)
     assert r.status_code < 500
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBB: הודעת חריגה של Python מוצגת לחייב")
+
 def test_bad_installments_no_python_error_text(svc, fake_gi):
     api, codes, _ = _links(svc)
     c = codes[0]
