@@ -295,8 +295,37 @@ _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "sha
 def _linked_ids(payload) -> set:
     try:
         return {x.get("id") for x in json.loads(payload or "{}").get("linked_customers", [])}
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError, RecursionError):
         return set()
+
+
+def _stored_json(raw):
+    """מנהל 603: JSON שמור ⇒ ערך מפוענח; פגום (שבור / מקונן-עמוק — RecursionError / לא-מחרוזת) ⇒ None."""
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError, TypeError):
+        return None
+
+
+def _stored_seq(raw) -> list:
+    """רשימה שמורה (owner_actions וכד׳): ריק/פגום/לא-רשימה ⇒ []."""
+    out = _stored_json(raw or "[]")
+    return out if isinstance(out, list) else []
+
+
+def _promise_info_ok(info) -> bool:
+    """מנהל 603: פרטי בקשת promise_over_limit — מילון עם requested/until כתאריכי ISO."""
+    if not isinstance(info, dict):
+        return False
+    for k in ("requested", "until"):
+        v = info.get(k)
+        if not isinstance(v, str):
+            return False
+        try:
+            date.fromisoformat(v)
+        except ValueError:
+            return False
+    return True
 
 
 def _scrub_linked_names(payload, only: int | None = None):
@@ -307,7 +336,7 @@ def _scrub_linked_names(payload, only: int | None = None):
             if only is None or x.get("id") == only:
                 x["name"] = None
         return json.dumps(info, ensure_ascii=False)
-    except (ValueError, AttributeError, TypeError):
+    except (ValueError, AttributeError, TypeError, RecursionError):
         return None
 
 
@@ -324,7 +353,7 @@ def _mark_unverified(payload) -> str:
         info = json.loads(payload or "{}")
         if not isinstance(info, dict):
             info = {}
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         info = {}
     info["email_verified"] = False
     return json.dumps(info, ensure_ascii=False)
@@ -1361,7 +1390,7 @@ class CollectService:
                 p = json.loads(row["payload"] or "{}")
                 if not p.get("resolved") and iid in {int(x) for x in p.get("invoice_ids", [])}:
                     return True
-            except (ValueError, TypeError, AttributeError):
+            except (ValueError, TypeError, AttributeError, RecursionError):
                 continue
         return False
 
@@ -1372,7 +1401,7 @@ class CollectService:
                 continue
             try:
                 p = json.loads(row["payload"] or "{}")
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 p = {}
             if not isinstance(p, dict) or p.get("resolved"):
                 continue
@@ -1386,7 +1415,7 @@ class CollectService:
         for row in self.db.q("SELECT id, payload FROM messages WHERE intent='api_mass_vanish' AND needs_owner=1"):
             try:
                 ids = [int(x) for x in json.loads(row["payload"] or "{}").get("invoice_ids", [])]
-            except (ValueError, TypeError, AttributeError):
+            except (ValueError, TypeError, AttributeError, RecursionError):
                 continue
             if any(self.db.one("SELECT 1 FROM invoices WHERE id=? AND status='open'", (i,)) for i in ids):
                 continue
@@ -1414,7 +1443,7 @@ class CollectService:
             raise OwnerOnly("רק בעל העסק מאשר שכל החשבוניות האלה שולמו.")
         try:
             ids = [int(x) for x in json.loads(row["payload"] or "{}").get("invoice_ids", [])]
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError, RecursionError):
             ids = []
         now = _iso(self.clock())
         closed = 0
@@ -2698,7 +2727,7 @@ class CollectService:
                 first = self.db.one("SELECT value FROM business_settings WHERE key=?", (ORBIT_FIRST_LINK,))
                 try:
                     f = date.fromisoformat(str(json.loads(first["value"]))[:10]).isoformat() if first else ""
-                except (ValueError, TypeError):
+                except (ValueError, TypeError, RecursionError):
                     f = ""
                 if f and f < trial_start:
                     trial_start = f
@@ -2710,7 +2739,7 @@ class CollectService:
                 if first:
                     try:
                         trial_start = date.fromisoformat(str(json.loads(first["value"]))[:10]).isoformat()
-                    except (ValueError, TypeError):   # סימון פגום ⇒ שמרני: הניסיון כבר נגמר
+                    except (ValueError, TypeError, RecursionError):   # סימון פגום ⇒ שמרני: הניסיון כבר נגמר
                         trial_start = (self.clock().date() - timedelta(days=self.s.trial_days)).isoformat()
         if not trial_start:
             return {**info, "on_trial": False, "active": True, "days_left": None,
@@ -3922,9 +3951,11 @@ class CollectService:
         r = self._reminder(reminder_id)
         invs = [self._invoice(i) for i in self.reminder_invoice_ids(reminder_id)] or \
             [self._invoice(r["invoice_id"])]
-        msgs = [Message(**m) for m in json.loads(r["payload"])]
+        # מנהל 603: payload פגום ⇒ תצוגה עם corrupt:true ובלי הודעות (היה 500). השליחה עצמה מבטלת אותה (602).
+        parsed = self._reminder_messages(r["payload"])
+        msgs = parsed or []
         totals = self.reminder_totals(reminder_id, r["invoice_id"], [i["id"] for i in invs])
-        return {"reminder_id": reminder_id, "status": r["status"],
+        return {"reminder_id": reminder_id, "status": r["status"], "corrupt": parsed is None,
                 # הפעלה 154: תזכורת **מאושרת** שהסכום שלה השתנה במקור לא נבנית מחדש בסנכרון (זה היה מבטל
                 # אישור קיים; נבדקת רגע לפני השליחה). עד אז הרשימה הציגה את הסכום החדש והנוסח את הישן, בלי
                 # הסבר. הממשק מציג: הנוסח לא יישלח כך, והתזכורת תחזור לאישור עם הסכום המעודכן.
@@ -4300,7 +4331,9 @@ class CollectService:
     def plan_progress(self, p) -> dict:
         """מנהל 334: התקדמות הסדר לתצוגה — אותו חישוב «שולם» של `_sweep_plans` (סה״כ ההסדר פחות היתרה הפתוחה
         בחשבוניות שלו), כדי שהמסך והסריקה לא יחלקו. `next` = התשלום הראשון שעוד לא כוסה במצטבר (None = כוסו כולם)."""
-        items = json.loads(p["installments"])
+        items = self._plan_items(p)
+        if items is None:   # מנהל 603: הסדר פגום ⇒ ValueError (הקוראים מסמנים corrupt), לא KeyError/500
+            raise ValueError("נתוני ההסדר פגומים")
         total = sum(i["amount_agorot"] for i in items)
         open_now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) n FROM invoices WHERE status='open' "
                                "AND id IN (SELECT value FROM json_each(?))",
@@ -4312,7 +4345,7 @@ class CollectService:
             if paid >= acc:
                 done += 1
             elif nxt is None:
-                nxt = {"n": i["n"], "due": i["due"], "amount_agorot": i["amount_agorot"]}
+                nxt = {"n": i.get("n"), "due": i["due"], "amount_agorot": i["amount_agorot"]}
         return {"total_agorot": total, "paid_agorot": paid, "open_agorot": max(0, open_now),
                 "done": done, "count": len(items), "next": nxt, "currency": self.plan_currency(p)}
 
@@ -4971,7 +5004,9 @@ class CollectService:
                         "ORDER BY id DESC LIMIT 1", (_sha(code),))
         if a is None:
             raise KeyError(code)
-        d = json.loads(a["detail"])
+        d = _stored_json(a["detail"])
+        if not isinstance(d, dict):   # מנהל 603: detail פגום/מקונן-עמוק ⇒ 404 כמו קוד לא קיים (לא 500 בעמוד ציבורי)
+            raise KeyError(code)
         inv = self._invoice(d.get("invoice"))
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (d.get("from"),))
         if inv is None or cust is None or inv["purged_at"]:
@@ -5571,7 +5606,10 @@ class CollectService:
 
         if self.db.one(decided_sql, (req["id"], cid)):
             raise _already()
-        info = json.loads(req["detail"])
+        info = _stored_json(req["detail"])
+        if not _promise_info_ok(info):
+            # מנהל 603: בקשה פגומה (requested/until חסר או לא תאריך) ⇒ 409 בעברית, לא KeyError⇒«לא נמצא»/הודעת Python
+            raise ValueError("נתוני הבקשה פגומים — לא ניתן להכריע עליה. בדקו את השיחה ידנית")
         c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (cid,))
         if approve and not (c and (c["paused_reason"] or "").startswith("promise:until=")):
             raise ValueError("הלקוח כבר לא בהשהיית הבטחה (השהיה אחרת גוברת) — אין מה להאריך")
@@ -5647,7 +5685,7 @@ class CollectService:
         pending = [d for d in self.db.q(
             "SELECT id, channel, owner_actions, status FROM drafts WHERE customer_id=? AND status IN "
             "('pending_approval','approved') ORDER BY id DESC", (cid,))
-            if any(str(a).startswith("בדוק ואשר:") for a in json.loads(d["owner_actions"] or "[]"))]
+            if any(str(a).startswith("בדוק ואשר:") for a in _stored_seq(d["owner_actions"]))]   # מנהל 603: פגום ⇒ ()
         # מנהל 474: מותנה במצב שה-SELECT ראה — טיוטה שנתפסה בינתיים לשליחה לא נדרסת ל-superseded
         pending = [d for d in pending if self.db.update(
             "UPDATE drafts SET status='superseded', decided_by='system:promise_decision' WHERE id=? AND status=?",
@@ -6343,8 +6381,13 @@ class CollectService:
         # ר-4 (מבקר סבב 3 🔴): הצעה של 3×400 נשלחה על חוב של 300 ⇒ רענון והשוואה לפני הכול
         if not self.refresh_customer(cust["id"]):
             raise ValueError("לא ניתן לאמת את הסכום מול המקור כרגע — ההסדר לא נשלח. נסו שוב")
-        items = json.loads(p["installments"])
-        if any(date.fromisoformat(i["due"]) < self.clock().date() for i in items):
+        items = self._plan_items(p)
+        if not items:
+            # מנהל 603: לוח תשלומים פגום/ריק ⇒ ההצעה לא נשלחת ללקוח (היה KeyError/ValueError גולמי ⇒ 500/409 באנגלית)
+            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
+            self.audit("system", "plan_corrupt", {"plan": plan_id})
+            raise ValueError("נתוני ההסדר פגומים — ההצעה לא נשלחה. נדרשת הצעה חדשה")
+        if any(date.fromisoformat(i["due"][:10]) < self.clock().date() for i in items):
             # critic סבב 30: הצעה ישנה ⇒ אישור ללקוח עם תאריכי תשלום שכבר עברו
             self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
             self.audit("system", "plan_dates_passed", {"plan": plan_id})
@@ -6353,7 +6396,7 @@ class CollectService:
         if p["invoice_ids"]:
             # מבקר §4.6: ההסדר על כלל החוב ⇒ אותן חשבוניות פתוחות ואותו סה״כ, אחרת הצעה חדשה
             invs, now_total = self.open_debt(cust["id"])
-            changed = (sorted(r["id"] for r in invs) != sorted(json.loads(p["invoice_ids"]))
+            changed = (sorted(r["id"] for r in invs) != sorted(self._plan_invoice_ids(p))
                        or now_total != total)
         else:   # הסדר ישן (לפני invoice_ids) — על חשבונית אחת, כמו קודם
             invs = [self._invoice(p["invoice_id"])]
@@ -6445,7 +6488,7 @@ class CollectService:
             return
         sent = [{"n": i["n"], "due": i["due"], "amount_agorot": i["amount_agorot"]} for i in items]
         conv = self.db.one("SELECT offered_plan FROM conversations WHERE customer_id=?", (cid,))
-        if conv and conv["offered_plan"] and json.loads(conv["offered_plan"]) == sent:
+        if conv and conv["offered_plan"] and _stored_json(conv["offered_plan"]) == sent:   # פגום ⇒ נדרס בהצעה
             # ההצעה נוסחה בשיחה עצמה (תור התשובות) ⇒ השיחה כבר יודעת עליה, ומצבה (למשל הלקוח כבר אישר
             # והיא ממתינה לבעל העסק) נשמר כמו שהוא
             return
@@ -6465,10 +6508,13 @@ class CollectService:
         conv = self.db.one("SELECT state, offered_plan FROM conversations WHERE customer_id=?", (plan["customer_id"],))
         if not conv or conv["state"] not in ("awaiting_plan_reply", "plan_pending_owner") or not conv["offered_plan"]:
             return
-        mine = [{"n": i["n"], "due": i["due"], "amount_agorot": i["amount_agorot"]}
-                for i in json.loads(plan["installments"])]
-        offered = [{"n": i.get("n"), "due": i.get("due"), "amount_agorot": i.get("amount_agorot")}
-                   for i in json.loads(conv["offered_plan"])]
+        # מנהל 603: offered_plan פגום (או הסדר פגום) הפיל את התכנון היומי באמצע — אחרי שההסדר כבר סומן completed/missed.
+        # פגום ⇒ לא נוגעים בשיחה (601: _context ממילא מתייחס להצעה פגומה כאילו לא הוצעה).
+        items, raw = self._plan_items(plan), _stored_json(conv["offered_plan"])
+        if items is None or not isinstance(raw, list) or not all(isinstance(i, dict) for i in raw):
+            return
+        mine = [{"n": i.get("n"), "due": i["due"], "amount_agorot": i["amount_agorot"]} for i in items]
+        offered = [{"n": i.get("n"), "due": i.get("due"), "amount_agorot": i.get("amount_agorot")} for i in raw]
         if offered != mine:
             return
         self.db.x("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? WHERE customer_id=?",
