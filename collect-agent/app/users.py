@@ -252,26 +252,37 @@ class Users:
                               last_counter=u["totp_last"]) if ok else None
         if counter is None:
             until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
-            fails = u["fails"] + 1
-            glock = until if fails >= MAX_FAILS_GLOBAL else None
-            self.db.x("UPDATE users SET fails=?, locked_until=? WHERE id=?",
-                      (0 if glock else fails, glock, u["id"]))
+            # מנהל 590: מונה הכשלונות עולה בתוך ה-UPDATE (fails+1), לא מערך שנקרא קודם — שני ניסיונות
+            # מקבילים שקראו fails=N כתבו שניהם N+1 ⇒ ניחוש מבוזר נספר חלקית והנעילה הגלובלית התעכבה.
+            self.db.x("UPDATE users SET "
+                      "fails=CASE WHEN fails+1>=? THEN 0 ELSE fails+1 END, "
+                      "locked_until=CASE WHEN fails+1>=? THEN ? ELSE NULL END WHERE id=?",
+                      (MAX_FAILS_GLOBAL, MAX_FAILS_GLOBAL, until, u["id"]))
+            self._fail_ip(lk, ip, ll, now)
+            return None
+        # מנהל 590: קוד TOTP חד-פעמי גם במקביל. שתי התחברויות עם אותו קוד קראו שתיהן totp_last ישן,
+        # עברו verify ושתיהן קיבלו סשן (שימוש חוזר בקוד). ה-UPDATE מותנה `totp_last < counter` —
+        # רק הראשונה כותבת; השנייה (0 שורות) נכשלת כמו קוד שכבר נוצל.
+        if not self.db.update("UPDATE users SET fails=0, locked_until=NULL, totp_last=? "
+                              "WHERE id=? AND totp_last<? AND active=1", (counter, u["id"], counter)):
             self._fail_ip(lk, ip, ll, now)
             return None
         tok = secrets.token_urlsafe(32)
-        self.db.x("UPDATE users SET fails=0, locked_until=NULL, totp_last=? WHERE id=?",
-                  (counter, u["id"]))
         self.db.x("DELETE FROM login_locks WHERE email=? AND ip=?", (lk, ip))
         self.db.x("INSERT INTO sessions VALUES(?,?,?)",
                   (token_hash(tok), u["id"], (now + timedelta(hours=SESSION_HOURS)).isoformat()))
         return tok
 
     def _fail_ip(self, lk: str, ip: str, ll, now: datetime) -> None:
-        lf = (ll["fails"] if ll else 0) + 1
-        lock = (now + timedelta(minutes=LOCK_MIN)).isoformat() if lf >= MAX_FAILS else None
+        # מנהל 590: ההגדלה בתוך ה-UPSERT (login_locks.fails+1), לא מ-`ll` שנקרא בתחילת login —
+        # כשלונות מקבילים מאותו IP נספרים כולם. (`ll` נשאר בחתימה לתאימות; לא נקרא).
+        until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
+        first_lock = until if MAX_FAILS <= 1 else None
         self.db.x("INSERT INTO login_locks(email,ip,fails,locked_until) VALUES(?,?,?,?) "
-                  "ON CONFLICT(email,ip) DO UPDATE SET fails=excluded.fails, "
-                  "locked_until=excluded.locked_until", (lk, ip, 0 if lock else lf, lock))
+                  "ON CONFLICT(email,ip) DO UPDATE SET "
+                  "fails=CASE WHEN login_locks.fails+1>=? THEN 0 ELSE login_locks.fails+1 END, "
+                  "locked_until=CASE WHEN login_locks.fails+1>=? THEN ? ELSE NULL END",
+                  (lk, ip, 0 if first_lock else 1, first_lock, MAX_FAILS, MAX_FAILS, until))
 
     def ip_locked_for(self, email: str, ip: str) -> int:
         """שניות עד שחרור נעילת (מייל, IP), או 0. לא מגלה קיום חשבון: נספר גם למייל שאינו קיים.
