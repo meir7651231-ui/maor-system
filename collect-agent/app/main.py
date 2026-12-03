@@ -696,7 +696,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if c and (c["paused_reason"] or "").split(":", 1)[0] in OWNER_HOLDS and not request.state.is_owner:
             svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid})
             raise HTTPException(403, "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
-        return guard(svc.resume_customer, cid, request.state.actor)
+        try:   # מנהל 586 (VVVV): השירות בודק שוב על הקריאה שה-CAS משתמש בה (בעלים סימן השהיה באמצע הבקשה)
+            return guard(svc.resume_customer, cid, request.state.actor)
+        except OwnerOnly as e:
+            svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid, "race": True})
+            raise HTTPException(403, str(e)) from e
 
     @app.post("/customers/{cid}/lift-inherited-optout", dependencies=auth)
     def lift_inherited_optout(cid: int, request: Request):

@@ -3560,10 +3560,21 @@ class CollectService:
             groups = re.findall(r"\d+", run)
             for i in range(len(groups)):
                 for j in range(i + 1, min(len(groups), i + 6) + 1):
-                    n = normalize_il_phone("".join(groups[i:j]))
-                    if n:
+                    raw = "".join(groups[i:j])
+                    if raw.startswith("00") and not raw.startswith("00972"):
+                        continue   # UUUU: «00…» = חיוג בינלאומי רק עם 972; אחרת זה חלק מ-IBAN/אסמכתא («0009 9999 999»)
+                    n = normalize_il_phone(raw)
+                    if n and CollectService._plausible_il_phone(n):
                         out.add(n)
         return out
+
+    @staticmethod
+    def _plausible_il_phone(n: str) -> bool:
+        """מנהל 586 (מבקר 377 · UUUU): `normalize_il_phone` מקבל כל 9 ספרות שמתחילות ב-0 (מכוון — נתוני לקוח אמיתיים).
+        בסריקת גוף הודעה זה הפך ת״ז («012345678»), «054777777» (נייד חסר ספרה) ו-IBAN ל«טלפון זר» ⇒ הודעת
+        הלקוחה עצמה הוסתרה בעיון. כאן רק תבנית תקינה: נייד 5X+7 ספרות · 07X+7 · קווי 0[2-489]+7."""
+        nat = n[3:]
+        return (len(nat) == 9 and nat[0] in "57") or (len(nat) == 8 and nat[0] in "23489")
 
     # מנהל 581 (OOOO): פער מרבי בין הודעות נכנסות רצופות שעוד נחשבות לאותה התכתבות עם מי שענה «מספר שגוי»
     STRANGER_CHAIN_GAP_DAYS = 7
@@ -5814,6 +5825,18 @@ class CollectService:
             self._dlr_019_blacklist(provider_id)
         self.audit("system", "dlr_pending_applied", {"provider": provider, "status": p["status"]})
 
+    def _actor_is_owner(self, actor: str) -> bool:
+        """מנהל 586: «user:N» ⇒ התפקיד הנוכחי בטבלת users (עובד/ת פעיל/ה בתפקיד owner); כל שחקן אחר (הטוקן המשותף
+        «owner», cli, מערכת) ⇒ בעל העסק, כמו קודם."""
+        if not actor.startswith("user:"):
+            return True
+        try:
+            uid = int(actor.split(":", 1)[1])
+        except ValueError:
+            return False
+        r = self.db.one("SELECT role, active FROM users WHERE id=?", (uid,)) if self._table_exists("users") else None
+        return r is not None and bool(r["active"]) and r["role"] == "owner"
+
     def resume_customer(self, customer_id: int, actor: str = "owner") -> dict:
         """בעל העסק בדק: התשלום לא התקבל ⇒ חידוש תזכורות ללקוח."""
         c = self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,))
@@ -5821,6 +5844,11 @@ class CollectService:
             raise KeyError(customer_id)
         if not c["paused_reason"] and not c["disputed"]:
             raise ValueError("הלקוח לא מושהה")
+        # מנהל 586 (מבקר 377 · VVVV): שער 191א נבדק גם כאן, על **אותה קריאה** שה-CAS למטה משתמש בה. השער ב-main
+        # קרא מצב בקריאה נפרדת ⇒ בעל העסק שסימן «נפטר/ה» בין שתי הקריאות ⇒ «חידוש» של עובד/ת מחק את השהיית-הבעלים.
+        from .policy import OWNER_HOLDS
+        if (c["paused_reason"] or "").split(":", 1)[0] in OWNER_HOLDS and not self._actor_is_owner(actor):
+            raise OwnerOnly("רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
         # critic סבב 66: מחלוקת מסמנת גם disputed=1, ושום מסלול לא ניקה אותו ⇒ «חודשו» ב-200 והלקוח נשאר חסום
         # לתמיד. «חידוש» = בעל העסק סגר את העניין ⇒ משחרר גם את המחלוקת.
         # מנהל 483 (המשך 482): השוואה-והחלפה מול המצב שנקרא — הלקוח כתב בינתיים «אני חולק» / «הסר» (מחלוקת או

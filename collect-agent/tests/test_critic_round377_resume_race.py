@@ -5,12 +5,10 @@
 השער רואה השהיה רגילה, השירות רואה «deceased» ומוחק אותה ⇒ עובד/ת ביטל/ה השהיית-בעלים (191א) ותזכורות
 חוזרות למשפחת נפטר/ת. ה-handlers סינכרוניים ⇒ רצים במקביל ב-threadpool; כאן השזירה דטרמיניסטית.
 """
-import pytest
 
 from tests.test_critic_round344_team_concurrency import _api  # noqa: F401
 
 
-@pytest.mark.xfail(strict=True, reason="VVVV: השער ב-main ושה-CAS בשירות קוראים מצב שונה")
 def test_staff_resume_cannot_clear_owner_hold_set_mid_request(svc, clock, monkeypatch):
     api, hdr = _api(svc, clock, monkeypatch)
     o, s = hdr("owner"), hdr("staff")

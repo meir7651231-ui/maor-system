@@ -19,7 +19,6 @@ def test_584_dates_amounts_not_phones(body):
     assert not C._has_foreign_contact(body, OWN)
 
 
-@pytest.mark.xfail(strict=True, reason="UUUU: ת״ז/9 ספרות-נייד/IBAN נחשבים טלפון זר")
 def test_own_id_and_iban_not_foreign_phone():
     wrong = [b for b in ("ת.ז שלי 012345678", "ת.ז 054777777", "IBAN IL62-0108-0000-0009-9999-999")
              if C._has_foreign_contact(b, OWN)]
