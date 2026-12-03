@@ -14,6 +14,8 @@ import re
 
 import pytest
 
+from app.channels import sent_mark, sent_since
+
 
 def _tok(svc, rid):
     text = "\n".join(m["body"] for m in svc.preview(rid)["messages"])
@@ -37,10 +39,10 @@ def test_unsubscribe_just_before_claim_sends_nothing(svc, fake_gi):
     svc._claim_reminder = claim
     cid = svc._invoice(svc._reminder(rid)["invoice_id"])["customer_id"]
     c = svc.db.one("SELECT phone, email FROM customers WHERE id=?", (cid,))
-    before = len(svc.sender.sent)
+    before = sent_mark(svc.sender.sent)
     svc.dispatch()
     assert fired == [True]
-    tail = {m["to"] for m in svc.sender.sent[before:]}
+    tail = {m["to"] for m in sent_since(svc.sender.sent, before)}
     assert c["email"] not in tail and not any(c["phone"][-7:] in t for t in tail)
     assert svc._reminder(rid)["status"] == "cancelled"
 
