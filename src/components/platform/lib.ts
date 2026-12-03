@@ -1,3 +1,4 @@
+import { DEMO_SLUGS } from '../../lib/config';
 /**
  * לוח הבקרה של הבעלים (CLOUD2 ענן 4) — הלוגיקה הטהורה: תעתיק סלאג
  * עברית→לטינית, קונפיג-לידה all-off (הכרעת ארכיטקט: ארגון חדש נולד כשהכול
@@ -18,7 +19,9 @@ const HEB2LAT: Record<string, string> = {
  * גזירת סלאג משם הארגון: תעתיק לטיני, אותיות-קטנות/ספרות/מקפים בלבד,
  * ייחודי מול הרשימה (סיומת ‎-2, ‎-3 …). ריק אחרי ניקוי ⇒ 'org'.
  */
-export function slugify(orgName: string, taken: readonly string[]): string {
+export function slugify(orgName: string, takenIn: readonly string[]): string {
+  // מזהי-הדמו הציבוריים שמורים — לקוח לא יקבל אותם (קובץ-הדמו הסטטי היה גובר על הענן שלו).
+  const taken = [...takenIn, ...DEMO_SLUGS];
   const lat = [...orgName.trim().toLowerCase()].map((ch) => HEB2LAT[ch] ?? ch).join('');
   let base = lat.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/--+/g, '-');
   if (base.length < 2) base = 'org';

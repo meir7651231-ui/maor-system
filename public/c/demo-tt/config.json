@@ -32,7 +32,8 @@
     "settings.teachers.pay": false,
     "families.health": false,
     "courses.punch.buy": false,
-    "courses.perlesson": false
+    "courses.perlesson": false,
+    "shell.demodrop": false
   },
   "terms": {
     "nav.courses": "כיתות",

@@ -46,6 +46,8 @@ describe('🏦 מסך-ההדמיה «שכר לימוד» — רק ב-demo-tt, ב
   });
 });
 
+import { slugify } from '../../components/platform/lib';
+
 describe('👔 הלבשת-ניסוח — רק בדמו-המולבש', () => {
   it('dressText מחליף ניסוחי-חוגים בניסוחי תלמוד-תורה; ארוך לפני קצר', () => {
     expect(dressText('28 קורסים פעילים')).toBe('28 כיתות פעילות');
@@ -53,6 +55,21 @@ describe('👔 הלבשת-ניסוח — רק בדמו-המולבש', () => {
     expect(dressText('כיתות פעילים וניקובים')).toBe('כיתות ושכר לימוד');
     expect(dressText('כל הסמסטרים')).toBe('כל השנים');
     expect(dressText('משפחת כהן')).toBe('משפחת כהן');
+  });
+  it('עברית תקינה: התאמת-מין, מילה-שלמה בלבד, אידמפוטנטי (ממצאי-ביקורת 3.12)', () => {
+    expect(dressText('לסיים את הסמסטר?')).toBe('לסיים את שנת הלימודים?');
+    expect(dressText('🎓 הסמסטר הסתיים — ')).toBe('🎓 שנת הלימודים הסתיימה — ');
+    expect(dressText('קורס חדש')).toBe('כיתה חדשה');
+    expect(dressText('שני סמסטרים')).toBe('שני שנות לימוד');
+    expect(dressText('המערכת קורסת')).toBe('המערכת קורסת');
+    expect(dressText('מלמד או מורה')).toBe('מלמד');
+    expect(dressText('🎨 ערכת נושא')).toBe('🎨 ערכת נושא');
+    for (const t of ['קורסים פעילים', 'סיום סמסטר', 'כרטיס קורס', 'מנוי שנתי']) expect(dressText(dressText(t))).toBe(dressText(t));
+  });
+  it('מזהי-הדמו שמורים: slugify לא מחלק אותם ללקוח', () => {
+    expect(slugify('Demo TT', [])).not.toBe('demo-tt');
+    expect(slugify('demo', [])).not.toBe('demo');
+    expect(slugify('מאור', [])).toBe(slugify('מאור', ['x']));
   });
   it('הגנת-מקור: App מתקין את ההלבשה רק תחת tuitionDemoOn', () => {
     expect(appSrc).toContain('const dressOn = tuitionDemoOn(config);');
