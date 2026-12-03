@@ -79,6 +79,9 @@ _ALLOWED_AFTER_OPT_OUT = {Intent.OPT_OUT.value, Intent.WRONG_PERSON.value, Inten
 
 
 # critic סבב 61: סיבות שער (service.gate) לבעל העסק, כשתשובה שאושרה נחסמת ברגע השליחה
+# מנהל 604: כרטיס כתובת משותפת שה-payload שלו פגום — לא מנחשים למי ההודעה שייכת
+CORRUPT_CARD_HE = "נתוני הכרטיס פגומים — אי אפשר לשייך ללקוח. סמנו «אף אחד מהם» ופנו לתמיכה"
+
 _GATE_HE = {
     "opted_out": "הלקוח ביקש הסרה, ולכן אסור לשלוח. אם צריך, פנו ללקוח אישית",
     "email_bounced": "מייל קודם לכתובת הזו חזר (הכתובת לא קיימת). כדאי לתקן את המייל בחשבונית ירוקה או לענות ב-SMS",
@@ -122,6 +125,35 @@ def _stored_list(raw: Any) -> list | None:
     except (ValueError, RecursionError, TypeError):
         return None
     return out if isinstance(out, list) else None
+
+
+def _linked_ids(info: dict) -> list[int] | None:
+    """מנהל 604: linked_customers של כרטיס כתובת משותפת ⇒ רשימת מזהים. פגום (לא-רשימה, פריט שאינו מילון
+    עם id שלם) ⇒ None — לא מנחשים למי ההודעה שייכת."""
+    raw = info.get("linked_customers", [])
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for x in raw:
+        cid = x.get("id") if isinstance(x, dict) else None
+        if not isinstance(cid, int) or isinstance(cid, bool):
+            return None
+        out.append(cid)
+    return out
+
+
+def _plan_items_ok(items: Any) -> bool:
+    """מנהל 604: לוח תשלומים שמור תקין = רשימה לא-ריקה של מילונים עם n / due (תאריך ISO) / amount_agorot."""
+    if not isinstance(items, list) or not items:
+        return False
+    for i in items:
+        if not isinstance(i, dict) or not all(k in i for k in ("n", "due", "amount_agorot")):
+            return False
+        try:
+            date.fromisoformat(i["due"])
+        except (TypeError, ValueError):
+            return False
+    return True
 
 
 def _stored_dict(raw: Any) -> dict:
@@ -194,7 +226,7 @@ _CARD_TAGS = ("paid_foreign_currency",)
 def _card_tags(r) -> list[str]:
     try:
         raw = json.loads(r["tags"] or "[]") if "tags" in r.keys() else []
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):   # מנהל 604: + מקונן-עמוק
         return []
     return [t for t in raw if t in _CARD_TAGS] if isinstance(raw, list) else []
 
@@ -349,8 +381,16 @@ class ConversationInbox:
             raise KeyError(card_id)
         if not m["needs_owner"]:
             raise ValueError(self._already_handled_he(card_id))
-        info = json.loads(m["payload"] or "{}")
-        ids = [x["id"] for x in info.get("linked_customers", [])]
+        # מנהל 604: payload פגום (JSON שבור / מקונן-עמוק / לא-מילון / linked_customers שבור) היה 500 — גם על
+        # «טופל» (owner_message_done ⇒ «אף אחד מהם»). עכשיו: שיוך ללקוח ⇒ 409 בעברית (לא מנחשים); «אף אחד» ⇒
+        # הכרטיס נסגר (אין רשימת מקושרים לשחרר — נרשם ביומן לבדיקה).
+        info = _stored_dict(m["payload"])
+        ids = _linked_ids(info)
+        if ids is None or (m["payload"] and not info):
+            if customer_id is not None:
+                raise ValueError(CORRUPT_CARD_HE)
+            self.svc.audit(actor, "shared_card_corrupt", {"card": card_id})
+            info, ids = {}, []
         if customer_id is not None and customer_id not in ids:
             raise ValueError("הלקוח לא מקושר לכתובת הזו")
         gone_he = "הלקוח הזה כבר לא קיים במערכת — בחרו לקוח אחר או «אף אחד מהם»"
@@ -451,9 +491,20 @@ class ConversationInbox:
         n = 0
         for r in self.db.q("SELECT * FROM messages WHERE needs_owner=0 AND payload LIKE '%assign_claim%' "
                            "AND json_valid(payload) AND json_extract(payload,'$.assign_claim.at')<=?", (cutoff,)):
-            claim = json.loads(r["payload"])["assign_claim"]
-            self._undo_failed_assign(r, r["id"], claim["customer"], claim.get("marker") or 0,
-                                     list(claim.get("released") or []), list(claim.get("linked") or []),
+            claim = _stored_dict(r["payload"]).get("assign_claim")
+            cid = claim.get("customer") if isinstance(claim, dict) else None
+            if not isinstance(cid, int) or isinstance(cid, bool):
+                # מנהל 604: רשומת תפיסה פגומה הפילה את כל השחזור (ואיתו את ריצת השליחה) בכל הפעלה. עכשיו: הכרטיס
+                # חוזר ל«דורש טיפול» (כך גם לא נסרק שוב) + יומן; ההשהיות לא ידועות ⇒ לא נוגעים בהן.
+                self.db.x("UPDATE messages SET needs_owner=1 WHERE id=? AND needs_owner=0", (r["id"],))
+                self.svc.audit("system", "assign_claim_corrupt", {"card": r["id"]})
+                n += 1
+                continue
+            released = claim.get("released") or []
+            linked = claim.get("linked") or []
+            self._undo_failed_assign(r, r["id"], cid, claim.get("marker") or 0,
+                                     list(released) if isinstance(released, list) else [],
+                                     list(linked) if isinstance(linked, list) else [],
                                      claim.get("actor") or "owner", "interrupted")
             n += 1
         return n
@@ -929,7 +980,7 @@ class ConversationInbox:
         for a in self.db.q("SELECT detail FROM audit WHERE action='currency_changed'"):
             try:
                 hit = last["id"] in (json.loads(a["detail"] or "{}").get("plans_superseded") or [])
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, TypeError, RecursionError):   # מנהל 604: + מקונן-עמוק / רשימה
                 hit = False
             if hit:
                 break
@@ -1238,8 +1289,10 @@ class ConversationInbox:
         past_due = False
         if dr["plan_id"]:
             row = self.db.one("SELECT installments FROM plans WHERE id=?", (dr["plan_id"],))
-            past_due = bool(row) and any(date.fromisoformat(i["due"]) < now.date()
-                                         for i in json.loads(row["installments"] or "[]"))
+            items = _stored_list(row["installments"]) if row else []
+            # מנהל 604: לוח פגום ⇒ fail-closed — ההצעה לא יוצאת (בוטלה), במקום חריגה שהפילה את כל ריצת השליחה
+            past_due = bool(row) and (not _plan_items_ok(items)
+                                      or any(date.fromisoformat(i["due"]) < now.date() for i in items))
         if not past_due and now - since <= timedelta(hours=STALE_DRAFT_HOURS):
             return False
         # מנהל 462: ההחלטה מותנית במצב — הטיוטה עדיין 'approved'. היה: UPDATE בלי תנאי על תמונת מצב ישנה ⇒
@@ -1358,8 +1411,11 @@ class ConversationInbox:
             if dr["intent"] == "plan_offer":
                 # מנהל 446 (מבקר 272א🟠): הצעה מהדשבורד שחיכתה בתור יצאה עכשיו ⇒ רק עכשיו השיחה «הציעה» אותה
                 prow = self.db.one("SELECT installments FROM plans WHERE id=?", (dr["plan_id"],))
-                if prow:
-                    self.svc._mark_plan_offered(cust["id"], json.loads(prow["installments"] or "[]"))
+                items = _stored_list(prow["installments"]) if prow else None
+                if prow and _plan_items_ok(items):
+                    self.svc._mark_plan_offered(cust["id"], items)
+                elif prow:   # מנהל 604: ההודעה כבר יצאה — לא מפילים אחרי השליחה; רק יומן
+                    self.svc.audit("system", "plan_corrupt", {"plan": dr["plan_id"], "where": "mark_offered"})
         self.svc.audit("system", "draft_sent_dry_run", {"draft": draft_id, "message_id": mid,
                                                         "body_sha": _body_sha(dr["body"])})
         return True
