@@ -1,4 +1,6 @@
-"""מבקר סבב 390 · EEEEE 🟠: 601 הגן על `offered_plan` במסלול השיחה (`inbox._context`) — לא ב-`app/service.py`.
+"""מבקר סבב 390 · EEEEE 🟠 (נסגר ב-603; xfail ⇒ רגילות, סבב 391).
+
+ 601 הגן על `offered_plan` במסלול השיחה (`inbox._context`) — לא ב-`app/service.py`.
 
   - `_clear_plan_offer` (~6471, דרך `_clear_completed_offers` ← `_sweep_plans` ← `plan()`): הסדר שהושלם + שיחה
     ב-awaiting_plan_reply עם offered_plan פגום ⇒ JSONDecodeError ⇒ **התכנון היומי נופל לכולם** (0 תזכורות).
@@ -6,8 +8,6 @@
     בעל העסק מקבל שגיאה, `plan_approved` לא נרשם ביומן, וניסיון חוזר ⇒ «כבר הוכרע».
 """
 from __future__ import annotations
-
-import pytest
 
 from app.channels import sent_mark, sent_since
 
@@ -19,7 +19,6 @@ def _conv(svc, cid, state):
              (cid, state, "{not json", "2026-12-01T00:00:00"))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEE: offered_plan פגום של הסדר שהושלם מפיל את התכנון היומי")
 def test_daily_plan_survives_corrupt_offer_on_completed_plan(svc, fake_gi):
     svc.sync()
     pid = svc.propose_plan(1, 3)
@@ -30,7 +29,6 @@ def test_daily_plan_survives_corrupt_offer_on_completed_plan(svc, fake_gi):
     assert svc.db.one("SELECT count(*) n FROM reminders")["n"] > 0
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEE: ההצעה יצאה ואז approve_plan נופל — בלי plan_approved ביומן")
 def test_plan_approval_after_send_survives_corrupt_offer(svc, fake_gi):
     svc.sync()
     pid = svc.propose_plan(1, 3)
