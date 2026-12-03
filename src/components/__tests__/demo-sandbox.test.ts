@@ -25,26 +25,26 @@ describe('🧪 ratchet — דמו ציבורי (?org=demo)', () => {
 
   it('App זורע אוטומטית את demo.json למצב-דמו ריק, פעם בכל סשן', () => {
     // מגודר על slug=demo, מדלג כשכבר יש נתונים, וקורא ל-restoreDb מ-demo.json
-    expect(appSrc).toContain("config.slug !== 'demo'");
+    expect(appSrc).toContain("!isDemoSlug(config.slug)");
     expect(appSrc).toMatch(/famCount > 0/);
-    expect(appSrc).toContain("sessionStorage.getItem('maor_demo_seeded')");
-    expect(appSrc).toContain("fetch(`${import.meta.env.BASE_URL}demo.json`");
+    expect(appSrc).toContain("sessionStorage.getItem(seededKey)");
+    expect(appSrc).toContain("fetch(`${import.meta.env.BASE_URL}${variant ? `c/${config.slug}/demo.json` : 'demo.json'}`");
     // הדמו מרוענן-תאריכים לפני restoreDb (freshenDemoDb — הכרעת בעלים "תאריכים קרובים")
-    expect(appSrc).toContain('restoreDb(freshenDemoDb(parseBackupFile(');
+    expect(appSrc).toContain('restoreDb(variant ? seed : freshenDemoDb(seed, isoToday()))');
   });
 
   it('הסרט מוצג רק במצב-דמו', () => {
-    expect(appSrc).toContain("config.slug === 'demo' && <DemoRibbon />");
+    expect(appSrc).toContain("isDemoSlug(config.slug) && <DemoRibbon />");
   });
 
   it('בדמו אין הורדת-גיבוי אוטומטית (גיבוי-סוף-יום חסום למבקר)', () => {
-    expect(appSrc).toContain("if (useApp.getState().config.slug === 'demo') return; // בדמו אין הורדת-גיבוי אוטומטית למבקר");
+    expect(appSrc).toContain("if (isDemoSlug(useApp.getState().config.slug)) return; // בדמו אין הורדת-גיבוי אוטומטית למבקר");
   });
 
   it('בדמו אין שער פתיחת-יום — המודאל בלע את ההקשה על «פתחו אתר משלכם» (22.10.2026)', () => {
     // הבאג: בכניסה ראשונה לדמו נפתח «בוקר טוב! פתיחת יום עבודה»; הכפתור בסרט נראה לחיץ מעל המודאל
     // אבל הרקע של המודאל תפס את ההקשה ⇒ המבקר לא הגיע למסך ההרשמה.
-    expect(dayGateSrc).toContain("if (config.slug === 'demo') return null;");
+    expect(dayGateSrc).toContain("if (isDemoSlug(config.slug)) return null;");
   });
 
   it('הסרט: CTA לשורש (מסך ההרשמה) + התחל-דמו-מחדש', () => {

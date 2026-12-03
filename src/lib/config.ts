@@ -76,6 +76,15 @@ export function supEnforceOn(cfg: OrgConfig): boolean {
 }
 
 /**
+ * דמו ציבורי: ‎?org=demo‎ הכללי, או דמו-מולבש מרשימה סגורה (DEMO_SLUGS; 3.12.2026 — הדמיה לפי תחום
+ * ללקוח-פוטנציאלי). **רשימה מפורשת, לא קידומת** — לקוח אמיתי ששמו demo-studio אינו דמו (ratchet). כל כללי-הדמו (נעילת-הוצאה, סרט-הדגמה, זריעה, בלי הרחבות) חלים על שניהם.
+ */
+export const DEMO_SLUGS: readonly string[] = ['demo', 'demo-tt'];
+export function isDemoSlug(slug: string | null | undefined): boolean {
+  return typeof slug === 'string' && DEMO_SLUGS.includes(slug);
+}
+
+/**
  * האם הרחבה (integration) פעילה — **הפוך מחוזה-הדגלים במכוון**: הרחבה היא
  * מוצר-נמכר (opt-in), לכן מפתח חסר = כבוי; רק enabled:true מפורש מדליק.
  * (דגל-פיצ'ר: חסר = דלוק; רק false מכבה. אל תבלבלו — ratchet אוכף.)
@@ -85,8 +94,13 @@ export function supEnforceOn(cfg: OrgConfig): boolean {
  * מסלול-מפות עם כתובות-משפחות, קישור-תשלום עם שם+סכום, יומן, מייל, אנשי-קשר). גם אם הודלקה
  * באשף-הדמו או במטמון. מחוץ לדמו — ביט-זהה.
  */
+/** דמו-מולבש לתלמוד-תורה: בו (ורק בו) מוצג מסך-ההדמיה «שכר לימוד» (TuitionCenter). */
+export function tuitionDemoOn(cfg: Pick<OrgConfig, 'slug'>): boolean {
+  return cfg.slug === 'demo-tt';
+}
+
 export function integrationOn(cfg: OrgConfig, key: string): boolean {
-  if (cfg.slug === 'demo') return false;
+  if (isDemoSlug(cfg.slug)) return false;
   return cfg.integrations?.[key]?.enabled === true;
 }
 
@@ -961,7 +975,7 @@ export async function loadOrgConfig(): Promise<OrgConfig> {
   const override = readConfigOverride();
   // 🔒 דמו (22.10.2026): מבקר ששיחק באשף בדמו השאיר דריסה עם slug=demo (בלי ענן). בשורש היא
   // הציגה את הדמו במקום מסך-ההרשמה — קונפיג-הדמו לעולם לא הופך לקונפיג של השורש.
-  const demoLeak = !slug && override?.slug === 'demo';
+  const demoLeak = !slug && isDemoSlug(override?.slug);
   if (override && !demoLeak && (!slug || override.slug === slug)) return override;
   try {
     const res = await fetch('./config.json', { cache: 'no-cache' });

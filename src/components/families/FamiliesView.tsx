@@ -9,7 +9,7 @@ import type { Family } from '../../types/domain';
 import { useApp } from '../../store/useApp';
 import { useListScrollRestore } from '../../lib/scrollMemory';
 import { useRemembered } from '../../lib/filterMemory';
-import { featureOn, telephonyOn, termOf } from '../../lib/config';
+import { featureOn, telephonyOn, termOf, tuitionDemoOn } from '../../lib/config';
 import { CallBtn } from '../CallBtn';
 import { levenshtein, smartFilter } from '../../lib/search';
 import { normSearch } from '../../lib/validate';
@@ -213,6 +213,7 @@ export function FamiliesView() {
     return true;
   });
   // חיפוש חכם — סבלני לשגיאות הקלדה ולתעתיק עברית/לועזית
+  const idSearch = tuitionDemoOn(config);
   const searched = dq.trim()
     ? smartFilter(dq, prefiltered, (f) =>
         [
@@ -224,6 +225,8 @@ export function FamiliesView() {
           (f.phone || '').replace(/\D/g, ''),
           (f.phone2 || '').replace(/\D/g, ''),
           ...f.members.map((m) => m.first),
+          // חיפוש לפי ת״ז — הדמיה בלבד (דמו-מולבש); אצל לקוח אמיתי ביט-זהה
+          ...(idSearch ? [f.fatherId, f.motherId] : []),
         ].filter(Boolean),
       )
     : prefiltered;

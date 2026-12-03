@@ -10,7 +10,8 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useApp, type View } from './store/useApp';
 import { nsLsKey, parseBackupFile } from './store/persist';
-import { applyFavicon, featureOn, integrationOn, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf } from './lib/config';
+import { applyFavicon, featureOn, integrationOn, isDemoSlug, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf, tuitionDemoOn } from './lib/config';
+import { installDemoDress } from './lib/demoDress';
 import { applyOrgManifest, isIos, isStandalone, promptInstall, registerPwa } from './lib/pwa';
 import { runOriginGuard } from './lib/originGuard';
 import { setDemoLocked, setExportBlocked } from './lib/exportGate';
@@ -167,6 +168,14 @@ export default function App() {
   const uiTheme = useApp((s) => s.db.ui.theme);
   const openFamilyForm = useApp((s) => s.openFamilyForm);
   const selectCourse = useApp((s) => s.selectCourse);
+  // דמו-מולבש בלבד: לחיצה על הלשונית הפעילה סוגרת כרטיס פתוח (חזרה לרשימה) — אצל כל ארגון אחר go() כרגיל.
+  const navGo = (v: View) => {
+    if (tuitionDemoOn(config) && v === view) {
+      selectCourse(null);
+      useApp.getState().selectFamily(null);
+    }
+    go(v);
+  };
   const navHistLen = useApp((s) => s.navHist.length);
   const goBack = useApp((s) => s.goBack);
   useViewScrollMemory(view); // ↩ חזרה בין מסכים — למיקום-הגלילה הקודם, לא לראש העמוד (5.9)
@@ -257,24 +266,32 @@ export default function App() {
       : (config.orgName || dbOrgName || 'אורביט') + ' — מערכת ניהול';
   }, [onSignupScreen, config.orgName, dbOrgName]);
 
+  // 👔 דמו-מולבש לתלמוד-תורה: הלבשת ניסוחים-קבועים (תצוגה בלבד). אצל כל ארגון אחר — לא רץ.
+  const dressOn = tuitionDemoOn(config);
+  useEffect(() => (dressOn ? installDemoDress() : undefined), [dressOn]);
+
   // דמו ציבורי (?org=demo): זריעה אוטומטית של נתוני-ההדגמה פעם בכל סשן — פרוספקט
   // נוחת במערכת מלאה בלי הרשמה (הקונפיג בלי firebase ⇒ אין שער-ענן). sessionStorage:
   // אם ניקה וטען-מחדש באותו סשן, לא נזרע שוב (מכבד את הפעולה); סשן חדש = דמו רענן.
   useEffect(() => {
-    if (!ready || config.slug !== 'demo' || famCount > 0) return;
+    if (!ready || !isDemoSlug(config.slug) || famCount > 0) return;
+    // דמו-מולבש (?org=demo-<שם>): קובץ-זריעה משלו בתיקיית-הארגון, בלי הזזת-תאריכים
+    const variant = config.slug !== 'demo';
+    const seededKey = variant ? `maor_demo_seeded:${config.slug}` : 'maor_demo_seeded';
     try {
-      if (sessionStorage.getItem('maor_demo_seeded') === '1') return;
+      if (sessionStorage.getItem(seededKey) === '1') return;
     } catch {
       /* sessionStorage חסום — הבאנר הידני עדיין זמין */
     }
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch(`${import.meta.env.BASE_URL}demo.json`, { cache: 'no-store' });
+        const res = await fetch(`${import.meta.env.BASE_URL}${variant ? `c/${config.slug}/demo.json` : 'demo.json'}`, { cache: 'no-store' });
         if (!res.ok || cancelled) return;
-        restoreDb(freshenDemoDb(parseBackupFile(await res.text()), isoToday()));
+        const seed = parseBackupFile(await res.text());
+        restoreDb(variant ? seed : freshenDemoDb(seed, isoToday()));
         try {
-          sessionStorage.setItem('maor_demo_seeded', '1');
+          sessionStorage.setItem(seededKey, '1');
         } catch {
           /* חסום */
         }
@@ -559,7 +576,7 @@ export default function App() {
     let pending = false; // תוזמן ל-idle וטרם רץ — לא לתזמן שוב מהטיק הבא
     const tick = setInterval(() => {
       try {
-        if (useApp.getState().config.slug === 'demo') return; // בדמו אין הורדת-גיבוי אוטומטית למבקר
+        if (isDemoSlug(useApp.getState().config.slug)) return; // בדמו אין הורדת-גיבוי אוטומטית למבקר
         if (!featureOn(useApp.getState().config, 'core.dayendbackup')) return;
         const today = isoToday();
         if (localStorage.getItem(nsLsKey('maor_autoexp')) === today) return;
@@ -766,10 +783,12 @@ export default function App() {
   // isAdminUser מחזיר true-לכולם (ארגון-פלטפורמה נולד בלי adminEmails) ⇒ כל
   // לקוח שהקליד #builder קיבל את האשף המלא כולל המחירון. בארגון-ענן האשף =
   // מייל-על בלבד; שורש/דמו/אופליין — התנהגות קיימת (adminEmails).
-  const canBuilder =
+  const canBuilderBase =
     cloud.enabled && config.cloudRoot !== true && config.slug !== 'default'
       ? isSuperAdmin(cloud.user?.email)
       : isAdmin;
+  // הדמו-המולבש (demo-tt): אין אשף — לחיצה אחת בו הייתה הופכת את הדמו לעמותה (ביקורת 3.12).
+  const canBuilder = canBuilderBase && !tuitionDemoOn(config);
   // swarm-b (N1): כפתור-החזרה של מסכי-האין-הרשאה (#builder / #builder=slug / #platform) —
   // משותף, כדי שאף מסך-נעילה לא יהיה מבוי-סתום. מנקה את ה-hash וסוגר את המודאל.
   const denyBackBtn = (close: () => void) => (
@@ -976,10 +995,10 @@ export default function App() {
         <LockScreen kind="secondary" onUnlock={onAdminUnlock} />
       ) : (
         <>
-          {config.slug === 'demo' && <DemoRibbon />}
+          {isDemoSlug(config.slug) && <DemoRibbon />}
           {/* 14.9: בארגון-ענן (יש firebase, לא ?org=demo) המאגר-המקומי ריק לרגע לפני המשיכה מהענן —
                כפתור-הדמו במצב הזה מיזג דמו לתוך נתונים אמיתיים. מוסתר שם; הדמו הציבורי נשאר. */}
-          {featureOn(config, 'shell.demodrop') && famCount === 0 && !(config.firebase && config.slug !== 'demo') && <DemoDrop />}
+          {featureOn(config, 'shell.demodrop') && famCount === 0 && !(config.firebase && !isDemoSlug(config.slug)) && <DemoDrop />}
           <DayGate />
           {/* ⚡ ‏#13: המסך-הנוכחי עצל — נפילת-הטעינה מקומית, הכרום נשאר חי */}
           <Suspense fallback={<div className="empty">⏳ טוען את המסך…</div>}>
@@ -1005,7 +1024,7 @@ export default function App() {
             <button
               key={n.view}
               className={view === n.view ? 'active' : ''}
-              onClick={() => go(n.view)}
+              onClick={() => navGo(n.view)}
             >
               {labelOf(n)}
             </button>
@@ -1058,7 +1077,7 @@ export default function App() {
       {/* UX סבב-ב׳: ניווט-תחתון קבוע במובייל — במקום גלילה-אופקית נסתרת שמעלימה מודולים */}
       <nav className="bottom-nav" aria-label="ניווט תחתון">
         {nav.slice(0, 4).map((n) => (
-          <button key={n.view} className={view === n.view ? 'active' : ''} onClick={() => go(n.view)}>
+          <button key={n.view} className={view === n.view ? 'active' : ''} onClick={() => navGo(n.view)}>
             <span aria-hidden>{n.icon}</span>
             <span>{labelOf(n)}</span>
           </button>
@@ -1090,7 +1109,7 @@ export default function App() {
               <button
                 key={n.view}
                 className={'side-link' + (view === n.view ? ' active' : '')}
-                onClick={() => go(n.view)}
+                onClick={() => navGo(n.view)}
                 title={label}
               >
                 <span className="side-ico" aria-hidden>{n.icon}</span>
@@ -1159,7 +1178,7 @@ export default function App() {
               <button
                 key={n.view}
                 className={'side-link' + (view === n.view ? ' active' : '')}
-                onClick={() => go(n.view)}
+                onClick={() => navGo(n.view)}
                 title={label}
                 aria-label={label}
               >

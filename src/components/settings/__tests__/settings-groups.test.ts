@@ -101,7 +101,7 @@ describe('⬆ ratchet — UX סבב-ו׳: בורר-מסלול בייבוא (5.8.
   });
 
   it('בדמו: רק קבוצת-ההגדרה — נתונים/אבטחה/מתקדם חסומות (בקשת-בעלים 15.10)', () => {
-    expect(viewSrc).toContain("const isDemo = config.slug === 'demo';");
+    expect(viewSrc).toContain("const isDemo = isDemoSlug(config.slug);");
     // שלוש הקבוצות שמנהלות/מורידות נתונים עטופות ב-!isDemo
     expect(viewSrc).toMatch(/data: !isDemo &&/);
     expect(viewSrc).toMatch(/security: !isDemo &&/);

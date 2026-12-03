@@ -220,7 +220,7 @@ describe('🔒 כל נתיב-יציאה עובר בשער (סגירת העקיפ
   });
 
   it('גיבוי-סוף-היום ממשיך לדלג על הדמו, והחותמת נכתבת רק כשהקובץ ירד', () => {
-    expect(appSrc).toContain("if (useApp.getState().config.slug === 'demo') return; // בדמו אין הורדת-גיבוי אוטומטית למבקר");
+    expect(appSrc).toContain("if (isDemoSlug(useApp.getState().config.slug)) return; // בדמו אין הורדת-גיבוי אוטומטית למבקר");
     expect(appSrc).toContain("void exportBackup().then((ok) => { if (ok) localStorage.setItem(nsLsKey('maor_autoexp'), today); });");
   });
 
@@ -426,7 +426,7 @@ describe('🚪 loadOrgConfig — דריסת-הדמו לא דולפת לשורש'
     stub('', { ...DEMO_OVERRIDE, slug: 'default', orgName: 'אשף מקומי' });
     const cfg = await loadOrgConfig();
     expect(cfg.orgName).toBe('אשף מקומי');
-    expect(configSrc).toContain("const demoLeak = !slug && override?.slug === 'demo';");
+    expect(configSrc).toContain("const demoLeak = !slug && isDemoSlug(override?.slug);");
   });
 });
 

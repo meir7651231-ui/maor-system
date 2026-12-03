@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useApp } from '../../store/useApp';
-import { clearConfigOverride, featureOn, integrationSetting, normalizeConfig, termOf } from '../../lib/config';
+import { clearConfigOverride, featureOn, integrationSetting, isDemoSlug, normalizeConfig, termOf } from '../../lib/config';
 import { VERTICAL_PACKS, applyVerticalPack } from '../../lib/verticalPacks';
 import { ALL_MODULES, MODULE_LABELS as MODULE_SHORT } from '../platform/lib';
 import { computeQuote, readPrices, shekel, writePrices, SIZE_LABELS, type DealMode, type OrgSize, type PriceTable } from '../../lib/pricing';
@@ -406,7 +406,7 @@ export function BuilderWizard({ onClose }: { onClose: () => void }) {
   };
 
   // בדמו האשף מציג רק את מתגי-ההגדרה — התמחור, דף-המסירה והורדת-החבילה (חומר-מכירה פנימי) חסומים.
-  const isDemo = (config.slug || 'default') === 'demo';
+  const isDemo = isDemoSlug(config.slug);
 
   const configJson = useMemo(
     () => JSON.stringify({ ...config, slug: config.slug || 'default' }, null, 2),

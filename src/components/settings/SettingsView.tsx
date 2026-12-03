@@ -10,7 +10,7 @@ import type { Db } from '../../types/domain';
 import { useApp } from '../../store/useApp';
 import { whoLabel } from '../platform/lib';
 import { useDbWatch } from '../../store/dbWatch';
-import { featureOn, integrationOn, isAdminAuthority, isSuperAdmin, termOf, moduleOn } from '../../lib/config';
+import { featureOn, integrationOn, isDemoSlug, tuitionDemoOn, isAdminAuthority, isSuperAdmin, termOf, moduleOn } from '../../lib/config';
 import { readAiKey, writeAiKey } from '../../lib/ai';
 import { receiptVerifyCode } from '../../lib/receipt';
 import { Btn, Chip, Field, FormError, PageHead, TextInput } from '../ui';
@@ -117,7 +117,7 @@ export function SettingsView() {
   // הסתרת-לשונית בלבד; הסעיף עצמו ממשיך להיגדר בעצמו — מקור-האמת לא זז).
   // בדמו: מסך-ההגדרות מציג רק את קבוצת-ההגדרה ('הארגון שלי', כמקביל לאשף) —
   // קבוצות 'נתונים'/'אבטחה'/'מתקדם' (גיבוי, ייצוא, ייבוא, איפוס, מפתחות…) חסומות למבקר.
-  const isDemo = config.slug === 'demo';
+  const isDemo = isDemoSlug(config.slug);
   const groupHas: Record<GroupId, boolean> = {
     org: true, // sec-org לעולם אינו מוסתר
     data: !isDemo && (featureOn(config, 'settings.backup') || secOn('sec-export') || secOn('sec-import') || secOn('sec-audit')),
@@ -151,7 +151,7 @@ export function SettingsView() {
           <Chip key={g.id} on={shownGroup === g.id} onClick={() => setGroup(g.id)}>{g.label}</Chip>
         ))}
         {/* כניסה לאשף ההקמה — צ'יפ גלוי למנהל-על בלבד, מחליף את הצורך ב-#builder ידני */}
-        {isAdmin && (
+        {isAdmin && !tuitionDemoOn(config) && (
           <Chip onClick={() => { window.location.hash = '#builder'; }}>🎛️ אשף ההקמה</Chip>
         )}
         {/* לוח בקרת הפלטפורמה — מייל-על בלבד (במקום להקליד #platform בכתובת) */}
@@ -446,6 +446,7 @@ function FlagDiagnostics() {
   const offFeatures = Object.entries(config.features ?? {}).filter(([, v]) => v === false).map(([k]) => k).sort();
   // 6.10: הנראות של "40 יום" = הדגל supporters.segula (חסר=דלוק); core.taxreceipt מוצג לאבחון בלבד.
   const segula = featureOn(config, 'supporters.segula');
+  if (tuitionDemoOn(config)) return null; // כלי-אבחון טכני — לא בדמו-המולבש
   return (
     <div style={{ marginTop: 6 }}>
       <Btn sm kind="plain" onClick={() => setOpen((v) => !v)} title="מצב הדגלים והמודולים בפועל במכשיר הזה — לאבחון מרחוק">
