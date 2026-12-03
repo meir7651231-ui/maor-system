@@ -123,7 +123,7 @@ def parse_claims(payload_b64: str) -> dict:
     try:
         raw = _b64d(payload_b64)
         c = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):   # מנהל 598: JSON מקונן עמוק (לפני החתימה!)
         raise HandoffRejected("format") from None
     if not isinstance(c, dict) or set(c) != set(_CLAIM_KEYS):
         raise HandoffRejected("claims")

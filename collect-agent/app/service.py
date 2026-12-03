@@ -5308,7 +5308,7 @@ class CollectService:
         try:
             f = _json.loads(text) if text.startswith("{") else \
                 {k: v[0] for k, v in parse_qs(text).items()}
-        except ValueError:
+        except (ValueError, RecursionError):   # מנהל 598: JSON מקונן עמוק ⇒ «התעלמנו», לא 500 + retry אינסופי
             f = {}
         f = f if isinstance(f, dict) else {}
         pid, ours, st = parse_inforu_dlr(f)

@@ -42,6 +42,11 @@ _INSTALLMENTS_RE = re.compile(r"[0-9]{1,3}")
 _HEB_RE = re.compile(r"[\u0590-\u05ff]")
 
 
+# מנהל 598: JSON מקונן עמוק (`[[[[…`, ~5K תווים — מתחת לתקרת הגוף) מעלה RecursionError, לא ValueError ⇒
+# עבר את `except ValueError` ונפל ל-500 (webhooks ציבוריים של morning/מקור/InforU, ו-orbit). כל פענוח JSON מקלט חיצוני.
+_BAD_JSON = (ValueError, RecursionError)
+
+
 def _installments(v) -> int | None:
     """מנהל 597 (BBBBB): מספר תשלומים מקלט ציבורי — int אמיתי (לא bool) או 1–3 ספרות ASCII; אחרת None.
     «²»/«٣» (isdigit אמת, int נכשל) ומחרוזות של אלפי ספרות לא מגיעים ל-int()."""
@@ -594,7 +599,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if await request.body():
             try:
                 body = await request.json()
-            except ValueError:
+            except _BAD_JSON:
                 raise HTTPException(400, "JSON לא תקין") from None
         body = body if isinstance(body, dict) else {}
         return guard(lambda: svc.approve(rid, request.state.actor,
@@ -623,7 +628,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def open_list_confirm(request: Request):
         try:
             body = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         if not isinstance(body, dict) or set(body) - {"still_open", "paid", "due"}:
             raise HTTPException(422, "גוף: {still_open: [id], paid: [id], due?: {id: YYYY-MM-DD}}")
@@ -741,7 +746,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def promise_request_decide(cid: int, request: Request):
         try:
             body = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         approve = body.get("approve") if isinstance(body, dict) else None
         if not isinstance(approve, bool):
@@ -820,7 +825,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(413, "too large")
         try:
             ev = json.loads(raw or b"{}")
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict) or not ev.get("id"):
             raise HTTPException(400, "missing document id")
@@ -851,7 +856,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(413, "too large")
         try:
             ev = json.loads(raw or b"{}")
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict):
             raise HTTPException(400, "invalid payload")
@@ -1004,7 +1009,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def put_settings(request: Request):
         try:
             raw = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
             return svc.update_settings(raw, request.state.actor, request.state.is_owner)
@@ -1024,7 +1029,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def put_design_settings(request: Request):
         try:
             raw = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
             return svc.update_design_settings(raw, request.state.actor, request.state.is_owner)
@@ -1181,7 +1186,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(413, "too large")
         try:
             body = json.loads(raw or b"{}")
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         tok = body.get("token") if isinstance(body, dict) else None
         import hashlib as _h
@@ -1298,7 +1303,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def shared_card_assign(card_id: int, request: Request):
         try:
             body = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         cid = body.get("customer_id") if isinstance(body, dict) else "bad"
         if cid is not None and (not isinstance(cid, int) or isinstance(cid, bool)):
@@ -1316,7 +1321,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(403, "רק בעל העסק מחדש שליחה אחרי שחזור")
         try:
             body = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         note = body.get("note") if isinstance(body, dict) else None
         if not isinstance(note, str):
@@ -1347,7 +1352,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         _owner_only(request, "משנה תפקידים")
         try:
             body = await request.json()
-        except ValueError:
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         role = body.get("role") if isinstance(body, dict) else None
         if role not in ("owner", "staff"):

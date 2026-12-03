@@ -1,5 +1,16 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 597, 3.12)
 
+## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 598) — אבטחה/שרת: «הבא (6)» של 597 — סריקת שאר הנתיבים הציבוריים: JSON מקונן עמוק ⇒ 500
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (6)» של 597 (ZZZZ חסום בהכרעת מאיר) — `/u/`, webhooks, `/api/pay`, orbit לאותו דפוס קלט-שבור.
+- **נבדק ותקין:** `/u/{token}` (הגוף לא נקרא) · webhook 019 (`decode(…, "replace")`, גוף זבל ⇒ 200) · `/api/pay` (FastAPI מפענח ⇒ 4xx) · webhook המייל (pydantic).
+- **באג (🟠):** JSON מקונן עמוק (`[[[[…` ~5K תווים — מתחת לתקרת 16KB) מעלה `RecursionError`, **לא** `ValueError` ⇒ עבר את `except ValueError` ⇒ **500** ב-webhook של morning, webhook המקור, ו-InforU (שם גם שחרור מפתח-הכפילות ⇒ הספק מנסה שוב לנצח). אותו דבר ב-`parse_claims` של orbit (handoff + entitlement) — מפוענח **לפני** בדיקת החתימה ⇒ כל אחד יכול להפיל ל-500.
+- **תיקון:** `_BAD_JSON = (ValueError, RecursionError)` ב-`main.py` לכל 11 נקודות פענוח JSON מקלט (ציבוריות ומאומתות); InforU ⇒ «התעלמנו» 200 (כפילות נשמרת); `parse_claims` ×2 ⇒ `format`.
+- **בדיקות:** `tests/test_mgr598_public_input_scan.py` (6: morning/מקור 400 · InforU 200+כפילות · 019 גוף זבל · `/api/pay`+`/u/` לא 500 · orbit ×2). **אומת:** על הקוד הישן 4/6 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 6/6 ✓ · pytest מלא **12,513 עברו**, 20 דולגו, 4 xfail, 0 נכשלו · `./demo.sh --check` ✓ (exit 0).
+- **הבא:** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) תשתית: שורת «CI אחרון» אוטומטית. (3) ⚪ `actor()` חסין ל-`expires_at` פגום. (4) API: דחיית כפולים ב-`/open-list/confirm` (הכרעת רכז). (5) e2e לכרטיס הפתוחות עם סגירה באמצע. (6) סריקת `json.loads` על נתונים שמורים ב-DB (payload/installments) — שורה פגומה ⇒ 500 בדשבורד?
+- **חסמים (מאיר):** ZZ — סף יתרה זניחה · `addr_hash` ⇒ HMAC · הגנת ענף `collect-agent` עם required check · XXX (הכרעת Grok) · ZZZZ (שחזור סיסמה/TOTP) · השאר ללא שינוי (ראו 378 + 402).
+
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 597) — שרת+אבטחה: סגירת BBBBB 🟡 (מבקר 385) — קלט שבור בעמוד התשלום הציבורי
 - **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`; `bridge-gabi-engine-*` לא נוגעים ב-`collect-agent/`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
 - **המשימה:** ה-xfail strict של מבקר 385 (BBBBB) — קודם לכל «הבא».
