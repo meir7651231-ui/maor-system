@@ -18,7 +18,13 @@
     "families.docs": false,
     "home.credmetrics": false,
     "courses.punch": false,
-    "home.bdays": false
+    "home.bdays": false,
+    "families.extradetails": false,
+    "courses.wheel": false,
+    "courses.bulkadmin": false,
+    "reports.management": false,
+    "families.finder": false,
+    "courses.roomslive": false
   },
   "terms": {
     "nav.courses": "כיתות",

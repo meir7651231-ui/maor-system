@@ -44,6 +44,9 @@ interface Row {
   card: string;
   exp: string;
   chk: number;
+  email: boolean;
+  /** כמה שולם בכל אחד מחודשי-הדוגמה (לפי תאריך-התשלום) — לאחוז-הגבייה בהיסטוריה */
+  paidBy: Record<string, number>;
 }
 
 export function TuitionCenter(props: { onClose: () => void }) {
@@ -58,7 +61,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
   const [editFile, setEditFile] = useState(false);
   const [fileText, setFileText] = useState('');
   const [newChk, setNewChk] = useState<{ fam: string; no: string; date: string; amt: string } | null>(null);
-  const [addedChk, setAddedChk] = useState<{ fam: string; no: string; date: string; amt: number }[]>([]);
+  const [addedChk, setAddedChk] = useState<{ fam: string; bank: string; no: string; date: string; amt: number }[]>([]);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
@@ -72,6 +75,8 @@ export function TuitionCenter(props: { onClose: () => void }) {
         const due = ens.reduce((a, e) => a + (e.totalDue || 0), 0);
         const paid = ens.reduce((a, e) => a + (e.payments || []).reduce((x, p) => x + p.amount, 0), 0);
         const h = hash(f.id);
+        const paidBy: Record<string, number> = {};
+        for (const e of ens) for (const p of e.payments || []) paidBy[p.date.slice(0, 7)] = (paidBy[p.date.slice(0, 7)] || 0) + p.amount;
         const raw = (ens[0]?.payments?.[0]?.method || METHODS[h % 4]) as Method;
         return {
           id: f.id,
@@ -84,9 +89,11 @@ export function TuitionCenter(props: { onClose: () => void }) {
           bank: BANKS[h % BANKS.length],
           acc: pad(100000 + (h % 899999), 6),
           idn: f.fatherId || pad(h, 9),
-          card: String(1000 + (h % 9000)),
+          card: String(1000 + ((h * 7919 + 13) % 9000)),
           exp: ['12/26', '01/27', '08/27', '05/28', '02/29'][h % 5],
-          chk: 100200 + (h % 800000),
+          chk: 100200 + ((h * 31) % 800000),
+          email: !!f.email,
+          paidBy,
         };
       })
       .filter((r) => r.kids.length > 0);
@@ -97,6 +104,14 @@ export function TuitionCenter(props: { onClose: () => void }) {
   const cc = by('אשראי');
   const chk = by('צ׳ק');
   const debtors = rows.filter((r) => r.debt > 0);
+  const mailable = debtors.filter((r) => r.email);
+  const pctOf = (ym: string) => Math.round((rows.reduce((a, r) => a + (r.paidBy[ym] || 0), 0) / Math.max(1, sum(rows))) * 100);
+  /** שורות-התנועה בקובץ כפי שהוא עכשיו (גם אחרי עריכה) — הכותרת נגזרת מהקובץ, לא מהרשימה */
+  const fileRows = fileText.split('\n').filter((l) => l.startsWith('1'));
+  const fileSum = fileRows.reduce((a, l) => a + (Number(l.slice(35, 48)) || 0) / 100, 0);
+  const hokBack = hok.filter((r) => r.debt > 0 && !marks['h' + r.id]).length;
+  const toDeposit = chk.filter((r) => !marks['c' + r.id + '0']);
+  const chkDeposited = chk.filter((r) => marks['c' + r.id + '0']).length;
   const students = rows.reduce((a, r) => a + r.kids.length, 0);
   const mark = (k: string, v: string) => setMarks((m) => ({ ...m, [k]: v }));
 
@@ -190,7 +205,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
               <>
                 <b>✅ הופקו {students} חיובים · {nis(sum(rows))}</b>
                 <div style={{ fontSize: 13.5, opacity: 0.8, margin: '4px 0 8px' }}>
-                  {hok.length} הוראות קבע עברו לקובץ מס״ב · {cc.length} כרטיסי אשראי ממתינים לחיוב · {chk.length} צ׳קים לפי תאריך הפירעון
+                  {hok.length} משפחות בהוראת קבע עברו לקובץ מס״ב · {cc.length} בכרטיס אשראי ממתינות לחיוב · {chk.length} בצ׳קים, לפי תאריך הפירעון
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Btn sm onClick={() => setTab('הוראות קבע ומס״ב')}>לקובץ מס״ב ←</Btn>
@@ -214,10 +229,10 @@ export function TuitionCenter(props: { onClose: () => void }) {
               {['כסלו', 'חשוון', 'תשרי'].map((mn, i) => (
                 <tr key={mn}>
                   <td><b>{mn} תשפ״ז</b></td>
-                  <td>10/{11 - i}/2026</td>
+                  <td>10/{pad(11 - i, 2)}/2026</td>
                   <td>{students}</td>
                   <td>{nis(sum(rows))}</td>
-                  <td style={good}>{[94, 97, 99][i]}%</td>
+                  <td style={good}>{pctOf('2026-' + pad(11 - i, 2))}%</td>
                 </tr>
               ))}
             </>,
@@ -233,23 +248,23 @@ export function TuitionCenter(props: { onClose: () => void }) {
               📄 הפקת קובץ מס״ב
             </Btn>,
           )}
-          {kpis(kpi(hok.length, 'הרשאות פעילות'), kpi(nis(sum(hok)), 'לחיוב ב-10 בחודש'), kpi(hok.filter((r) => r.debt > 0).length, 'חזרו מהבנק', true))}
+          {kpis(kpi(hok.length, 'הרשאות פעילות'), kpi(nis(sum(hok)), 'לחיוב ב-10 בחודש'), kpi(hokBack, 'חזרו מהבנק — לטיפול', hokBack > 0))}
           {done.masav &&
             okBox(
               <>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 8 }}>
                   <b style={{ marginInlineEnd: 'auto' }}>
-                    <span dir="ltr">MSV-1226.txt</span> · {hok.length} תנועות · {nis(sum(hok))} · <span style={good}>פתוח לעריכה</span>
+                    <span dir="ltr">MSV-1226.txt</span> · {fileRows.length} תנועות · {nis(fileSum)} · <span style={good}>פתוח לעריכה</span>
                   </b>
                   <Btn sm onClick={() => setEditFile((v) => !v)}>{editFile ? '✓ סיום עריכה' : '✎ עריכת הקובץ'}</Btn>
-                  <Btn sm kind="primary" onClick={() => toast('✓ הקובץ MSV-1226.txt מוכן לשידור לבנק')}>⬇ הורדה</Btn>
+                  <Btn sm kind="primary" onClick={() => toast('🔒 בדמו אי אפשר לשמור קבצים למחשב — במערכת שלכם הקובץ נשמר ומוכן לשידור לבנק')}>⬇ שמירה למחשב</Btn>
                 </div>
                 {editFile ? (
                   <textarea dir="ltr" aria-label="תוכן קובץ מס״ב" value={fileText} onChange={(e) => setFileText(e.target.value)} style={{ width: '100%', height: 170, fontFamily: 'monospace', fontSize: 12, textAlign: 'left' }} />
                 ) : (
                   <pre dir="ltr" style={{ margin: 0, maxHeight: 170, overflow: 'auto', fontSize: 12, textAlign: 'left' }}>{fileText}</pre>
                 )}
-                <div style={{ fontSize: 13, opacity: 0.75, marginTop: 6 }}>הקובץ שלכם: אפשר לפתוח אותו, להוריד שורה, לתקן סכום ולהפיק מחדש.</div>
+                <div style={{ fontSize: 13, opacity: 0.75, marginTop: 6 }}>הקובץ שלכם: אפשר לפתוח אותו, להוריד שורה או לתקן סכום — והסיכום למעלה מתעדכן. «הפקת קובץ מס״ב» בונה אותו מחדש מהרשימה.</div>
               </>,
             )}
           {tbl(
@@ -275,7 +290,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
             <Btn key="a" onClick={() => setNewChk({ fam: chk[0]?.name || '', no: '', date: '2027-04-10', amt: String(chk[0]?.monthly || 550) })}>➕ קליטת צ׳ק</Btn>,
             <Btn key="b" kind="primary" disabled={!!busy} onClick={() => run('dep', 'הפקת טופס הפקדה', ['אוסף צ׳קים לפירעון החודש…', 'מסכם לפי בנק…'])}>🏦 טופס הפקדה</Btn>,
           )}
-          {kpis(kpi(chk.length * 3 + addedChk.length, 'צ׳קים בכספת'), kpi(nis(sum(chk)), 'לפירעון ב-10/01'), kpi(chk.filter((r) => r.debt > 0).length, 'צ׳קים שחזרו', true))}
+          {kpis(kpi(chk.length * 3 + addedChk.length - chkDeposited, 'צ׳קים בכספת'), kpi(nis(sum(chk.filter((r) => !marks['c' + r.id + '0']))), 'לפירעון ב-10/01'), kpi(chk.filter((r) => r.debt > 0).length, 'צ׳קים שחזרו', true))}
           {newChk && (
             <div className="card" style={{ padding: '12px 14px', margin: '10px 0', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end' }}>
               <label style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>משפחה
@@ -290,16 +305,30 @@ export function TuitionCenter(props: { onClose: () => void }) {
               <label style={{ display: 'grid', gap: 2, fontSize: 12.5 }}>סכום
                 <input inputMode="numeric" style={{ width: 90 }} value={newChk.amt} onChange={(e) => setNewChk({ ...newChk, amt: e.target.value })} />
               </label>
-              <Btn kind="primary" onClick={() => { setAddedChk((l) => [{ fam: newChk.fam, no: newChk.no || '000000', date: newChk.date.split('-').reverse().join('/'), amt: Number(newChk.amt) || 0 }, ...l]); setNewChk(null); toast('✓ הצ׳ק נקלט לכספת'); }}>שמירה</Btn>
+              <Btn
+                kind="primary"
+                onClick={() => {
+                  const amt = Number(newChk.amt);
+                  if (!/^\d{4,9}$/.test(newChk.no.trim())) return toast('⚠ מספר צ׳ק — 4 עד 9 ספרות');
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(newChk.date)) return toast('⚠ חסר תאריך פירעון');
+                  if (!(amt > 0 && amt < 100000)) return toast('⚠ סכום לא תקין');
+                  const fam = chk.find((r) => r.name === newChk.fam);
+                  setAddedChk((l) => [{ fam: newChk.fam, bank: fam?.bank || '—', no: newChk.no.trim(), date: newChk.date.split('-').reverse().join('/'), amt }, ...l]);
+                  setNewChk(null);
+                  toast('✓ הצ׳ק נקלט לכספת');
+                }}
+              >
+                שמירה
+              </Btn>
               <Btn onClick={() => setNewChk(null)}>ביטול</Btn>
             </div>
           )}
           {done.dep &&
             okBox(
               <>
-                <b>✅ טופס הפקדה ל-10/01/2027 · {chk.length} צ׳קים · {nis(sum(chk))}</b>
+                <b>✅ טופס הפקדה ל-10/01/2027 · {toDeposit.length} צ׳קים · {nis(sum(toDeposit))}</b>
                 <div style={{ fontSize: 13.5, opacity: 0.8, marginTop: 4 }}>
-                  {BANKS.map((b) => [b, chk.filter((r) => r.bank === b)] as const).filter(([, l]) => l.length).map(([b, l]) => `${b}: ${l.length} · ${nis(sum(l))}`).join('  |  ')}
+                  {BANKS.map((b) => [b, toDeposit.filter((r) => r.bank === b)] as const).filter(([, l]) => l.length).map(([b, l]) => `${b}: ${l.length} · ${nis(sum(l))}`).join('  |  ')}
                 </div>
               </>,
             )}
@@ -311,7 +340,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
                   <td><b>{c.date}</b></td>
                   <td>{c.fam}</td>
                   <td>{c.no}</td>
-                  <td>—</td>
+                  <td>{c.bank}</td>
                   <td>{nis(c.amt)}</td>
                   <td style={good}>נקלט עכשיו</td>
                   <td />
@@ -358,7 +387,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
             ['משפחה', 'כרטיס', 'תוקף', 'סכום חודשי', 'חיוב אחרון', ''],
             cc.map((r) => {
               const declined = r.debt > 0;
-              const st = marks['k' + r.id] || (declined ? '⚠ נדחה' : done.cc ? '✓ אושר היום' : '✓ אושר 10/11');
+              const st = marks['k' + r.id] || (declined ? (done.cc ? '⚠ נדחה היום' : '⚠ נדחה 10/11') : done.cc ? '✓ אושר היום' : '✓ אושר 10/11');
               return (
                 <tr key={r.id}>
                   <td><b>{r.name}</b></td>
@@ -378,11 +407,19 @@ export function TuitionCenter(props: { onClose: () => void }) {
         <>
           {bar(
             'מייל אוטומטי להורים',
-            <Btn key="a" kind="primary" disabled={!!busy || done.mail} onClick={() => run('mail', 'שליחת תזכורות חוב', ['בונה רשימת חייבים…', `שולח ${debtors.length} מיילים…`])}>
-              {done.mail ? '✓ התזכורות נשלחו' : `✉ שליחת תזכורת ל-${debtors.length} חייבים`}
+            <Btn key="a" kind="primary" disabled={!!busy || done.mail} onClick={() => run('mail', 'שליחת תזכורות חוב', ['בונה רשימת משפחות חייבות…', `שולח ${mailable.length} מיילים…`])}>
+              {done.mail ? '✓ התזכורות נשלחו' : `✉ תזכורת ל-${mailable.length} משפחות חייבות`}
             </Btn>,
           )}
-          {done.mail && okBox(<b>✅ נשלחו {debtors.length} מיילים · סה״כ חוב {nis(debtors.reduce((a, r) => a + r.debt, 0))}</b>)}
+          {done.mail &&
+            okBox(
+              <>
+                <b>✅ נשלחו {mailable.length} מיילים · סה״כ חוב {nis(mailable.reduce((a, r) => a + r.debt, 0))}</b>
+                {debtors.length > mailable.length && (
+                  <div style={{ fontSize: 13.5, opacity: 0.8, marginTop: 4 }}>ל-{debtors.length - mailable.length} משפחות חייבות אין כתובת מייל — הן ברשימה לטלפון מהמזכירות.</div>
+                )}
+              </>,
+            )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12, marginTop: 10 }}>
             {tbl(
               ['מתי נשלח', 'מה נשלח', 'פעיל'],
@@ -419,6 +456,7 @@ export function TuitionCenter(props: { onClose: () => void }) {
           </div>
         </>
       )}
+      <div style={{ fontSize: 12, opacity: 0.6, marginTop: 12 }}>מסך הדגמה — הפעולות כאן אינן נשמרות ואינן מחייבות, שולחות או משדרות דבר.</div>
     </Modal>
   );
 }

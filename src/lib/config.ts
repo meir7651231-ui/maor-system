@@ -76,11 +76,12 @@ export function supEnforceOn(cfg: OrgConfig): boolean {
 }
 
 /**
- * דמו ציבורי: ‎?org=demo‎ הכללי, או דמו-מולבש ‎?org=demo-<שם>‎ (3.12.2026 — הדמיה לפי תחום
- * ללקוח-פוטנציאלי). כל כללי-הדמו (נעילת-הוצאה, סרט-הדגמה, זריעה, בלי הרחבות) חלים על שניהם.
+ * דמו ציבורי: ‎?org=demo‎ הכללי, או דמו-מולבש מרשימה סגורה (DEMO_SLUGS; 3.12.2026 — הדמיה לפי תחום
+ * ללקוח-פוטנציאלי). **רשימה מפורשת, לא קידומת** — לקוח אמיתי ששמו demo-studio אינו דמו (ratchet). כל כללי-הדמו (נעילת-הוצאה, סרט-הדגמה, זריעה, בלי הרחבות) חלים על שניהם.
  */
+export const DEMO_SLUGS: readonly string[] = ['demo', 'demo-tt'];
 export function isDemoSlug(slug: string | null | undefined): boolean {
-  return slug === 'demo' || (typeof slug === 'string' && slug.startsWith('demo-'));
+  return typeof slug === 'string' && DEMO_SLUGS.includes(slug);
 }
 
 /**
