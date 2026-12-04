@@ -3871,6 +3871,7 @@ class CollectService:
                       (now, self._purged_customer_key(c["id"]), c["id"]))
             cust_n += 1
         self._close_purged_drafts(now)
+        self._close_purged_cards(now)
         # QA: הודעה משולח לא מוכר (customer_id=NULL) = PII של מי שאינו לקוח ⇒ 90 יום מקבלתה
         unk = self.db.q("SELECT id, intent, needs_owner, payload, created_at FROM messages WHERE customer_id IS NULL "
                         "AND direction='in' AND body<>'' AND created_at<=?", (cutoff,))
@@ -5982,6 +5983,21 @@ class CollectService:
                 self.db.x("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? "
                           "WHERE customer_id=? AND state NOT IN ('idle','opted_out')", (now, cid))
             self.audit("system", "drafts_purged", {"customer_id": cid, "n": n})
+        return sum(done.values())
+
+    def _close_purged_cards(self, now: str) -> int:
+        """מנהל 616 (מבקר 400 · OOOOO🟡): ההתממה מרוקנת את גוף ההודעות — כרטיס «דורש טיפול שלך» של הלקוח
+        (callback/legal/dispute, `needs_owner=1`) שעוד היה פתוח (דחה את ההתממה עד תקרת 180 יום, 158א) הגיע
+        ל-/owner/inbox ולמונה תדרוך הבוקר ריק: בלי שם, טלפון ותוכן. עכשיו ⇒ needs_owner=0 + יומן
+        `owner_cards_purged` פעם אחת ללקוח. רץ על כל לקוח מותמם ⇒ גם ריפוי של מה שהותמם לפני 616."""
+        rows = self.db.q("SELECT m.id, m.customer_id FROM messages m JOIN customers c ON c.id=m.customer_id "
+                         "WHERE c.purged_at IS NOT NULL AND m.needs_owner=1")
+        done: dict[int, int] = {}
+        for m in rows:
+            if self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (m["id"],)) == 1:
+                done[m["customer_id"]] = done.get(m["customer_id"], 0) + 1
+        for cid, n in done.items():
+            self.audit("system", "owner_cards_purged", {"customer_id": cid, "n": n})
         return sum(done.values())
 
     def _stop_pending_drafts(self, cid: int) -> None:

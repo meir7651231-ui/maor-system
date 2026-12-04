@@ -37,7 +37,7 @@ def test_purged_customer_drafts_closed_control(svc, purged_with_cards):
     assert not [d for d in svc.inbox.drafts() if d["customer_id"] == c["id"]]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOO: כרטיסי needs_owner של לקוח מותמם נשארים ריקים בדורש-טיפול")
+
 def test_purged_customer_owner_cards_not_empty_ghosts(svc, purged_with_cards):
     c = purged_with_cards
     ghosts = svc.db.q("SELECT id, intent FROM messages WHERE customer_id=? AND needs_owner=1 AND body=''",
