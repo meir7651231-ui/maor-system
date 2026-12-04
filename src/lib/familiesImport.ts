@@ -14,10 +14,13 @@
  *   "גרוש" → 'גרושים'; אחרת 'נשואים' (legacy:957)
  * - טלפונים: '-' → '' (legacy:954) · קהילה ריקה → 'חסידי' (legacy:958)
  * התאמה לקיימות (legacy:960): normName(שם) שווה + (טלפון ריק באחד הצדדים או
- * digits שווים) → עדכון; אחרת חדשה.
+ * digits שווים) → עדכון; אחרת חדשה. הרחבה (4.12.2026): גם טלפון משותף עם
+ * phone2/phones[] של הקיימת, בנרמול 972↔0 (sharesPhone).
  */
 import type { Family, FamilyStatus } from '../types/domain';
 import { normSearch } from './validate';
+import { normPhone } from './dedup';
+import { allFamilyPhones } from '../components/families/lib';
 
 /** שדות המשפחה הנקלטים מהקובץ — הצורה של obj בלגאסי (בלי members/docs). */
 export interface FamilyImportRow {
@@ -52,6 +55,18 @@ function normName(s: string): string {
 
 const clean = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim();
 const digits = (x: string) => (x || '').replace(/\D/g, '');
+
+/**
+ * האם אחד מטלפוני-השורה (טלפון/טלפון2) הוא אחד מטלפוני-המשפחה הקיימת — ראשי, נוסף
+ * או phones[] (בקשת-בעלים 13.10), בנרמול 972↔0 (normPhone; ≥7 ספרות, בלי מספרי-דמה).
+ * 🐛 עד 4.12.2026: ההתאמה הכירה רק את f.phone ⇒ ייבוא-חוזר של משפחה שהמספר בקובץ
+ * נשמר אצלה כ"טלפון נוסף" (או ב-+972) יצר משפחה כפולה. הרחבה בלבד — כל התאמה ישנה נשמרת.
+ */
+function sharesPhone(f: Family, obj: Pick<FamilyImportRow, 'phone' | 'phone2'>): boolean {
+  const mine = new Set(allFamilyPhones(f).map(normPhone).filter((p) => p.length >= 7));
+  if (!mine.size) return false;
+  return [obj.phone, obj.phone2].map(normPhone).some((p) => p.length >= 7 && mine.has(p));
+}
 
 /**
  * פענוח קובץ 13 עמודות — שורה ראשונה נחשבת כותרת ומדולגת (כמו rows.slice(1)
@@ -100,7 +115,7 @@ export function parseFamiliesCsv(rows: string[][], existing: Family[]): Families
     const ex = existing.find(
       (f) =>
         normName(f.name) === normName(name) &&
-        (!digits(obj.phone) || !digits(f.phone) || digits(f.phone) === digits(obj.phone)),
+        (!digits(obj.phone) || !digits(f.phone) || digits(f.phone) === digits(obj.phone) || sharesPhone(f, obj)),
     );
     if (ex) upds.push({ id: ex.id, obj });
     else news.push(obj);
