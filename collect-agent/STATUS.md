@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 609, 4.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 610, 4.12)
+
+## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 610) — שרת: «הבא (½)» של 609 — IIIII 🟠 (מבקר 395): הסדר פגום הקפיא חוב לנצח
+- **צעד 0 (CI):** 6 ריצות `collect-agent` אחרונות ירוקות (עד `601223fa`, 609).
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` WIP-עצור · `gabi-019-inbound` — התוכן כבר בפנים). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **באג (🟠, שרת):** `_sweep_plans` דילג על הסדר עם `installments` פגום (602: `if not items: continue`) ⇒ הסדר `approved`/`proposed` פגום נשאר חי לנצח: `_in_live_plan` אמת ⇒ החשבוניות שלו בלי תזכורות, בלי החמצה/פקיעה ובלי כרטיס «דורש טיפול» — החוב קפוא בשקט (608 הציג תג «פנו לתמיכה» בלבד).
+- **תיקון:** `_release_corrupt_plan` (חדש) — פגום (`_plan_items` ⇒ None; רשימה ריקה נשארת כקודם) ⇒ `superseded` מותנה-במצב (פעם אחת) + יומן `plan_corrupt` (`where: sweep`, `was`) + שחרור השהיית ההסדר (plan_request/plan_accept/cant_pay; השהיה אחרת — «שילמתי»/מחלוקת — נשמרת, אלא אם ללקוח הסדר חי אחר) + כרטיס `plan_corrupt` (needs_owner, `plan_corrupt_text` — בלי פרטי קשר, ניסוח לפי מאושר/הצעה ולפי השהיה שנשארה). התזכורות חוזרות **לאישור** בעל העסק. `_sweep_plans()` מחזיר גם `corrupt`. כותרת עברית `plan_corrupt` ב-`web/src/lib/notices.ts` (המגן `test_owner_notice_titles`).
+- **בדיקות:** `tests/test_mgr610_corrupt_plan_released.py` (23 כולל פרמטרים: מאושר/הצעה × 6 סוגי זבל ⇒ superseded+כרטיס יחיד+לא-חי+אידמפוטנטי · תזכורות חוזרות ולא נשלחות בלי אישור · יומן פעם אחת · השהיות ×3 · תקין ביט-זהה · completed/missed/superseded פגום לא נגוע ×3 · נוסח · כותרת UI). **אומת:** על הקוד הישן 22/23 נכשלות. 2 ה-xfail של IIIII (מבקר 395) ⇒ רגילות.
+- **אימות:** ruff ✓ · ממוקד 23/23 ✓ · pytest מלא 3.13 — ראו commit · web ‏170/170 + tsc ✓ · `./demo.sh --check` ✓.
+- **הבא:** (0) **צעד 0: סטטוס CI של `collect-agent` — אדום ⇒ קודם.** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) מוצר/עיצוב: מסך «יומן פעולות» לבעל העסק (קריאה בלבד מ-`/audit`, תוויות עבריות לכל ה-actions — כולל `*_corrupt`). (3) תשתית בדיקות: fixture `svc_active` (ניסיון פעיל באמת — גם כאן נדרש `_active` ידני; `test_daily_plan_survives_corrupt_installments` של 602 רץ בניסיון שפג ולכן לא מגיע לסבב). (4) שארית סריקה: `inbox.py` `_link_card_dsr`/`_requeue_stopped_for_others` על info חלקי. (5) תשתית: שורת «CI אחרון» אוטומטית. (6) API: דחיית כפולים ב-`/open-list/confirm`. (7) מוצר: כלי «שחרור השהיות יתומות» (מ-604). (8) e2e: `mp-corrupt`/`#pvCorrupt` בדפדפן + כרטיס `plan_corrupt` ב«דורש טיפול».
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 609) — שרת+עיצוב: «הבא (2)» של 608 — תזכורת עם payload פגום אושרה בלי שנראתה
 - **צעד 0 (CI):** 5 ריצות `collect-agent` אחרונות ירוקות (עד `ae18f5d7`, 608).

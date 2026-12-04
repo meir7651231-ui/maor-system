@@ -101,6 +101,16 @@ def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due:
             f"מועד {due}) {got}. היתרה הפתוחה: {templates.fmt_amount(open_agorot, currency)}. " + tail)
 
 
+def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False) -> str:
+    """מנהל 610 (מבקר 395 IIIII): כרטיס לבעל העסק כשנתוני הסדר נפגמו. בלי פרטי קשר — רק שם."""
+    who = name or "לקוח"
+    what = "הסדר התשלומים" if status == "approved" else "הצעת הסדר התשלומים"
+    tail = ("ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד שתבדקו ותחדשו אותן."
+            if still_paused else "התזכורות הרגילות על החשבוניות שלו חוזרות לאישורכם.")
+    return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל כדי שהחוב לא ייתקע בלי מעקב, ו" + tail +
+            " אפשר להציע הסדר חדש; אם זה חוזר — פנו לתמיכה.")
+
+
 def plan_raised_text(name: str | None, number: str, old_agorot: int, new_agorot: int, currency: str = "ILS",
                      csv: bool = False) -> str:
     """מבקר 203: סכום חשבונית עלה בזמן הסדר פעיל. ההסדר ממשיך על מה שאושר; התוספת לא כלולה בו.
@@ -4496,10 +4506,14 @@ class CollectService:
           `approve_plan` דוחה תאריכים שעברו), כדי שלא יחסום.
         מוחזר: מזהי ההסדרים לפי מצב חדש."""
         today = self.clock().date()
-        out: dict[str, list[int]] = {"completed": [], "missed": [], "expired": []}
+        out: dict[str, list[int]] = {"completed": [], "missed": [], "expired": [], "corrupt": []}
         self._clear_completed_offers()   # מנהל 552
         for p in self.db.q("SELECT * FROM plans WHERE status IN ('proposed','approved') ORDER BY id"):
-            items = self._plan_items(p)   # מנהל 602: פגום ⇒ None ⇒ מדולג (הסדר אחד לא מפיל את התכנון היומי)
+            items = self._plan_items(p)   # מנהל 602: פגום ⇒ None (הסדר אחד לא מפיל את התכנון היומי)
+            if items is None:   # מנהל 610 (מבקר 395 IIIII): פגום ⇒ משתחרר + כרטיס, לא קופא לנצח
+                if self._release_corrupt_plan(p, today):
+                    out["corrupt"].append(p["id"])
+                continue
             if not items:
                 continue
             if p["status"] == "proposed":
@@ -4557,6 +4571,28 @@ class CollectService:
             self.audit("system", "plan_missed", {"plan": p["id"], "installment": late["n"], "of": len(items)})
             out["missed"].append(p["id"])
         return out
+
+    def _release_corrupt_plan(self, p, today: date) -> bool:
+        """מנהל 610 (מבקר 395 IIIII 🟠): הסדר `proposed`/`approved` עם `installments` פגום דולג בכל סבב (602) ⇒ נשאר חי
+        לנצח: `_in_live_plan` אמת ⇒ החשבוניות שלו בלי תזכורות, בלי החמצה, בלי פקיעה ובלי כרטיס — החוב קפוא בשקט.
+        עכשיו: ההסדר עובר ל-`superseded` (מותנה במצב — פעם אחת), השהיית ההסדר של הלקוח משתחררת (כמו הוחמץ),
+        יומן `plan_corrupt` (`where: sweep`) וכרטיס «דורש טיפול» `plan_corrupt` — התזכורות הרגילות חוזרות **לאישור**
+        בעל העסק (שום דבר לא יוצא בלי אישור). את הלוח הפגום לא מנחשים; ההצעה בשיחה (אם יש) לא נוגעת (603)."""
+        if self.db.update("UPDATE plans SET status='superseded' WHERE id=? AND status=?",
+                          (p["id"], p["status"])) != 1:
+            return False
+        self.audit("system", "plan_corrupt", {"plan": p["id"], "where": "sweep", "was": p["status"]})
+        cust = self.db.one("SELECT name, paused_reason FROM customers WHERE id=?", (p["customer_id"],))
+        still = ""
+        if not self.db.one("SELECT 1 FROM plans WHERE customer_id=? AND id<>? AND status IN ('proposed','approved')",
+                           (p["customer_id"], p["id"])):
+            still = self._release_plan_pause(p, today, "plan_corrupt_pause_released",
+                                             (cust["paused_reason"] or "") if cust else "")
+        body = plan_corrupt_text(cust["name"] if cust else None, p["status"], still_paused=bool(still))
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
+                  (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))
+        return True
 
     def _clear_completed_offers(self) -> None:
         """מנהל 552: הסדר שהושלם כבר בסנכרון (`_complete_missed_plans`, at_sync) משאיר את ההצעה בשיחה עד ריצת

@@ -39,7 +39,7 @@ def test_control_healthy_plan_releases(svc, clock, which):
     assert st in ("missed", "superseded") and n >= 1 and not live
 
 
-@pytest.mark.xfail(strict=True, reason="IIIII: הסדר פגום מקפיא את החוב לנצח בלי כרטיס לבעל העסק")
+# מנהל 610: IIIII נסגר — xfail ⇒ רגילה
 @pytest.mark.parametrize("which", [0, 1], ids=["approved", "proposed"])
 def test_corrupt_plan_does_not_freeze_debt(svc, clock, which):
     pid = _approved_plan(svc)[which]
