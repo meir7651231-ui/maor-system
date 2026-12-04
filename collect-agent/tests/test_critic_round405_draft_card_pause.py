@@ -31,7 +31,6 @@ def test_money_draft_has_pause_check_control(svc, fake_gi):
 
 
 @pytest.mark.parametrize("pause,disputed", [("distress", 0), ("legal", 1), ("minor", 0)])
-@pytest.mark.xfail(strict=True, reason="VVVVV(א): טיוטה שאינה גבייה ללקוח מושהה — הכרטיס לא אומר שהוא מושהה")
 def test_non_money_draft_card_shows_customer_pause(svc, fake_gi, pause, disputed):
     c = _setup(svc, pause, disputed)
     svc.inbound("sms", c["phone"], "אפשר לקבל עותק של החשבונית?")
@@ -39,7 +38,6 @@ def test_non_money_draft_card_shows_customer_pause(svc, fake_gi, pause, disputed
     assert any(card.get(k) for k in card if "pause" in k), {k: card[k] for k in card if "pause" in k}
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVV(ב): /ui לא מציג את pause_check בכרטיס הטיוטה")
 def test_simple_ui_renders_pause_check():
     html = (Path(__file__).resolve().parents[1] / "app" / "ui.html").read_text(encoding="utf-8")
     assert "pause_check" in html

@@ -137,6 +137,7 @@ function DraftCard({ d }: { d: Draft }) {
           <span className="ms-auto text-xs text-ink-500">{fmtWhenIL(d.created_at)}</span>
         </div>
         <p className="mt-3 font-medium">{d.owner_summary}</p>
+        {d.customer_pause && !d.pause_check && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900" data-testid="draft-customer-pause" role="note">⏸ <b>הלקוח בהשהיה ({d.customer_pause}).</b> שימו לב לנוסח לפני האישור.</p>}
         {d.owner_actions.length > 0 && (
           <ul className="mt-2 space-y-1 text-sm text-ink-700" data-testid="draft-actions" aria-label="מה לעשות">{d.owner_actions.map(a => <li key={a}>☐ {a}</li>)}</ul>
         )}

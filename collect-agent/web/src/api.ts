@@ -162,6 +162,8 @@ export interface Draft {
   /** מנהל 450: בתור מאז + ימים שלמים עד חזרה לאישור / ביטול (inbox._queued_age). חסר בשרת ישן. */
   queued_since?: string | null; queued_days_left?: number | null;
   /** מנהל 562: תגי מנוע מותרים לכרטיס (inbox._CARD_TAGS) — paid_foreign_currency · owner_hold_money · hard_pause_money (623). חסר בשרת ישן. */
+  /** מנהל 623 (מבקר 405 · VVVVV): תיאור חי של השהיית הלקוח (מצוקה/עו״ד/מחלוקת/«מסומן/ת: …») — לכל כרטיס, גם בלי גבייה. חסר בשרת ישן. */
+  customer_pause?: string | null;
   tags?: string[];
 }
 export interface InboundResult { intent: string; escalate?: boolean; escalation?: string; auto_reply?: string | null; draft_id?: number | null; owner_summary?: string; owner_actions?: string[] }

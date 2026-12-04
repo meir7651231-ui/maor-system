@@ -372,11 +372,11 @@ const INTENT={how_to_pay:"שאל/ה איך משלמים",paid_claim:"טוען/ת
   plan_accept:"הסכים/ה להצעת הפריסה",plan_reject:"דחה/תה את הצעת הפריסה"};
 const ESCL={urgent:"דחוף",normal:"לטיפולך"};
 const whenIL=v=>{const d=new Date(v);return isNaN(d)?"":d.toLocaleString("he-IL",{timeZone:"Asia/Jerusalem",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})};
-let cmItems=[],cmBody={},cmAmt={},cmBusy=null,cmArm=null;   // cmArm: critic סבב 97 — הסרה בשתי לחיצות
+let cmItems=[],cmBody={},cmAmt={},cmPause={},cmBusy=null,cmArm=null;   // cmArm: critic סבב 97 — הסרה בשתי לחיצות
 async function loadMsgs(){
   try{cmItems=await api("/conversation/drafts",{},false);$("#cmErr").textContent=""}
   catch(e){if(e.auth)return;$("#cmErr").textContent="הודעות הלקוחות לא נטענו: "+e.message}
-  const live=new Set(cmItems.map(d=>String(d.id)));for(const o of [cmBody,cmAmt])for(const k in o)if(!live.has(k))delete o[k];
+  const live=new Set(cmItems.map(d=>String(d.id)));for(const o of [cmBody,cmAmt,cmPause])for(const k in o)if(!live.has(k))delete o[k];
   drawMsgs()}
 function drawMsgs(){
   const c=$("#cm"),n=cmItems.length;c.hidden=!n&&!$("#cmErr").textContent;
@@ -388,20 +388,25 @@ function drawMsgs(){
     return `<li data-did="${d.id}"><div class="hd">${ESCL[d.escalate]?`<span class="chip ${d.escalate==="urgent"?"urgent":"pending"}">${ESCL[d.escalate]}</span>`:""}<strong>${esc(d.customer)}</strong>
       <span class="slogan">${esc(INTENT[d.intent]||d.intent)} · ${d.channel==="sms"?"SMS":"מייל"}${d.created_at?" · "+esc(whenIL(d.created_at)):""}</span></div>
       <p class="sum">${esc(d.owner_summary||"")}</p>
+      ${d.customer_pause&&!d.pause_check?`<p class="note" data-cpause role="note">⏸ <b>הלקוח בהשהיה (${esc(d.customer_pause)}).</b> שימו לב לנוסח לפני האישור.</p>`:""}
       ${(d.owner_actions||[]).length?`<ul class="acts">${d.owner_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
       <label><span class="lbl">${w?"אין טיוטה. כתבו מענה, או סגרו בלי מענה":"טיוטת המענה של גבי (אפשר לערוך)"}</span>
       <textarea rows="3" aria-label="מענה ל${esc(d.customer)}">${esc(body)}</textarea></label>
       ${odd.length?`<label class="confirm"><input type="checkbox" data-amt${cmAmt[d.id]?" checked":""}><span><b>הסכום נכון, בדקתי.</b> ${esc(odd.map(o=>`חשבונית ${o.number||"(ללא מספר)"}: ${fmtCur(o.amount_agorot,o.currency)} (בדרך כלל ${fmtCur(o.usual_agorot,o.currency)})`).join(" · "))}. אולי הנקודה העשרונית במקום הלא נכון?</span></label>`:""}
+      ${d.pause_check?`<label class="confirm"><input type="checkbox" data-pause${cmPause[d.id]?" checked":""}><span><b>⚠ הלקוח בהשהיה (${esc(d.pause_check)}).</b> הטיוטה כוללת גבייה (קישור תשלום, סכום או הצעה). בדקתי שמתאים לשלוח, או ערכו לתשובה בלי גבייה.</span></label>`:""}
       <div class="decide"><button class="primary" data-a="approve">אישור ושליחה</button><button class="ghost-bad" data-a="reject">סגירה בלי מענה</button><button class="ghost-bad" data-a="optout" title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה">${cmArm===String(d.id)?"⚠ לחצו שוב להסרה סופית":"⛔ הלקוח ביקש הסרה"}</button></div>
       <div class="err" data-e role="alert"></div></li>`}).join("");
   btnsMsgs()}
 function btnsMsgs(){for(const li of $("#cmList").children){const id=li.dataset.did,d=cmItems.find(x=>String(x.id)===id);if(!d)continue;
   const body=(cmBody[id]??(d.body||"")).trim(),odd=(d.amount_check||[]).length,busy=cmBusy!==null||locked;
-  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id]);li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
+  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id])||(!!d.pause_check&&(cmBody[id]??(d.body||""))===(d.body||"")&&!cmPause[id]);li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
 $("#cmList").addEventListener("input",e=>{const li=e.target.closest("li[data-did]");if(!li)return;
   if(e.target.matches("textarea"))cmBody[li.dataset.did]=e.target.value;
-  if(e.target.matches("[data-amt]"))cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()});
-$("#cmList").addEventListener("change",e=>{const li=e.target.closest("li[data-did]");if(li&&e.target.matches("[data-amt]")){cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()}});
+  if(e.target.matches("[data-amt]"))cmAmt[li.dataset.did]=e.target.checked;
+  if(e.target.matches("[data-pause]"))cmPause[li.dataset.did]=e.target.checked;btnsMsgs()});
+$("#cmList").addEventListener("change",e=>{const li=e.target.closest("li[data-did]");if(!li)return;
+  if(e.target.matches("[data-amt]")){cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()}
+  if(e.target.matches("[data-pause]")){cmPause[li.dataset.did]=e.target.checked;btnsMsgs()}});
 $("#cmList").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b||cmBusy!==null)return;
   const li=b.closest("li"),id=li.dataset.did,d=cmItems.find(x=>String(x.id)===id);if(!d)return;const a=b.dataset.a;
   // critic סבב 97: הסרה ע"י בעל העסק (המנוע לא זיהה בקשת הסרה). סופית ⇒ לחיצה ראשונה רק מחמשת
@@ -411,13 +416,13 @@ $("#cmList").addEventListener("click",async e=>{const b=e.target.closest("button
       $("#cmDone").textContent=`${d.customer} הוסר/ה. לא יישלחו אליו/ה עוד תזכורות`;$("#cmDone").hidden=false}
     catch(e){cmBusy=null;btnsMsgs();return failed(e,m=>{li.querySelector("[data-e]").textContent="לא הוסר: "+m})}
     cmBusy=null;await load();return}
-  const body=cmBody[id],payload={...(body!==undefined&&body!==(d.body||"")?{body}:{}),...(cmAmt[id]?{confirm_amount:true}:{})};
+  const body=cmBody[id],payload={...(body!==undefined&&body!==(d.body||"")?{body}:{}),...(cmAmt[id]?{confirm_amount:true}:{}),...(cmPause[id]?{confirm_pause:true}:{})};
   cmBusy=id;btnsMsgs();li.querySelector("[data-e]").textContent="";$("#cmDone").hidden=true;let msg="";
   try{await api(`/conversation/drafts/${id}/${a}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a==="approve"?payload:{})});
     msg=a==="approve"?`המענה ל${d.customer} אושר ונשלח (בדיקה)`:`ההודעה של ${d.customer} נסגרה בלי מענה`}
   catch(e){if(e.already===DONE[a])msg=e.message+". המסך עודכן";
     else{cmBusy=null;btnsMsgs();return failed(e,m=>{li.querySelector("[data-e]").textContent=(a==="approve"?"לא נשלח: ":"לא נסגר: ")+m})}}
-  delete cmBody[id];delete cmAmt[id];cmBusy=null;$("#cmDone").textContent=msg;$("#cmDone").hidden=false;await load()});
+  delete cmBody[id];delete cmAmt[id];delete cmPause[id];cmBusy=null;$("#cmDone").textContent=msg;$("#cmDone").hidden=false;await load()});
 // מנהל 324: מרשם בקשות העיון/התיקון/המחיקה גם ב-/ui. בעל עסק שעובד רק בדשבורד הפשוט (גם demo.sh בלי build) קיבל
 // התראת «📄 בקשת עיון/מחיקה — יש מועד להשיב», ו«✓ טופל» סגר רק את ההודעה ⇒ הבקשה נשארה open והתראות האיחור
 // המשיכו (critic 172). כאן: רק הבקשות הפתוחות מ-GET /dsr (סדר השרת: המועד המוקדם ראשון), ימים שנותרו בימי לוח

@@ -1208,7 +1208,8 @@ class ConversationInbox:
     # ---------- החלטות בעל העסק ----------
     def drafts(self, status: str | None = "queue") -> list[dict]:
         """status='queue' (ברירת מחדל) = כל מה שמחכה לבעל העסק: טיוטות + כרטיסי טיפול."""
-        sql = ("SELECT d.*, c.name customer FROM drafts d JOIN customers c ON c.id=d.customer_id")
+        sql = ("SELECT d.*, c.name customer, c.paused_reason _c_paused, c.disputed _c_disputed "
+               "FROM drafts d JOIN customers c ON c.id=d.customer_id")
         if status == "queue":
             sql += " WHERE d.status IN ('pending_approval','needs_owner')"
             status = None
@@ -1224,10 +1225,12 @@ class ConversationInbox:
             corrupt = acts is None
             if corrupt:
                 acts = ["נתוני הכרטיס פגומים — לבדוק את השיחה ידנית (או לפנות לתמיכה)"]
-            out.append(self._with_queue_reason(dict(r) | {
+            row = dict(r)
+            cpause = _customer_pause_he(row.pop("_c_paused", None), row.pop("_c_disputed", 0))
+            out.append(self._with_queue_reason(row | {
                 "owner_actions": [source_wording(str(a), system) for a in acts],
                 "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt,
-                "pause_check": self._pause_check(r, r["body"] or "", False)}))
+                "pause_check": self._pause_check(r, r["body"] or "", False), "customer_pause": cpause}))
         return out
 
     def _amount_check(self, dr) -> list[dict]:
@@ -1567,6 +1570,18 @@ _ESC_ORDER = (Escalation.NONE, Escalation.NORMAL, Escalation.URGENT)
 _HOLD_HE = {"minor": "קטין/ה", "deceased": "נפטר/ה", "insolvency": "הליך חדלות פירעון"}   # מנהל 621
 _HARD_PAUSES = ("minor", "deceased", "insolvency", "distress", "legal", "dispute")
 _PAUSE_HE = {"distress": "מצוקה", "legal": "הליך משפטי / עו״ד", "dispute": "מחלוקת"}   # מנהל 622
+
+
+def _customer_pause_he(paused_reason, disputed) -> str | None:
+    """מנהל 623 (מבקר 405 · VVVVV 🟡): תיאור חי של השהיית הלקוח לכל כרטיס בתור — גם כשהטיוטה אינה גבייה («עותק
+    חשבונית» ממי שבמצוקה / מיוצג ע״י עו״ד / קטין/ה). `pause_check` נשאר לחסימת אישור של נוסח גבייה. חי (לא תג שנשמר
+    בזמן הניסוח) ⇒ אחרי «חידוש» הכרטיס מפסיק לומר «בהשהיה». הבטחת תשלום / השהיה רכה ⇒ None."""
+    base = (paused_reason or "").split(":", 1)[0]
+    if base in _HOLD_HE:
+        return f"מסומן/ת: {_HOLD_HE[base]}"
+    if base in _PAUSE_HE:
+        return _PAUSE_HE[base]
+    return _PAUSE_HE["dispute"] if disputed else None
 # מנהל 622 (UUUUU): סכום בנוסח — «₪» בכל מקום, או ספרות ליד ש״ח/ש"ח/שקל/שקלים/NIS/ILS (לפני או אחרי)
 _AMOUNT_RE = re.compile(r"₪|\d[\d,.]*\s*(?:ש[״\"'׳]?ח(?![א-ת])|שקל|NIS\b|ILS\b)|(?:NIS|ILS)\s*\d", re.I)
 
