@@ -3843,6 +3843,14 @@ class CollectService:
                                    "AND detail=?", (json.dumps({"customer_id": c["id"]}),)):
                     self.audit("system", "purge_deferred_open_card", {"customer_id": c["id"]})
                 continue
+            # מנהל 615 (מבקר 399 · NNNNN🟠): בקשת עיון/תיקון פתוחה (30 יום מענה לפי החוק) ⇒ לא מתממים עכשיו —
+            # אחרת «⬇ ייצוא מידע» ריק, המרשם מציג בקשה בלי לקוח והכרטיס מרוקן. ההתממה ממשיכה אחרי סגירת הבקשה.
+            # בקשת מחיקה לא דוחה (ההתממה עונה עליה). תקרה: בקשה שהתקבלה לפני 2×RETENTION_DAYS לא דוחה עוד.
+            if self._has_open_dsr(c["id"]):
+                if not self.db.one("SELECT 1 FROM audit WHERE action='purge_deferred_open_dsr' "
+                                   "AND detail=?", (json.dumps({"customer_id": c["id"]}),)):
+                    self.audit("system", "purge_deferred_open_dsr", {"customer_id": c["id"]})
+                continue
             self.db.x("UPDATE messages SET body='', payload=NULL WHERE customer_id=?", (c["id"],))
             # QA: גם טיוטות (כתובת יעד + גוף + סיכום לבעל העסק), מצב שיחה וטוקני הסרה
             if self._table_exists("drafts"):
@@ -3907,6 +3915,16 @@ class CollectService:
             if customer_id in _linked_ids(m["payload"]):
                 self.db.x("UPDATE messages SET payload=? WHERE id=?",
                           (_scrub_linked_names(m["payload"], only=customer_id), m["id"]))
+
+    def _has_open_dsr(self, customer_id: int) -> bool:
+        """מנהל 615 (מבקר 399 · NNNNN): בקשת עיון/תיקון פתוחה ⇒ ההתממה נדחית (הלקוח זכאי לעיין/לתקן את מה שקיים).
+        מחיקה — לא דוחה. תקרה 2×RETENTION_DAYS מקבלת הבקשה, כדי שבקשה שנשכחה לא תשמור PII לעולם."""
+        if not self._table_exists("dsr"):
+            return False
+        floor = _iso(self.clock() - timedelta(days=2 * RETENTION_DAYS))
+        return self.db.one("SELECT 1 FROM dsr WHERE customer_id=? AND status='open' AND "
+                           "kind IN ('access','correction') AND received_at>?",
+                           (customer_id, floor)) is not None
 
     def _has_open_card(self, customer_id: int) -> bool:
         """critic 158א: כרטיס **דחוף** פתוח (טיוטה escalate='urgent' שבעל העסק עוד לא טיפל בה) ⇒ ההתממה נדחית.

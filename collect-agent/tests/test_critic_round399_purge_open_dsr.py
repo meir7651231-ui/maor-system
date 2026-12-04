@@ -26,7 +26,6 @@ def test_control_purged_without_dsr(svc, closed_cust):
     assert svc.db.one("SELECT phone FROM customers WHERE id=?", (closed_cust["id"],))["phone"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNN: התממה בזמן בקשת עיון/תיקון פתוחה")
 @pytest.mark.parametrize("kind", ["access", "correction"])
 def test_open_dsr_defers_purge(svc, closed_cust, kind):
     dsr.open_request(svc, closed_cust["id"], kind, "sms", note="בקשה מהלקוח")
