@@ -111,6 +111,15 @@ def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False)
             " אפשר להציע הסדר חדש; אם זה חוזר — פנו לתמיכה.")
 
 
+def plan_expired_text(name: str | None, paused: bool = True) -> str:
+    """מנהל 613: בקשת פריסה של לקוח שלא אושרה עד המועד הראשון שבהצעה. בלי פרטי קשר — רק שם."""
+    who = name or "לקוח"
+    tail = ("התזכורות אליו מושהות מאז הבקשה ולא יחזרו מעצמן — הציעו הסדר חדש ב«הסדרי תשלומים», "
+            "או חדשו את התזכורות בכרטיס הלקוח." if paused else
+            "אם עדיין מתאים — הציעו הסדר חדש ב«הסדרי תשלומים».")
+    return f"{who} ביקש/ה פריסה לתשלומים, וההצעה לא אושרה עד המועד הראשון שבה — היא בוטלה ולא תישלח. " + tail
+
+
 def plan_raised_text(name: str | None, number: str, old_agorot: int, new_agorot: int, currency: str = "ILS",
                      csv: bool = False) -> str:
     """מבקר 203: סכום חשבונית עלה בזמן הסדר פעיל. ההסדר ממשיך על מה שאושר; התוספת לא כלולה בו.
@@ -4520,6 +4529,7 @@ class CollectService:
                 if date.fromisoformat(items[0]["due"]) < today and self.db.update(
                         "UPDATE plans SET status='superseded' WHERE id=? AND status='proposed'", (p["id"],)) == 1:
                     self.audit("system", "plan_proposal_expired", {"plan": p["id"]})
+                    self._expire_proposal_side_effects(p)   # מנהל 613
                     out["expired"].append(p["id"])
                 continue
             ids = self._plan_invoice_ids(p)
@@ -4596,6 +4606,33 @@ class CollectService:
                   "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
                   (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))
         return True
+
+    def _expire_proposal_side_effects(self, p) -> None:
+        """מנהל 613: הצעת פריסה `proposed` שהמועד הראשון שלה עבר בלי אישור עברה ל-`superseded` (332) — אבל שלושה
+        דברים נשארו תקועים: (1) טיוטת ההצעה ללקוח («…החל מ-15.11») נשארה `pending_approval` ⇒ בעל העסק אישר אותה
+        ויצאה ללקוח הצעה עם מועד שעבר, על הסדר שכבר לא קיים; (2) השהיית `plan_request` נשארה בלי שום כרטיס ⇒ החוב קפוא
+        בשקט; (3) השיחה נשארה `awaiting_plan_reply` ⇒ «מאשר» = plan_accept על הסדר שלא קיים: השהיה
+        חוזרת + טיוטה «ההסדר הועבר לאישור סופי» (כמו LLLLL/612). עכשיו: הטיוטות הממתינות נסגרות
+        (`system:plan_expired`), ההצעה בשיחה יורדת (רק אם היא הלוח של ההסדר — `_clear_plan_offer`), וכרטיס אחד לבעל
+        העסק — רק כשהייתה בקשה ממתינה (הצעה שבעל העסק יצר בעצמו ב-/plans ולא אישר — בלי כרטיס, כמו קודם).
+        ההשהיה **לא** משתחררת אוטומטית: לקוח שביקש פריסה ולא נענה לא מקבל תזכורת גבייה אוטומטית (סימולציית 60 הימים,
+        `test_e2e`, נועלת זאת) — הכרטיס הופך את ההקפאה לגלויה, ובעל העסק מכריע (הצעה חדשה / חידוש)."""
+        try:
+            n = self.db.update("UPDATE drafts SET status='superseded', decided_by='system:plan_expired' "
+                               "WHERE plan_id=? AND status IN ('pending_approval','needs_owner')", (p["id"],))
+        except self.db.OperationalError:   # טבלת הטיוטות נוצרת רק עם מנוע השיחה
+            n = 0
+        if n:
+            self.audit("system", "plan_drafts_superseded", {"plan": p["id"], "by": "system:plan_expired"})
+        self._clear_plan_offer(p)
+        if not n:
+            return
+        cust = self.db.one("SELECT name, paused_reason FROM customers WHERE id=?", (p["customer_id"],))
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(?,'system','owner',?,'plan_proposal_expired',1,?,?)",
+                  (p["customer_id"], plan_expired_text(cust["name"] if cust else None,
+                                                       paused=bool(cust and cust["paused_reason"])),
+                   f"plan_expired:{p['id']}", _iso(self.clock())))
 
     def _clear_corrupt_plan_offer(self, p) -> None:
         """מנהל 612 (מבקר 397 LLLLL 🟠): הסדר פגום שוחרר (610) — אבל השיחה נשארה `awaiting_plan_reply` ⇒ «מאשר» של

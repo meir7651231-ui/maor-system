@@ -137,7 +137,8 @@ jobs:
   # ה-e2e החי אוכף: 409/401 רק צפויים ומאומתים, סגירת טיוטת plan_request מול השרת, בלי גלילה רוחבית בדסקטופ/מובייל.
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # מנהל 613: 20 ⇒ 25 — ריצה רגילה ~10 דק׳; מרווח לניסיון התקנה חוזר אחד בלי לגעת בבדיקות
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: collect-agent/web
@@ -170,7 +171,16 @@ jobs:
       # הפעלה 196 (critic סבב 71 💡1): playwright הוא devDependency מדויק ב-package-lock (עם integrity),
       # מותקן ב-npm ci למעלה. בלי npm i -g ובלי npx -y (מחוץ לנעילה). --no-install: הבינארי המקומי בלבד.
       - name: Playwright (מהנעילה, chromium בלבד)
-        run: npx --no-install playwright install --with-deps chromium
+        # מנהל 613: ריצה 47277826555 — ההתקנה (רגיל 20–60 ש׳) נתקעה 18 דק׳ ובלעה את ה-timeout של הג׳וב ⇒ cancelled.
+        # כל ניסיון עד 4 דק׳, עד 3 ניסיונות; הצעד כולו נכשל מהר (13 דק׳) במקום לבלוע את הג׳וב.
+        timeout-minutes: 13
+        run: |
+          for i in 1 2 3; do
+            timeout 240 npx --no-install playwright install --with-deps chromium && exit 0
+            echo "::warning::התקנת Playwright נכשלה/נתקעה (ניסיון $i) — מנסה שוב"
+            sleep 5
+          done
+          exit 1
       - name: לוג השרתים של בדיקות הדפדפן ⇒ תיקיית הצילומים (עולה כ-artifact בכישלון)
         # ההקשר runner לא זמין ב-env ברמת הג'וב (ריצה 479 נפסלה על זה) ⇒ דרך GITHUB_ENV. e2e/lib.mjs srvStdio
         run: echo "E2E_LOG_DIR=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
