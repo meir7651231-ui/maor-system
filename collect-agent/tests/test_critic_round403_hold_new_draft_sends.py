@@ -34,7 +34,6 @@ def test_draft_before_mark_blocked_control(svc, cust):
 
 
 @pytest.mark.parametrize("reason", ["minor", "deceased", "insolvency"])
-@pytest.mark.xfail(strict=True, reason="SSSSS: טיוטת קישור תשלום שנוצרה אחרי סימון ר-6 נשלחת באישור רגיל")
 def test_draft_after_mark_not_sent_blindly(svc, cust, reason):
     svc.set_hold(cust["id"], reason)
     svc.inbound("sms", cust["phone"], "איך אפשר לשלם?")

@@ -37,7 +37,7 @@ from .conversation import (
     respond,
 )
 from .llm import load_classifier
-from .policy import TZ, invoice_too_old
+from .policy import OWNER_HOLDS, TZ, invoice_too_old
 
 # critic 3.6.7 / סבב 169: מקור יחיד לאזהרת מייל לא מאומת (טיוטה ישירה וטיוטה אחרי שיוך כרטיס)
 UNVERIFIED_EMAIL_NOTE = " ⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח."
@@ -651,6 +651,7 @@ class ConversationInbox:
                             tags=d.tags + ("plan_held_protected",),
                             owner_actions=d.owner_actions + (
                                 f"בקשת פריסה בזמן השהיה ({base or 'מחלוקת'}) — לא הוצע הסדר; לבדוק לפני כל הצעה",))
+        d = self._hold_money_reply(cust, d)
         # critic 165: «מספר שגוי» כוונה **משנית** (ליד הסרה/גיל) ⇒ סימון צד-שלישי ב-payload, כדי שייצוא בקשת
         # העיון (customer_data_export) לא ימסור ללקוחה את תוכן ההודעה של הזר. ה-intent הראשי לא משתנה.
         third = Intent.WRONG_PERSON in d.all_intents
@@ -1010,6 +1011,49 @@ class ConversationInbox:
                        owner_actions=d.owner_actions + (
                            "לבדוק אם הבקשה שייכת לחשבונית שעברה ללקוח אחר לפני שמציעים הסדר/מאשרים מועד",))
 
+    def _owner_hold_of(self, cid) -> str | None:
+        """מנהל 621: סימון ר-6 הפעיל של הלקוח (minor/deceased/insolvency) או None."""
+        row = self.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))
+        base = ((row["paused_reason"] if row else "") or "").split(":", 1)[0]
+        return base if base in OWNER_HOLDS else None
+
+    def _hold_money_reply(self, cust, d: Decision) -> Decision:
+        """מנהל 621 (מבקר 403 · SSSSS 🟠): 359 עוצר תשובות שנוסחו *לפני* סימון ר-6, אבל תשובת גבייה שנוסחה *אחרי*
+        הסימון («איך אפשר לשלם?» מקטין/ה, ממשפחת נפטר/ת, ממי שבהליך) נוצרה pending_approval עם קישור תשלום ו«אישור»
+        שלח מיד — ההגנה תלתה בתזמון. עכשיו: תחת סימון ר-6 תשובת גבייה (כוונת כסף / ₪ / קישור תשלום) לא מנוסחת —
+        כרטיס «דורש טיפול» עם הסבר; `approve_draft` חוסם גם נוסח שבעל העסק כותב עם קישור/סכום (`_hold_blocks`)."""
+        hold = self._owner_hold_of(cust["id"])
+        if not hold or not d.reply or not self._is_money_text(d.reply, d.intent.value, False):
+            return d
+        return replace(d, reply=None, auto_send=False, tags=d.tags + ("owner_hold_money",),
+                       escalate=max(d.escalate, Escalation.NORMAL, key=lambda e: _ESC_ORDER.index(e)),
+                       owner_summary=(d.owner_summary or "") + f" ⛔ הלקוח מסומן ({_HOLD_HE[hold]}) — "
+                                                               "תשובת גבייה לא נוסחה.",
+                       owner_actions=d.owner_actions + (
+                           f"הלקוח מסומן {_HOLD_HE[hold]}: לא שולחים קישור תשלום/סכום/הצעה. אפשר לענות בלי "
+                           "גבייה, או «חידוש» בכרטיס הלקוח אם הסימון שגוי",))
+
+    def _is_money_text(self, text: str, intent: str, edited: bool, plan_id=None) -> bool:
+        """תשובת גבייה: הצעת פריסה, סכום, קישור תשלום (ישיר או מקוצר /p/), או כוונת כסף שלא נערכה."""
+        if plan_id or "₪" in (text or ""):
+            return True
+        base = self.svc.s.public_base_url
+        if base and f"{base}/p/" in (text or ""):
+            return True
+        link = (self.svc.s.payment_link or "").strip()
+        if link and link in (text or ""):
+            return True
+        return not edited and intent in _MONEY_INTENTS
+
+    def _hold_blocks(self, dr, text: str, edited: bool) -> str | None:
+        """מנהל 621: הודעת חסימה לאישור תשובת גבייה ללקוח שמסומן ר-6 — בלי קשר למתי נוסחה."""
+        hold = self._owner_hold_of(dr["customer_id"])
+        if hold and dr["intent"] not in ("opt_out", "wrong_person") and self._is_money_text(
+                text, dr["intent"], edited, dr["plan_id"]):
+            return (f"הלקוח מסומן ({_HOLD_HE[hold]}), ולכן לא נשלחת אליו תשובת גבייה (קישור תשלום, סכום או הצעה). "
+                    "אפשר לכתוב תשובה בלי גבייה, או «חידוש» בכרטיס הלקוח אם הסימון שגוי")
+        return None
+
     def _stop_approved_on_protective(self, cid: int, d: Decision) -> int:
         """מנהל 360 (מבקר 206🔴): `_draft` מחליף רק `pending_approval` ⇒ תשובה שבעל העסק אישר בערב וממתינה לחלון
         (`approved`) יצאה בבוקר אחרי «אני בן 16» / «אבא שלי נפטר» / עו״ד / פשיטת רגל / אשפוז — קישור תשלום לקטין,
@@ -1172,6 +1216,10 @@ class ConversationInbox:
                              "יש לאשר במפורש שהסכום נכון (confirm_amount)")
         if dr["status"] == "needs_owner" and not (body or "").strip():
             raise ValueError("אין טיוטה — כתבו תשובה או סגרו את הכרטיס")
+        will_edit = body is not None and body.strip() != dr["body"]
+        blocked = self._hold_blocks(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 621
+        if blocked:
+            raise ValueError(blocked)
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
         text = dr["body"]
         edited = 0
@@ -1471,6 +1519,7 @@ _MONEY_INTENTS = {Intent.PLAN_REQUEST.value, Intent.PLAN_ACCEPT.value, Intent.PL
                   Intent.PAID_CLAIM.value}
 # השהיות "קשות": רק בעל העסק משחרר, ולא מוחלפות בסיבה רכה יותר
 _ESC_ORDER = (Escalation.NONE, Escalation.NORMAL, Escalation.URGENT)
+_HOLD_HE = {"minor": "קטין/ה", "deceased": "נפטר/ה", "insolvency": "הליך חדלות פירעון"}   # מנהל 621
 _HARD_PAUSES = ("minor", "deceased", "insolvency", "distress", "legal", "dispute")
 
 

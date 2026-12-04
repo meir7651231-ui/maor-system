@@ -45,4 +45,6 @@ def test_held_draft_waits_for_owner_and_is_audited(svc):
     r = svc.inbound("sms", "0501234567", "איך משלמים?")
     assert svc.db.one("SELECT status FROM drafts WHERE id=?", (r["draft_id"],))["status"] in (
         "pending_approval", "needs_owner")
-    assert svc.db.one("SELECT 1 FROM audit WHERE action='safe_auto_held'")
+    # מנהל 621 (SSSSS): תחת השהיית קטין/פטירה/חדלות תשובת גבייה כבר לא מנוסחת (כרטיס needs_owner, auto_send=False
+    # מראש) ⇒ אין מה «לעצור» ב-safe_auto. אחד מהשניים חייב להתקיים: audit safe_auto_held או כרטיס owner_hold_money.
+    assert svc.db.one("SELECT 1 FROM audit WHERE action='safe_auto_held'") or "owner_hold_money" in r["tags"]
