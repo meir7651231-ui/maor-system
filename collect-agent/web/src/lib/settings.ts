@@ -54,6 +54,22 @@ export interface DesignSettings {
   /** מנהל 565: מקור השם (manual/greeninvoice/default) ושער האישור החד-פעמי לשם שסומן כפרסומי. שרת ישן ⇒ חסר. */
   business_name_source?: string;
   business_name_promo?: { needs_ack: boolean; acked: { name: string; by: string; at: string } | null; explain: string };
+  /** מנהל 606: הגדרות שמורות שנפגמו ואופסו לברירת המחדל (מפתחות). חסר כשאין / בשרת ישן. */
+  corrupt_settings?: string[];
+}
+/** מנהל 609 (מבקר 395 · JJJJJ): שמות עבריים להגדרות שהשרת עלול לאפס (settings_api.EDITABLE + holidays). */
+export const SETTING_LABEL: Record<string, string> = {
+  business_name: 'שם העסק', sms_sender_id: 'שם השולח ב-SMS', payment_provider: 'ספק התשלום',
+  payment_link: 'קישור התשלום', email_reply_to: 'כתובת התשובה (Reply-To)', extra_holidays: 'ימי חג נוספים',
+  holidays: 'ימי חג נוספים', sms_two_way: 'תשובות ב-SMS', owner_name: 'שם בעל העסק', vat_id: 'מספר עוסק/ח.פ.',
+  source_system: 'מקור הנתונים',
+};
+/** מנהל 609: 606 איפס הגדרה פגומה לברירת המחדל בשקט מבחינת המסך ⇒ הודעה גלויה. אין ⇒ null. */
+export function corruptSettingsText(keys: readonly string[] | undefined | null): string | null {
+  const names = [...new Set((keys ?? []).map(k => SETTING_LABEL[k] ?? k))];
+  if (!names.length) return null;
+  const head = names.length === 1 ? 'הגדרה שמורה אחת נפגמה ואופסה' : `${names.length} הגדרות שמורות נפגמו ואופסו`;
+  return `${head} לברירת המחדל: ${names.join(', ')}. בדקו את הערכים למטה ושמרו אותם מחדש.`;
 }
 /** מנהל 565: השרת דחה שם שסומן כפרסומי וממתין לאישור חד-פעמי (לא חסימה). */
 export const PROMO_ACK_FIELD = 'business_name_promo_ack';

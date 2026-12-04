@@ -4,7 +4,7 @@ import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { RULES } from '../lib/domain.ts';
-import { diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -149,6 +149,10 @@ export function Settings() {
       )}
       {live && <HolidayBanner where="settings" />}
       {loadErr && <p role="alert" className="text-critical-ink font-bold">לא הצלחנו לטעון את ההגדרות: {loadErr}</p>}
+      {/* מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings (606) — הגדרה שמורה פגומה אופסה; היה: לא הוצג באף מסך */}
+      {live && corruptSettingsText(server?.corrupt_settings) && <div role="alert" data-testid="settings-corrupt"
+        className="rounded-2xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 p-4 text-sm">
+        <b>⚠️ {corruptSettingsText(server?.corrupt_settings)}</b> אם זה חוזר, פנו לתמיכה.</div>}
 
       <Card className="p-5 space-y-4">
         <h2 className="text-lg font-extrabold">פרטי העסק{ownerOnly && <OwnerBadge />}</h2>

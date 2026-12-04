@@ -118,3 +118,11 @@ def test_app_disables_approve_on_corrupt():
     assert "!!pv && previewApprovable(pv) && blockKind" in MP
     assert 'data-testid="mp-corrupt"' in MP
     assert "export const previewApprovable" in API_TS
+
+
+def test_settings_screen_shows_corrupt_settings():
+    """מבקר 395 · JJJJJ (חלק ג׳): corrupt_settings (606) לא הוצג באף מסך."""
+    st = (ROOT / "web/src/pages/Settings.tsx").read_text(encoding="utf-8")
+    lib = (ROOT / "web/src/lib/settings.ts").read_text(encoding="utf-8")
+    assert 'data-testid="settings-corrupt"' in st and "corruptSettingsText(server?.corrupt_settings)" in st
+    assert "corrupt_settings?: string[]" in lib

@@ -48,7 +48,7 @@ def test_corrupt_plan_does_not_freeze_debt(svc, clock, which):
     assert (not live and n >= 1) or card, (st, n, live)
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJ: אישור תזכורת שה-payload שלה פגום — נוסח שלא הוצג")
+# מנהל 609: JJJJJ נסגר — xfail ⇒ רגילה
 def test_corrupt_reminder_not_approvable(svc):
     svc.sync()
     rid = svc.plan()[0]
@@ -58,12 +58,12 @@ def test_corrupt_reminder_not_approvable(svc):
         svc.approve(rid, confirm_open=True)
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJ: MessagePreview לא קורא corrupt ⇒ בלי נוסח, אישור פעיל")
+# מנהל 609: JJJJJ נסגר — xfail ⇒ רגילה
 def test_preview_ui_reads_corrupt():
     assert "corrupt" in (ROOT / "web/src/components/MessagePreview.tsx").read_text(encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJ: corrupt_settings (606) לא מוצג במסך ההגדרות")
+# מנהל 609: JJJJJ נסגר — xfail ⇒ רגילה
 def test_settings_ui_reads_corrupt_settings():
     src = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "web/src").rglob("*.tsx"))
     assert "corrupt_settings" in src

@@ -2006,3 +2006,12 @@ test('מנהל 609: תצוגה מקדימה פגומה (corrupt) — אין אי
   assert.match(BLOCK_LABEL.payload_corrupt, /בוטלה/);
   assert.equal(blockKind('payload_corrupt'), 'hard');
 });
+
+import { corruptSettingsText } from '../src/lib/settings.ts';
+test('מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings ⇒ הודעה עברית; אין ⇒ null', () => {
+  assert.equal(corruptSettingsText(undefined), null);
+  assert.equal(corruptSettingsText([]), null);
+  assert.equal(corruptSettingsText(['payment_link']), 'הגדרה שמורה אחת נפגמה ואופסה לברירת המחדל: קישור התשלום. בדקו את הערכים למטה ושמרו אותם מחדש.');
+  assert.match(corruptSettingsText(['business_name', 'mystery_key'])!, /^2 הגדרות שמורות נפגמו ואופסו לברירת המחדל: שם העסק, mystery_key\./);
+  assert.match(corruptSettingsText(['holidays', 'extra_holidays'])!, /^הגדרה שמורה אחת/);   // אותה תווית ⇒ פעם אחת
+});
