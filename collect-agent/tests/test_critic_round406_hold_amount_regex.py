@@ -28,7 +28,6 @@ def test_amount_with_currency_word_blocked_control(svc, fake_gi):
 
 @pytest.mark.parametrize("body", ["היתרה היא 1200, נשמח שתסדירו", "היתרה אלף ומאתיים שקל", "נשארו 1.2K לתשלום",
                                   "היתרה 1,200.00"])
-@pytest.mark.xfail(strict=True, reason="WWWWW: נוסח גבייה בלי תבנית מוכרת עוקף את חסימת ר-6")
 def test_collection_text_without_known_pattern_not_sent_to_marked(svc, fake_gi, body):
     did = _held_draft(svc)
     with pytest.raises(ValueError):

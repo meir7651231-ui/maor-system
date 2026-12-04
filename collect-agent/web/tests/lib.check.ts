@@ -479,7 +479,7 @@ test('עמוד החייב: מספר חשבונית ריק ⇒ «(ללא מספר
 test('תשובות לקוחות: סכום חריג ⇒ תיבת «הסכום נכון» והכפתור שולח confirm_amount', () => {
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(inbox, /data-testid="draft-confirm-amount"/);
-  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount, confirmPause\)/);
+  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount, confirmPause, confirmHold\)/);
   assert.match(inbox, /odd\.length > 0 && !confirmAmount/);
 });
 
@@ -2026,4 +2026,13 @@ test('מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings ⇒ הודעה עב
   assert.equal(corruptSettingsText(['payment_link']), 'הגדרה שמורה אחת נפגמה ואופסה לברירת המחדל: קישור התשלום. בדקו את הערכים למטה ושמרו אותם מחדש.');
   assert.match(corruptSettingsText(['business_name', 'mystery_key'])!, /^2 הגדרות שמורות נפגמו ואופסו לברירת המחדל: שם העסק, mystery_key\./);
   assert.match(corruptSettingsText(['holidays', 'extra_holidays'])!, /^הגדרה שמורה אחת/);   // אותה תווית ⇒ פעם אחת
+});
+
+test('מנהל 625 (WWWWW): לקוח מסומן ר-6 ⇒ תיבת confirm_hold, הכפתור כבוי לנוסח ערוך עד הסימון', () => {
+  const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
+  const apiSrc = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+  assert.match(inbox, /data-testid="draft-confirm-hold"/);
+  assert.match(inbox, /!!d\.hold_check && body !== d\.body && !confirmHold/);
+  assert.match(apiSrc, /hold_check\?: string \| null/);
+  assert.match(apiSrc, /confirmHold \? \{ confirm_hold: true \}/);
 });

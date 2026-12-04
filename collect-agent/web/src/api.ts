@@ -157,6 +157,8 @@ export interface Draft {
   amount_check?: AmountCheck[];
   /** מנהל 622: הלקוח בהשהיה (מצוקה/עו״ד/מחלוקת) והטיוטה כוללת גבייה ⇒ אישור מפורש (confirm_pause). חסר בשרת ישן. */
   pause_check?: string | null;
+  /** מנהל 625 (WWWWW): הלקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) ⇒ נוסח ערוך נשלח רק עם confirm_hold. חסר בשרת ישן. */
+  hold_check?: string | null;
   /** status=approved בלבד: למה עוד לא נשלח (outside_window / trial_expired / restore_hold / retry) */
   queued_reason?: string; decided_at?: string | null;
   /** מנהל 450: בתור מאז + ימים שלמים עד חזרה לאישור / ביטול (inbox._queued_age). חסר בשרת ישן. */
@@ -233,7 +235,7 @@ export const api = {
   /** מבקר 270🟡: תשובות שאושרו וממתינות בתור (שירות עצור / חלון שליחה) — עם queued_reason */
   queuedDrafts: () => j<Draft[]>('/conversation/drafts?status=approved'),
   /** confirmAmount (critic סבב 48): טיוטה עם כסף ללקוח עם סכום חריג — אישור מפורש (השרת מחייב). */
-  approveDraft: (id: number, body?: string, confirmAmount = false, confirmPause = false) => j<{ status: string; queued_reason?: string }>(`/conversation/drafts/${id}/approve`, { method: 'POST', body: JSON.stringify({ ...(body === undefined ? {} : { body }), ...(confirmAmount ? { confirm_amount: true } : {}), ...(confirmPause ? { confirm_pause: true } : {}) }) }),
+  approveDraft: (id: number, body?: string, confirmAmount = false, confirmPause = false, confirmHold = false) => j<{ status: string; queued_reason?: string }>(`/conversation/drafts/${id}/approve`, { method: 'POST', body: JSON.stringify({ ...(body === undefined ? {} : { body }), ...(confirmAmount ? { confirm_amount: true } : {}), ...(confirmPause ? { confirm_pause: true } : {}), ...(confirmHold ? { confirm_hold: true } : {}) }) }),
   rejectDraft: (id: number) => j<unknown>(`/conversation/drafts/${id}/reject`, { method: 'POST' }),
   /** critic סבב 97: בעל העסק קרא בקשת הסרה שהמנוע לא זיהה ⇒ מסיר את הלקוח (סופי, כמו קישור ההסרה). */
   optOut: (cid: number) => j<unknown>(`/customers/${cid}/opt-out`, { method: 'POST' }),

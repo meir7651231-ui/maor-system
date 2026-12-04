@@ -1085,11 +1085,32 @@ class ConversationInbox:
             return True
         return not edited and intent in _MONEY_INTENTS
 
+    def _hold_edit_check(self, dr, edited: bool) -> str | None:
+        """מנהל 625 (מבקר 406 · WWWWW 🟡): זיהוי-תבנית של סכום דלף שלוש פעמים ברצף (621⇒UUUUU⇒622⇒WWWWW: «היתרה
+        1200», «אלף ומאתיים שקל», «1.2K»). מבנית: ללקוח מסומן ר-6 **כל** נוסח שבעל העסק כתב/ערך נשלח רק עם
+        `confirm_hold` מפורש («בדקתי שאין בו גבייה») — ההגנה לא תלויה בזיהוי. `_hold_blocks` עדיין חוסם מה שמזוהה."""
+        if not edited or dr["intent"] in ("opt_out", "wrong_person"):
+            return None
+        hold = self._owner_hold_of(dr["customer_id"])
+        return _HOLD_HE[hold] if hold else None
+
+    def _balance_in_text(self, cid, text: str) -> bool:
+        """מנהל 625 (WWWWW): מספר בנוסח שמתאים לחשבונית פתוחה של הלקוח או ליתרה הכוללת (1200 / 1,200 / 1,200.00 /
+        1.2K) = סכום, גם בלי מטבע."""
+        if not cid or not text:
+            return False
+        rows = self.db.q("SELECT amount_agorot FROM invoices WHERE customer_id=? AND status='open'", (cid,))
+        amounts = {int(r["amount_agorot"] or 0) for r in rows}
+        if not amounts:
+            return False
+        amounts.add(sum(amounts))
+        return bool(amounts & _numbers_agorot(text))
+
     def _hold_blocks(self, dr, text: str, edited: bool) -> str | None:
         """מנהל 621: הודעת חסימה לאישור תשובת גבייה ללקוח שמסומן ר-6 — בלי קשר למתי נוסחה."""
         hold = self._owner_hold_of(dr["customer_id"])
-        if hold and dr["intent"] not in ("opt_out", "wrong_person") and self._is_money_text(
-                text, dr["intent"], edited, dr["plan_id"]):
+        if hold and dr["intent"] not in ("opt_out", "wrong_person") and (self._is_money_text(
+                text, dr["intent"], edited, dr["plan_id"]) or self._balance_in_text(dr["customer_id"], text)):
             return (f"הלקוח מסומן ({_HOLD_HE[hold]}), ולכן לא נשלחת אליו תשובת גבייה (קישור תשלום, סכום או הצעה). "
                     "אפשר לכתוב תשובה בלי גבייה, או «חידוש» בכרטיס הלקוח אם הסימון שגוי")
         return None
@@ -1226,11 +1247,16 @@ class ConversationInbox:
             if corrupt:
                 acts = ["נתוני הכרטיס פגומים — לבדוק את השיחה ידנית (או לפנות לתמיכה)"]
             row = dict(r)
-            cpause = _customer_pause_he(row.pop("_c_paused", None), row.pop("_c_disputed", 0))
+            cpaused = row.pop("_c_paused", None)
+            cpause = _customer_pause_he(cpaused, row.pop("_c_disputed", 0))
+            hbase = (cpaused or "").split(":", 1)[0]
+            hold_check = (_HOLD_HE[hbase] if hbase in _HOLD_HE and r["intent"] not in ("opt_out", "wrong_person")
+                          else None)   # מנהל 625 (WWWWW): נוסח ערוך ללקוח מסומן ⇒ confirm_hold
             out.append(self._with_queue_reason(row | {
                 "owner_actions": [source_wording(str(a), system) for a in acts],
                 "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt,
-                "pause_check": self._pause_check(r, r["body"] or "", False), "customer_pause": cpause}))
+                "pause_check": self._pause_check(r, r["body"] or "", False), "customer_pause": cpause,
+                "hold_check": hold_check}))
         return out
 
     def _amount_check(self, dr) -> list[dict]:
@@ -1244,7 +1270,8 @@ class ConversationInbox:
                  "currency": i["currency"]} for i, u in self.svc._amount_outliers(invs)]
 
     def approve_draft(self, draft_id: int, *, body: str | None = None, actor: str = "owner",
-                      confirm_amount: bool = False, confirm_pause: bool = False) -> dict:
+                      confirm_amount: bool = False, confirm_pause: bool = False,
+                      confirm_hold: bool = False) -> dict:
         dr = self._get(draft_id)
         if dr["status"] not in ("pending_approval", "needs_owner"):
             if dr["decided_by"] == "system:opted_out":   # critic סבב 58: נעצרה בהסרה ⇒ הסבר מדויק
@@ -1264,6 +1291,10 @@ class ConversationInbox:
         blocked = self._hold_blocks(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 621
         if blocked:
             raise ValueError(blocked)
+        hold_edit = self._hold_edit_check(dr, will_edit)   # מנהל 625 (WWWWW)
+        if hold_edit and not confirm_hold:
+            raise ValueError(f"הלקוח מסומן ({hold_edit}) — תשובה ערוכה נשלחת רק אחרי אישור מפורש שאין בה גבייה "
+                             "(סכום, יתרה, קישור תשלום או הצעה) — confirm_hold")
         pause = self._pause_check(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 622
         if pause and not confirm_pause:
             raise ValueError(f"הלקוח בהשהיה ({pause}) והתשובה כוללת גבייה (קישור תשלום, סכום או הצעה) — "
@@ -1588,6 +1619,22 @@ _AMOUNT_RE = re.compile(r"₪|\d[\d,.]*\s*(?:ש[״\"'׳]?ח(?![א-ת])|שקל|NI
 
 def _has_amount(text: str | None) -> bool:
     return bool(_AMOUNT_RE.search(text or ""))
+
+
+# מנהל 625 (WWWWW): מספרים בנוסח באגורות — «1200», «1,200», «1,200.00», «1.2K»/«1.2 אלף»
+_NUM_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*([kK]|אלף)?(?![\d])")
+
+
+def _numbers_agorot(text: str) -> set[int]:
+    out = set()
+    for m in _NUM_RE.finditer(text or ""):
+        whole, frac, k = m.group(1).replace(",", ""), m.group(2) or "", m.group(3)
+        if k:
+            val = float(f"{whole}.{frac}" if frac else whole) * 1000
+            out.add(round(val * 100))
+        else:
+            out.add(int(whole) * 100 + int((frac + "0")[:2]) if frac else int(whole) * 100)
+    return out
 
 
 # critic סבב 153: השהיות שאחריהן אין שליחה אוטומטית (safe_auto) — רק טיוטה לבעל העסק. ההשהיות הקשות + מצב רגיש +

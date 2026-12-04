@@ -44,7 +44,8 @@ def test_owner_written_non_money_reply_allowed(svc):
     svc.sync()
     svc.set_hold(1, "deceased", "", "owner")
     did = _ask(svc)["draft_id"]
-    out = svc.inbox.approve_draft(did, body="משתתפים בצערכם. נחזור אליכם בהמשך.")
+    # מנהל 625 (WWWWW): נוסח ערוך ללקוח מסומן ⇒ confirm_hold מפורש (ההגנה לא תלויה בזיהוי סכום)
+    out = svc.inbox.approve_draft(did, body="משתתפים בצערכם. נחזור אליכם בהמשך.", confirm_hold=True)
     assert out["status"] in ("approved", "sent_dry_run", "sent")
 
 
