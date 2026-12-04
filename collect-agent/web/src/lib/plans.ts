@@ -13,6 +13,8 @@ export type PlanRow = {
   offer_queued?: boolean; queued_reason?: string;
   /** מנהל 450: בתור מאז (YYYY-MM-DD) + ימים שלמים עד ביטול. חסר בשרת ישן. */
   queued_since?: string | null; queued_days_left?: number | null;
+  /** מנהל 608 (מבקר 394 · HHHHH): installments פגום ב-DB (599) ⇒ progress=null. חסר בשרת ישן. */
+  corrupt?: boolean;
 };
 
 export type PlanTone = 'good' | 'warn' | 'done';
@@ -26,7 +28,8 @@ export const planBadge = (status: string) => PLAN_BADGE[status] ?? null;
 
 /** מנהל 447 (מבקר 273🟡): הסדר שההצעה שלו בתור — לא «פעיל»: ללקוח עוד לא נשלח דבר, ואם תחכה יותר מ-4 ימים
  *  היא תבוטל (inbox._withdraw_if_stale) וההסדר ייעלם מהלוח. */
-export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queued_reason' | 'queued_since' | 'queued_days_left'>) {
+export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queued_reason' | 'queued_since' | 'queued_days_left' | 'corrupt'>) {
+  if (p.corrupt) return PLAN_CORRUPT_BADGE;
   if (p.status === 'approved' && p.offer_queued) {
     return { label: '⏳ ההצעה טרם נשלחה', tone: 'warn' as PlanTone,
       hint: `ללקוח עוד לא נשלח דבר. ההצעה ${queueReasonText(p.queued_reason)}. `
@@ -35,13 +38,23 @@ export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queue
   return planBadge(p.status);
 }
 
+/** מנהל 608 (מבקר 394 · HHHHH): הסדר שהנתונים השמורים שלו פגומים — אי אפשר להציג התקדמות, אבל הוא לא נעלם. */
+export const PLAN_CORRUPT_BADGE = {
+  label: '⚠ נתונים פגומים', tone: 'warn' as PlanTone,
+  hint: 'פרטי ההסדר השמורים פגומים, ולכן גבי לא יכול להציג אותו או לעקוב אחרי התשלומים. פנו לתמיכה.',
+};
+/** הצעת פריסה פגומה (`proposed` + corrupt): אין לוח תשלומים להציג, והשרת ידחה אישור (603) ⇒ הכפתור כבוי. */
+export const PLAN_OFFER_CORRUPT = 'נתוני ההצעה פגומים — אי אפשר לאשר אותה. אם הלקוח עדיין מבקש פריסה, תיווצר הצעה חדשה.';
+
 const ORDER: Record<string, number> = { missed: 0, approved: 1, completed: 2 };
-/** מה מוצג: הוחמצו ראשונים, אחריהם פעילים לפי מועד התשלום הבא, ובסוף עד `doneCap` שהושלמו (החדשים). */
+/** מה מוצג: פגומים (שאינם «הושלם») ראשונים, אחריהם הוחמצו, פעילים לפי מועד התשלום הבא, ובסוף עד `doneCap` שהושלמו
+ *  (החדשים). שורה בלי progress מוצגת רק כשהשרת סימן אותה `corrupt` (שרת ישן בלי progress ⇒ לא מוצג). */
 export function plansVisible<T extends PlanRow>(plans: readonly T[], doneCap = 3): T[] {
-  const shown = plans.filter(p => p.status in ORDER && p.progress);
+  const shown = plans.filter(p => p.status in ORDER && (p.progress || p.corrupt === true));
   const done = shown.filter(p => p.status === 'completed').sort((a, b) => b.id - a.id).slice(0, doneCap);
+  const rank = (p: T) => (p.progress ? ORDER[p.status] : -1);
   const rest = shown.filter(p => p.status !== 'completed').sort((a, b) =>
-    ORDER[a.status] - ORDER[b.status] || (a.progress!.next?.due ?? '9').localeCompare(b.progress!.next?.due ?? '9') || a.id - b.id);
+    rank(a) - rank(b) || (a.progress?.next?.due ?? '9').localeCompare(b.progress?.next?.due ?? '9') || a.id - b.id);
   return [...rest, ...done];
 }
 

@@ -220,6 +220,8 @@ jobs:
         run: TZ=UTC node e2e/app-plans-missed.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — הצעת פריסה מהדשבורד ⇒ «מאשר» (202🟠/356): חימוש, plan_request יוצא מהתור, plan_accept על אותו הסדר, «ההסדר בתוקף» ⇒ אשר ושלח; 390px (מנהל 363)"
         run: TZ=UTC node e2e/app-plan-offer-accept.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — הסדר פגום (corrupt): הצעה עם הסבר ואישור כבוי, הסדר «⚠ נתונים פגומים» ראשון בכרטיס, לא נעלם; 390px (מנהל 608, מבקר 394 HHHHH)"
+        run: TZ=UTC node e2e/app-plans-corrupt.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אשר ושלח» בזמן שהשירות עצור: טוסט «עדיין לא נשלח» + כרטיס «ממתינות לשליחה» (queued_reason), אפס יציאות; 390px (מנהל 443, מבקר 270🟡)"
         run: TZ=UTC node e2e/app-reply-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «שולם» מכרטיס «טוען/ת ששילם/ה»: חימוש דו-שלבי ⇒ סגירה בשרת + audit, המענה ללקוח נשאר, אפס יציאות; 390px (מנהל 491)"

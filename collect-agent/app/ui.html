@@ -551,9 +551,12 @@ const PL_BADGE={approved:["פעיל","good","גבי לא שולח תזכורות
   missed:["תשלום לא התקבל","pending","התזכורות הרגילות חזרו — ממתינות לאישורכם"],completed:["הושלם","","כל התשלומים בהסדר התקבלו"]},
   PL_ORD={missed:0,approved:1,completed:2},PL_DONE=3;
 let plItems=[],plToday="";
-function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&p.progress),nd=p=>(p.progress.next&&p.progress.next.due)||"9";
+// מנהל 608 (מבקר 394 · HHHHH): הסדר פגום (corrupt, progress=null) נעלם בשקט — עכשיו מוצג ראשון ומסומן
+function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&(p.progress||p.corrupt===true)),nd=p=>(p.progress&&p.progress.next&&p.progress.next.due)||"9",
+  rk=p=>p.progress?PL_ORD[p.status]:-1;
   const done=s.filter(p=>p.status==="completed").sort((x,y)=>y.id-x.id).slice(0,PL_DONE);
-  return [...s.filter(p=>p.status!=="completed").sort((x,y)=>PL_ORD[x.status]-PL_ORD[y.status]||nd(x).localeCompare(nd(y))||x.id-y.id),...done]}
+  return [...s.filter(p=>p.status!=="completed").sort((x,y)=>rk(x)-rk(y)||nd(x).localeCompare(nd(y))||x.id-y.id),...done]}
+const PL_CORRUPT=["⚠ נתונים פגומים","pending","פרטי ההסדר השמורים פגומים, ולכן גבי לא יכול להציג אותו או לעקוב אחרי התשלומים. פנו לתמיכה."];
 const plPct=p=>p.total_agorot>0?Math.max(0,Math.min(100,Math.floor(p.paid_agorot*100/p.total_agorot))):0;
 function plNext(p,today,c){if(!p.next)return "כל התשלומים התקבלו";
   const late=today?Math.round((Date.parse(today+"T12:00:00")-Date.parse(p.next.due+"T12:00:00"))/864e5):0;
@@ -565,7 +568,9 @@ async function loadPlans(today){if(today)plToday=today;
   catch(e){if(e.auth)return;$("#plErr").textContent="ההסדרים לא נטענו: "+e.message}
   drawPlans()}
 function drawPlans(){$("#pl").hidden=!plItems.length&&!$("#plErr").textContent;
-  $("#plList").innerHTML=plItems.map(p=>{const [l,tone,hint]=PL_BADGE[p.status],pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
+  $("#plList").innerHTML=plItems.map(p=>{if(!p.progress){const [l,tone,hint]=PL_CORRUPT;
+      return `<li data-pid="${p.id}" data-status="${esc(p.status)}" data-corrupt="1"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div><div class="nx late">${esc(hint)}</div></li>`}
+    const [l,tone,hint]=PL_BADGE[p.status],pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
     return `<li data-pid="${p.id}" data-status="${esc(p.status)}"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="שולם ${pct}% מההסדר"><span style="width:${pct}%"></span></div>
       <div class="slogan">${esc(fmtCur(pr.paid_agorot,c))} מתוך ${esc(fmtCur(pr.total_agorot,c))} · ${pr.done}/${pr.count} תשלומים</div>

@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 DANA_MAIL = "c1@example.com"
 
 
@@ -43,14 +41,12 @@ def test_control_valid_payload_complaint_suppresses(svc, clock):
     assert out["complaint"] == "suppressed" and svc.suppressed("email", DANA_MAIL)
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFF: payload שאינו dict ⇒ AttributeError בתלונת ספאם")
 def test_complaint_with_non_dict_payload(svc, clock):
     mid = _sent_mail(svc, clock)
     out = svc._email_complaint({"message_ids": [mid], "recipient": "", "type": "abuse"})
     assert out["complaint"] in ("suppressed", "unverified")
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFF: payload שאינו dict ⇒ ה-webhook של DSN נופל")
 def test_bounce_webhook_with_non_dict_payload(svc, clock):
     mid = _sent_mail(svc, clock)
     dsn = f"Final-Recipient: rfc822; {DANA_MAIL}\nStatus: 5.1.1\nOriginal-Message-ID: <{mid}>\n"

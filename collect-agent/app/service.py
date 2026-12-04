@@ -5214,6 +5214,17 @@ class CollectService:
                       (_unverified_note(), out["draft_id"]))
         return {"ok": True, **out, "email_verified": auth["verified"]}
 
+    @staticmethod
+    def _payload_to(payload: str | None) -> str | None:
+        """מנהל 608 (מבקר 391 · FFFFF 🟡): כתובת היעד מרשומת השליחה. payload פגום / שאינו אובייקט (`[1]`, `5`, `"x"`) /
+        `to` שאינו מחרוזת ⇒ None («אין נמען ברשומה» ⇒ unverified) — לא AttributeError שמפיל את ה-webhook ב-500 בכל
+        ניסיון חוזר (תלונת ספאם §30א / bounce קבוע לא נקלטו)."""
+        try:
+            to = jsonsafe.loads_obj(payload or "{}").get("to")
+        except ValueError:
+            return None
+        return (clean_email(to) or None) if isinstance(to, str) else None
+
     def _email_complaint(self, c: dict) -> dict:
         """תלונת ספאם ⇒ suppress למייל שאליו נשלחה ההודעה + התראה לבעל העסק, פעם אחת. SMS לא נעצר אוטומטית.
 
@@ -5226,10 +5237,7 @@ class CollectService:
             row = self.db.one("SELECT customer_id, payload FROM messages WHERE direction='out' AND channel='email' "
                               "AND provider_id=?", (mid,))
             if row:
-                try:
-                    sent_to = clean_email(jsonsafe.loads(row["payload"] or "{}").get("to") or "")
-                except ValueError:
-                    sent_to = None
+                sent_to = self._payload_to(row["payload"])   # מנהל 608 (מבקר 391 · FFFFF)
                 break
         why = ("no_message_id" if not c["message_ids"] else "not_our_message" if row is None else
                "no_recipient_on_record" if not sent_to else
@@ -5264,10 +5272,7 @@ class CollectService:
             row = self.db.one("SELECT * FROM messages WHERE direction='out' AND channel='email' "
                               "AND provider_id=?", (mid,))
             if row:
-                try:
-                    sent_to = clean_email(jsonsafe.loads(row["payload"] or "{}").get("to") or "")
-                except ValueError:
-                    sent_to = None
+                sent_to = self._payload_to(row["payload"])   # מנהל 608 (מבקר 391 · FFFFF)
                 break
         auth = b.get("auth") or {"verified": False, "spf": "none", "dkim": "none", "dmarc": "none"}
         failed_auth = not auth["verified"] and "fail" in (auth["spf"], auth["dkim"], auth["dmarc"])
@@ -5287,10 +5292,7 @@ class CollectService:
         now = _iso(self.clock())
         self.db.x("UPDATE messages SET delivery_status='failed', delivery_at=? WHERE id=?", (now, row["id"]))
         # critic 188: הכתובת שאליה יצא המייל (מה-payload; אחרת מה-DSN) מסומנת ⇒ השער מדלג על מייל אליה
-        try:
-            dead = jsonsafe.loads(row["payload"] or "{}").get("to") or b["recipient"]
-        except (ValueError, AttributeError):
-            dead = b["recipient"]
+        dead = self._payload_to(row["payload"]) or b["recipient"]   # מנהל 608: `to` שאינו מחרוזת לא מפיל
         if dead and b.get("address_invalid", True):
             # רק כתובת שלא קיימת (5.1.x / 5.2.1 / «user unknown»). 5.7.x = מדיניות/אבטחה: הכתובת תקינה
             self.db.x("INSERT OR IGNORE INTO email_bounces(hash,created_at) VALUES(?,?)",

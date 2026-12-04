@@ -1519,6 +1519,19 @@ test('הסדרים: הוחמצו ראשונים, פעילים לפי מועד, �
   assert.deepEqual(plansVisible(rows, 1).map(r => r.id), [5, 4, 2, 9]);
   assert.deepEqual(plansVisible([{ id: 1, status: 'approved', progress: null }]), [], 'בלי progress (שרת ישן) ⇒ לא מוצג');
 });
+test('הסדרים: פגום (מנהל 608 · מבקר 394 HHHHH) — לא נעלם, ראשון, עם תג אזהרה', async () => {
+  const { planBadgeFor, PLAN_CORRUPT_BADGE } = await import('../src/lib/plans.ts');
+  const pr = (due: string): PlanProgress => ({ total_agorot: 1, paid_agorot: 0, open_agorot: 1, done: 0, count: 2, next: { n: 1, due, amount_agorot: 1 } });
+  const rows = [
+    { id: 1, status: 'approved', progress: pr('2026-12-20') }, { id: 2, status: 'approved', progress: null, corrupt: true },
+    { id: 3, status: 'missed', progress: pr('2026-11-01') }, { id: 4, status: 'proposed', progress: null, corrupt: true },
+    { id: 5, status: 'approved', progress: null }, { id: 6, status: 'completed', progress: null, corrupt: true },
+  ];
+  assert.deepEqual(plansVisible(rows).map(r => r.id), [2, 3, 1, 6], 'פגום ראשון; proposed לא בכרטיס; בלי דגל ⇒ לא מוצג');
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: true }), PLAN_CORRUPT_BADGE);
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: true, offer_queued: true }).tone, 'warn');
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: false })?.label, 'פעיל');
+});
 test('הסדרים: אחוז ושורת «הבא»', () => {
   const fmt = (n: number) => `${n}₪`;
   const p: PlanProgress = { total_agorot: 120000, paid_agorot: 39999, open_agorot: 80001, done: 0, count: 3, next: { n: 1, due: '2026-11-10', amount_agorot: 40000 } };
@@ -1536,8 +1549,9 @@ test('הסדרים: מטבע ההסדר (מבקר 185 🔴) — הסדר בדו�
   // שומר-מקור: בכרטיסי ההסדר (מוצע + «הסדרי תשלומים») אין fmtIls — רק fmtMoney עם מטבע ההסדר
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
-  const plansCard = src.slice(src.indexOf('data-testid="plan"'), src.indexOf('data-testid="plan"') + 2500);
-  const proposedCard = src.slice(src.indexOf('💳 הצעת פריסה'), src.indexOf('💳 הצעת פריסה') + 900);
+  // מנהל 608: לפני כל כרטיס יש ענף «פגום» (בלי סכומים) ⇒ השומר בודק את הענף הרגיל — המופע האחרון
+  const plansCard = src.slice(src.lastIndexOf('data-testid="plan"'), src.lastIndexOf('data-testid="plan"') + 2500);
+  const proposedCard = src.slice(src.lastIndexOf('💳 הצעת פריסה'), src.lastIndexOf('💳 הצעת פריסה') + 900);
   for (const [name, card, end] of [['plans', plansCard, '</li>'], ['proposed', proposedCard, '</ol>']] as const) {
     const chunk = card.split(end)[0];
     assert.ok(chunk.length > 100, name);
