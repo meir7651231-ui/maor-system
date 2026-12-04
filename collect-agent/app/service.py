@@ -38,6 +38,7 @@ from .integrations.sources import (
 )
 from .policy import (
     APPROVAL_VALID_DAYS,
+    HOLD_HE,
     LANDING_HOLDS,
     MAX_REMINDERS_PER_INVOICE,
     OWNER_HOLDS,
@@ -86,12 +87,22 @@ OPTOUT_LEDGER_FAILED_TEXT = ("בקשת הסרה נקלטה וחסומה במער
                              "הסרה יקבל שוב תזכורת. פנו לתמיכה הטכנית לתיקון הרשאות היומן (OPTOUT_LEDGER).")
 
 
+def _owner_hold_tail(hold: str) -> str:
+    """מנהל 628 (מבקר 408 · BBBBBB): לקוח מסומן ר-6 — הכרטיס לא מציע הסדר חדש ולא מבטיח תזכורות."""
+    label = HOLD_HE[hold] if hold in HOLD_HE else hold
+    return (f"הלקוח מסומן ({label}), ולכן לא נשלחות אליו תזכורות או הצעת הסדר — "
+            "«חידוש» בכרטיס הלקוח רק אם הסימון שגוי.")
+
+
 def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due: str, open_agorot: int,
-                     still_paused: bool = False, currency: str = "ILS", partial_agorot: int = 0) -> str:
+                     still_paused: bool = False, currency: str = "ILS", partial_agorot: int = 0,
+                     owner_hold: str | None = None) -> str:
     """מנהל 332: כרטיס לבעל העסק כשתשלום בהסדר לא התקבל. בלי פרטי קשר — רק שם, כמו שאר הכרטיסים.
-    fuzz ב׳ (20.11): still_paused ⇒ ללקוח השהיה אחרת («שילמתי»/מחלוקת/רגיש…) — לא מבטיחים שהתזכורות חוזרות."""
+    fuzz ב׳ (20.11): still_paused ⇒ ללקוח השהיה אחרת («שילמתי»/מחלוקת/רגיש…) — לא מבטיחים שהתזכורות חוזרות.
+    מנהל 628: owner_hold (ר-6) ⇒ אומרים את הסימון ולא מציעים הסדר חדש."""
     who = name or "לקוח"
-    tail = ("ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד "
+    tail = ("ההסדר סומן «הוחמץ». " + _owner_hold_tail(owner_hold) if owner_hold else
+            "ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד "
             "שתבדקו ותחדשו אותן — אפשר גם להציע הסדר חדש." if still_paused else
             "ההסדר סומן «הוחמץ» והתזכורות הרגילות חוזרות לאישורכם — אפשר גם להציע הסדר חדש.")
     # מבקר 203ב: הגיע חלק מהתשלום ⇒ אומרים כמה (בעל העסק שמתקשר צריך לדעת שהגיעו 200 ₪ מתוך 400)
@@ -101,10 +112,14 @@ def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due:
             f"מועד {due}) {got}. היתרה הפתוחה: {templates.fmt_amount(open_agorot, currency)}. " + tail)
 
 
-def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False) -> str:
+def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False,
+                      owner_hold: str | None = None) -> str:
     """מנהל 610 (מבקר 395 IIIII): כרטיס לבעל העסק כשנתוני הסדר נפגמו. בלי פרטי קשר — רק שם."""
     who = name or "לקוח"
     what = "הסדר התשלומים" if status == "approved" else "הצעת הסדר התשלומים"
+    if owner_hold:   # מנהל 628: ר-6 ⇒ בלי «אפשר להציע הסדר חדש»
+        return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל. " + _owner_hold_tail(owner_hold) +
+                " אם זה חוזר — פנו לתמיכה.")
     tail = ("ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד שתבדקו ותחדשו אותן."
             if still_paused else "התזכורות הרגילות על החשבוניות שלו חוזרות לאישורכם.")
     return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל כדי שהחוב לא ייתקע בלי מעקב, ו" + tail +
@@ -4597,7 +4612,8 @@ class CollectService:
                                               (cust["paused_reason"] or "") if cust else "")
             body = plan_missed_text(cust["name"] if cust else None, late["n"], len(items), late["amount_agorot"],
                                     late["due"], open_now, still_paused=bool(reason),
-                                    currency=self.plan_currency(p), partial_agorot=max(0, paid - before_late))
+                                    currency=self.plan_currency(p), partial_agorot=max(0, paid - before_late),
+                                    owner_hold=self._owner_hold(p["customer_id"]))
             now = _iso(self.clock())
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                       "created_at) VALUES(?,'system','owner',?,'plan_missed',1,?,?)",
@@ -4625,7 +4641,8 @@ class CollectService:
                            (p["customer_id"], p["id"])):
             still = self._release_plan_pause(p, today, "plan_corrupt_pause_released",
                                              (cust["paused_reason"] or "") if cust else "")
-        body = plan_corrupt_text(cust["name"] if cust else None, p["status"], still_paused=bool(still))
+        body = plan_corrupt_text(cust["name"] if cust else None, p["status"], still_paused=bool(still),
+                                 owner_hold=self._owner_hold(p["customer_id"]))
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
                   (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))
@@ -6572,7 +6589,25 @@ class CollectService:
             return invs, 0
         return invs, sum(r["amount_agorot"] for r in invs)
 
+    def _owner_hold(self, customer_id) -> str | None:
+        """מנהל 628: סימון ר-6 הפעיל של הלקוח (minor/deceased/insolvency) או None."""
+        row = self.db.one("SELECT paused_reason FROM customers WHERE id=?", (customer_id,))
+        base = ((row["paused_reason"] if row else "") or "").split(":", 1)[0]
+        return base if base in OWNER_HOLDS else None
+
+    def _refuse_plan_on_hold(self, customer_id, plan_id: int | None, actor: str) -> None:
+        """מנהל 628 (מבקר 408 · AAAAAA 🔴): כל הגנות ר-6 של 621–626 ישבו ב-`inbox.approve_draft`, אבל הצעת פריסה
+        נשלחת מ-/plans (`approve_plan`) ⇒ «3 תשלומים של 400 ₪» יצא לקטין/ה, למשפחת נפטר/ת, למי שבהליך — בלי
+        confirm_hold ובלי ⛔. הצעת הסדר היא גבייה — תחת סימון ר-6 אין אישור (גם לא «מפורש»); רק «חידוש»."""
+        hold = self._owner_hold(customer_id)
+        if not hold:
+            return
+        self.audit(actor, "plan_refused_owner_hold", {"customer": customer_id, "plan": plan_id, "hold": hold})
+        raise ValueError(f"הלקוח מסומן ({HOLD_HE[hold]}), ולכן לא נשלחת אליו הצעת הסדר (זו גבייה). "
+                         "אם הסימון שגוי — «חידוש» בכרטיס הלקוח")
+
     def propose_plan(self, customer_id: int, installments: int | None = None) -> int | None:
+        self._refuse_plan_on_hold(customer_id, None, "owner")   # מנהל 628
         invs, total = self.open_debt(customer_id)
         if not invs or total <= 0:
             return None
@@ -6592,6 +6627,8 @@ class CollectService:
         if p0 and p0["status"] != "proposed":
             # הפעלה 147: אישור חוזר (התשובה אבדה ברשת) ⇒ «כבר אושרה», לפני בדיקת הסכום החריג
             raise _plan_not_proposed(p0["status"])
+        if p0:
+            self._refuse_plan_on_hold(p0["customer_id"], plan_id, actor)   # מנהל 628 (AAAAAA)
         if p0 and not confirm_amount and self._amount_outliers(self.db.q(
                 "SELECT * FROM invoices WHERE customer_id=? AND status='open'", (p0["customer_id"],))):
             # critic סבב 48: הצעת פריסה על סכום חריג (פי 50) — אותו כלל של הפעלה 123
@@ -6612,6 +6649,8 @@ class CollectService:
     def _approve_plan_claimed(self, plan_id: int, actor: str) -> dict:
         p = self.db.one("SELECT * FROM plans WHERE id=?", (plan_id,))
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (p["customer_id"],))
+        # מנהל 628: סימון שנקבע בין הבדיקה לתפיסה ⇒ לא שולחים (ה-finally מחזיר ל-proposed)
+        self._refuse_plan_on_hold(p["customer_id"], plan_id, actor)
         # ר-4 (מבקר סבב 3 🔴): הצעה של 3×400 נשלחה על חוב של 300 ⇒ רענון והשוואה לפני הכול
         if not self.refresh_customer(cust["id"]):
             raise ValueError("לא ניתן לאמת את הסכום מול המקור כרגע — ההסדר לא נשלח. נסו שוב")

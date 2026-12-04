@@ -43,7 +43,7 @@ def test_new_invoice_after_hold_no_reminder_control(svc, fake_gi):
 
 
 @pytest.mark.parametrize("hold", ["minor", "deceased", "insolvency"])
-@pytest.mark.xfail(strict=True, reason="AAAAAA: הצעת הסדר נשלחת ללקוח מסומן ר-6 (propose/approve_plan בלי בדיקת hold)")
+
 def test_plan_offer_not_sent_to_held_customer(svc, fake_gi, hold):
     svc.sync()
     _trial(svc)
@@ -59,7 +59,7 @@ def test_plan_offer_not_sent_to_held_customer(svc, fake_gi, hold):
     assert not sent
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBB: כרטיס plan_missed ללקוח מסומן ר-6 מציע הסדר חדש ולא מזכיר את הסימון")
+
 def test_plan_missed_card_for_held_customer(svc, fake_gi, clock):
     svc.sync()
     assert svc.inbox is not None   # מאתחל את טבלת drafts

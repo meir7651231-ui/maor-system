@@ -515,8 +515,13 @@ function NeedsYou() {
                   <span><b>הסכום נכון — בדקתי.</b> {p.amount_check!.map(o => `חשבונית ${o.number || '(ללא מספר)'}: ${fmtMoney(o.amount_agorot / 100, o.currency)} (בדרך כלל ${fmtMoney(o.usual_agorot / 100, o.currency)})`).join(' · ')}. אולי הנקודה העשרונית במקום הלא נכון?</span>
                 </label>
               )}
+              {p.owner_hold && (
+                <div className="mt-2 text-xs rounded-lg bg-red-50 text-red-900 px-2 py-1.5" data-testid="plan-owner-hold">
+                  ⛔ הלקוח מסומן ({p.owner_hold}) — לא שולחים הצעת הסדר. «חידוש» בכרטיס הלקוח רק אם הסימון שגוי.
+                </div>
+              )}
               <Button size="sm" variant={armed === `p${p.id}` ? 'dark' : 'primary'} className="mt-2"
-                disabled={(p.amount_check?.length ?? 0) > 0 && !planConfirm[p.id]}
+                disabled={!!p.owner_hold || ((p.amount_check?.length ?? 0) > 0 && !planConfirm[p.id])}
                 onClick={() => act(`p${p.id}`, () => api.approvePlan(p.id, planConfirm[p.id] ?? false), res => planApproveToast(res as PlanApproveResult), { want: 'approved', msg: ALREADY_PLAN })}>
                 {armed === `p${p.id}` ? 'לחצו שוב לאישור' : '✓ אישור ההצעה'}
               </Button>

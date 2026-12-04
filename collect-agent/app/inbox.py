@@ -37,7 +37,7 @@ from .conversation import (
     respond,
 )
 from .llm import load_classifier
-from .policy import OWNER_HOLDS, TZ, invoice_too_old
+from .policy import HOLD_HE, OWNER_HOLDS, TZ, invoice_too_old
 
 # critic 3.6.7 / סבב 169: מקור יחיד לאזהרת מייל לא מאומת (טיוטה ישירה וטיוטה אחרי שיוך כרטיס)
 UNVERIFIED_EMAIL_NOTE = " ⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח."
@@ -1612,7 +1612,7 @@ _MONEY_INTENTS = {Intent.PLAN_REQUEST.value, Intent.PLAN_ACCEPT.value, Intent.PL
                   Intent.PAID_CLAIM.value}
 # השהיות "קשות": רק בעל העסק משחרר, ולא מוחלפות בסיבה רכה יותר
 _ESC_ORDER = (Escalation.NONE, Escalation.NORMAL, Escalation.URGENT)
-_HOLD_HE = {"minor": "קטין/ה", "deceased": "נפטר/ה", "insolvency": "הליך חדלות פירעון"}   # מנהל 621
+_HOLD_HE = HOLD_HE   # מנהל 621 (628: מקור יחיד ב-policy — גם כרטיסי ההסדר בשירות)
 _HARD_PAUSES = ("minor", "deceased", "insolvency", "distress", "legal", "dispute")
 _PAUSE_HE = {"distress": "מצוקה", "legal": "הליך משפטי / עו״ד", "dispute": "מחלוקת"}   # מנהל 622
 

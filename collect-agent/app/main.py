@@ -1145,6 +1145,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             q = svc.inbox._with_queue_reason(dict(dr))   # מנהל 450: + queued_since/queued_days_left (ספירה לאחור)
             return {"offer_queued": True, "queued_reason": q["queued_reason"],
                     "queued_since": q["queued_since"], "queued_days_left": q["queued_days_left"]}
+        from .policy import HOLD_HE
+        def hold(r):   # מנהל 628 (AAAAAA): הצעה ללקוח מסומן ר-6 — חי, הכפתור כבוי עם הסבר (השרת ממילא דוחה)
+            if r["status"] != "proposed":
+                return {}
+            h = svc._owner_hold(r["customer_id"])
+            return {"owner_hold": HOLD_HE[h]} if h else {}
         def row(r):
             # מנהל 599: installments פגום (JSON שבור / מקונן / פריט בלי amount_agorot) הפיל את כל לוח ההסדרים ל-500.
             # שורה פגומה ⇒ installments=[] + corrupt, בלי progress/check (שניהם מפענחים שוב); השאר ללא שינוי.
@@ -1154,7 +1160,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                     raise ValueError("installments")
                 return {**dict(r), "installments": items, "amount_check": check(r),
                         "progress": progress(r), "currency": svc.plan_currency(r),
-                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r)}
+                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r), **hold(r)}
             except (*_BAD_JSON, TypeError, KeyError, AttributeError):
                 return {**dict(r), "installments": [], "amount_check": [], "progress": None,
                         "currency": svc.plan_currency(r), "customer": names.get(r["customer_id"], ""),
