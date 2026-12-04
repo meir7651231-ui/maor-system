@@ -12,7 +12,6 @@ import pytest
 
 
 @pytest.mark.parametrize("pause,disputed", [("distress", 0), ("legal", 1), ("dispute", 1)])
-@pytest.mark.xfail(strict=True, reason="TTTTT: קישור תשלום תחת השהיה קשה — בלי סימון, נשלח באישור רגיל")
 def test_payment_link_under_hard_pause_flagged_or_blocked(svc, fake_gi, pause, disputed):
     svc.sync()
     c = svc.db.one("SELECT * FROM customers WHERE phone LIKE '05%' AND opted_out=0 ORDER BY id")
@@ -35,7 +34,6 @@ def test_payment_link_under_hard_pause_flagged_or_blocked(svc, fake_gi, pause, d
 # ואולי כל נוסח ערוך תחת ר-6 ⇒ אישור מפורש (`confirm_hold`). בקרה: «₪» נחסם.
 @pytest.mark.parametrize("body", ["היתרה היא 1,200 ש״ח, נשמח לתשלום", 'היתרה היא 1,200 ש"ח', "היתרה 1,200 שקלים",
                                   "אפשר לשלם בהעברה בנקאית, יתרה 1200 NIS"])
-@pytest.mark.xfail(strict=True, reason="UUUUU: סכום בלי ₪ עוקף את חסימת 621 ללקוח מסומן ר-6")
 def test_owner_written_amount_without_shekel_sign_blocked_under_hold(svc, fake_gi, body):
     svc.sync()
     c = svc.db.one("SELECT * FROM customers WHERE phone LIKE '05%' AND opted_out=0 ORDER BY id")

@@ -479,8 +479,20 @@ test('עמוד החייב: מספר חשבונית ריק ⇒ «(ללא מספר
 test('תשובות לקוחות: סכום חריג ⇒ תיבת «הסכום נכון» והכפתור שולח confirm_amount', () => {
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(inbox, /data-testid="draft-confirm-amount"/);
-  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount\)/);
+  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount, confirmPause\)/);
   assert.match(inbox, /odd\.length > 0 && !confirmAmount/);
+});
+
+// מנהל 622 (מבקר 404 · TTTTT): גבייה ללקוח בהשהיה (מצוקה/עו״ד/מחלוקת) — השרת דורש confirm_pause; בלי תיבה בממשק בעל העסק תקוע.
+test('תשובות לקוחות: השהיה ⇒ תיבת «בדקתי שמתאים לשלוח» והכפתור שולח confirm_pause', () => {
+  const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+  assert.match(inbox, /data-testid="draft-confirm-pause"/);
+  assert.match(inbox, /!!d\.pause_check && body === d\.body && !confirmPause/);
+  assert.match(api, /confirmPause \? \{ confirm_pause: true \}/);
+  assert.match(api, /pause_check\?: string \| null/);
+  const py = readFileSync(new URL('../../app/main.py', import.meta.url), 'utf8');
+  assert.match(py, /confirm_pause: bool = False/);
 });
 
 test('סכום חריג: מראה של app/policy.py amount_outlier + כרטיס בהדגמה הסטטית (הפעלה 126)', async () => {

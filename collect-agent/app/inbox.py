@@ -652,6 +652,7 @@ class ConversationInbox:
                             owner_actions=d.owner_actions + (
                                 f"בקשת פריסה בזמן השהיה ({base or 'מחלוקת'}) — לא הוצע הסדר; לבדוק לפני כל הצעה",))
         d = self._hold_money_reply(cust, d)
+        d = self._flag_pause_money_reply(cust, d)
         # critic 165: «מספר שגוי» כוונה **משנית** (ליד הסרה/גיל) ⇒ סימון צד-שלישי ב-payload, כדי שייצוא בקשת
         # העיון (customer_data_export) לא ימסור ללקוחה את תוכן ההודעה של הזר. ה-intent הראשי לא משתנה.
         third = Intent.WRONG_PERSON in d.all_intents
@@ -1033,9 +1034,46 @@ class ConversationInbox:
                            f"הלקוח מסומן {_HOLD_HE[hold]}: לא שולחים קישור תשלום/סכום/הצעה. אפשר לענות בלי "
                            "גבייה, או «חידוש» בכרטיס הלקוח אם הסימון שגוי",))
 
+    def _pause_of(self, cid) -> str | None:
+        """מנהל 622 (מבקר 404 · TTTTT): השהיה קשה שמנוע השיחה קבע (מצוקה/עו״ד/מחלוקת, או disputed) — None תחת סימון ר-6
+        (שם `_hold_blocks` חוסם לגמרי) או בלי השהיה."""
+        row = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (cid,))
+        if not row:
+            return None
+        base = (row["paused_reason"] or "").split(":", 1)[0]
+        if base in OWNER_HOLDS:
+            return None
+        if base in _PAUSE_HE:
+            return base
+        return "dispute" if row["disputed"] else None
+
+    def _flag_pause_money_reply(self, cust, d: Decision) -> Decision:
+        """מנהל 622 (מבקר 404 · TTTTT 🟠): «איך אפשר לשלם?» ממי שבמצוקה / מול עו״ד / במחלוקת ⇒ נוצרה טיוטה עם קישור
+        תשלום בלי מילה על ההשהיה, ו«אישור» שלח מיד. בבקשת פריסה המצב כבר נעצר (`plan_held_protected`). כאן לא חוסמים
+        (אדם במצוקה עשוי לרצות לשלם) — אבל מסמנים: תג + ⚠ בסיכום + escalate, ו-`approve_draft` דורש `confirm_pause`."""
+        pause = self._pause_of(cust["id"])
+        if not pause or not d.reply or not self._is_money_text(d.reply, d.intent.value, False):
+            return d
+        return replace(d, auto_send=False, tags=d.tags + ("hard_pause_money",),
+                       escalate=max(d.escalate, Escalation.NORMAL, key=lambda e: _ESC_ORDER.index(e)),
+                       owner_summary=(d.owner_summary or "") + f" ⚠ הלקוח בהשהיה ({_PAUSE_HE[pause]}) — "
+                                                               "הטיוטה כוללת גבייה.",
+                       owner_actions=d.owner_actions + (
+                           f"הלקוח בהשהיה ({_PAUSE_HE[pause]}): לבדוק שמתאים לשלוח קישור תשלום/סכום לפני האישור, "
+                           "או לענות בלי גבייה",))
+
+    def _pause_check(self, dr, text: str, edited: bool) -> str | None:
+        """מנהל 622: תיאור ההשהיה אם אישור הנוסח הזה דורש `confirm_pause` (בלי קשר למתי נוסח), אחרת None."""
+        pause = self._pause_of(dr["customer_id"])
+        if pause and dr["intent"] not in ("opt_out", "wrong_person") and self._is_money_text(
+                text, dr["intent"], edited, dr["plan_id"]):
+            return _PAUSE_HE[pause]
+        return None
+
     def _is_money_text(self, text: str, intent: str, edited: bool, plan_id=None) -> bool:
-        """תשובת גבייה: הצעת פריסה, סכום, קישור תשלום (ישיר או מקוצר /p/), או כוונת כסף שלא נערכה."""
-        if plan_id or "₪" in (text or ""):
+        """תשובת גבייה: הצעת פריסה, סכום, קישור תשלום (ישיר או מקוצר /p/), או כוונת כסף שלא נערכה.
+        מנהל 622 (UUUUU): סכום מזוהה גם בלי «₪» — ש״ח/ש"ח/שקל/שקלים/NIS/ILS ליד ספרות."""
+        if plan_id or _has_amount(text):
             return True
         base = self.svc.s.public_base_url
         if base and f"{base}/p/" in (text or ""):
@@ -1186,13 +1224,14 @@ class ConversationInbox:
                 acts = ["נתוני הכרטיס פגומים — לבדוק את השיחה ידנית (או לפנות לתמיכה)"]
             out.append(self._with_queue_reason(dict(r) | {
                 "owner_actions": [source_wording(str(a), system) for a in acts],
-                "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt}))
+                "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt,
+                "pause_check": self._pause_check(r, r["body"] or "", False)}))
         return out
 
     def _amount_check(self, dr) -> list[dict]:
         """critic סבב 48: כמו הפעלה 123 בתזכורות — טיוטה עם כסף ללקוח שיש לו חשבונית פתוחה בסכום חריג (פי 50
         מהרגיל) ⇒ מה שחריג (לממשק ולאישור). בלי כסף בטיוטה ⇒ []."""
-        money = "₪" in (dr["body"] or "") or dr["plan_id"] or dr["intent"] in _MONEY_INTENTS
+        money = _has_amount(dr["body"]) or dr["plan_id"] or dr["intent"] in _MONEY_INTENTS
         if not money:
             return []
         invs = self.db.q("SELECT * FROM invoices WHERE customer_id=? AND status='open'", (dr["customer_id"],))
@@ -1200,7 +1239,7 @@ class ConversationInbox:
                  "currency": i["currency"]} for i, u in self.svc._amount_outliers(invs)]
 
     def approve_draft(self, draft_id: int, *, body: str | None = None, actor: str = "owner",
-                      confirm_amount: bool = False) -> dict:
+                      confirm_amount: bool = False, confirm_pause: bool = False) -> dict:
         dr = self._get(draft_id)
         if dr["status"] not in ("pending_approval", "needs_owner"):
             if dr["decided_by"] == "system:opted_out":   # critic סבב 58: נעצרה בהסרה ⇒ הסבר מדויק
@@ -1220,6 +1259,10 @@ class ConversationInbox:
         blocked = self._hold_blocks(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 621
         if blocked:
             raise ValueError(blocked)
+        pause = self._pause_check(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 622
+        if pause and not confirm_pause:
+            raise ValueError(f"הלקוח בהשהיה ({pause}) והתשובה כוללת גבייה (קישור תשלום, סכום או הצעה) — "
+                             "יש לאשר במפורש שמתאים לשלוח (confirm_pause), או לענות בלי גבייה")
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
         text = dr["body"]
         edited = 0
@@ -1521,6 +1564,13 @@ _MONEY_INTENTS = {Intent.PLAN_REQUEST.value, Intent.PLAN_ACCEPT.value, Intent.PL
 _ESC_ORDER = (Escalation.NONE, Escalation.NORMAL, Escalation.URGENT)
 _HOLD_HE = {"minor": "קטין/ה", "deceased": "נפטר/ה", "insolvency": "הליך חדלות פירעון"}   # מנהל 621
 _HARD_PAUSES = ("minor", "deceased", "insolvency", "distress", "legal", "dispute")
+_PAUSE_HE = {"distress": "מצוקה", "legal": "הליך משפטי / עו״ד", "dispute": "מחלוקת"}   # מנהל 622
+# מנהל 622 (UUUUU): סכום בנוסח — «₪» בכל מקום, או ספרות ליד ש״ח/ש"ח/שקל/שקלים/NIS/ILS (לפני או אחרי)
+_AMOUNT_RE = re.compile(r"₪|\d[\d,.]*\s*(?:ש[״\"'׳]?ח(?![א-ת])|שקל|NIS\b|ILS\b)|(?:NIS|ILS)\s*\d", re.I)
+
+
+def _has_amount(text: str | None) -> bool:
+    return bool(_AMOUNT_RE.search(text or ""))
 
 
 # critic סבב 153: השהיות שאחריהן אין שליחה אוטומטית (safe_auto) — רק טיוטה לבעל העסק. ההשהיות הקשות + מצב רגיש +

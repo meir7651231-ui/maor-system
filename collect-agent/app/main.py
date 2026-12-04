@@ -114,6 +114,7 @@ class EmailIn(BaseModel):
 class DraftEdit(BaseModel):
     body: str | None = None
     confirm_amount: bool = False   # critic סבב 48: סכום חריג ⇒ אישור מפורש
+    confirm_pause: bool = False    # מנהל 622: גבייה ללקוח בהשהיה (מצוקה/עו״ד/מחלוקת) ⇒ אישור מפורש
 
 
 class EmailBounceIn(BaseModel):
@@ -1327,7 +1328,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def conversation_approve(did: int, request: Request, e: DraftEdit | None = None):
         return guard(lambda: inbox.approve_draft(did, body=e.body if e else None,
                                                  actor=request.state.actor,
-                                                 confirm_amount=bool(e and e.confirm_amount)))
+                                                 confirm_amount=bool(e and e.confirm_amount),
+                                                 confirm_pause=bool(e and e.confirm_pause)))
 
     # נושא 5: כרטיס דחוף מכתובת משותפת ⇒ בעל העסק בוחר למי ההודעה שייכת (customer_id=null ⇒ «אף אחד מהם»)
     @app.post("/owner/shared-cards/{card_id}/assign", dependencies=auth)
