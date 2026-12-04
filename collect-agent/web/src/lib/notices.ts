@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
-export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string }[]; unverified?: boolean; customerId?: number }
+export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number }
 
 const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -94,6 +94,18 @@ function linkedCustomers(payload?: string | null): { id: number; name: string }[
   } catch { return []; }
 }
 
+/** מנהל 626 (מבקר 407 · XXXXX): `linked_holds` חי מהשרת ⇒ ⛔ מסומן ר-6 / ⚠ בהשהיה ליד שם המקושר (לפני «שייך ל…»).
+ *  שרת ישן / קלט שאינו בצורה הצפויה ⇒ בלי סימון. */
+export function withHolds(linked: { id: number; name: string }[], holds: unknown): { id: number; name: string; flag?: string }[] {
+  const by = new Map<number, string>();
+  if (Array.isArray(holds)) for (const h of holds as { id?: unknown; hold?: unknown; customer_pause?: unknown }[]) {
+    if (!h || typeof h.id !== 'number') continue;
+    if (typeof h.hold === 'string' && h.hold) by.set(h.id, `⛔ מסומן/ת: ${h.hold} — בלי גבייה`);
+    else if (typeof h.customer_pause === 'string' && h.customer_pause) by.set(h.id, `⚠ בהשהיה: ${h.customer_pause}`);
+  }
+  return linked.map(c => (by.has(c.id) ? { ...c, flag: by.get(c.id) } : c));
+}
+
 /** מנהל 361 (ביקורת 207): כמה תשובות מאושרות (ממתינות לחלון) נעצרו בגלל הפנייה הדחופה מהכתובת המשותפת. */
 export function stoppedApprovedLine(payload?: string | null): string {
   let n = 0;
@@ -140,9 +152,9 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       || (r.direction === 'in' && r.customer_id == null && INBOUND_ORPHANS.has(r.intent ?? '')))
     .map(r => {
       const k = KIND[r.intent ?? ''] ?? { icon: 'ℹ️', title: 'הודעה מגבי', tone: 'info' as const };
-      const linked = SHARED_CARDS.has(r.intent ?? '') ? linkedCustomers(r.payload) : [];
+      const linked = SHARED_CARDS.has(r.intent ?? '') ? withHolds(linkedCustomers(r.payload), r.linked_holds) : [];
       const unverified = r.direction === 'in' && unverifiedEmail(r.payload);
-      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.name).join(' · ')}` : r.body;
+      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : r.body;
       const stopped = linked.length ? stoppedApprovedLine(r.payload) : '';
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;

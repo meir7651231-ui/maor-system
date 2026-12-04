@@ -157,7 +157,7 @@ export interface Draft {
   amount_check?: AmountCheck[];
   /** מנהל 622: הלקוח בהשהיה (מצוקה/עו״ד/מחלוקת) והטיוטה כוללת גבייה ⇒ אישור מפורש (confirm_pause). חסר בשרת ישן. */
   pause_check?: string | null;
-  /** מנהל 625 (WWWWW): הלקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) ⇒ נוסח ערוך נשלח רק עם confirm_hold. חסר בשרת ישן. */
+  /** מנהל 625 (WWWWW): הלקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) ⇒ כל אישור (גם טיוטת מערכת, מנהל 626) רק עם confirm_hold. חסר בשרת ישן. */
   hold_check?: string | null;
   /** status=approved בלבד: למה עוד לא נשלח (outside_window / trial_expired / restore_hold / retry) */
   queued_reason?: string; decided_at?: string | null;

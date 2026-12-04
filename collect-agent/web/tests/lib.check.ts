@@ -2028,11 +2028,24 @@ test('מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings ⇒ הודעה עב
   assert.match(corruptSettingsText(['holidays', 'extra_holidays'])!, /^הגדרה שמורה אחת/);   // אותה תווית ⇒ פעם אחת
 });
 
-test('מנהל 625 (WWWWW): לקוח מסומן ר-6 ⇒ תיבת confirm_hold, הכפתור כבוי לנוסח ערוך עד הסימון', () => {
+test('מנהל 625+626 (WWWWW/ZZZZZ): לקוח מסומן ר-6 ⇒ תיבת confirm_hold, הכפתור כבוי עד הסימון', () => {
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   const apiSrc = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
   assert.match(inbox, /data-testid="draft-confirm-hold"/);
-  assert.match(inbox, /!!d\.hold_check && body !== d\.body && !confirmHold/);
+  assert.match(inbox, /!!d\.hold_check && !confirmHold/);   // מנהל 626 (ZZZZZ): כל אישור תחת ר-6
   assert.match(apiSrc, /hold_check\?: string \| null/);
   assert.match(apiSrc, /confirmHold \? \{ confirm_hold: true \}/);
+});
+
+test('מנהל 626 (XXXXX): כרטיס 👥 — מקושר מסומן ר-6 / בהשהיה מסומן ליד השם', async () => {
+  const { systemNotices, withHolds } = await import('../src/lib/notices.ts');
+  const rows = [{ id: 9, customer_id: null, direction: 'in', channel: 'sms', body: 'אשלם ב-12', intent: 'shared_contact_promise', created_at: '2026-12-04',
+    payload: JSON.stringify({ linked_customers: [{ id: 1, name: 'דנה' }, { id: 2, name: 'יוסי' }] }),
+    linked_holds: [{ id: 1, name: 'דנה', hold: 'קטין/ה', customer_pause: 'מסומן/ת: קטין/ה' }] }];
+  const n = systemNotices(rows)[0];
+  assert.equal(n.linked?.[0].flag, '⛔ מסומן/ת: קטין/ה — בלי גבייה');
+  assert.equal(n.linked?.[1].flag, undefined);
+  assert.match(n.body, /דנה \(⛔ מסומן\/ת: קטין\/ה — בלי גבייה\) · יוסי/);
+  assert.deepEqual(withHolds([{ id: 3, name: 'x' }], 'broken'), [{ id: 3, name: 'x' }]);
+  assert.equal(withHolds([{ id: 4, name: 'y' }], [{ id: 4, customer_pause: 'מצוקה' }])[0].flag, '⚠ בהשהיה: מצוקה');
 });

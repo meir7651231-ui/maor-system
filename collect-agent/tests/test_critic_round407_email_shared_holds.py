@@ -91,7 +91,6 @@ def _flag(v) -> bool:
     return False
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXX: כרטיס 👥 לא מציג שלקוח מקושר מסומן ר-6/בהשהיה")
 def test_shared_card_shows_linked_customer_hold(svc, fake_gi):
     card = _shared_promise_card(svc, fake_gi)
     api = TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH)
@@ -100,7 +99,6 @@ def test_shared_card_shows_linked_customer_hold(svc, fake_gi):
     assert _flag({k: v for k, v in row.items() if k != "payload"}) or _flag(payload)
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYY: סיכום «נשלח קישור תשלום» ללקוח מסומן ר-6 שלא קיבל קישור")
 def test_held_summary_does_not_claim_link_sent(svc, fake_gi):
     c = _email_cust(svc)
     svc.set_hold(c["id"], "minor")
@@ -109,7 +107,6 @@ def test_held_summary_does_not_claim_link_sent(svc, fake_gi):
 
 
 @pytest.mark.parametrize("hold", ["minor", "deceased", "insolvency"])
-@pytest.mark.xfail(strict=True, reason="ZZZZZ: טיוטת copy_request של המערכת ללקוח מסומן ר-6 נשלחת בלי confirm_hold")
 def test_held_copy_request_system_draft_needs_confirm(svc, fake_gi, hold):
     svc.sync()
     _trial(svc)

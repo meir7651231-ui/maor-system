@@ -238,6 +238,11 @@ _SHARED_URGENT = (Intent.DISTRESS, Intent.MINOR, Intent.LEGAL, Intent.DISPUTE, I
                   Intent.WRONG_PERSON)
 
 
+def _drop_link_claim(summary: str) -> str:
+    """מנהל 626 (מבקר 407 · YYYYY 🟢): תחת ר-6 התשובה לא נוסחה ⇒ הסיכום לא אומר «נשלח קישור (תשלום)»."""
+    return re.sub(r" — נשלח קישור[^.]*\.", ".", summary)
+
+
 class ConversationInbox:
     def __init__(self, svc: Any, policy: OwnerPolicy | None = None, llm: Any = "env") -> None:
         self.svc = svc
@@ -1030,7 +1035,7 @@ class ConversationInbox:
             return d
         return replace(d, reply=None, auto_send=False, tags=d.tags + ("owner_hold_money",),
                        escalate=max(d.escalate, Escalation.NORMAL, key=lambda e: _ESC_ORDER.index(e)),
-                       owner_summary=(d.owner_summary or "") + f" ⛔ הלקוח מסומן ({_HOLD_HE[hold]}) — "
+                       owner_summary=_drop_link_claim(d.owner_summary or "") + f" ⛔ הלקוח מסומן ({_HOLD_HE[hold]}) — "
                                                                "תשובת גבייה לא נוסחה.",
                        owner_actions=d.owner_actions + (
                            f"הלקוח מסומן {_HOLD_HE[hold]}: לא שולחים קישור תשלום/סכום/הצעה. אפשר לענות בלי "
@@ -1089,7 +1094,9 @@ class ConversationInbox:
         """מנהל 625 (מבקר 406 · WWWWW 🟡): זיהוי-תבנית של סכום דלף שלוש פעמים ברצף (621⇒UUUUU⇒622⇒WWWWW: «היתרה
         1200», «אלף ומאתיים שקל», «1.2K»). מבנית: ללקוח מסומן ר-6 **כל** נוסח שבעל העסק כתב/ערך נשלח רק עם
         `confirm_hold` מפורש («בדקתי שאין בו גבייה») — ההגנה לא תלויה בזיהוי. `_hold_blocks` עדיין חוסם מה שמזוהה."""
-        if not edited or dr["intent"] in ("opt_out", "wrong_person"):
+        # מנהל 626 (מבקר 407 · ZZZZZ 🟡): גם טיוטת מערכת שלא נערכה («נשלח לכם שוב את חשבונית 1001» ב-copy_request)
+        # יצאה בלי אישור — הכרטיס הציג hold_check אבל השרת דרש רק בעריכה. עכשיו כל אישור תחת ר-6 ⇒ confirm_hold.
+        if dr["intent"] in ("opt_out", "wrong_person"):
             return None
         hold = self._owner_hold_of(dr["customer_id"])
         return _HOLD_HE[hold] if hold else None
@@ -1293,7 +1300,7 @@ class ConversationInbox:
             raise ValueError(blocked)
         hold_edit = self._hold_edit_check(dr, will_edit)   # מנהל 625 (WWWWW)
         if hold_edit and not confirm_hold:
-            raise ValueError(f"הלקוח מסומן ({hold_edit}) — תשובה ערוכה נשלחת רק אחרי אישור מפורש שאין בה גבייה "
+            raise ValueError(f"הלקוח מסומן ({hold_edit}) — תשובה נשלחת רק אחרי אישור מפורש שאין בה גבייה "
                              "(סכום, יתרה, קישור תשלום או הצעה) — confirm_hold")
         pause = self._pause_check(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 622
         if pause and not confirm_pause:
@@ -1613,6 +1620,25 @@ def _customer_pause_he(paused_reason, disputed) -> str | None:
     if base in _PAUSE_HE:
         return _PAUSE_HE[base]
     return _PAUSE_HE["dispute"] if disputed else None
+def linked_holds(db, payload) -> list[dict]:
+    """מנהל 626 (מבקר 407 · XXXXX 🟡): כרטיס 👥 (כתובת משותפת) — לקוחות מקושרים שמסומנים ר-6 או בהשהיה קשה, חי בקריאה
+    (לא מה-payload השמור) ⇒ אחרי «חידוש» הסימון יורד. בעל העסק רואה ⛔/⚠ לפני שבוחר «של מי» / מסמן «שולם».
+    payload פגום / בלי מקושרים ⇒ []."""
+    ids = _linked_ids(_stored_dict(payload)) if isinstance(payload, str) else None
+    if not ids:
+        return []
+    out = []
+    for cid in dict.fromkeys(ids):   # כתובת משותפת = מעט מקושרים ⇒ שאילתה לכל אחד (בלי SQL מורכב)
+        r = db.one("SELECT id, name, paused_reason, disputed FROM customers WHERE id=?", (cid,))
+        if not r:
+            continue
+        base = (r["paused_reason"] or "").split(":", 1)[0]
+        pause = _customer_pause_he(r["paused_reason"], r["disputed"])
+        if pause:
+            out.append({"id": r["id"], "name": r["name"] or "", "hold": _HOLD_HE.get(base), "customer_pause": pause})
+    return out
+
+
 # מנהל 622 (UUUUU): סכום בנוסח — «₪» בכל מקום, או ספרות ליד ש״ח/ש"ח/שקל/שקלים/NIS/ILS (לפני או אחרי)
 _AMOUNT_RE = re.compile(r"₪|\d[\d,.]*\s*(?:ש[״\"'׳]?ח(?![א-ת])|שקל|NIS\b|ILS\b)|(?:NIS|ILS)\s*\d", re.I)
 

@@ -174,7 +174,7 @@ function DraftCard({ d }: { d: Draft }) {
         {d.hold_check && (
           <label className="mt-3 flex items-start gap-2 text-sm rounded-xl bg-red-50 text-red-900 px-3 py-2" data-testid="draft-confirm-hold">
             <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#10B981]" checked={confirmHold} onChange={e => setConfirmHold(e.target.checked)} />
-            <span><b>⛔ הלקוח מסומן ({d.hold_check}).</b> תשובה שכתבתם או ערכתם נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.</span>
+            <span><b>⛔ הלקוח מסומן ({d.hold_check}).</b> כל תשובה ללקוח נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.</span>
           </label>
         )}
         {err && <p className="mt-2 text-sm text-critical-ink font-bold" role="alert">לא נשלח: {err}</p>}
@@ -183,7 +183,7 @@ function DraftCard({ d }: { d: Draft }) {
             onClick={() => armOut ? run(() => api.optOut(d.customer_id), `${d.customer} הוסר/ה — לא יישלחו אליו/ה עוד תזכורות`) : setArmOut(true)}>
             {armOut ? '⚠ לחצו שוב להסרה סופית' : '⛔ הלקוח ביקש הסרה'}</Button>
           <Button variant="ghost" disabled={busy} onClick={() => run(() => api.rejectDraft(d.id), 'הכרטיס נסגר בלי מענה', { want: 'rejected', msg: ALREADY_DRAFT_CLOSED })}>✗ סגירה בלי מענה</Button>
-          <Button disabled={busy || !body.trim() || (odd.length > 0 && !confirmAmount) || (!!d.pause_check && body === d.body && !confirmPause) || (!!d.hold_check && body !== d.body && !confirmHold)} onClick={() => run(() => api.approveDraft(d.id, body === d.body ? undefined : body, confirmAmount, confirmPause, confirmHold), r => approveToast(r as ApproveResult), { want: 'approved', msg: ALREADY_DRAFT })}>✓ אשר ושלח</Button>
+          <Button disabled={busy || !body.trim() || (odd.length > 0 && !confirmAmount) || (!!d.pause_check && body === d.body && !confirmPause) || (!!d.hold_check && !confirmHold)} onClick={() => run(() => api.approveDraft(d.id, body === d.body ? undefined : body, confirmAmount, confirmPause, confirmHold), r => approveToast(r as ApproveResult), { want: 'approved', msg: ALREADY_DRAFT })}>✓ אשר ושלח</Button>
         </div>
       </Card>
     </li>

@@ -394,13 +394,13 @@ function drawMsgs(){
       <textarea rows="3" aria-label="מענה ל${esc(d.customer)}">${esc(body)}</textarea></label>
       ${odd.length?`<label class="confirm"><input type="checkbox" data-amt${cmAmt[d.id]?" checked":""}><span><b>הסכום נכון, בדקתי.</b> ${esc(odd.map(o=>`חשבונית ${o.number||"(ללא מספר)"}: ${fmtCur(o.amount_agorot,o.currency)} (בדרך כלל ${fmtCur(o.usual_agorot,o.currency)})`).join(" · "))}. אולי הנקודה העשרונית במקום הלא נכון?</span></label>`:""}
       ${d.pause_check?`<label class="confirm"><input type="checkbox" data-pause${cmPause[d.id]?" checked":""}><span><b>⚠ הלקוח בהשהיה (${esc(d.pause_check)}).</b> הטיוטה כוללת גבייה (קישור תשלום, סכום או הצעה). בדקתי שמתאים לשלוח, או ערכו לתשובה בלי גבייה.</span></label>`:""}
-      ${d.hold_check?`<label class="confirm"><input type="checkbox" data-hold${cmHold[d.id]?" checked":""}><span><b>⛔ הלקוח מסומן (${esc(d.hold_check)}).</b> תשובה שכתבתם או ערכתם נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.</span></label>`:""}
+      ${d.hold_check?`<label class="confirm"><input type="checkbox" data-hold${cmHold[d.id]?" checked":""}><span><b>⛔ הלקוח מסומן (${esc(d.hold_check)}).</b> כל תשובה ללקוח נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.</span></label>`:""}
       <div class="decide"><button class="primary" data-a="approve">אישור ושליחה</button><button class="ghost-bad" data-a="reject">סגירה בלי מענה</button><button class="ghost-bad" data-a="optout" title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה">${cmArm===String(d.id)?"⚠ לחצו שוב להסרה סופית":"⛔ הלקוח ביקש הסרה"}</button></div>
       <div class="err" data-e role="alert"></div></li>`}).join("");
   btnsMsgs()}
 function btnsMsgs(){for(const li of $("#cmList").children){const id=li.dataset.did,d=cmItems.find(x=>String(x.id)===id);if(!d)continue;
   const body=(cmBody[id]??(d.body||"")).trim(),odd=(d.amount_check||[]).length,busy=cmBusy!==null||locked;
-  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id])||(!!d.pause_check&&(cmBody[id]??(d.body||""))===(d.body||"")&&!cmPause[id])||(!!d.hold_check&&(cmBody[id]??(d.body||""))!==(d.body||"")&&!cmHold[id]);li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
+  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id])||(!!d.pause_check&&(cmBody[id]??(d.body||""))===(d.body||"")&&!cmPause[id])||(!!d.hold_check&&!cmHold[id]);li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
 $("#cmList").addEventListener("input",e=>{const li=e.target.closest("li[data-did]");if(!li)return;
   if(e.target.matches("textarea"))cmBody[li.dataset.did]=e.target.value;
   if(e.target.matches("[data-amt]"))cmAmt[li.dataset.did]=e.target.checked;

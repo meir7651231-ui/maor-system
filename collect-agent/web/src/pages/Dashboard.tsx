@@ -445,7 +445,7 @@ function NeedsYou() {
                   <Button key={c.id} size="sm" variant={armed === `a${n.id}-${c.id}` ? 'dark' : 'primary'} data-testid="notice-assign"
                     onClick={() => act(`a${n.id}-${c.id}`, () => api.assignShared(n.id, c.id),
                       r => requeuedToast(`הפנייה שויכה ל${c.name}`, r))}>
-                    {armed === `a${n.id}-${c.id}` ? 'לחצו שוב לאישור' : `שייך ל${c.name}`}</Button>
+                    {armed === `a${n.id}-${c.id}` ? 'לחצו שוב לאישור' : `שייך ל${c.name}${c.flag ? ` · ${c.flag.split(' — ')[0]}` : ''}`}</Button>
                 ))}
                 <Button size="sm" variant={armed === `a${n.id}-none` ? 'dark' : 'outline'} data-testid="notice-assign-none"
                   onClick={() => act(`a${n.id}-none`, () => api.assignShared(n.id, null),
