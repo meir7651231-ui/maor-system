@@ -6752,7 +6752,12 @@ class CollectService:
         if not self._table_exists("conversations"):
             return
         conv = self.db.one("SELECT state, offered_plan FROM conversations WHERE customer_id=?", (plan["customer_id"],))
-        if not conv or conv["state"] not in ("awaiting_plan_reply", "plan_pending_owner") or not conv["offered_plan"]:
+        # מנהל 620: גם `awaiting_owner` — השיחה אצל בעל העסק (למשל הלקוח כתב שאלה בזמן שההצעה חיכתה בתור) וההצעה
+        # בוטלה/נסגרה ⇒ offered_plan נשאר ⇒ «אין לי כסף» = «כותב/ת שוב על קושי (ההסדר שהוצע…)» בלי הצעה חדשה,
+        # ובקשת שינוי = «שינוי בהסדר שהוצע» — על הסדר שלא קיים (ובביטול-כישנה: שמעולם לא נשלח). שם המצב נשמר
+        # (הכרטיס פתוח אצל בעל העסק) — רק ההצעה יורדת.
+        if not conv or conv["state"] not in ("awaiting_plan_reply", "plan_pending_owner", "awaiting_owner") \
+                or not conv["offered_plan"]:
             return
         # מנהל 603: offered_plan פגום (או הסדר פגום) הפיל את התכנון היומי באמצע — אחרי שההסדר כבר סומן completed/missed.
         # פגום ⇒ לא נוגעים בשיחה (601: _context ממילא מתייחס להצעה פגומה כאילו לא הוצעה).
@@ -6763,8 +6768,13 @@ class CollectService:
         offered = [{"n": i.get("n"), "due": i.get("due"), "amount_agorot": i.get("amount_agorot")} for i in raw]
         if offered != mine:
             return
-        self.db.x("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? WHERE customer_id=?",
-                  (_iso(self.clock()), plan["customer_id"]))
+        if conv["state"] == "awaiting_owner":
+            if self.db.update("UPDATE conversations SET offered_plan=NULL, updated_at=? WHERE customer_id=? "
+                              "AND state='awaiting_owner'", (_iso(self.clock()), plan["customer_id"])) != 1:
+                return
+        else:
+            self.db.x("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? WHERE customer_id=?",
+                      (_iso(self.clock()), plan["customer_id"]))
         self.audit("system", "plan_offer_cleared", {"plan": plan["id"], "was": conv["state"]})
 
     def _claim_queued_plan_offer(self, plan_id: int) -> None:
