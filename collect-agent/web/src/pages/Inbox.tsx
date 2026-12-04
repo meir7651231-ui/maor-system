@@ -9,6 +9,7 @@ import { fmtMoney } from '../lib/format.ts';
 import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '../lib/failure.ts';
 import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
+import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
 import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, paidClaimHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
@@ -97,6 +98,7 @@ function DraftCard({ d }: { d: Draft }) {
   const [esc, cls] = ESC[d.escalate] ?? ESC.none;
   const needsWrite = d.status === 'needs_owner';
   const foreign = isForeignPaid(d);   // מנהל 562: 💱 «שילמתי 300 דולר» על חוב שקלי
+  const badges = cardBadges(d);   // מנהל 623: ⛔ מסומן / ⚠ בהשהיה — צ׳יפ בראש הכרטיס, לא רק בסיכום
   const seg = smsSegments(body);
   // מבקר 270🟡: ok יכול להיגזר מתשובת השרת (אושר ≠ נשלח — תשובה בתור לא מוצגת כ«נשלח»)
   const run = async (fn: () => Promise<unknown>, okArg: string | ((r: unknown) => string), already?: Already) => {
@@ -131,6 +133,7 @@ function DraftCard({ d }: { d: Draft }) {
           <b className="text-lg">{d.customer}</b>
           <span className="text-sm text-ink-500">· {INTENT[d.intent] ?? d.intent} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
           {foreign && <span data-testid="draft-foreign" className="rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-300">{FOREIGN_BADGE}</span>}
+          {badges.map(b => <span key={b.tag} data-testid={`draft-tag-${b.tag}`} title={b.title} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${BADGE_CLASS[b.tone]}`}>{b.label}</span>)}
           <span className="ms-auto text-xs text-ink-500">{fmtWhenIL(d.created_at)}</span>
         </div>
         <p className="mt-3 font-medium">{d.owner_summary}</p>
