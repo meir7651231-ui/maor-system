@@ -1,4 +1,19 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 606, 3.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 607, 4.12)
+
+## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 607) — שרת/עמידות: «הבא (4)» של 606 — תשובות ספקים, יומני-שחזור, הודעה שמורה
+- **צעד 0 (CI):** ריצת ה-CI האחרונה על `collect-agent` (`58110300`, 606+מבקר 393) — **ירוקה** (3 ירוקות ברצף).
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **המשימה:** «הבא (4)» — שאר קוראי ה-JSON: `channels.py:221`, `restore_guard.py`, `integrations/sms.py:185` — ובדרך כל קוראי תשובות-הספק (`r.json()`).
+- **באג (🔴):** ספק SMS/מייל שענה 200 עם JSON שאינו אובייקט (`[]`, `"ok"`, `null`, מספר) או מקונן-עמוק ⇒ `.get` על לא-dict ⇒ AttributeError (או RecursionError ב-3.11) **שבורח מ-`HttpAdapter._execute`** (תופס רק ValueError/KeyError) ⇒ **ריצת השליחה כולה נופלת** במקום SendResult(ok=False, «תשובה לא צפויה»). InforU · 019 (מסלול JSON) · Resend.
+- **באג (🟠):** iCount/EZcount/רווחית/חשבונית ירוקה — אותו גוף ⇒ AttributeError/TypeError במקום שגיאת ספק מוסברת (הסנכרון עטוף ב-`except Exception` ⇒ לא נפל, אבל ההודעה חסרת-משמעות). GI: `{"token": 5}`/חסר ⇒ טוקן לא-מחרוזת נשמר.
+- **באג (🟠):** שחזור גיבוי — שורת `OPTOUT_LEDGER`/`REVOCATION_LEDGER` מקוננת-עמוק ⇒ RecursionError (לא ValueError) ⇒ `ledger_read`/`revocations_read` נופלים; `reason`/`at` שאינם מחרוזת (dict/list) ⇒ sqlite InterfaceError ב-`ledger_apply` ⇒ **השחזור נופל וההסרות לא מוחלות**.
+- **באג (🟡):** `message_from_json` — זבל ⇒ TypeError/AttributeError/RecursionError לפי הסוג.
+- **תיקון:** `jsonsafe.loads_obj` (loads + חייב dict ⇒ `NotObjectJSON` ⊂ ValueError). SMS/מייל `parse` דרכו ⇒ «תשובה לא צפויה» הקיים. iCount/EZcount/רווחית `_call` ⇒ `ProviderError(«תשובה לא צפויה»)`. GI `_body()` ⇒ `GreenInvoiceError` + טוקן חייב מחרוזת לא-ריקה. `restore_guard` ⇒ `jsonsafe.loads` + `_txt()` (רק מחרוזת נכנסת ל-DB; אחר ⇒ ברירת המחדל). `message_from_json` ⇒ ValueError אחיד (לא-אובייקט/שדה זר/חסר חובה/לא-מחרוזת). תקין ⇒ ביט-זהה.
+- **בדיקות:** `tests/test_mgr607_provider_json_ledger.py` (96 כולל פרמטרים: loads_obj · InforU/019/Resend ×7 גופים ⇒ ok=False · תקין ביט-זהה · iCount/EZcount/רווחית ×7 · GI טוקן ×10 + חיפוש/GET ×7 · יומן הסרות עמוק/סוגים זרים ×4/תקין · יומן שלילות · message round-trip + זבל ×11 · ratchet-מקור: אין `json.loads(`/`r.json()` ב-8 המודולים). **אומת:** על הקוד הישן 90/96 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 96/96 ✓ · pytest מלא **3.11: 12,784 עברו** · **3.13: 12,784 עברו** (20 דולגו, 6 xfail, 0 נכשלו) · `./demo.sh --check` ✓ (exit 0).
+- **נשאר בסריקה:** `golive.py` (קבצי דוח מקומיים — כלי-מפעיל, לא נתיב-ריצה) · ה-mock-ים (`*_mock.py`, מקומי בלבד) · `integrations/base.py:291` (redact בתצוגה מקדימה, בתוך try) · `service.py:5431` (נבדק: בתוך try עם `startswith("{")`).
+- **הבא:** (0) **צעד 0: סטטוס CI של `collect-agent` — אדום ⇒ קודם.** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) עיצוב: תג «נתונים פגומים, פנו לתמיכה» ב-`/app`/`/ui` + תוויות עבריות ל-`payload_corrupt`/`plan_corrupt`/`shared_card_corrupt`/`assign_claim_corrupt`/`corrupt_settings`. (3) תשתית בדיקות: fixture `svc_active` — מ-603. (4) שארית סריקה: `inbox.py` `_link_card_dsr`/`_requeue_stopped_for_others` על info חלקי (dict חסר-מפתחות, לא JSON). (5) תשתית: שורת «CI אחרון» אוטומטית. (6) API: דחיית כפולים ב-`/open-list/confirm`. (7) מוצר: כלי «שחרור השהיות יתומות» (מ-604).
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 3.12.2026 (הפעלה 606) — שרת/עמידות: «הבא (4)» של 605 — JSON שמור ב-`settings_api` וב-`morning`
 - **צעד 0 (CI):** ריצת ה-CI האחרונה על `collect-agent` (`3481ec7a`, 605) — **ירוקה** (אחרי 4 אדומות 601–604).

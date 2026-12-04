@@ -21,6 +21,7 @@ from .integrations.email import SmtpEmail
 from .integrations.notifier import Notification, Notifier
 from .integrations.sms import SMS_PROVIDERS, Sms019
 from .integrations.sms import sms_segments as _segments
+from .jsonsafe import loads_obj
 
 __all__ = ["EMAIL_RE", "SMS_ADAPTERS", "DryRunSender", "Message", "SmtpEmail", "build_adapters", "clean_email",
            "is_il_mobile", "local_phone", "message_from_json", "message_to_json",
@@ -217,8 +218,19 @@ def message_to_json(m: Message) -> str:
     return json.dumps(m.__dict__, ensure_ascii=False)
 
 
+_MSG_FIELDS = ("channel", "to", "body", "subject", "html", "unsubscribe_url")
+
+
 def message_from_json(s: str) -> Message:
-    return Message(**json.loads(s))
+    """מנהל 607: הודעה שמורה ⇒ Message. לא-אובייקט / שדה לא מוכר / ערך שאינו מחרוזת / חסר חובה ⇒ ValueError
+    אחיד (לא TypeError/AttributeError/RecursionError לפי סוג הזבל)."""
+    d = loads_obj(s)
+    extra = set(d) - set(_MSG_FIELDS)
+    if extra:
+        raise ValueError(f"שדות לא מוכרים בהודעה שמורה: {sorted(extra)}")
+    if any(k not in d for k in _MSG_FIELDS[:3]) or not all(isinstance(v, str) for v in d.values()):
+        raise ValueError("הודעה שמורה פגומה (חסר שדה חובה או ערך שאינו מחרוזת)")
+    return Message(**d)
 
 
 # ---------- מייל נכנס ----------

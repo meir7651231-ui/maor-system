@@ -44,3 +44,16 @@ def loads(s, **kw):
     if depth_exceeds(s):
         raise DeepJSONError("JSON nested too deeply")
     return json.loads(s, **kw)
+
+
+class NotObjectJSON(ValueError):
+    """מנהל 607: JSON תקין שאינו אובייקט (רשימה/מחרוזת/מספר/null) במקום שבו מצפים ל-dict."""
+
+
+def loads_obj(s, **kw) -> dict:
+    """`loads` + חייב להיות אובייקט JSON. אחרת ⇒ `NotObjectJSON` (ValueError) — לא AttributeError על `.get`
+    שבורח מכל `except ValueError`. לתשובות ספקים (SMS/מייל/הנה״ח) ולשורות יומן שמורות."""
+    v = loads(s, **kw)
+    if not isinstance(v, dict):
+        raise NotObjectJSON(f"expected JSON object, got {type(v).__name__}")
+    return v

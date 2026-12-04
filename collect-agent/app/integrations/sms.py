@@ -8,7 +8,6 @@ SMS בעברית = UCS-2 ⇒ 70 תווים להודעה בודדת, 67 לכל ח
 """
 from __future__ import annotations
 
-import json
 import re
 
 # B405: ראו parse() — DOCTYPE/ENTITY נדחים לפני הפרסור
@@ -20,6 +19,7 @@ import httpx
 
 from ..config import SafetyError
 from ..contact import normalize_il_phone
+from ..jsonsafe import loads_obj
 from .base import IntegrationError, ProviderError, SendResult, SmsMessage, basic_auth, jstr
 from .http import HttpAdapter
 
@@ -127,7 +127,7 @@ class InforUSms(SmsAdapter):
             "Authorization": basic_auth(self.username, self.token)})
 
     def parse(self, r: httpx.Response) -> str:
-        b = r.json()
+        b = loads_obj(r.content)   # מנהל 607: רשימה/מקונן-עמוק ⇒ ValueError ⇒ «תשובה לא צפויה», לא קריסה
         if b.get("StatusId") != 1:
             # StatusId שלילי = שגיאת קלט/הרשאה — לא חוזרים
             raise ProviderError(self.provider, f"StatusId={jstr(b.get('StatusId')) or '?'} "
@@ -182,7 +182,7 @@ class Sms019(SmsAdapter):
             st, msg, sid = ((root.findtext(k) or "").strip()
                             for k in ("status", "message", "shipment_id"))
         else:
-            b = json.loads(text)
+            b = loads_obj(text)   # מנהל 607: לא-אובייקט / מקונן-עמוק ⇒ ValueError
             st, msg = str(b.get("status") if b.get("status") is not None else ""), str(b.get("message") or "")
             sid = str(b.get("shipment_id") or b.get("id") or "")
         if st != "0":

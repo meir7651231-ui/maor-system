@@ -24,6 +24,7 @@ import httpx
 
 from .contact import clean_email
 from .integrations.base import jstr, parse_amount_agorot, parse_currency, parse_ext_date, safe_map
+from .jsonsafe import loads_obj
 from .security import clean_doc_number
 
 # סוגי מסמכים שמייצגים חוב פתוח (לאמת): 300 חשבון עסקה, 305 חשבונית מס
@@ -50,6 +51,15 @@ def token_body(api_id: str, api_secret: str) -> dict[str, str]:
 
 class GreenInvoiceError(RuntimeError):
     pass
+
+
+def _body(r: httpx.Response, what: str) -> dict[str, Any]:
+    """מנהל 607: גוף תשובה כ-dict. רשימה/מחרוזת/JSON שבור/מקונן-עמוק ⇒ GreenInvoiceError (המסלול שהסנכרון
+    כבר מטפל בו), לא AttributeError/TypeError על `.get`/`[...]` בהמשך."""
+    try:
+        return loads_obj(r.content)
+    except ValueError as e:
+        raise GreenInvoiceError(f"{what}: תשובה לא צפויה ({e})") from e
 
 
 class PageCapError(GreenInvoiceError):
@@ -337,7 +347,9 @@ class GreenInvoiceClient:
         r = self._http.post("/account/token", json=token_body(self._id, self._secret))
         if r.status_code != 200:
             raise GreenInvoiceError(f"token נכשל: {r.status_code}")
-        body = r.json()
+        body = _body(r, "token")
+        if not isinstance(body.get("token"), str) or not body["token"]:
+            raise GreenInvoiceError("token: אין token בתשובה")
         self._token = body["token"]
         exp = body.get("expires")
         self._token_exp = float(exp) if exp else self._clock() + 3600
@@ -354,7 +366,7 @@ class GreenInvoiceClient:
                 continue
             if r.status_code != 200:
                 raise GreenInvoiceError(f"{what} נכשל: {r.status_code}")
-            return r.json()
+            return _body(r, what)
         raise GreenInvoiceError(f"{what} נכשל: 401 חוזר")
 
     def search_documents(self, *, page: int = 1, page_size: int = 50,
@@ -378,7 +390,7 @@ class GreenInvoiceClient:
                 raise KeyError(path)
             if r.status_code != 200:
                 raise GreenInvoiceError(f"{what or path} נכשל: {r.status_code}")
-            return r.json()
+            return _body(r, what or path)
         raise GreenInvoiceError(f"{what or path} נכשל: 401 חוזר")
 
     def get_document(self, doc_id: str) -> Invoice:

@@ -17,6 +17,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from .jsonsafe import loads as _jloads
+
 HOLD_INTENT = "restore_hold"
 NOTE_MIN = 5
 
@@ -41,6 +43,12 @@ def ledger_append(path: str | Path, h: str, channel: str, reason: str, at: str) 
     _append_line(path, {"hash": h, "channel": channel, "reason": reason, "at": at})
 
 
+def _txt(v) -> str:
+    """מנהל 607: reason/at בשורת יומן — רק מחרוזת נכנסת ל-DB. dict/list ⇒ sqlite InterfaceError שהפיל את
+    `ledger_apply` (וכל השחזור); מספר ⇒ נשמר כמספר בעמודת טקסט. אחר ⇒ ריק (ברירת המחדל של העמודה)."""
+    return v if isinstance(v, str) else ""
+
+
 def ledger_read(path: str | Path) -> list[dict]:
     p = Path(path)
     if not p.exists():
@@ -48,7 +56,7 @@ def ledger_read(path: str | Path) -> list[dict]:
     out = []
     for line in p.read_text(encoding="utf-8").splitlines():
         try:
-            row = json.loads(line)
+            row = _jloads(line)   # מנהל 607: מקונן-עמוק ⇒ ValueError (לא RecursionError שמפיל את השחזור)
         except ValueError:
             continue   # שורה חלקית (כתיבה שנקטעה) — מדלגים; שאר היומן תקף
         if isinstance(row, dict) and isinstance(row.get("hash"), str) and row.get("channel") in ("sms", "email"):
@@ -63,7 +71,7 @@ def ledger_apply(conn, rows: list[dict]) -> int:
         return 0
     before = conn.execute("SELECT COUNT(*) FROM suppressions").fetchone()[0]
     conn.executemany("INSERT OR IGNORE INTO suppressions(hash,channel,reason,created_at) VALUES(?,?,?,?)",
-                     [(r["hash"], r["channel"], r.get("reason") or "ledger", r.get("at") or "") for r in rows])
+                     [(r["hash"], r["channel"], _txt(r.get("reason")) or "ledger", _txt(r.get("at"))) for r in rows])
     hashes = {(r["channel"], r["hash"]) for r in rows}
     for cid, phone, email in conn.execute("SELECT id, phone, email FROM customers WHERE opted_out=0").fetchall():
         if (phone and ("sms", CollectService.addr_hash("sms", phone)) in hashes) or \
@@ -144,7 +152,7 @@ def revocations_read(env=None) -> list[dict]:
     out = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         try:
-            row = json.loads(line)
+            row = _jloads(line)
         except ValueError:
             continue   # שורה חלקית — מדלגים
         if isinstance(row, dict) and row.get("kind") in _REV_KINDS and isinstance(row.get("key"), str):
