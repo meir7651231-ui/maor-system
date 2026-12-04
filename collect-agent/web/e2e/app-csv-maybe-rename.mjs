@@ -102,6 +102,10 @@ try {
   const find = p.getByTestId('inv-find'); await find.waitFor();
   await find.fill('0000821');
   await p.waitForFunction(() => document.querySelectorAll('tbody tr > td:first-child > .font-bold').length >= 2 || !!document.querySelector('[data-testid=inv-empty]'));
+  // מנהל 622: הבהוב 388/392 — השורות נדגמו לפני שהרשימה התרעננה אחרי ההעלאה (שם ישן בשורה אחת). מחכים למצב הצפוי
+  // (עד 10 שניות); אם לא מגיע — ההנחות למטה נכשלות כרגיל, כך שבאג אמיתי לא מוסתר.
+  await p.waitForFunction(nm => { const n = [...document.querySelectorAll('tbody tr > td:first-child > .font-bold')].map(e => e.textContent?.trim());
+    return n.length === 2 && n.every(x => x === nm); }, NEW, { timeout: 10000 }).catch(() => {});
   const rows = await p.locator('tbody > tr').evaluateAll(trs => trs
     .map(tr => ({ name: tr.querySelector('td:first-child > .font-bold')?.textContent?.trim() || '', text: tr.textContent || '' }))
     .filter(x => x.name));
