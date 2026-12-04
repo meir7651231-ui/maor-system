@@ -185,5 +185,7 @@ def test_sweep_plans_directly_skips_corrupt_installments(svc, junk):
     """חיזוק לבדיקת 602: שם plan() חזר לפני הסריקה (ניסיון לא פעיל ב-fixture) — כאן הסריקה עצמה."""
     pids = _approved_plan(svc)
     svc.db.x("UPDATE plans SET installments=? WHERE id=?", (junk, pids[0]))
-    svc._sweep_plans()
-    assert svc.db.one("SELECT status FROM plans WHERE id=?", (pids[0],))["status"] == "approved"
+    out = svc._sweep_plans()   # לא נופל
+    # מנהל 610 (מבקר 395 IIIII): פגום כבר לא «נשאר approved לנצח» — superseded + כרטיס, לא completed/missed בעיוור
+    assert svc.db.one("SELECT status FROM plans WHERE id=?", (pids[0],))["status"] == "superseded"
+    assert pids[0] in out["corrupt"] and pids[0] not in out["completed"] + out["missed"]
