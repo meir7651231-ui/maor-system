@@ -1570,7 +1570,7 @@ def landing_page(info: dict | None) -> str:
         amount = info["total"]
         rows = "".join(
             f'<li><span><span class="n">חשבונית {e(security.customer_doc_number(i["number"]) or "(ללא מספר)")}</span>'
-            f' — <span class="n">{e(i["amount"])}</span>'
+            + (f' — <span class="n">{e(i["amount"])}</span>' if i["amount"] else "")
             + (f' · <span class="n">מועד {e(fmt_due(i["due"]))}</span>' if i["due"] else "") + "</span>"
             + ("" if info["pay_shared"] or not i["can_pay"] else
                f'<a class="l" href="/p/{e(i["code"])}/pay">לתשלום</a>') + "</li>" for i in items)
@@ -1590,7 +1590,8 @@ def landing_page(info: dict | None) -> str:
         f'<form method="post" action="{base}/plan"><select name="n" aria-label="מספר תשלומים">'
         + opts + '</select><button class="b">בקשת פריסה ללא תוספת</button></form>'
         + f'<form method="post" action="{base}/paid"><button class="b">כבר שילמתי</button></form>')
-    body = head + f'<div class="amt">{e(amount)}</div>' + pay + actions + stop
+    # מנהל 631: לקוח מסומן (ר-6/מצוקה) ⇒ בלי סכום בעמוד (amount ריק מהשרת)
+    body = head + (f'<div class="amt">{e(amount)}</div>' if amount else "") + pay + actions + stop
     # ר-13 (critic סבב 2): זה העמוד שקישור ה-SMS מוביל אליו («להפסקה: בקישור»), ולכן גם בו —
     # כמו ב-/u — למה קיבלתם, מי בעל השליטה ופרטיות (טיוטה לעו״ד)
     from . import legal

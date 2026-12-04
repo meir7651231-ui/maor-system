@@ -5125,14 +5125,15 @@ class CollectService:
         held = self._landing_held(cust)
         items = self._landing_items(inv)
         if held:   # critic 166: השהיה מגינה ⇒ אין קישור תשלום, גם לא לחשבונית בודדת ברשימה
-            items = [i | {"pay_url": None} for i in items]
+            # מנהל 631: וגם בלי סכום/מועד — 625 חוסם כל סכום/יתרה בנוסח ללקוח מסומן; העמוד הציג אותם בגדול
+            items = [i | {"pay_url": None, "amount_agorot": 0, "amount": "", "due": None} for i in items]
         total = sum(i["amount_agorot"] for i in items)
         links = {i["pay_url"] for i in items}
         return {"code": code, "business": self.s.business_name, "number": inv["number"],
-                "amount": templates.fmt_amount(inv["amount_agorot"], inv["currency"]),
+                "amount": "" if held else templates.fmt_amount(inv["amount_agorot"], inv["currency"]),
                 # גבי משפט (הגנת הצרכן §2): מועד **מוערך** (אין מועד במסמך; הנפקה+30) לא מוצג לחייב כמועד התשלום —
                 # הוא כלי פנימי של בעל העסק. מועד מהמסמך או שבעל העסק קבע ⇒ מוצג כרגיל.
-                "due": None if _estimated(inv) else inv["due"], "open": bool(items),
+                "due": None if held or _estimated(inv) else inv["due"], "open": bool(items),
                 # מנהל 457: קישור שנשלח לכתובת קודמת שכבר נחסמה ⇒ «הופסקו» עבור מי שלחץ
                 "opted_out": bool(cust["opted_out"]) or self._targets_suppressed(
                     self._stale_link_targets(cust, self._code_sent_hashes(cust["id"], code))),
@@ -5142,7 +5143,7 @@ class CollectService:
                 "invoices": [{k: v for k, v in i.items() if k != "pay_url"}
                              | {"can_pay": bool(i["pay_url"])} for i in items],
                 "count": len(items), "total_agorot": total,
-                "total": templates.fmt_amount(total, inv["currency"]),
+                "total": "" if held else templates.fmt_amount(total, inv["currency"]),
                 # קישור תשלום אחד לכולן (עמוד קבוע של העסק) ⇒ כפתור אחד; אחרת כפתור לכל חשבונית
                 "pay_shared": len(items) > 1 and len(links) == 1 and None not in links,
                 "_cust": cust}
@@ -6569,7 +6570,7 @@ class CollectService:
         info = self.landing(code)
         inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,))
         return {"code": code, "business": info["business"], "number": info["number"],
-                "amount": info["amount"], "amount_agorot": inv["amount_agorot"],
+                "amount": info["amount"], "amount_agorot": 0 if info["held"] else inv["amount_agorot"],
                 "currency": inv["currency"], "due": info["due"], "open": info["open"],
                 "opted_out": info["opted_out"], "can_pay": bool(info["pay_url"]),
                 "invoices": info["invoices"], "count": info["count"],

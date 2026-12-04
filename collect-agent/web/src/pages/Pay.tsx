@@ -48,21 +48,22 @@ export function Pay({ code }: { code: string }) {
 
         {v && (
           <>
-            <section className="rounded-2xl bg-white shadow-card p-5" aria-labelledby="amt">
+            <section className="rounded-2xl bg-white shadow-card p-5" aria-labelledby={(many ? v.total : v.amount) ? 'amt' : undefined}>
               {many ? <>
-                <div className="text-sm text-ink-500"><span className="num">{many.length}</span> חשבוניות פתוחות · סה״כ</div>
-                <div id="amt" className="font-display font-extrabold text-5xl mt-2 num" data-testid="pay-amount">{v.total}</div>
+                <div className="text-sm text-ink-500"><span className="num">{many.length}</span> חשבוניות פתוחות{v.total && ' · סה״כ'}</div>
+                {v.total && <div id="amt" className="font-display font-extrabold text-5xl mt-2 num" data-testid="pay-amount">{v.total}</div>}
                 <ul className="mt-3 divide-y divide-ink-100 text-sm" data-testid="pay-invoices">
                   {many.map(i => (
                     <li key={i.code} className="flex items-center justify-between gap-2 py-2">
                       <span>חשבונית <span className="num">{i.number || '(ללא מספר)'}</span>{i.due && <> · <span className="num">{fmtDate(i.due)}</span></>}</span>
-                      <span className="flex items-center gap-2"><b className="num">{i.amount}</b>
+                      <span className="flex items-center gap-2">{i.amount && <b className="num">{i.amount}</b>}
                         {v.open && !v.pay_shared && i.can_pay && <a href={payer.goUrl(i.code, 'page')} className="inline-flex min-h-10 items-center rounded-lg bg-brand px-3 font-bold text-ink-900">לתשלום</a>}</span>
                     </li>))}
                 </ul>
               </> : <>
                 <div className="text-sm text-ink-500">חשבונית <span className="num">{v.number || '(ללא מספר)'}</span>{v.due && <> · לתשלום עד <span className="num">{fmtDate(v.due)}</span></>}</div>
-                <div id="amt" className="font-display font-extrabold text-5xl mt-2 num" data-testid="pay-amount">{v.amount}</div>
+                {/* מנהל 631: לקוח מסומן (ר-6/מצוקה) ⇒ השרת לא מחזיר סכום — בלי שורת סכום */}
+                {v.amount && <div id="amt" className="font-display font-extrabold text-5xl mt-2 num" data-testid="pay-amount">{v.amount}</div>}
               </>}
               {!v.open && <div className="mt-3 rounded-xl bg-brand-50 text-brand-700 font-bold p-3">✓ החשבונית כבר שולמה. תודה!</div>}
             </section>
