@@ -1548,10 +1548,25 @@ class ConversationInbox:
             # review חור 2: הצעת הפריסה יצאה מתור התשובות ⇒ ההסדר הוכרע. אחרת /plans/approve
             # שלח ללקוח הצעה שנייה (בנוסח ובתאריכים אחרים).
             # מנהל 462: גם מ-'approving' — /plans תפס את ההסדר בזמן שהטיוטה הזו כבר נשלחה; הוא יחזיר 409
-            self.db.x("UPDATE plans SET status='approved' WHERE id=? AND status IN ('proposed','approving')",
-                      (dr["plan_id"],))
+            moved = self.db.update("UPDATE plans SET status='approved' WHERE id=? AND status IN "
+                                   "('proposed','approving')", (dr["plan_id"],))
+            pst = self.db.one("SELECT status FROM plans WHERE id=?", (dr["plan_id"],))
+            live = moved == 1 or (pst is not None and pst["status"] == "approved")
             self.svc._resolve_plan_request_cards(cust["id"])   # מנהל 460 (מבקר 283🟡)
-            if dr["intent"] == "plan_offer":
+            if not live:
+                # מנהל 629 (STATUS 628 «הבא» 2): ההצעה כבר יצאה, אבל ההסדר הוכרע בינתיים (הלקוח ביקש הסדר אחר ⇒
+                # superseded / נדחה / נמחק). היה: db.x בלי בדיקת שורות ⇒ השיחה סומנה «הוצע» על הסדר מת, ו«מאשר» של
+                # הלקוח נקשר להסדר אחר או לשום דבר — בלי שבעל העסק יודע שההצעה הישנה בידי הלקוח. עכשיו: לא מסמנים
+                # «הוצע», יומן + כרטיס לבעל העסק. (ההודעה עצמה יצאה — זו האמת, ולא נוגעים בה.)
+                self.svc.audit("system", "plan_offer_sent_after_decision",
+                               {"draft": draft_id, "plan": dr["plan_id"],
+                                "plan_status": pst["status"] if pst else None})
+                self.db.x("INSERT OR IGNORE INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                          "message_id,created_at) VALUES(?,'system','owner',?,'plan_offer_after_decision',1,?,?)",
+                          (cust["id"], "הצעת פריסה יצאה ללקוח, אבל ההסדר שעליו היא מבוססת כבר לא בתוקף (הוחלף או "
+                           "נדחה בזמן השליחה). אם הלקוח ישיב עליה — בדקו לאיזו הצעה הוא מתכוון לפני שמאשרים.",
+                           f"plan-after-decision:{draft_id}", _iso(now)))
+            elif dr["intent"] == "plan_offer":
                 # מנהל 446 (מבקר 272א🟠): הצעה מהדשבורד שחיכתה בתור יצאה עכשיו ⇒ רק עכשיו השיחה «הציעה» אותה
                 prow = self.db.one("SELECT installments FROM plans WHERE id=?", (dr["plan_id"],))
                 items = _stored_list(prow["installments"]) if prow else None
