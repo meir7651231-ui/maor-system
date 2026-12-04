@@ -49,6 +49,19 @@ def _txt(v) -> str:
     return v if isinstance(v, str) else ""
 
 
+def _iso_at(v) -> str:
+    """מנהל 611 (KKKKK של מבקר 396): `at` של שורת `inv_paid` נכתב ל-closed_at/owner_paid_at. dict/list ⇒ sqlite
+    ProgrammingError שהפיל את כל השחזור; מספר/בוליאני/טקסט שאינו תאריך ⇒ closed_at='5' ⇒ הדשבורד נפל
+    (fromisoformat). רק מחרוזת ISO תקינה נשמרת; אחרת — עכשיו (כמו `at` חסר)."""
+    if isinstance(v, str) and v:
+        try:
+            datetime.fromisoformat(v)
+            return v
+        except ValueError:
+            pass
+    return datetime.now().isoformat(timespec="seconds")
+
+
 def ledger_read(path: str | Path) -> list[dict]:
     p = Path(path)
     if not p.exists():
@@ -314,7 +327,7 @@ def paid_marks_apply(conn, rows: list[dict]) -> dict:
         st = state.get(k)
         if not st:
             continue
-        at = st.get("at") or datetime.now().isoformat(timespec="seconds")
+        at = _iso_at(st.get("at"))
         if st["paid"] and status == "open":
             conn.execute("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
                          "owner_paid_at=?, closed_at=? WHERE id=? AND status='open'", (at, at, at, iid))
@@ -329,7 +342,7 @@ def paid_marks_apply(conn, rows: list[dict]) -> dict:
     # מנהל 580 (תקיפה עצמית של 579): «שולם» על חשבונית שבזמן הגיבוי עוד לא הייתה ב-DB — אין לה יעד כאן. היה: נבלע,
     # והסנכרון הבא יצר אותה «פתוחה» (המקור עדיין מציג אותה פתוחה — לכן סומנה ידנית) ⇒ תזכורת על חשבונית ששולמה.
     # עכשיו נשמר כממתין ומוחל כשהסנכרון יוצר אותה (pending_paid_take — רק לפי external_id). גיבוב בלבד.
-    pend = [(k, st.get("at") or datetime.now().isoformat(timespec="seconds"))
+    pend = [(k, _iso_at(st.get("at")))
             for k, st in state.items() if st["paid"] and k not in seen]
     if pend:
         conn.execute(_PENDING_SCHEMA)

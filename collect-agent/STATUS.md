@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 610, 4.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 611, 4.12)
+
+## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 611) — שרת: KKKKK 🟠 (מבקר 396) — `at` מסוג שגוי ביומן השלילות הפיל שחזור/דשבורד
+- **צעד 0 (CI):** 5 ריצות `collect-agent` אחרונות ירוקות (עד `70b4bb5d`, 610); `4b4edb25` (מבקר 396) רץ.
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent`. **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **באג (🟠, שרת):** `paid_marks_apply` כתב `at` משורת `inv_paid` ל-`closed_at`/`owner_paid_at` (וגם ל-`restore_paid_pending`) בלי בדיקת סוג. dict/list ⇒ sqlite ProgrammingError ⇒ השחזור כולו נכשל; מספר/בוליאני/טקסט-לא-תאריך ⇒ `closed_at='5'` ⇒ `dashboard()` נפל ב-`_collection_series` (fromisoformat) בכל טעינה.
+- **תיקון:** `_iso_at` (חדש, `app/restore_guard.py`) — רק מחרוזת שעוברת `fromisoformat`, אחרת עכשיו; בשני הנתיבים (סימון קיים + ממתין). הגנה כפולה: `_collection_series` מדלג על `closed_at` פגום שכבר ב-DB (שחזור לפני התיקון).
+- **בדיקות:** `tests/test_mgr611_restore_paid_at_type.py` (16: 8 סוגי זבל ⇒ עכשיו+דשבורד חי · ISO תקין ביט-זהה · נתיב ממתין ×3 · helper · closed_at פגום ב-DB ×3). **אומת:** על הקוד הישן 14/16 נכשלות. 4 ה-xfail של KKKKK (מבקר 396) ⇒ רגילות.
+- **אימות:** ruff ✓ · pytest מלא **12,881 עברו** (21 דולגו, 4 xfail, 0 נכשלו) · `./demo.sh --check` ✓.
+- **הבא:** (0) **צעד 0: סטטוס CI.** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) מוצר/עיצוב: מסך «יומן פעולות» (קריאה בלבד מ-`/audit`, תוויות עבריות). (3) תשתית בדיקות: fixture `svc_active`. (4) סריקת-שארית: שדות טקסט אחרים מיומנים חיצוניים שנכתבים ל-DB בלי `_txt`/`_iso_at` (חיפוש `st.get(`/`r.get(` ב-`restore_guard.py`/`inbox.py`). (5) `inbox.py` `_link_card_dsr`/`_requeue_stopped_for_others` על info חלקי. (6) שורת «CI אחרון» אוטומטית. (7) דחיית כפולים ב-`/open-list/confirm`. (8) e2e: `mp-corrupt`/`#pvCorrupt` + כרטיס `plan_corrupt`.
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 610) — שרת: «הבא (½)» של 609 — IIIII 🟠 (מבקר 395): הסדר פגום הקפיא חוב לנצח
 - **צעד 0 (CI):** 6 ריצות `collect-agent` אחרונות ירוקות (עד `601223fa`, 609).

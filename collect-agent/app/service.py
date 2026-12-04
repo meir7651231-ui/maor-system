@@ -6324,7 +6324,10 @@ class CollectService:
         for r in closed:
             if not r["closed_at"] or is_cancelled_close(r):   # מנהל 496: בוטלה במקור ⇒ לא גבייה בגרף
                 continue
-            d = datetime.fromisoformat(r["closed_at"]).date()
+            try:   # מנהל 611 (KKKKK): closed_at פגום (שחזור ישן/עריכה ידנית) ⇒ מדלגים, לא מפילים את מסך הבית
+                d = datetime.fromisoformat(r["closed_at"]).date()
+            except (TypeError, ValueError):
+                continue
             idx = (d - weeks[0]).days // 7
             if 0 <= idx < len(out):
                 if _cur(r) == "ILS":

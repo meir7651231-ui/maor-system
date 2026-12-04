@@ -26,7 +26,6 @@ def test_control_iso_at(svc):
     svc.dashboard()
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKK: at מסוג שגוי ביומן ⇒ כל השחזור נכשל")
 def test_restore_survives_bad_at_type(svc, clock, tmp_path):
     def after(s):
         s.mark_paid_outside(_iid(s))   # סימון תקין אחרי הגיבוי
@@ -38,7 +37,6 @@ def test_restore_survives_bad_at_type(svc, clock, tmp_path):
     assert s2.db.one("SELECT status FROM invoices WHERE number='1001'")["status"] == "closed"
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKK: at מספרי ⇒ closed_at='5' ⇒ הדשבורד נופל")
 @pytest.mark.parametrize("at", [5, 1.5, True])
 def test_numeric_at_does_not_break_dashboard(svc, at):
     _mark(svc, at)
