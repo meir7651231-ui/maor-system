@@ -29,7 +29,6 @@ def test_hold_still_stops_reply_control(svc, held_then_resumed):
     assert svc.db.one("SELECT status FROM drafts WHERE id=?", (did,))["status"] != "approved"
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRR: תשובה שנעצרה בהשהיה נעלמת בשקט אחרי «חידוש»")
 def test_resume_surfaces_reply_stopped_by_hold(svc, held_then_resumed, clock):
     c, did = held_then_resumed
     clock.now += timedelta(days=1)

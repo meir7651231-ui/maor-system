@@ -6046,6 +6046,38 @@ class CollectService:
             "UPDATE drafts SET status='superseded', decided_by='system:owner_hold' WHERE id=? AND status=?",
             (d["id"], d["status"])) == 1)
 
+    HELD_DRAFT_REVIVE_DAYS = 180   # מנהל 619: תשובה ישנה מזה (DB מלפני התיקון / השהיה ארוכה מאוד) לא חוזרת
+
+    def _revive_held_drafts(self, cid: int) -> int:
+        """מנהל 619 (מבקר 402 · RRRRR): «חידוש» אחרי סימון ר-6 מחזיר לאישור את התשובות שהסימון עצר
+        (`system:owner_hold`) — אחרת «איך אפשר לשלם?» נשאר בלי תשובה ובלי כרטיס. חוזרות ל-`pending_approval`
+        (גם מה שאושר לפני הסימון — אישור ישן לא נשלח בלי עין חדשה) עם הערה בכרטיס. לא חוזרות: הצעת פריסה
+        (התאריכים/הסכום כבר לא תקפים — שולחים הצעה חדשה), לקוח מותמם, אחרי הסרה (רק מה שמותר אחרי הסרה),
+        ותשובה בת יותר מ-180 יום. מותנה במצב (superseded+owner_hold) ⇒ ריצה כפולה לא מחזירה פעמיים."""
+        if not self._table_exists("drafts"):
+            return 0
+        c = self.db.one("SELECT opted_out, purged_at FROM customers WHERE id=?", (cid,))
+        if c is None or c["purged_at"]:
+            return 0
+        from .inbox import _ALLOWED_AFTER_OPT_OUT
+        cutoff = self.clock() - timedelta(days=self.HELD_DRAFT_REVIVE_DAYS)
+        n = 0
+        for d in self.db.q("SELECT id, intent, plan_id, created_at FROM drafts WHERE customer_id=? "
+                           "AND status='superseded' AND decided_by='system:owner_hold' ORDER BY id", (cid,)):
+            if d["plan_id"] or (c["opted_out"] and d["intent"] not in _ALLOWED_AFTER_OPT_OUT):
+                continue
+            try:   # תאריך פגום/בלי אזור זמן ⇒ לא מחזירים (fail-closed, כמו 606)
+                if _dt(d["created_at"]) < cutoff:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            n += self.db.update(
+                "UPDATE drafts SET status='pending_approval', decided_by=NULL, decided_at=NULL, "
+                "owner_summary=COALESCE(owner_summary,'') || ? WHERE id=? AND status='superseded' "
+                "AND decided_by='system:owner_hold'",
+                (" ⏸ התשובה נעצרה בזמן ההשהיה — לבדוק שעדיין רלוונטית לפני אישור.", d["id"])) == 1
+        return n
+
     def _stop_drafts(self, rows) -> None:
         """critic סבב 60: עוצר את הטיוטות **ומודיע לבעל העסק**. בסבבים 58–59 הטיוטה נעלמה בשקט מהתור, גם כשבעל
         העסק כבר אישר אותה ⇒ הוא חשב שהלקוח קיבל את קישור התשלום. הודעה אחת לכל לקוח (כמה טיוטות ⇒ ספירה)."""
@@ -6231,8 +6263,9 @@ class CollectService:
             self.db.x("UPDATE drafts SET status='rejected', decided_by=?, decided_at=? WHERE customer_id=? "
                       "AND status IN ('pending_approval','needs_owner')",
                       (f"{actor}:resumed", _iso(self.clock()), customer_id))
+        revived = self._revive_held_drafts(customer_id)
         self.audit(actor, "resume_customer", {"customer": customer_id, "was": c["paused_reason"],
-                                              "was_disputed": bool(c["disputed"])})
+                                              "was_disputed": bool(c["disputed"]), "drafts_revived": revived})
         return dict(self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,)))
 
     # ---------- dashboard ----------
