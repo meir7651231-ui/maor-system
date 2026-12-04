@@ -6558,12 +6558,12 @@ class CollectService:
         items = self._plan_items(p)
         if not items:
             # מנהל 603: לוח תשלומים פגום/ריק ⇒ ההצעה לא נשלחת ללקוח (היה KeyError/ValueError גולמי ⇒ 500/409 באנגלית)
-            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
+            self._supersede_claimed_plan(p, corrupt=True)   # מנהל 617
             self.audit("system", "plan_corrupt", {"plan": plan_id})
             raise ValueError("נתוני ההסדר פגומים — ההצעה לא נשלחה. נדרשת הצעה חדשה")
         if any(date.fromisoformat(i["due"][:10]) < self.clock().date() for i in items):
             # critic סבב 30: הצעה ישנה ⇒ אישור ללקוח עם תאריכי תשלום שכבר עברו
-            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
+            self._supersede_claimed_plan(p)   # מנהל 617
             self.audit("system", "plan_dates_passed", {"plan": plan_id})
             raise ValueError("תאריכי התשלום בהצעה כבר עברו — נדרשת הצעה חדשה")
         total = sum(i["amount_agorot"] for i in items)
@@ -6577,7 +6577,7 @@ class CollectService:
             now_total = invs[0]["amount_agorot"]
             changed = invs[0]["status"] != "open" or now_total != total
         if changed:
-            self.db.x("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (plan_id,))
+            self._supersede_claimed_plan(p)   # מנהל 617
             self.audit("system", "plan_amount_changed", {"plan": plan_id, "plan_total": total,
                                                          "now": now_total})
             raise ValueError("היתרה השתנתה מאז שההסדר הוצע — נדרשת הצעה חדשה")
@@ -6653,6 +6653,21 @@ class CollectService:
             out["queued_reason"] = self.inbox._with_queue_reason(
                 dict(self.db.one("SELECT * FROM drafts WHERE id=?", (did,))))["queued_reason"]
         return out
+
+    def _supersede_claimed_plan(self, p, *, corrupt: bool = False) -> None:
+        """מנהל 617 (STATUS 616 «הבא» 4): `_approve_plan_claimed` דוחה הסדר (לוח פגום / תאריכים שעברו / היתרה השתנתה)
+        ⇒ `superseded` — אבל כמו 612/613: טיוטת ההצעה מתור «תשובות ללקוחות» נשארה `pending_approval` (כרטיס רפאים
+        על הסדר שלא קיים), והשיחה נשארה `awaiting_plan_reply` ⇒ «מאשר» של הלקוח = plan_accept: השהיה חוזרת + טיוטה
+        «ההסדר הועבר לאישור סופי». עכשיו: רק אם המעבר approving⇒superseded הצליח (UPDATE מותנה) — הטיוטות הממתינות
+        נסגרות (`system:plan_superseded`) וההצעה בשיחה יורדת (לוח תקין ⇒ רק אם היא הלוח של ההסדר; פגום ⇒ רק אם אין
+        הסדר חי אחר). ההשהיה נשארת — בעל העסק רואה את השגיאה «נדרשת הצעה חדשה» ומכריע."""
+        if self.db.update("UPDATE plans SET status='superseded' WHERE id=? AND status='approving'", (p["id"],)) != 1:
+            return
+        self._supersede_plan_drafts(p["id"], by="system:plan_superseded")
+        if corrupt:
+            self._clear_corrupt_plan_offer(p)
+        else:
+            self._clear_plan_offer(p)
 
     def _mark_plan_offered(self, cid: int, items: list[dict]) -> None:
         """מבקר 202🟠: הצעה שנשלחה מהדשבורד (/plans → אישור) אומרת ללקוח «השיבו "מאשר"», אבל השיחה לא ידעה
