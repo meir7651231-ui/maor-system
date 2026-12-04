@@ -67,6 +67,8 @@ HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "bu
 # מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
 # לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
 BIZ_NAME_ACK = "business_name_ack"
+# מנהל 609: אישור תזכורת שה-payload שלה פגום — זהה ל-REMINDER_CORRUPT ב-web/src/api.ts וב-app/ui.html
+REMINDER_CORRUPT_HE = "נתוני התזכורת פגומים — היא בוטלה ולא תישלח. התכנון הבא ייצור תזכורת חדשה"
 
 # מנהל 322 (פתוח-לביקורת ממבקר 170): כשל רענון בגלל גבול 10,000 קבלות/זיכויים מאז תאריך החשבונית ⇒
 # סיבה נפרדת, כי היא לא חולפת מעצמה בריצה הבאה כמו תקלת רשת. ההתנהגות זהה ל-refresh_failed:
@@ -4039,6 +4041,14 @@ class CollectService:
         r = self._reminder(reminder_id)
         if r["status"] != "pending_approval":
             raise _not_pending(r["status"], "approve", self._reminder_who(reminder_id, r["status"]))
+        if self._reminder_messages(r["payload"]) is None:
+            # מנהל 609: payload פגום ⇒ התצוגה המקדימה מציגה corrupt:true בלי הודעות (603), אבל האישור עבר ⇒ בעל העסק
+            # «אישר» הודעה שלא ראה, וריצת השליחה ביטלה אותה בשקט (602). עכשיו: מבוטלת כאן (מותנה במצב), נרשמת ביומן,
+            # 409 מוסבר. התכנון הבא בונה תזכורת חדשה מנתונים טריים (כמו 602).
+            if self.db.update("UPDATE reminders SET status='cancelled', block_reason='payload_corrupt' "
+                              "WHERE id=? AND status='pending_approval'", (reminder_id,)):
+                self.audit("system", "reminder_payload_corrupt", {"reminder": reminder_id, "where": "approve"})
+            raise ValueError(REMINDER_CORRUPT_HE)
         # critic סבב 56: תזכורת שנבנתה מחדש (סכום השתנה ⇒ amount_changed) חוזרת לאישור **באותו מזהה**. בעל עסק
         # שתצוגה מקדימה ישנה (1,200 ₪) פתוחה אצלו אישר בלחיצה את הנוסח החדש (1,500 ₪) בלי לראות אותו, והוא יצא.
         # seen_hash = הגיבוב של מה שהוצג לו (מ-/preview). שונה מהנוסח הנוכחי ⇒ סירוב, ופותחים מחדש.

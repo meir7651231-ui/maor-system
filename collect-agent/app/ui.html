@@ -183,11 +183,15 @@ const BLOCK={no_contact:"אין נייד או מייל תקין",compliance:"נ�
   shared_contact_hold:"הטלפון משותף עם לקוח אחר — ממתין להכרעתכם על ההודעה שלו/שלה",
   opted_out:"הלקוח ביקש הסרה",inherited_optout:"הסרה שעברה מפרטי קשר קודמים — הלקוח לא ביקש, להכרעתכם",paid_claim:"הלקוח טוען ששילם",dispute:"מחלוקת",credit_review:"זיכוי לא משויך, לבדיקתך",
   invoice_closed:"החשבונית נסגרה",plan_request:"ביקש פריסה",
+  // מנהל 609: נתוני התזכורת נפגמו ⇒ בוטלה (באישור או בריצת השליחה) — זהה ל-BLOCK_LABEL ב-web/src/api.ts
+  payload_corrupt:"נתוני התזכורת היו פגומים — בוטלה ולא נשלחה. התכנון הבא ייצור תזכורת חדשה",
   // מנהל 322: מאושרת ולא יצאה כי הבדיקה מול המקור נכשלה (היה: «מושהה עד שתבדקו», כאילו מחכה לכם)
   refresh_failed:"מאושרת, ממתינה: לא הצלחנו לוודא את הסכום מול מערכת החשבוניות. ננסה שוב אוטומטית",
   refresh_page_cap:"מאושרת, ממתינה: יותר מ-10,000 קבלות/זיכויים מאז תאריך החשבונית, אי אפשר לוודא שלא שולמה. לבדוק ידנית"};
 // הפעלה 133: חסימה קשה = HARD_BLOCKS בשרת (אסור לאשר). REAPPROVE = התזכורת רק חזרה לאישור, השרת מתיר.
 const HARD=["no_contact","no_payment_link","compliance","no_reply_to","business_name_ack"];
+// מנהל 609: התצוגה חזרה עם corrupt:true (603) — אין נוסח ⇒ אין אישור. זהה ל-REMINDER_CORRUPT ב-web/src/api.ts
+const PV_CORRUPT="נתוני התזכורת פגומים — אין נוסח להציג, ולכן אי אפשר לאשר אותה. דחו אותה, והתכנון הבא ייצור תזכורת חדשה.";
 const REAPPROVE={approval_expired:"האישור הקודם פג (חיכה יותר מ-7 ימים). לאשר מחדש",
   approval_invalidated:"הנוסח השתנה מאז האישור. לאשר מחדש",
   amount_changed:"הסכום התעדכן מהמקור. לבדוק ולאשר מחדש",
@@ -657,7 +661,7 @@ async function show(id,info,stale){
      <div><b>נושא:</b> ${esc(mail.subject)}</div></div>
      <iframe sandbox title="תצוגה מקדימה של המייל" id="mailFrame"></iframe>`
     :'<div class="empty">אין כתובת מייל — מייל לא יישלח</div>';
-  const can=p.status==="pending_approval"&&!HARD.includes(p.block_reason);
+  const can=p.status==="pending_approval"&&!HARD.includes(p.block_reason)&&!p.corrupt;
   // השרת דורש אישור מפורש: confirm_amount (סכום חריג) ו-confirm_open (חשבונית מ-CSV). בלי התיבות האלה
   // «אישור ושליחה» נדחה תמיד ⇒ התזכורת נתקעה במסך הזה.
   const odd=p.amount_check||[];
@@ -669,10 +673,11 @@ async function show(id,info,stale){
     <span class="chip">מתוזמנת: ${esc(new Date(p.scheduled_for).toLocaleString("he-IL",{timeZone:"Asia/Jerusalem",dateStyle:"short",timeStyle:"short"}))}</span></div>
     ${p.block_reason&&!(REAPPROVE[p.block_reason]&&p.status!=="pending_approval")?(REAPPROVE[p.block_reason]?`<div class="note" id="blockNote">לבדיקתך: ${esc(REAPPROVE[p.block_reason])}</div>`
       :`<div class="err" id="blockNote">חסום: ${esc(pause(p.block_reason))}</div>`):""}
+    ${p.corrupt?`<div class="err" id="pvCorrupt" role="alert">⚠ ${esc(PV_CORRUPT)} אם זה חוזר, פנו לתמיכה.</div>`:""}
     ${p.amount_drift?`<div class="note" id="driftNote" role="status">${esc(driftText(p.amount_drift))}</div>`:""}
     ${sharedWarn(p.shared_warning)?`<div class="err" id="sharedWarn" role="alert">⚠ לבדוק לפני אישור: ${esc(sharedWarn(p.shared_warning))}</div>`:""}
     ${p.name_omitted?`<div class="note" id="nameNote" role="status">שם הלקוח הושמט מהפנייה («שלום,») כי נתפס במסנן הניסוח. ההודעה תישלח בלי השם — אפשר לתקן את השם במקור</div>`:""}
-    <div class="previews"><div><h2>SMS</h2>${smsHtml}</div><div><h2>מייל</h2>${mailHtml}</div></div>
+    ${p.corrupt?"":`<div class="previews"><div><h2>SMS</h2>${smsHtml}</div><div><h2>מייל</h2>${mailHtml}</div></div>`}
     ${checks}
     <div class="decide">${p.status==="pending_approval"?`<button class="primary" id="ok" ${can?"":"disabled"}>אישור ושליחה</button>`:""}
     ${["pending_approval","approved"].includes(p.status)?`<button class="ghost-bad" id="no">דחייה</button>`:""}</div>

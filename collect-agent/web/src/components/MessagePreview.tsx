@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DueEstimatedBadge } from './DueEstimatedBadge.tsx';
-import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, driftText, REAPPROVE_LABEL, REFRESH_LABEL, type Preview } from '../api.ts';
+import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, driftText, previewApprovable, REAPPROVE_LABEL, REFRESH_LABEL, REMINDER_CORRUPT, type Preview } from '../api.ts';
 import { failPrefix, staleChangeText, stalePreview } from '../lib/failure.ts';
 import { sharedWarningText } from '../lib/notices.ts';
 import { useApp } from '../store.tsx';
@@ -73,7 +73,9 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
   const smsSender = (live && liveSource) || business.smsSender;
   const when = nextAllowed(now);
   const block = live ? pv?.block_reason ?? pending?.block ?? null : null;
-  const sendable = live ? !!pv && blockKind(block) !== 'hard' && blockKind(block) !== 'refresh' && !busy : (on.sms || on.email) && !c.optedOut;
+  // מנהל 609: payload פגום (corrupt:true, בלי הודעות) ⇒ אין מה לאשר — היה: «אישור» פעיל על נוסח ריק
+  const corrupt = live && !!pv?.corrupt;
+  const sendable = live ? !!pv && previewApprovable(pv) && blockKind(block) !== 'hard' && blockKind(block) !== 'refresh' && !busy : (on.sms || on.email) && !c.optedOut;
   const odd = live ? pv?.amount_check ?? [] : mockAmountCheck(invoice, invoices);   // הפעלה 126: גם בהדגמה הסטטית
   useEffect(() => {
     if (live && pv) { setOn({ sms: !!liveSms, email: !!liveMail }); setTab(liveSms ? 'sms' : 'email'); if (pv.template_key) setStep(pv.template_key); }
@@ -128,6 +130,8 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
           <b>⚠️ לבדוק לפני אישור.</b> {sharedWarn}</div>}
         {live && pv?.name_omitted && <div role="status" data-testid="mp-name-omitted" className="mx-5 mt-4 rounded-xl bg-ink-50 ring-1 ring-inset ring-ink-200 text-ink-900 px-4 py-3 text-sm">
           <b>שם הלקוח הושמט מהפנייה.</b> השם נתפס במסנן הניסוח, ולכן ההודעה נפתחת ב«שלום,». אפשר לתקן את השם במקור.</div>}
+        {corrupt && <div role="alert" data-testid="mp-corrupt" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
+          <b>⚠️ {REMINDER_CORRUPT}</b> אם זה חוזר, פנו לתמיכה.</div>}
         {changed && <div role="alert" data-testid="mp-stale" className="mx-5 mt-4 rounded-xl bg-amber-50 text-amber-900 px-4 py-3 text-sm font-bold">⚠️ {changed}</div>}
         {loading ? <PreviewSkeleton /> : failed ? (
           <div role="alert" data-testid="mp-error" className="p-8 text-center">

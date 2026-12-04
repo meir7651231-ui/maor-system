@@ -1994,3 +1994,15 @@ test('מנהל 596: «נסגרה בינתיים» — already_closed לא נספ
   assert.equal(closedMeanwhileNote([]), '');
   assert.equal(closedMeanwhileNote(['1', '2', '3', '4', '5']), ' · 5 חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #1, #2, #3 ועוד 2');
 });
+
+import { previewApprovable, REMINDER_CORRUPT, BLOCK_LABEL } from '../src/api.ts';
+test('מנהל 609: תצוגה מקדימה פגומה (corrupt) — אין אישור; payload_corrupt עם תווית עברית', () => {
+  assert.equal(previewApprovable(null), false);
+  assert.equal(previewApprovable(undefined), false);
+  assert.equal(previewApprovable({ corrupt: true }), false);
+  assert.equal(previewApprovable({ corrupt: false }), true);
+  assert.equal(previewApprovable({}), true);   // שרת ישן (אין שדה) ⇒ ביט-זהה
+  assert.match(REMINDER_CORRUPT, /פגומים/);
+  assert.match(BLOCK_LABEL.payload_corrupt, /בוטלה/);
+  assert.equal(blockKind('payload_corrupt'), 'hard');
+});
