@@ -3871,6 +3871,7 @@ class CollectService:
                       (now, self._purged_customer_key(c["id"]), c["id"]))
             cust_n += 1
         self._close_purged_drafts(now)
+        self._close_purged_dsr_deletions(now)
         self._close_purged_cards(now)
         # QA: הודעה משולח לא מוכר (customer_id=NULL) = PII של מי שאינו לקוח ⇒ 90 יום מקבלתה
         unk = self.db.q("SELECT id, intent, needs_owner, payload, created_at FROM messages WHERE customer_id IS NULL "
@@ -5985,16 +5986,39 @@ class CollectService:
             self.audit("system", "drafts_purged", {"customer_id": cid, "n": n})
         return sum(done.values())
 
+    def _close_purged_dsr_deletions(self, now: str) -> int:
+        """מנהל 618 (מבקר 401 · PPPPP🟡): בקשת **מחיקה** פתוחה לא דוחה התממה (615 — ההתממה עונה עליה), אבל
+        נשארה פתוחה במרשם (בלי לקוח) ו-`dsr.sweep` פתח «נותרו N ימים» ואז «⚠️ עברה את המועד» על מחיקה שבוצעה.
+        עכשיו ⇒ done + תיעוד «נמחק בהתממה» + יומן `dsr_closed` (actor=system, by_purge). רץ על כל לקוח מותמם ⇒
+        ריפוי גם למה שהותמם לפני 618. עיון/תיקון — לא נסגרות כאן (הן דוחות התממה; מעבר לתקרה בעל העסק מכריע)."""
+        if not self._table_exists("dsr"):
+            return 0
+        from . import dsr as _dsr
+        n = 0
+        for r in self.db.q("SELECT d.id, d.due_at FROM dsr d JOIN customers c ON c.id=d.customer_id WHERE "
+                           "c.purged_at IS NOT NULL AND d.kind='deletion' AND d.status='open'"):
+            note = f"נמחק בהתממה אוטומטית ({now[:10]}) — פרטי הלקוח, ההודעות והטיוטות רוקנו."
+            if self.db.update("UPDATE dsr SET status='done', done_at=?, note=? WHERE id=? AND status='open'",
+                              (now, note, r["id"])) != 1:
+                continue
+            late = _dsr.days_left(datetime.fromisoformat(r["due_at"]), self.clock()) < 0
+            self.audit("system", "dsr_closed", {"dsr": r["id"], "late": late, "by_purge": True})
+            n += 1
+        return n
+
     def _close_purged_cards(self, now: str) -> int:
         """מנהל 616 (מבקר 400 · OOOOO🟡): ההתממה מרוקנת את גוף ההודעות — כרטיס «דורש טיפול שלך» של הלקוח
         (callback/legal/dispute, `needs_owner=1`) שעוד היה פתוח (דחה את ההתממה עד תקרת 180 יום, 158א) הגיע
         ל-/owner/inbox ולמונה תדרוך הבוקר ריק: בלי שם, טלפון ותוכן. עכשיו ⇒ needs_owner=0 + יומן
         `owner_cards_purged` פעם אחת ללקוח. רץ על כל לקוח מותמם ⇒ גם ריפוי של מה שהותמם לפני 616."""
         rows = self.db.q("SELECT m.id, m.customer_id FROM messages m JOIN customers c ON c.id=m.customer_id "
-                         "WHERE c.purged_at IS NOT NULL AND m.needs_owner=1")
+                         "WHERE c.purged_at IS NOT NULL AND m.needs_owner=1 AND m.body=''")
+        # מנהל 618 (מבקר 401 · PPPPP): רק כרטיסים שההתממה רוקנה — התראה עם תוכן שנוצרה אחרי ההתממה
+        # (למשל «עברה את המועד» על בקשת עיון מעבר לתקרה) נשארת גלויה לבעל העסק
         done: dict[int, int] = {}
         for m in rows:
-            if self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (m["id"],)) == 1:
+            if self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1 AND body=''",
+                              (m["id"],)) == 1:
                 done[m["customer_id"]] = done.get(m["customer_id"], 0) + 1
         for cid, n in done.items():
             self.audit("system", "owner_cards_purged", {"customer_id": cid, "n": n})

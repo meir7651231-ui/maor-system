@@ -29,14 +29,10 @@ def purged_with_deletion(svc, fake_gi, clock):
     assert svc.db.one("SELECT phone FROM customers WHERE id=?", (c["id"],))["phone"] is None
     return c
 
-
-@pytest.mark.xfail(strict=True, reason="PPPPP: בקשת המחיקה שההתממה ענתה עליה נשארת פתוחה במרשם")
 def test_purge_closes_answered_deletion_request(svc, purged_with_deletion):
     c = purged_with_deletion
     assert svc.db.one("SELECT status FROM dsr WHERE customer_id=?", (c["id"],))["status"] != "open"
 
-
-@pytest.mark.xfail(strict=True, reason="PPPPP: התראת «עברה את המועד» על מחיקה שכבר בוצעה")
 def test_no_overdue_alarm_for_deletion_done_by_purge(svc, purged_with_deletion, clock):
     clock.now += timedelta(days=35)
     dsr.sweep(svc)
