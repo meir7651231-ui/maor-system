@@ -1,6 +1,6 @@
 """מבקר סבב 395 — הסדר / תזכורת פגומים אחרי 608.
 
-IIIII 🟠 (`app/service.py` → `_sweep_plans`): ‏602 מדלג על הסדר עם installments פגום (`if not items: continue`) לפני כל
+IIIII 🟠 (`app/service.py` → `_sweep_plans`): 602 מדלג על הסדר עם installments פגום (`if not items: continue`) לפני כל
 בדיקה ⇒ הסדר `approved`/`proposed` פגום **נשאר כך לנצח**: `_in_live_plan` אמת ⇒ החשבונית לא מקבלת תזכורות, אין
 החמצה (missed), אין פקיעת הצעה, אין כרטיס «דורש טיפול», ואין endpoint לבטל הסדר (רק `/plans/{pid}/approve`).
 608 מציג תג «פנו לתמיכה» — אבל החוב קפוא בשקט. בקרה: הסדר תקין באותו תרחיש ⇒ missed/superseded + תזכורת.
