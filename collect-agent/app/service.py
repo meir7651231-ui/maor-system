@@ -4332,8 +4332,11 @@ class CollectService:
         cutoff = _iso(now - self.CLAIM_STALE)
         for p in self.db.q("SELECT id FROM plans WHERE status='approving' AND (claimed_at IS NULL OR claimed_at<=?)",
                            (cutoff,)):
+            # מנהל 627: רק טיוטה חיה/שיצאה = נקודת האל-חזור. היה: כל plan_offer (גם rejected/superseded של ניסיון
+            # קודם שנכשל) ⇒ approved — הסדר «פעיל» על הצעה שהלקוח מעולם לא קיבל
             offered = self._table_exists("drafts") and self.db.one(
-                "SELECT 1 FROM drafts WHERE plan_id=? AND intent='plan_offer'", (p["id"],))
+                "SELECT 1 FROM drafts WHERE plan_id=? AND intent='plan_offer' AND status IN "
+                "('approved','sending','sent_dry_run','sent','send_unknown')", (p["id"],))
             new = "approved" if offered else "proposed"
             if self.db.update("UPDATE plans SET status=? WHERE id=? AND status='approving'", (new, p["id"])) == 1:
                 self.audit("system", "plan_approving_recovered", {"plan": p["id"], "to": new})

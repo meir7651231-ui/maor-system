@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 626, 4.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 627, 4.12)
+
+## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 627) — שרת/מבנה: «הבא» 2 של 625 — `_recover_stuck_plans` + `_withdraw_stale_claimed`
+- **צעד 0 (CI):** 6 ריצות `collect-agent` אחרונות ירוקות עד `c67e1813` (626); `ebb6e9aa` בוטלה (הוחלפה בריצה מאוחרת).
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent` (commits שנוגעים ב-`collect-agent/`). **אין ענפים חדשים** (בחוץ, ידוע: `stoic-mccarthy-23f03p` — בסיס 6.11, 529 בדיקות, הוחלף מזמן). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי. אין ממצא מבקר חדש מאז 407 ⇒ «הבא» של 625.
+- **באג א׳ (🟡, שרת — `service._recover_stuck_plans`):** הסדר תקוע ב-`approving` שוחזר ל-`approved` אם קיימת **כל** טיוטת `plan_offer` — גם `rejected`/`superseded` של ניסיון קודם שנכשל בשליחה/התיישן/איבד תפיסה ⇒ הסדר «פעיל» על הצעה שהלקוח לא קיבל (תזכורות מוחזקות על לוח שלא נשלח). **תיקון:** רק טיוטה חיה/שיצאה (`approved`·`sending`·`sent_dry_run`·`sent`·`send_unknown`) = נקודת האל-חזור; אחרת ⇒ `proposed`.
+- **באג ב׳ (🟡, שרת — `inbox._withdraw_stale_claimed`):** מעבר ההסדר ל-`rejected` היה `db.x` בלי בדיקת שורות ⇒ כשההסדר נתפס בינתיים ב-/plans (`approving` — ההצעה יוצאת משם) בעל העסק קיבל בכל זאת «הצעת הפריסה שאישרת לא נשלחה… אפשר לשלוח הצעה חדשה» וההצעה ירדה מהשיחה. **תיקון:** `db.update` מותנה; 0 שורות ⇒ הטיוטה נדחית בשקט + `draft_stale` עם `plan_status`, בלי כרטיס ובלי `_clear_plan_offer`.
+- **בדיקות:** `tests/test_mgr627_recover_plan_live_offer.py` (12: מתות ×3 ⇒ proposed · חיות ×4 ⇒ approved · בלי טיוטה · withdraw מול approving · withdraw רגיל · הגנות-מקור ×2). **אומת:** על הקוד הישן 6 נכשלות. ruff ✓ · **pytest מלא 13,088 ✓** (21 skip · 4 xfail ידועים) · `./demo.sh --check` ✓ (exit 0). אין שינוי בווב.
+- **הבא:** (0) צעד 0: סטטוס CI. (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) מבנה: סריקת שאר `db.x("UPDATE plans …")` בלי בדיקת שורות (service.py ~6607/6798, inbox ~1544) — לוודא שכל אחד הוא «ניקוי best-effort» ולא החלטה. (3) e2e: תיבות `draft-confirm-hold`/`draft-confirm-pause` + צ׳יפ `draft-tag-*` בדפדפן; כרטיס `plan_proposal_expired`. (4) מוצר: מסך «יומן פעולות» (קריאה בלבד מ-`/audit`). (5) תשתית בדיקות: fixture `svc_active`.
+- **תפקידים:** מבקר — לתקוף את 627 (הסדר `approving` עם טיוטת `pending_approval` מהתור — האם צריכה להיסגר בשחזור? ; `send_unknown` ⇒ approved — נכון שמרנית?). מעצב/מוצר — ללא שינוי. משפט/שיווק/מכירות — חסום על הכרעות מאיר.
+- **חסמים (מאיר):** ללא שינוי (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 626) — שרת+ווב: מבקר 407 נסגר — ZZZZZ 🟡 · XXXXX 🟡 · YYYYY 🟢
 - **צעד 0 (CI):** ריצות `collect-agent` אחרונות ירוקות עד `07c34b2a` (625); `84630e2c` (מבקר 407) רץ.

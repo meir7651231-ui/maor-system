@@ -1442,8 +1442,15 @@ class ConversationInbox:
             if not self.db.update("UPDATE drafts SET status='rejected', decided_by='system:stale' "
                                   "WHERE id=? AND status='approved'", (dr["id"],)):
                 return True
-            self.db.x("UPDATE plans SET status='rejected' WHERE id=? AND status IN ('proposed','approved')",
-                      (dr["plan_id"],))
+            # מנהל 627: המעבר מותנה ונבדק. היה: db.x בלי בדיקת שורות ⇒ הסדר שבעל העסק תופס עכשיו ב-/plans
+            # (approving — ההצעה יוצאת משם) קיבל בכל זאת «הצעת הפריסה שאישרת לא נשלחה… אפשר לשלוח הצעה חדשה»
+            # והשיחה איבדה את ההצעה. 0 שורות ⇒ ההסדר כבר בידי מסלול אחר: הטיוטה נדחית בשקט (מתועד), בלי כרטיס.
+            if self.db.update("UPDATE plans SET status='rejected' WHERE id=? AND status IN ('proposed','approved')",
+                              (dr["plan_id"],)) != 1:
+                st = self.db.one("SELECT status FROM plans WHERE id=?", (dr["plan_id"],))
+                self.svc.audit("system", "draft_stale", {"draft": dr["id"], "plan": True,
+                                                         "plan_status": st["status"] if st else None})
+                return True
             # מנהל 446 (מבקר 272ב🟠): ההצעה בוטלה ⇒ השיחה כבר לא «הציעה» אותה. היה: awaiting_plan_reply נשאר ⇒
             # «מאשר» של הלקוח = כרטיס אישור על הסדר שנדחה + ביטול התזכורת שתוכננה לו
             prow = self.db.one("SELECT * FROM plans WHERE id=?", (dr["plan_id"],))
