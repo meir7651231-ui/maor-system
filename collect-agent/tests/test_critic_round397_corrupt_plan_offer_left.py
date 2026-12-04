@@ -27,12 +27,10 @@ def offered(svc, fake_gi):
     return c
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLL: השיחה נשארת awaiting_plan_reply אחרי שחרור הסדר פגום")
 def test_conversation_idle_after_corrupt_release(svc, offered):
     assert svc.db.one("SELECT state FROM conversations WHERE customer_id=?", (offered["id"],))["state"] == "idle"
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLL: «מאשר» אחרי השחרור ⇒ plan_accept + השהיה על הסדר שלא קיים")
 def test_accept_after_release_not_plan_accept(svc, offered):
     r = svc.inbound("sms", offered["phone"], "מאשר")
     paused = svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (offered["id"],))["paused_reason"]

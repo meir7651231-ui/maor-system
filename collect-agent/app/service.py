@@ -4577,11 +4577,14 @@ class CollectService:
         לנצח: `_in_live_plan` אמת ⇒ החשבוניות שלו בלי תזכורות, בלי החמצה, בלי פקיעה ובלי כרטיס — החוב קפוא בשקט.
         עכשיו: ההסדר עובר ל-`superseded` (מותנה במצב — פעם אחת), השהיית ההסדר של הלקוח משתחררת (כמו הוחמץ),
         יומן `plan_corrupt` (`where: sweep`) וכרטיס «דורש טיפול» `plan_corrupt` — התזכורות הרגילות חוזרות **לאישור**
-        בעל העסק (שום דבר לא יוצא בלי אישור). את הלוח הפגום לא מנחשים; ההצעה בשיחה (אם יש) לא נוגעת (603)."""
+        בעל העסק (שום דבר לא יוצא בלי אישור). את הלוח הפגום לא מנחשים. מנהל 612: ההצעה בשיחה יורדת וטיוטות ההצעה
+        הממתינות נסגרות (`_clear_corrupt_plan_offer`)."""
         if self.db.update("UPDATE plans SET status='superseded' WHERE id=? AND status=?",
                           (p["id"], p["status"])) != 1:
             return False
         self.audit("system", "plan_corrupt", {"plan": p["id"], "where": "sweep", "was": p["status"]})
+        self._supersede_plan_drafts(p["id"], "system:plan_corrupt")
+        self._clear_corrupt_plan_offer(p)
         cust = self.db.one("SELECT name, paused_reason FROM customers WHERE id=?", (p["customer_id"],))
         still = ""
         if not self.db.one("SELECT 1 FROM plans WHERE customer_id=? AND id<>? AND status IN ('proposed','approved')",
@@ -4593,6 +4596,26 @@ class CollectService:
                   "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
                   (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))
         return True
+
+    def _clear_corrupt_plan_offer(self, p) -> None:
+        """מנהל 612 (מבקר 397 LLLLL 🟠): הסדר פגום שוחרר (610) — אבל השיחה נשארה `awaiting_plan_reply` ⇒ «מאשר» של
+        הלקוח = plan_accept על הסדר שלא קיים: השהיה חוזרת (החוב קופא שוב, בניגוד לכרטיס «התזכורות חוזרות»), כרטיס
+        «✅ אישר/ה…» וטיוטה «ההסדר הועבר לאישור סופי…» (רגרסיית 204). `_clear_plan_offer` משווה את ההצעה ללוח
+        ההסדר — וכאן הלוח פגום, אין למה להשוות. לכן: אם ללקוח **אין הסדר חי אחר** (מוצע/מאושר), ההצעה שבשיחה
+        שייכת בהכרח להסדר הזה (או לאחד שכבר נסגר) ⇒ idle. יש הסדר חי אחר ⇒ ההצעה אולי שלו — לא נוגעים.
+        מותנה במצב (UPDATE … AND state IN …) ⇒ תשובה שנקלטה בינתיים לא נדרסת. ההשהיה ומונה התורות נשמרים."""
+        if not self._table_exists("conversations"):
+            return
+        if self.db.one("SELECT 1 FROM plans WHERE customer_id=? AND id<>? AND status IN ('proposed','approved',"
+                       "'approving')", (p["customer_id"], p["id"])):
+            return
+        conv = self.db.one("SELECT state FROM conversations WHERE customer_id=?", (p["customer_id"],))
+        if not conv or conv["state"] not in ("awaiting_plan_reply", "plan_pending_owner"):
+            return
+        if self.db.update("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? WHERE "
+                          "customer_id=? AND state IN ('awaiting_plan_reply','plan_pending_owner')",
+                          (_iso(self.clock()), p["customer_id"])) == 1:
+            self.audit("system", "plan_offer_cleared", {"plan": p["id"], "was": conv["state"], "why": "corrupt"})
 
     def _clear_completed_offers(self) -> None:
         """מנהל 552: הסדר שהושלם כבר בסנכרון (`_complete_missed_plans`, at_sync) משאיר את ההצעה בשיחה עד ריצת
