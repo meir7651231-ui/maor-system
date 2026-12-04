@@ -1288,6 +1288,9 @@ class ConversationInbox:
             if dr["decided_by"] == "system:owner_hold":   # מנהל 359: נעצרה בסימון קטין/פטירה/חדלות פירעון
                 raise ValueError("הלקוח סומן (קטין/ה, נפטר/ה או הליך חדלות פירעון) אחרי שהטיוטה נוסחה, "
                                  "ולכן היא לא תישלח. לשחרור — «חידוש» בכרטיס הלקוח, ואז תשובה חדשה")
+            if dr["decided_by"] == "system:held_amount_changed":   # מנהל 630 (CCCCCC): לא חזרה ב«חידוש»
+                raise ValueError("היתרה של הלקוח השתנתה בזמן ההשהיה (תשלום או עדכון), ולכן הסכום בתשובה כבר "
+                                 "לא נכון והיא לא תישלח. אם צריך, תכינו תשובה חדשה")
             raise _draft_decided(dr["status"], "approve", self._draft_who(dr))
         if self._amount_check(dr) and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "

@@ -6079,12 +6079,25 @@ class CollectService:
         c = self.db.one("SELECT opted_out, purged_at FROM customers WHERE id=?", (cid,))
         if c is None or c["purged_at"]:
             return 0
-        from .inbox import _ALLOWED_AFTER_OPT_OUT
+        from .inbox import _ALLOWED_AFTER_OPT_OUT, _MONEY_INTENTS
         cutoff = self.clock() - timedelta(days=self.HELD_DRAFT_REVIVE_DAYS)
+        open_total = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) t FROM invoices "
+                                 "WHERE customer_id=? AND status='open'", (cid,))["t"]
         n = 0
-        for d in self.db.q("SELECT id, intent, plan_id, created_at FROM drafts WHERE customer_id=? "
-                           "AND status='superseded' AND decided_by='system:owner_hold' ORDER BY id", (cid,)):
+        for d in self.db.q("SELECT id, intent, plan_id, created_at, body, total_agorot FROM drafts "
+                           "WHERE customer_id=? AND status='superseded' AND decided_by='system:owner_hold' "
+                           "ORDER BY id", (cid,)):
             if d["plan_id"] or (c["opted_out"] and d["intent"] not in _ALLOWED_AFTER_OPT_OUT):
+                continue
+            # מנהל 630 (מבקר 409 · CCCCCC): תשובת גבייה שנוסחה על יתרה שהשתנתה בזמן ההשהיה (שולם/נסגר/עודכן)
+            # לא חוזרת לתור — הסכום בה כבר לא נכון, ואישורה היה נדחה ממילא (amount_changed) ⇒ רק רעש.
+            # התזכורות שחוזרות לאישור אחרי «חידוש» נושאות את היתרה הנוכחית. נרשם ביומן.
+            money = "₪" in (d["body"] or "") or d["intent"] in _MONEY_INTENTS
+            if money and d["total_agorot"] is not None and open_total != d["total_agorot"]:
+                self.db.update("UPDATE drafts SET decided_by='system:held_amount_changed' WHERE id=? "
+                               "AND status='superseded' AND decided_by='system:owner_hold'", (d["id"],))
+                self.audit("system", "held_draft_not_revived", {"draft": d["id"], "why": "amount_changed",
+                                                                "was": d["total_agorot"], "now": open_total})
                 continue
             try:   # תאריך פגום/בלי אזור זמן ⇒ לא מחזירים (fail-closed, כמו 606)
                 if _dt(d["created_at"]) < cutoff:

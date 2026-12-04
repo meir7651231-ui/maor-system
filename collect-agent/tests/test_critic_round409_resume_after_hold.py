@@ -55,12 +55,13 @@ def _revived_after_paid(svc):
 
 def test_revived_stale_money_draft_not_sent_control(svc, fake_gi):
     did = _revived_after_paid(svc)
-    res = svc.inbox.approve_draft(did)
-    assert res["status"] == "rejected" and res["decided_by"] == "system:amount_changed"
+    # מנהל 630: הטיוטה לא חוזרת לתור כלל ⇒ אישור נדחה בעברית (לפני 630: חזרה ונדחתה כ-amount_changed)
+    with pytest.raises(ValueError, match="השתנתה בזמן ההשהיה"):
+        svc.inbox.approve_draft(did)
     assert not svc.db.q("SELECT id FROM messages WHERE customer_id=1 AND direction='out'")
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCC: חידוש מחזיר לתור תשובת גבייה על חוב שנסגר בזמן ההשהיה, בלי סימון")
+
 def test_revived_money_draft_for_closed_debt_flagged_or_not_revived(svc, fake_gi):
     did = _revived_after_paid(svc)
     card = next((x for x in svc.inbox.drafts() if x["id"] == did), None)
