@@ -157,6 +157,17 @@ export function validate(f: SettingsForm): Partial<Record<keyof SettingsForm, st
   if (f.pay_url && !/^https:\/\/\S+$/.test(f.pay_url)) e.pay_url = 'כתובת https מלאה';
   return e;
 }
+/** מנהל 624: למה «שמירה» כבויה — רשימת סיבות קבועה (busy · clean · owner · err:<שדה>). ריק ⇒ זמינה.
+ *  היה: תנאי inline ב-disabled; הבהוב live.mjs שלב 25 (323ℹ️, 623) הראה «כבויה, יש שינויים, אין שגיאה גלויה» ולא אמר
+ *  איזה מהשלושה. הכפתור חושף data-block ⇒ saveDiag ב-e2e מדווח את הסיבה. */
+export function saveBlockers(s: { busy: boolean; dirty: boolean; ownerOnly: boolean; errs: Partial<Record<string, string>> }): string[] {
+  const r: string[] = [];
+  if (s.busy) r.push('busy');
+  if (!s.dirty) r.push('clean');
+  if (s.ownerOnly) r.push('owner');
+  for (const k of Object.keys(s.errs).sort()) if (s.errs[k]) r.push('err:' + k);
+  return r;
+}
 /** ספרת ביקורת של מספר עוסק/ח.פ. (כמו בשרת). */
 export function vatOk(v: string): boolean {
   if (!/^\d{9}$/.test(v)) return false;

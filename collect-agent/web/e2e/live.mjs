@@ -1210,6 +1210,8 @@ print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landi
   await h.goto(base + '/app/#/settings');
   await h.getByTestId('settings-save').waitFor();
   ok(await toast151.count() === 1 && (await toast151.textContent()).includes(REFUSE151), 'שלב 25: מעבר מסך הסיר את הודעת הכשל לפני שנסגרה');
+  // מנהל 624 (הבהוב 323ℹ️/623): עריכה לפני שהטופס נטען מהשרת ⇒ «שמירה» כבויה לסירוגין. מחכים לטעינה (כמו settingsLoaded בשלב 1).
+  await h.locator('[data-testid="settings-live"][data-loaded="1"]').waitFor();
   const mail151 = h.getByLabel('מייל לתשובות לקוחות'), was151 = await mail151.inputValue();
   await mail151.fill('office151@example.co.il');
   await clickSave(h, 'שלב 25: מייל לתשובות');

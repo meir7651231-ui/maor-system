@@ -4,7 +4,7 @@ import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { RULES } from '../lib/domain.ts';
-import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -97,6 +97,7 @@ export function Settings() {
   const formPatch = diffPatch(orig, f);
   const patch: Record<string, unknown> = askAck && promoAck ? { ...formPatch, [PROMO_ACK_FIELD]: true } : formPatch;
   const dirty = Object.keys(patch).length > 0;
+  const blockers = saveBlockers({ busy, dirty, ownerOnly, errs });
   const set = <K extends keyof SettingsForm>(k: K, v: SettingsForm[K]) => { setF({ ...f, [k]: v }); setSaveErr(null); };
   const cadence = server?.cadence_days ?? business.cadenceDays;
 
@@ -234,7 +235,7 @@ export function Settings() {
           ✉️ <b>מייל:</b> נוסח מלא עם קישור לתשלום וקישור הסרה.
         </div>
         <Field label="שם השולח ב-SMS" hint={err('sender') ?? 'עד 11 אותיות לועזיות/ספרות, בלי רווחים. נרשם אצל הספק לפני שליחה ראשונה.'}>
-          <input className={`${inputCls} num text-right ${errs.sender ? 'border-critical' : ''}`} disabled={lk('sender')} value={f.sender} maxLength={11} onChange={e => set('sender', e.target.value)} />
+          <input className={`${inputCls} num text-right ${errs.sender ? 'border-critical' : ''}`} disabled={lk('sender')} value={f.sender} maxLength={11} onChange={e => set('sender', e.target.value)} aria-invalid={!!errs.sender} />
         </Field>
       </Card>
 
@@ -248,7 +249,7 @@ export function Settings() {
           ))}
         </div>
         <Field label="כתובת עמוד התשלום" hint={err('pay_url') ?? 'https בלבד, ובדומיין של הספק שנבחר (נבדק בשרת).'}>
-          <input className={`${inputCls} num text-left ${errs.pay_url ? 'border-critical' : ''}`} disabled={lk('pay_url')} value={f.pay_url} onChange={e => set('pay_url', e.target.value)} aria-label="כתובת עמוד התשלום" />
+          <input className={`${inputCls} num text-left ${errs.pay_url ? 'border-critical' : ''}`} disabled={lk('pay_url')} value={f.pay_url} onChange={e => set('pay_url', e.target.value)} aria-label="כתובת עמוד התשלום" aria-invalid={!!errs.pay_url} />
         </Field>
       </Card>
 
@@ -272,7 +273,7 @@ export function Settings() {
       <TeamCard />
 
       <div data-sticky-bar data-testid="settings-bar" className="flex flex-wrap items-center gap-3 sticky bottom-4 bg-paper/90 backdrop-blur rounded-xl p-2">
-        <Button disabled={busy || !dirty || ownerOnly || Object.keys(errs).length > 0} onClick={save} data-testid="settings-save">
+        <Button disabled={blockers.length > 0} onClick={save} data-testid="settings-save" data-block={blockers.join(' ') || undefined}>
           {live ? 'שמירה בשרת' : 'שמירה בלשונית בלבד (מוק)'}
         </Button>
         <Button variant="ghost" disabled={!dirty} onClick={() => { setF(orig); setSaveErr(null); setRestored(false); }}>ביטול שינויים</Button>

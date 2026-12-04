@@ -140,7 +140,7 @@ export async function saveDiag(page) {
     const btn = q('[data-testid="settings-save"]');
     return JSON.stringify({
       loaded: q('[data-testid="settings-live"]')?.getAttribute('data-loaded') ?? null,
-      button: btn ? { disabled: btn.disabled, text: btn.textContent.trim() } : null,
+      button: btn ? { disabled: btn.disabled, text: btn.textContent.trim(), block: btn.getAttribute('data-block') } : null,
       dirty: t('[data-testid="settings-dirty"]') || null,
       error: t('[data-testid="settings-error"]') || null,
       invalid: [...document.querySelectorAll('[aria-invalid="true"]')].map(e => e.getAttribute('aria-label') || e.id || e.name || e.tagName),
