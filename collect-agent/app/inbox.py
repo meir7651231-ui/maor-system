@@ -1161,6 +1161,8 @@ class ConversationInbox:
         if dr["status"] not in ("pending_approval", "needs_owner"):
             if dr["decided_by"] == "system:opted_out":   # critic סבב 58: נעצרה בהסרה ⇒ הסבר מדויק
                 raise ValueError("הלקוח ביקש הסרה אחרי שהטיוטה נוסחה, ולכן היא לא תישלח")
+            if dr["decided_by"] == "system:purged":   # מנהל 614 (MMMMM): פרטי הלקוח נמחקו בתום תקופת השמירה
+                raise ValueError("פרטי הלקוח נמחקו בתום תקופת השמירה (90 יום), ולכן הטיוטה לא תישלח")
             if dr["decided_by"] == "system:owner_hold":   # מנהל 359: נעצרה בסימון קטין/פטירה/חדלות פירעון
                 raise ValueError("הלקוח סומן (קטין/ה, נפטר/ה או הליך חדלות פירעון) אחרי שהטיוטה נוסחה, "
                                  "ולכן היא לא תישלח. לשחרור — «חידוש» בכרטיס הלקוח, ואז תשובה חדשה")

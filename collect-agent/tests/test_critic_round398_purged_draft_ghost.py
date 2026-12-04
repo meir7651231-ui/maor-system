@@ -25,13 +25,11 @@ def purged(svc, fake_gi, clock):
     return c, did
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMM: טיוטה של לקוח מותמם נשארת בתור ככרטיס ריק")
 def test_purged_draft_leaves_queue(svc, purged):
     c, did = purged
     assert did not in [d["id"] for d in svc.inbox.drafts()]
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMM: אישור טיוטה מותממת עובר ונתקע approved")
 def test_purged_draft_not_approvable(svc, purged):
     _, did = purged
     with pytest.raises(ValueError):

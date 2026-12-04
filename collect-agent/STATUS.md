@@ -1,4 +1,14 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 613, 4.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 614, 4.12)
+
+## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 614) — שרת: MMMMM 🟡 (מבקר 398) — טיוטה של לקוח מותמם נשארה בתור ככרטיס רפאים
+- **צעד 0 (CI):** `a8caee74` (613 + מבקר 398) ו-`38dbff44` — **ירוקים**; ה-workflow עם הניסיון החוזר ל-Playwright עבר. `b860abe6` (612) cancelled — מוסבר ב-613.
+- **מיזוג:** נסרקו כל `origin/claude/*` מול `collect-agent`. **אין ענפים חדשים** (בחוץ, ידועים: `stoic-mccarthy-23f03p` · `bold-bell-xom3mc` · `gabi-019-inbound`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **באג (🟡, שרת):** `_purge_rows` (התממה אחרי 90 יום) רוקן טיוטות (body/to_addr/owner_summary/owner_actions) **בלי לשנות סטטוס** ⇒ טיוטה ממתינה (למשל «תתקשרו אליי») נשארה בתור ככרטיס בלי שם/תוכן/כתובת; «אישור» עבר ⇒ `approved` ו-`flush` לא שולח ולא מנקה ⇒ תקועה לנצח.
+- **תיקון:** `_close_purged_drafts` (חדש, נקרא בסוף לולאת ההתממה) — כל טיוטה `pending_approval`/`needs_owner`/`approved` של לקוח עם `purged_at` ⇒ `superseded` (`system:purged`, UPDATE מותנה-במצב) + השיחה ⇒ `idle` ו-`offered_plan=NULL` (לא נוגע ב-`opted_out`) + יומן `drafts_purged` פעם אחת ללקוח. רץ בכל purge ⇒ **מרפא גם DB שהותמם לפני 614**. `sending` לא נגוע. `approve_draft` על טיוטה כזו ⇒ «פרטי הלקוח נמחקו בתום תקופת השמירה (90 יום), ולכן הטיוטה לא תישלח».
+- **בדיקות:** `tests/test_mgr614_purged_draft_closed.py` (7: סטטוס+decided_by · הסבר באישור · יומן פעם אחת/אידמפוטנטי · שיחה idle · ריפוי approved ישן · לא-מותמם ביט-זהה · sending לא נגוע). 2 ה-xfail של MMMMM ⇒ רגילות. **אומת:** על הקוד הישן 6/9 נכשלות.
+- **אימות:** ruff ✓ · ממוקד 9/9 ✓ · pytest מלא **12,916 עברו** (20 דולגו, 4 xfail, 0 נכשלו) · `./demo.sh --check` ✓.
+- **הבא:** (0) **צעד 0: סטטוס CI.** (1) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (2) מוצר/עיצוב: מסך «יומן פעולות» (קריאה בלבד מ-`/audit`, תוויות עבריות — כולל `drafts_purged`/`plan_offer_cleared`/`plan_corrupt`/`plan_drafts_superseded`). (3) `_approve_plan_claimed` מסמן `superseded` וזורק — לבדוק ניקוי השיחה וטיוטות (מ-613). (4) תשתית בדיקות: fixture `svc_active`. (5) `inbox.py` `_link_card_dsr`/`_requeue_stopped_for_others` על info חלקי. (6) e2e: כרטיס `plan_proposal_expired`.
+- **חסמים (מאיר):** ללא שינוי מ-599 (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 4.12.2026 (הפעלה 613) — שרת: «הבא (6)» של 612 — הצעת פריסה שפגה השאירה טיוטה, השהיה והצעה בשיחה
 - **צעד 0 (CI):** `b860abe6` (612) — **cancelled**: בג׳וב `web` הצעד «Playwright (מהנעילה)» (רגיל 20–60 ש׳) נתקע 18 דק׳ ובלע את ה-timeout של 20 דק׳ (שאר 7 הג׳ובים ירוקים; תקלת רשת, לא קוד). **תוקן ב-workflow:** כל ניסיון התקנה עד 4 דק׳ (`timeout 240`), עד 3 ניסיונות, הצעד `timeout-minutes: 13`; הג׳וב 20 ⇒ 25 דק׳.

@@ -3862,6 +3862,7 @@ class CollectService:
                       " blocked_email=NULL, purged_at=?, external_id=? WHERE id=?",
                       (now, self._purged_customer_key(c["id"]), c["id"]))
             cust_n += 1
+        self._close_purged_drafts(now)
         # QA: הודעה משולח לא מוכר (customer_id=NULL) = PII של מי שאינו לקוח ⇒ 90 יום מקבלתה
         unk = self.db.q("SELECT id, intent, needs_owner, payload, created_at FROM messages WHERE customer_id IS NULL "
                         "AND direction='in' AND body<>'' AND created_at<=?", (cutoff,))
@@ -5942,6 +5943,28 @@ class CollectService:
                   "AND needs_owner=1", (customer_id,))
         self.audit(actor, "inherited_optout_lifted", {"customer": customer_id})
         return dict(self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,)))
+
+    def _close_purged_drafts(self, now: str) -> int:
+        """מנהל 614 (מבקר 398 · MMMMM🟡): ההתממה מרוקנת טיוטות (בלי שם/תוכן/כתובת) — טיוטה שעוד חיכתה
+        (pending_approval/needs_owner/approved) נשארה בתור ככרטיס רפאים, «אישור» עבר ונתקע approved לנצח
+        (`flush` לא שולח ולא מנקה). עכשיו ⇒ superseded (`system:purged`) + שיחה ⇒ idle. רץ על כל לקוח
+        מותמם ⇒ גם ריפוי של מה שהותמם לפני 614. 'sending' לא נגוע (כבר בדרך)."""
+        if not self._table_exists("drafts"):
+            return 0
+        rows = self.db.q("SELECT d.id, d.customer_id, d.status FROM drafts d JOIN customers c ON "
+                         "c.id=d.customer_id WHERE c.purged_at IS NOT NULL AND d.status IN "
+                         "('pending_approval','needs_owner','approved')")
+        done: dict[int, int] = {}
+        for d in rows:
+            if self.db.update("UPDATE drafts SET status='superseded', decided_by='system:purged', decided_at=? "
+                              "WHERE id=? AND status=?", (now, d["id"], d["status"])) == 1:
+                done[d["customer_id"]] = done.get(d["customer_id"], 0) + 1
+        for cid, n in done.items():
+            if self._table_exists("conversations"):
+                self.db.x("UPDATE conversations SET state='idle', offered_plan=NULL, updated_at=? "
+                          "WHERE customer_id=? AND state NOT IN ('idle','opted_out')", (now, cid))
+            self.audit("system", "drafts_purged", {"customer_id": cid, "n": n})
+        return sum(done.values())
 
     def _stop_pending_drafts(self, cid: int) -> None:
         """critic סבב 58–59: טיוטות שנוסחו לפני ההסרה וממתינות (לאישור או לחלון) לא יוצאות אחריה, גם בכוונות
