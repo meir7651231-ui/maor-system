@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 from datetime import datetime, timedelta
 from typing import Any
@@ -41,8 +42,15 @@ def _summary(svc) -> dict[str, Any]:
     # שער «אישור רשימת הפתוחות»: חשבונית שבעל העסק עוד לא סימן «עדיין פתוחה» לא מקבלת תזכורת.
     # בלי השורה הזו הבוקר הראשון נראה «אין מה לעשות» — והרשימה בעצם מחכה לו.
     list_review = len(svc.open_list()["pending"]) if getattr(svc.s, "open_review", False) else 0
+    # מנהל 648 (מבקר 419 · WWWWWW): תשובות ללקוחות שממתינות לבעל העסק (`drafts` פתוחות — «הסר» ⇒ אישור-הסרה,
+    # מצוקה/קטין/פטירה) לא נספרו ⇒ «אין מה לעשות» כשבתור יש אישור-הסרה. + `urgent` = אותו קריטריון של המייל הדחוף.
+    try:
+        replies = svc.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner')")["n"]
+    except sqlite3.OperationalError:   # DB ישן בלי טבלת drafts
+        replies = 0
     out = {"pending_approval": pending, "needs_owner": attention, "open_invoices": open_inv,
-           "open_list_to_confirm": list_review}
+           "open_list_to_confirm": list_review, "replies_to_approve": replies,
+           "urgent": svc._open_urgent_count()}
     if svc.s.source_system == "csv":
         out.update(_csv_freshness(svc))
     return out

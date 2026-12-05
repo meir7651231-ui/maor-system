@@ -63,19 +63,17 @@ def test_morning_counts_owner_cards_control(svc, fake_gi, text):
     assert _summary(svc)["needs_owner"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVV 🟡 «חנות אבי ז״ל — שילמתי» ⇒ deceased")
 def test_zl_business_name_not_death(svc, fake_gi):
     assert _send(svc, "חנות אבי ז״ל — שילמתי") != "deceased"
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWW 🟡 סיכום הבוקר: אישור-הסרה ממתין ⇒ 0")
 def test_morning_counts_pending_optout_draft(svc, fake_gi):
     _send(svc, "הסר")
     s = _summary(svc)
-    assert s["needs_owner"] + s["pending_approval"] >= 1
+    # מנהל 648: התשובה הממתינה נספרת במפתח ייעודי (pending_approval = תזכורות, needs_owner = כרטיסים)
+    assert s["needs_owner"] + s["pending_approval"] + s["replies_to_approve"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWW 🟡 סיכום הבוקר בלי ספירת דחופים")
 def test_morning_reports_urgent(svc, fake_gi):
     _send(svc, "אני במצוקה")
     assert _summary(svc).get("urgent", 0) >= 1
