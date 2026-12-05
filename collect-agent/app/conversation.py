@@ -546,6 +546,11 @@ _HE_KIN = r"(?:אבא|אמא|אבי|אמי|בעלי|אשתי|בני|בתי|הב�
 _HE_BEREAVE = (r"(?<![\w])" + _HE_KIN + r"\s+(?:נפתר|נפתרה|נפתרו)(?![\w])"
                r"|(?<![\w])(?:כבר\s+)?(?:לא|איננו|אינו|אינה|איננה|אינמ)\s+בינ\s+ה?חיימ(?![\w])"
                r"|(?<![\w])ז\"ל(?![\w])")
+# ר-6: פטירה של בעל/ת החשבון / הקו (משותף לזיהוי ולתיוג deceased; מנהל 645 — גם מכריע מול wrong_person)
+_DECEASED_HOLDER = (r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה) לי (?:ה)?(?:אבא|אמא|בעל|בעלי|אשתי|אישה|בן|בת|אח|אחות)"
+                    r"|(?:הוא|היא|בעלי|אשתי|אבא|אמא|אבי|אמי|הלקוח|הלקוחה|בעל החשבון)\w*(?: שלי)?[\s,\-–]+(?:\w+[\s,]+)?"
+                    r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)")
+_DECEASED_HOLDER_EN = r"\b(?:he|she)\s+(?:has\s+|had\s+|recently\s+|just\s+)?(?:passed\s+away|died(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))|is\s+deceased)\b"
 _SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
                   r"|\bpassed away\b|\bfuneral\b|\bmourning\b|\bhospital|\bsurgery\b|\bicu\b"
                   # מנהל 299 (qa18 q18-19 🔴): «my dad passed last week» ⇒ היה cant_pay רגיל (לא דחוף). «passed» בלי away
@@ -3859,6 +3864,12 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             and not _s(_KEEPS_DISPUTE + r"|לא אשלם", t):  # critic סבב 79
         found.discard(Intent.DISPUTE)
         found.add(Intent.HOW_TO_PAY)
+    # מנהל 645 (מבקר 417 · RRRRRR): «זה הטלפון של הסבתא, היא נפטרה» — פטירת בעל/ת הקו גוברת על מספר-שגוי (כמו קטין):
+    # אחרת phone=NULL + opted_out בלי סימון פטירה (ר-6 — עזבון), ו«סליחה על ההטרדה!» נשלח למשפחה אבלה.
+    if Intent.WRONG_PERSON in found and (_s(_DECEASED_HOLDER, t) or _s(_DECEASED_HOLDER_EN, t)) \
+            and not _s(r"(?:הוא|היא) (?:עדיין )?(?:בחיים|חי|חיה)(?![\w])|\b(?:is|she's|he's)\s+(?:still\s+)?alive\b", t):
+        found.discard(Intent.WRONG_PERSON)
+        found.add(Intent.CANT_PAY)
     # "זה לא אני ש… אבל אשלם" ⇒ מכיר בחוב: לא מספר שגוי (אחרת מסירים ומוחקים טלפון למשלם)
     if Intent.WRONG_PERSON in found and _s(_ws("אשלם", "נשלם", "אעביר", "נעביר", "אסדר", "נסדר", "אסדיר"), t) \
             and not _s(r"מספר|טלפון|בטעות|לא מכיר|רק אם|תוכיח|הוכח|לא אשלם", t):  # critic סבב 79: התניה ≠ הכרה
@@ -4555,8 +4566,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if _s(_INSOLVENCY_TAG, t):
             tags += ["insolvency", "sensitive"]
             bump(Escalation.URGENT)
-        if _s(r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה) לי (?:ה)?(?:אבא|אמא|בעל|בעלי|אשתי|אישה|בן|בת|אח|אחות)", t) or \
-                _s(r"(?:הוא|היא|בעלי|אשתי|אבא|אמא|אבי|אמי|הלקוח|הלקוחה|בעל החשבון)\w*(?: שלי)?[\s,\-–]+(?:\w+[\s,]+)?(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)", t):
+        if _s(_DECEASED_HOLDER, t) or _s(_DECEASED_HOLDER_EN, t):
             tags += ["deceased"]
             bump(Escalation.URGENT)
     if Intent.PLAN_REQUEST in allset or Intent.PLAN_ACCEPT in allset or Intent.PLAN_REJECT in allset:

@@ -71,7 +71,6 @@ def test_order_number_not_wrong_person():
     assert "wrong_person" not in _intents("המספר לא שייך להזמנה")
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRR 🟠 «הטלפון של הסבתא, היא נפטרה» ⇒ בלי deceased")
 def test_deceased_via_owner_phone_holds(svc, fake_gi):
     _trial(svc)
     svc.sync()
@@ -79,7 +78,6 @@ def test_deceased_via_owner_phone_holds(svc, fake_gi):
     assert svc.db.one("SELECT paused_reason FROM customers WHERE id=1")["paused_reason"] == "deceased"
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRR 🟠 משפחה אבלה מקבלת «סליחה על ההטרדה»")
 def test_deceased_via_owner_phone_no_bother_apology(svc, fake_gi):
     _trial(svc)
     svc.sync()

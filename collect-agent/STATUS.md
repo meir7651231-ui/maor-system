@@ -1,4 +1,13 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–644, 5.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–645, 5.12)
+
+## 🧭 הפעלת מנהל · 5.12.2026 (הפעלה 645) — מנוע: RRRRRR 🟠 (מבקר 417) — פטירה גוברת על מספר-שגוי
+- **צעד 0 (CI):** ריצות `collect-agent` עד `14b61dd3` (מיזוג 644). **מיזוג:** נסרקו כל `origin/claude/*` (commits שנוגעים ב-`collect-agent/` ולא ב-collect-agent) — אין ענפי צוות חדשים (ידוע/ישן בלבד: `stoic-mccarthy-23f03p`, commit יחיד מ-6.11). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
+- **הבאג 🟠:** «זה הטלפון של הסבתא, היא נפטרה» ⇒ `wrong_person` (תוספות 642/643) ⇒ `phone=NULL`, `opted_out=1`, **בלי** `paused_reason='deceased'` (ר-6 — עזבון), וטיוטת «סליחה על ההטרדה!» למשפחה אבלה.
+- **תיקון:** `app/conversation.py` — הוצא `_DECEASED_HOLDER` (הביטוי של תיוג deceased, ללא שינוי) + חדש `_DECEASED_HOLDER_EN` («he/she passed away / died / is deceased» — לא «passed the exam»); ב-`detect` פטירת בעל/ת הקו ⇒ מסירים wrong_person ומוסיפים cant_pay (כמו קטין גובר); אותם ביטויים מתייגים `deceased` (עכשיו גם באנגלית).
+- **בדיקות:** חדש `tests/test_mgr645_deceased_over_wrong_person.py` (5 פטירה-גוברת · 4 שימור-wrong_person · 3 מקצה-לקצה: `deceased` + הטלפון נשמר + בלי «ההטרדה»); 2 xfail של RRRRRR ב-`test_critic_round417_…` הפכו לבדיקות רגילות (נשאר xfail PPPPPP). ruff ✓ · evals ✓ · sequences ✓ · `./demo.sh --check` ✓ · pytest מלא **13,495 ✓** (20 skip · 9 xfail).
+- **הבא:** (0) צעד 0: CI. (1) PPPPPP 🟠 / QQQQQQ 🟡 (מבקר 416/417 — «המספר לא שייך להזמנה» ⇒ wrong_person). (2) ZZZZ — שחזור סיסמה/TOTP (הכרעת מאיר). (3) e2e: `plan_proposal_expired` · `draft-confirm-pause` (QA). (4) מנוע: פתיח לפני תבניות מעוגנות של who_is_this/cant_pay. (5) מוצר: יומן פעולות שלב ג׳. (6) הכרעה — «זה המספר של בעלי 052-…»; מצב רך «צד שלישי מחזיק בטלפון». (7) אנגלית: «it's my mom's phone, she's 70» (גיל באנגלית חוסם).
+- **תפקידים:** מבקר — לתקוף 645 («היא נפטרה? לא, היא בחיים»; «הוא נפטר מהחוב»; «she died laughing»; «זה הטלפון של סבתא ז״ל»). משפט — ר-6 עזבון: נוסח ניחומים למשפחה שמחזיקה את הקו. QA — (3). שיווק/מכירות — חסומים על הכרעות מאיר.
+- **חסמים (מאיר):** ללא שינוי (ZZ · `addr_hash` ⇒ HMAC · הגנת ענף עם required check · XXX · ZZZZ).
 
 ## 🧭 הפעלת מנהל · 5.12.2026 (הפעלה 644) — מנוע: תקיפת 643 (תפקיד מבקר) — גיל בוגר חוסם · «לא, שלי» · «תעבירו לי את הקישור»
 - **צעד 0 (CI):** ריצות `collect-agent` עד `b3dc45f2` (643). **מיזוג:** נסרקו כל `origin/claude/*` (commits שנוגעים ב-`collect-agent/` ולא ב-collect-agent) — אין ענפי צוות חדשים (ידועים/ישנים: `bold-bell-xom3mc` · `gabi-019-inbound` · `stoic-mccarthy-23f03p`). ה-workflow `.github/workflows/collect-agent.yml` ללא שינוי.
