@@ -115,7 +115,7 @@ def test_comma_not_mine_wrong_person(svc, fake_gi):
 
 
 @pytest.mark.parametrize("case", ["shared", "stranger"])
-@pytest.mark.xfail(strict=True, reason="CCCCCCC — כרטיס דחוף בלי לקוח לא נספר ב-urgent")
+# CCCCCCC נסגר (backend 5.12): כרטיסים דחופים בלי לקוח נספרים ב-_open_urgent_count — אותו מקור כמו המייל
 def test_urgent_without_customer_counted(svc, fake_gi, case):
     _trial(svc)
     if case == "shared":

@@ -894,7 +894,8 @@ class CollectService:
         if (sent and now - sent[0] < self.URGENT_EMAIL_MIN_GAP) or len(sent) >= self.URGENT_EMAIL_DAY_MAX:
             self.audit("system", "urgent_owner_email_throttled", {"intent": intent})
             return "throttled"
-        waiting = self._open_urgent_count() + (1 if unmatched else 0)   # שולח לא משויך — לא טיוטה
+        # מבקר 422 · CCCCCCC: כרטיס משותף/לא-משויך כבר נספר ב-_open_urgent_count (נכתב לפני המייל) — בלי +1 כפול
+        waiting = self._open_urgent_count()
         msg = Message("email", to,
                       f"שלום,\n\nבמערכת גבי של {self.s.business_name} מחכה פנייה דחופה של לקוח ({kind}).\n"
                       f"כרטיסים דחופים שממתינים לכם עכשיו: {waiting}.\n\n"
@@ -955,11 +956,21 @@ class CollectService:
         from app.inbox import _URGENT_OWNER_ALERT
         kinds = json.dumps(sorted(_URGENT_OWNER_ALERT))   # SQL קבוע (test_no_dynamic_sql) — רשימה כ-JSON
         try:
-            return self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
-                               "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
-                               (kinds,))["n"]
+            drafts = self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
+                                 "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
+                                 (kinds,))["n"]
         except sqlite3.OperationalError:
-            return 0
+            drafts = 0
+        return drafts + self._open_urgent_cards_without_draft()
+
+    _URGENT_NO_DRAFT_INTENTS = (_SHARED_URGENT_INTENT, "unknown_sender_urgent")
+
+    def _open_urgent_cards_without_draft(self) -> int:
+        """מבקר 422 · CCCCCCC (backend, 5.12): מצוקה/קטין/משפטי מכתובת **משותפת** או משולח **לא משויך** ⇒ אין שורת
+        drafts, רק כרטיס ב-messages (needs_owner=1, customer_id NULL). המייל הדחוף אמר «עכשיו: 1» והסיכום/הדשבורד
+        «0». עכשיו אותו מקור לכולם: הכרטיסים האלה נספרים כאן (והמייל כבר לא מוסיף +1 משלו — הכרטיס נכתב לפניו)."""
+        return self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
+                           "AND intent IN (?,?)", self._URGENT_NO_DRAFT_INTENTS)["n"]
 
     # ---------- audit ----------
     def audit(self, actor: str, action: str, detail: Any = None) -> None:
@@ -6520,7 +6531,7 @@ class CollectService:
             return {"today": full["today"], "trial": full["trial"], "totals": full["totals"], "invoices": inv,
                     "holidays": {"until": sw["holidays_until"], "expiring": sw["holidays_expiring"]},
                     "restore_hold": full["restore_hold"], "csv_freshness": full["csv_freshness"],
-                    "sms_outage": full["sms_outage"]}
+                    "sms_outage": full["sms_outage"], "urgent_open": full["urgent_open"]}
         today = self.clock().date()
         rows = []
         # הפעלה 175: היו 3 שאילתות לכל חשבונית (תזכורת אחרונה / ספירת יוצאות / אחרונה שיצאה) + שאילתות
@@ -6645,6 +6656,9 @@ class CollectService:
             "csv_freshness": self._csv_freshness(),
             # מבקר 422: באנר «ה-SMS לא יוצאים» — רק מעבר לסף (שעה). None ⇒ אין השבתה / עדיין מתחת לסף
             "sms_outage": (lambda o: o if o and o["over_threshold"] else None)(self.sms_outage()),
+            # מבקר 422 · CCCCCCC: אותה ספירה כמו המייל הדחוף וסיכום הבוקר (כולל כרטיסים בלי לקוח) — לרצועה
+            "urgent_open": {"total": self._open_urgent_count(),
+                            "without_customer": self._open_urgent_cards_without_draft()},
             "today": today.isoformat(),
             "trial": self.trial(),
             # critic 2.3.2: בשבת/בלילה/בחג «לא נשלח כלום» נראה כמו תקלה. מציגים מתי מותר ולמה
