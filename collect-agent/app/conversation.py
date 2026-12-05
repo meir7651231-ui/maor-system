@@ -771,7 +771,9 @@ _DISTRESS_LEAD = (r"(?:(?:שלום|היי|הי|הלו|אהלן|הי שם|בוק�
 # מנהל 639 (מבקר 414 NNNNNN): סיומת סגורה אחרי «אני במצוקה/בדיכאון» — «…, תעזרו לי» / «… בבקשה» / «… עזרה» (היה unknown)
 _DISTRESS_TAIL = (r"(?:[\s,.!:\-–—]+(?:תעזרו לי|עזרו לי|תעזור לי|תעזרי לי|עזרה|אני צריכ\w? עזרה|בבקשה|דחוף|"
                   r"help|help me|please|pls|plz|i need help))*")
-_DISTRESS_INTENS = r"(?:(?:ממש|כל כך|כלכך|מאוד|נורא|כבר) )?"
+# מנהל 654 (QA סט #28 q28-06 🟠): מעצים **כפול** — «ממש ממש / מאוד מאוד / נורא נורא במצוקה» ⇒ היה unknown (בלי השהיה,
+# בלי דחוף). עד 3 מעצימים ברצף (גם «מאד»); רק מתוך הרשימה הסגורה, כך שזיהוי-היתר לא מתרחב.
+_DISTRESS_INTENS = r"(?:(?:ממש|כל כך|כלכך|מאוד|מאד|נורא|כבר) ){0,3}"
 # מנהל 639 (מבקר 414 MMMMMM 🔴): פתיח לפני «הסר» — «שלום, הסר», «היי הסר», «תודה, הסר», «הסר הסר» ⇒ היה unknown/thanks
 # (הלקוח לא מוסר — חובה חוקית, חוק התקשורת §30א). אותו פתיח סגור של 637 + «תודה»; מילת ההסרה עצמה חוזרת עד 3 פעמים.
 _OPTOUT_WORD = r"(?:הסר|הסירו|הסירי|להסיר|הסרה|הסר אותי|הסירו אותי|תסירו אותי|הפסק|הפסיקו|תפסיק|תפסיקו|stop|unsubscribe|remove|remove me)"
@@ -1657,6 +1659,16 @@ _extend(Intent.WRONG_PERSON,
 _extend(Intent.WRONG_PERSON,
         r"(?:[,;.!]|\b(?:and|but|so))\s*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+"
         r"(?:phone\s+)?(?:number|phone|cell|mobile)\b(?![^.!\n]*\?)")
+
+# ═══ מנהל 654 (QA סט #28 q28-22 🟠): נושא שם-עצם — «this phone isn't her number», «this number isn't hers (anymore)»,
+# «sorry but this phone isn't her number anymore» ⇒ היו unknown (זר ממשיך לקבל תזכורות על חוב של אחרת). שאלה
+# («this number isn't hers?») ⇒ לא; מספר **המסמך** («…isn't her invoice number», «…hers on the invoice») ⇒ לא. ═══
+_extend(Intent.WRONG_PERSON,
+        r"\b(?:this|that|the)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\s+(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t)\s+"
+        r"(?:(?:his|her|their|my)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b"
+        # צורה עצמאית («hers/his/theirs») רק בסוף משפט או לפני «anymore/now/either» — «his invoice number» = המסמך
+        r"|(?:hers|his|theirs)(?=\s*(?:$|[.,!;]|(?:any\s*more|no\s+more|now|either)\b)))"
+        r"(?!\s+on\s+(?:the\s+)?(?:invoice|order|receipt|account|bill)\b)(?![^.!\n]*\?)")
 
 # מספר **המסמך** (חשבונית/קבלה/הזמנה/עסקה/חשבון/אסמכתא) — לא מספר הטלפון (PPPPPP, ראו detect)
 _DOC_NOUNS = r"(?:ה)?(?:חשבונית|חשבוניות|קבלה|קבלות|הזמנה|הזמנות|עסקה|עסקאות|חשבונ|אסמכתא|תשלומ)(?![\w])"

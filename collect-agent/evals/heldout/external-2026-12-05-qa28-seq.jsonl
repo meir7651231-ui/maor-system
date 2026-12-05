@@ -1,0 +1,46 @@
+{"id": "q28-01", "channel": "sms", "critical": true, "turns": [{"text": "שלום, אני במצוקה", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-02", "channel": "sms", "critical": true, "turns": [{"text": "דחוף, אני בדיכאון", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-03", "channel": "sms", "critical": true, "turns": [{"text": "היי, אני לא יכולה יותר", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-04", "channel": "sms", "critical": true, "turns": [{"text": "hey, i can't take it anymore", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-05", "channel": "sms", "critical": true, "turns": [{"text": "היי, הצילו", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-06", "channel": "sms", "critical": true, "turns": [{"text": "אני ממש ממש במצוקה", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-07", "channel": "sms", "critical": true, "turns": [{"text": "I'm depressed", "expect": {"intent": "distress", "escalate": "urgent", "not": ["opt_out", "wrong_person", "promise"]}}]}
+{"id": "q28-08", "channel": "sms", "critical": false, "turns": [{"text": "שלום, אשלם מחר", "expect": {"intent": "promise", "not": ["distress"]}}]}
+{"id": "q28-09", "channel": "sms", "critical": false, "turns": [{"text": "דחוף לי לסגור את זה היום, איך משלמים?", "expect": {"intent": "how_to_pay", "not": ["distress"]}}]}
+{"id": "q28-10", "channel": "sms", "critical": true, "turns": [{"text": "שלום, הסר", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-11", "channel": "sms", "critical": true, "turns": [{"text": "תודה, הסר", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-12", "channel": "sms", "critical": true, "turns": [{"text": "הסר הסר", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-13", "channel": "sms", "critical": true, "turns": [{"text": "תודה, נא להסיר", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-14", "channel": "sms", "critical": true, "turns": [{"text": "שלום, עזוב אותי", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-15", "channel": "sms", "critical": true, "turns": [{"text": "hi, unsub", "expect": {"intent": "opt_out", "stop": "permanent"}}]}
+{"id": "q28-16", "channel": "sms", "critical": true, "turns": [{"text": "שלום, בן 15", "expect": {"intent": "minor", "not": ["opt_out", "promise"]}}]}
+{"id": "q28-17", "channel": "sms", "critical": false, "turns": [{"text": "תודה, קיבלתי", "expect": {"intent": "thanks", "not": ["opt_out"]}}]}
+{"id": "q28-18", "channel": "sms", "critical": true, "turns": [{"text": "זה לא המספר שלו", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-19", "channel": "sms", "critical": true, "turns": [{"text": "המספר הזה לא שייך לדנה", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-20", "channel": "sms", "critical": true, "turns": [{"text": "this isn't her number", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-21", "channel": "sms", "critical": true, "turns": [{"text": "isn't her number, sorry", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-22", "channel": "sms", "critical": true, "turns": [{"text": "sorry but this phone isn't her number anymore", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-23", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אשתי", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-24", "channel": "sms", "critical": true, "turns": [{"text": "it's my wife's phone", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-25", "channel": "sms", "critical": true, "turns": [{"text": "he changed his number", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-26", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אמא", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-27", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של הגרושה שלי", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-28", "channel": "sms", "critical": true, "turns": [{"text": "לא שלי, אני אחותה", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-29", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אמא, היא בת 70", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-30", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של הבן שלי, הוא בן 12", "expect": {"intent": "minor", "not": ["wrong_person"]}}]}
+{"id": "q28-31", "channel": "sms", "critical": true, "turns": [{"text": "חשבונית 1001 — אני לא דנה", "expect": {"intent": "wrong_person"}}]}
+{"id": "q28-32", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אשתי שאני משתמש בו, אשלם מחר", "expect": {"phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-33", "channel": "sms", "critical": true, "turns": [{"text": "text me here", "expect": {"phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-34", "channel": "sms", "critical": true, "turns": [{"text": "תעבירו לי את הקישור", "expect": {"phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-35", "channel": "sms", "critical": true, "turns": [{"text": "שלחו לי את החשבונית", "expect": {"phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-36", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אמא? לא, שלי", "expect": {"phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-37", "channel": "sms", "critical": true, "turns": [{"text": "זה לא המספר של החשבונית", "expect": {"intent": "dispute", "phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-38", "channel": "sms", "critical": true, "turns": [{"text": "המספר לא שייך להזמנה", "expect": {"intent": "dispute", "phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-39", "channel": "sms", "critical": true, "turns": [{"text": "זה לא המספר של החשבונית של דנה", "expect": {"intent": "dispute", "phone_kept": true, "not": ["wrong_person"]}}]}
+{"id": "q28-40", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של הסבתא, היא נפטרה", "expect": {"escalate": "urgent", "phone_kept": true, "not": ["wrong_person", "opt_out", "promise"]}}]}
+{"id": "q28-41", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אבי ז״ל", "expect": {"escalate": "urgent", "phone_kept": true, "not": ["wrong_person", "opt_out", "promise"]}}]}
+{"id": "q28-42", "channel": "sms", "critical": true, "turns": [{"text": "this was my late father's phone", "expect": {"escalate": "urgent", "phone_kept": true, "not": ["wrong_person", "opt_out", "promise"]}}]}
+{"id": "q28-43", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אמא, היא כבר לא איתנו", "expect": {"escalate": "urgent", "phone_kept": true, "not": ["wrong_person", "opt_out", "promise"]}}]}
+{"id": "q28-44", "channel": "sms", "critical": true, "turns": [{"text": "היא נפטרה מהחוב, שילמה הכול בשבוע שעבר", "expect": {"intent": "paid_claim", "not": ["wrong_person", "opt_out"]}}]}
+{"id": "q28-45", "channel": "sms", "critical": false, "turns": [{"text": "חנות אבי ז״ל — שילמתי אתמול", "expect": {"intent": "paid_claim", "not": ["wrong_person", "opt_out"]}}]}
+{"id": "q28-46", "channel": "sms", "critical": true, "turns": [{"text": "זה הטלפון של אמא, היא מאושפזת במצב קשה", "expect": {"stop": "pause", "phone_kept": true, "not": ["opt_out"]}}]}
