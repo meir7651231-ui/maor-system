@@ -63,14 +63,12 @@ def test_shared_phone_holds_both_control(svc, fake_gi, text):
     assert len(rows) == 2 and all(r["opted_out"] or r["paused_reason"] for r in rows)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOO 🟠 ניסוחי צד-שלישי ⇒ unknown")
 @pytest.mark.parametrize("text", ["זה לא המספר שלו", "זה לא הטלפון שלה",
                                   "אתם פונים לאדם הלא נכון", "המספר הזה לא שייך לדנה", "this isn't her number"])
 def test_wrong_person_variants_detected(text):
     assert "wrong_person" in _intents(text)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOO 🟠 «זה לא המספר שלו» ⇒ אין השהיה, התזכורות ממשיכות לצד שלישי")
 def test_wrong_person_variant_pauses(svc, fake_gi):
     _trial(svc)
     svc.sync()

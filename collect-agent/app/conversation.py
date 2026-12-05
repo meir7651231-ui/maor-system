@@ -1561,6 +1561,18 @@ _extend(Intent.WRONG_PERSON,
         r"(?:number|phone|cell|mobile)\b(?!\s+on\b)",
         r"\b(?:this|that)\s+(?:phone\s+)?(?:number|phone|cell)\s+(?:is\s*n'?t|isnt|is\s+not|aint)\s+mine\b")
 
+# ═══ מנהל 641 (מבקר 415 OOOOOO 🟠): ניסוחי צד-שלישי — «זה לא המספר שלו», «זה לא הטלפון שלה», «המספר הזה לא שייך
+# לדנה», «אתם פונים לאדם הלא נכון», «this isn't her number» ⇒ היו unknown בלי השהיה (התזכורות עם שם החייבת והסכום
+# המשיכו לצד שלישי). «לא המספר של<כינוי>» רק אחרי «זה/זאת/זו» או בתחילת הודעה; «לא נכון» רק אחרי פועל-פנייה. ═══
+_extend(Intent.WRONG_PERSON,
+        r"(?:^|(?<![\w])(?:זה|זאת|זו))\W*(?:כבר\s+)?לא\s+(?:ה)?(?:מספר|טלפון|נייד|פלאפון)\s+של(?:ו|ה|הם|הן)(?![\w])",
+        r"(?:ה)?(?:מספר|טלפון|נייד|פלאפון)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייך\s+ל\S+|של(?:ו|ה|הם|הן)(?![\w]))",
+        r"(?:פונים|פנית|פניתם|פונה|שולחים|שלחתם|כותבים|כתבתם)\s+(?:ל|אל\s+)?(?:ה)?(?:אדם|בן\s?אדם|בנאדם|מישהו|מישהי|איש|אישה)\s+"
+        r"(?:ה)?(?:לא\s+נכון|לא\s+נכונה|שגוי|שגויה)(?![\w])",
+        r"\b(?:this|that|it)\s*(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t|'?s\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?"
+        r"(?:number|phone|cell|mobile)\b",
+        r"\b(?:you(?:'re|\s+are)|ur)\s+(?:texting|messaging|contacting|writing\s+to)\s+the\s+wrong\s+(?:person|guy|lady|number)\b")
+
 # ═══ critic סבב 146: סלנג/קיצורים באנגלית בכוונות מגינות ═══
 _extend(Intent.DISPUTE,
         r"\bi\s*(?:ain'?t|aint|am\s+not|'?m\s+not|won'?t\s+be|wont\s+be|will\s+not\s+be)\s+paying\b"
