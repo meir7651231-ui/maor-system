@@ -3,6 +3,7 @@
 ✓ אימות: מנהל 645 ⇒ RRRRRR ✓ («זה הטלפון של הסבתא, היא נפטרה» ⇒ deceased + ניחומים; «זה הטלפון של אבא, הוא נפטר לפני
 שנה, אני הבן ואני אשלם» ⇒ deceased ✓). «זה הטלפון של אשתי, היא לא מכירה אתכם» ⇒ עדיין wrong_person ✓ (בקרה).
 PPPPPP 🟠 / QQQQQQ 🟡 — עדיין פתוחים.
+מנהל 646: SSSSSS/TTTTTT/UUUUUU נסגרו — ה-xfail הוסרו (בדיקות רגילות).
 ✓ דומיין חדש · תוקף קישורי /p/ אחרי שינוי מצב: wrong_person (כולל ניסוחי 641/642, «this isn't her number») ⇒ הקוד
 מבוטל (404); פטירה דרך טלפון בעל-הקו ⇒ עמוד בלי סכום/קישור (`held`) — בקרה.
 
@@ -74,7 +75,6 @@ def test_deceased_link_shows_no_amount_control(svc):
     assert info["held"] and not info["amount"] and not info["pay_url"]
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSS 🟠 לשונות-אבל ⇒ לא deceased")
 @pytest.mark.parametrize("text", ["זה הטלפון של אבא ז״ל", "זה הטלפון של סבא, הוא כבר לא איתנו", "זה הטלפון של המנוח",
                                   "this is my late father's phone", "my grandma passed, this is her phone"])
 def test_deceased_euphemism_holds(svc, fake_gi, text):
@@ -82,14 +82,12 @@ def test_deceased_euphemism_holds(svc, fake_gi, text):
     assert r["paused_reason"] == "deceased" and "ההטרדה" not in bodies
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTT 🟡 מצוקה/אשפוז דרך טלפון בעלת-הקו ⇒ wrong_person")
 @pytest.mark.parametrize("text", ["זה הטלפון של אמא, היא במצוקה", "זה הטלפון של אמא, היא מאושפזת"])
 def test_owner_phone_distress_pauses_not_removes(svc, fake_gi, text):
     r, bodies = _send(svc, text)
     assert r["paused_reason"] and r["phone"] and "ההטרדה" not in bodies
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUU 🟡 «נפטרה מהחוב» ⇒ deceased")
 def test_rid_of_debt_is_not_death(svc, fake_gi):
     r, bodies = _send(svc, "זה הטלפון של אמא, היא נפטרה מהחוב הזה מזמן")
     assert r["paused_reason"] != "deceased" and "מצטערים לשמוע" not in bodies

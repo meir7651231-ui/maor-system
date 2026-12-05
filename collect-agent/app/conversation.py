@@ -546,12 +546,52 @@ _HE_KIN = r"(?:אבא|אמא|אבי|אמי|בעלי|אשתי|בני|בתי|הב�
 _HE_BEREAVE = (r"(?<![\w])" + _HE_KIN + r"\s+(?:נפתר|נפתרה|נפתרו)(?![\w])"
                r"|(?<![\w])(?:כבר\s+)?(?:לא|איננו|אינו|אינה|איננה|אינמ)\s+בינ\s+ה?חיימ(?![\w])"
                r"|(?<![\w])ז\"ל(?![\w])")
+# מנהל 646 (מבקר 418 · UUUUUU 🟡): «היא נפטרה מהחוב הזה מזמן» = נפטרה **מהחוב** (סגרה אותו), לא פטירה — היה deceased
+# + «מצטערים לשמוע» ללקוחה חיה. 259 החריג רק «נפטרתי» (גוף ראשון). מצורף לכל זיהוי פטירה.
+_NOT_RID = r"(?!\w*\s+מ(?:ה)?(?:חוב|חובות|חשבונ|חשבונית|תשלומ|הלוואה|משכנתא|מינוס)(?![\w]))"
 # ר-6: פטירה של בעל/ת החשבון / הקו (משותף לזיהוי ולתיוג deceased; מנהל 645 — גם מכריע מול wrong_person)
 _DECEASED_HOLDER = (r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה) לי (?:ה)?(?:אבא|אמא|בעל|בעלי|אשתי|אישה|בן|בת|אח|אחות)"
                     r"|(?:הוא|היא|בעלי|אשתי|אבא|אמא|אבי|אמי|הלקוח|הלקוחה|בעל החשבון)\w*(?: שלי)?[\s,\-–]+(?:\w+[\s,]+)?"
-                    r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)")
+                    r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)" + _NOT_RID)
 _DECEASED_HOLDER_EN = r"\b(?:he|she)\s+(?:has\s+|had\s+|recently\s+|just\s+)?(?:passed\s+away|died(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))|is\s+deceased)\b"
-_SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
+# מנהל 646 (מבקר 418 · SSSSSS 🟠): לשונות-אבל על בעל/ת הקו — 645 הכיר רק «נפטר/ה». «זה הטלפון של אבא ז״ל», «…של סבא,
+# הוא כבר לא איתנו» ⇒ היו wrong_person (טלפון נמחק, «סליחה על ההטרדה!», בלי deceased); «זה הטלפון של המנוח»,
+# «this is my late father's phone» ⇒ unknown (תזכורות ממשיכות לטלפון של מת); «my grandma passed, this is her phone» ⇒
+# cant_pay בלי deceased. עכשיו: קרוב/ה + ז״ל/ע״ה/זכרונו לברכה/המנוח/ה · «הטלפון של המנוח/ה» · «הוא/היא כבר לא איתנו» /
+# «לא בין החיים» · late <kin>'s phone · «<kin> passed … this is her phone» ⇒ deceased (ר-6), קודם ל-wrong_person.
+# «המנוחה» לבד = «ההפסקה» ⇒ רק אחרי קרוב/ה או «של». «הוא לא איתנו» בלי «כבר/יותר» ⇒ לא (= לא כאן כרגע).
+_DEC_KIN = (r"(?:אבא|אמא|אבי|אמי|בעלי|אשתי|סבא|סבתא|סבי|סבתי|אחי|אחותי|בני|בתי|הלקוח|הלקוחה|בעל החשבונ|בעלת החשבונ"
+            r"|ה(?:אבא|אמא|סבא|סבתא|בעל|אישה))(?:\s+שלי)?")
+_DECEASED_EUPH = (r"(?<![\w])" + _DEC_KIN + r",?\s+(?:ז\"ל|זצ\"ל|ע\"ה|ע'ה|זכרונו לברכה|זכרונה לברכה|זכרונ לברכה|המנוח|המנוחה)(?![\w])"
+                  r"|(?<![\w])(?:ה)?(?:טלפונ|מספר|נייד|פלאפונ)\s+(?:ה?זה\s+)?(?:הוא\s+|היה\s+)?(?:של|שייכ ל)\s*(?:ה)?(?:מנוח|מנוחה)(?![\w])"
+                  r"|(?<![\w])(?:הוא|היא)\s+(?:כבר|יותר)\s+(?:לא|אינו|אינה|איננו|איננה)\s+(?:איתנו|אתנו|עמנו|בינינו)(?![\w])"
+                  # «כבר לא איתנו בחברה / כעובדת», «…, היא עזבה» = עזיבה, לא פטירה
+                  r"(?!\s+(?:ב|כ)[א-ת])(?![^.!?\n]*(?:עזב|התפטר|פוטר|פוטרה|מועסק|עובד|עובדת|עברה|עבר ל))"
+                  r"|(?<![\w])(?:הוא|היא)\s+(?:כבר\s+)?(?:לא|אינו|אינה|איננו|איננה)\s+בינ\s+ה?חיימ(?![\w])")
+_DECEASED_EUPH_EN = (r"\b(?:my|our|the)\s+late\s+(?:\w+\s+)?" + _EN_KIN + r"\s*['’]?s\s+(?:phone|number|cell|mobile|line|account)\b"
+                     r"|\b(?:phone|number|cell|mobile|line|account)\s+(?:of|belonged\s+to|belongs\s+to|was)\s+(?:my|our)\s+late\b"
+                     r"|\b(?:my|our)\s+(?:\w+\s+)?" + _EN_KIN + r"\s+(?:just\s+|recently\s+)?(?:passed(?:\s+away)?|died)\b"
+                     r"[^.!?\n]{0,40}?\b(?:this|it)\s*(?:['’]s|\s+is|\s+was)\s+(?:his|her|their)\s+(?:phone|number|cell|mobile)\b"
+                     r"|\b(?:this|it)\s*(?:['’]s|\s+is|\s+was)\s+(?:my\s+(?:\w+\s+)?" + _EN_KIN + r"\s*['’]?s|his|her)\s+"
+                     r"(?:phone|number|cell|mobile)\b[^.!?\n]{0,40}?\b(?:he|she)\s+(?:just\s+|recently\s+)?passed\b"
+                     r"(?!\s+(?:the|an?|my|his|her|their|all|every)\b)"
+                     r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+no\s+longer\s+with\s+us\b")
+# גוף שלישי בלבד — «נפטרתי מהחוב» (גוף ראשון) נשאר כהכרעת 259 (לא השהיה)
+_RID_OF_DEBT = r"(?<![\w])(?:נפטר|נפטרה|נפטרו)\s+מ(?:ה)?(?:חוב|חובות|חשבונ|חשבונית|תשלומ|הלוואה|משכנתא|מינוס)(?![\w])"
+
+
+def _deceased_holder(t: str) -> bool:
+    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645) וגם לשונות-אבל (646). משותף לזיהוי ולתיוג deceased."""
+    return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN))
+
+
+# מנהל 646 (מבקר 418 · TTTTTT 🟡): «זה הטלפון של אמא, היא במצוקה / מאושפזת» ⇒ היה wrong_person (הסרה + מחיקת טלפון
+# + «סליחה על ההטרדה») — בעלת הקו במצב רגיש ⇒ השהיה רגישה ודחופה, הטלפון נשמר.
+_HOLDER_UNWELL = (r"(?<![\w])(?:הוא|היא)\s+(?:כרגע\s+|עכשיו\s+|עדיינ\s+|ממש\s+)?(?:במצוקה|מאושפז|מאושפזת|בבית ה?חולימ"
+                  r"|בבי\"?ח|בטיפול נמרצ|חולה|חולה מאוד|בשבעה|באבל|בדיכאונ)(?![\w])"
+                  r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|in\s+(?:the\s+)?icu|very\s+(?:sick|ill)"
+                  r"|in\s+distress)\b")
+_SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר" + _NOT_RID + r"|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
                   r"|\bpassed away\b|\bfuneral\b|\bmourning\b|\bhospital|\bsurgery\b|\bicu\b"
                   # מנהל 299 (qa18 q18-19 🔴): «my dad passed last week» ⇒ היה cant_pay רגיל (לא דחוף). «passed» בלי away
                   r"|" + _EN_BEREAVE)
@@ -1054,7 +1094,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"לא נשאר (?:לי|לנו) (?:שקל|כסף|גרוש|אגורה)",
         # מנהל 245 (qa2/qa3 פספוסים בטוחים): «יש לי קושי כלכלי», «נכנסתי למינוס ענק»
         r"(?:קושי|קשיים) (?:כלכלי|כלכליים|כספי|כספיים|בתזרים)", r"(?:נכנסתי|נכנסנו|ירדתי|ירדנו|נקלעתי|נקלענו) ל?(?:ה)?מינוס", r"(?<![\w])למינוס(?![\w])",
-        r"(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
+        r"(?:(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו)" + _NOT_RID + r"|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
         _EN_BEREAVE,  # מנהל 299 (qa18 q18-19): «my dad passed last week» / «my father died» ⇒ היה unknown
         # מנהל 249 (qa7 x7-22/23/24): אובדן עבודה/יכולת, אבל ואשפוז באנגלית
         r"\b(?:lost|losing)\s+(?:my|our)\s+job\b", r"\blaid\s+off\b", r"\bunemployed\b",
@@ -3866,10 +3906,21 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
         found.add(Intent.HOW_TO_PAY)
     # מנהל 645 (מבקר 417 · RRRRRR): «זה הטלפון של הסבתא, היא נפטרה» — פטירת בעל/ת הקו גוברת על מספר-שגוי (כמו קטין):
     # אחרת phone=NULL + opted_out בלי סימון פטירה (ר-6 — עזבון), ו«סליחה על ההטרדה!» נשלח למשפחה אבלה.
-    if Intent.WRONG_PERSON in found and (_s(_DECEASED_HOLDER, t) or _s(_DECEASED_HOLDER_EN, t)) \
-            and not _s(r"(?:הוא|היא) (?:עדיין )?(?:בחיים|חי|חיה)(?![\w])|\b(?:is|she's|he's)\s+(?:still\s+)?alive\b", t):
+    # מנהל 646 (מבקר 418 · SSSSSS): גם לשונות-אבל (ז״ל/המנוח/«כבר לא איתנו»/late) — ולא רק מול wrong_person: גם unknown
+    # («זה הטלפון של המנוח»), הבטחה בלבד ו-cant_pay בלי תיוג. (_deceased_holder — אותו ביטוי בדיוק לתיוג deceased למטה.)
+    # כמו «הוא נפטר לפני שנה, אני הבן ואני אשלם» (645) — גם «אמא שלי ע״ה, אני אשלם בשבילה» ⇒ deceased לבעל העסק.
+    if _deceased_holder(t) and not _s(r"(?:הוא|היא) (?:עדיין )?(?:בחיים|חי|חיה)(?![\w])|\b(?:is|she's|he's)\s+(?:still\s+)?alive\b", t):
+        found -= {Intent.WRONG_PERSON, Intent.UNKNOWN}
+        found.add(Intent.CANT_PAY)
+    # מנהל 646 (מבקר 418 · TTTTTT): «זה הטלפון של אמא, היא במצוקה/מאושפזת» — בעלת הקו במצב רגיש ⇒ השהיה רגישה, לא הסרה
+    elif Intent.WRONG_PERSON in found and _s(_HOLDER_UNWELL, t):
         found.discard(Intent.WRONG_PERSON)
         found.add(Intent.CANT_PAY)
+    # מנהל 646 (מבקר 418 · UUUUUU): «היא נפטרה מהחוב הזה מזמן» = טענת תשלום (נפטרה מהחוב), לא פטירה ולא מספר שגוי
+    if _s(_RID_OF_DEBT, t) and not found & {Intent.DISPUTE, Intent.CANT_PAY}:
+        found.discard(Intent.WRONG_PERSON)
+        found.discard(Intent.UNKNOWN)
+        found.add(Intent.PAID_CLAIM)
     # "זה לא אני ש… אבל אשלם" ⇒ מכיר בחוב: לא מספר שגוי (אחרת מסירים ומוחקים טלפון למשלם)
     if Intent.WRONG_PERSON in found and _s(_ws("אשלם", "נשלם", "אעביר", "נעביר", "אסדר", "נסדר", "אסדיר"), t) \
             and not _s(r"מספר|טלפון|בטעות|לא מכיר|רק אם|תוכיח|הוכח|לא אשלם", t):  # critic סבב 79: התניה ≠ הכרה
@@ -4566,8 +4617,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if _s(_INSOLVENCY_TAG, t):
             tags += ["insolvency", "sensitive"]
             bump(Escalation.URGENT)
-        if _s(_DECEASED_HOLDER, t) or _s(_DECEASED_HOLDER_EN, t):
-            tags += ["deceased"]
+        if _deceased_holder(t):
+            tags += ["deceased"] + ([] if "sensitive" in tags else ["sensitive"])  # מנהל 646: «המנוח» לא ב-_SENSITIVE_ILL
+            bump(Escalation.URGENT)
+        elif "sensitive" not in tags and _s(_HOLDER_UNWELL, t):   # מנהל 646 · TTTTTT: «היא במצוקה» (צד שלישי)
+            tags.append("sensitive")
             bump(Escalation.URGENT)
     if Intent.PLAN_REQUEST in allset or Intent.PLAN_ACCEPT in allset or Intent.PLAN_REJECT in allset:
         bump(Escalation.NORMAL, Stop.PAUSE)
