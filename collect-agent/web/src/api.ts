@@ -113,6 +113,7 @@ export interface DashRow {
 export interface OtherCurrency { currency: string; open_invoices: number; open_agorot: number; overdue_agorot: number; at_risk_agorot: number; collected_agorot: number }
 import type { SendWindow } from './lib/holidays.ts';
 import type { CsvFreshness } from './lib/csvFreshness.ts';
+import type { SmsOutage } from './lib/smsOutage.ts';
 export interface Dashboard {
   today: string;
   totals: { open_invoices: number; open_agorot: number; overdue_agorot: number; closed_invoices: number; pending_approval: number; sent_sms: number; sent_email: number; sent_owner?: number; owner_inbox: number;
@@ -129,6 +130,8 @@ export interface Dashboard {
   restore_hold?: RestoreHold | null;
   /** b050cc8: עסק CSV — טריות הקובץ (null למקור אחר). חסר בשרת ישן. */
   csv_freshness?: CsvFreshness | null;
+  /** 2902654a: שני ספקי ה-SMS נכשלים מעל שעה (null = אין). חסר בשרת ישן. */
+  sms_outage?: SmsOutage | null;
 }
 export interface RestoreHold { restored_at: string; ledger_applied: number }
 export interface PreviewMsg {

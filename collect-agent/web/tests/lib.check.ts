@@ -1345,6 +1345,13 @@ test('גבייה סוכן 18.11: shared_contact_paid_claim מוצג עם linked 
 
 // מנהל 310: ייצוא בקשת עיון — שם קובץ בטוח ותוכן כפי שהשרת החזיר
 import { dataExportFileName, dataExportText, exportOwnerOnly } from '../src/lib/dataExport.ts';
+test('מבקר 285ℹ️ (גבי משפט): סגירת בקשת מחיקה לא טוענת «נמחק» — אומרת מה נשמר ועד מתי', async () => {
+  const { DSR_DELETE_NOTE } = await import('../src/lib/dsr.ts');
+  assert.match(DSR_DELETE_NOTE, /לא מוחקת/); assert.match(DSR_DELETE_NOTE, /90 יום/); assert.match(DSR_DELETE_NOTE, /תיעוד/);
+  const ui = readFileSync(new URL('../src/components/DsrRegister.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(ui, /מאשרת שהמידע נמחק/);
+  assert.match(ui, /r\.kind === 'deletion' && <p[\s\S]{0,160}\{DSR_DELETE_NOTE\}/);
+});
 test('ראש צוות 20.11: ייצוא בקשת עיון = בעל העסק בלבד (עובד/ת ⇒ הסבר במקום כפתור)', () => {
   assert.equal(exportOwnerOnly({ actor: 'user:2', kind: 'user', name: 'עובד', owner: false }), true);
   assert.equal(exportOwnerOnly({ actor: 'user:1', kind: 'user', name: 'בעלים', owner: true }), false);

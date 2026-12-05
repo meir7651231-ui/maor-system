@@ -155,6 +155,10 @@ def open_request(svc: Any, customer_id: int | None, kind: str, channel: str,
     now = svc.clock()
     if received_at is not None and received_at < now:
         now = received_at
+    if now.tzinfo is not None:
+        # מבקר 266ℹ️: קבלה עם offset קבוע (+02:00) + 30 יום שחוצה מעבר לשעון קיץ ⇒ 23:30 הפך ל-00:30 של היום הבא:
+        # המרשם הראה 10.4 וההתראה «עד 9.4». חישוב בשעון ישראל (ZoneInfo) שומר על שעת הקיר ⇒ אותו יום בשני המקומות
+        now = now.astimezone(TZ)
     due = now + timedelta(days=DUE_DAYS)
     rid = svc.db.x("INSERT INTO dsr(customer_id,kind,channel,received_at,due_at,note) "
                    "VALUES(?,?,?,?,?,?)", (customer_id, kind, channel, _iso(now), _iso(due),
