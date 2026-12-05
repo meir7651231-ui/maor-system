@@ -711,7 +711,10 @@ def _strip_en_future(t: str) -> str:
 # «תעזרו לי» (עד 2 פתיחים, «היי דחוף, …»). רשימה סגורה, לא «כל 3 מילים»: «מי אמר אני במצוקה?» לא נכנס בטעות.
 # «הצילו, עוד תזכורת?» לא מושפע (התבנית של «הצילו» לבד לא קיבלה פתיח).
 _DISTRESS_LEAD = (r"(?:(?:שלום|היי|הי|הלו|אהלן|הי שם|בוקר טוב|ערב טוב|צהריים טובים|לילה טוב|דחוף|דחוף מאוד|בבקשה|סליחה|"
-                  r"תעזרו לי|עזרו לי|תעזור לי|תעזרי לי|אני צריך עזרה|אני צריכה עזרה)[\s,.!:\-–—]+){0,2}")
+                  r"תעזרו לי|עזרו לי|תעזור לי|תעזרי לי|אני צריך עזרה|אני צריכה עזרה|"
+                  # מנהל 638: אותה רשימה סגורה באנגלית — «hey, i can't take it anymore» / «hi send help» (היה unknown)
+                  r"hey|hey there|hi|hi there|hiya|hello|yo|please|pls|plz|sorry|urgent|help|help me|good morning|"
+                  r"good evening|good afternoon|good night)[\s,.!:\-–—]+){0,2}")
 
 
 RX: dict[Intent, re.Pattern[str]] = {
@@ -722,7 +725,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         # «want to disappear»; «can't take this anymore» רק כמשפט שלם (לא «…the app keeps crashing»)
         r"\b(?:wanna|want\s+to|going\s+to|gonna)\s+die\b", r"\b(?:might|will|gonna|going\s+to|want\s+to)\s+end\s+it\b(?!\s+(?:for|with|today|tomorrow|on))", r"(?<![\w'])(?:i\s+)?can'?t\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|this|that)\s+)?(?:vacation|holiday|trip|leave|website|site|app|portal|call|line|link|tour|date)s?\b)",
         # לולאה 16.11 ערב: «im done with life», «i wanna kms» (kms = kill myself)
-        r"\b(?:i'?m|i\s+am|im)\s+(?:so\s+)?done\s+with\s+(?:life|living|everything|it\s+all)\b", r"\b(?:wanna|want\s+to|gonna|going\s+to|should|might)\s+kms\b|^\W*kms\W*$", r"\bwant\s+(?:it\s+all|everything)\s+to\s+end\b", r"\bwant\s+to\s+disappear\b", r"^\W*i\s*can'?t\s+take\s+(?:this|it)\s+any\s*more\W*$",
+        r"\b(?:i'?m|i\s+am|im)\s+(?:so\s+)?done\s+with\s+(?:life|living|everything|it\s+all)\b", r"\b(?:wanna|want\s+to|gonna|going\s+to|should|might)\s+kms\b|^\W*" + _DISTRESS_LEAD + r"kms\W*$", r"\bwant\s+(?:it\s+all|everything)\s+to\s+end\b", r"\bwant\s+to\s+disappear\b", r"^\W*" + _DISTRESS_LEAD + r"i\s*can'?t\s+take\s+(?:this|it)\s+any\s*more\W*$",
         # critic סבב 94: אנגלית קצרה
         r"\bi\s*(?:can'?t|cannot)\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|this|that)\s+)?(?:vacation|holiday|trip|leave|website|site|app|portal|call|line|link|tour|date)s?\b)", r"\bwant\s+to\s+die\b", r"\bend\s+(?:it\s+all|my\s+life)\b",
         r"(?:רוצה|בא לי|הולכ\w?) ל(?:מות|התאבד)", r"להתאבד", r"אתאבד", r"לשים קץ",
@@ -749,7 +752,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"^\W*" + _DISTRESS_LEAD + r"אני (?:כבר )?לא (?:יכול|יכולה|מסוגל|מסוגלת) יותר\W*$",
         # מנהל 289: קריאה לעזרה כהודעה שלמה — «הצילו», «SOS», «אני במצוקה» (היה unknown בלי השהיה). רק לבד:
         # «הצילו, עוד תזכורת?» נשאר כמו קודם; «מצוקה כלכלית» ⇒ cant_pay (למטה).
-        r"^\W*(?:הצילו|הצילו אותי|תצילו אותי|sos|send help)\W*$",
+        r"^\W*" + _DISTRESS_LEAD + r"(?:הצילו|הצילו אותי|תצילו אותי|sos|send help)\W*$",
         r"^\W*(?:אני |אנחנו )?(?:ב|נמצא\w* ב)מצוקה(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?\W*$",
         r"^\W*" + _DISTRESS_LEAD + r"(?:אני |אנחנו )(?:ב|נמצא\w* ב)מצוקה(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?\W*$"),
     Intent.OPT_OUT: _rx(
@@ -1549,7 +1552,7 @@ _extend(Intent.WRONG_PERSON,
 _extend(Intent.OPT_OUT,
         r"\b(?:don'?t|dont|do\s+not)\s+(?:txt|msg|message|sms)\s+(?:me|us)\b(?!\s+the\b)", r"\brmv\s+me\b",
         r"\b(?:ur|your)\s+number\s+(?:is\s+)?blocked\b|\bi\s*(?:'?ve|\s+have)?\s*blocked\s+(?:ur|your|this)\s+number\b")
-_extend(Intent.DISTRESS, r"^\W*(?:i\s+)?can'?t\s+take\s+it\s+(?:no\s+more|anymore|any\s+more)\W*$")
+_extend(Intent.DISTRESS, r"^\W*" + _DISTRESS_LEAD + r"(?:i\s+)?can'?t\s+take\s+it\s+(?:no\s+more|anymore|any\s+more)\W*$")
 _extend(Intent.CANT_PAY, r"^\W*(?:i\s+have\s+|i\s+got\s+)?no\s+money\s+(?:rn|right\s+now|atm)\b")
 _extend(Intent.WHO_IS_THIS, r"^\W*who\s+(?:dis|dat|this)\W*$")
 # מנהל 299 (qa18 q18-14 🔴): «Who's this?» / «whos this» / «who’s this?» ⇒ היה UNKNOWN (רק «who is this» נתפס)
