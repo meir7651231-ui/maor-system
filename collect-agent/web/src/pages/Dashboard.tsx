@@ -450,14 +450,14 @@ function NeedsYou() {
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר פתוחות — אבדוק את החיבור'}</Button>
               </div>
             ) : n.intent === 'inherited_optout' && n.customerId != null && !isStaff(me) ? (
-              // מנהל 405 (מבקר 240א): הכרטיס ביקש הכרעה שלא הייתה לה דרך — עכשיו: ביטול ההסרה שעברה, או השארתה
+              // מנהל 405 (מבקר 240א) · מנהל 655 (הכרעת 5.12 — ההסרה לא עוברת, רק השהיית-בדיקה): שחרור «אדם אחר», או השארה עצורה
               <div className="flex flex-wrap gap-2 mt-2">
                 <Button size="sm" variant={armed === `il${n.id}` ? 'dark' : 'outline'} data-testid="notice-inherited-lift"
-                  onClick={() => act(`il${n.id}`, () => api.liftInheritedOptout(n.customerId!), 'ההסרה שעברה בוטלה — התזכורות הבאות לאישורכם')}>
-                  {armed === `il${n.id}` ? 'לחצו שוב לאישור' : 'זה אדם אחר — בטל את ההסרה שעברה'}</Button>
+                  onClick={() => act(`il${n.id}`, () => api.liftInheritedOptout(n.customerId!), 'אושר: זה אדם אחר — התזכורות הבאות לאישורכם')}>
+                  {armed === `il${n.id}` ? 'לחצו שוב לאישור' : 'זה אדם אחר — שחרר את התזכורות'}</Button>
                 <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
-                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'ההסרה נשארת — סומן כטופל')}>
-                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר מוסר/ת'}</Button>
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'התזכורות נשארות עצורות — סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר עצור/ה'}</Button>
               </div>
             ) : n.linked?.length ? (
               // critic סבב 149: החלטה 5 — בעל העסק בוחר למי הפנייה שייכת (רק אז המנוע מטפל בה); «אף אחד» משחרר את ההשהיה
@@ -483,7 +483,7 @@ function NeedsYou() {
                   בעל העסק מכריע אם החשבוניות באמת שולמו. עד אז הן נשארות פתוחות.</span>}
                 {/* מנהל 423 (מבקר 254🟡): הסרה שעברה מפרטי קשר קודמים — ההכרעה של בעל העסק */}
                 {n.intent === 'inherited_optout' && <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">
-                  בעל העסק מכריע אם להסיר את ההסרה. עד אז לא נשלחות ללקוח תזכורות.</span>}
+                  בעל העסק מכריע אם זה אדם אחר. עד אז לא נשלחות ללקוח תזכורות.</span>}
               </div>
             ) : (
             <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} className="mt-2" data-testid="notice-done"

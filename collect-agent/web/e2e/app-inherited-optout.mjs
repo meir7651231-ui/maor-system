@@ -1,7 +1,8 @@
 // גבי QA (מנהל 416, «הבא» של QA מאז 405/407): כרטיס «ההסרה עברה בירושה» ב-/app/ — שני הכפתורים מקצה לקצה, בלי יירוט.
 // מול שרת DEMO=1 · SOURCE_SYSTEM=csv אמיתי:
 //  1) ייבוא: דנה (9001+9002) ויעל (9101+9102) ⇒ רשימת פתוחות ⇒ תכנון ⇒ אישור ⇒ שליחה (dry-run).
-//  2) שתיהן מבקשות הסרה ⇒ ייבוא שני: 9001 עוברת למיכל (טלפון אחר), 9101 עוברת לנועה ⇒ ההסרה עוברת איתן (219א).
+//  2) שתיהן מבקשות הסרה ⇒ ייבוא שני: 9001 עוברת למיכל (טלפון אחר), 9101 עוברת לנועה ⇒ ההסרה **לא** עוברת (הכרעת
+//     ראש צוות 5.12, סט QA #27) — במקומה השהיית-בדיקה `inherited_optout` + כרטיס לבעל העסק כבר בהעברה (מנהל 655).
 //  3) מיכל ונועה כותבות שאלה רגילה ⇒ לא נרשם כבקשת הסרה שלהן (239) ⇒ כרטיס inherited_optout לכל אחת —
 //     ובכרטיס שורת «לקוח/ה: שם · טלפון» (באג שנמצא כאן: שני הכרטיסים היו זהים, בלי לומר על מי מדובר).
 //  4) דפדפן: «זה אדם אחר — בטל את ההסרה שעברה» אצל מיכל — לחיצה ראשונה רק מחמשת («לחצו שוב לאישור»), השנייה מבצעת
@@ -60,7 +61,8 @@ try {
   const r2 = await csv(V2);
   ok(!r2.rejected.length, 'ייבוא שני: ' + JSON.stringify(r2));
   const M = await custOf(MICHAL), N = await custOf(NOA);
-  ok(M && N && M.opted_out && N.opted_out, 'ההסרה לא עברה עם החשבונית (219א): ' + JSON.stringify([M, N]));
+  const held = c => c && !c.opted_out && c.paused_reason === 'inherited_optout';
+  ok(held(M) && held(N), 'אחרי העברה: לא opted_out, השהיית-בדיקה inherited_optout (5.12): ' + JSON.stringify([M, N]));
 
   // 3) שאלה רגילה ⇒ כרטיס, בלי הסרה על שמן
   await say(MICHAL, 'איך אפשר לשלם?');
@@ -84,7 +86,7 @@ try {
   ok((await cardOf('מיכל לוי').getByTestId('notice-customer').textContent()).includes(MICHAL), 'אין טלפון בשורת הלקוחה');
   for (const n of ['מיכל', 'נועה']) {
     const t = await cardOf(n).textContent();
-    ok(t.includes('לא רשמנו זאת כבקשת הסרה שלו'), 'גוף הכרטיס: ' + t);
+    ok(t.includes('ההסרה שייכת') && t.includes('תזכורות אליו מוחזקות'), 'גוף הכרטיס: ' + t);
     ok(await cardOf(n).getByTestId('notice-inherited-lift').count() === 1 && await cardOf(n).getByTestId('notice-done').count() === 1,
       `אין צמד כפתורים בכרטיס של ${n}`);
   }
@@ -104,21 +106,22 @@ try {
   const lift = cardOf('מיכל').getByTestId('notice-inherited-lift');
   await lift.click();
   ok((await lift.textContent()).includes('לחצו שוב לאישור'), 'לחיצה ראשונה לא חימשה');
-  ok((await custOf(MICHAL)).opted_out, 'לחיצה אחת כבר ביטלה את ההסרה');
+  ok((await custOf(MICHAL)).paused_reason === 'inherited_optout', 'לחיצה אחת כבר שחררה את ההשהיה');
   await lift.click();
-  await p.getByTestId('toast').filter({ hasText: 'ההסרה שעברה בוטלה' }).waitFor();
+  await p.getByTestId('toast').filter({ hasText: 'אושר: זה אדם אחר' }).waitFor();
   await cardOf('מיכל').waitFor({ state: 'detached' });
-  ok(!(await custOf(MICHAL)).opted_out, 'השרת: מיכל עדיין מוסרת');
-  ok((await custOf(DANA)).opted_out, 'השרת: דנה (הקודמת) איבדה את ההסרה שלה');
+  const m2 = await custOf(MICHAL);
+  ok(!m2.opted_out && !m2.paused_reason, 'השרת: מיכל עדיין מושהית/מוסרת: ' + JSON.stringify(m2));
+  // דנה (הקודמת) — כבר לא ב-/customers (סט #27 (2)); ההסרה שלה בתוקף: אין לה תזכורת ממתינה (שלב 6)
 
   // 5) «השאר מוסר/ת» אצל נועה
   const keep = cardOf('נועה').getByTestId('notice-done');
   await keep.click();
   ok((await keep.textContent()).includes('לחצו שוב לאישור'), '«השאר» לא חימש');
   await keep.click();
-  await p.getByTestId('toast').filter({ hasText: 'ההסרה נשארת' }).waitFor();
+  await p.getByTestId('toast').filter({ hasText: 'התזכורות נשארות עצורות' }).waitFor();
   await cardOf('נועה').waitFor({ state: 'detached' });
-  ok((await custOf(NOA)).opted_out, 'השרת: «השאר מוסר/ת» ביטל את ההסרה של נועה');
+  ok((await custOf(NOA)).paused_reason === 'inherited_optout', 'השרת: «השאר עצור/ה» שחרר את נועה');
   ok(await cards.count() === 0, 'נשארו כרטיסי inherited_optout');
 
   // 6) 407: הודעה רגילה אחרי הביטול ⇒ לא הסרה שלה · תכנון ⇒ תזכורת ממתינה למיכל על 9001
@@ -136,13 +139,13 @@ try {
   const pendOf = name => rem.filter(r => r.customer_name === name && r.status === 'pending_approval');
   ok(pendOf('מיכל לוי').some(r => r.number === '9001'), 'אין תזכורת ממתינה למיכל על 9001 אחרי הביטול: ' +
     JSON.stringify(rem.filter(r => r.customer_name === 'מיכל לוי')));
-  ok(pendOf('נועה ברק').length === 0, 'נועה (נשארה מוסרת) קיבלה תזכורת');
+  ok(pendOf('נועה ברק').length === 0, 'נועה (נשארה עצורה) קיבלה תזכורת');
   ok(pendOf('דנה כהן').length === 0 && pendOf('יעל שמיר').length === 0, 'הקודמות (מוסרות) קיבלו תזכורת');
   await p.reload();
   await p.getByTestId('notice').first().waitFor({ timeout: 5000 }).catch(() => { /* ייתכן שאין התראות כלל */ });
   ok(await cards.count() === 0, 'אחרי רענון כרטיס inherited_optout חזר');
 
   ok(errors.length === 0, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ /app/ «זה אדם אחר»: מעבר בקובץ מוריש הסרה ⇒ שאלה רגילה ⇒ 2 כרטיסים · «בטל» (2 לחיצות) ⇒ מיכל לא מוסרת, דנה כן, ' +
-    'כרטיס ירד · «השאר» ⇒ נועה מוסרת · הודעה אחרי הביטול ≠ הסרה (407) · תכנון ⇒ תזכורת למיכל, לא לנועה · 390px · 0 שגיאות');
+  console.log('✓ /app/ «זה אדם אחר»: מעבר בקובץ ⇒ השהיית-בדיקה (לא הסרה) ⇒ 2 כרטיסים · «שחרר» (2 לחיצות) ⇒ מיכל משוחררת, ' +
+    'כרטיס ירד · «השאר» ⇒ נועה עצורה · הודעה אחרי הביטול ≠ הסרה (407) · תכנון ⇒ תזכורת למיכל, לא לנועה · 390px · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

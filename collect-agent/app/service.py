@@ -322,7 +322,7 @@ _OWNER_ONLY_NOTICES = {
     "settings_changed": "את ההתראה על שינוי ההגדרות הרגישות סוגר רק בעל העסק.",
     "api_mass_vanish": "רק בעל העסק מכריע אם החשבוניות שנעלמו באמת שולמו או נשארות פתוחות.",
     # מנהל 423 (מבקר 254🟡): «טופל» של עובד/ת הסתיר לצמיתות את הכרעת ההסרה שעברה (מפתח קבוע ⇒ לא חוזר)
-    "inherited_optout": "רק בעל העסק מכריע אם להסיר את ההסרה שעברה מפרטי הקשר הקודמים או להשאיר אותה.",
+    "inherited_optout": "רק בעל העסק מכריע אם הלקוח שקיבל חשבונית מפרטי קשר שביקשו הסרה הוא אדם אחר.",
 }
 _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "shared_contact_promise",
                         "shared_contact_plan_request")   # מבקר 233 · 234א
