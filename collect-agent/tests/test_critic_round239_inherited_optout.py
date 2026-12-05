@@ -73,7 +73,9 @@ def test_inherited_optout_card_once_and_still_stopped(svc, clock):
     cards = svc.db.q("SELECT body FROM messages WHERE intent='inherited_optout' AND needs_owner=1 AND customer_id=?",
                      (michal,))
     assert len(cards) == 1 and "דנה" not in cards[0]["body"] and DANA not in cards[0]["body"]
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (michal,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?",
+                      (michal,))["paused_reason"] == "inherited_optout"
     clock.now += timedelta(days=2)
     assert not [r for r in svc.plan() if svc.db.one(
         "SELECT 1 FROM reminders r JOIN invoices i ON i.id=r.invoice_id WHERE r.id=? AND i.customer_id=?", (r, michal))]
@@ -87,7 +89,9 @@ def test_inherited_then_own_optout_request_is_recorded(svc, clock):
     assert svc.suppressed("sms", MICHAL)
     assert svc.db.one("SELECT 1 FROM audit WHERE actor='customer' AND action='opt_out' "
                       "AND json_extract(detail,'$.customer')=?", (michal,))
-    assert not svc.db.one("SELECT 1 FROM messages WHERE intent='inherited_optout'")
+    # 5.12: כרטיס ההעברה נפתח כבר בייבוא; אחרי «הסר» שלה ההשהיה כבר לא «ירושה» — ההסרה שלה בתוקף
+    assert not svc._inherited_optout(michal)
+    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (michal,))["opted_out"] == 1
 
 
 def test_own_optout_unchanged(svc, clock):
