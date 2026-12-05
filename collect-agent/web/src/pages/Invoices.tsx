@@ -117,9 +117,10 @@ export function Invoices() {
       {review && <div role="alert" data-testid="export-review" className="rounded-2xl bg-amber-50 ring-1 ring-inset ring-amber-200 p-4 text-sm text-amber-900">
         <div className="flex items-start gap-3">
           <div className="flex-1">
-            <b>לפני שמוסרים את הקובץ של {review.name}:</b> {review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} נשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי».
-            ייתכן שנכתבו ע״י אדם אחר — פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
-            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
+            <b>לפני שמוסרים את הקובץ של {review.name}:</b> {review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} לבדיקה ידנית.
+            {review.items.some(r => !r.ownerNote) && <> הודעות שנשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי» — ייתכן שנכתבו ע״י אדם אחר.</>}
+            {' '}פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
+            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
           </div>
           <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-10 min-w-10 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
         </div>

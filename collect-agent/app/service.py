@@ -3534,6 +3534,9 @@ class CollectService:
         if not row:
             raise KeyError(customer_id)
         customer = {k: row[k] for k in row.keys() if k not in self._EXPORT_CUSTOMER_HIDE}
+        # מנהל 636 (KKKKKK): סיבת עצירת-המחיקה היא אותה הערה פנימית (`legal_hold_note`) — העובדה נמסרת, הנוסח לא
+        if customer.get("legal_hold"):
+            customer["legal_hold"] = self._EXPORT_OWNER_NOTE
         invoices = [dict(r) for r in self.db.q(
             "SELECT id,number,doc_type,amount_agorot,credit_agorot,currency,issued,due,status,"
             "payment_url,closed_at,owner_paid_at,purged_at FROM invoices WHERE customer_id=? ORDER BY id",
@@ -3619,6 +3622,13 @@ class CollectService:
                                    "note": self._EXPORT_HIDDEN_NOTE}
             if m.pop("_third"):
                 m["body"] = self._EXPORT_THIRD_PARTY_NOTE
+            # מנהל 636 (מבקר 412 🟡 KKKKKK): הערה פנימית של בעל העסק (סימון ר-6 / עצירת מחיקה — `_owner_note`) היא
+            # טקסט חופשי שנכתב על הלקוח, לרוב עם פרטים על אחרים («אחות המנוחה ביקשה…, הבן מסוכסך»). לא נמסרת כמו
+            # שהיא: השורה נשארת (התאריך = עובדה על הטיפול) בלי התוכן, ונכנסת ל«לבדוק לפני מסירה» — בעל העסק מחליט.
+            elif m["direction"] == "note":
+                m["body"] = self._EXPORT_OWNER_NOTE
+                review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"], "hidden": True,
+                                   "owner_note": True, "note": self._EXPORT_OWNER_NOTE_REVIEW}
             messages.append(m)
         plans_ = [dict(r) for r in self.db.q(
             "SELECT id,invoice_id,installments,status,created_at FROM plans WHERE customer_id=? "
@@ -3642,6 +3652,10 @@ class CollectService:
                 "generated_at": _iso(self.clock()),
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים."}
+
+    _EXPORT_OWNER_NOTE = "הערה פנימית של בעל העסק — התוכן לא נמסר בעיון."
+    _EXPORT_OWNER_NOTE_REVIEW = ("הערה פנימית שלכם (סימון/עצירת מחיקה) — הוסתרה בקובץ. אם אין בה פרטים על אנשים "
+                                 "אחרים ותרצו למסור אותה — הוסיפו אותה לפני המסירה.")
 
     _EXPORT_REVIEW_NOTE = ("נשלחה מהכתובת שסומנה מאוחר יותר «מספר שגוי», לפני הסימון. ייתכן שנכתבה ע״י צד שלישי — "
                            "בדקו לפני מסירת העיון.")

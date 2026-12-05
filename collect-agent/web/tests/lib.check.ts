@@ -1982,18 +1982,22 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
 import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
 test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
-    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false }]);
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false }]);
   assert.deepEqual(reviewBeforeHandover({}), []);
   assert.deepEqual(reviewBeforeHandover(null), []);
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
-  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false }]);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false }]);
   // מנהל 587: hidden רק כש-true מפורש (לא "true"/1)
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 4, hidden: true }, { message_id: 5, hidden: 'true' }] }),
-    [{ messageId: 4, createdAt: '', hidden: true }, { messageId: 5, createdAt: '', hidden: false }]);
+    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false }]);
   assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
   assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
   assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
+  // מנהל 636 (KKKKKK): הערת-בעלים — ownerNote רק כש-true מפורש
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 9, hidden: true, owner_note: true }, { message_id: 10, owner_note: 1 }] }),
+    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false }]);
+  assert.doesNotMatch(dataExportDoneText('דנה', 1), /אדם אחר/);   // לא כל פריט הוא «מספר שגוי»
 });
 
 import { closedMeanwhileNote, splitConfirmResult } from '../src/lib/dueEstimate.ts';

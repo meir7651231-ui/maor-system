@@ -40,7 +40,8 @@ export function downloadText(fileName: string, text: string, type: string): void
  *  שנכתבו ע״י צד שלישי (לפני שהכתובת סומנה «מספר שגוי»). בעל העסק חייב לראות אותן **לפני** שהוא מוסר את הקובץ —
  *  האזהרה בתוך הקובץ מגיעה גם ללקוחה. קלט לא תקין ⇒ רשימה ריקה (לא מפילים את ההורדה). */
 /*  מנהל 587: `hidden: true` = ההודעה **הוסתרה** בקובץ (טלפון/מייל זר) — ייתכן שהלקוחה כתבה אותה בעצמה ⇒ «לוודא». */
-export type ReviewItem = { messageId: number; createdAt: string; hidden: boolean };
+/*  מנהל 636 (KKKKKK): `owner_note: true` = הערה פנימית של בעל העסק (סימון/עצירת מחיקה) — הוסתרה בקובץ. */
+export type ReviewItem = { messageId: number; createdAt: string; hidden: boolean; ownerNote: boolean };
 export function reviewBeforeHandover(data: unknown): ReviewItem[] {
   const raw = (data as { review_before_handover?: unknown } | null)?.review_before_handover;
   if (!Array.isArray(raw)) return [];
@@ -48,7 +49,8 @@ export function reviewBeforeHandover(data: unknown): ReviewItem[] {
     const id = Math.trunc(Number((r as { message_id?: unknown })?.message_id));
     const at = (r as { created_at?: unknown })?.created_at;
     const hidden = (r as { hidden?: unknown })?.hidden === true;
-    return Number.isFinite(id) && id > 0 ? [{ messageId: id, createdAt: typeof at === 'string' ? at : '', hidden }] : [];
+    const ownerNote = (r as { owner_note?: unknown })?.owner_note === true;
+    return Number.isFinite(id) && id > 0 ? [{ messageId: id, createdAt: typeof at === 'string' ? at : '', hidden, ownerNote }] : [];
   });
 }
 
@@ -56,5 +58,5 @@ export function reviewBeforeHandover(data: unknown): ReviewItem[] {
 export function dataExportDoneText(name: string, reviewCount: number): string {
   if (reviewCount <= 0) return `הקובץ של ${name} ירד — זה כל המידע ששמור עליו/ה בגבי`;
   const n = reviewCount === 1 ? 'הודעה אחת' : `${reviewCount} הודעות`;
-  return `הקובץ של ${name} ירד — לפני שמוסרים אותו: ${n} לבדיקה ידנית (ייתכן שנכתבו ע״י אדם אחר)`;
+  return `הקובץ של ${name} ירד — לפני שמוסרים אותו: ${n} לבדיקה ידנית`;
 }

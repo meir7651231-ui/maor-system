@@ -92,7 +92,6 @@ def test_export_audited_control(svc, fake_gi):
     assert svc.db.one("SELECT 1 FROM audit WHERE action='customer_data_export'")
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKK: הערת-בעלים עם מידע על צד שלישי נמסרת בייצוא העיון בלי סימון לבדיקה")
 def test_owner_note_flagged_for_review_not_handed_over(svc, fake_gi):
     ex = _export_with_note(svc)
     handed = json.dumps({k: v for k, v in ex.items() if k != "review_before_handover"}, ensure_ascii=False)
