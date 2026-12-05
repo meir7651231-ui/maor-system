@@ -630,7 +630,10 @@ class ConversationInbox:
         self.release_expired_pauses()
         web = channel == "web"
         ctx = self._context(cust, "sms" if web else channel)
-        d = respond(text, ctx, llm=self.llm)
+        # מנהל 633 (מבקר 410 · תחום LLM): לקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) — ההודעה שלו לא נשלחת לסיווג
+        # LLM בחו״ל (ר-9 מזעור: הטשטוש מסיר רק שם/טלפון/מייל/חשבונית, לא שמות בני משפחה/פרטי מצב). לא מזוהה ⇒ כרטיס.
+        llm = None if self._owner_hold_of(cust["id"]) else self.llm
+        d = respond(text, ctx, llm=llm)
         if (not web and ctx.state == State.OPTED_OUT and d.intent == Intent.OPT_OUT
                 and self.svc._inherited_optout(cust["id"])):
             # מנהל 433 (מבקר 262🟡): ההסרה עברה בקובץ מלקוח קודם (239) — «הסר» של הלקוח עצמו הוא הבקשה **הראשונה**
@@ -638,7 +641,7 @@ class ConversationInbox:
             # (_apply_effects ⇒ _opt_out). רק לכוונת הסרה — הודעה אחרת נשארת במסלול 239 (כרטיס, בלי תשובה).
             cust = {**dict(cust), "opted_out": 0}
             ctx = self._context(cust, channel)
-            d = respond(text, ctx, llm=self.llm)
+            d = respond(text, ctx, llm=llm)
         if web:
             d = replace(d, reply=None, auto_send=False)
         d = self._hold_reply_if_opted_out(cust, channel, d)
