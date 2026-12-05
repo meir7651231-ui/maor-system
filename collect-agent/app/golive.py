@@ -81,6 +81,13 @@ def real_send_blockers(settings: config.Settings, *, gi_report: str | None = Non
     if not v019:
         out.append("019: החוזה לא מאומת (CONTRACT_VERIFIED_019=False). צריך מסמך API רשמי, "
                    "חשבון בדיקה, והרצה נקייה של scripts/sms019_contract_check.py --test-endpoint")
+    # הכרעת Grok 5.12: שם השולח ב-SMS = העסק (הנושה). ריק / שם הפלטפורמה / התחזות ⇒ אין מעבר לשליחה אמיתית
+    from . import compliance
+    sid = (settings.sms_sender_id or "").strip()
+    bad_sid = compliance.sender_id_violations(sid) if sid else ["empty"]
+    if bad_sid:
+        out.append(f"משפטי: שם השולח ב-SMS ({sid or 'ריק'}) אינו שם העסק/הנושה ({', '.join(bad_sid)}). "
+                   "SMS_SENDER_ID = שם העסק באותיות לטיניות, לא «Gabi» ולא גוף אחר (team/legal-findings.md)")
     op = legal.OPERATOR if operator is None else operator
     ph = [k for k, v in op.items() if "placeholder" in v.lower() or not v.strip()]
     if ph:

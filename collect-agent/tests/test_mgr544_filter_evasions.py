@@ -20,7 +20,9 @@ def test_kkk_more_impersonations_blocked(sid):
     assert compliance.sender_id_violations(sid) == ["brand_sender"]
 
 
-@pytest.mark.parametrize("sid", ["TaxiTLV", "KidFit", "Visage", "Govinda", "MaorStudio", "GabiPay", "Studio", "Max"])
+# GabiPay הוצא: הכרעת Grok 5.12 — שם השולח = העסק, לא הפלטפורמה
+# (platform_sender; tests/test_legal_sender_is_creditor.py)
+@pytest.mark.parametrize("sid", ["TaxiTLV", "KidFit", "Visage", "Govinda", "MaorStudio", "GabiCafe", "Studio", "Max"])
 def test_kkk_legit_senders_pass(sid):
     assert compliance.sender_id_violations(sid) == []
 
