@@ -897,7 +897,7 @@ class CollectService:
         if throttled and not force:
             self.audit("system", "urgent_owner_email_throttled", {"intent": intent})
             return "throttled"
-        waiting = self._open_urgent_count() + (1 if unmatched else 0)   # שולח לא משויך — לא טיוטה
+        waiting = self._open_urgent_count()   # מנהל 653: כולל כרטיסי שולח לא משויך/משותף (לא +1 קבוע)
         msg = Message("email", to,
                       f"שלום,\n\nבמערכת גבי של {self.s.business_name} מחכה פנייה דחופה של לקוח ({kind}).\n"
                       f"כרטיסים דחופים שממתינים לכם עכשיו: {waiting}.\n\n"
@@ -948,7 +948,8 @@ class CollectService:
                              "('pending_approval','needs_owner') AND created_at>?", (last_sent or "",))
         except sqlite3.OperationalError:
             return None
-        if not any(r["escalate"] == "urgent" or r["intent"] in _URGENT_OWNER_ALERT for r in rows):
+        if not any(r["escalate"] == "urgent" or r["intent"] in _URGENT_OWNER_ALERT for r in rows) \
+                and not self._open_urgent_orphans(last_sent):   # מנהל 653: גם כרטיס דחוף בלי לקוח שנבלע ב-throttle
             return None
         return self.email_owner_urgent("pending")
 
@@ -958,11 +959,23 @@ class CollectService:
         from app.inbox import _URGENT_OWNER_ALERT
         kinds = json.dumps(sorted(_URGENT_OWNER_ALERT))   # SQL קבוע (test_no_dynamic_sql) — רשימה כ-JSON
         try:
-            return self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
-                               "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
-                               (kinds,))["n"]
+            n = self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
+                            "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
+                            (kinds,))["n"]
         except sqlite3.OperationalError:
-            return 0
+            n = 0
+        return n + self._open_urgent_orphans()
+
+    # מנהל 653 (מבקר 422 · CCCCCCC): מצוקה/קטין/משפטי/מחלוקת מטלפון משותף או ממספר זר ⇒ אין שורת drafts, רק
+    # כרטיס `messages` (customer_id NULL). קודם המייל הדחוף הוסיף +1 «לאירוע הזה» בלבד, וסיכום הבוקר / הרצועה
+    # «תשובות ממתינות» אמרו 0 — סתירה בכרטיס הרגיש. עכשיו מקור אחד: כרטיס פתוח (needs_owner=1) נספר עד שמשויך/טופל.
+    URGENT_ORPHAN_CARDS = ("unknown_sender_urgent", "shared_contact_urgent")   # = web URGENT_ORPHANS
+
+    def _open_urgent_orphans(self, since: str | None = None) -> int:
+        kinds = json.dumps(list(self.URGENT_ORPHAN_CARDS))
+        return self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
+                           "AND direction='in' AND intent IN (SELECT value FROM json_each(?)) AND created_at>?",
+                           (kinds, since or ""))["n"]
 
     # ---------- audit ----------
     def audit(self, actor: str, action: str, detail: Any = None) -> None:

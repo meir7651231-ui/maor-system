@@ -27,7 +27,7 @@ import { planApproveToast, replySummary, replySummaryText, type PlanApproveResul
 const AGING_COLOR: Record<Aging, string> = { notDue: 'bg-ink-400', d0_30: 'bg-due', d31_60: 'bg-late', d61_90: 'bg-red-500', d90p: 'bg-red-700' };
 
 export function Dashboard() {
-  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts } = useApp();
+  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts, notices } = useApp();
   // מבקר 306 K: הסימולציה רק כשהשרת מצהיר הדגמה (אין כניסת עובד/נתונים אמיתיים) — אחרת POST /inbound ⇒ 403
   const demoSim = health?.demo_sim === true;
   const live = mode === 'live';
@@ -75,14 +75,17 @@ export function Dashboard() {
       )}
       {/* מנהל 650: תשובות של לקוחות שממתינות לבעל העסק (אותו קריטריון של סיכום הבוקר: replies_to_approve / urgent) */}
       {live && (() => {
-        const rs = replySummary(drafts);
+        // מנהל 653 (CCCCCCC): גם כרטיס דחוף בלי לקוח (טלפון משותף/מספר זר) — הוא ב«דורש טיפול שלך», לא בתשובות
+        const rs = replySummary(drafts, notices);
         const text = replySummaryText(rs);
+        const toCards = !rs.replies && (rs.orphans ?? 0) > 0;
         return text ? (
-          <a href="#/inbox" role="status" data-testid="replies-waiting" data-urgent={rs.urgent}
+          <a href={toCards ? '#/' : '#/inbox'} role="status" data-testid="replies-waiting" data-urgent={rs.urgent}
+            onClick={toCards ? (e => { e.preventDefault(); document.querySelector('[data-testid="needs-you"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }) : undefined}
             className={`rounded-2xl border p-4 flex flex-wrap items-center gap-3 min-h-11 no-underline ${rs.urgent ? 'border-red-300 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
             <span aria-hidden className="text-xl">{rs.urgent ? '🚨' : '💬'}</span>
             <span className="flex-1 min-w-0 font-bold">{text}</span>
-            <span className="font-bold underline whitespace-nowrap">לתשובות ←</span>
+            <span className="font-bold underline whitespace-nowrap">{toCards ? 'לכרטיס ←' : 'לתשובות ←'}</span>
           </a>
         ) : null;
       })()}
