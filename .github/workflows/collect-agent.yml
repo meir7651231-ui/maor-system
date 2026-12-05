@@ -234,6 +234,8 @@ jobs:
         run: TZ=UTC node e2e/app-plans-corrupt.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אשר ושלח» בזמן שהשירות עצור: טוסט «עדיין לא נשלח» + כרטיס «ממתינות לשליחה» (queued_reason), אפס יציאות; 390px (מנהל 443, מבקר 270🟡)"
         run: TZ=UTC node e2e/app-reply-queued.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — תיבת «⚠ הלקוח בהשהיה» (confirm_pause, מנהל 622): השרת דוחה בלי אישור · «אשר ושלח» כבוי עד סימון · נוסח ערוך עם סכום ⇒ «לא נשלח» · סימון ⇒ נשלח +1; 390px (מנהל 652)"
+        run: TZ=UTC node e2e/app-draft-confirm-pause.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «שולם» מכרטיס «טוען/ת ששילם/ה»: חימוש דו-שלבי ⇒ סגירה בשרת + audit, המענה ללקוח נשאר, אפס יציאות; 390px (מנהל 491)"
         run: TZ=UTC node e2e/app-claim-paid.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
