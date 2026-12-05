@@ -50,7 +50,11 @@ def _summary(svc) -> dict[str, Any]:
         replies = 0
     out = {"pending_approval": pending, "needs_owner": attention, "open_invoices": open_inv,
            "open_list_to_confirm": list_review, "replies_to_approve": replies,
-           "urgent": svc._open_urgent_count()}
+           "urgent": svc._open_urgent_count(),
+           # מנהל 653 (DDDDDDD): ערוצים שהשליחה בהם נכשלת כרגע (כרטיס «send_failing» פתוח) — רשימה ריקה = תקין
+           "send_failing": sorted({(r["message_id"] or "").split(":")[1] for r in svc.db.q(
+               "SELECT message_id FROM messages WHERE intent='send_failing' AND needs_owner=1")
+               if (r["message_id"] or "").count(":") >= 2})}
     if svc.s.source_system == "csv":
         out.update(_csv_freshness(svc))
     return out

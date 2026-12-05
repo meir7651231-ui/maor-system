@@ -113,7 +113,6 @@ def test_comma_not_mine_wrong_person(svc, fake_gi):
 
 
 @pytest.mark.parametrize("case", ["shared", "stranger"])
-@pytest.mark.xfail(strict=True, reason="CCCCCCC — כרטיס דחוף בלי לקוח לא נספר ב-urgent")
 def test_urgent_without_customer_counted(svc, fake_gi, case):
     _trial(svc)
     if case == "shared":
@@ -125,7 +124,6 @@ def test_urgent_without_customer_counted(svc, fake_gi, case):
     assert _summary(svc)["urgent"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDD — תקלת SMS של יום שלם בלי הודעה לבעל העסק")
 def test_long_outage_alerts_owner(svc, fake_gi, clock):
     _outage(svc, fake_gi, clock)
     assert svc.db.one("SELECT count(*) FROM audit WHERE action='send_failed'")[0] >= 10

@@ -894,7 +894,7 @@ class CollectService:
         if (sent and now - sent[0] < self.URGENT_EMAIL_MIN_GAP) or len(sent) >= self.URGENT_EMAIL_DAY_MAX:
             self.audit("system", "urgent_owner_email_throttled", {"intent": intent})
             return "throttled"
-        waiting = self._open_urgent_count() + (1 if unmatched else 0)   # שולח לא משויך — לא טיוטה
+        waiting = self._open_urgent_count()   # מנהל 653: כולל כרטיסי שולח לא משויך/משותף (לא +1 קבוע)
         msg = Message("email", to,
                       f"שלום,\n\nבמערכת גבי של {self.s.business_name} מחכה פנייה דחופה של לקוח ({kind}).\n"
                       f"כרטיסים דחופים שממתינים לכם עכשיו: {waiting}.\n\n"
@@ -945,7 +945,8 @@ class CollectService:
                              "('pending_approval','needs_owner') AND created_at>?", (last_sent or "",))
         except sqlite3.OperationalError:
             return None
-        if not any(r["escalate"] == "urgent" or r["intent"] in _URGENT_OWNER_ALERT for r in rows):
+        if not any(r["escalate"] == "urgent" or r["intent"] in _URGENT_OWNER_ALERT for r in rows) \
+                and not self._open_urgent_orphans(last_sent):   # מנהל 653: גם כרטיס דחוף בלי לקוח שנבלע ב-throttle
             return None
         return self.email_owner_urgent("pending")
 
@@ -955,11 +956,23 @@ class CollectService:
         from app.inbox import _URGENT_OWNER_ALERT
         kinds = json.dumps(sorted(_URGENT_OWNER_ALERT))   # SQL קבוע (test_no_dynamic_sql) — רשימה כ-JSON
         try:
-            return self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
-                               "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
-                               (kinds,))["n"]
+            n = self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
+                            "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
+                            (kinds,))["n"]
         except sqlite3.OperationalError:
-            return 0
+            n = 0
+        return n + self._open_urgent_orphans()
+
+    # מנהל 653 (מבקר 422 · CCCCCCC): מצוקה/קטין/משפטי/מחלוקת מטלפון משותף או ממספר זר ⇒ אין שורת drafts, רק
+    # כרטיס `messages` (customer_id NULL). קודם המייל הדחוף הוסיף +1 «לאירוע הזה» בלבד, וסיכום הבוקר / הרצועה
+    # «תשובות ממתינות» אמרו 0 — סתירה בכרטיס הרגיש. עכשיו מקור אחד: כרטיס פתוח (needs_owner=1) נספר עד שמשויך/טופל.
+    URGENT_ORPHAN_CARDS = ("unknown_sender_urgent", "shared_contact_urgent")   # = web URGENT_ORPHANS
+
+    def _open_urgent_orphans(self, since: str | None = None) -> int:
+        kinds = json.dumps(list(self.URGENT_ORPHAN_CARDS))
+        return self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
+                           "AND direction='in' AND intent IN (SELECT value FROM json_each(?)) AND created_at>?",
+                           (kinds, since or ""))["n"]
 
     # ---------- audit ----------
     def audit(self, actor: str, action: str, detail: Any = None) -> None:
@@ -4232,6 +4245,8 @@ class CollectService:
                     last_by_contact[k] = t
         # מבקר סבב 170: שליפת הקבלות לרענון פעם אחת לריצה (לא N×עמודים); בלי batch ⇒ כמו קודם
         batch = getattr(self.gi, "receipt_batch", None)
+        fail_ch: set[str] = set()   # מנהל 653 (DDDDDDD): ערוצים שנכשלו / הצליחו בסבב ⇒ כרטיס «השליחה נכשלת»
+        ok_ch: set[str] = set()
         with batch() if callable(batch) else contextlib.nullcontext():
             for r in rows:
                 # ר-12: אושר בדיוק הגוף הזה ובגרסת הנוסח הנוכחית? אחרת האישור בטל
@@ -4298,8 +4313,10 @@ class CollectService:
                                                              "channel": msg.channel,
                                                              "error": str(e)[:300]})
                         failed = True
+                        fail_ch.add(msg.channel)
                         continue
                     ids.append(mid)
+                    ok_ch.add(msg.channel)
                     self._log_out(cust["id"], msg, mid, now)
                 if failed and not ids:
                     # שום הודעה לא יצאה ⇒ משחררים את התפיסה, וננסה בסבב הבא.
@@ -4343,7 +4360,68 @@ class CollectService:
                 out.append({"reminder_id": r["id"], "message_ids": ids, "dry_run": True})
         if out:
             self.audit("system", "dispatch_dry_run", {"count": len(out)})
+        self._send_failing_check(now, fail_ch, ok_ch)
         return out
+
+    # ---------- מנהל 653 (מבקר 422 · DDDDDDD): תקלת ספק ממושכת ⇒ בעל העסק יודע ----------
+    # קודם: 019 ו-InforU למטה 30 שעות ⇒ 36 `send_failed` ביומן ואפס הודעה — סיכום הבוקר «אין מה לעשות» בזמן שאף
+    # תזכורת לא יוצאת. עכשיו: ≥3 ניסיונות כושלים לאורך ≥2 שעות מאז ההצלחה האחרונה בערוץ ⇒ כרטיס אחד + מייל אחד
+    # לבעל העסק **לתקלה** (מפתח = הכשל הראשון — «טופל» לא פותח כרטיס חדש לאותה תקלה). שליחה מוצלחת בערוץ ⇒ הכרטיס יורד.
+    SEND_FAIL_ALERT_AFTER = timedelta(hours=2)
+    SEND_FAIL_MIN_ATTEMPTS = 3
+    _CH_LABEL = {"sms": "SMS", "email": "מייל"}
+
+    def _send_failing_check(self, now: datetime, failed: set[str], ok: set[str]) -> None:
+        for ch in sorted(ok):
+            n = self.db.update("UPDATE messages SET needs_owner=0 WHERE intent='send_failing' AND needs_owner=1 "
+                               "AND message_id LIKE ?", (f"sendfail:{ch}:%",))
+            if n:
+                self.audit("system", "send_failing_resolved", {"channel": ch})
+        for ch in sorted(failed - ok):
+            last_ok = self.db.one("SELECT MAX(created_at) m FROM messages WHERE direction='out' AND channel=?",
+                                  (ch,))["m"] or ""
+            row = self.db.one("SELECT COUNT(*) n, MIN(at) first FROM audit WHERE action='send_failed' AND at>? "
+                              "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.channel')=?",
+                              (last_ok, ch))
+            if row["n"] < self.SEND_FAIL_MIN_ATTEMPTS or not row["first"] \
+                    or now - _dt(row["first"]) < self.SEND_FAIL_ALERT_AFTER:
+                continue
+            key = f"sendfail:{ch}:{row['first']}"
+            if self.db.one("SELECT 1 FROM messages WHERE intent='send_failing' AND message_id=?", (key,)):
+                continue   # כבר נפתח לתקלה הזו (פתוח, או שבעל העסק סימן «טופל»)
+            since = _dt(row["first"]).astimezone(TZ).strftime("%d.%m %H:%M")
+            label = self._CH_LABEL.get(ch, ch)
+            body = (f"שליחת {label} נכשלת מאז {since} ({row['n']} ניסיונות) — כל ספקי ה-{label} דחו את השליחה. "
+                    "התזכורות המאושרות לא אבדו: הן ממתינות ויישלחו אוטומטית (בשעות השליחה) כשהספק יחזור. "
+                    + ("כדאי לבדוק את חשבון ספק ה-SMS (יתרה, חסימה או תקלה אצל הספק)."
+                       if ch == "sms" else "כדאי לבדוק את הגדרות שליחת המייל."))
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,payload,"
+                      "message_id,created_at) VALUES(NULL,'system','owner',?,'send_failing',1,?,?,?)",
+                      (body, json.dumps({"channel": ch, "since": row["first"], "attempts": row["n"]}),
+                       key, _iso(now)))
+            self.audit("system", "send_failing", {"channel": ch, "attempts": row["n"]})
+            self._email_owner_send_failing(label, since)
+
+    def _email_owner_send_failing(self, label: str, since: str) -> None:
+        """מייל אחד לתקלה (נקרא רק כשנפתח כרטיס חדש). בלי PII. ערוץ המייל עצמו בתקלה ⇒ נכשל ומתועד, הכרטיס נשאר."""
+        to = clean_email(self.s.email_reply_to or "")
+        if not valid_email(to) or getattr(self.sender, "email", None) is None:
+            self.audit("system", "send_failing_email_skipped",
+                       {"reason": "no_owner_address" if not valid_email(to) else "no_email_channel"})
+            return
+        msg = Message("email", to,
+                      f"שלום,\n\nבמערכת גבי של {self.s.business_name}: שליחת {label} ללקוחות נכשלת מאז {since}.\n"
+                      "התזכורות שאישרתם לא אבדו — הן ממתינות ויישלחו אוטומטית כשהספק יחזור.\n"
+                      "כדאי לבדוק את החשבון אצל הספק (יתרה, חסימה או תקלה).\n\n"
+                      f"לפרטים: {self.s.public_base_url}/app/\n\nמטעמי פרטיות, המייל לא כולל פרטי לקוחות.",
+                      subject=f"גבי: שליחת {label} נכשלת ({self.s.business_name})")
+        send = getattr(self.sender, "send_owner", None) or self.sender.send
+        try:
+            mid = send(msg)
+        except IntegrationError as e:
+            self.audit("system", "send_failing_email_failed", {"error": str(e)[:300]})
+            return
+        self.audit("system", "send_failing_email_sent", {"message": mid})
 
     CLAIM_STALE = timedelta(minutes=30)
 

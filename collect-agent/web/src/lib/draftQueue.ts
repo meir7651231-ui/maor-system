@@ -102,23 +102,36 @@ export function reminderHeldNote(lr: { status: string; block_reason: string | nu
 export const URGENT_OWNER_INTENTS: ReadonlySet<string> = new Set(['dispute', 'distress', 'legal', 'minor', 'opt_out']);
 const OPEN = new Set(['pending_approval', 'needs_owner']);
 
-export interface ReplySummary { replies: number; urgent: number }
+export interface ReplySummary { replies: number; urgent: number; orphans?: number }
 
-/** טהור: כמה תשובות/כרטיסים ממתינים לבעל העסק, וכמה מהם דחופים. רק סטטוסים פתוחים נספרים. */
-export function replySummary(drafts: ReadonlyArray<{ status: string; escalate?: string; intent?: string }>): ReplySummary {
+/** מנהל 653 (מבקר 422 · CCCCCCC): כרטיסי `messages` דחופים בלי לקוח (טלפון משותף / מספר זר) — אין להם טיוטה.
+ *  זהה ל-`service.URGENT_ORPHAN_CARDS` בשרת (הגנת-מקור ב-reply-summary.check.ts). */
+export const URGENT_ORPHAN_CARDS: ReadonlySet<string> = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
+
+/** טהור: כמה תשובות/כרטיסים ממתינים לבעל העסק, וכמה מהם דחופים. רק סטטוסים פתוחים נספרים.
+ *  `notices` (אופציונלי) = כרטיסי «דורש טיפול שלך» הפתוחים — כרטיס דחוף בלי לקוח נספר ב-orphans וב-urgent,
+ *  אותו קריטריון של `_open_urgent_count` בשרת (סיכום הבוקר + המייל הדחוף). */
+export function replySummary(drafts: ReadonlyArray<{ status: string; escalate?: string; intent?: string }>,
+  notices: ReadonlyArray<{ intent: string }> = []): ReplySummary {
   let replies = 0, urgent = 0;
   for (const d of drafts) {
     if (!OPEN.has(d.status)) continue;
     replies++;
     if (d.escalate === 'urgent' || URGENT_OWNER_INTENTS.has(d.intent ?? '')) urgent++;
   }
-  return { replies, urgent };
+  const orphans = notices.filter(n => URGENT_ORPHAN_CARDS.has(n.intent)).length;
+  return { replies, urgent: urgent + orphans, orphans };
 }
 
 /** הטקסט לפס במסך הראשי; null כשאין מה להציג. */
 export function replySummaryText(s: ReplySummary): string | null {
-  if (!s.replies) return null;
-  const head = s.replies === 1 ? 'תשובה אחת של לקוח/ה ממתינה לך' : `${s.replies} תשובות של לקוחות ממתינות לך`;
-  if (!s.urgent) return head;
-  return `${head} · ${s.urgent === 1 ? 'אחת דחופה' : `${s.urgent} דחופות`}`;
+  const orphans = s.orphans ?? 0;
+  const parts: string[] = [];
+  if (s.replies) {
+    const head = s.replies === 1 ? 'תשובה אחת של לקוח/ה ממתינה לך' : `${s.replies} תשובות של לקוחות ממתינות לך`;
+    const u = s.urgent - orphans;   // הדחופות מתוך התשובות עצמן
+    parts.push(u > 0 ? `${head} · ${u === 1 ? 'אחת דחופה' : `${u} דחופות`}` : head);
+  }
+  if (orphans) parts.push(orphans === 1 ? 'פנייה דחופה אחת ממספר שלא שויך ללקוח' : `${orphans} פניות דחופות ממספרים שלא שויכו ללקוח`);
+  return parts.length ? parts.join(' · ') : null;
 }
