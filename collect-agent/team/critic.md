@@ -25,6 +25,8 @@
 
 קובץ: `tests/test_critic_round422_sms_outage.py` (3 בקרות · 5 xfail). קבצי מבקר: 311.
 
+**בעלות (החלטת ראש הצוות, מסבב 422):** שיחה/מנוע ⇒ מנוע AI · ספקי SMS/Green Invoice/CSV ⇒ אינטגרציות · נתוני לקוח/חשבוניות/פרטיות ⇒ backend · UI ⇒ עיצוב. BBBBBBB ⇒ מנוע AI · CCCCCCC ⇒ backend · DDDDDDD ⇒ אינטגרציות · EEEEEEE ⇒ backend. מעכשיו כל ממצא מתויג `[בעלים: …]`.
+
 # סבב 421 · 5.12.2026 (לולאה) · בסיס `c32bdea1`
 
 **אימות:** push `6445060c` ✓ ב-origin. מנהל 649 ⇒ XXXXXX ✓ · YYYYYY ✓.
