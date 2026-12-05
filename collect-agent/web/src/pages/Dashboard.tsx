@@ -12,6 +12,7 @@ import { OpenListCard } from '../components/OpenListCard.tsx';
 import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
+import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
 import { RestoreHoldBanner } from '../components/RestoreHoldBanner.tsx';
@@ -85,6 +86,7 @@ export function Dashboard() {
           </a>
         ) : null;
       })()}
+      {live && <SmsOutageBanner />}
       {live && <RestoreHoldBanner />}
       {live && <HolidayBanner where="dashboard" />}
       {live && <CsvFreshBanner />}
