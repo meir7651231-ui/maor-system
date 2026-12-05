@@ -651,14 +651,14 @@ print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landi
   m.on('pageerror', e => errors.push(String(e)));
   // sessionStorage הוא פר-לשונית ⇒ הלשונית החדשה מקבלת את הקוד כמו שבעל העסק היה מדביק אותו
   await m.addInitScript(t => { sessionStorage.setItem('gabi_owner_token', t); }, TOKEN);
-  for (const r of ['dashboard', 'invoices', 'inbox', 'settings', '']) {
+  for (const r of ['dashboard', 'invoices', 'inbox', 'audit', 'settings', '']) {   // מנהל 634: + יומן פעולות
     await m.goto(base + '/app/#/' + r);
     if (r) await m.getByTestId('mode-mobile').filter({ hasText: 'מחובר לשרת גבי' }).waitFor(); else await m.getByTestId('hero-title').waitFor();
     await noHScroll(m, `${r} מובייל`);
   }
   await m.goto(base + '/app/#/dashboard'); await m.getByTestId('collection-chart').waitFor();
   if (out) await fullShot(m, `${out}/v2-dashboard-mobile.png`);
-  console.log('  ✓ מובייל 390px: 5 מסכים בלי גלילה רוחבית');
+  console.log('  ✓ מובייל 390px: 6 מסכים בלי גלילה רוחבית');
 
   // 9) בורר מקור החשבוניות: iCount בהגדרות ⇒ השרת שומר source.system ⇒ סנכרון מול ה-mock של iCount
   //    (בתוך התהליך, בלי רשת) ⇒ שחזור לחשבונית ירוקה. רק הבחירה נשלחת — אף פעם לא מפתח.

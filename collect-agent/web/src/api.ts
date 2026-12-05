@@ -9,6 +9,7 @@ import { failureText, writeOutcomeUnknown } from './lib/failure.ts';
 import type { WeekPoint } from './lib/series.ts';
 import type { OwnerMsg } from './lib/notices.ts';
 import type { DsrRow } from './lib/dsr.ts';
+import type { AuditRow } from './lib/auditLog.ts';
 import type { Role, Team } from './lib/team.ts';
 import type { PromiseDecision } from './lib/promiseRequest.ts';
 import { reminderHeldNote } from './lib/draftQueue.ts';
@@ -206,6 +207,8 @@ export const api = {
   /** מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק + יומן הביקורת המלא — בעל העסק בלבד (403 לעובד/ת), נרשם ב-audit */
   businessExport: () => j<Record<string, unknown>>('/export'),
   /** critic סבב 172ב: מרשם בקשות עיון/תיקון/מחיקה + סגירה עם תיעוד (השרת דורש ≥5 תווים) */
+  /** מנהל 634: יומן פעולות — 200 אחרונות; all=true ⇒ המלא (בעל העסק בלבד, 403 לעובד/ת, נרשם ב-audit) */
+  audit: (all = false) => j<AuditRow[]>(all ? '/audit?all=1' : '/audit'),
   dsr: () => j<DsrRow[]>('/dsr'),
   dsrDone: (id: number, note: string) => j<DsrRow>(`/dsr/${id}/done`, { method: 'POST', body: JSON.stringify({ note }) }),
   plans: () => j<Plan[]>('/plans'),

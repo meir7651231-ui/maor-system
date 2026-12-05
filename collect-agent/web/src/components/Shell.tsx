@@ -7,6 +7,7 @@ const NAV: { r: Route; label: string; icon: string }[] = [
   { r: 'dashboard', label: 'סקירה', icon: '◧' },
   { r: 'invoices', label: 'חשבוניות פתוחות', icon: '🧾' },
   { r: 'inbox', label: 'תשובות לקוחות', icon: '💬' },
+  { r: 'audit', label: 'יומן פעולות', icon: '📜' },
   { r: 'settings', label: 'הגדרות עסק', icon: '⚙' },
 ];
 

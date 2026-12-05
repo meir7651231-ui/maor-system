@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-export type Route = 'landing' | 'signup' | 'login' | 'dashboard' | 'invoices' | 'inbox' | 'settings';
+export type Route = 'landing' | 'signup' | 'login' | 'dashboard' | 'invoices' | 'inbox' | 'audit' | 'settings';
 const parse = (h: string): Route => {
   // הפעלה 164: פרמטרים אחרי ? (למשל #/invoices?f=drift) לא משנים את המסך
   const r = h.replace(/^#\/?/, '').split('?')[0];
-  return (['signup', 'login', 'dashboard', 'invoices', 'inbox', 'settings'] as Route[]).includes(r as Route) ? (r as Route) : 'landing';
+  return (['signup', 'login', 'dashboard', 'invoices', 'inbox', 'audit', 'settings'] as Route[]).includes(r as Route) ? (r as Route) : 'landing';
 };
 export function useRoute(): Route {
   const [r, setR] = useState(() => parse(location.hash));
