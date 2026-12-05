@@ -68,8 +68,9 @@ def test_opt_out_and_legal_hold_follow(svc, clock):
     svc.import_csv((H + _row()).encode())
     svc.db.x("UPDATE customers SET opted_out=1, legal_hold='עו\"ד'")
     _new_contact(svc, clock)
-    c = svc.db.one("SELECT opted_out, legal_hold FROM customers WHERE phone='0529998888'")
-    assert c["opted_out"] == 1 and c["legal_hold"]
+    c = svc.db.one("SELECT opted_out, paused_reason, legal_hold FROM customers WHERE phone='0529998888'")
+    # הכרעת ראש צוות 5.12 (QA #27): legal_hold עובר; ההסרה **לא** — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert c["opted_out"] == 0 and c["paused_reason"] == "inherited_optout" and c["legal_hold"]
 
 
 def test_invoice_in_live_plan_not_moved_old_customer_paused(svc, clock):
