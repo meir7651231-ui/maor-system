@@ -144,6 +144,12 @@ def _csv_stale_flag():
     return morning.CSV_FRESH == timedelta(hours=24) and "csv_upload_needed" in inspect.getsource(morning)
 
 
+def _open_list_gate():
+    from app.config import Settings
+    beh = (ROOT / "tests/test_open_list_gate.py").read_text("utf-8")
+    return Settings().open_review is True and "def test_marked_paid_stays_closed_after_resync(" in beh
+
+
 # ביטוי מתוך התשובה ⇒ הבדיקה שמוכיחה אותו. כל תשובה חייבת להכיל לפחות ביטוי אחד מכאן.
 CLAIMS = {
     "חשבונית ירוקה (morning), iCount ורווחית": _sources,
@@ -164,6 +170,7 @@ CLAIMS = {
     "עוצר הכול ומסמן אצלכם «דחוף»": _dispute,
     "מפסיק לפנות ללקוח הזה": _opt_out,
     "מזכיר לך להעלות חדש כשהוא בן יותר מיום": _csv_stale_flag,
+    "מסמנים «שולמה» ברשימת הפתוחות": _open_list_gate,
     "מזכיר לכם להעלות חדש כשהוא בן יותר מיום": _csv_stale_flag,
 }
 
