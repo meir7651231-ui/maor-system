@@ -624,6 +624,14 @@ class ConversationInbox:
                     "draft_id": None, "auto_reply": None, "plan_id": None}
         return self.handle_customer(cust, channel, text)
 
+    def _sensitive_pause(self, cid: int) -> bool:
+        """מבקר 412 · IIIIII: גם השהיה קשה של המנוע (מצוקה — מידע בריאותי/נפשי · עו״ד · מחלוקת) ⇒ ההודעה לא יוצאת
+        לסיווג LLM בחו״ל (ר-9 מזעור). לא מזוהה ⇒ כרטיס לבעל העסק, כמו ר-6 (633)."""
+        row = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (cid,))
+        if row is None:
+            return False
+        return bool(row["disputed"]) or (row["paused_reason"] or "").split(":", 1)[0] in _HARD_PAUSES
+
     def handle_customer(self, cust, channel: str, text: str, received_at: datetime | None = None) -> dict:
         """channel: sms / email / web (פעולה בעמוד הקישור הקצר — בלי טיוטת תשובה)."""
         now = self.svc.clock()
@@ -632,7 +640,7 @@ class ConversationInbox:
         ctx = self._context(cust, "sms" if web else channel)
         # מנהל 633 (מבקר 410 · תחום LLM): לקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) — ההודעה שלו לא נשלחת לסיווג
         # LLM בחו״ל (ר-9 מזעור: הטשטוש מסיר רק שם/טלפון/מייל/חשבונית, לא שמות בני משפחה/פרטי מצב). לא מזוהה ⇒ כרטיס.
-        llm = None if self._owner_hold_of(cust["id"]) else self.llm
+        llm = None if (self._owner_hold_of(cust["id"]) or self._sensitive_pause(cust["id"])) else self.llm
         d = respond(text, ctx, llm=llm)
         if (not web and ctx.state == State.OPTED_OUT and d.intent == Intent.OPT_OUT
                 and self.svc._inherited_optout(cust["id"])):

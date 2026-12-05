@@ -40,12 +40,10 @@ def test_redaction_633_holds_control():
 
 
 @pytest.mark.parametrize("text,leak", [("דָּנָה פה, לגבי החשבון", "דָּנָה"), ("I live at 12 Herzl St, Holon", "Herzl")])
-@pytest.mark.xfail(strict=True, reason="HHHHHH: שם עם ניקוד וכתובת באנגלית עוברים ל-LLM")
 def test_redaction_niqqud_and_english_address(text, leak):
     assert leak not in redact_for_llm(text, _ctx())
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJ: שם שהוא מילה רגילה נמחק אחרי ה׳ הידיעה ומשבש את הסיווג")
 def test_common_word_name_not_over_redacted():
     assert "הבן" in redact_for_llm("הבן שלי ישלם בשבוע הבא", _ctx("אור בן"))
 
@@ -77,7 +75,6 @@ def test_minor_hold_not_sent_to_llm_control(svc, fake_gi):
     assert _llm_seen(svc, None) == []
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIII: הודעה של לקוח בהשהיית מצוקה נשלחת ל-LLM בחו״ל")
 def test_distress_not_sent_to_llm(svc, fake_gi):
     assert _llm_seen(svc, "distress") == []
 

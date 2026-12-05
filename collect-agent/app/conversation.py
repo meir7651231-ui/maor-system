@@ -4075,16 +4075,24 @@ _EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 def redact_for_llm(text: str, ctx: Context) -> str:
     """מזעור לפני שליחה ל-LLM בחו"ל (ר-9): בלי שם, טלפון, מייל, מספר חשבונית, ת"ז."""
-    out = _EMAIL_RX.sub("[מייל]", text or "")
+    # מבקר 412 · HHHHHH: ניקוד («דָּנָה») מסתיר את השם מההתאמה ⇒ מסירים ניקוד/טעמים (לא מקף עליון) לפני כל התאמה
+    out = _NIQQUD_RX.sub("", text or "")
+    out = _EMAIL_RX.sub("[מייל]", out)
     out = _PHONE_RX.sub("[טלפון]", out)
     for inv in ctx.invoices:
         if inv.number:
             out = out.replace(inv.number, "[מס׳]")
     out = _ADDRESS_RX.sub("[כתובת]", out)
+    out = _ADDRESS_EN_RX.sub("[כתובת]", out)   # מבקר 412 · HHHHHH: «12 Herzl St»
     for part in (ctx.customer_name or "").split():
         if len(part) >= 2:
             # מנהל 633 (מבקר 411 · FFFFFF): גם עם אותיות-שימוש («לדנה», «מכהן», «ודנה») — האותיות נשארות, השם לא
-            out = re.sub(r"(?<![\w])([ובכלמשה]{0,3})" + re.escape(part) + r"(?![\w])", r"\1[שם]", out)
+            # מבקר 412 · JJJJJJ: שם שהוא מילה רגילה («בן», «אור») אחרי ה׳ הידיעה («הבן שלי») = המילה, לא השם — נשאר
+            # (אחרת הסיווג מאבד «הבן» = צד שלישי/קטין). בלי ה׳ הידיעה — מוסר כרגיל.
+            common = part in _COMMON_WORD_NAMES
+            out = re.sub(r"(?<![\w])([ובכלמשה]{0,3})" + re.escape(part) + r"(?![\w])",
+                         lambda m, c=common: m.group(0) if c and m.group(1).endswith("ה") else m.group(1) + "[שם]",
+                         out)
             lat = _latin_name_rx(part)
             if lat:   # ותעתיק לטיני («Dana», «Cohen»)
                 out = re.sub(lat, "[שם]", out)
@@ -4095,6 +4103,13 @@ def redact_for_llm(text: str, ctx: Context) -> str:
 
 # מנהל 633 (מבקר 411 · FFFFFF): כתובת מגורים («ברחוב הרצל 12 בחולון», «שד׳ רוטשילד 5») לא יוצאת ל-LLM
 _ADDRESS_RX = re.compile(r"(?<![\w])[ובלמה]{0,2}(?:רחוב|רח['׳]|שדרות|שד['׳]|סמטת|דר[ךכ])\s+(?:[^\s\d,.;:!?]+\s+){1,3}?\d+[א-ת]?")
+_ADDRESS_EN_RX = re.compile(r"(?i)\b\d{1,5}\s+(?:[a-z][\w'-]*\s+){1,3}(?:st|street|rd|road|ave|avenue|blvd|boulevard|ln|lane"
+                            r"|dr|drive|way|sderot)\b\.?")
+_NIQQUD_RX = re.compile(r"[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]")
+# שמות פרטיים/משפחה שהם גם מילים נפוצות — אחרי ה׳ הידיעה הם המילה (JJJJJJ)
+_COMMON_WORD_NAMES = frozenset({"בן", "אור", "טל", "גל", "שיר", "חן", "רון", "דור", "עוז", "נוי", "שקד", "אגם", "ים",
+                                "זיו", "הדר", "שחר", "פז", "לב", "דרור", "אלון", "ארז", "אילן", "יער", "רז", "נחל",
+                                "אביב", "שמש", "גפן", "תמר", "רימון", "כרמל", "ברק", "סהר", "עדן", "מור", "ליבנה"})
 # תעתיק עברי⇒לטיני גס (אות ⇒ חלופות), תנועה אופציונלית בין אותיות; רק לשם בן 3 אותיות לפחות
 _HE_LAT = {"א": "[aeiou]?", "ב": "(?:b|v)", "ג": "(?:g|j)", "ד": "d", "ה": "(?:h|a|e)?", "ו": "(?:v|w|o|u)",
            "ז": "z", "ח": "(?:ch|kh|h)", "ט": "t", "י": "(?:y|i|e)?", "כ": "(?:ch|kh|k|c)", "ך": "(?:ch|kh|k|c)",
