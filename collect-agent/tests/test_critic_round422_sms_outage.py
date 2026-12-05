@@ -60,7 +60,9 @@ def _sms_down(svc, st):
 
     def send(msg):
         if msg.channel == "sms" and st["down"]:
-            raise IntegrationError("019 down; inforu down")
+            err = IntegrationError("019 down; inforu down")
+            err.sms_provider_outage = True   # כמו DryRunSender כששני הספקים בתקלה זמנית (תיקון DDDDDDD)
+            raise err
         return real(msg)
     svc.sender.send = send
 
@@ -125,7 +127,7 @@ def test_urgent_without_customer_counted(svc, fake_gi, case):
     assert _summary(svc)["urgent"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDD — תקלת SMS של יום שלם בלי הודעה לבעל העסק")
+# DDDDDDD נסגר (גבי חיבורים): כרטיס + מייל לבעל העסק + באנר — tests/test_integrations_422_sms_outage.py
 def test_long_outage_alerts_owner(svc, fake_gi, clock):
     _outage(svc, fake_gi, clock)
     assert svc.db.one("SELECT count(*) FROM audit WHERE action='send_failed'")[0] >= 10

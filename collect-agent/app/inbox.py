@@ -1552,6 +1552,7 @@ class ConversationInbox:
         try:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
+            self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             self._drop_approved(draft_id, cust, "system:send_error", f"שגיאת שליחה: {str(e)[:160]}",
                                 intent="send_error", body=f"הטיוטה לא נשלחה: {str(e)[:160]}", expect="sending")
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": str(e)[:200]})
