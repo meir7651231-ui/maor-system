@@ -43,7 +43,9 @@ def test_audit_details_have_no_pii_control(svc, fake_gi):
     svc.inbound("sms", "054-9999999", "מי אתם? תפסיקו")
     svc.set_hold(2, "minor", "הילד בן 14, האמא בטיפול")
     for r in svc.db.q("SELECT detail FROM audit"):
-        assert not re.search(r"05\d|972|@|דנה|יוסי|כהן|לוי|בן 1[45]|הילד|תפסיקו", r["detail"] or "")
+        # מנהל 647: מזהה הודעה אקראי «dryrun.<hex>» אינו PII — הכיל «056» בהסתברות ~3% ⇒ דגל-שווא (נכשל ב-push)
+        detail = re.sub(r"dryrun\.[0-9a-f]+", "", r["detail"] or "")
+        assert not re.search(r"05\d|972|@|דנה|יוסי|כהן|לוי|בן 1[45]|הילד|תפסיקו", detail)
 
 
 def test_bare_distress_detected_control():
