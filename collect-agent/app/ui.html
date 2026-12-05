@@ -478,7 +478,8 @@ function drawDsr(){
       ${r.note?`<p class="slogan">${esc(r.note)}</p>`:""}
       <label><span class="lbl">מה נעשה? (לפחות ${DSR_MIN} תווים, נשמר בתיעוד)</span>
       <textarea rows="2" maxlength="500" aria-label="תיעוד הטיפול בבקשת ${esc(k)} של ${esc(dsrWho(r))}">${esc(dsNote[r.id]??"")}</textarea></label>
-      <div class="decide">${dsLocked(r)?`<span class="slogan">סגירת בקשת מחיקה מאשרת שהמידע נמחק — רק בעל העסק.</span> `:""}<button class="primary" data-a="done">סגירת הבקשה</button>${dsLocked(r)?OWNER_BADGE:""}</div>
+      ${r.kind==="deletion"?`<p class="slogan" data-dsr-delete-note>שימו לב: גבי לא מוחקת לקוח שיש לו חוב פתוח. השם, הטלפון וההודעות נשמרים עד שהמידע מותמם — 90 יום אחרי שהחוב האחרון נסגר (אלא אם סומנה שמירה משפטית). סגירת הבקשה רק מתעדת מה עשיתם.</p>`:""}
+      <div class="decide">${dsLocked(r)?`<span class="slogan">סגירת בקשת מחיקה — רק בעל העסק.</span> `:""}<button class="primary" data-a="done">סגירת הבקשה</button>${dsLocked(r)?OWNER_BADGE:""}</div>
       <div class="err" data-e role="alert"></div></li>`}).join("");
   btnsDsr()}
 const dsLocked=r=>isStaff()&&r.kind==="deletion";

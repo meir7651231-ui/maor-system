@@ -5,7 +5,7 @@ import { Button, Card, OwnerBadge, ShowMore } from './ui.tsx';
 import { PAGE_SIZE, pageOf } from '../lib/paging.ts';
 import { dsrCloseLocked } from '../lib/roles.ts';
 import { failPrefix } from '../lib/failure.ts';
-import { DSR_NOTE_MIN, dsrCanClose, dsrSorted, dsrView, type DsrRow } from '../lib/dsr.ts';
+import { DSR_DELETE_NOTE, DSR_NOTE_MIN, dsrCanClose, dsrSorted, dsrView, type DsrRow } from '../lib/dsr.ts';
 
 const TONE: Record<string, string> = {
   late: 'bg-red-50 text-red-800 ring-red-200', soon: 'bg-amber-50 text-amber-800 ring-amber-200',
@@ -78,6 +78,7 @@ function DsrItem({ r, onDone }: { r: DsrRow; onDone: () => Promise<void> }) {
         <span className={`ms-auto rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${TONE[v.tone]}`} data-testid="dsr-state">{v.state}</span>
       </div>
       <div className="text-xs text-ink-500 mt-0.5">להשיב עד <span className="num">{v.due}</span></div>
+      {r.kind === 'deletion' && <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="dsr-delete-note">{DSR_DELETE_NOTE}</p>}
       <label className="block mt-2">
         <span className="text-xs font-bold">תיעוד הטיפול (לפחות {DSR_NOTE_MIN} תווים)</span>
         <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={500} data-testid="dsr-note"
@@ -85,7 +86,7 @@ function DsrItem({ r, onDone }: { r: DsrRow; onDone: () => Promise<void> }) {
           className="mt-1 w-full rounded-xl border border-ink-200 p-2.5 text-sm focus:border-brand focus:ring-2 focus:ring-brand/30 outline-none" />
       </label>
       <div className="flex flex-wrap items-center justify-end gap-1 mt-2">
-        {locked && <span className="text-xs text-ink-700 me-auto" data-testid="dsr-close-owner-only">סגירת בקשת מחיקה מאשרת שהמידע נמחק — רק בעל העסק.</span>}
+        {locked && <span className="text-xs text-ink-700 me-auto" data-testid="dsr-close-owner-only">סגירת בקשת מחיקה — רק בעל העסק.</span>}
         <Button size="sm" data-testid="dsr-close" disabled={locked || busy || !dsrCanClose(note)} onClick={() => void close()}>✓ טופל — סגירת הבקשה</Button>
         {locked && <OwnerBadge testId="dsr-owner-badge" />}
       </div>
