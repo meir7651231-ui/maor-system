@@ -45,7 +45,6 @@ def test_redaction_basics_control():
 @pytest.mark.parametrize("text,leak", [("תגידו לדנה שתחזור אליכם", "דנה"), ("שלום זה מכהן, בעניין השיעור", "כהן"),
                                        ("Dana here, about the lesson", "Dana"),
                                        ("אני גר ברחוב הרצל 12 בחולון, דירה 4", "הרצל 12")])
-@pytest.mark.xfail(strict=True, reason="FFFFFF: שם עם אות-שימוש/תעתיק וכתובת עוברים ל-LLM בחו״ל")
 def test_redaction_prefixed_name_and_address(text, leak):
     assert leak not in redact_for_llm(text, _ctx())
 
@@ -65,6 +64,11 @@ def test_unheld_unknown_goes_to_llm_control(svc, fake_gi):
     assert _held_unknown(svc, None)
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGG: הודעה של לקוח שסומן קטין/ה נשלחת ל-LLM בחו״ל")
 def test_minor_text_not_sent_to_llm(svc, fake_gi):
     assert _held_unknown(svc, "minor") == []
+
+
+@pytest.mark.parametrize("text", ["I can't pay, I'm done", "please call me back about the dance class"])
+def test_mgr633_latin_no_overredaction(text):
+    """מנהל 633: התעתיק לא מוחק מילים אנגליות רגילות («can't» ≠ כהן, «done» ≠ דנה) — היה פוגע בסיווג."""
+    assert redact_for_llm(text, _ctx()) == text

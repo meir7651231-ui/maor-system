@@ -4080,12 +4080,37 @@ def redact_for_llm(text: str, ctx: Context) -> str:
     for inv in ctx.invoices:
         if inv.number:
             out = out.replace(inv.number, "[מס׳]")
+    out = _ADDRESS_RX.sub("[כתובת]", out)
     for part in (ctx.customer_name or "").split():
         if len(part) >= 2:
-            out = re.sub(r"(?<![\w])" + re.escape(part) + r"(?![\w])", "[שם]", out)
+            # מנהל 633 (מבקר 411 · FFFFFF): גם עם אותיות-שימוש («לדנה», «מכהן», «ודנה») — האותיות נשארות, השם לא
+            out = re.sub(r"(?<![\w])([ובכלמשה]{0,3})" + re.escape(part) + r"(?![\w])", r"\1[שם]", out)
+            lat = _latin_name_rx(part)
+            if lat:   # ותעתיק לטיני («Dana», «Cohen»)
+                out = re.sub(lat, "[שם]", out)
     if ctx.business:
         out = out.replace(ctx.business, "[העסק]")
     return re.sub(r"\b\d{9}\b", "[ת״ז]", out)
+
+
+# מנהל 633 (מבקר 411 · FFFFFF): כתובת מגורים («ברחוב הרצל 12 בחולון», «שד׳ רוטשילד 5») לא יוצאת ל-LLM
+_ADDRESS_RX = re.compile(r"(?<![\w])[ובלמה]{0,2}(?:רחוב|רח['׳]|שדרות|שד['׳]|סמטת|דר[ךכ])\s+(?:[^\s\d,.;:!?]+\s+){1,3}?\d+[א-ת]?")
+# תעתיק עברי⇒לטיני גס (אות ⇒ חלופות), תנועה אופציונלית בין אותיות; רק לשם בן 3 אותיות לפחות
+_HE_LAT = {"א": "[aeiou]?", "ב": "(?:b|v)", "ג": "(?:g|j)", "ד": "d", "ה": "(?:h|a|e)?", "ו": "(?:v|w|o|u)",
+           "ז": "z", "ח": "(?:ch|kh|h)", "ט": "t", "י": "(?:y|i|e)?", "כ": "(?:ch|kh|k|c)", "ך": "(?:ch|kh|k|c)",
+           "ל": "l", "מ": "m", "ם": "m", "נ": "n", "ן": "n", "ס": "s", "ע": "[aeiou]?", "פ": "(?:ph|p|f)",
+           "ף": "(?:ph|f)", "צ": "(?:tz|ts|z|c)", "ץ": "(?:tz|ts|z)", "ק": "(?:k|q|c)", "ר": "r", "ש": "(?:sh|s)",
+           "ת": "(?:th|t)"}
+
+
+def _latin_name_rx(part: str) -> str | None:
+    if len(part) < 3 or any(ch not in _HE_LAT for ch in part):
+        return None
+    # ה באמצע = h בלבד, ה סופית = a/ah בלבד (אחרת «can't»/«done» נמחקים כ«כהן»/«דנה» — פוגע בסיווג)
+    seq = [("h" if ch == "ה" and i < len(part) - 1 else "(?:ah|a)" if ch == "ה" else _HE_LAT[ch])
+           for i, ch in enumerate(part)]
+    body = "[aeiouy]?".join(seq)
+    return r"(?i)(?<![a-z])" + body + r"[aeiouy]?(?![a-z])"
 
 
 # ═══════════════════════════ הצעת פריסה ═══════════════════════════
