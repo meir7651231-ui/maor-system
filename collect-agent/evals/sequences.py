@@ -126,7 +126,7 @@ def _state(svc) -> str:
 
 
 _CHECKED = {"ok", "state", "state_not", "plan_status", "intent", "draft", "promise", "promise_not", "paid", "stop",
-            "escalate", "plans", "plan_n", "dsr", "not", "pause_until_max", "requested"}
+            "escalate", "plans", "plan_n", "dsr", "not", "pause_until_max", "requested", "phone_kept"}
 
 
 def run_seq(seq: dict) -> list[str]:
@@ -230,6 +230,11 @@ def run_seq(seq: dict) -> list[str]:
                 late = [x for x in dates if x > e["pause_until_max"]]
                 if late:
                     fails.append(f"{tag} pause_until {late}>{e['pause_until_max']}")
+            if "phone_kept" in e:   # גבי בדיקות (#28): הטלפון של הלקוח לא נמחק (מספר שגוי מוחק; מחלוקת/פטירה — לא)
+                c = svc.db.one("SELECT phone FROM customers WHERE id=1")
+                got = bool(c and c["phone"])
+                if got != e["phone_kept"]:
+                    fails.append(f"{tag} phone_kept {got}≠{e['phone_kept']}")
             all_i = [out["intent"], *out.get("secondary", [])]
             for n in e.get("not", []):
                 if n in all_i:
