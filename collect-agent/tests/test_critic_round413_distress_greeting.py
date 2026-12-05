@@ -53,12 +53,10 @@ def test_bare_distress_detected_control():
 
 @pytest.mark.parametrize("text", ["שלום, אני בדיכאון", "היי אני במצוקה", "דחוף אני במצוקה", "בבקשה אני במצוקה",
                                   "תעזרו לי אני במצוקה", "היי אני בדיכאון קשה"])
-@pytest.mark.xfail(strict=True, reason="LLLLLL: פתיח («שלום», «דחוף», «היי») מבטל זיהוי מצוקה/דיכאון")
 def test_distress_with_greeting_detected(text):
     assert "distress" in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLL: «שלום, אני בדיכאון» ⇒ בלי השהיה ובלי מייל דחוף")
 def test_greeting_distress_pauses_and_alerts(svc, fake_gi):
     svc.sync()
     _trial(svc)
