@@ -95,14 +95,12 @@ def test_stale_balance_blocks_approve_control(svc, fake_gi, clock, body):
     assert sent_since(svc.sender.sent, mark) == []
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZ 🟠 «של דנה» שמתאר מסמך ⇒ wrong_person")
 @pytest.mark.parametrize("text", ["זה לא המספר של החשבונית של דנה", "isn't her number on the invoice wrong?"])
 def test_document_of_customer_not_wrong_person(svc, fake_gi, text):
     r, _ = _send(svc, text)
     assert r["phone"] and not r["opted_out"]
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAA 🟡 «החשבונית של דנה לא שלי, אני אחותה» ⇒ unknown")
 def test_sister_not_customer_stops(svc, fake_gi):
     r, bodies = _send(svc, "החשבונית של דנה לא שלי, אני אחותה")
     assert r["opted_out"] and not re.search(r"1,?200|₪", bodies)

@@ -1626,7 +1626,9 @@ _extend(Intent.WRONG_PERSON,
 
 # ═══ מנהל 647 (מבקר 416 · QQQQQQ 🟡): «isn't her number anymore, she moved» — בלי «this/it» בתחילת הודעה ⇒ היה unknown ═══
 _extend(Intent.WRONG_PERSON,
-        r"^\W*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b")
+        r"^\W*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b"
+        # מנהל 651 (מבקר 421 · ZZZZZZ): «isn't her number on the invoice wrong?» — שאלה על מספר **המסמך** ⇒ לא
+        r"(?!\s+on\s+(?:the\s+)?(?:invoice|order|receipt|account|bill)\b)(?![^.!\n]*\?)")
 
 # ═══ מנהל 649 (מבקר 420 · YYYYYY 🟡): «she's not here, isn't her number» — אותו ביטוי **אחרי פסיק/נקודה/and/but** (לא רק
 # בתחילת הודעה). שאלה («…, isn't her number 050…?») ⇒ לא: סימן שאלה עד סוף המשפט חוסם. ═══
@@ -3933,7 +3935,18 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     # (ומחלוקת נבלעה). עכשיו: מחלוקת (החוב נשמר, דחוף לבעל העסק, הטלפון לא נמחק) — אלא אם נשאר אות מספר-שגוי אחר.
     # מנהל 649 (מבקר 420 · XXXXXX 🟠): אבל «…, אני לא דנה» / «לא שייך לחשבון **של דנה**» — הכותב/ת מכריז/ה שאינו/ה הלקוחה
     # ⇒ זר על הקו, לא מחלוקת (אחרת הטלפון נשמר, הלקוחה במחלוקת שלא העלתה, וטיוטה לזר «תודה שעדכנתם דנה»).
-    _doc_of_name = bool(fn and len(fn) >= 2 and _s(_DOC_NOUNS + r"\W+(?:\w+\W+){0,1}של\W+" + re.escape(fn) + r"(?![\w])", t))
+    # מנהל 651 (מבקר 421 · ZZZZZZ 🟠): רק בצורת «המספר (הזה) לא **שייך** ל<מסמך> של דנה» — הטלפון לא שלה. «זה לא המספר של
+    # החשבונית של דנה» = ערעור על מספר **המסמך** של דנה (אולי מפיה) ⇒ מחלוקת נשמרת, הטלפון לא נמחק.
+    _doc_of_name = bool(fn and len(fn) >= 2 and _s(r"(?:מספר|טלפונ|נייד)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+שייכ\s+ל" +
+                                                   _DOC_NOUNS + r"\W+(?:\w+\W+){0,1}של\W+" + re.escape(fn) + r"(?![\w])", t))
+    # מנהל 651 (מבקר 421 · AAAAAAA 🟡): «החשבונית של דנה לא שלי, אני אחותה» — שלילת בעלות + הצהרת קרבה ללקוחה ⇒ בעלת הקו
+    # אינה הלקוחה (מספר שגוי: השהיה, בלי סכום), לא unknown/מחלוקת. בלי שלילה («אני אחותה, היא תשלם») ⇒ ללא שינוי.
+    if _s(r"(?<![\w])(?:לא\s+(?:שלי|שלנו|שייכ\w*\s+לי)|\bnot\s+mine\b)", t) and \
+            _s(r"(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשת|גיס|גיסת|דוד|דודת|שכנ|שכנת|נכד|נכדת|אחיינ|אחיינית|כלת|חתנ)"
+               r"(?:ה|ו)(?![\w])|(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשה|אישה|אמא|אבא|גיס|גיסה|דוד|דודה|שכנ|שכנה|חבר|חברה"
+               r"|נכד|נכדה|סבתא|סבא)\s+של(?:ה|ו)(?![\w])|\bi\s*'?a?m\s+(?:her|his|their)\s+" + _KIN_EN + r"\b", t):
+        found -= {Intent.UNKNOWN, Intent.DISPUTE}
+        found.add(Intent.WRONG_PERSON)
     if Intent.WRONG_PERSON in found and _s(_DOC_NUMBER_CLAIM, t) and not _name_stranger and not _doc_of_name and \
             not _hits(RX[Intent.WRONG_PERSON], re.sub(_c(_DOC_NUMBER_CLAIM), " ", t)):
         found.discard(Intent.WRONG_PERSON)
