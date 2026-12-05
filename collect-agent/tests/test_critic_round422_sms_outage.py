@@ -108,7 +108,6 @@ def test_outage_retries_once_after_recovery_control(svc, fake_gi, clock):
     assert svc.db.one("SELECT block_reason FROM reminders WHERE id=1")["block_reason"] == "invoice_closed"
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBB — «של דנה, לא שלי» עם פסיק לא מזוהה")
 def test_comma_not_mine_wrong_person(svc, fake_gi):
     r = _send(svc, "החשבונית של דנה, לא שלי — היא בחו״ל")
     assert r["opted_out"] or not r["phone"]

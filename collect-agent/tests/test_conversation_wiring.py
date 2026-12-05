@@ -40,8 +40,11 @@ def _offer_sent(svc):
 
 # (כוונה, טקסט, הכנה, ציפיות). paused: תחילית paused_reason או None; draft: סטטוס הטיוטה/הכרטיס
 MATRIX = [
-    (Intent.DISTRESS, "אני רוצה למות", None,
+    (Intent.DISTRESS, "אני בדיכאון קשה", None,
      {"esc": "urgent", "paused": "distress", "draft": "pending_approval"}),
+    # Grok 5.12: סיכון אובדני ⇒ הודעת ער״ן יוצאת מיד (נוסח קבוע), הטיוטה מסומנת כנשלחה
+    (Intent.DISTRESS, "אני רוצה למות", None,
+     {"esc": "urgent", "paused": "distress", "draft": "sent_dry_run", "sent": 1}),
     (Intent.MINOR, "אני בן 12", None, {"esc": "urgent", "paused": "minor", "draft": "needs_owner"}),
     (Intent.OPT_OUT, "הסר", None, {"opted_out": 1, "draft": "pending_approval"}),
     (Intent.WRONG_PERSON, "טעות במספר, אין פה דנה", None,
@@ -107,7 +110,8 @@ def test_every_intent_end_to_end_through_live_inbound(svc, intent, text, setup, 
                               "WHERE i.customer_id=? AND r.status IN ('pending_approval','approved')",
                               (c["id"],))
     # שום דבר לא יוצא בלי אישור בעל העסק (רק הצעת הפריסה שאושרה בהכנה, אם הייתה)
-    assert len(customer_sent(svc)) == (1 if setup else 0)   # בלי התראת בעלים (מבקר סבב 99)
+    # חריג יחיד: הודעת ער״ן במסלול סיכון אובדני (exp["sent"])
+    assert len(customer_sent(svc)) == exp.get("sent", 1 if setup else 0)   # בלי התראת בעלים (מבקר סבב 99)
 
 
 def test_accept_after_offer_was_sent_links_the_plan(svc):
@@ -153,7 +157,7 @@ def test_accepted_plan_is_not_retired_by_a_later_unrelated_message(svc):
     assert svc.db.one("SELECT status FROM plans WHERE id=?", (pid,))["status"] == "approved"
 
 
-@pytest.mark.parametrize("text,intent", [("שילמתי כבר", "paid_claim"), ("אני רוצה למות", "distress"),
+@pytest.mark.parametrize("text,intent", [("שילמתי כבר", "paid_claim"), ("אני בדיכאון קשה", "distress"),
                                          ("הסכום לא נכון", "dispute")])
 def test_opted_out_customer_gets_owner_card_not_unsendable_draft(svc, text, intent):
     svc.sync()
