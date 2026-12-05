@@ -22,6 +22,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.channels import sent_mark, sent_since
 from app.conversation import detect
 
 
@@ -50,11 +51,11 @@ def test_opt_back_in_stays_out_and_goes_to_owner_control(svc, fake_gi, clock, te
     svc.sync()
     svc.inbound("sms", "050-1234567", "הסר")
     clock.now += timedelta(hours=2)
-    n0 = len(svc.sender.sent)
+    n0 = sent_mark(svc.sender.sent)
     svc.inbound("sms", "050-1234567", text)
     assert svc.db.one("SELECT opted_out FROM customers WHERE id=1")["opted_out"]
     assert svc.db.q("SELECT 1 FROM drafts WHERE status='needs_owner'")
-    assert len(svc.sender.sent) == n0
+    assert sent_since(svc.sender.sent, n0) == []
 
 
 @pytest.mark.xfail(strict=True, reason="PPPPPP 🟠 «מספר החשבונית» ⇒ wrong_person")
