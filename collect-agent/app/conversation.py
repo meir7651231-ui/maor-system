@@ -3978,9 +3978,17 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     # מבקר 422 · BBBBBBB 🟡 (גבי מנוע): «החשבונית של דנה, לא שלי — היא בחו״ל» — שלילת בעלות + ייחוס מפורש **לשם הלקוחה**
     # («של דנה») = הכותב/ת אינו/ה דנה ⇒ מספר שגוי גם בלי הצהרת קרבה. הלקוחה לא מדברת על עצמה בגוף שלישי.
     _denies = _s(r"(?<![\w])(?:לא\s+(?:שלי|שלנו|שייכ\w*\s+לי)|\bnot\s+mine\b)", t)
-    if _denies and fn and len(fn) >= 2 and _s(r"(?<![\w])של\W+" + re.escape(fn) + r"(?![\w])", t):
+    # מנהל 655 (מבקר 424 · IIIIIII 🟠): «הסכום בחשבונית של דנה, לא שלי, אלא של החברה שלי — אני דנה» — הכותבת **מזדהה**
+    # כלקוחה ומערערת על החיוב ⇒ מחלוקת (כמו 649), לא מספר שגוי (phone=NULL + opted_out מחקו את הערוץ שלה).
+    # «אני/זאת/כאן/מדברת <שם>» צמוד לשם; «אני לא דנה» / «אני אחותה של דנה» לא נתפסים כאן.
+    _self_id = bool(fn and len(fn) >= 2 and _s(r"(?<![\w])(?:אני|זאת|זו|כאן|מדברת|מדבר)\s+(?:ה)?" + re.escape(fn) +
+                                               r"(?![\w])", t))
+    if _denies and fn and len(fn) >= 2 and not _self_id and _s(r"(?<![\w])של\W+" + re.escape(fn) + r"(?![\w])", t):
         found -= {Intent.UNKNOWN, Intent.DISPUTE}
         found.add(Intent.WRONG_PERSON)
+    if _denies and _self_id and not _name_stranger:
+        found -= {Intent.UNKNOWN, Intent.WRONG_PERSON}
+        found.add(Intent.DISPUTE)
     if _denies and \
             _s(r"(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשת|גיס|גיסת|דוד|דודת|שכנ|שכנת|נכד|נכדת|אחיינ|אחיינית|כלת|חתנ)"
                r"(?:ה|ו)(?![\w])|(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשה|אישה|אמא|אבא|גיס|גיסה|דוד|דודה|שכנ|שכנה|חבר|חברה"

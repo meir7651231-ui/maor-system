@@ -78,7 +78,7 @@ def test_bbbbbbb_question_with_promise_control(svc, fake_gi):
     assert r["phone"] and not r["opted_out"]
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIII — «אני דנה» + «של דנה, לא שלי» ⇒ wrong_person (זיהוי-יתר)")
+# IIIIIII — תוקן במנהל 655 (`_self_id` ב-conversation.detect)
 def test_self_identified_customer_not_wrong_person(svc, fake_gi):
     r = _send(svc, "הסכום בחשבונית של דנה, לא שלי, אלא של החברה שלי — אני דנה")
     assert r["phone"] and not r["opted_out"]
