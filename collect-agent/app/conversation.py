@@ -1628,6 +1628,12 @@ _extend(Intent.WRONG_PERSON,
 _extend(Intent.WRONG_PERSON,
         r"^\W*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b")
 
+# ═══ מנהל 649 (מבקר 420 · YYYYYY 🟡): «she's not here, isn't her number» — אותו ביטוי **אחרי פסיק/נקודה/and/but** (לא רק
+# בתחילת הודעה). שאלה («…, isn't her number 050…?») ⇒ לא: סימן שאלה עד סוף המשפט חוסם. ═══
+_extend(Intent.WRONG_PERSON,
+        r"(?:[,;.!]|\b(?:and|but|so))\s*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+"
+        r"(?:phone\s+)?(?:number|phone|cell|mobile)\b(?![^.!\n]*\?)")
+
 # מספר **המסמך** (חשבונית/קבלה/הזמנה/עסקה/חשבון/אסמכתא) — לא מספר הטלפון (PPPPPP, ראו detect)
 _DOC_NOUNS = r"(?:ה)?(?:חשבונית|חשבוניות|קבלה|קבלות|הזמנה|הזמנות|עסקה|עסקאות|חשבונ|אסמכתא|תשלומ)(?![\w])"
 _DOC_NUMBER_CLAIM = (r"(?:ה)?מספר(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייכ\s+ל|של\s+)" + _DOC_NOUNS +
@@ -3785,9 +3791,11 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
         found.add(Intent.WRONG_PERSON)
     # זיהוי לפי שם הלקוח מההקשר: "אין פה דנה" / "אני לא דנה" / "לא מכיר שום דנה"
     fn = normalize(ctx.first_name) if ctx is not None else ""
+    _name_stranger = False  # מנהל 649 (XXXXXX): אות-שם מפורש — גובר על «מספר-מסמך ⇒ מחלוקת» (647) למטה
     if fn and len(fn) >= 2 and _s(r"(?:אין (?:פה|כאן|בבית|בטלפון הזה)|לא מכיר\w*|אני לא|זה לא|מי (?:זאת|זה|זו)|אין לי)"
                                   r"\W+(?:\w+\W+){0,2}" + re.escape(fn) + r"(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
+        _name_stranger = True
     if fn and len(fn) >= 2 and _s(r"(?<![\w])לא\W+" + re.escape(fn) + r"\W+(?:פה|כאן|בבית|גר|גרה)(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
     # גבי מנוע 21.11: «דנה לא גרה פה» / «דנה כבר לא גרה כאן» (השם לפני השלילה)
@@ -3923,7 +3931,10 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     # מנהל 647 (מבקר 416/417 · PPPPPP 🟠): «זה לא המספר של החשבונית» / «המספר הזה לא שייך לחשבונית/להזמנה» — ערעור על
     # **מספר המסמך**, לא על הטלפון. היה wrong_person ⇒ phone=NULL + opted_out + «סליחה על ההטרדה!» ללקוחה אמיתית
     # (ומחלוקת נבלעה). עכשיו: מחלוקת (החוב נשמר, דחוף לבעל העסק, הטלפון לא נמחק) — אלא אם נשאר אות מספר-שגוי אחר.
-    if Intent.WRONG_PERSON in found and _s(_DOC_NUMBER_CLAIM, t) and \
+    # מנהל 649 (מבקר 420 · XXXXXX 🟠): אבל «…, אני לא דנה» / «לא שייך לחשבון **של דנה**» — הכותב/ת מכריז/ה שאינו/ה הלקוחה
+    # ⇒ זר על הקו, לא מחלוקת (אחרת הטלפון נשמר, הלקוחה במחלוקת שלא העלתה, וטיוטה לזר «תודה שעדכנתם דנה»).
+    _doc_of_name = bool(fn and len(fn) >= 2 and _s(_DOC_NOUNS + r"\W+(?:\w+\W+){0,1}של\W+" + re.escape(fn) + r"(?![\w])", t))
+    if Intent.WRONG_PERSON in found and _s(_DOC_NUMBER_CLAIM, t) and not _name_stranger and not _doc_of_name and \
             not _hits(RX[Intent.WRONG_PERSON], re.sub(_c(_DOC_NUMBER_CLAIM), " ", t)):
         found.discard(Intent.WRONG_PERSON)
         found.add(Intent.DISPUTE)

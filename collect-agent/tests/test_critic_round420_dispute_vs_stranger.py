@@ -65,14 +65,14 @@ def test_csv_invisible_phone_still_matches_control(svc, phone):
     assert svc.db.one("SELECT opted_out FROM customers")["opted_out"]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXX 🟠 מספר-מסמך + «אני לא דנה» ⇒ dispute; הזר נשאר על הקו")
+
 @pytest.mark.parametrize("text", ["זה לא המספר של חשבונית שלי, אני לא דנה", "המספר הזה לא שייך לחשבון של דנה"])
 def test_stranger_with_document_word_is_wrong_person(svc, fake_gi, text):
     r, bodies = _send(svc, text)
     assert r["opted_out"] and not r["phone"] and not r["disputed"] and "דנה" not in bodies
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYY 🟡 «isn't her number» באמצע משפט")
+
 def test_isnt_her_number_mid_sentence():
     from app.conversation import detect
     assert "wrong_person" in [i.value for i in detect("she's not here, isn't her number")]
