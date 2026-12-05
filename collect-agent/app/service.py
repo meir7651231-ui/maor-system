@@ -4224,6 +4224,7 @@ class CollectService:
         now = self.clock()
         out: list[dict] = []
         self._flush_urgent_owner_email()   # critic סבב 102: לפני חלון השליחה — התראה לבעלים לא תלויה בשעות הלקוח
+        self.check_sms_outage()            # מבקר 422: גם מחוץ לחלון — השבתה שהתחילה ב-19:30 מתריעה ב-20:30
         if not self.policy.can_send_at(now) or not self.trial()["active"] or restore_guard.active(self.db):
             return out   # critic 175: אחרי שחזור — התזכורות והתשובות המאושרות ממתינות (לא מבוטלות) עד החידוש
         # critic סבב 13: ה-cron היחיד במפרט הוא dispatch. תשובות והצעות פריסה שבעל העסק אישר מחוץ
@@ -4245,8 +4246,6 @@ class CollectService:
                     last_by_contact[k] = t
         # מבקר סבב 170: שליפת הקבלות לרענון פעם אחת לריצה (לא N×עמודים); בלי batch ⇒ כמו קודם
         batch = getattr(self.gi, "receipt_batch", None)
-        fail_ch: set[str] = set()   # מנהל 653 (DDDDDDD): ערוצים שנכשלו / הצליחו בסבב ⇒ כרטיס «השליחה נכשלת»
-        ok_ch: set[str] = set()
         with batch() if callable(batch) else contextlib.nullcontext():
             for r in rows:
                 # ר-12: אושר בדיוק הגוף הזה ובגרסת הנוסח הנוכחית? אחרת האישור בטל
@@ -4309,14 +4308,13 @@ class CollectService:
                         mid = self.sender.send(msg)
                     except IntegrationError as e:
                         # כל ספקי הערוץ נכשלו (019 ⇒ InforU) ⇒ לא מסמנים "נשלח" ⇒ ננסה בסבב הבא
+                        self.note_sms_failure(e)
                         self.audit("system", "send_failed", {"reminder": r["id"],
                                                              "channel": msg.channel,
                                                              "error": str(e)[:300]})
                         failed = True
-                        fail_ch.add(msg.channel)
                         continue
                     ids.append(mid)
-                    ok_ch.add(msg.channel)
                     self._log_out(cust["id"], msg, mid, now)
                 if failed and not ids:
                     # שום הודעה לא יצאה ⇒ משחררים את התפיסה, וננסה בסבב הבא.
@@ -4360,70 +4358,67 @@ class CollectService:
                 out.append({"reminder_id": r["id"], "message_ids": ids, "dry_run": True})
         if out:
             self.audit("system", "dispatch_dry_run", {"count": len(out)})
-        self._send_failing_check(now, fail_ch, ok_ch)
         return out
 
-    # ---------- מנהל 653 (מבקר 422 · DDDDDDD): תקלת ספק ממושכת ⇒ בעל העסק יודע ----------
-    # קודם: 019 ו-InforU למטה 30 שעות ⇒ 36 `send_failed` ביומן ואפס הודעה — סיכום הבוקר «אין מה לעשות» בזמן שאף
-    # תזכורת לא יוצאת. עכשיו: ≥3 ניסיונות כושלים לאורך ≥2 שעות מאז ההצלחה האחרונה בערוץ ⇒ כרטיס אחד + מייל אחד
-    # לבעל העסק **לתקלה** (מפתח = הכשל הראשון — «טופל» לא פותח כרטיס חדש לאותה תקלה). שליחה מוצלחת בערוץ ⇒ הכרטיס יורד.
-    SEND_FAIL_ALERT_AFTER = timedelta(hours=2)
-    SEND_FAIL_MIN_ATTEMPTS = 3
-    _CH_LABEL = {"sms": "SMS", "email": "מייל"}
-
-    def _send_failing_check(self, now: datetime, failed: set[str], ok: set[str]) -> None:
-        for ch in sorted(ok):
-            n = self.db.update("UPDATE messages SET needs_owner=0 WHERE intent='send_failing' AND needs_owner=1 "
-                               "AND message_id LIKE ?", (f"sendfail:{ch}:%",))
-            if n:
-                self.audit("system", "send_failing_resolved", {"channel": ch})
-        for ch in sorted(failed - ok):
-            last_ok = self.db.one("SELECT MAX(created_at) m FROM messages WHERE direction='out' AND channel=?",
-                                  (ch,))["m"] or ""
-            row = self.db.one("SELECT COUNT(*) n, MIN(at) first FROM audit WHERE action='send_failed' AND at>? "
-                              "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.channel')=?",
-                              (last_ok, ch))
-            if row["n"] < self.SEND_FAIL_MIN_ATTEMPTS or not row["first"] \
-                    or now - _dt(row["first"]) < self.SEND_FAIL_ALERT_AFTER:
-                continue
-            key = f"sendfail:{ch}:{row['first']}"
-            if self.db.one("SELECT 1 FROM messages WHERE intent='send_failing' AND message_id=?", (key,)):
-                continue   # כבר נפתח לתקלה הזו (פתוח, או שבעל העסק סימן «טופל»)
-            since = _dt(row["first"]).astimezone(TZ).strftime("%d.%m %H:%M")
-            label = self._CH_LABEL.get(ch, ch)
-            body = (f"שליחת {label} נכשלת מאז {since} ({row['n']} ניסיונות) — כל ספקי ה-{label} דחו את השליחה. "
-                    "התזכורות המאושרות לא אבדו: הן ממתינות ויישלחו אוטומטית (בשעות השליחה) כשהספק יחזור. "
-                    + ("כדאי לבדוק את חשבון ספק ה-SMS (יתרה, חסימה או תקלה אצל הספק)."
-                       if ch == "sms" else "כדאי לבדוק את הגדרות שליחת המייל."))
-            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,payload,"
-                      "message_id,created_at) VALUES(NULL,'system','owner',?,'send_failing',1,?,?,?)",
-                      (body, json.dumps({"channel": ch, "since": row["first"], "attempts": row["n"]}),
-                       key, _iso(now)))
-            self.audit("system", "send_failing", {"channel": ch, "attempts": row["n"]})
-            self._email_owner_send_failing(label, since)
-
-    def _email_owner_send_failing(self, label: str, since: str) -> None:
-        """מייל אחד לתקלה (נקרא רק כשנפתח כרטיס חדש). בלי PII. ערוץ המייל עצמו בתקלה ⇒ נכשל ומתועד, הכרטיס נשאר."""
-        to = clean_email(self.s.email_reply_to or "")
-        if not valid_email(to) or getattr(self.sender, "email", None) is None:
-            self.audit("system", "send_failing_email_skipped",
-                       {"reason": "no_owner_address" if not valid_email(to) else "no_email_channel"})
-            return
-        msg = Message("email", to,
-                      f"שלום,\n\nבמערכת גבי של {self.s.business_name}: שליחת {label} ללקוחות נכשלת מאז {since}.\n"
-                      "התזכורות שאישרתם לא אבדו — הן ממתינות ויישלחו אוטומטית כשהספק יחזור.\n"
-                      "כדאי לבדוק את החשבון אצל הספק (יתרה, חסימה או תקלה).\n\n"
-                      f"לפרטים: {self.s.public_base_url}/app/\n\nמטעמי פרטיות, המייל לא כולל פרטי לקוחות.",
-                      subject=f"גבי: שליחת {label} נכשלת ({self.s.business_name})")
-        send = getattr(self.sender, "send_owner", None) or self.sender.send
-        try:
-            mid = send(msg)
-        except IntegrationError as e:
-            self.audit("system", "send_failing_email_failed", {"error": str(e)[:300]})
-            return
-        self.audit("system", "send_failing_email_sent", {"message": mid})
-
     CLAIM_STALE = timedelta(minutes=30)
+
+    # ---------- מבקר 422: השבתה של כל ספקי ה-SMS (019 + InforU) ----------
+    # היה: כל שליחה נכשלה, נרשם send_failed ב-audit וננסה בסבב הבא — 30 שעות בלי שבעל העסק ידע. עכשיו: כשל ברמת
+    # הספק (IntegrationError.sms_provider_outage) נרשם; השבתה = כשלים כאלה מאז ה-SMS האחרון שיצא בהצלחה. מעל
+    # SMS_OUTAGE_ALERT ⇒ כרטיס לבעל העסק (needs_owner, באנר בדשבורד) + מייל — ערוץ שאינו SMS — פעם אחת להשבתה.
+    # SMS שיוצא בהצלחה ⇒ ההשבתה הסתיימה, הכרטיס יורד. דחייה של נמען (מספר לא נייד) לא נספרת.
+    SMS_OUTAGE_ALERT = timedelta(hours=1)
+    SMS_OUTAGE_INTENT = "sms_outage"
+
+    def note_sms_failure(self, e: Exception) -> None:
+        if getattr(e, "sms_provider_outage", False):
+            self.audit("system", "sms_providers_failed", {"error": str(e)[:300]})
+
+    def sms_outage(self) -> dict | None:
+        """השבתה פעילה: כשלים ברמת הספק מאז ה-SMS האחרון שיצא. None ⇒ אין."""
+        last_ok = self.db.one("SELECT MAX(created_at) m FROM messages WHERE direction='out' AND channel='sms'")["m"]
+        row = self.db.one("SELECT MIN(at) since, MAX(at) last, COUNT(*) n FROM audit "
+                          "WHERE action='sms_providers_failed' AND at>?", (last_ok or "",))
+        if not row["n"]:
+            return None
+        hours = (self.clock() - _dt(row["since"])).total_seconds() / 3600
+        alerted = self.db.one("SELECT 1 FROM messages WHERE message_id=?",
+                              (f"{self.SMS_OUTAGE_INTENT}:{row['since']}",)) is not None
+        return {"since": row["since"], "last_failure": row["last"], "failures": row["n"],
+                "hours": round(hours, 1), "over_threshold": hours * 3600 >= self.SMS_OUTAGE_ALERT.total_seconds(),
+                "alerted": alerted}
+
+    def check_sms_outage(self) -> str | None:
+        """נקרא מ-dispatch (ה-cron). מחזיר alerted / resolved / None."""
+        o = self.sms_outage()
+        if o is None:
+            if self.db.update("UPDATE messages SET needs_owner=0 WHERE intent=? AND needs_owner=1",
+                              (self.SMS_OUTAGE_INTENT,)):
+                self.audit("system", "sms_outage_resolved", None)
+                return "resolved"
+            return None
+        if not o["over_threshold"] or o["alerted"]:
+            return None
+        since = _dt(o["since"]).astimezone(TZ)
+        body = (f"ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז {since:%d.%m %H:%M} "
+                f"({o['failures']} ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים "
+                "יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.")
+        mid = f"{self.SMS_OUTAGE_INTENT}:{o['since']}"
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
+                  (body, self.SMS_OUTAGE_INTENT, mid, _iso(self.clock())))
+        to = clean_email(self.s.email_reply_to or "")
+        mail = "skipped"
+        if valid_email(to) and getattr(self.sender, "email", None) is not None:
+            try:
+                self.sender.send_owner(Message("email", to, f"שלום,\n\n{body}\n\nגבי",
+                                               subject=f"גבי: ה-SMS לא יוצאים ({self.s.business_name})"))
+                mail = "sent"
+            except IntegrationError as e:
+                mail = "failed"
+                self.audit("system", "sms_outage_email_failed", {"error": str(e)[:300]})
+        self.audit("system", "sms_outage_alert", {"since": o["since"], "failures": o["failures"], "email": mail})
+        return "alerted"
 
     def _resolve_send_unknown_card(self, card_mid: str, ref: dict) -> None:
         """מנהל 469: שליחה שסומנה send_unknown («נקטעה, ייתכן שיצאה») חזרה בהצלחה ⇒ כרטיס הבדיקה לבעל העסק
@@ -6243,7 +6238,11 @@ class CollectService:
                           subject=f"תשובה מ-{self.s.business_name}", unsubscribe_url=unsub)
         if self.gate(cust, channel, msg.to):
             return None
-        mid = self.sender.send(msg)
+        try:
+            mid = self.sender.send(msg)
+        except IntegrationError as e:
+            self.note_sms_failure(e)
+            raise
         self._log_out(cust["id"], msg, mid, now)
         return mid
 
@@ -6456,7 +6455,8 @@ class CollectService:
             sw = full["send_window"]
             return {"today": full["today"], "trial": full["trial"], "totals": full["totals"], "invoices": inv,
                     "holidays": {"until": sw["holidays_until"], "expiring": sw["holidays_expiring"]},
-                    "restore_hold": full["restore_hold"], "csv_freshness": full["csv_freshness"]}
+                    "restore_hold": full["restore_hold"], "csv_freshness": full["csv_freshness"],
+                    "sms_outage": full["sms_outage"]}
         today = self.clock().date()
         rows = []
         # הפעלה 175: היו 3 שאילתות לכל חשבונית (תזכורת אחרונה / ספירת יוצאות / אחרונה שיצאה) + שאילתות
@@ -6579,6 +6579,8 @@ class CollectService:
             # גבי עיצוב (b050cc8, ממצא חיבורים §3): עסק CSV — אין סנכרון; הרשימה טרייה רק כמו הקובץ. ייבוא אחרון מעל 24
             # שעות ⇒ תזכורות על חשבוניות CSV לא ייצאו (ר-4) ⇒ באנר «העלו קובץ עדכני». אותו חישוב כמו סיכום הבוקר
             "csv_freshness": self._csv_freshness(),
+            # מבקר 422: באנר «ה-SMS לא יוצאים» — רק מעבר לסף (שעה). None ⇒ אין השבתה / עדיין מתחת לסף
+            "sms_outage": (lambda o: o if o and o["over_threshold"] else None)(self.sms_outage()),
             "today": today.isoformat(),
             "trial": self.trial(),
             # critic 2.3.2: בשבת/בלילה/בחג «לא נשלח כלום» נראה כמו תקלה. מציגים מתי מותר ולמה

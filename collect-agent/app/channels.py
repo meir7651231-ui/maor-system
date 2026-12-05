@@ -204,7 +204,13 @@ class DryRunSender:
         if rep.final is not None:
             rec["provider"] = rep.final.provider
         if not rep.delivered:
-            raise IntegrationError(f"שליחה נכשלה בכל הספקים: {_attempts_text(rep)}")
+            err = IntegrationError(f"שליחה נכשלה בכל הספקים: {_attempts_text(rep)}")
+            # מבקר 422 (גבי חיבורים): כשל **ברמת הספק** (תקלה זמנית / timeout בכל מה שנוסה), לא דחייה של נמען
+            # ספציפי (מספר לא נייד / הודעה ארוכה ⇒ לא retryable). השירות סופר את אלה כדי לזהות השבתה של 019+InforU.
+            err.sms_provider_outage = (msg.channel == "sms" and bool(rep.attempts)
+                                       and all(not a.ok and (a.retryable or "Timeout" in (a.error or ""))
+                                               for a in rep.attempts))
+            raise err
         self.sent.append(rec)
         # לקישור דוח מסירה (DLR) שיגיע מהספק אל ההודעה שלנו
         self.provider_ids[msg_id] = (rec["provider"], rec["provider_message_id"])
