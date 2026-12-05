@@ -217,6 +217,9 @@ def _doc_number_of(doc: Any) -> str | None:
 class IntegrationError(RuntimeError):
     """תקלה בקונפיגורציה או בקלט (לא תלויה בספק)."""
 
+    # מבקר 422: True ⇒ כל ספקי ה-SMS שנוסו נכשלו בתקלה זמנית (השבתה), לא דחייה של הנמען (DryRunSender.send)
+    sms_provider_outage: bool = False
+
 
 class ProviderError(IntegrationError):
     """הספק החזיר שגיאה. retryable=True ⇒ שווה לנסות שוב / לעבור לספק גיבוי."""
