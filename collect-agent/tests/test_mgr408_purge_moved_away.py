@@ -24,10 +24,15 @@ def _dana(svc):
 
 
 def test_moved_invoice_still_open_keeps_previous(svc, clock):
+    """הכרעת ראש צוות 5.12 (QA #27 (2), q27-23): השמירה נספרת **מההעברה** — לא «כל עוד החוב של מישהי אחרת פתוח».
+    בתוך 90 יום מההעברה ⇒ נשמרת; אחרי ⇒ מותממת גם כשהחשבונית שעברה עדיין פתוחה אצל מיכל."""
     _moved(svc, clock)
-    clock.now += timedelta(days=200)
+    clock.now += timedelta(days=30)
     svc.purge_closed()
     assert _dana(svc)["name"] == "דנה כהן" and not _dana(svc)["purged_at"]
+    clock.now += timedelta(days=170)
+    svc.purge_closed()
+    assert _dana(svc)["purged_at"] and _dana(svc)["name"] is None
 
 
 def test_moved_invoice_closed_recently_keeps_previous(svc, clock):

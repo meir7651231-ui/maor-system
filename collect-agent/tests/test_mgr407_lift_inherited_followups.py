@@ -69,7 +69,8 @@ def test_prev_new_optout_after_lift_reinherits_with_new_card(svc, clock):
                       "AND json_extract(detail,'$.customer')!=?", (m,))["n"] >= 2
     clock.now += timedelta(days=1)
     svc.import_csv((H + _r(9001, "מיכל לוי", MICHAL) + _r(9002, "מיכל לוי", MICHAL)).encode())
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"
     svc.inbound("sms", MICHAL, "מתי צריך לשלם?")
     assert not _own_optout(svc, m)
     assert svc.db.one("SELECT 1 FROM messages WHERE customer_id=? AND intent='inherited_optout' "

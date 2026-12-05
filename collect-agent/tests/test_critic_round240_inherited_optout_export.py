@@ -142,8 +142,10 @@ def test_lift_api_owner_only(svc, clock, monkeypatch):
     r = api.post(f"/customers/{m}/lift-inherited-optout", headers=hdr("staff"))
     assert r.status_code == 403 and "בעל העסק" in r.json()["detail"]
     assert _actions(svc, "inherited_optout_lift_refused")
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"
     assert api.post(f"/customers/{m}/lift-inherited-optout", headers=hdr("owner")).status_code == 200
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 0
+    c = svc.db.one("SELECT opted_out, paused_reason FROM customers WHERE id=?", (m,))
+    assert c["opted_out"] == 0 and c["paused_reason"] is None
     # פעם שנייה ⇒ כבר לא ירושה ⇒ 4xx (לא 500)
     assert 400 <= api.post(f"/customers/{m}/lift-inherited-optout", headers=hdr("owner")).status_code < 500

@@ -35,6 +35,7 @@ def test_settings_api_rejects_auto_send_fields(field):
 def test_safe_auto_never_covers_money_or_promises():
     """גם אם יופעל בעתיד: אף פעם לא כסף, הסדר, הבטחה, מחלוקת או עו״ד בלי אדם."""
     forbidden = {Intent.PLAN_REQUEST, Intent.PLAN_ACCEPT, Intent.PLAN_REJECT, Intent.PROMISE,
-                 Intent.PAID_CLAIM, Intent.DISPUTE, Intent.LEGAL, Intent.CANT_PAY, Intent.DISTRESS,
+                 Intent.PAID_CLAIM, Intent.DISPUTE, Intent.LEGAL, Intent.CANT_PAY,
                  Intent.MINOR}
+    # DISTRESS הוצא מהרשימה: הכרעת Grok 5.12 — החריג הצר היחיד (נוסח קבוע + ער״ן), נבדק ב-test_legal_crisis_exception
     assert not (SAFE_AUTO & forbidden), SAFE_AUTO & forbidden
