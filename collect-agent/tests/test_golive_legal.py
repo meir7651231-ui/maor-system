@@ -33,7 +33,7 @@ def test_gate_closed_today_lists_every_legal_gap():
 
 
 def test_full_signoff_and_real_operator_clear_only_legal_blockers():
-    b = golive.real_send_blockers(load_settings({}), operator=OK_OPERATOR, signoff=FULL)
+    b = golive.real_send_blockers(load_settings({"SMS_SENDER_ID": "StudioMeir"}), operator=OK_OPERATOR, signoff=FULL)
     assert _legal(b) == []
     assert any(x.startswith("קוד:") for x in b)       # השער עדיין סגור מסיבות לא-משפטיות
 

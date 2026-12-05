@@ -259,8 +259,16 @@ def business_name_evasions(name: str) -> list[str]:
     return out
 
 
+# הכרעת Grok 5.12: שם השולח = העסק (הנושה), לא הפלטפורמה. «Gabi»/«GabiApp» כשם שולח = החייב חושב שגבי היא
+# הגובה (הטעיה לגבי זהות הנושה; וגם המסגור «גבייה עבור אחר», ע״א 5502/16). עסק ששמו מכיל Gabi (GabiCafe) — מותר.
+_PLATFORM_SENDER = re.compile(r"^(?:gabi|gabiapp|gabipay|gabiil|gabiinfo|gabisms|gabibot)$", re.I)
+
+
 def sender_id_violations(sender: str) -> list[str]:
-    return ["brand_sender"] if sender and _SENDER_BRANDS.search(sender) else []
+    out = ["brand_sender"] if sender and _SENDER_BRANDS.search(sender) else []
+    if sender and _PLATFORM_SENDER.match(sender.replace(" ", "")):
+        out.append("platform_sender")
+    return out
 
 
 _URL = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
