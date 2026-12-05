@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.demo_env import isolated_demo_env
+
 ROOT = Path(__file__).resolve().parent.parent
 BASH, CURL = shutil.which("bash"), shutil.which("curl")
 
@@ -30,9 +32,10 @@ def test_inherited_vars_are_not_deleted_on_early_failure(tmp_path):
     s.listen(1)
     gi_port = s.getsockname()[1]
     try:
-        env = {**os.environ, "SKIP_WEB": "1", "TMPDIR": str(tmp), "PORT": str(gi_port - 1 if gi_port > 1025 else 18765),
+        port = str(gi_port - 1 if gi_port > 1025 else 18765)
+        env = isolated_demo_env({**os.environ, "SKIP_WEB": "1", "TMPDIR": str(tmp), "PORT": port,
                "GI_PORT": str(gi_port), "BK": str(keep_dir), "WP": str(keep_dir), "EN": str(keep_dir),
-               "LOG": str(keep_log), "DEMO_USER_SECRET_FILE": str(keep_secret)}
+               "LOG": str(keep_log), "DEMO_USER_SECRET_FILE": str(keep_secret)})
         r = subprocess.run([BASH, str(ROOT / "demo.sh"), "--check"], env=env, cwd=ROOT,  # noqa: S603  # nosec B603
                            capture_output=True, text=True, timeout=120)
     finally:

@@ -24,6 +24,12 @@ STAGED=$(git diff --cached --name-only)
 # ═══ גבי (collect-agent/) — שומר placeholders של המפעיל, גם בקומיט תיעוד (QA, הפעלה 228) ═══
 if echo "$STAGED" | grep -q '^collect-agent/'; then
   python3 -I collect-agent/scripts/placeholder_guard.py || exit 1
+  # מבקר 368 · FFFF: ruff של גבי על קבצי ה-Python שב-staging (מהיר; ה-pytest המלא רץ ב-pre-push)
+  GABI_PY=$(git diff --cached --name-only --diff-filter=ACM | grep -E '^collect-agent/.*\.py$' | sed 's#^collect-agent/##' || true)
+  if [ -n "$GABI_PY" ] && [ -z "${GABI_SKIP_PYGATE:-}" ]; then
+    command -v ruff >/dev/null 2>&1 || { echo "❌ ruff לא מותקן — שער גבי (collect-agent). התקנה: pip install ruff · עקיפה בחירום: GABI_SKIP_PYGATE=1"; exit 1; }
+    ( cd collect-agent && echo "$GABI_PY" | xargs ruff check ) || { echo "❌ ruff אדום על collect-agent — לא מקמטים (עקיפה בחירום: GABI_SKIP_PYGATE=1)"; exit 1; }
+  fi
 fi
 
 # ═══ שער מדורג ═══

@@ -12,6 +12,7 @@ rekey של ה-DB: הוא קשור ל-SecretBox (``backup:db``), לא למפתח 
 שימוש:  python -m app.backup create <db> <out>   |   python -m app.backup restore <in> <db_new>
          python -m app.backup snapshot <db> <dir> [keep=14]   (cron; מסבב ישנים)
          python -m app.backup check <dir> [max_hours=48]      (ניטור: 0 = טרי, 1 = ישן/חסר)
+         python -m app.backup rekey <dir>   (אחרי מפתח ראשי חדש: הצפנה מחדש של הגיבויים — מבקר 296)
 """
 from __future__ import annotations
 
@@ -112,12 +113,23 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
                 if out.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or \
                         dbcrypt.table_counts(out) != dbcrypt.table_counts(mem):
                     raise SecretError("שחזור מוצפן לא תואם לגיבוי")
+            # מנהל 594 (מבקר 383 · AAAAA): סשנים מהגיבוי לא חוזרים לתוקף — אחרי בדיקת ההתאמה למוצפן
+            n_sess = restore_guard.sessions_clear(out)
             rows = restore_guard.ledger_read(ledger) if ledger else []
             applied = restore_guard.ledger_apply(out, rows)
+            # מבקר 288א: השבתות/הורדות הרשאה מאז הגיבוי חוזרות מיומן השלילות (מחוץ ל-DB)
+            # מבקר 289: + השהיות מגנות (קטין/פטירה/מחלוקת/עצירה משפטית) מאז הגיבוי — מאותו יומן
+            if restore_guard.revocation_path(e):
+                rev_rows = restore_guard.revocations_read(e)
+                rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows),
+                       **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
+            else:
+                rev = None
             restore_guard.mark_restored(out, at=datetime.now(UTC).isoformat(timespec="seconds"), source=str(src),
-                                        ledger_rows=len(rows), applied=applied)
+                                        ledger_rows=len(rows), applied=applied, revocations=rev)
             if report is not None:
-                report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied)
+                report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied,
+                              revocations=rev, sessions_cleared=n_sess)
         finally:
             out.close()
         if enc:
@@ -130,6 +142,54 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
         mem.close()
     os.chmod(dest, 0o600)
     return dest
+
+
+def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
+    """מבקר 296: אחרי הוספת מפתח ראשון חדש ב-COLLECT_MASTER_KEYS — כל קובץ GBK1 בתיקייה שמוצפן במפתח שאינו
+    הפעיל מפוענח, נבדק (integrity_check) ומוצפן מחדש למפתח הפעיל, באותו שם (חותמת הזמן נשמרת ⇒ סבב 30 היום
+    לא משתנה) ובהחלפה אטומית (קובץ זמני 0600 ⇒ אימות ⇒ ``os.replace``). אחרת הוצאת המפתח שדלף משאירה את כל
+    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח לא נוגעים בו ונספר ב-``failed``; קובץ שאינו GBK1
+    מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
+    out = {"rotated": 0, "current": 0, "failed": 0}
+    d = Path(directory)
+    if not d.is_dir():
+        raise SecretError(f"תיקיית הגיבויים לא קיימת: {d}")
+    for p in sorted(d.glob(f"*{SUFFIX}")):
+        if p.is_symlink() or not p.is_file():
+            continue
+        try:
+            text = p.read_text(encoding="ascii")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not text.startswith(MAGIC):
+            continue
+        token = text[len(MAGIC):].strip()
+        try:
+            stale = box.needs_rotation(token)
+        except SecretError:
+            out["failed"] += 1
+            continue
+        if not stale:
+            out["current"] += 1
+            continue
+        tmp = p.with_name(f".{p.name}.rekey")
+        try:
+            new = box.rotate(token, context=CONTEXT)
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "w", encoding="ascii") as f:
+                f.write(MAGIC + new + "\n")
+            verify_backup(tmp, box)   # integrity_check לפני שמחליפים את המקור
+            st = p.stat()
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, p)
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        except (SecretError, OSError, ValueError):
+            tmp.unlink(missing_ok=True)
+            out["failed"] += 1
+            continue
+        out["rotated"] += 1
+    return out
 
 
 PREFIX = "gabi-"
@@ -182,7 +242,9 @@ def snapshot_backup(conn: sqlite3.Connection, directory: str | Path, box: Secret
     os.chmod(d, 0o700)
     stamp = now or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = create_backup(conn, d / f"{PREFIX}{stamp}{SUFFIX}", box)
-    rotate_backups(d, keep)
+    # מנהל 583: גיל הגיבויים נמדד מול אותו שעון שקבע את החותמת. היה: rotate_backups(d, keep) ⇒ שעון אמיתי
+    # גם כשהחותמת הוזרקה ⇒ פצצת-זמן בבדיקה (3.12.2026: גיבוי «3.11» בן 30 יום נמחק) ושעון לא עקבי בקוד.
+    rotate_backups(d, keep, now=_stamp_dt(out) if now else None)
     return out
 
 
@@ -225,6 +287,13 @@ def main(argv: list[str]) -> int:
         ok, msg = check_fresh(argv[2], float(argv[3]) if len(argv) == 4 else 48)
         print(("ok: " if ok else "ALERT: ") + msg, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
+    if argv[1:2] == ["rekey"] and len(argv) == 3:
+        res = reencrypt_backups(argv[2], SecretBox.from_env())
+        print(res)
+        if res["failed"]:
+            print("ALERT: חלק מהגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            return 1
+        return 0
     if argv[1:2] == ["snapshot"] and len(argv) in (4, 5):
         box = SecretBox.from_env()
         conn = _open_source_db(argv[2])
@@ -249,9 +318,20 @@ def main(argv: list[str]) -> int:
         restore_backup(argv[2], argv[3], box, report=rep)
         # critic 175: לא «ok» סתמי — השחזור עוצר שליחה עד אישור, ואומר אם הסרות שאחרי הגיבוי הוחזרו
         print("ok: שוחזר. השליחה ללקוחות עצורה עד אישור בעל העסק (/app/).")
+        print(f"  {rep.get('sessions_cleared', 0)} סשנים פתוחים נסגרו — כל הצוות ייכנס מחדש (סיסמה+קוד).")   # מנהל 594
         print(f"  יומן הסרות: {rep['ledger_rows']} שורות, {rep['reapplied']} הסרות הוחזרו." if rep.get("ledger") else
               "  ⚠️ אין OPTOUT_LEDGER — הסרות שהתבקשו אחרי הגיבוי לא הוחזרו. יש להחיל אותן ידנית לפני החידוש.",
               file=sys.stdout if rep.get("ledger") else sys.stderr)
+        rv = rep.get("revocations")   # מבקר 288א
+        print(f"  יומן שלילות: {rv['users_off']} השבתות ו-{rv['users_demoted']} הורדות מבעלים הוחזרו, "
+              f"{rv.get('holds', 0)} השהיות מגנות, {rv.get('legal', 0)} עצירות משפטיות"   # מבקר 289
+              f" ו-{rv.get('paid_marks', 0) + rv.get('paid_unmarks', 0)} סימוני «שולם» ידניים"   # מנהל 579
+              + (f" (+{rv['paid_pending']} ממתינים לסנכרון — חשבוניות שנוצרו אחרי הגיבוי)"   # מנהל 580
+                 if rv.get("paid_pending") else "")
+              + (f", {rv['skipped']} לא הוחלו (בעל העסק האחרון)." if rv["skipped"] else ".") if rv is not None else
+              "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
+              "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
+              file=sys.stdout if rv is not None else sys.stderr)
         return 0
     print("ok")
     return 0

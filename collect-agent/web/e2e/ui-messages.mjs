@@ -75,7 +75,8 @@ try {
   await rowA.waitFor({ state: 'detached' });
   const all = await api('/conversation/drafts?status=');
   const sA = all.find(d => d.id === dA.id);
-  ok(['approved', 'sent_dry_run'].includes(sA.status) && sA.body === edited && sA.edited === 1, 'השרת: ' + JSON.stringify({ s: sA.status, b: sA.body, e: sA.edited }));
+  // מבקר 357 TTT: אחרי שליחה (555) טוקן ההסרה מוסווה ב-drafts.body ⇒ משווים בלי הטוקן
+  ok(['approved', 'sent_dry_run'].includes(sA.status) && sA.body.replace(/\/u\/[^\s]+/g, '/u/[redacted]') === edited.replace(/\/u\/[^\s]+/g, '/u/[redacted]') && sA.edited === 1, 'השרת: ' + JSON.stringify({ s: sA.status, b: sA.body, e: sA.edited }));
   // גבי בדיקות: מה שיצא בפועל (יומן היוצאים) = הנוסח הערוך, לא הטיוטה המקורית
   if (sA.status !== 'sent_dry_run') await api('/conversation/flush', { method: 'POST' });
   const outA = (await api('/outbox')).messages.filter(m => m.to === A.phone.replace(/\D/g, '').replace(/^0/, '972') || m.to === A.email);

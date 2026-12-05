@@ -54,5 +54,9 @@ def test_every_owner_field_input_is_locked_and_save_blocked():
     code = _code()
     for k in FORM_TO_SERVER:
         assert f"lk('{k}')" in code, f"השדה {k} לא נעול לעובד/ת במסך"
-    assert re.search(r"disabled=\{busy \|\| !dirty \|\| ownerOnly", code), "«שמירה» לא נחסמת לעובד/ת"
+    # מנהל 624: התנאי עבר ל-saveBlockers (lib/settings.ts, 'owner' כשה-ownerOnly) ⇒ הכפתור כבוי כשיש סיבה כלשהי
+    assert re.search(r"saveBlockers\(\{[^}]*\bownerOnly\b", code), "«שמירה» לא נחסמת לעובד/ת"
+    assert "disabled={blockers.length > 0}" in code, "«שמירה» לא נחסמת לעובד/ת"
+    lib = (ROOT / "web" / "src" / "lib" / "settings.ts").read_text(encoding="utf-8")
+    assert "if (s.ownerOnly) r.push('owner')" in lib
     assert 'data-testid="settings-owner-only"' in code

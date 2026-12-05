@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import compliance, paylinks
+from . import compliance, jsonsafe, paylinks
 from .config import PAYMENT_PROVIDERS, Settings
 from .integrations.sources import SOURCE_SYSTEMS, public_systems
 from .policy import MAX_REMINDERS_PER_INVOICE, MIN_GAP, WINDOWS
@@ -28,12 +28,19 @@ EDITABLE = ("business_name", "sms_sender_id", "payment_provider", "payment_link"
             "email_reply_to", "extra_holidays", "sms_two_way", "owner_name", "vat_id",
             "source_system")
 PROFILE = ("owner_name", "vat_id")        # נשמרים ב-business_settings, לא ב-Settings
+# מנהל 565 (הכרעת Grok על XXX): אישור חד-פעמי מפורש לשם עסק שסומן כפרסומי — נשמר ב-business_settings
+# כ-{name, by, at}. תקף רק לשם המדויק שאושר; שם אחר שמסומן ⇒ אישור חדש.
+PROMO_ACK_KEY = "business_name_promo_ack"
+PROMO_ACK_EXPLAIN = ("שם העסק נראה כמו פרסומת (מבצע/הנחה/דחיפות). הוא פותח כל תזכורת, וחייב לדעת שתזכורת תשלום "
+                     "שנראית כפרסומת עלולה להיחשב «דבר פרסומת» (חוק התקשורת, ס' 30א) ולפגוע באמון הלקוחות. "
+                     "אם זה באמת השם של העסק — אשרו פעם אחת (business_name_promo_ack). האישור נרשם")
 
 
 class SettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     business_name: str | None = Field(None, min_length=2, max_length=40)
+    business_name_promo_ack: bool | None = None   # מנהל 565: אישור חד-פעמי לשם שסומן כפרסומי
     sms_sender_id: str | None = Field(None, pattern=r"^[A-Za-z0-9]{1,11}$")
     payment_provider: Literal["greeninvoice", "meshulam", "bit"] | None = None
     payment_link: str | None = Field(None, max_length=300)
@@ -74,10 +81,16 @@ class SettingsIn(BaseModel):
         v = " ".join(v.split())
         if re.search(r"[<>{}\\]|https?://", v):
             raise ValueError("שם העסק לא יכול לכלול קישור או תווים מיוחדים")
+        # מבקר 328ℹ️: encoded-word (RFC 2047, «=?utf-8?b?ZXZpbA==?=») ⇒ בתיבת הלקוחה מוצג שם אחר ממה שבהגדרות
+        if "=?" in v:
+            raise ValueError("שם העסק לא יכול לכלול את הרצף «=?» (קידוד מייל)")
         # שם העסק פותח כל SMS ⇒ חייב לעבור את מסנן הניסוח (ר-1)
         bad = compliance.violations(f"{v}: שלום", compliance.Rules(business=v))
         # critic 3.6.5: השם המדויק פטור ממסנן המותגים בהודעות — לכן צירוף בנק/רשות נחסם כאן
-        bad += compliance.business_name_violations(v)
+        bad += [b for b in compliance.business_name_violations(v) if b not in bad]
+        bad += [b for b in compliance.business_name_evasions(v) if b not in bad]
+        # מנהל 565: «פרסומי» לבדו — לא חסימה כאן; שער האישור החד-פעמי ב-service.update_settings
+        bad = [b for b in bad if b != compliance.PROMO_ACKABLE] if "waiver_claim" not in bad else bad
         if bad:
             raise ValueError(f"שם העסק נחסם במסנן הניסוח: {', '.join(bad)}")
         return v
@@ -155,7 +168,8 @@ def public_view(s: Settings) -> dict:
 
 
 def apply(s: Settings, data: SettingsIn) -> tuple[Settings, list[str]]:
-    patch = {k: v for k, v in data.model_dump(exclude_none=True).items() if k not in PROFILE}
+    patch = {k: v for k, v in data.model_dump(exclude_none=True).items()
+             if k not in PROFILE and k != PROMO_ACK_KEY}
     changes: dict = {}
     if "extra_holidays" in patch:
         changes["holidays"] = tuple(patch.pop("extra_holidays"))
@@ -172,9 +186,17 @@ def apply(s: Settings, data: SettingsIn) -> tuple[Settings, list[str]]:
     return new, sorted(changes)
 
 
-def load_overrides(db) -> dict:
-    rows = db.q("SELECT key, value FROM business_settings")
-    return {r["key"]: json.loads(r["value"]) for r in rows}
+def load_overrides(db, corrupt: list | None = None) -> dict:
+    """מנהל 606: פענוח פר-שורה. שורה פגומה (JSON שבור / מקונן-עמוק / לא-מחרוזת) ⇒ מדולגת (המפתח חוזר לברירת
+    המחדל) ונרשמת ב-`corrupt` אם הועבר. קודם שורה אחת כזו הפילה את `CollectService.__init__` ⇒ האפליקציה למטה."""
+    out: dict = {}
+    for r in db.q("SELECT key, value FROM business_settings"):
+        try:
+            out[r["key"]] = jsonsafe.loads(r["value"])
+        except (ValueError, TypeError, RecursionError):
+            if corrupt is not None:
+                corrupt.append(r["key"])
+    return out
 
 
 def save_overrides(db, s: Settings, keys: list[str], now_iso: str) -> None:
@@ -185,12 +207,91 @@ def save_overrides(db, s: Settings, keys: list[str], now_iso: str) -> None:
              (k, json.dumps(list(v) if isinstance(v, tuple) else v, ensure_ascii=False), now_iso))
 
 
+_OVERLAY_KEYS = ("business_name", "sms_sender_id", "payment_provider", "payment_link",
+                 "email_reply_to", "holidays", "sms_two_way", "source_system")
+
+
+def _overlay_value_ok(k: str, v) -> bool:
+    """מנהל 606: סוג הערך השמור תואם לשדה. ערך מסוג זר (רשימה ב-business_name, מחרוזת ב-holidays…) ⇒ נזרק."""
+    if k == "holidays":
+        return isinstance(v, (list, tuple)) and all(isinstance(x, str) for x in v)
+    if k == "sms_two_way":
+        return isinstance(v, bool)
+    return isinstance(v, str)
+
+
+def overlay_report(s: Settings, overrides: dict) -> tuple[Settings, list[str]]:
+    """כמו overlay, ומחזיר גם את המפתחות שנזרקו (סוג זר / נכשלו בוולידציה של Settings).
+    מנהל 606: קודם ערך שמור אחד שלא עובר את `Settings.__post_init__` (או מסוג זר) הפיל את `CollectService.__init__`
+    ⇒ **כל האפליקציה** למטה (כל בקשה, cron הבוקר, ריצת השליחה) עד תיקון ידני של ה-DB. עכשיו: מנסים הכול יחד
+    (ביט-זהה כשתקין); כשל ⇒ מפתח-מפתח, והפגום נשאר על ברירת המחדל מהסביבה."""
+    if not isinstance(overrides, dict):
+        return s, []
+    dropped: list[str] = []
+    ok: dict = {}
+    for k, v in overrides.items():
+        if k not in _OVERLAY_KEYS:
+            continue
+        if not _overlay_value_ok(k, v) or (k == "source_system" and v not in SOURCE_SYSTEMS):
+            if k != "source_system" or not isinstance(v, str):
+                dropped.append(k)
+            continue
+        ok[k] = tuple(v) if k == "holidays" else v
+    if not ok:
+        return s, sorted(dropped)
+    try:
+        return dataclasses.replace(s, **ok), sorted(dropped)
+    except Exception:   # noqa: BLE001 — SafetyError/ValueError/TypeError מ-__post_init__: מבודדים את המפתח הפגום
+        cur = s
+        for k in _OVERLAY_KEYS:
+            if k not in ok:
+                continue
+            try:
+                cur = dataclasses.replace(cur, **{k: ok[k]})
+            except Exception:   # noqa: BLE001
+                dropped.append(k)
+        return cur, sorted(dropped)
+
+
 def overlay(s: Settings, overrides: dict) -> Settings:
-    ok = {k: (tuple(v) if k == "holidays" else v) for k, v in overrides.items()
-          if k in {"business_name", "sms_sender_id", "payment_provider", "payment_link",
-                   "email_reply_to", "holidays", "sms_two_way", "source_system"}
-          and not (k == "source_system" and v not in SOURCE_SYSTEMS)}
-    return dataclasses.replace(s, **ok) if ok else s
+    return overlay_report(s, overrides)[0]
+
+
+def promo_ack(db) -> dict | None:
+    """האישור החד-פעמי שנרשם (או None)."""
+    v = load_overrides(db).get(PROMO_ACK_KEY)
+    return v if isinstance(v, dict) and v.get("name") else None
+
+
+def promo_needs_ack(db, name: str) -> bool:
+    """שם שסומן כפרסומי ולא אושר במפורש (בדיוק בשם הזה) ⇒ צריך אישור."""
+    if not compliance.promo_business_name(name):
+        return False
+    ack = promo_ack(db)
+    return not (ack and ack["name"] == name)
+
+
+def save_promo_ack(db, name: str, actor: str, now_iso: str) -> None:
+    db.x("INSERT INTO business_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) "
+         "DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+         (PROMO_ACK_KEY, json.dumps({"name": name, "by": actor, "at": now_iso}, ensure_ascii=False), now_iso))
+
+
+NAME_SOURCE_KEY = "business_name_source"   # manual | greeninvoice | … (מנהל 565)
+
+
+def name_source(db) -> str:
+    v = load_overrides(db).get(NAME_SOURCE_KEY)
+    if isinstance(v, str):
+        return v
+    # שם שנשמר בהגדרות לפני 565 = נערך ידנית
+    return "manual" if "business_name" in load_overrides(db) else ""
+
+
+def save_name_source(db, source: str, now_iso: str) -> None:
+    db.x("INSERT INTO business_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) "
+         "DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+         (NAME_SOURCE_KEY, json.dumps(source), now_iso))
 
 
 def profile(db) -> dict:
@@ -224,6 +325,10 @@ def design_view(s: Settings, db, *, api_connected: bool, has_csv: bool,
     sysdef = SOURCE_SYSTEMS[s.source_system]
     return {
         "business_name": s.business_name, "owner_name": p["owner_name"], "vat_id": p["vat_id"],
+        # מנהל 565: מאיפה השם (manual/greeninvoice/…) והאם הוא ממתין לאישור חד-פעמי (סומן כפרסומי)
+        "business_name_source": name_source(db) or "default",
+        "business_name_promo": {"needs_ack": promo_needs_ack(db, s.business_name),
+                                "acked": promo_ack(db), "explain": PROMO_ACK_EXPLAIN},
         "reply_email": s.email_reply_to,
         "sms": {"primary": s.sms_provider, "backup": "inforu" if s.sms_provider == "019" else "019",
                 "sender": s.sms_sender_id},
@@ -257,7 +362,7 @@ def from_design(body: dict) -> dict:
     if ro:
         raise ValueError(f"שדות קבועים (הכרעת מאיר), לא ניתנים לשינוי: {', '.join(sorted(ro))}")
     out: dict = {}
-    for k in ("business_name", "owner_name", "vat_id"):
+    for k in ("business_name", "owner_name", "vat_id", PROMO_ACK_KEY):
         if k in body:
             out[k] = body[k]
     if "reply_email" in body:
@@ -283,7 +388,7 @@ def from_design(body: dict) -> dict:
             raise ValueError("source: רק system ניתן לשינוי (סודות — לא דרך ה-API)")
         out["source_system"] = src["system"]
     unknown = set(body) - {"business_name", "owner_name", "vat_id", "reply_email", "sms", "pay",
-                           "source"}
+                           "source", PROMO_ACK_KEY}
     if unknown:
         raise ValueError(f"שדות לא מוכרים: {', '.join(sorted(unknown))}")
     return out

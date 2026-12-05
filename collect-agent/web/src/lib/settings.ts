@@ -11,6 +11,31 @@ export const SOURCE_SYSTEMS: { key: SourceSystem; label: string; note: string }[
   { key: 'csv', label: 'קובץ CSV', note: 'ייבוא ידני' },
 ];
 export const sourceLabel = (k: SourceSystem | undefined) => SOURCE_SYSTEMS.find(x => x.key === k)?.label ?? 'חשבונית ירוקה (morning)';
+/** מנהל 506 (עיצוב, פתוח מאז 492): הודעת מעבר מקור — **לפני** השמירה, כמה חשבוניות פתוחות יושפעו ומה יקרה להן
+ *  (492 API⇒CSV: עוברות לקובץ ותזכורות ממתינות לאישור · 493/495 ⇒ API: נבדקות מול המקור החדש, מה שלא נמצא נשאר
+ *  פתוח ומסומן — שום דבר לא נסגר לבד). אין מעבר / אין ספירה מהשרת / 0 ⇒ null (בלי הודעה). טהור. */
+export function sourceSwitchNotice(from: SourceSystem, to: SourceSystem, preview: Partial<Record<SourceSystem, number>> | undefined): string | null {
+  if (from === to || !preview) return null;
+  const n = preview[to];
+  if (!n || n <= 0) return null;
+  const many = n === 1 ? 'חשבונית פתוחה אחת' : `${n} חשבוניות פתוחות`;
+  const prev = from === 'csv' ? 'מהקובץ' : `מ${/^[A-Za-z]/.test(sourceLabel(from)) ? '-' : ''}${sourceLabel(from)}`;
+  if (to === 'csv') {
+    return `${many} ${prev} ${n === 1 ? 'תעבור' : 'יעברו'} לניהול דרך הקובץ. תזכורות ${n === 1 ? 'עליה ימתינו לאישורכם עד שתופיע' : 'עליהן ימתינו לאישורכם עד שיופיעו'} בקובץ שתעלו, או עד שתסמנו «שולם». שום חשבונית לא תיסגר לבד.`;
+  }
+  const lbl = sourceLabel(to);
+  const to_ = `${/^[A-Za-z]/.test(lbl) ? '-' : ''}${lbl}`;
+  return `${many} שלא ${n === 1 ? 'הגיעה' : 'הגיעו'} מ${to_} ${n === 1 ? 'תיבדק' : 'ייבדקו'} מול ${lbl} בסנכרון הראשון. מה שלא יימצא שם יישאר פתוח, יסומן לבדיקה, ותזכורות עליו יחזרו לאישורכם. שום חשבונית לא תיסגר לבד.`;
+}
+/** מנהל 488 (מבקר 305🟡 I): כותרת המשנה במסך החשבוניות — לפי מקור העסק, לא «חשבונית ירוקה» קבוע.
+ *  עסק CSV (או מקור ‎type=csv‎ אחרי ייבוא בלי API) ⇒ «מיובא מקובץ CSV»; מערכת API ⇒ «מסונכרן מ<המערכת>».
+ *  בדמו ⇒ נוסח הדמו הקודם (ביט-זהה). חי בלי הגדרות מהשרת (sys חסר) ⇒ חשבונית ירוקה, כמו `sourceLabel`. טהור. */
+export function invoicesSourceLine(live: boolean, sys: SourceSystem | undefined, type?: 'api' | 'csv'): string {
+  if (!live) return 'מסונכרן מחשבונית ירוקה (דמו)';
+  if (sys === 'csv' || type === 'csv') return 'מיובא מקובץ CSV — מתעדכן כשמעלים קובץ חדש';
+  const label = sys === 'greeninvoice' || sys === undefined ? 'חשבונית ירוקה' : sourceLabel(sys);
+  return `מסונכרן ${/^[A-Za-z]/.test(label) ? 'מ-' : 'מ'}${label} (sandbox מדומה)`;   // «מ-iCount», «מרווחית»
+}
 export interface DesignSettings {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
   sms: { primary: string; backup: string; sender: string };
@@ -20,11 +45,38 @@ export interface DesignSettings {
     // מהשרת (DESIGN.md §3ב). אופציונלי — שרת ישן בלי הבחירה ⇒ חשבונית ירוקה
     system?: SourceSystem; system_label?: string; docs_verified?: string;
     secrets?: Record<string, 'set' | 'missing'>; key_intake?: string;
+    /** מנהל 506: כמה חשבוניות פתוחות יושפעו ממעבר לכל מקור אחר (ספירה בלבד). שרת ישן ⇒ חסר ⇒ בלי הודעה. */
+    switch_preview?: Partial<Record<SourceSystem, number>>;
   };
   cadence_days: number[];
   rules: { max_reminders: number; window: string; friday_and_holiday_eve?: string; approval: string };
   pricing?: { month_ils: number; year_ils: number; trial_days: number; card_required: boolean };
+  /** מנהל 565: מקור השם (manual/greeninvoice/default) ושער האישור החד-פעמי לשם שסומן כפרסומי. שרת ישן ⇒ חסר. */
+  business_name_source?: string;
+  business_name_promo?: { needs_ack: boolean; acked: { name: string; by: string; at: string } | null; explain: string };
+  /** מנהל 606: הגדרות שמורות שנפגמו ואופסו לברירת המחדל (מפתחות). חסר כשאין / בשרת ישן. */
+  corrupt_settings?: string[];
 }
+/** מנהל 609 (מבקר 395 · JJJJJ): שמות עבריים להגדרות שהשרת עלול לאפס (settings_api.EDITABLE + holidays). */
+export const SETTING_LABEL: Record<string, string> = {
+  business_name: 'שם העסק', sms_sender_id: 'שם השולח ב-SMS', payment_provider: 'ספק התשלום',
+  payment_link: 'קישור התשלום', email_reply_to: 'כתובת התשובה (Reply-To)', extra_holidays: 'ימי חג נוספים',
+  holidays: 'ימי חג נוספים', sms_two_way: 'תשובות ב-SMS', owner_name: 'שם בעל העסק', vat_id: 'מספר עוסק/ח.פ.',
+  source_system: 'מקור הנתונים',
+};
+/** מנהל 609: 606 איפס הגדרה פגומה לברירת המחדל בשקט מבחינת המסך ⇒ הודעה גלויה. אין ⇒ null. */
+export function corruptSettingsText(keys: readonly string[] | undefined | null): string | null {
+  const names = [...new Set((keys ?? []).map(k => SETTING_LABEL[k] ?? k))];
+  if (!names.length) return null;
+  const head = names.length === 1 ? 'הגדרה שמורה אחת נפגמה ואופסה' : `${names.length} הגדרות שמורות נפגמו ואופסו`;
+  return `${head} לברירת המחדל: ${names.join(', ')}. בדקו את הערכים למטה ושמרו אותם מחדש.`;
+}
+/** מנהל 565: השרת דחה שם שסומן כפרסומי וממתין לאישור חד-פעמי (לא חסימה). */
+export const PROMO_ACK_FIELD = 'business_name_promo_ack';
+/** מנהל 574: ההודעה הקצרה ליד «שמירה» כשהשרת דורש אישור לשם (במקום ההסבר המלא עם שם השדה הטכני). */
+export const PROMO_ACK_ERR = 'שם העסק צריך אישור חד-פעמי — סמנו «זה השם האמיתי של העסק» בתיבה למעלה ושמרו שוב';
+export const needsPromoAck = (s: DesignSettings | null, err: string | null) =>
+  !!s?.business_name_promo?.needs_ack || !!err?.includes(PROMO_ACK_FIELD) || !!err?.includes(PROMO_ACK_ERR);
 export interface SettingsForm {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
   sender: string; pay_provider: PayProvider; pay_url: string;
@@ -105,6 +157,17 @@ export function validate(f: SettingsForm): Partial<Record<keyof SettingsForm, st
   if (f.pay_url && !/^https:\/\/\S+$/.test(f.pay_url)) e.pay_url = 'כתובת https מלאה';
   return e;
 }
+/** מנהל 624: למה «שמירה» כבויה — רשימת סיבות קבועה (busy · clean · owner · err:<שדה>). ריק ⇒ זמינה.
+ *  היה: תנאי inline ב-disabled; הבהוב live.mjs שלב 25 (323ℹ️, 623) הראה «כבויה, יש שינויים, אין שגיאה גלויה» ולא אמר
+ *  איזה מהשלושה. הכפתור חושף data-block ⇒ saveDiag ב-e2e מדווח את הסיבה. */
+export function saveBlockers(s: { busy: boolean; dirty: boolean; ownerOnly: boolean; errs: Partial<Record<string, string>> }): string[] {
+  const r: string[] = [];
+  if (s.busy) r.push('busy');
+  if (!s.dirty) r.push('clean');
+  if (s.ownerOnly) r.push('owner');
+  for (const k of Object.keys(s.errs).sort()) if (s.errs[k]) r.push('err:' + k);
+  return r;
+}
 /** ספרת ביקורת של מספר עוסק/ח.פ. (כמו בשרת). */
 export function vatOk(v: string): boolean {
   if (!/^\d{9}$/.test(v)) return false;
@@ -120,6 +183,9 @@ const FIELD_HE: Record<string, string> = {
 };
 /** הודעת 422 מהשרת ⇒ עברית (קודי שדה של pydantic מתורגמים; טקסט עברי נשאר כמו שהוא). */
 export function explainSettingsError(detail: string): string {
+  // מנהל 574 (נמצא ב-e2e app-promo-ack): שם שסומן כפרסומי ⇒ ההסבר המלא כבר בתיבת האישור. כאן היה משוכפל כולו,
+  // עם שם השדה הטכני «(business_name_promo_ack)» ⇒ שורה קצרה שמפנה לתיבה.
+  if (detail.includes(PROMO_ACK_FIELD)) return PROMO_ACK_ERR;
   return detail.split('; ').map(part => {
     const m = /^(\w+): (.*)$/.exec(part);
     if (!m) return part;

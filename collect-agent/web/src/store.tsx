@@ -9,9 +9,10 @@ import { TOKEN_KEY, readToken } from './lib/auth.ts';
 const sessionStore = () => { try { return sessionStorage; } catch { return undefined; } };
 import type { WeekPoint } from './lib/series.ts';
 import { systemNotices, type Notice } from './lib/notices.ts';
-import { ALREADY_APPROVED, alreadyDone, retryDelayMs } from './lib/failure.ts';
+import { ALREADY_APPROVED, alreadyDone, failPrefix, refreshOnReturn, retryDelayMs } from './lib/failure.ts';
 import { settingsDraft } from './lib/settings.ts';
 import { toastMs } from './lib/toast.ts';
+import { reminderQueuedText } from './lib/draftQueue.ts';
 
 /** locked = שרת חי שדורש קוד גישה (401) — לא נופלים למוק בשקט.
  *  error = יש שרת (או שיש בלשונית כניסה שמורה) אבל הטעינה נכשלה — מסך שגיאה עם «נסו שוב», לא נתוני מוק. */
@@ -35,6 +36,8 @@ interface Ctx {
   series: WeekPoint[] | null;
   /** /dashboard send_window — לבאנר פקיעת לוח החגים */
   sendWindow: Dashboard['send_window'] | null;
+  /** b050cc8: באנר «העלו קובץ CSV עדכני» */
+  csvFreshness: Dashboard['csv_freshness'] | null;
   /** critic סבב 177: עצירת שליחה אחרי שחזור (null = אין) — לבאנר החידוש */
   restoreHold: RestoreHold | null;
   /** הדבקת קוד גישה (מצב locked) ⇒ ניסיון חיבור מחדש. */
@@ -60,7 +63,7 @@ interface Ctx {
   notices: Notice[];
   customerOf: (id: string) => Customer;
   approveAndSend: (invoiceId: string, step: Step, channels: Channel[], opts?: { confirmOpen?: boolean; confirmAmount?: boolean; seenHash?: string }) => Promise<void>;
-  markPaid: (invoiceId: string) => void;
+  markPaid: (invoiceId: string) => void | Promise<void>;
   reload: () => Promise<void>;
   toast: string | null;
   showToast: (t: string) => void;
@@ -83,6 +86,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [totals, setTotals] = useState<Dashboard['totals'] | null>(null);
   const [series, setSeries] = useState<WeekPoint[] | null>(null);
   const [sendWindow, setSendWindow] = useState<Dashboard['send_window'] | null>(null);
+  const [csvFreshness, setCsvFreshness] = useState<Dashboard['csv_freshness'] | null>(null);
   const [restoreHold, setRestoreHold] = useState<RestoreHold | null>(null);
   const [outbox, setOutbox] = useState<OutMsg[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -114,7 +118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // הפעלה 145: סשן שפג ⇒ מה שהוקלד בהגדרות נשמר בזיכרון ויוחזר אחרי כניסה; יציאה יזומה מוחקת אותו
     if (note) settingsDraft.keep = settingsDraft.value !== null; else { settingsDraft.value = null; settingsDraft.keep = false; settingsDraft.owner = null; }
     closeToast();   // הפעלה 151: הודעת כשל עם שם לקוח או סכום לא נשארת מעל מסך הכניסה
-    setMe(null); setCustomers([]); setInvoices([]); setPendingBy(new Map()); setMergedBy(new Map()); setTotals(null); setSeries(null); setSendWindow(null); setRestoreHold(null);
+    setMe(null); setCustomers([]); setInvoices([]); setPendingBy(new Map()); setMergedBy(new Map()); setTotals(null); setSeries(null); setSendWindow(null); setCsvFreshness(null); setRestoreHold(null);
     setOutbox([]); setPlans([]); setDrafts([]); setNotices([]);
     setAuthNote(note); setStale(false); setMode('locked');
   }, [closeToast]);
@@ -134,20 +138,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMe(who);
     const m = fromDashboard(d, p);
     setCustomers(m.customers); setInvoices(m.invoices); setPendingBy(m.pendingBy); setMergedBy(m.mergedBy); setToday(m.today);
-    setTotals(d.totals); setSeries(d.series ?? null); setSendWindow(d.send_window ?? null); setRestoreHold(d.restore_hold ?? null); setOutbox(o.messages); setPlans(pl); setDrafts(dr); setNotices(systemNotices(ib));
+    setTotals(d.totals); setSeries(d.series ?? null); setSendWindow(d.send_window ?? null); setCsvFreshness(d.csv_freshness ?? null); setRestoreHold(d.restore_hold ?? null); setOutbox(o.messages); setPlans(pl); setDrafts(dr); setNotices(systemNotices(ib));
     // שם העסק בחי = ההגדרות בשרת (GET /settings). גבי מכירות, ערכת בטא: קודם נלקח רק מקידומת הודעות ה-SMS,
     // ולפני האישור הראשון (outbox ריק) נשאר שם עסק הדמו («סטודיו לוטם עיצוב», «בוקר טוב, לוטם») — עסק בבטא
     // היה רואה שם של עסק אחר. נפילה לקידומת ההודעות רק כשההגדרות לא זמינות.
     const fromSettings = st?.business_name?.trim();
     const biz = fromSettings || o.messages.find(x => x.channel === 'sms')?.body.split(':')[0];
     if (biz && biz.length <= 40) setBusiness(b => ({ ...b, name: biz, ownerName: st?.owner_name?.trim() || biz }));
+    // מנהל 488 (מבקר 305🟡 I): מקור העסק מהשרת ⇒ כותרת מסך החשבוניות לפי המקור (עסק CSV לא «מחשבונית ירוקה»)
+    const src = st?.source;
+    if (src?.system || src?.type) setBusiness(b => ({ ...b, ...(src.system ? { sourceSystem: src.system } : {}),
+      dataSource: src.system === 'csv' || src.type === 'csv' ? 'csv' : 'api' }));
     return true;
   }, []);
   // 401 באמצע עבודה (הסשן פג אחרי 12 ש׳, העובד הושבת, יציאה מלשונית אחרת) ⇒ חזרה למסך הכניסה עם הסבר,
   // בלי להשאיר נתוני חייבים על המסך. לפני הכניסה (מצב locked) 401 הוא פשוט «קוד שגוי».
+  const lastOk = useRef(0);   // מנהל 403: זמן הרענון המוצלח האחרון (לרענון בחזרה ללשונית)
   const reload = useCallback(async () => {
     const seq = loadSeq.current + 1;   // המספר שהרענון הזה יקבל ב-load
-    try { if (await load()) { setStale(false); setDataSeq(n => n + 1); } } catch (e) {
+    try { if (await load()) { lastOk.current = Date.now(); setStale(false); setDataSeq(n => n + 1); } } catch (e) {
       if (e instanceof AuthError) { if (modeRef.current === 'live') dropSession('תוקף הכניסה פג. היכנסו שוב כדי להמשיך'); }
       // הפעלה 142: רענון שנכשל (5xx/רשת) במצב חי נבלע בשקט והמסך המשיך להציג נתונים ישנים בלי סימן.
       else if (modeRef.current === 'live' && seq === loadSeq.current) setStale(true);
@@ -183,6 +192,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { off = true; window.clearTimeout(timer); window.removeEventListener('online', now); document.removeEventListener('visibilitychange', now); };
   }, [mode, stale, reload]);
 
+  // מנהל 403 (ממצא QA 401): הנתונים עדכניים (לא stale) אבל ייתכן שהשתנו ממכשיר אחר — ייבוא קובץ בטלפון השאיר את
+  // המחשב עם כרטיס שכבר ירד. חזרה ללשונית אחרי ≥60 ש׳ מהרענון המוצלח האחרון ⇒ רענון שקט. כשל ⇒ הפס של 142
+  // (stale) והלולאה שלמעלה; 401 ⇒ מסך הכניסה. stale ⇒ הלולאה שלמעלה כבר מטפלת, לא כפול.
+  useEffect(() => {
+    if (mode !== 'live' || stale) return;
+    const onVis = () => {
+      if (document.visibilityState !== 'visible' || !refreshOnReturn(lastOk.current, Date.now())) return;
+      lastOk.current = Date.now();   // לא שני רענונים מחזרות מהירות; הצלחה תעדכן שוב
+      void reload().catch(() => { /* reload כבר סימן stale / העביר לכניסה */ });
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [mode, stale, reload]);
+
   // הפעלה 141: טעינה שנכשלת אחרי שהשרת ענה ל-/health (או כשיש כניסה שמורה והשרת לא עונה) נפלה למוק בשקט,
   // ובעל עסק מחובר ראה לקוחות וסכומים בדויים כאילו הם שלו. עכשיו: מצב error עם «נסו שוב». מוק = רק כשאין שרת ואין כניסה.
   const gen = useRef(0);
@@ -211,7 +234,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const live = mode === 'live';
     const customerOf = (id: string) => customers.find(c => c.id === id)!;
     return {
-      mode, health, today, business, setBusiness, customers, invoices, totals, series, sendWindow, restoreHold, outbox,
+      mode, health, today, business, setBusiness, customers, invoices, totals, series, sendWindow, restoreHold, csvFreshness, outbox,
       unlock: async (token: string) => {
         try { sessionStorage.setItem(TOKEN_KEY, token.trim()); } catch { /* פרטי/חסום */ }
         try { await reload(); setAuthNote(null); setMode('live'); return 'ok'; } catch (e) {
@@ -251,10 +274,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           try { await api.approve(p.reminderId, !!opts?.confirmOpen, !!opts?.confirmAmount, opts?.seenHash); }
           catch (e) { if (!alreadyDone(e, 'approved')) throw e; already = true; }
           // הפעלה 143: האישור כבר נרשם בשרת. כשל בשליחה/ברענון שאחריו לא מוצג כ«לא אושר» (היה מטעה ⇒ ניסיון חוזר).
-          let r: { sent: unknown[] };
+          let r: { sent: unknown[]; held?: string | null };
           try { r = await api.dispatch(); } catch (e) { if (e instanceof AuthError) throw e; r = { sent: [] }; }
           await reload().catch(() => { /* stale ⇒ הפס «הנתונים לא עודכנו»; 401 ⇒ מסך הכניסה */ });
-          showToast(`${already ? ALREADY_APPROVED : '✓ אושר'} · ${r.sent.length ? `${r.sent.length} תזכורות יצאו ב-dry-run (ביומן היוצאים)` : 'נכנס לתור — ייצא בחלון השליחה הבא'} · לא נשלחה הודעה אמיתית`);
+          showToast(`${already ? ALREADY_APPROVED : '✓ אושר'} · ${r.sent.length ? `${r.sent.length} תזכורות יצאו ב-dry-run (ביומן היוצאים)` : reminderQueuedText(r.held)} · לא נשלחה הודעה אמיתית`);
           return;
         }
         setInvoices(list => list.map(i => i.id !== id ? i : {
@@ -263,9 +286,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         showToast('✓ אושר ונכנס לתור השליחה (דמו — לא נשלחה הודעה אמיתית)');
       },
-      markPaid: id => { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); },
+      markPaid: async id => {
+        if (!live) { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); return; }
+        // מנהל 490 (מבקר 307🟡 M): בחי — POST /invoices/{iid}/mark-paid. השרת סוגר, מבטל תזכורות ומוריד כרטיס «שילמתי».
+        // 400 «כבר לא פתוחה» (לחיצה כפולה / מכשיר אחר) ⇒ הודעת כשל + רענון, בלי «סומן».
+        try { await api.markPaid(Number(id)); }
+        catch (e) {
+          if (e instanceof AuthError) throw e;
+          await reload().catch(() => { /* stale */ });
+          showFail(failPrefix('לא סומן כשולם', (e as Error).message)); return;
+        }
+        await reload().catch(() => { /* stale ⇒ הפס «הנתונים לא עודכנו» */ });
+        showToast('✓ סומן כשולם — התזכורות ללקוח/ה על החשבונית הזו בוטלו');
+      },
     };
-  }, [mode, health, today, business, customers, invoices, pendingBy, mergedBy, totals, series, sendWindow, restoreHold, outbox, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, me, authNote, stale, dataSeq, dropSession, connect]);
+  }, [mode, health, today, business, customers, invoices, pendingBy, mergedBy, totals, series, sendWindow, restoreHold, csvFreshness, outbox, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, me, authNote, stale, dataSeq, dropSession, connect]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 export const useApp = () => {

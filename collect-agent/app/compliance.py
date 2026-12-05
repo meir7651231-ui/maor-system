@@ -37,6 +37,10 @@ LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("pressure", r"!!|[!\u2757\u2755]{2,}|\U0001F6A8|\u26A0|\U0001F198|"
                  r"דחוף|מיידי|מייד(?![\w])|ללא דיחוי|\b[A-Z]{4,}\b"),
 )
+# מבקר 356 RRR: «צעקה» באותיות גדולות נבדקת על הנוסח **בלי** שם העסק המדויק — «FREE Spirit» הוא שם, לא צעקה.
+# מילות הלחץ («דחוף», «!!», 🚨) נבדקות כרגיל גם בתוך השם.
+PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
+_PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")
 MARKETING_BLACKLIST: tuple[tuple[str, str], ...] = (
@@ -75,7 +79,15 @@ PAYMENT_APPS: tuple[tuple[str, str], ...] = (
 BRANDS = INSTITUTION + PAYMENT_APPS
 # שם שולח (Sender ID, לטיני עד 11 תווים): "BankLeumi"/"PayBox" = התחזות. ללא גבולות מילה (אין רווחים)
 _SENDER_BRANDS = re.compile(r"bank|leumi|poalim|discount|mizrahi|tefahot|mercantile|otsar|otzar|"
-                            r"yahav|massad|pagi|onezero|paybox|pepper|police|misim|^bit$|^bitpay", re.I)
+                            r"yahav|massad|pagi|onezero|paybox|pepper|police|misim|^bit\d*$|^bitpay|"
+                            # מבקר 347 KKK: חברות אשראי/תשלום ורשויות — «Isracard», «Visa», «TaxIL», «Gov», «BTL»
+                            r"isracard|paypal|mastercard|diners|(?<![a-z])visa(?!ge)|(?<![a-z])amex|"
+                            r"(?<![a-z])idf|(?<![a-z])gov(?!in)|(?<![a-z])btl|bituach|(?<![a-z])tax(?!i(?!l))|"
+                            r"israelpost|mishtara|tzahal|"
+                            # מבקר 348 MMM: תעתיק עברי של רשויות גובות/אוכפות — «Hotzlap», «MasHachnasa», «Arnona»,
+                            # «Iriya», «Bituah», «DoarIsrael», «IEC» (חברת החשמל)
+                            r"hotz[ae]?lap|hozlap|hotsalap|hachnasa|hahnasa|arnona|(?<![a-z])iriy?a(?![a-z])|(?<![a-z])iriyat|"
+                            r"bituah|(?<![a-z])doar(?:israel|$|\d)|(?<![a-z])iec(?![a-z])", re.I)
 
 
 # critic 167: רשויות שמותרות בגוף הודעה («ביטוח לאומי» בהסבר) אבל לא כ**שם השולח/פותח** («מס הכנסה: שלום…»)
@@ -91,13 +103,159 @@ def invisible_chars(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cf" for ch in text or "")
 
 
+# מבקר 356 RRR: שם העסק פטור מ-MARKETING_BLACKLIST (מילה כמו «מבצע»/«חדש»/«הנחה» בשם לגיטימי). מה שעדיין
+# הופך את השם לפרסומת שפותחת כל SMS: מילת קריאה לפעולה/ויתור — תמיד; מילת מבצע **עם הצעה** (מספר, %, ₪, !, חינם).
+_PROMO_ALWAYS = (r"קופון|הצטרפ\w*|הירשמו|הרשמו|נשלח באמצעות|מוצר חדש|שירות חדש|מחילה|נוותר|לוותר על|נמחק את|"
+                 r"פטור מ|(?i:\b(?:coupon|promo\s*code|subscribe|sign\s*up|join\s+now)\b)")
+_PROMO_WORD = (r"מבצע|הנחה|הנחת|הנחות|(?<![\w])חדש(?:ה|ים|ות)?(?![\w])|"
+               r"(?<![\w])(?:ה|ב|ו)?(?:סייל|ספיישל|דיל)(?:ים)?(?![\w])|"
+               # מנהל 560 VVV: מחלקת «מחיר/הצעה» — מילה אחת עדיין מותרת («מחיר למשתכן יעוץ», «מחיר טוב שיווק»);
+               # רק עם מגביר/מילת מבצע נוספת: «מחיר מבצע», «מחיר מיוחד», «הצעה בלעדית», «מחירי רצפה»
+               r"(?<![\w])(?:ה|ב|ו|וה|בה)?(?:מחיר|מחירי|מחירים|הצעה|הצעת|הצעות)(?![\w])|"
+               r"(?i:\b(?:sale|free|discount|promo|deal|offer|price|prices)\b)")
+_PROMO_OFFER = r"\d|%|₪|\$|!|חינם|מתנה|(?i:\b(?:off|now)\b)"
+# מבקר 357 SSS: צירוף פרסומי בלי ספרה/«!» — שתי מילות מבצע («מבצע הנחה», «מבצע חדש»), מילת מבצע + מגביר
+# («הנחה מיוחדת», «מבצעי סוף שנה»), או קריאה לקנייה («קנו עכשיו»). מילת מבצע אחת בשם («מבצע אריזות») — מותרת.
+_PROMO_CTA = (r"(?:קנו|קנה|הזמינו|הזמן|רכשו|מהרו|תזמינו|תקנו|תרכשו|הזמיני|קני)[\s\-]+(?:עוד[\s\-]+)?"
+              r"(?:עכשיו|היום|מיד|מהר|בזול|ותחסכו|ותרוויחו)"
+              # מנהל 560 VVV — מחלקות שהן פרסומת **בפני עצמן** (בלי מילת מבצע):
+              # דחיפות: «רק היום», «לזמן מוגבל», «עד גמר המלאי», «אל תפספסו»
+              r"|(?<![\w])רק[\s\-]+(?:היום|עכשיו|השבוע|החודש|הלילה|בסופ[\"״']?ש)(?![\w])|לזמן מוגבל|"
+              r"עד[\s\-]+(?:גמר|סוף|תום)[\s\-]+ה?מלאי|לפני שנגמר|(?<![\w])אל[\s\-]+ת(?:פספס|חמיצ|חכ)\w*"
+              # חינם (בעברית — אין שם עסק שזו קריאתו; «FREE Spirit» באנגלית נשאר מותר)
+              r"|(?<![\w])[בו]?חינם(?![\w])|שובר(?:י)?[\s\-]+(?:מתנה|הנחה|קנייה|זיכוי)|"
+              # חיסול: «מכירת חיסול», «חיסול מלאי/כללי/מוחלט» (לא «חיסול מזיקים»)
+              r"מכיר(?:ת|ות)[\s\-]+(?:חיסול|סוף|ענק)|חיסול[\s\-]+(?:ה)?(?:מלאי|כללי|כולל|מוחלט|סופי|עונה|קולקציה)|"
+              # נוסחאות מחיר: «1+1», «קנה 1 קבל 1», «2 ב-100», «הכל ב-10» (לא «24 ב-7», לא «הכל בשקל»)
+              r"\d+\s*\+\s*\d+|(?:קנה|קנו|קני)[\s\-]+\S+[\s\-]+(?:קבל|קבלו|קבלי)(?![\w])|"
+              r"(?<![\w])\d+[\s\-]*ב[\s\-־]*\d{2,}(?!\d)|(?<![\w])הכל[\s\-]+ב[\s\-־]*(?:\d|חצי)|"
+              # אירועי-מכירה בשם: «בלאק פריידי», «Black Friday», «Cyber Monday»
+              r"בלאק[\s\-]+פריי?די|סייבר[\s\-]+מאנדיי|(?i:\b(?:black[\s\-]+friday|cyber[\s\-]+monday)\b)|"
+              # מילת מבצע באנגלית צועקת (אותיות גדולות): «SALE», «DEAL» — «Sale Engineering» נשאר מותר
+              r"\b(?:SALE|SALES|DEAL|DEALS|PROMO|DISCOUNT)\b"
+              # מנהל 559 UUU: ציווי-קנייה שאין לו קריאה לגיטימית כשם עסק — תמיד פרסומת («חסלו מלאי», «רוצו לקנות»)
+              r"|(?<![\w])(?:חסלו|נצלו|תפסו|רוצו|מהרו|הזדרזו|תזדרזו|מהרי|רוצי)(?![\w])"
+              r"|(?i:\b(?:buy|shop|order)\s+(?:now|today)\b|\bhurry\b)")
+# מנהל 561 WWW (מבקר 360 — התאמת-יתר: 13/30 בסט מוחזק): מחלקת **תנאי-הצעה** — ביטוי שמתאר את תנאי העסקה
+# ולא את העסק עצמו; פרסומת בפני עצמו (בלי מילת מבצע). כל מחלקה מנוסחת כמבנה תחבירי, לא כרשימת דוגמאות:
+# הזדמנות+נדירות · הגבלת-זמן/דדליין · «בלי/ללא» + עלות · החזר כספי · מתנה/הטבה «לכל קונה»/«בקנייה מעל» ·
+# אידיומים באנגלית (last chance / flash sale / free shipping / today only…).
+_PROMO_TERMS = (r"(?<![\w])הזדמנו(?:ת|יות)[\s\-]+"
+                r"(?:אחרונ\w*|חד[\s\-]?פעמי\w*|נדיר\w*|של[\s\-]+פעם|שלא[\s\-]+תחזור|בלעדי\w*)"
+                # הגבלת זמן: «מוגבל ל-24 שעות», «48 שעות בלבד», «72 שעות אחרונות» (לא «מוקד 24 שעות»)
+                r"|מוגב(?:ל|לת|לים|לות)[\s\-]+ל[\s\-־]*(?:\d|שע|יומ|ימ|זמן|כמות|מלאי)"
+                r"|\d+[\s\-]*(?:שעות|ימים|דקות|שעה|יום)[\s\-]+(?:בלבד|אחרונ\w*|נותר\w*)"
+                # דדליין: «עד חצות», «עד מחר», «עד מוצ"ש», «עד סוף היום/השבוע» (לא «עד הבית»)
+                r"|(?<![\w])רק[\s\-]+עד(?![\w])"
+                r"|(?<![\w])עד[\s\-]+(?:חצות|מחר|הערב|הלילה|מוצ[\"״']?ש|מוצאי[\s\-]+שבת|ה?שעה[\s\-]+\d|"
+                r"סוף[\s\-]+ה(?:יום|שבוע|חודש|ערב))(?![\w])"
+                # «בלי/ללא» + עלות: «בלי מע"מ», «תשלומים ללא ריבית», «ללא דמי משלוח» (לא «ללא גבולות הפקות»)
+                r"|(?<![\w])(?:בלי|ללא|אפס)[\s\-]+(?:מע[\"״']?מ|ריבית|עמל(?:ה|ות)|דמי[\s\-]+\w+|התחייבות|מקדמה|"
+                r"תוספת[\s\-]+(?:מחיר|תשלום)|תשלום[\s\-]+נוסף|עלות)(?![\w])"
+                # החזר כספי: «החזר כספי מלא», «כסף בחזרה» (לא «החזר מס יועצים»)
+                r"|החזר[\s\-]+(?:ה)?כספי|כסף[\s\-]+בחזרה|(?:100|מאה)[\s\-]*%?[\s\-]*(?:אחריות|שביעות)"
+                # הטבה לפי קנייה: «מתנה לכל קונה», «בכל הזמנה», «בקנייה מעל 200» (לא «כל קונה יועצים»)
+                r"|(?<![\w])(?:ל|ב|עם[\s\-]+)כל[\s\-]+ה?(?:קונה|קונים|רוכש\w*|מזמי\w*|לקוח\w*|נרש\w*|קני(?:י)?ה|"
+                r"רכישה|הזמנה)(?![\w])|(?<![\w])ב(?:קני(?:י)?ה|רכישה|הזמנה|קנית)[\s\-]+(?:מעל|של|ב|מ)"
+                # אנגלית: אידיומים של מבצע (לא «Last Mile», «Flash Studio», «Free Lancers», «Limited Edition»)
+                r"|(?i:\b(?:last[\s\-]+chance|final[\s\-]+sale|flash[\s\-]+(?:sale|deal|offer)|today[\s\-]+only|"
+                r"limited[\s\-]+(?:time|offer|stock|quantit\w*)|while[\s\-]+(?:supplies|stocks?)[\s\-]+last|"
+                r"act[\s\-]+fast|don['’]?t[\s\-]+miss|free[\s\-]+(?:shipping|delivery|gift|trial|returns|"
+                r"consultation|installation|sample)|money[\s\-]+back|no[\s\-]+(?:vat|interest|fees?)|"
+                r"(?:\d+\s*%|half)[\s\-]+off)\b)")
+# מנהל 559 UUU (שארית SSS — משפחת «רשימת מילים»): במקום מילים בודדות — **מחלקות** עם כל הנטיות
+# (זכר/נקבה/רבים, ה-הידיעה): תואר-הייפ (מטורף/ענקית/מדהים/לוהט…) ומילת-זמן-מבצעית (השבוע/החודש/היום/לזמן מוגבל).
+# הכלל עצמו נשאר מבני: רק **יחד עם** מילת מבצע — «ענק הבנייה»/«בית מיוחד» (בלי מילת מבצע) מותרים.
+_ADJ_SFX = r"(?:ה|ת|י|ית|ים|ות|יים|יות)?"
+_PROMO_INTENS = (r"(?<![\w])ה?(?:מיוחד|בלעדי|ענק|ענקי|מטורף|מטורפ|משוגע|מדהים|אדיר|לוהט|מטריף|מטריפ|הורס|"
+                 r"שווה|שוו|חם|חמ|פצצה|פצצת|מושלם|בטירוף|מטורפים|קטלני|קטלנ|היסטורי|ענקיות|ענקיים|"
+                 # מנהל 560 VVV: אחרון/מיוחד-מחיר/זול/רצפה/חצי + חג/עונה לא-מיודעים (רק עם מילת מבצע)
+                 r"אחרון|אחרונ|זול|נמוך|נמוכ|רצפה|חצי|מנצח|חג|חגי|חגים|ראש השנה|פסח|סוכות|חנוכה|פורים|"
+                 r"קיץ|חורף|אביב|סתיו|"
+                 # מנהל 561 WWW: תואר-מחיר («מחיר היכרות/השקה/עלות») — רק עם מילת מבצע («השקה מערכות» מותר)
+                 r"היכרות|הכרות|השקה|עלות|מבצעי|חד[\s\-]?פעמי)"
+                 + _ADJ_SFX + r"(?![\w])"
+                 r"|סוף[\s\-]+ה?(?:שנה|עונה|שבוע)|חיסול|לזמן מוגבל|לפני שנגמר|עד גמר המלאי|"
+                 r"(?<![\w])(?:ה|לה|של ה)(?:שבוע|חודש|יום|לילה|סופ[\"״']?ש|חג|קיץ|חורף|שנה)(?![\w])|"
+                 r"(?<![\w])ש?לא[\s\-]+(?:תאמינו|תאמין|יאמן|ייאמן|יחזור|יחזרו|היה|היו|תמצאו|נראה|נראו)(?![\w])|"
+                 r"(?<![\w])הכי[\s\-]+\w+|ל?חברי[\s\-]+ה?מועדון|(?<![\w])ל(?:חברים|מנויים|לקוחות)(?![\w])|"
+                 r"(?i:\b(?:special|mega|super|hot|best|lowest|big|great|limited|exclusive|clearance|crazy|huge|amazing|"
+                 r"(?:of\s+the|this)\s+(?:week|day|month)|weekend|today)\b)")
+# אותיות גדולות בשם מותרות (מותג), אבל לא מילות לחץ באנגלית
+_NAME_PRESSURE = (r"(?i:\b(?:pay[\s\-_]*(?:now|today|immediately)|act[\s\-_]*now|urgent|asap|final\s+notice|"
+                  r"warning|alert|action\s+required|immediately|overdue)\b)")
+
+
+def _promo_count(name: str) -> int:
+    pf = _PROMO_WORD.translate(_FINALS)
+    return max((max(len(re.findall(_PROMO_WORD, v)), len(re.findall(pf, v.translate(_FINALS))))
+                for v in _variants(name)), default=0)
+
+
+# מנהל 560: «הצעת מחיר» הוא צירוף אחד (שירות — «הצעות מחיר בע"מ»), לא שתי מילות מבצע
+_QUOTE_PHRASE = re.compile(r"(?<![\w])(הצע(?:ה|ת|ות))[\s\-]+(ה?מחיר(?:ים)?)(?![\w])")
+
+
+def _promo_name(name: str) -> bool:
+    name = _QUOTE_PHRASE.sub(r"\1_\2", name)
+    if _hit(_PROMO_ALWAYS, name) or _hit(_PROMO_CTA, name) or _hit(_PROMO_TERMS, name):
+        return True
+    if not _hit(_PROMO_WORD, name):
+        return False
+    return _hit(_PROMO_OFFER, name) or _hit(_PROMO_INTENS, name) or _promo_count(name) >= 2
+
+
+# מנהל 565 (הכרעת Grok על XXX): מסווג שם-ההצעה **מוקפא** — לא מרחיבים מחלקות. שם שסומן כפרסומי ("marketing")
+# אינו חסימה שקטה אלא דורש אישור חד-פעמי מפורש של בעל העסק (`settings_api.PROMO_ACK_KEY`). שיעור ההחטאה הנמדד
+# (סט מוחזק 361: 20/30) הוא מגבלה ידועה ומוצהרת ב-STATUS. ויתור/מחילה על חוב בשם העסק — לא ניתן לאישור (טענה
+# מטעה על החוב, לא פרסומת).
+PROMO_ACKABLE = "marketing"
+_NAME_WAIVER = r"מחילה|נוותר|לוותר על|נמחק את|פטור מ|נשלח באמצעות"
+
+
+def promo_business_name(name: str) -> bool:
+    """המסווג הקיים (מוקפא) — האם שם העסק נראה כפרסומת. שימוש: שער האישור החד-פעמי."""
+    return _promo_name(name or "")
+
+
 def business_name_violations(name: str) -> list[str]:
     """שם העסק (בהגדרות): צירוף בנק/רשות ⇒ חסום (התחזות). אפליקציות תשלום בשם העסק — מותרות."""
     out = [n for n, pat in INSTITUTION if re.search(pat, name or "")]
+    if _promo_name(name or ""):
+        out.append("marketing")
+        if _hit(_NAME_WAIVER, name or ""):
+            out.append("waiver_claim")   # מנהל 565: לא ניתן לאישור
+    if _hit(_NAME_PRESSURE, name or ""):
+        out.append("pressure")
     if "brand_authority" not in out and re.search(NAME_ONLY_AUTHORITIES, name or ""):
         out.append("brand_authority")
     if invisible_chars(name):
         out.append("invisible_chars")
+    return out
+
+
+# מבקר 347 III: מילה אסורה באותיות מופרדות («ת ב י ע ה», «ד ח ו ף») או עם מקף/נקודה בתוך המילה («תבי-עה»)
+_SPACED_RUN = re.compile(r"(?<!\S)\w(?:[\s.\-_]+\w(?!\w)){1,}")
+_INWORD_SEP = re.compile(r"(?<=\w)[\-._\u05be](?=\w)")
+# מבקר 347 JJJ: דומיין בלי www/http («x.co») — בטלפון הוא קישור לחיץ
+BARE_DOMAIN = re.compile(r"(?i)(?<![\w.@])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:co\.il|org\.il|com|net|org|info|io|"
+                         r"me|ly|il|co|biz|app|xyz|link|site|online|shop|store|to|gl|cc|tv|ai|dev|us|uk|ru|de)(?![\w])")
+
+
+def despaced_variants(name: str) -> list[str]:
+    """עותקים «מכווצים» של שם: רצף אותיות בודדות מחובר, מפרידים בתוך מילה מוסרים. רק לבדיקה — מחמיר, לא מקל."""
+    a = _SPACED_RUN.sub(lambda m: re.sub(r"[\s.\-_]+", "", m.group(0)), name or "")
+    b = _INWORD_SEP.sub("", a)
+    return [v for v in dict.fromkeys((a, b)) if v != name]
+
+
+def business_name_evasions(name: str) -> list[str]:
+    """מבקר 347: עקיפות של מסנן הניסוח בשם העסק — אותיות מופרדות / מקף בתוך מילה (III), דומיין חשוף (JJJ)."""
+    out: list[str] = []
+    for v in despaced_variants(name):
+        out += [n for n, pat in LEGAL_BLACKLIST if _hit(pat, v) and n not in out]
+    if BARE_DOMAIN.search(_qnorm(skeleton(name or ""))) or BARE_DOMAIN.search(name or ""):
+        out.append("foreign_link")
     return out
 
 
@@ -122,10 +280,20 @@ class Rules:
     max_sms_chars: int = SMS_REPLY_MAX
     subject: str = ""                # במייל: שם העסק בנושא = "בתחילת ההודעה"
     own_name: str = ""               # שם העסק המדויק שמותר גם אם מכיל מותג (ברירת מחדל: business)
+    # מנהל 565 (מבקר 363 · AAAA): מספרי המסמכים כפי שהוצגו — מזהה מהמקור («ORDER-12», «SALES-001») אינו צעקה.
+    # הפטור הוא מבדיקת האותיות-הגדולות בלבד; מילת לחץ באנגלית במספר («URGENT-1», «PAYNOW») עדיין חוסמת.
+    doc_numbers: tuple[str, ...] = ()
+
+
+def sms_units(text: str) -> int:
+    """אורך ה-SMS ביחידות UTF-16 — כמו שהספק סופר (integrations.sms.sms_segments). מבקר 297: המסנן ספר תווים,
+    ואימוג'י (מחוץ ל-BMP) = 2 יחידות ⇒ תשובה של 266 «תווים» עם 7 אימוג'י = 273 יחידות = 5 מקטעים ⇒ עברה את
+    האישור ונדחתה רק בשליחה. כל התקרות (SMS_TEMPLATE_MAX / SMS_REPLY_MAX) נמדדות ביחידות האלה."""
+    return sum(2 if ord(c) > 0xFFFF else 1 for c in text)
 
 
 def sms_segments(text: str) -> int:
-    n = len(text)
+    n = sms_units(text)
     return 1 if n <= 70 else -(-n // SMS_SEGMENT)
 
 
@@ -172,11 +340,19 @@ def violations(text: str, r: Rules) -> list[str]:
     # "צעקה" ו-"BDI" בתוך טוקן אינו אשראי. (באג שנתפס כבדיקה מהבהבת: 0.26% מהקודים נחסמו.)
     # הקישורים עצמם נבדקים בנפרד מול רשימת המותרים.
     prose = _URL.sub(" ", text)
-    for name, pat in LEGAL_BLACKLIST:
-        if _hit(pat, prose):
-            out.append(name)
     own = r.own_name or r.business
     branded = prose.replace(own, " ") if own else prose
+    for name, pat in LEGAL_BLACKLIST:
+        if name == "pressure" and (own or r.doc_numbers):
+            # מבקר 356 RRR: אותיות גדולות בשם העסק המדויק אינן צעקה; מנהל 565 AAAA: גם לא במספר המסמך
+            caps = branded
+            for n in sorted((n for n in r.doc_numbers if n), key=len, reverse=True):
+                caps = caps.replace(n, " ")
+            if _hit(_PRESSURE_NOCAPS, prose) or _hit(PRESSURE_CAPS, caps) or \
+                    any(n and _hit(_NAME_PRESSURE, n) for n in r.doc_numbers):
+                out.append(name)
+        elif _hit(pat, prose):
+            out.append(name)
     for name, pat in BRANDS:
         if _qhit(pat, branded):
             out.append(name)
@@ -185,7 +361,9 @@ def violations(text: str, r: Rules) -> list[str]:
     for name, pat in MARKETING_BLACKLIST:
         if name == "discount" and r.allow_discount:
             continue
-        if _hit(pat, prose):
+        # מבקר 356 RRR: שם העסק המדויק («מבצע אריזות», «דור חדש», «הנחה פלוס») אינו פרסומת — נבדק בנוסח בלעדיו.
+        # שם שהוא עצמו הצעה («מבצע 50%!», «קופון») נחסם כבר בהגדרות (`business_name_violations` → promo).
+        if _hit(pat, branded):
             out.append(name)
     allowed = {u.rstrip(".,)") for u in (r.payment_link, r.unsubscribe_url) if u}
     for m in _URL.finditer(text):
@@ -195,7 +373,7 @@ def violations(text: str, r: Rules) -> list[str]:
     in_subject = r.channel == "email" and r.business and r.business in r.subject
     if r.business and not in_subject and not text.lstrip().startswith(r.business):
         out.append("no_business_first")
-    if r.channel == "sms" and len(text) > r.max_sms_chars:
+    if r.channel == "sms" and sms_units(text) > r.max_sms_chars:
         out.append("sms_too_long")
     return out
 

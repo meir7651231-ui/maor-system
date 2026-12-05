@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import hmac
 import re
@@ -159,6 +160,47 @@ def clean_doc_number(v: object) -> str:
     if _URLISH.search(s) or "@" in s:
         return ""
     return s
+
+
+# מנהל 563 (מבקר 361 YYY): טלפון ישראלי במספר המסמך («1001 התקשרו 050-9999999», «050-9999999») הגיע ללקוח ב-SMS —
+# מספר זר + הנחיה, כמו HHH בשם הלקוח (347). צורת-טלפון בלבד (קידומת 0/972 + 8–9 ספרות, מפרידים מותרים) —
+# לא «7+ ספרות» כמו בשם: מספרי חשבונית ארוכים («INV-2026/0012», 30 ספרות) חוקיים ונשארים.
+_PHONE_IN_DOCNUM = re.compile(r"(?<![\d])\(?(?:\+?972[\s\-.]?|0)(?:5\d|7\d|[23489])\)?[\s\-.]?\d{3}[\s\-.]?\d{4}(?!\d)")
+
+
+# מנהל 564 (מבקר 362 ZZZ): מספרים מיוחדים — 1-900 (תעריף פרימיום ⇒ הונאת «חייגו לסידור החוב»), 1-800/1-801/1-700/
+# 1-599, וקוד כוכבית («*6789») — לא נתפסו ב-_PHONE_IN_DOCNUM. צר במכוון: קידומת 1+[5-9]XX ⇒ **מפריד חובה** ⇒ 5–6 ספרות
+# («1-800-800-800», «1900-123-456», «1700-500-500»); «1800123456» רצוף נתפס רק ליד פועל-חיוג (להלן) — 10 ספרות
+# רצופות לבדן יכולות להיות מספר חשבונית לגיטימי. כוכבית = * שלא אחרי אות/ספרה + 3–5 ספרות («INV*1234» נשאר).
+_SPECIAL_IN_DOCNUM = re.compile(
+    r"(?<![\d])1[\s\-.]?(?:599|700|80\d|90\d)[\s\-.]\d{2,3}[\s\-.]?\d{3}(?!\d)"
+    r"|(?<![\w*])\*\d{3,5}(?!\d)")
+# פועל-חיוג + מספר אחריו («1001 התקשרו 1800123456», «1001 חייגו 6789») ⇒ הנחיה לחייב בתוך מספר החשבונית.
+_CALL_VERB_NUM = re.compile(
+    r"(?i)(?:התקשר|חייג|תתקשר|צלצל|טלפון|טל['׳]|call|dial|phone|tel)\w*[\s:.\-]*[*+(]?\d")
+
+
+def customer_doc_number(v: object) -> str:
+    """מספר המסמך **כפי שמוצג לחייב** (SMS/מייל/עמוד התשלום/תשובות שיחה). כמו `clean_doc_number`, ובנוסף:
+    מספר שמכיל טלפון ⇒ "" («חשבונית ע"ס…», «(ללא מספר)» בעמוד) — כמו קישור. המפתח ב-DB (`clean_doc_number`)
+    לא משתנה ⇒ איחוד CSV↔API וזיהוי כפילויות נשארים ביט-זהים; בעל העסק עדיין רואה את המספר המקורי."""
+    s = clean_doc_number(v)
+    if s and (_PHONE_IN_DOCNUM.search(s) or _SPECIAL_IN_DOCNUM.search(s) or _CALL_VERB_NUM.search(s)
+              or _docnum_flagged(s)):
+        return ""
+    return s
+
+
+# מנהל 567 (מבקר 364 · המשך AAAA/566): מספר שהוא עצמו לחץ/איום/פרסומת («URGENT-12», «תביעה 5», «מבצע 3») הוסתר
+# ב-566 רק ב-SMS/מייל (ניסיון-חוזר אחרי חסימה), אבל **עמוד /p/** ו**תשובות השיחה** (`_numbers`) עדיין הציגו אותו
+# לחייב. עכשיו ההחלטה במקור אחד: אותו מסנן ניסוח (`compliance.violations`) על «חשבונית <מספר>» — מה שמתווסף מעבר
+# לבסיס («חשבונית 1») ⇒ המספר לא מוצג בשום משטח. מזהה ERP («ORDER-12») פטור כמו ב-565; המפתח ב-DB ביט-זהה.
+@functools.lru_cache(maxsize=4096)
+def _docnum_flagged(s: str) -> bool:
+    from . import compliance  # עצל: compliance לא תלוי ב-security, אבל לשמור על סדר הטעינה
+    r = compliance.Rules(business="עסק", doc_numbers=(s,))
+    base = set(compliance.violations("עסק: חשבונית 1", compliance.Rules(business="עסק", doc_numbers=("1",))))
+    return bool(set(compliance.violations(f"עסק: חשבונית {s}", r)) - base)
 
 
 def html_escape(v: str) -> str:

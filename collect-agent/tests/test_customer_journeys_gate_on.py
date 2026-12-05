@@ -31,9 +31,9 @@ def test_day_one_nothing_before_confirm_then_reminder_then_page_stop(env, clock)
     assert api.post("/plan").json()["created"] == []
     assert api.get("/dashboard").json()["totals"]["open_unreviewed"] >= 1
     pend = api.get("/open-list").json()["pending"]
-    api.post("/open-list/confirm", json={"still_open": [x["id"] for x in pend], "paid": []})
+    conf = api.post("/open-list/confirm", json={"still_open": [x["id"] for x in pend], "paid": []}).json()
     assert api.get("/dashboard").json()["totals"]["open_unreviewed"] == 0
-    rid = _mine(svc, api.post("/plan").json()["created"])[0]
+    rid = _mine(svc, conf["planned"])[0]   # מנהל 488: האישור מהממשק מכין מיד את התזכורת (לאישור)
     assert api.post(f"/reminders/{rid}/approve").status_code == 200
     api.post("/dispatch")
     sms = [m for m in svc.sender.sent if m["to"] == PHONE]

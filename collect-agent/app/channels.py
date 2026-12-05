@@ -21,6 +21,7 @@ from .integrations.email import SmtpEmail
 from .integrations.notifier import Notification, Notifier
 from .integrations.sms import SMS_PROVIDERS, Sms019
 from .integrations.sms import sms_segments as _segments
+from .jsonsafe import loads_obj
 
 __all__ = ["EMAIL_RE", "SMS_ADAPTERS", "DryRunSender", "Message", "SmtpEmail", "build_adapters", "clean_email",
            "is_il_mobile", "local_phone", "message_from_json", "message_to_json",
@@ -51,7 +52,7 @@ class Message:
 def build_adapters(*, provider: str = "019", username: str = "", token: str = "", sender: str = "",
                    backup_username: str = "", backup_token: str = "", inforu_dlr_url: str = "",
                    email_from: str = "no-reply@example.com", smtp_host: str = "smtp.example",
-                   test_endpoint: bool = True):
+                   test_endpoint: bool = True, email_from_name: str = ""):
     """adapters של integrations במצב dry-run (בלי transport). מפתחות חסרים ⇒ UNSET (תצוגה בלבד).
     ⇒ (שרשרת SMS לפי סדר: הראשי ואחריו הגיבוי, מייל). 019 ראשי ⇒ InforU גיבוי, ולהפך."""
     sender = sender or "Gabi"
@@ -62,7 +63,12 @@ def build_adapters(*, provider: str = "019", username: str = "", token: str = ""
             return Sms019(user or UNSET, tok or UNSET, sender, test_endpoint=test_endpoint)
         return SMS_ADAPTERS[name](user or UNSET, tok or UNSET, sender, dlr_url=inforu_dlr_url)
     chain = [mk(provider, username, token), mk(backup, backup_username, backup_token)]
-    return chain, SmtpEmail(smtp_host, 587, "", "", email_from)
+    # מבקר 327 DD: שם תצוגה ב-From (שם העסק) — בלי מעבר שורה/תווי בקרה (header injection), עד 78 תווים
+    name = " ".join("".join(ch if ch.isprintable() else " " for ch in email_from_name).split())[:78]
+    # מבקר 328ℹ️: «=?utf-8?b?…?=» בשם ⇒ תוכנת הדואר מפענחת ומציגה שם אחר ממה שבהגדרות. שם מ-env עוקף את
+    # ולידציית ההגדרות ⇒ מנטרלים כאן: «=?» ⇒ «= ?» (כבר לא encoded-word; מוצג מילולית)
+    name = name.replace("=?", "= ?")
+    return chain, SmtpEmail(smtp_host, 587, "", "", email_from, from_name=name)
 
 
 DRYRUN_LOG_MAX = 1000   # הפעלה 182: תקרת יומן ה-dry-run בזיכרון (5,000 שליחות ≈ 2.2MB, וגדל לכל חיי התהליך)
@@ -198,7 +204,13 @@ class DryRunSender:
         if rep.final is not None:
             rec["provider"] = rep.final.provider
         if not rep.delivered:
-            raise IntegrationError(f"שליחה נכשלה בכל הספקים: {rep.as_dict()['attempts']}")
+            err = IntegrationError(f"שליחה נכשלה בכל הספקים: {_attempts_text(rep)}")
+            # מבקר 422 (גבי חיבורים): כשל **ברמת הספק** (תקלה זמנית / timeout בכל מה שנוסה), לא דחייה של נמען
+            # ספציפי (מספר לא נייד / הודעה ארוכה ⇒ לא retryable). השירות סופר את אלה כדי לזהות השבתה של 019+InforU.
+            err.sms_provider_outage = (msg.channel == "sms" and bool(rep.attempts)
+                                       and all(not a.ok and (a.retryable or "Timeout" in (a.error or ""))
+                                               for a in rep.attempts))
+            raise err
         self.sent.append(rec)
         # לקישור דוח מסירה (DLR) שיגיע מהספק אל ההודעה שלנו
         self.provider_ids[msg_id] = (rec["provider"], rec["provider_message_id"])
@@ -212,8 +224,19 @@ def message_to_json(m: Message) -> str:
     return json.dumps(m.__dict__, ensure_ascii=False)
 
 
+_MSG_FIELDS = ("channel", "to", "body", "subject", "html", "unsubscribe_url")
+
+
 def message_from_json(s: str) -> Message:
-    return Message(**json.loads(s))
+    """מנהל 607: הודעה שמורה ⇒ Message. לא-אובייקט / שדה לא מוכר / ערך שאינו מחרוזת / חסר חובה ⇒ ValueError
+    אחיד (לא TypeError/AttributeError/RecursionError לפי סוג הזבל)."""
+    d = loads_obj(s)
+    extra = set(d) - set(_MSG_FIELDS)
+    if extra:
+        raise ValueError(f"שדות לא מוכרים בהודעה שמורה: {sorted(extra)}")
+    if any(k not in d for k in _MSG_FIELDS[:3]) or not all(isinstance(v, str) for v in d.values()):
+        raise ValueError("הודעה שמורה פגומה (חסר שדה חובה או ערך שאינו מחרוזת)")
+    return Message(**d)
 
 
 # ---------- מייל נכנס ----------
@@ -471,3 +494,13 @@ def _protective_tail(rest: list[str]) -> list[str]:
     found = set(detect(text)) if text else set()
     legal_threat = Intent.LEGAL in found and any(_SIG_MINE.search(x.translate(_SIG_FINALS)) for x in tail)
     return tail if text and (found & (set(_FLOOR_INTENTS) - {Intent.LEGAL}) or legal_threat) else []
+
+
+def _attempts_text(rep: Any) -> str:
+    """מבקר 297ℹ️: הכרטיס לבעל העסק הציג dump גולמי של מבנה Python («[{'provider': '019', …»).
+    עכשיו: «019 (SMS): הודעה ארוכה מדי…; InforU (SMS): …» — ספק, ערוץ והסיבה בלבד."""
+    parts = []
+    for a in rep.attempts:
+        why = (a.error or "").strip() or "לא התקבל אישור מהספק"
+        parts.append(f"{a.provider} ({a.channel.upper() if a.channel == 'sms' else 'מייל'}): {why}")
+    return "; ".join(parts) or "לא הוגדר ספק לערוץ הזה"

@@ -85,7 +85,7 @@ def test_plan_negotiation_creates_and_replaces_plan(inbox, svc):
     r2 = inbox.handle("sms", DANA, "אפשר 4?")
     assert r2["plan_id"] and r2["plan_id"] != r1["plan_id"]
     plans = svc.db.q("SELECT status FROM plans ORDER BY id")
-    assert [p["status"] for p in plans] == ["rejected", "proposed"]
+    assert [p["status"] for p in plans] == ["superseded", "proposed"]
     r3 = inbox.handle("sms", DANA, "מאשר")
     assert r3["intent"] == "plan_accept" and r3["plan_id"] == r2["plan_id"]
     conv = svc.db.one("SELECT * FROM conversations WHERE customer_id=?", (cust(svc)["id"],))

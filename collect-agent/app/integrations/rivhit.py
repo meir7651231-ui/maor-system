@@ -39,6 +39,7 @@ import httpx
 
 from ..config import SafetyError
 from ..greeninvoice import TYPE_CREDIT, Invoice, Netting, _to_agorot, net_credits
+from ..jsonsafe import loads_obj
 from .base import IntegrationError, ProviderError, classify_status, guard_transport, jstr, safe_map
 from .sources import CreditAmbiguous, due_or_estimate, parse_il_date
 
@@ -134,7 +135,10 @@ class RivhitClient:
         r = self._http.post(f"/{op}", json={"api_token": self._token, **payload})
         if r.status_code >= 400:
             raise classify_status(self.provider, r)
-        b = r.json()
+        try:   # מנהל 607: גוף לא-אובייקט / מקונן-עמוק ⇒ שגיאת ספק (נתפסת בסנכרון), לא AttributeError
+            b = loads_obj(r.content)
+        except ValueError as e:
+            raise ProviderError(self.provider, f"תשובה לא צפויה: {e}", retryable=False) from e
         if b.get("error_code") != 0:
             raise ProviderError(self.provider, f"{op}: {b.get('client_message') or b.get('error_code')}")
         return b.get("data") or {}

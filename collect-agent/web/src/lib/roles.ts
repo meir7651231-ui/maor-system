@@ -16,8 +16,10 @@ export const isOwnerHold = (paused: string | null | undefined) =>
 export const resumeLocked = (me: Me | null | undefined, paused: string | null | undefined) => isStaff(me) && isOwnerHold(paused);
 /** שם היסטורי (מבקר 195, Dashboard) — מנהל 348: lib/ownerOnly.ts אוחד לכאן, מקור יחיד. */
 export const resumeOwnerOnly = resumeLocked;
-/** מבקר 195א: «✓ טופל» על התראת-הביטחון «הגדרות רגישות שונו» — בעל העסק בלבד (השרת: 403 OwnerOnly). */
-export const OWNER_ONLY_NOTICES = ['settings_changed'] as const;
+/** מבקר 195א: «✓ טופל» על התראת-הביטחון «הגדרות רגישות שונו» — בעל העסק בלבד (השרת: 403 OwnerOnly).
+ *  מנהל 422 (מבקר 253🟡): גם כרטיס «נעלמו» (api_mass_vanish) — ההכרעה אם שולמו של בעל העסק. = app/service.py _OWNER_ONLY_NOTICES
+ *  מנהל 423 (מבקר 254🟡): גם inherited_optout — «טופל» של עובד/ת הסתיר את הכרעת ההסרה לצמיתות. */
+export const OWNER_ONLY_NOTICES = ['settings_changed', 'api_mass_vanish', 'inherited_optout'] as const;
 export const noticeDoneLocked = (me: Me | null | undefined, intent: string | null | undefined) =>
   isStaff(me) && (OWNER_ONLY_NOTICES as readonly string[]).includes(intent ?? '');
 /** ייצוא כל המידע על לקוח (זכות עיון) — בעל העסק בלבד. */
@@ -27,6 +29,9 @@ export const dsrCloseLocked = (me: Me | null | undefined, kind: string) => isSta
 
 /** מבקר 201: «בדוק ואשר» על מועד הבטחה שמעבר ל-14 יום (q21-19) — הכרעת בעל העסק בלבד (השרת: 403). */
 export const promiseDecisionLocked = (me: Me | null | undefined) => isStaff(me);
+
+/** מנהל 632 (מבקר 410 · DDDDDD): תשובה ללקוח מסומן ר-6 (hold_check) — בעל העסק בלבד (השרת: 403 OwnerOnly). */
+export const holdSendLocked = (me: Me | null | undefined, holdCheck: string | null | undefined) => isStaff(me) && !!holdCheck;
 
 export const OWNER_ONLY_TEXT = '🔒 בעל העסק בלבד';
 export const OWNER_ONLY_TAG = OWNER_ONLY_TEXT;

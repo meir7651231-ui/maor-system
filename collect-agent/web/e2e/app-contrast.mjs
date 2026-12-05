@@ -14,7 +14,7 @@ const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--fa
   { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN }, stdio: srvStdio('server-app-contrast') });
 await waitHealthy(base, srv);
 const b = await launchChromium(chromium); let bad = 0;
-const ready = { dashboard: 'kpis', invoices: null, inbox: null, settings: 'settings-live' };
+const ready = { dashboard: 'kpis', invoices: null, inbox: null, audit: 'audit-rows', settings: 'settings-live' };  // מנהל 634: + יומן פעולות
 try {
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     // מחוץ לחשבון: נחיתה / הרשמה / כניסה
@@ -23,7 +23,7 @@ try {
     const live = await b.newContext({ viewport: { width: w, height: h } });
     await live.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
     const targets = [[anon, ''], [anon, '#/signup'], [anon, '#/login'],
-      ...['dashboard', 'invoices', 'inbox', 'settings'].map(r => [live, `#/${r}`])];
+      ...['dashboard', 'invoices', 'inbox', 'audit', 'settings'].map(r => [live, `#/${r}`])];
     for (const [ctx, hash] of targets) {
       const p = await ctx.newPage();
       await p.goto(`${base}/app/${hash}`);

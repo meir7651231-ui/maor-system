@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.demo_env import isolated_demo_env
+
 ROOT = Path(__file__).resolve().parent.parent
 DEMO = ROOT / "demo.sh"
 SMOKE = ROOT / "scripts" / "smoke_server.sh"
@@ -165,7 +167,7 @@ def test_demo_without_curl_fails_with_clear_message(tmp_path):
         (b / n).chmod(0o755)
     venv = ROOT / ".venv"
     before = os.readlink(venv / "bin" / "python3") if os.path.islink(venv / "bin" / "python3") else venv.exists()
-    env = {**os.environ, "PATH": str(b), "SKIP_WEB": "1", "PORT": "8971"}
+    env = isolated_demo_env({**os.environ, "PATH": str(b), "SKIP_WEB": "1", "PORT": "8971"}, keep_path=True)
     r = subprocess.run([BASH, str(DEMO), "--check"], cwd=ROOT, env=env, capture_output=True,  # noqa: S603
                        text=True, timeout=60)
     assert r.returncode == 1 and "חסר curl" in r.stderr, (r.returncode, r.stderr[-800:])
@@ -187,8 +189,7 @@ def test_demo_server_crash_at_boot_fails_fast_with_log():
     with socket.socket() as gi:
         gi.bind(("127.0.0.1", 0))
         gi_port = gi.getsockname()[1]
-    env = {**os.environ, "SKIP_WEB": "1", "PORT": str(port), "GI_PORT": str(gi_port),
-           "PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")}
+    env = isolated_demo_env({**os.environ, "SKIP_WEB": "1", "PORT": str(port), "GI_PORT": str(gi_port)})
     t0 = time.monotonic()
     try:
         r = subprocess.run([BASH, str(DEMO), "--check"], cwd=ROOT, env=env, capture_output=True,  # noqa: S603

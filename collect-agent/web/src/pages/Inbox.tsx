@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../store.tsx';
 import { api, type Draft } from '../api.ts';
 import { Button, Card } from '../components/ui.tsx';
@@ -7,8 +7,11 @@ import { smsSegments } from '../lib/message.ts';
 import { fmtWhenIL } from '../lib/policy.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '../lib/failure.ts';
-import { isPromiseOverLimit, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
-import { promiseDecisionLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
+import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
+import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
+import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
+import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, paidClaimHead } from '../lib/paidClaim.ts';
+import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
 const INTENT: Record<string, string> = {
   how_to_pay: 'שאל/ה איך משלמים', paid_claim: 'טוען/ת ששילם/ה', plan_request: 'מבקש/ת פריסה', opt_out: 'ביקש/ה הסרה',
@@ -28,7 +31,7 @@ const VIOLATION: Record<string, string> = {
   lawyer: 'איום בעורך דין', court: 'איום בבית משפט', warning_letter: 'מכתב התראה', seizure: 'איום בעיקול', police: 'משטרה',
   credit: 'איום בדירוג אשראי', third_party: 'פנייה לצד שלישי', shaming: 'ביוש', fees: 'הוצאות גבייה', threat: 'איום',
   judgmental: 'ניסוח שיפוטי', pressure: 'לחץ', debt_word: 'המילה "חוב"', foreign_link: 'קישור לא מאושר',
-  no_business_first: 'ההודעה חייבת להתחיל בשם העסק', sms_too_long: 'ה-SMS ארוך מדי',
+  no_business_first: 'ההודעה חייבת להתחיל בשם העסק', sms_too_long: 'ה-SMS ארוך מדי (עד 4 מקטעים; אימוג׳י נספר כשני תווים)',
   brand_bank: 'שם של בנק (נראה כמו הודעה מטעם הבנק)', brand_payapp: 'שם של אפליקציית תשלום (ביט/פייבוקס)',
   brand_authority: 'שם של רשות (רשות המסים, משטרה, בית דין)',
 };
@@ -37,7 +40,7 @@ export const explainViolation = (msg: string) =>
 
 /** "תשובות לקוחות": כל תשובת חייב ⇒ סיכום לבעל העסק + טיוטת מענה. שום דבר לא נשלח בלי אישור. */
 export function Inbox() {
-  const { mode, drafts } = useApp();
+  const { mode, drafts, health } = useApp();
   return (
     <div className="space-y-5 max-w-3xl">
       <div>
@@ -47,32 +50,65 @@ export function Inbox() {
       {mode !== 'live' ? (
         <Card className="p-8 text-center text-ink-500">התיבה זמינה בחיבור לשרת גבי (<span className="num">./demo.sh</span> ⇒ /app/).</Card>
       ) : drafts.length === 0 ? (
-        <Card className="p-8 text-center text-ink-500" >אין תשובות שמחכות לך ✨ — אפשר לנסות את «סימולציה: לקוח עונה» בסקירה.</Card>
+        <Card className="p-8 text-center text-ink-500" >אין תשובות שמחכות לך ✨{health?.demo_sim === true && ' — אפשר לנסות את «סימולציה: לקוח עונה» בסקירה.'}</Card>
       ) : (
         <ul className="space-y-4" data-testid="drafts">{drafts.map(d => <DraftCard key={d.id} d={d} />)}</ul>
       )}
+      {mode === 'live' && <QueuedDrafts />}
       <DsrRegister />
     </div>
+  );
+}
+
+/** מבקר 270🟡: תשובות שאושרו ועדיין לא יצאו — לא נעלמות בשקט מהמסך. */
+function QueuedDrafts() {
+  const { dataSeq } = useApp();
+  const [rows, setRows] = useState<Draft[]>([]);
+  useEffect(() => {
+    let alive = true;
+    api.queuedDrafts().then(r => { if (alive) setRows(r); }).catch(() => { /* שקט: תצוגה משנית */ });
+    return () => { alive = false; };
+  }, [dataSeq]);
+  if (rows.length === 0) return null;
+  return (
+    <Card className="p-4 space-y-2" data-testid="queued-drafts">
+      <h2 className="font-bold">⏳ אושרו וממתינות לשליחה ({rows.length})</h2>
+      <p className="text-sm text-ink-500">{STALE_NOTE}</p>
+      <ul className="space-y-1.5">{rows.map(d => (
+        <li key={d.id} className="text-sm" data-testid="queued-draft">
+          <span className="font-semibold">{d.customer}</span> · {queueReasonText(d.queued_reason)}
+          {draftQueuedAge(d, d.plan_id ? 'plan' : 'reply') && (
+            <span className="block text-xs font-medium text-amber-800" data-testid="queued-draft-age">{draftQueuedAge(d, d.plan_id ? 'plan' : 'reply')}</span>)}
+        </li>
+      ))}</ul>
+    </Card>
   );
 }
 
 function DraftCard({ d }: { d: Draft }) {
   const { reload, showToast, me } = useApp();
   const promiseLocked = promiseDecisionLocked(me);   // מבקר 201: הכרעת בעל העסק בלבד (השרת: 403)
+  const holdLocked = holdSendLocked(me, d.hold_check);   // מנהל 632 (DDDDDD): לקוח מסומן ר-6 ⇒ בעל העסק בלבד
   const [body, setBody] = useState(d.body ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirmAmount, setConfirmAmount] = useState(false);
+  const [confirmPause, setConfirmPause] = useState(false);   // מנהל 622: גבייה ללקוח בהשהיה ⇒ אישור מפורש
+  const [confirmHold, setConfirmHold] = useState(false);   // מנהל 625 (WWWWW): נוסח ערוך ללקוח מסומן ר-6 ⇒ אישור מפורש
   const [armOut, setArmOut] = useState(false);   // critic סבב 97: הסרה סופית ⇒ שתי לחיצות
   const odd = d.amount_check ?? [];   // critic סבב 48: סכום חריג ⇒ אישור מפורש
   const [esc, cls] = ESC[d.escalate] ?? ESC.none;
   const needsWrite = d.status === 'needs_owner';
+  const foreign = isForeignPaid(d);   // מנהל 562: 💱 «שילמתי 300 דולר» על חוב שקלי
+  const badges = cardBadges(d);   // מנהל 623: ⛔ מסומן / ⚠ בהשהיה — צ׳יפ בראש הכרטיס, לא רק בסיכום
   const seg = smsSegments(body);
-  const run = async (fn: () => Promise<unknown>, ok: string, already?: Already) => {
+  // מבקר 270🟡: ok יכול להיגזר מתשובת השרת (אושר ≠ נשלח — תשובה בתור לא מוצגת כ«נשלח»)
+  const run = async (fn: () => Promise<unknown>, okArg: string | ((r: unknown) => string), already?: Already) => {
     setBusy(true); setErr(null);
     // הפעלה 147: 409 «כבר אושר/נסגר» (ניסיון חוזר אחרי תשובה שאבדה) אינו כשל: מרעננים, הכרטיס יורד מהתור
     let was = false;
-    try { await fn(); } catch (e) {
+    let ok = typeof okArg === 'string' ? okArg : '';
+    try { const r = await fn(); if (typeof okArg !== 'string') ok = okArg(r); } catch (e) {
       if (!already || !alreadyDone(e, already.want)) { setErr(explainViolation((e as Error).message)); setBusy(false); return; }
       was = true;
     }
@@ -87,13 +123,9 @@ function DraftCard({ d }: { d: Draft }) {
     await reload().catch(() => { setBusy(false); });
     showToast(promiseDecisionText(r));
     const id = promiseUpdateAnchor(r);
-    if (id) requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-      if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el.setAttribute('data-fresh', '1');
-      window.setTimeout(() => el.removeAttribute('data-fresh'), 4000);
-    });
+    // מנהל 527: לא פריים אחת — מחכים שהכרטיס יופיע (תחת עומס הוא עוד לא ב-DOM אחרי reload)
+    if (id) markFreshWhenReady(() => document.querySelector<HTMLElement>(`[data-testid="${id}"]`),
+      cb => requestAnimationFrame(cb), (cb, ms) => window.setTimeout(cb, ms));
   };
   return (
     <li data-testid={`draft-${d.id}`} data-intent={d.intent} data-escalate={d.escalate}>
@@ -102,12 +134,17 @@ function DraftCard({ d }: { d: Draft }) {
           <span data-testid="draft-esc" className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${cls}`}>{esc}</span>
           <b className="text-lg">{d.customer}</b>
           <span className="text-sm text-ink-500">· {INTENT[d.intent] ?? d.intent} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
+          {foreign && <span data-testid="draft-foreign" className="rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-300">{FOREIGN_BADGE}</span>}
+          {badges.map(b => <span key={b.tag} data-testid={`draft-tag-${b.tag}`} title={b.title} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${BADGE_CLASS[b.tone]}`}>{b.label}</span>)}
           <span className="ms-auto text-xs text-ink-500">{fmtWhenIL(d.created_at)}</span>
         </div>
         <p className="mt-3 font-medium">{d.owner_summary}</p>
+        {d.customer_pause && !d.pause_check && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900" data-testid="draft-customer-pause" role="note">⏸ <b>הלקוח בהשהיה ({d.customer_pause}).</b> שימו לב לנוסח לפני האישור.</p>}
         {d.owner_actions.length > 0 && (
           <ul className="mt-2 space-y-1 text-sm text-ink-700" data-testid="draft-actions" aria-label="מה לעשות">{d.owner_actions.map(a => <li key={a}>☐ {a}</li>)}</ul>
         )}
+        {foreign && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900" data-testid="draft-foreign-note" role="note">{FOREIGN_NOTE}</p>}
+        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} foreign={foreign} />}
         {isPromiseOverLimit(d) && (
           <div className="mt-3 flex flex-wrap gap-2" data-testid="promise-request" role="group" aria-label="בדוק ואשר — המועד שהלקוח ביקש">
             <Button size="sm" disabled={busy || promiseLocked} data-testid="promise-approve"
@@ -129,15 +166,61 @@ function DraftCard({ d }: { d: Draft }) {
             <span><b>הסכום נכון — בדקתי.</b> {odd.map(o => `חשבונית ${o.number || '(ללא מספר)'}: ${fmtMoney(o.amount_agorot / 100, o.currency)} (בדרך כלל ${fmtMoney(o.usual_agorot / 100, o.currency)})`).join(' · ')}. אולי הנקודה העשרונית במקום הלא נכון?</span>
           </label>
         )}
+        {d.pause_check && (
+          <label className="mt-3 flex items-start gap-2 text-sm rounded-xl bg-amber-50 text-amber-900 px-3 py-2" data-testid="draft-confirm-pause">
+            <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#10B981]" checked={confirmPause} onChange={e => setConfirmPause(e.target.checked)} />
+            <span><b>⚠ הלקוח בהשהיה ({d.pause_check}).</b> הטיוטה כוללת גבייה (קישור תשלום, סכום או הצעה). בדקתי שמתאים לשלוח — או ערכו לתשובה בלי גבייה.</span>
+          </label>
+        )}
+        {d.hold_check && (
+          <label className="mt-3 flex items-start gap-2 text-sm rounded-xl bg-red-50 text-red-900 px-3 py-2" data-testid="draft-confirm-hold">
+            <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[#10B981]" checked={confirmHold} disabled={holdLocked} onChange={e => setConfirmHold(e.target.checked)} />
+            <span><b>⛔ הלקוח מסומן ({d.hold_check}).</b> כל תשובה ללקוח נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.
+              {holdLocked && <> <b data-testid="draft-hold-owner-only">{OWNER_ONLY_TEXT} — ממתין לבעל העסק</b></>}</span>
+          </label>
+        )}
         {err && <p className="mt-2 text-sm text-critical-ink font-bold" role="alert">לא נשלח: {err}</p>}
         <div className="mt-4 flex flex-wrap gap-2 justify-end">
           <Button variant="ghost" data-testid="draft-optout" disabled={busy} title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה"
             onClick={() => armOut ? run(() => api.optOut(d.customer_id), `${d.customer} הוסר/ה — לא יישלחו אליו/ה עוד תזכורות`) : setArmOut(true)}>
             {armOut ? '⚠ לחצו שוב להסרה סופית' : '⛔ הלקוח ביקש הסרה'}</Button>
           <Button variant="ghost" disabled={busy} onClick={() => run(() => api.rejectDraft(d.id), 'הכרטיס נסגר בלי מענה', { want: 'rejected', msg: ALREADY_DRAFT_CLOSED })}>✗ סגירה בלי מענה</Button>
-          <Button disabled={busy || !body.trim() || (odd.length > 0 && !confirmAmount)} onClick={() => run(() => api.approveDraft(d.id, body === d.body ? undefined : body, confirmAmount), '✓ המענה אושר ונשלח (dry-run)', { want: 'approved', msg: ALREADY_DRAFT })}>✓ אשר ושלח</Button>
+          <Button disabled={busy || !body.trim() || (odd.length > 0 && !confirmAmount) || (!!d.pause_check && body === d.body && !confirmPause) || (!!d.hold_check && !confirmHold) || holdLocked} onClick={() => run(() => api.approveDraft(d.id, body === d.body ? undefined : body, confirmAmount, confirmPause, confirmHold), r => approveToast(r as ApproveResult), { want: 'approved', msg: ALREADY_DRAFT })}>✓ אשר ושלח</Button>
         </div>
       </Card>
     </li>
+  );
+}
+
+/** מנהל 491 (הבא של 490): «טוען/ת ששילם/ה» — בעל העסק בדק ומצא שהכסף נכנס ⇒ «שולם» ישירות מהכרטיס, לכל חשבונית
+ *  פתוחה של הלקוח/ה (אותו mark-paid של מסך החשבוניות: סוגר, מבטל תזכורות, audit). חימוש בלחיצה הראשונה, ביצוע
+ *  בשנייה (400ms מגן דאבל-טאפ). אין עוד פתוחות ⇒ האזור יורד; טיוטת המענה ללקוח נשארת לאישור/סגירה כרגיל. */
+function PaidClaimActions({ customerId, foreign = false }: { customerId: number; foreign?: boolean }) {
+  const { invoices, markPaid, customerOf } = useApp();
+  const [arm, setArm] = useState<string | null>(null);
+  const [armedAt, setArmedAt] = useState(0);
+  const [paying, setPaying] = useState<string | null>(null);
+  // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
+  const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
+  if (!open.length) return null;
+  const click = async (id: string) => {
+    if (paying) return;
+    if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
+    if (Date.now() - armedAt < 400) return;
+    setPaying(id);
+    try { await markPaid(id); } finally { setPaying(null); setArm(null); }
+  };
+  return (
+    <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3" data-testid="paid-claim-actions">
+      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{paidClaimHead(foreign)}</p>
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="סימון כשולם">
+        {open.map(i => (
+          <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
+            disabled={paying === i.id} onClick={() => void click(i.id)}>
+            {paying === i.id ? 'מסמן…' : arm === i.id ? armLabel(i.number, foreign) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }

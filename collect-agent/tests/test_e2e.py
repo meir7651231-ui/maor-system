@@ -38,7 +38,8 @@ def build(docs, now, holidays=""):
     gi = GreenInvoiceClient(SANDBOX, "test-id", "test-secret",
                             transport=httpx.MockTransport(fake.handler))
     clock = Clock(now)
-    s = load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir",
+    s = load_settings({"REAL_DATA_ALLOWED": "1",  # מנהל 380: שער 4 חל גם על sync; לוגיקה, לא השער
+                       "BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir",
                        "PAYMENT_LINK": "https://www.greeninvoice.co.il/pay/studio",
                        "EMAIL_REPLY_TO": "owner@studio.example",
                        "PUBLIC_BASE_URL": "https://gabi.example", "HOLIDAYS": holidays})
@@ -102,7 +103,8 @@ def test_full_journey_over_http():
     assert api.post("/dispatch").json()["sent"] == []
 
     inbox = api.get("/owner/inbox").json()
-    assert any(m["intent"] == "plan_request" for m in inbox)
+    # מנהל 460 (מבקר 283🟡): ההסדר אושר ויצא ⇒ בקשת הפריסה כבר לא «דורשת טיפול» (היה: נשארה לנצח)
+    assert not any(m["intent"] == "plan_request" for m in inbox)
     actions = [a["action"] for a in api.get("/audit").json()]
     # "conversation" = רישום התשובה הנכנסת במנוע השיחה (היה "inbound" לפני החיבור)
     for a in ("sync", "plan", "approve", "dispatch_dry_run", "conversation", "plan_proposed",
@@ -141,46 +143,49 @@ def test_60_day_simulation_invariants(seed):
     got_first_msg: set[str] = set()
     sends: list[tuple[datetime, int, str, str]] = []  # (when, rid, phone, template)
 
-    for _day in range(60):
-        day0 = clock.now.replace(hour=8, minute=30)
-        clock.now = day0
-        api.post("/sync")
-        api.post("/plan")
-        # בעל העסק עובר על התור פעם ביום (לפעמים מדלג)
-        if rnd.random() < 0.85:
-            for r in api.get("/reminders", params={"status": "pending_approval"}).json():
-                b = BEHAVIOURS[int(r["invoice_id"]) - 1]
-                if b == "silent_rejected" or r["block_reason"]:
-                    res = api.post(f"/reminders/{r['id']}/reject")
-                else:
-                    res = api.post(f"/reminders/{r['id']}/approve")
-                    if res.status_code == 200:
-                        approved_by_owner.add(r["id"])
-                assert res.status_code in (200, 409)
-        # cron: dispatch כל 15 דק׳ עד 20:00
-        while clock.now.hour < 20:
-            for s in api.post("/dispatch").json()["sent"]:
-                rem = svc.db.one("SELECT r.*, c.phone FROM reminders r JOIN invoices i ON "
-                                 "i.id=r.invoice_id JOIN customers c ON c.id=i.customer_id "
-                                 "WHERE r.id=?", (s["reminder_id"],))
-                sends.append((clock.now, rem["id"], rem["phone"], rem["template_key"]))
-                b = BEHAVIOURS[int(rem["invoice_id"]) - 1]
-                # הלקוח מגיב שעה אחרי ההודעה הראשונה שהוא מקבל
-                if b in ("opt_out", "dispute", "claims_paid", "asks_link", "plan") \
-                        and rem["phone"] not in stop_at and rem["phone"] not in \
-                        got_first_msg:
-                    text = {"opt_out": "הסר", "dispute": "זו טעות, לא הזמנתי",
-                            "claims_paid": "שילמתי כבר", "asks_link": "שלחו קישור לתשלום",
-                            "plan": "אפשר פריסה?"}[b]
-                    customer_says(api, rem["phone"], text)
-                    if b != "asks_link":
-                        stop_at[rem["phone"]] = clock.now
-                got_first_msg.add(rem["phone"])
-            clock.now += timedelta(minutes=15)
-        if _day == 9:  # לקוח 4 משלם ⇒ החשבונית נעלמת מ-GI
-            fake.docs = [d for d in fake.docs if d["id"] != "doc4"]
-            stop_at[phone_of[4]] = clock.now
-        clock.now = (day0 + timedelta(days=1))
+    # מנהל 524: portal אחד לכל הסימולציה (בלי with — TestClient פותח event loop בחוט חדש לכל בקשה,
+    # ~95% מזמן הבדיקה). האפליקציה בלי lifespan ⇒ אותה התנהגות בדיוק.
+    with api:
+        for _day in range(60):
+            day0 = clock.now.replace(hour=8, minute=30)
+            clock.now = day0
+            api.post("/sync")
+            api.post("/plan")
+            # בעל העסק עובר על התור פעם ביום (לפעמים מדלג)
+            if rnd.random() < 0.85:
+                for r in api.get("/reminders", params={"status": "pending_approval"}).json():
+                    b = BEHAVIOURS[int(r["invoice_id"]) - 1]
+                    if b == "silent_rejected" or r["block_reason"]:
+                        res = api.post(f"/reminders/{r['id']}/reject")
+                    else:
+                        res = api.post(f"/reminders/{r['id']}/approve")
+                        if res.status_code == 200:
+                            approved_by_owner.add(r["id"])
+                    assert res.status_code in (200, 409)
+            # cron: dispatch כל 15 דק׳ עד 20:00
+            while clock.now.hour < 20:
+                for s in api.post("/dispatch").json()["sent"]:
+                    rem = svc.db.one("SELECT r.*, c.phone FROM reminders r JOIN invoices i ON "
+                                     "i.id=r.invoice_id JOIN customers c ON c.id=i.customer_id "
+                                     "WHERE r.id=?", (s["reminder_id"],))
+                    sends.append((clock.now, rem["id"], rem["phone"], rem["template_key"]))
+                    b = BEHAVIOURS[int(rem["invoice_id"]) - 1]
+                    # הלקוח מגיב שעה אחרי ההודעה הראשונה שהוא מקבל
+                    if b in ("opt_out", "dispute", "claims_paid", "asks_link", "plan") \
+                            and rem["phone"] not in stop_at and rem["phone"] not in \
+                            got_first_msg:
+                        text = {"opt_out": "הסר", "dispute": "זו טעות, לא הזמנתי",
+                                "claims_paid": "שילמתי כבר", "asks_link": "שלחו קישור לתשלום",
+                                "plan": "אפשר פריסה?"}[b]
+                        customer_says(api, rem["phone"], text)
+                        if b != "asks_link":
+                            stop_at[rem["phone"]] = clock.now
+                    got_first_msg.add(rem["phone"])
+                clock.now += timedelta(minutes=15)
+            if _day == 9:  # לקוח 4 משלם ⇒ החשבונית נעלמת מ-GI
+                fake.docs = [d for d in fake.docs if d["id"] != "doc4"]
+                stop_at[phone_of[4]] = clock.now
+            clock.now = (day0 + timedelta(days=1))
 
     assert sends, "הסימולציה לא שלחה כלום — הבדיקה לא בודקת דבר"
 

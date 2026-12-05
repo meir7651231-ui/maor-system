@@ -11,7 +11,7 @@ import os
 import secrets
 from datetime import datetime, timedelta
 
-from . import totp
+from . import restore_guard, totp
 from .db import DB, token_hash
 from .policy import TZ
 from .secretbox import ENV_VAR, VERSION, SecretBox
@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
   expires_at TEXT NOT NULL);
 """
+
+
+_INACTIVE_OWNER = "עובד מושבת לא יכול להיות בעל העסק — קודם הפעילו אותו מחדש"
 
 
 def hash_pw(pw: str, salt: bytes | None = None) -> str:
@@ -105,6 +108,14 @@ class Users:
     def _now(self) -> datetime:
         return self.clock()
 
+    def _revoke(self, kind: str, email: str, actor: str, uid: int) -> None:
+        """מבקר 288א: שלילת הרשאה נרשמת גם ביומן השלילות מחוץ ל-DB — שחזור גיבוי לא מחזיר אותה. כשל כתיבה לא
+        מבטל את השלילה ב-DB (כבר בוצעה) — רק audit."""
+        st = restore_guard.revoke(kind, restore_guard.user_key(email),
+                                  at=self._now().astimezone(TZ).isoformat(timespec="seconds"))
+        if st == "failed":
+            self._audit(actor, "revocation_ledger_failed", {"user": uid, "kind": kind})
+
     def count(self) -> int:
         return self.db.one("SELECT COUNT(*) c FROM users")["c"]
 
@@ -136,13 +147,27 @@ class Users:
         u = self.db.one("SELECT id, role, active FROM users WHERE email=?", (email,))
         if u is None:
             raise KeyError(email)
+        if role == "owner" and not u["active"]:
+            # מנהל 588 (תקיפה עצמית של 587): גם ב-CLI, לא רק ב-set_role_id — בעלים מושבת לא משחרר כלום
+            raise ValueError(_INACTIVE_OWNER)
         if role == "staff" and u["role"] == "owner" and self.db.one(
                 "SELECT COUNT(*) c FROM users WHERE role='owner' AND active=1 AND id<>?", (u["id"],))["c"] == 0:
             # בלי בעלים פעיל אף אחד לא משחרר עצירת שחזור (critic 179) — לא מורידים את האחרון
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
-        self.db.x("UPDATE users SET role=? WHERE id=?", (role, u["id"]))
+        # מנהל 587 (מבקר 378 🟠 WWWW): הבדיקה למעלה היא מסלול מהיר בלבד. שתי הורדות-בעלים מקבילות עברו שתיהן את
+        # ה-COUNT ⇒ אפס בעלים פעילים. התנאי עצמו בתוך ה-UPDATE (אטומי ב-SQLite) ⇒ השנייה לא נכתבת.
+        # מנהל 588: והמרוץ ההפוך — קידום לבעלים כשבמקביל אותו/ה עובד/ת מושבת/ת (הבדיקה ב-set_role_id קראה
+        # «פעיל/ה») ⇒ «בעלים מושבת/ת» ברשימה, בניגוד לחוזה. התנאי active=1 בתוך אותו UPDATE.
+        if not self.db.update("UPDATE users SET role=? WHERE id=? AND NOT (? = 'owner' AND active<>1) "
+                              "AND NOT (? = 'staff' AND role='owner' AND "
+                              "NOT EXISTS (SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 "
+                              "AND o.id<>users.id))", (role, u["id"], role, role)):
+            if role == "owner":
+                raise ValueError(_INACTIVE_OWNER)
+            raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u["role"] != role:   # critic 180: audit לכל שינוי תפקיד, גם מ-CLI
             self._audit(actor, "team_role_changed", {"user": u["id"], "from": u["role"], "to": role})
+            self._revoke("user_demote" if u["role"] == "owner" else "user_promote", email, actor, u["id"])
 
     # ---------- מסך «צוות ותפקידים» (מנהל 328): בעל העסק מנהל תפקידים בלי CLI ----------
     def listing(self) -> list[dict]:
@@ -167,7 +192,7 @@ class Users:
         """מחזיר {name, from, to}. עובד מושבת לא מקודם (בעלים מושבת לא משחרר כלום)."""
         u = self._by_id(uid)
         if role == "owner" and not u["active"]:
-            raise ValueError("עובד מושבת לא יכול להיות בעל העסק — קודם הפעילו אותו מחדש")
+            raise ValueError(_INACTIVE_OWNER)
         self.set_role(u["email"], role, actor=actor)
         return {"name": u["name"], "from": u["role"], "to": role}
 
@@ -186,8 +211,13 @@ class Users:
         u = self._by_id(uid)
         if u["active"]:
             return {"name": u["name"], "was_active": True}
-        self.db.x("UPDATE users SET active=1, role='staff' WHERE id=?", (u["id"],))
+        # מנהל 589 (מבקר 379 🟡 XXXX): הקריאה «מושבת/ת» למעלה ישנה — בינתיים (לשונית שנייה / בקשה איטית)
+        # אותו/ה אדם הופעל/ה, קודם/ה לבעלים והבעלים הקודם ירד ⇒ כתיבה לא-מותנית החזירה ל-staff ⇒ 0 בעלים.
+        # התנאי active=0 בתוך אותו UPDATE (אטומי): אם כבר פעיל/ה — לא נוגעים בתפקיד, בלי audit/ביטול כפול.
+        if not self.db.update("UPDATE users SET active=1, role='staff' WHERE id=? AND active=0", (u["id"],)):
+            return {"name": u["name"], "was_active": True}
         self._audit(actor, "team_reactivated", {"user": u["id"], "role": "staff"})
+        self._revoke("user_on", u["email"], actor, u["id"])
         return {"name": u["name"], "was_active": False}
 
     def is_owner(self, token: str) -> bool:
@@ -222,26 +252,59 @@ class Users:
                               last_counter=u["totp_last"]) if ok else None
         if counter is None:
             until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
-            fails = u["fails"] + 1
-            glock = until if fails >= MAX_FAILS_GLOBAL else None
-            self.db.x("UPDATE users SET fails=?, locked_until=? WHERE id=?",
-                      (0 if glock else fails, glock, u["id"]))
+            # מנהל 591 (מבקר 381 YYYY): כשלון לא מנקה נעילה (ELSE locked_until) — ניסיון שעבר את בדיקת הנעילה
+            # לפני שניסיון מקביל נעל מחק אותה (fails אופס ל-0 ⇒ ELSE NULL). נעילה שפגה נשארת כחותמת עבר (נבדק > now).
+            # מנהל 590: מונה הכשלונות עולה בתוך ה-UPDATE (fails+1), לא מערך שנקרא קודם — שני ניסיונות
+            # מקבילים שקראו fails=N כתבו שניהם N+1 ⇒ ניחוש מבוזר נספר חלקית והנעילה הגלובלית התעכבה.
+            self.db.x("UPDATE users SET "
+                      "fails=CASE WHEN fails+1>=? THEN 0 ELSE fails+1 END, "
+                      "locked_until=CASE WHEN fails+1>=? THEN ? ELSE locked_until END WHERE id=?",
+                      (MAX_FAILS_GLOBAL, MAX_FAILS_GLOBAL, until, u["id"]))
+            self._fail_ip(lk, ip, ll, now)
+            return None
+        # מנהל 590: קוד TOTP חד-פעמי גם במקביל. שתי התחברויות עם אותו קוד קראו שתיהן totp_last ישן,
+        # עברו verify ושתיהן קיבלו סשן (שימוש חוזר בקוד). ה-UPDATE מותנה `totp_last < counter` —
+        # רק הראשונה כותבת; השנייה (0 שורות) נכשלת כמו קוד שכבר נוצל.
+        if not self.db.update("UPDATE users SET fails=0, locked_until=NULL, totp_last=? "
+                              "WHERE id=? AND totp_last<? AND active=1", (counter, u["id"], counter)):
             self._fail_ip(lk, ip, ll, now)
             return None
         tok = secrets.token_urlsafe(32)
-        self.db.x("UPDATE users SET fails=0, locked_until=NULL, totp_last=? WHERE id=?",
-                  (counter, u["id"]))
         self.db.x("DELETE FROM login_locks WHERE email=? AND ip=?", (lk, ip))
         self.db.x("INSERT INTO sessions VALUES(?,?,?)",
                   (token_hash(tok), u["id"], (now + timedelta(hours=SESSION_HOURS)).isoformat()))
+        self.purge_expired_sessions()
         return tok
 
+    def purge_expired_sessions(self) -> int:
+        """מנהל 595 (ביקורת 384): סשן שפג לא נמחק מעולם — רק logout/השבתה מחקו. השורות (גיבוב הטוקן) הצטברו
+        לנצח ונסעו בכל גיבוי. כאן: כל כניסה מוחקת את מה שפג. ההשוואה ב-Python (fromisoformat) ולא כמחרוזת
+        ב-SQL — חותמות עם היסטי אזור-זמן שונים (שעון קיץ/חורף) לא ממוינות נכון לקסיקוגרפית. שורה פגומה ⇒
+        נשארת (actor() ממילא דוחה אותה)."""
+        now = self._now()
+        dead = []
+        for r in self.db.q("SELECT token_hash, expires_at FROM sessions"):
+            try:
+                if datetime.fromisoformat(r["expires_at"]) <= now:
+                    dead.append(r["token_hash"])
+            except (TypeError, ValueError):
+                continue
+        if dead:
+            with self.db.batch():
+                for h in dead:
+                    self.db.x("DELETE FROM sessions WHERE token_hash=?", (h,))
+        return len(dead)
+
     def _fail_ip(self, lk: str, ip: str, ll, now: datetime) -> None:
-        lf = (ll["fails"] if ll else 0) + 1
-        lock = (now + timedelta(minutes=LOCK_MIN)).isoformat() if lf >= MAX_FAILS else None
+        # מנהל 590: ההגדלה בתוך ה-UPSERT (login_locks.fails+1), לא מ-`ll` שנקרא בתחילת login —
+        # כשלונות מקבילים מאותו IP נספרים כולם. (`ll` נשאר בחתימה לתאימות; לא נקרא).
+        until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
+        first_lock = until if MAX_FAILS <= 1 else None
         self.db.x("INSERT INTO login_locks(email,ip,fails,locked_until) VALUES(?,?,?,?) "
-                  "ON CONFLICT(email,ip) DO UPDATE SET fails=excluded.fails, "
-                  "locked_until=excluded.locked_until", (lk, ip, 0 if lock else lf, lock))
+                  "ON CONFLICT(email,ip) DO UPDATE SET "
+                  "fails=CASE WHEN login_locks.fails+1>=? THEN 0 ELSE login_locks.fails+1 END, "
+                  "locked_until=CASE WHEN login_locks.fails+1>=? THEN ? ELSE login_locks.locked_until END",
+                  (lk, ip, 0 if first_lock else 1, first_lock, MAX_FAILS, MAX_FAILS, until))
 
     def ip_locked_for(self, email: str, ip: str) -> int:
         """שניות עד שחרור נעילת (מייל, IP), או 0. לא מגלה קיום חשבון: נספר גם למייל שאינו קיים.
@@ -277,7 +340,12 @@ class Users:
         קיים רק בטבלת users, שנמחקת. אחרי מחיקה היומן נשאר ראיה, אבל בלי זהות."""
         r = self.db.one("SELECT u.id, u.email, u.active, s.expires_at FROM sessions s "
                         "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?", (token_hash(token),))
-        if r is None or not r["active"] or datetime.fromisoformat(r["expires_at"]) <= self._now():
+        if r is None or not r["active"]:
+            return None
+        try:   # מנהל 599: expires_at פגום (DB שנערך ידנית) ⇒ לא מחובר, לא ValueError ⇒ 500 בכל בקשה
+            if datetime.fromisoformat(r["expires_at"]) <= self._now():
+                return None
+        except (ValueError, TypeError):
             return None
         return f"user:{r['id']}"
 
@@ -289,11 +357,17 @@ class Users:
         u = self.db.one("SELECT id, role, active FROM users WHERE email=?", (email.strip().lower(),))
         if u is not None and self._last_active_owner(u):
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
+        # מנהל 587 (WWWW): אותו מרוץ — שתי השבתות-בעלים מקבילות. התנאי בתוך ה-UPDATE ⇒ האחרון לא מושבת.
+        if u is not None and not self.db.update(
+                "UPDATE users SET active=0 WHERE id=? AND NOT (role='owner' AND active=1 AND NOT EXISTS "
+                "(SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 AND o.id<>users.id))", (u["id"],)):
+            raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u is not None and u["active"]:
             self._audit(actor, "team_deactivated", {"user": u["id"]})
-        self.db.x("UPDATE users SET active=0 WHERE email=?", (email.strip().lower(),))
         self.db.x("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email=?)",
                   (email.strip().lower(),))
+        if u is not None:
+            self._revoke("user_off", email, actor, u["id"])
 
 
 if __name__ == "__main__":

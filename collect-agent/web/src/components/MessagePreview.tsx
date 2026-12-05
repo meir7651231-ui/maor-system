@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DueEstimatedBadge } from './DueEstimatedBadge.tsx';
-import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, driftText, REAPPROVE_LABEL, REFRESH_LABEL, type Preview } from '../api.ts';
+import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, driftText, previewApprovable, REAPPROVE_LABEL, REFRESH_LABEL, REMINDER_CORRUPT, type Preview } from '../api.ts';
 import { failPrefix, staleChangeText, stalePreview } from '../lib/failure.ts';
 import { sharedWarningText } from '../lib/notices.ts';
 import { useApp } from '../store.tsx';
@@ -73,15 +73,36 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
   const smsSender = (live && liveSource) || business.smsSender;
   const when = nextAllowed(now);
   const block = live ? pv?.block_reason ?? pending?.block ?? null : null;
-  const sendable = live ? !!pv && blockKind(block) !== 'hard' && blockKind(block) !== 'refresh' && !busy : (on.sms || on.email) && !c.optedOut;
+  // מנהל 609: payload פגום (corrupt:true, בלי הודעות) ⇒ אין מה לאשר — היה: «אישור» פעיל על נוסח ריק
+  const corrupt = live && !!pv?.corrupt;
+  const sendable = live ? !!pv && previewApprovable(pv) && blockKind(block) !== 'hard' && blockKind(block) !== 'refresh' && !busy : (on.sms || on.email) && !c.optedOut;
   const odd = live ? pv?.amount_check ?? [] : mockAmountCheck(invoice, invoices);   // הפעלה 126: גם בהדגמה הסטטית
   useEffect(() => {
     if (live && pv) { setOn({ sms: !!liveSms, email: !!liveMail }); setTab(liveSms ? 'sms' : 'email'); if (pv.template_key) setStep(pv.template_key); }
   }, [live, pv, liveSms, liveMail]);
   const dialog = useRef<HTMLDivElement>(null);
+  // מנהל 500 (מבקר 315🟡 W): לכידת מיקוד — Tab/Shift+Tab מסתובבים בתוך הדיאלוג (aria-modal), ובסגירה
+  // המיקוד חוזר לכפתור שפתח («תצוגה ואישור»), לא ל-BODY.
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const prev = document.activeElement;
+    opener.current = prev instanceof HTMLElement && prev !== document.body ? prev : null;
+    return () => { const o = opener.current; if (o && o.isConnected) o.focus(); };
+  }, []);
   useEffect(() => {
     dialog.current?.focus();
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      const isTab = e.key === 'Tab';
+      if (!isTab || !dialog.current) return;
+      const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement);
+      if (!els.length) { e.preventDefault(); dialog.current.focus(); return; }
+      const first = els[0], last = els[els.length - 1];
+      const a = document.activeElement;
+      const inside = a instanceof Node && dialog.current.contains(a);
+      if (e.shiftKey && (a === first || a === dialog.current || !inside)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !inside)) { e.preventDefault(); first.focus(); }
+    };
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
   }, [onClose]);
@@ -107,6 +128,10 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
           <b>⚠️ {DRIFT_LABEL}.</b> {driftText({ was: drift.was_text, now: drift.now_text })} הנוסח למטה הוא מה שאישרתם, על הסכום הקודם.</div>}
         {sharedWarn && <div role="alert" data-testid="mp-shared-warning" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
           <b>⚠️ לבדוק לפני אישור.</b> {sharedWarn}</div>}
+        {live && pv?.name_omitted && <div role="status" data-testid="mp-name-omitted" className="mx-5 mt-4 rounded-xl bg-ink-50 ring-1 ring-inset ring-ink-200 text-ink-900 px-4 py-3 text-sm">
+          <b>שם הלקוח הושמט מהפנייה.</b> השם נתפס במסנן הניסוח, ולכן ההודעה נפתחת ב«שלום,». אפשר לתקן את השם במקור.</div>}
+        {corrupt && <div role="alert" data-testid="mp-corrupt" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
+          <b>⚠️ {REMINDER_CORRUPT}</b> אם זה חוזר, פנו לתמיכה.</div>}
         {changed && <div role="alert" data-testid="mp-stale" className="mx-5 mt-4 rounded-xl bg-amber-50 text-amber-900 px-4 py-3 text-sm font-bold">⚠️ {changed}</div>}
         {loading ? <PreviewSkeleton /> : failed ? (
           <div role="alert" data-testid="mp-error" className="p-8 text-center">
@@ -267,6 +292,8 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
 
 /** הפעלה 158: שלד התצוגה המקדימה בצורת החלון עצמו: עמודת פרטים ומסגרת טלפון עם בועת הודעה. צורות בלבד,
  *  מוסתרות מקורא מסך; הוא שומע «טוען תצוגה מקדימה…» פעם אחת. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 function PreviewSkeleton() {
   const bar = 'rounded-md bg-ink-200';
   return (

@@ -1,5 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 import type { InvoiceStatus } from '../lib/domain.ts';
+import { showMoreLabel } from '../lib/paging.ts';
 
 type Variant = 'primary' | 'dark' | 'ghost' | 'outline' | 'danger';
 const VARIANT: Record<Variant, string> = {
@@ -15,8 +16,9 @@ export function Button({ variant = 'primary', size = 'md', className = '', ...p 
   return <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold transition-colors disabled:opacity-50 cursor-pointer ${sz} ${VARIANT[variant]} ${className}`} />;
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`bg-white rounded-2xl shadow-card border border-ink-200/60 ${className}`}>{children}</div>;
+// מנהל 436: Card בלע data-testid/id (ב-TS מאפיין עם מקף לא נבדק) ⇒ `business-export` (מנהל 429) לא הגיע ל-DOM. מעבירים הלאה.
+export function Card({ children, className = '', ...p }: HTMLAttributes<HTMLDivElement> & { children: ReactNode; 'data-testid'?: string }) {
+  return <div {...p} className={`bg-white rounded-2xl shadow-card border border-ink-200/60 ${className}`}>{children}</div>;
 }
 
 const STATUS: Record<InvoiceStatus, [string, string]> = {
@@ -60,4 +62,14 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 /** תג «🔒 בעל העסק בלבד» — אותו דפוס בכל המסכים (הגדרות, חידוש השהיית-בעלים, ייצוא, סגירת בקשת מחיקה). */
 export function OwnerBadge({ testId = 'owner-only-badge' }: { testId?: string }) {
   return <span data-testid={testId} className="ms-2 align-middle whitespace-nowrap rounded-full bg-ink-100 px-2 py-0.5 text-xs font-bold text-ink-700">🔒 בעל העסק בלבד</span>;
+}
+
+// מבקר 319: «הצג עוד» לרשימות ארוכות (lib/paging.ts) — רק כשיש מוסתרות; יעד מגע 40px
+export function ShowMore({ hidden, next, onMore, testId = 'show-more' }: { hidden: number; next: number; onMore: () => void; testId?: string }) {
+  if (hidden <= 0) return null;
+  return (
+    <div className="mt-3 flex justify-center">
+      <Button variant="outline" size="sm" data-testid={testId} data-hidden={hidden} onClick={onMore}>{showMoreLabel(hidden, next)}</Button>
+    </div>
+  );
 }

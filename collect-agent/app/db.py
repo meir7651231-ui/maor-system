@@ -189,7 +189,17 @@ class DB:
         # ברשימת הפתוחות. due_owner_at = בעל העסק קבע את המועד ⇒ סנכרון לא דורס אותו. SQL קבוע (שער האבטחה)
         for col, ddl in (
                 ("due_estimated", "ALTER TABLE invoices ADD COLUMN due_estimated INTEGER NOT NULL DEFAULT 0"),
-                ("due_owner_at", "ALTER TABLE invoices ADD COLUMN due_owner_at TEXT")):
+                ("due_owner_at", "ALTER TABLE invoices ADD COLUMN due_owner_at TEXT"),
+                # מנהל 492 (מבקר 308🟡 N): חשבונית API שעברה לבעלות הקובץ במעבר ל-CSV ⇒ שם המקור הקודם, עד
+                # שקובץ CSV מאשר אותה (NULL = מאומתת במקור הנוכחי)
+                ("adopted_from", "ALTER TABLE invoices ADD COLUMN adopted_from TEXT"),
+                # מנהל 494 (מבקר 310🟡 Q): סכום שכבר שולם בתשלומים חלקיים בזמן שהחשבונית פתוחה (היתרה ירדה
+                # במקור, לא בזיכוי). «נגבה» = היתרה בסגירה + זה — אחרת פריסת תשלומים נספרת רק בתשלום האחרון
+                ("paid_before_agorot",
+                 "ALTER TABLE invoices ADD COLUMN paid_before_agorot INTEGER NOT NULL DEFAULT 0"),
+                # מנהל 496 (מבקר 310🟡 R): סיבת סגירה. 'cancelled' = המסמך בוטל במקור (GI status 3/4, iCount
+                # is_cancelled) ⇒ לא «נגבה». NULL = שולם / לא ידוע ⇒ נספר כמו קודם (DB קיים ביט-זהה)
+                ("close_reason", "ALTER TABLE invoices ADD COLUMN close_reason TEXT")):
             if col not in icols:
                 self.conn.execute(ddl)
         self.conn.commit()
@@ -235,6 +245,11 @@ class DB:
                 self.conn.execute(ddl)
         # critic סבב 42: dedupe אטומי ל-webhooks נכנסים (PRIMARY KEY ⇒ רק בקשה אחת «תופסת» מפתח)
         self.conn.execute("CREATE TABLE IF NOT EXISTS webhook_dedupe (key TEXT PRIMARY KEY, at TEXT NOT NULL)")
+        # מנהל 522 (מבקר 330ℹ️): DLR שהגיע לפני שרשומת השליחה נכתבה (הספק מהיר מה-INSERT שאחרי send) ⇒ נשמר
+        # כאן וממומש כשהרשומה נכתבת (`_log_out`). זמני: נמחק אחרי מימוש או אחרי DLR_PENDING_HOURS
+        self.conn.execute("CREATE TABLE IF NOT EXISTS dlr_pending (provider TEXT NOT NULL, provider_id TEXT NOT NULL, "
+                          "status TEXT NOT NULL, category TEXT, blacklist INTEGER NOT NULL DEFAULT 0, "
+                          "at TEXT NOT NULL, PRIMARY KEY(provider, provider_id))")
         # critic סבב 39: מתי נתפסה תזכורת לשליחה (approved ⇒ sending) — לזיהוי שליחה שנתקעה באמצע
         if "claimed_at" not in {r[1] for r in self.conn.execute("PRAGMA table_info(reminders)")}:
             self.conn.execute("ALTER TABLE reminders ADD COLUMN claimed_at TEXT")
@@ -260,6 +275,7 @@ class DB:
         # אינדקסים (IF NOT EXISTS ⇒ בטוח גם ל-DB קיים; אחרי כל ה-ALTER, כך שהעמודות קיימות).
         self.conn.executescript(
             "CREATE INDEX IF NOT EXISTS ix_inv_cust ON invoices(customer_id, status);"
+            "CREATE INDEX IF NOT EXISTS ix_inv_number ON invoices(number, doc_type);"   # מבקר 267: חיפוש התאום ב-CSV
             "CREATE INDEX IF NOT EXISTS ix_msg_mid ON messages(message_id);"
             "CREATE INDEX IF NOT EXISTS ix_msg_cust ON messages(customer_id);"
             # הפעלה 161: _customer_block רץ לכל חשבונית ב-/dashboard ולכל לקוח ב-plan(), וסרק את כל plans
@@ -284,9 +300,13 @@ class DB:
         # מיגרציה: טוקנים ישנים (plaintext ב-customers.unsub_token) ⇒ hash, והעמודה מתרוקנת
         for cid, tok in self.conn.execute(
                 "SELECT id, unsub_token FROM customers WHERE unsub_token IS NOT NULL").fetchall():
-            self.conn.execute("INSERT OR IGNORE INTO link_tokens VALUES(?,?, 'unsub', '')",
-                              (token_hash(tok), cid))
+            self.conn.execute("INSERT OR IGNORE INTO link_tokens(token_hash,customer_id,kind,created_at) "
+                              "VALUES(?,?, 'unsub', '')", (token_hash(tok), cid))
         self.conn.execute("UPDATE customers SET unsub_token=NULL WHERE unsub_token IS NOT NULL")
+        # מנהל 457 (מבקר 281🟠): לאן נשלח הקישור — גיבובי הכתובות (addr_hash, בלי PII גלוי) של הלקוח ברגע יצירת
+        # הטוקן. NULL (טוקן ישן) ⇒ ההתנהגות הקודמת.
+        if "sent_to" not in {r[1] for r in self.conn.execute("PRAGMA table_info(link_tokens)")}:
+            self.conn.execute("ALTER TABLE link_tokens ADD COLUMN sent_to TEXT")
         self.conn.commit()
         if enc and on_disk:   # אימות אמיתי: הקובץ שנכתב אינו SQLite גלוי
             dbcrypt.assert_encrypted_file(path)
@@ -307,6 +327,16 @@ class DB:
         with self.lock:
             self.conn.commit()
             self.conn.execute("VACUUM")
+
+    def ensure_table(self, ddl: str) -> None:
+        """מנהל 434 (מבקר 263ב🟠): DDL של מודול («CREATE TABLE IF NOT EXISTS …», משפט אחד) בלי לגעת בטרנזקציה
+        של thread אחר. `executescript` מבצע COMMIT לטרנזקציה הפתוחה על החיבור המשותף ⇒ `GET /dsr` במקביל
+        ל-`batch()` של סנכרון/ייבוא התחייב בחצי-טרנזקציה. כאן: תחת ה-lock, `execute` (לא commit מרומז),
+        ו-commit רק כשאיננו בתוך batch (בתוך batch — ה-DDL חלק מהטרנזקציה ונופל/נשמר איתה)."""
+        with self.lock:
+            self.conn.execute(ddl)
+            if not self._batch_depth:
+                self.conn.commit()
 
     @contextmanager
     def batch(self) -> Iterator[None]:

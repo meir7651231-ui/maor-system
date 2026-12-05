@@ -24,6 +24,7 @@ import httpx
 
 from .contact import clean_email
 from .integrations.base import jstr, parse_amount_agorot, parse_currency, parse_ext_date, safe_map
+from .jsonsafe import loads_obj
 from .security import clean_doc_number
 
 # סוגי מסמכים שמייצגים חוב פתוח (לאמת): 300 חשבון עסקה, 305 חשבונית מס
@@ -52,9 +53,31 @@ class GreenInvoiceError(RuntimeError):
     pass
 
 
+def _body(r: httpx.Response, what: str) -> dict[str, Any]:
+    """מנהל 607: גוף תשובה כ-dict. רשימה/מחרוזת/JSON שבור/מקונן-עמוק ⇒ GreenInvoiceError (המסלול שהסנכרון
+    כבר מטפל בו), לא AttributeError/TypeError על `.get`/`[...]` בהמשך."""
+    try:
+        return loads_obj(r.content)
+    except ValueError as e:
+        raise GreenInvoiceError(f"{what}: תשובה לא צפויה ({e})") from e
+
+
 class PageCapError(GreenInvoiceError):
     """מנהל 322: הסריקה הגיעה ל-max_pages והשרת מדווח על עוד עמודים (מבקר 170). נפרד מכשל רשת,
     כדי שבעל העסק יראה סיבה אמיתית («יותר מדי קבלות מאז תאריך החשבונית»), לא «המקור לא זמין»."""
+
+
+def _has_more(body: dict[str, Any], page: int, page_size: int) -> bool:
+    """מנהל 430: האם יש עמוד נוסף. `pages` חסר/לא תקין ⇒ קודם נחשב 1 ⇒ עצירה שקטה אחרי עמוד מלא (חובות
+    מעבר לו «נעלמו» ⇒ נסגרו כשולמו). עכשיו: בלי `pages` ממשיכים כל עוד העמוד מלא (עמוד חלקי/ריק = הסוף)."""
+    raw = body.get("pages")
+    try:
+        pages = int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        pages = None
+    if pages is None or pages < 1:
+        return len(body.get("items") or []) >= page_size
+    return page < pages
 
 
 def is_loopback_url(url: str) -> bool:
@@ -324,7 +347,9 @@ class GreenInvoiceClient:
         r = self._http.post("/account/token", json=token_body(self._id, self._secret))
         if r.status_code != 200:
             raise GreenInvoiceError(f"token נכשל: {r.status_code}")
-        body = r.json()
+        body = _body(r, "token")
+        if not isinstance(body.get("token"), str) or not body["token"]:
+            raise GreenInvoiceError("token: אין token בתשובה")
         self._token = body["token"]
         exp = body.get("expires")
         self._token_exp = float(exp) if exp else self._clock() + 3600
@@ -341,7 +366,7 @@ class GreenInvoiceClient:
                 continue
             if r.status_code != 200:
                 raise GreenInvoiceError(f"{what} נכשל: {r.status_code}")
-            return r.json()
+            return _body(r, what)
         raise GreenInvoiceError(f"{what} נכשל: 401 חוזר")
 
     def search_documents(self, *, page: int = 1, page_size: int = 50,
@@ -365,7 +390,7 @@ class GreenInvoiceClient:
                 raise KeyError(path)
             if r.status_code != 200:
                 raise GreenInvoiceError(f"{what or path} נכשל: {r.status_code}")
-            return r.json()
+            return _body(r, what or path)
         raise GreenInvoiceError(f"{what or path} נכשל: 401 חוזר")
 
     def get_document(self, doc_id: str) -> Invoice:
@@ -388,6 +413,12 @@ class GreenInvoiceClient:
 
     def me(self) -> dict[str, Any]:
         return self._request("GET", "/users/me", what="users/me")
+
+    def business_profile(self) -> dict[str, str]:
+        """מנהל 565 (הכרעת Grok): שם העסק כפי שרשום בחשבונית ירוקה — ברירת המחדל לשם שנשלח ללקוח.
+        GET /businesses/me ⇒ {name, taxId}. **לאמת** מול sandbox (נתיב ושמות שדות). קריאה בלבד."""
+        b = self._request("GET", "/businesses/me", what="businesses/me")
+        return {"name": str(b.get("name") or "").strip(), "tax_id": str(b.get("taxId") or "").strip()}
 
     def create_payment_form(self, inv: Invoice, *, notify_url: str = "") -> str:
         """**חסום.** POST /payments/form (type 400) יוצר בחשבונית ירוקה דף תשלום שמנפיק **קבלה** בשם העסק.
@@ -434,11 +465,10 @@ class GreenInvoiceClient:
                 if total is None:
                     continue
                 yield replace(inv, amount_agorot=abs(total)) if inv.doc_type == TYPE_CREDIT else inv
-            pages = int(body.get("pages") or 1)
-            if page >= pages:
+            if not _has_more(body, page, page_size):
                 return
             if strict and page >= max_pages:
-                raise PageCapError(f"page_cap: {pages} pages > max_pages={max_pages} (types={list(types)})")
+                raise PageCapError(f"page_cap: more than {max_pages} pages (types={list(types)})")
             page += 1
 
     def credits_for(self, doc_id: str, since=None, doc: Invoice | None = None) -> int:
@@ -500,7 +530,7 @@ class GreenInvoiceClient:
     def open_debts(self, page_size: int = 50, max_pages: int = 200) -> Netting:
         """החוב הפתוח **אחרי קיזוז** (ממצא מבקר 2.16) — זה מה שהסנכרון קולט.
         זיכויים ומסמכי-המשך נשלפים רק מתאריך החוב הפתוח הוותיק (לא כל ההיסטוריה)."""
-        debts = list(self.iter_open_invoices(page_size=page_size, max_pages=max_pages))
+        debts = list(self.iter_open_invoices(page_size=page_size, max_pages=max_pages, strict=True))
         dates = [d.issued for d in debts if d.issued]
         if not debts:
             return Netting([])
@@ -518,8 +548,13 @@ class GreenInvoiceClient:
                                         from_date=start, page_size=page_size, max_pages=max_pages))
         return net_credits(debts, credits, successors, receipts)
 
-    def iter_open_invoices(self, page_size: int = 50, max_pages: int = 200) -> Iterator[Invoice]:
-        """גולמי — **לפני** קיזוז זיכויים והמרות 300⇒305. הסנכרון משתמש ב-open_debts()."""
+    def iter_open_invoices(self, page_size: int = 50, max_pages: int = 200,
+                           strict: bool = True) -> Iterator[Invoice]:
+        """גולמי — **לפני** קיזוז זיכויים והמרות 300⇒305. הסנכרון משתמש ב-open_debts().
+
+        מנהל 430 (strict): קודם הסריקה נעצרה בשקט אחרי max_pages (10,000 חובות) ⇒ החובות שמעבר «נעלמו» ⇒
+        הסנכרון סגר אותם כשולמו (מתחת לסף api_mass_vanish). עכשיו: עוד עמודים מעבר לתקרה ⇒ PageCapError ⇒
+        הסנכרון נכשל בלי לסגור כלום (fail-closed), עבודת הבוקר = sync_failed."""
         self.__dict__["_client_cache"] = {}
         page = 1
         while page <= max_pages:
@@ -532,7 +567,9 @@ class GreenInvoiceClient:
                 # ממצא מבקר 2.10: רק מסמך בסטטוס «פתוח» הוא חוב, גם אם החיפוש החזיר אחר
                 if inv.amount_agorot > 0 and inv.status == STATUS_OPEN:
                     yield inv
-            pages = int(body.get("pages") or 1)
-            if page >= pages:
+            if not _has_more(body, page, page_size):
                 return
+            if strict and page >= max_pages:
+                raise PageCapError(f"page_cap: יותר מ-{max_pages * page_size:,} חשבוניות פתוחות במקור — "
+                                   "הסנכרון נעצר ולא נסגר אף חוב (חשבוניות שמעבר לתקרה היו נראות «שולמו»)")
             page += 1

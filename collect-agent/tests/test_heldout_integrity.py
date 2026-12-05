@@ -20,7 +20,11 @@ HELDOUT = Path(__file__).resolve().parents[1] / "evals" / "heldout"
 
 # שם קובץ ⇒ (מי כתב, commit החתימה, sha256). commit החתימה = המסירה, או תיקון מבני מתועד אחריה:
 # qa6 ⇒ acdca3a4 (תוויות intent ל-5 מלכודות כשה-harness התחיל לחייב intent), qa10 ⇒ 87ae5325 (advance_days
-# הועבר לרמת התור — המריץ התעלם). כל השאר = המסירה עצמה (תואם ל-sha בהודעת ה-commit, חוץ מ-self4 של המנוע).
+# הועבר לרמת התור — המריץ התעלם), qa24 ⇒ q24-25 בלבד (25.11, ראש צוות): «אפס כרטיסים» אחרי שינוי שם + עלייה
+# 1200⇒1500 נכתב לפני הכרעת מנהל 389 (יתרה עלתה ⇒ csv_balance_rose); עכשיו: אין shared_contact (הכוונה של 382) +
+# כרטיס csv_balance_rose אחד בדיוק; qa26 ⇒ q26-10 בלבד (25.11, הכרעת המקשר, aee44b2): «תזכורת חיה ליוסי» אחרי שיוך
+# כרטיס פריסה משותף ⇒ יוסי מוחזק (shared_contact_hold, hold_with, בלי paused_reason) עד שבעל העסק מטפל, ואז משתחרר.
+# כל השאר = המסירה עצמה (תואם ל-sha בהודעת ה-commit, חוץ מ-self4 של המנוע).
 SEALED = {
     "external-2026-11-15-critic.jsonl": ("גבי מבקר", "5cd26e8",
                                         "cbed0c0fc37462025120e0aaa9d3a6c47dff971567e626acd69260837238c6dd"),
@@ -78,6 +82,14 @@ SEALED = {
                                            "867ad53645406ccea71ba1d7644e49a36d79a8bb5bf6e99aa4ee867c9d448ed2"),
     "external-2026-11-21-qa22c-flows.jsonl": ("גבי בדיקות", "(this)",
                                              "ccada02ea613e9dc765ee80c32654e1d4fc4242543d9cb6f456c0a851970fe98"),
+    "external-2026-11-24-qa24-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                               "7679394b8a1b3b88bce45bc99dd934a1cdf33aafe1a1852e55c2e86f6f1aa5fc"),
+    "external-2026-11-25-qa25-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                               "6dbc85b4c79ef7e698081203fc8ac8f6c111663d46df4f6efcb3ae84ac933c6f"),
+    "external-2026-11-25-qa26-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                               "12e15bb4d0a75377559962f7066a93ad3426de7b63e4e591fa13f5b5aa2edfae"),
+    "external-2026-11-25-qa27-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                               "f025fb44f98efb9f486d16172eb95f77f8aa307e3dfe3a7d11715bf966f2ee81"),
 }
 
 
@@ -92,7 +104,7 @@ def test_external_set_is_unchanged_since_handover(name):
 # שער ה-CI של המנוע (round4) בודק סטים של הודעות בודדות שנמדדו. סטי רצפים (-seq) לא בשער בכוונה (לא מכווננים
 # לפיהם — ממצאיהם עוברים ל-evals/seq/ כרגרסיה), ולכן כאן רק נעילת תוכן. כך גם סטי זרימות (-flows, evals/flows.py).
 GATED = sorted(n for n in SEALED
-               if not n.endswith(("-seq.jsonl", "-flows.jsonl")) and SEALED[n][0] != "גבי מנוע")
+               if not n.endswith(("-seq.jsonl", "-flows.jsonl", "-csvflows.jsonl")) and SEALED[n][0] != "גבי מנוע")
 
 
 def test_every_external_set_is_sealed():

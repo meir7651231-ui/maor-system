@@ -5,25 +5,30 @@ import { agingBuckets, capDrift, kpis, mockOtherCurrency } from '../lib/stats.ts
 import { AGING_LABEL, daysOverdue, fmtIls, fmtMoney, plusOther, ratioHalfUp, type Aging } from '../lib/format.ts';
 import { STEP_LABEL, nextStep } from '../lib/message.ts';
 import { demoCollectedByMonth } from '../data/demo.ts';
-import { Button, Card, LateBadge, inputCls } from '../components/ui.tsx';
+import { Button, Card, LateBadge, ShowMore, inputCls } from '../components/ui.tsx';
+import { PAGE_SIZE, pageOf } from '../lib/paging.ts';
 import { MessagePreview } from '../components/MessagePreview.tsx';
 import { OpenListCard } from '../components/OpenListCard.tsx';
 import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
+import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
-import { nextLine, paidPct, planBadge, plansVisible, type PlanTone } from '../lib/plans.ts';
+import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
 import { RestoreHoldBanner } from '../components/RestoreHoldBanner.tsx';
 import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, REAPPROVE_LABEL } from '../api.ts';
 import { ALREADY_PLAN, alreadyDone, failPrefix, type Already } from '../lib/failure.ts';
 import { mockAmountCheck } from '../lib/policy.ts';
 import { areaPath, cumulative, otherInSeries, toBars, type Bar } from '../lib/series.ts';
 import { BOUNCE_REVIEW, requeuedToast } from '../lib/notices.ts';
-import { OWNER_ONLY_TAG, noticeDoneLocked, resumeOwnerOnly } from '../lib/roles.ts';
+import { OWNER_ONLY_TAG, isStaff, noticeDoneLocked, resumeOwnerOnly } from '../lib/roles.ts';
+import { planApproveToast, replySummary, replySummaryText, type PlanApproveResult } from '../lib/draftQueue.ts';
 
 const AGING_COLOR: Record<Aging, string> = { notDue: 'bg-ink-400', d0_30: 'bg-due', d31_60: 'bg-late', d61_90: 'bg-red-500', d90p: 'bg-red-700' };
 
 export function Dashboard() {
-  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series } = useApp();
+  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts } = useApp();
+  // מבקר 306 K: הסימולציה רק כשהשרת מצהיר הדגמה (אין כניסת עובד/נתונים אמיתיים) — אחרת POST /inbound ⇒ 403
+  const demoSim = health?.demo_sim === true;
   const live = mode === 'live';
   const k = kpis(invoices, today);
   const aging = agingBuckets(invoices, today);
@@ -42,6 +47,7 @@ export function Dashboard() {
   const drift = capDrift(live ? invoices : []);
   // הפעלה 171: חיפוש בתור האישורים — שם, טלפון, וכל מספרי החשבוניות של תזכורת מאוחדת (לא רק העוגן), כמו ב-/ui
   const [qq, setQq] = useState('');
+  const [qShown, setQShown] = useState(PAGE_SIZE);   // מבקר 319: 2,007 כרטיסים ⇒ דף ראשון; החיפוש על כל התור
   const byId = useMemo(() => new Map(invoices.map(i => [i.id, i])), [invoices]);
   const shownQueue = !qq.trim() ? queue : queue.filter(i => {
     const c = customerOf(i.customerId), ids = (live && pendingOf(i.id)?.ids) || [i.id];
@@ -66,8 +72,22 @@ export function Dashboard() {
           <a href="#/settings" className="font-bold underline whitespace-nowrap">ייבוא קובץ מעודכן ←</a>
         </div>
       )}
+      {/* מנהל 650: תשובות של לקוחות שממתינות לבעל העסק (אותו קריטריון של סיכום הבוקר: replies_to_approve / urgent) */}
+      {live && (() => {
+        const rs = replySummary(drafts);
+        const text = replySummaryText(rs);
+        return text ? (
+          <a href="#/inbox" role="status" data-testid="replies-waiting" data-urgent={rs.urgent}
+            className={`rounded-2xl border p-4 flex flex-wrap items-center gap-3 min-h-11 no-underline ${rs.urgent ? 'border-red-300 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+            <span aria-hidden className="text-xl">{rs.urgent ? '🚨' : '💬'}</span>
+            <span className="flex-1 min-w-0 font-bold">{text}</span>
+            <span className="font-bold underline whitespace-nowrap">לתשובות ←</span>
+          </a>
+        ) : null;
+      })()}
       {live && <RestoreHoldBanner />}
       {live && <HolidayBanner where="dashboard" />}
+      {live && <CsvFreshBanner />}
       {live && <OpenListCard count={totals?.open_unreviewed ?? 0} />}
       <section aria-label="מדדי גבייה" className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" data-testid="kpis">
         <Kpi hero label="נגבה" value={fmtIls(collected)} sub={sub(live ? `${totals?.closed_invoices ?? 0} חשבוניות שולמו` : 'יוני–נובמבר', 'collected_agorot')} tone="good" />
@@ -108,14 +128,14 @@ export function Dashboard() {
                 className="mt-2 inline-flex min-h-9 items-center text-sm font-bold text-amber-900 underline">ועוד <span className="num mx-1">{drift.more}</span> בטבלת החשבוניות ←</a>}
             </div>
           )}
-          {queue.length > 0 && <input type="search" value={qq} onChange={e => setQq(e.target.value)} data-testid="queue-find" autoComplete="off"
+          {queue.length > 0 && <input type="search" value={qq} onChange={e => { setQq(e.target.value); setQShown(PAGE_SIZE); }} data-testid="queue-find" autoComplete="off"
             placeholder="חיפוש לפי שם, מס׳ חשבונית או טלפון" aria-label="חיפוש בתור האישורים"
             className={`${inputCls} mb-3`} />}
           {queue.length === 0 ? <p className="text-ink-500 py-8 text-center">אין מה לאשר — הכול מטופל ✨</p> : shownQueue.length === 0 ? (
             <p className="text-ink-500 py-8 text-center" data-testid="queue-empty">אין בתור תזכורת שמתאימה ל«{qq.trim()}». <button type="button" onClick={() => setQq('')} className="font-bold underline cursor-pointer">ניקוי החיפוש</button></p>
           ) : (
             <ul className="divide-y divide-ink-200">
-              {shownQueue.map(i => (
+              {pageOf(shownQueue, qShown).visible.map(i => (
                 <li key={i.id} className="flex items-center gap-3 py-3">
                   <div className="h-10 w-10 shrink-0 rounded-full bg-brand-50 text-brand-700 grid place-items-center font-bold">{customerOf(i.customerId).name.slice(0, 1)}</div>
                   <div className="min-w-0 flex-1">
@@ -132,6 +152,7 @@ export function Dashboard() {
               ))}
             </ul>
           )}
+          {shownQueue.length > 0 && (() => { const pg = pageOf(shownQueue, qShown); return <ShowMore hidden={pg.hidden} next={pg.next} onMore={() => setQShown(n => n + PAGE_SIZE)} testId="queue-more" />; })()}
         </Card>
 
         <div className="space-y-6">
@@ -146,7 +167,7 @@ export function Dashboard() {
               ))}
             </ul>
           </Card>
-          {live && <><NeedsYou /><PlansCard /><Outbox /><ReplySim /></>}
+          {live && <><NeedsYou /><PlansCard /><Outbox />{demoSim && <ReplySim />}</>}
         </div>
       </div>
       {open && <MessagePreview invoice={open} onClose={() => setOpen(null)} />}
@@ -223,9 +244,20 @@ function PlansCard() {
       <p className="text-xs text-ink-500 mb-3">הסדרים שאישרתם — כמה כבר שולם ומה התשלום הבא.</p>
       <ul className="space-y-2.5" data-testid="plans">
         {shown.map(p => {
-          const b = planBadge(p.status)!; const pr = p.progress!; const pct = paidPct(pr);
+          const b = planBadgeFor(p)!; const pr = p.progress;
+          // מנהל 608 (מבקר 394 · HHHHH): הסדר פגום (progress=null) לא נעלם — שורה מסומנת במקום פס התקדמות
+          if (!pr) return (
+            <li key={p.id} className="rounded-lg bg-amber-50 p-3 text-sm" data-testid="plan" data-status={p.status} data-corrupt="1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold">{nameOf(p.customer_id)}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${PLAN_TONE[b.tone]}`} data-testid="plan-badge">{b.label}</span>
+              </div>
+              <div className="text-xs text-amber-900 mt-1">{b.hint}</div>
+            </li>
+          );
+          const pct = paidPct(pr);
           return (
-            <li key={p.id} className="rounded-lg bg-ink-50 p-3 text-sm" data-testid="plan" data-status={p.status}>
+            <li key={p.id} className="rounded-lg bg-ink-50 p-3 text-sm" data-testid="plan" data-status={p.status} data-queued={p.offer_queued ? '1' : undefined}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold">{nameOf(p.customer_id)}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${PLAN_TONE[b.tone]}`} data-testid="plan-badge">{b.label}</span>
@@ -314,6 +346,10 @@ const PAUSE_LABEL: Record<string, string> = {
   dispute: 'יש מחלוקת על החשבונית', legal: 'הוזכר עניין משפטי', distress: 'נראה שהלקוח/ה במצוקה. כדאי לפנות אישית',
   callback: 'ביקש/ה שתחזרו אליו/ה', wrong_person: 'כתב/ה שזה לא המספר הנכון', abusive: 'תגובה פוגענית. כדאי לטפל אישית',
   credit_review: 'יש זיכוי שלא שויך לחשבונית. בדקו במערכת החשבוניות ואז חדשו',
+  // מנהל 376: חשבונית בהסדר שפרטי הקשר שלה השתנו בקובץ CSV
+  csv_contact_changed: 'פרטי הקשר השתנו בקובץ (חשבונית בהסדר). עדכנו טלפון/מייל ואז חדשו',
+  // מבקר 244: מטבע חשבונית השתנה במקור (USD ⇒ ILS)
+  currency_changed: 'המטבע של חשבונית השתנה במקור. בדקו שהסכום והמטבע נכונים ואז חדשו',
   // critic סבב 52: השהיות שבעל העסק סימן בעצמו קיבלו «מושהה עד שתבדקו»
   // critic סבב 155: המנוע קובע אותן גם מהודעת הלקוח («אני בן 14») ⇒ לא «סימנתם», ואזהרה בחידוש (PROTECTIVE)
   minor: 'קטין/ה (לפי הודעת הלקוח או סימון שלכם). פנו להורה, לא ללקוח',
@@ -322,6 +358,8 @@ const PAUSE_LABEL: Record<string, string> = {
   // critic סבב 155: סיבות בלי תווית הוצגו «מושהה עד שתבדקו»
   shared_contact_urgent: 'הודעה דחופה מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»',
   shared_contact_paid_claim: 'כתבו ששילמו מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»',
+  shared_contact_promise: 'הבטיחו לשלם מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»',
+  shared_contact_plan_request: 'ביקשו הסדר תשלומים מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»',
   sensitive: 'כתב/ה על מצב רגיש (מחלה, אשפוז, אבל). כדאי לפנות אישית',
   // גבי מנוע סבב 10: סיבות שהמנוע מזהה מתשובת הלקוח
   channel_pref: 'ביקש/ה ערוץ אחר (מייל/SMS). עדכנו ערוץ ואז חדשו', foreign_language: 'כתב/ה בשפה זרה. כדאי לענות אישית',
@@ -370,13 +408,21 @@ function NeedsYou() {
           <li key={`n${n.id}`} className={`rounded-lg p-3 text-sm ${n.tone === 'warn' ? 'bg-amber-50' : 'bg-ink-50'}`} data-testid="notice" data-intent={n.intent}>
             <div className="font-bold"><span aria-hidden>{n.icon}</span> {n.title}</div>
             <div className="text-ink-700 text-xs mt-0.5 whitespace-pre-line">{n.body}</div>
+            {/* מנהל 416 (QA e2e): כרטיס הכרעה על לקוח מסוים (הסרה בירושה / מייל שחזר) לא אמר על מי מדובר — שני כרטיסים
+                נראו זהים, והכפתור «בטל את ההסרה» היה הימור. השם (+טלפון/מייל) מהרשימה; לא נמצא ⇒ בלי שורה. */}
+            {n.customerId != null && (() => {
+              const c = customers.find(x => x.backendId === n.customerId);
+              const reach = c?.phone || c?.email;
+              return c ? <div className="text-ink-900 text-xs font-bold mt-1" data-testid="notice-customer">
+                לקוח/ה: {c.name}{reach ? <> · <bdi dir="ltr">{reach}</bdi></> : null}</div> : null;
+            })()}
             {/* critic סבב 172ב: «✓ טופל» סוגר רק את ההתראה; הבקשה עצמה נסגרת במרשם עם תיעוד */}
             {n.intent === 'dsr' && <a href="#/inbox?dsr=1" data-testid="notice-dsr-link"
-              className="mt-1 inline-block text-xs font-bold text-ink-700 underline">למרשם הבקשות — סגירה עם תיעוד ←</a>}
+              className="mt-1 inline-flex items-center min-h-10 text-xs font-bold text-ink-700 underline">למרשם הבקשות — סגירה עם תיעוד ←</a>}
             {/* critic סבב 177א: הכרטיס לא נסגר ב«טופל» — יורד רק בחידוש המתועד בבאנר שלמעלה */}
             {n.intent === 'restore_hold' ? (
               <a href="#/dashboard" data-testid="notice-restore-link" onClick={e => { e.preventDefault(); document.getElementById('restore-hold')?.scrollIntoView({ block: 'center' }); }}
-                className="mt-1 inline-block text-xs font-bold text-ink-700 underline">לחידוש השליחה עם תיעוד — בבאנר האדום למעלה ↑</a>
+                className="mt-1 inline-flex items-center min-h-10 text-xs font-bold text-ink-700 underline">לחידוש השליחה עם תיעוד — בבאנר האדום למעלה ↑</a>
             ) : n.intent === BOUNCE_REVIEW && n.customerId != null ? (
               // critic סבב 192: «טופל» השאיר את ההשהיה בשקט — כאן רק הכרעה (השרת מסרב ל«טופל» כל עוד ההשהיה פעילה)
               <div className="flex flex-wrap gap-2 mt-2">
@@ -387,6 +433,27 @@ function NeedsYou() {
                   onClick={() => act(`bb${n.id}`, () => api.emailBounce(n.customerId!, true), 'הכתובת נחסמה למייל — SMS ממשיך')}>
                   {armed === `bb${n.id}` ? 'לחצו שוב לאישור' : 'המייל באמת חזר — חסום'}</Button>
               </div>
+            ) : n.intent === 'api_mass_vanish' && !isStaff(me) ? (
+              // מנהל 416 (מבקר 249🟠): הסנכרון לא סגר את החשבוניות שנעלמו — בעל העסק מכריע אם באמת שולמו
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `mv${n.id}` ? 'dark' : 'outline'} data-testid="notice-mass-close"
+                  onClick={() => act(`mv${n.id}`, () => api.acceptMassClose(n.id),
+                    r => `${(r as { closed?: number } | null)?.closed ?? 0} חשבוניות סומנו כשולמו`)}>
+                  {armed === `mv${n.id}` ? 'לחצו שוב לאישור' : 'כולן באמת שולמו — סמן כשולמו'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'החשבוניות נשארות פתוחות — סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר פתוחות — אבדוק את החיבור'}</Button>
+              </div>
+            ) : n.intent === 'inherited_optout' && n.customerId != null && !isStaff(me) ? (
+              // מנהל 405 (מבקר 240א): הכרטיס ביקש הכרעה שלא הייתה לה דרך — עכשיו: ביטול ההסרה שעברה, או השארתה
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `il${n.id}` ? 'dark' : 'outline'} data-testid="notice-inherited-lift"
+                  onClick={() => act(`il${n.id}`, () => api.liftInheritedOptout(n.customerId!), 'ההסרה שעברה בוטלה — התזכורות הבאות לאישורכם')}>
+                  {armed === `il${n.id}` ? 'לחצו שוב לאישור' : 'זה אדם אחר — בטל את ההסרה שעברה'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'ההסרה נשארת — סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר מוסר/ת'}</Button>
+              </div>
             ) : n.linked?.length ? (
               // critic סבב 149: החלטה 5 — בעל העסק בוחר למי הפנייה שייכת (רק אז המנוע מטפל בה); «אף אחד» משחרר את ההשהיה
               <div className="flex flex-wrap gap-2 mt-2">
@@ -394,7 +461,7 @@ function NeedsYou() {
                   <Button key={c.id} size="sm" variant={armed === `a${n.id}-${c.id}` ? 'dark' : 'primary'} data-testid="notice-assign"
                     onClick={() => act(`a${n.id}-${c.id}`, () => api.assignShared(n.id, c.id),
                       r => requeuedToast(`הפנייה שויכה ל${c.name}`, r))}>
-                    {armed === `a${n.id}-${c.id}` ? 'לחצו שוב לאישור' : `שייך ל${c.name}`}</Button>
+                    {armed === `a${n.id}-${c.id}` ? 'לחצו שוב לאישור' : `שייך ל${c.name}${c.flag ? ` · ${c.flag.split(' — ')[0]}` : ''}`}</Button>
                 ))}
                 <Button size="sm" variant={armed === `a${n.id}-none` ? 'dark' : 'outline'} data-testid="notice-assign-none"
                   onClick={() => act(`a${n.id}-none`, () => api.assignShared(n.id, null),
@@ -406,6 +473,12 @@ function NeedsYou() {
               <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="notice-done-locked">
                 <Button size="sm" variant="outline" disabled title="רק בעל העסק סוגר את ההתראה הזו">✓ טופל</Button>
                 <span data-testid="owner-only-badge" className="whitespace-nowrap rounded-full bg-ink-100 px-2 py-0.5 text-xs font-bold text-ink-700">{OWNER_ONLY_TAG}</span>
+                {/* מנהל 422 (מבקר 253🟡): הגוף אומר «סמנו כאן» — לעובד/ת אין כפתור; אומרים מי מכריע */}
+                {n.intent === 'api_mass_vanish' && <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">
+                  בעל העסק מכריע אם החשבוניות באמת שולמו. עד אז הן נשארות פתוחות.</span>}
+                {/* מנהל 423 (מבקר 254🟡): הסרה שעברה מפרטי קשר קודמים — ההכרעה של בעל העסק */}
+                {n.intent === 'inherited_optout' && <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">
+                  בעל העסק מכריע אם להסיר את ההסרה. עד אז לא נשלחות ללקוח תזכורות.</span>}
               </div>
             ) : (
             <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} className="mt-2" data-testid="notice-done"
@@ -435,6 +508,14 @@ function NeedsYou() {
           </li>
         ))}
         {proposed.map(p => {
+          // מנהל 608 (מבקר 394 · HHHHH): הצעה פגומה הוצגה «0 תשלומים · ₪0» עם אישור פעיל — עכשיו הודעה וכפתור כבוי
+          if (p.corrupt) return (
+            <li key={`p${p.id}`} className="rounded-lg bg-amber-50 p-3 text-sm" data-testid="plan-offer" data-pid={p.id} data-corrupt="1">
+              <div className="font-bold">💳 הצעת פריסה · {nameOfCustomer(p.customer_id)} · חשבונית <span className="num">{numOf(p.invoice_id)}</span></div>
+              <div className="text-xs text-amber-900 mt-0.5" data-testid="plan-offer-corrupt">⚠ {PLAN_OFFER_CORRUPT}</div>
+              <Button size="sm" variant="primary" className="mt-2" disabled={!!p.corrupt}>✓ אישור ההצעה</Button>
+            </li>
+          );
           const total = p.installments.reduce((s, x) => s + x.amount_agorot, 0) / 100;
           return (
             <li key={`p${p.id}`} className="rounded-lg bg-brand-50 p-3 text-sm" data-testid="plan-offer" data-pid={p.id}>
@@ -450,9 +531,14 @@ function NeedsYou() {
                   <span><b>הסכום נכון — בדקתי.</b> {p.amount_check!.map(o => `חשבונית ${o.number || '(ללא מספר)'}: ${fmtMoney(o.amount_agorot / 100, o.currency)} (בדרך כלל ${fmtMoney(o.usual_agorot / 100, o.currency)})`).join(' · ')}. אולי הנקודה העשרונית במקום הלא נכון?</span>
                 </label>
               )}
+              {p.owner_hold && (
+                <div className="mt-2 text-xs rounded-lg bg-red-50 text-red-900 px-2 py-1.5" data-testid="plan-owner-hold">
+                  ⛔ הלקוח מסומן ({p.owner_hold}) — לא שולחים הצעת הסדר. «חידוש» בכרטיס הלקוח רק אם הסימון שגוי.
+                </div>
+              )}
               <Button size="sm" variant={armed === `p${p.id}` ? 'dark' : 'primary'} className="mt-2"
-                disabled={(p.amount_check?.length ?? 0) > 0 && !planConfirm[p.id]}
-                onClick={() => act(`p${p.id}`, () => api.approvePlan(p.id, planConfirm[p.id] ?? false), 'ההצעה אושרה ונשלחה ללקוח (dry-run)', { want: 'approved', msg: ALREADY_PLAN })}>
+                disabled={!!p.owner_hold || ((p.amount_check?.length ?? 0) > 0 && !planConfirm[p.id])}
+                onClick={() => act(`p${p.id}`, () => api.approvePlan(p.id, planConfirm[p.id] ?? false), res => planApproveToast(res as PlanApproveResult), { want: 'approved', msg: ALREADY_PLAN })}>
                 {armed === `p${p.id}` ? 'לחצו שוב לאישור' : '✓ אישור ההצעה'}
               </Button>
             </li>

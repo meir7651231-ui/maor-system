@@ -9,8 +9,10 @@ import { failureText, writeOutcomeUnknown } from './lib/failure.ts';
 import type { WeekPoint } from './lib/series.ts';
 import type { OwnerMsg } from './lib/notices.ts';
 import type { DsrRow } from './lib/dsr.ts';
+import type { AuditRow } from './lib/auditLog.ts';
 import type { Role, Team } from './lib/team.ts';
 import type { PromiseDecision } from './lib/promiseRequest.ts';
+import { reminderHeldNote } from './lib/draftQueue.ts';
 
 /** השרת ענה 401 — צריך קוד גישה של בעל העסק. */
 export class AuthError extends Error {}
@@ -77,7 +79,7 @@ export async function logoutRequest(): Promise<void> {
 /** מי מחובר: עובד (שם תצוגה) או הטוקן המשותף (owner). */
 export interface Me { actor: string; kind: 'user' | 'owner'; name: string; /** critic 179: עובד מחובר בתפקיד בעלים */ owner?: boolean }
 
-export interface Health { status: string; dry_run: boolean; sms_provider: string; channels: string[]; /** REQUIRE_USER_LOGIN=1 ⇒ אין קוד משותף */ login_required?: boolean }
+export interface Health { status: string; dry_run: boolean; sms_provider: string; channels: string[]; /** REQUIRE_USER_LOGIN=1 ⇒ אין קוד משותף */ login_required?: boolean; /** מבקר 306 K: סימולציית תשובת לקוח זמינה (הדגמה בלבד) */ demo_sim?: boolean }
 /** בקאנד חי? רק אם מצהיר dry_run — אחרת מסרבים להתחבר (מעקה: הממשק לא מדבר עם שרת ששולח באמת). */
 export async function detectBackend(): Promise<Health | null> {
   try {
@@ -100,12 +102,17 @@ export interface DashRow {
   /** הפעלה 137: התזכורת האחרונה שבאמת יצאה (מתי ובאיזה ערוצים). חסר בשרת ישן. */
   last_sent?: null | { sent_at: string | null; channels: string[]; unknown?: boolean };
   last_reminder: null | { id: number; step: number; status: string; template_key: string; sent_at: string | null; block_reason: string | null;
-    /** הפעלה 159: תזכורת מאושרת שהסכום שלה השתנה במקור. חסר בשרת ישן. */ amount_drift?: { was_text: string | null; now_text: string } | null };
+    /** הפעלה 159: תזכורת מאושרת שהסכום שלה השתנה במקור. חסר בשרת ישן. */ amount_drift?: { was_text: string | null; now_text: string } | null;
+    /** מנהל 448: מאושרת וממתינה — למה לא יצאה (trial_expired / restore_hold / outside_window). חסר בשרת ישן. */ queued_reason?: string | null;
+    /** מנהל 449: בתור מאז (YYYY-MM-DD) + ימים שלמים עד approval_expired. null כשאין queued_reason; חסר בשרת ישן. */
+    queued_since?: string | null; queued_days_left?: number | null };
   customer_block: string | null;
+  hold_with?: string | null;   // q26-10: מי כתב/ה מאותה כתובת (כש-customer_block = shared_contact_hold)
 }
 /** סיכום למטבע שאינו ₪ (app/service.py _other_currency). הסכומים ב-totals הם ₪ בלבד. */
 export interface OtherCurrency { currency: string; open_invoices: number; open_agorot: number; overdue_agorot: number; at_risk_agorot: number; collected_agorot: number }
 import type { SendWindow } from './lib/holidays.ts';
+import type { CsvFreshness } from './lib/csvFreshness.ts';
 export interface Dashboard {
   today: string;
   totals: { open_invoices: number; open_agorot: number; overdue_agorot: number; closed_invoices: number; pending_approval: number; sent_sms: number; sent_email: number; sent_owner?: number; owner_inbox: number;
@@ -120,6 +127,8 @@ export interface Dashboard {
   send_window?: SendWindow;
   /** critic סבב 177: עצירת שליחה אחרי שחזור מגיבוי (null = אין). חסר בשרת ישן. */
   restore_hold?: RestoreHold | null;
+  /** b050cc8: עסק CSV — טריות הקובץ (null למקור אחר). חסר בשרת ישן. */
+  csv_freshness?: CsvFreshness | null;
 }
 export interface RestoreHold { restored_at: string; ledger_applied: number }
 export interface PreviewMsg {
@@ -128,24 +137,39 @@ export interface PreviewMsg {
   length?: { chars: number; encoding: string; segments: number };
 }
 export interface AmountCheck { number: string; amount_agorot: number; usual_agorot: number; currency: string }
-export interface Preview { reminder_id: number; status: string; /** critic סבב 56: גיבוב הנוסח שהוצג ⇒ seen_hash באישור */ body_hash?: string; block_reason: string | null; template_key: Step; scheduled_for: string; messages: PreviewMsg[]; amount_check?: AmountCheck[];
+export interface Preview { reminder_id: number; status: string; /** critic סבב 56: גיבוב הנוסח שהוצג ⇒ seen_hash באישור */ body_hash?: string; block_reason: string | null; template_key: Step; scheduled_for: string; messages: PreviewMsg[]; /** מנהל 603: payload פגום ⇒ אין הודעות */ corrupt?: boolean; amount_check?: AmountCheck[];
   /** הפעלה 135: תזכורת מאוחדת — כל המספרים, כמה חשבוניות, הסה״כ לפי מטבע, והאם יש בה חשבונית מ-CSV */
   needs_confirm_open?: boolean; numbers?: string[]; invoice_count?: number; total_text?: string;
   /** הפעלה 154: תזכורת מאושרת שהסכום שלה השתנה במקור (הנוסח עדיין על הסכום הקודם, ולא יישלח כך) */
   amount_drift?: { was_text: string | null; now_text: string } | null;
   /** d018a41: מספרי החשבוניות בתזכורת שהמועד שלהן מוערך */ due_estimated?: string[];
-  /** מנהל 365: קטין/מצוקה/משפטי מכתובת משותפת ⇒ «אף אחד מהם» */ shared_warning?: unknown }
+  /** מנהל 365: קטין/מצוקה/משפטי מכתובת משותפת ⇒ «אף אחד מהם» */ shared_warning?: unknown;
+  /** מנהל 543: שם הלקוח נתפס במסנן הניסוח והושמט מהפנייה («שלום,») */ name_omitted?: boolean }
 /** תזכורת שממתינה לאישור, לפי חשבונית העוגן. count/totalText רק כשהתזכורת כוללת יותר מחשבונית אחת. */
 export interface PendingRef { reminderId: number; block: string | null; count?: number; totalText?: string;
   /** הפעלה 171: תזכורת מאוחדת — מזהי כל החשבוניות שבה (כולל העוגן), לחיפוש בתור לפי כל מספר */
   ids?: string[] }
 export interface PendingRow { id: number; invoice_id: number; invoice_ids?: number[]; block_reason: string | null; invoice_count?: number; total_text?: string }
-export interface Plan { id: number; customer_id: number; invoice_id: number; status: string; installments: { n: number; due: string; amount_agorot: number }[]; amount_check?: AmountCheck[]; progress?: PlanProgress | null; currency?: string }
+export interface Plan { id: number; customer_id: number; invoice_id: number; status: string; installments: { n: number; due: string; amount_agorot: number }[]; amount_check?: AmountCheck[]; progress?: PlanProgress | null; currency?: string; offer_queued?: boolean; queued_reason?: string; queued_since?: string | null; queued_days_left?: number | null; /** מנהל 599: installments פגום ב-DB ⇒ installments=[] ו-progress=null (השורה לא מוצגת בלוח). חסר בשרת ישן. */ corrupt?: boolean;
+  /** מנהל 628 (מבקר 408 · AAAAAA): הצעה (proposed) ללקוח מסומן ר-6 — תיאור הסימון; השרת דוחה את האישור. חסר בשרת ישן. */
+  owner_hold?: string }
 export interface Draft {
   id: number; customer_id: number; customer: string; channel: 'sms' | 'email'; to_addr: string; body: string;
   intent: string; status: 'pending_approval' | 'needs_owner' | string; escalate: 'urgent' | 'normal' | 'none' | string;
-  owner_summary: string; owner_actions: string[]; plan_id: number | null; created_at: string;
+  owner_summary: string; owner_actions: string[]; /** מנהל 600: owner_actions פגום ב-DB ⇒ true והוראת בדיקה ידנית. חסר בשרת ישן. */ corrupt?: boolean; plan_id: number | null; created_at: string;
   amount_check?: AmountCheck[];
+  /** מנהל 622: הלקוח בהשהיה (מצוקה/עו״ד/מחלוקת) והטיוטה כוללת גבייה ⇒ אישור מפורש (confirm_pause). חסר בשרת ישן. */
+  pause_check?: string | null;
+  /** מנהל 625 (WWWWW): הלקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) ⇒ כל אישור (גם טיוטת מערכת, מנהל 626) רק עם confirm_hold. חסר בשרת ישן. */
+  hold_check?: string | null;
+  /** status=approved בלבד: למה עוד לא נשלח (outside_window / trial_expired / restore_hold / retry) */
+  queued_reason?: string; decided_at?: string | null;
+  /** מנהל 450: בתור מאז + ימים שלמים עד חזרה לאישור / ביטול (inbox._queued_age). חסר בשרת ישן. */
+  queued_since?: string | null; queued_days_left?: number | null;
+  /** מנהל 562: תגי מנוע מותרים לכרטיס (inbox._CARD_TAGS) — paid_foreign_currency · owner_hold_money · hard_pause_money (623). חסר בשרת ישן. */
+  /** מנהל 623 (מבקר 405 · VVVVV): תיאור חי של השהיית הלקוח (מצוקה/עו״ד/מחלוקת/«מסומן/ת: …») — לכל כרטיס, גם בלי גבייה. חסר בשרת ישן. */
+  customer_pause?: string | null;
+  tags?: string[];
 }
 export interface InboundResult { intent: string; escalate?: boolean; escalation?: string; auto_reply?: string | null; draft_id?: number | null; owner_summary?: string; owner_actions?: string[] }
 export interface OutMsg { id: string; channel: 'sms' | 'email'; to: string; body: string }
@@ -153,7 +177,7 @@ export interface OutMsg { id: string; channel: 'sms' | 'email'; to: string; body
 /** critic סבב 79: שער «אישור רשימת הפתוחות» — בלי אישור אין תזכורת. */
 export interface OpenItem { id: number; number: string; customer: string; amount_agorot: number; currency: string; due: string | null; source: string;
   /** d018a41: אין מועד במקור ⇒ הנפקה+30; ניתן לתיקון באישור */ due_estimated?: boolean }
-export interface OpenList { enabled: boolean; pending: OpenItem[]; confirmed: OpenItem[] }
+export interface OpenList { enabled: boolean; pending: OpenItem[]; confirmed: OpenItem[]; planned?: number[]; already_closed?: number[] }
 
 export const api = {
   openList: () => j<OpenList>('/open-list'),
@@ -172,13 +196,19 @@ export const api = {
     const body = { ...(confirmOpen ? { confirm_open: true } : {}), ...(confirmAmount ? { confirm_amount: true } : {}), ...(seenHash ? { seen_hash: seenHash } : {}) };
     return j<unknown>(`/reminders/${rid}/approve`, { method: 'POST', ...(Object.keys(body).length ? { body: JSON.stringify(body) } : {}) });
   },
-  dispatch: () => j<{ dry_run: true; sent: unknown[] }>('/dispatch', { method: 'POST' }),
+  dispatch: () => j<{ dry_run: true; sent: unknown[]; held?: string | null }>('/dispatch', { method: 'POST' }),
   // הפעלה 181: רק מה שהדשבורד מציג (6 האחרונות) — לא כל היומן בכל רענון
   outbox: (limit = 6) => j<{ dry_run: true; messages: OutMsg[]; total?: number }>(`/outbox?limit=${limit}`),
   resume: (cid: number) => j<unknown>(`/customers/${cid}/resume`, { method: 'POST' }),
+  // מנהל 490 (מבקר 307🟡 M): «שולם מחוץ למערכת» ב-/app/ החי — אותו מסלול של /ui (סוגר + מבטל תזכורות + audit)
+  markPaid: (iid: number) => j<unknown>(`/invoices/${iid}/mark-paid`, { method: 'POST' }),
   /** מנהל 310: בקשת עיון — כל המידע על לקוח אחד (קריאה בלבד; נרשם ב-access_log וב-audit בשרת) */
   customerData: (cid: number) => j<Record<string, unknown>>(`/customers/${cid}/data`),
+  /** מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק + יומן הביקורת המלא — בעל העסק בלבד (403 לעובד/ת), נרשם ב-audit */
+  businessExport: () => j<Record<string, unknown>>('/export'),
   /** critic סבב 172ב: מרשם בקשות עיון/תיקון/מחיקה + סגירה עם תיעוד (השרת דורש ≥5 תווים) */
+  /** מנהל 634: יומן פעולות — 200 אחרונות; all=true ⇒ המלא (בעל העסק בלבד, 403 לעובד/ת, נרשם ב-audit) */
+  audit: (all = false) => j<AuditRow[]>(all ? '/audit?all=1' : '/audit'),
   dsr: () => j<DsrRow[]>('/dsr'),
   dsrDone: (id: number, note: string) => j<DsrRow>(`/dsr/${id}/done`, { method: 'POST', body: JSON.stringify({ note }) }),
   plans: () => j<Plan[]>('/plans'),
@@ -195,16 +225,22 @@ export const api = {
   /** הכרעת ראש צוות q21-19: approve=true ⇒ ההשהיה עד המועד המבוקש · false ⇒ נשאר 14 יום, ואז התזכורות חוזרות */
   promiseRequest: (cid: number, approve: boolean) => j<PromiseDecision>(
     `/customers/${cid}/promise-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve }) }),
+  /** מנהל 405 (מבקר 240א): «זה אדם אחר» — ביטול הסרה שעברה בירושה מקובץ (בעל העסק בלבד; השרת: 403 לעובד/ת) */
+  /** מנהל 416 (מבקר 249): «כולן באמת שולמו» על כרטיס api_mass_vanish (בעל העסק בלבד; עובד/ת ⇒ 403) */
+  acceptMassClose: (id: number) => j<{ id: number; closed: number }>(`/owner/inbox/${id}/accept-close`, { method: 'POST' }),
+  liftInheritedOptout: (cid: number) => j<unknown>(`/customers/${cid}/lift-inherited-optout`, { method: 'POST' }),
   emailBounce: (cid: number, confirm: boolean) => j<{ customer: number; email: 'blocked' | 'resumed' }>(`/customers/${cid}/email-bounce`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm }) }),
   // critic סבב 149: שיוך כרטיס כתובת משותפת (החלטה 5) — לקוח נבחר, או null = «אף אחד מהם»
   assignShared: (cardId: number, customerId: number | null) => j<unknown>(`/owner/shared-cards/${cardId}/assign`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customer_id: customerId }) }),
   /** confirmAmount (critic סבב 49): הסדר על סכום חריג — אישור מפורש (השרת מחייב). */
-  approvePlan: (pid: number, confirmAmount = false) => j<{ text: string }>(`/plans/${pid}/approve`, { method: 'POST', ...(confirmAmount ? { body: JSON.stringify({ confirm_amount: true }) } : {}) }),
+  approvePlan: (pid: number, confirmAmount = false) => j<{ text: string; queued?: boolean; queued_reason?: string; draft_status?: string }>(`/plans/${pid}/approve`, { method: 'POST', ...(confirmAmount ? { body: JSON.stringify({ confirm_amount: true }) } : {}) }),
   drafts: () => j<Draft[]>('/conversation/drafts'),
+  /** מבקר 270🟡: תשובות שאושרו וממתינות בתור (שירות עצור / חלון שליחה) — עם queued_reason */
+  queuedDrafts: () => j<Draft[]>('/conversation/drafts?status=approved'),
   /** confirmAmount (critic סבב 48): טיוטה עם כסף ללקוח עם סכום חריג — אישור מפורש (השרת מחייב). */
-  approveDraft: (id: number, body?: string, confirmAmount = false) => j<{ status: string }>(`/conversation/drafts/${id}/approve`, { method: 'POST', body: JSON.stringify({ ...(body === undefined ? {} : { body }), ...(confirmAmount ? { confirm_amount: true } : {}) }) }),
+  approveDraft: (id: number, body?: string, confirmAmount = false, confirmPause = false, confirmHold = false) => j<{ status: string; queued_reason?: string }>(`/conversation/drafts/${id}/approve`, { method: 'POST', body: JSON.stringify({ ...(body === undefined ? {} : { body }), ...(confirmAmount ? { confirm_amount: true } : {}), ...(confirmPause ? { confirm_pause: true } : {}), ...(confirmHold ? { confirm_hold: true } : {}) }) }),
   rejectDraft: (id: number) => j<unknown>(`/conversation/drafts/${id}/reject`, { method: 'POST' }),
   /** critic סבב 97: בעל העסק קרא בקשת הסרה שהמנוע לא זיהה ⇒ מסיר את הלקוח (סופי, כמו קישור ההסרה). */
   optOut: (cid: number) => j<unknown>(`/customers/${cid}/opt-out`, { method: 'POST' }),
@@ -212,7 +248,7 @@ export const api = {
   saveSettings: (patch: Record<string, unknown>) => j<DesignSettings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   /** גבי חיבורים: הקובץ נשלח כבייטים (File/Blob) — Excel עברי שומר Windows-1255/UTF-16, והשרת מזהה את הקידוד.
    *  `file.text()` פענח תמיד כ-UTF-8 ⇒ העברית הפכה ל-� ⇒ «חסרות עמודות חובה». */
-  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; date_order?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
+  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; closed?: number; date_order?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
     { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
   inbound: (channel: 'sms' | 'email', sender: string, text: string) =>
     j<InboundResult>('/inbound', { method: 'POST', body: JSON.stringify({ channel, sender, text }) }),
@@ -244,13 +280,26 @@ export const payer = {
 
 export const BLOCK_LABEL: Record<string, string> = {
   no_contact: 'אין נייד או מייל תקין', no_payment_link: 'אין קישור תשלום מאובטח',
-  opted_out: 'הלקוח ביקש הסרה', disputed: 'במחלוקת', plan_active: 'בהסדר תשלומים', paid_claim: 'טוען ששילם — לבדיקתך',
+  opted_out: 'הלקוח ביקש הסרה',
+  // מבקר 263: הסרה שעברה עם חשבונית מפרטי קשר קודמים — הלקוח הזה לא ביקש (אין שליחה עד הכרעתכם)
+  inherited_optout: 'הסרה שעברה מפרטי קשר קודמים — הלקוח לא ביקש, להכרעתכם', disputed: 'במחלוקת', plan_active: 'בהסדר תשלומים', paid_claim: 'טוען ששילם — לבדיקתך',
   credit_review: 'זיכוי לא משויך — לבדיקתך',
   // critic סבב 64: הלקוח כתב והודעתו ממתינה לך ⇒ אין תזכורות עד שתענה או תסגור את הכרטיס
   awaiting_owner: 'הלקוח כתב לך — התזכורות ממתינות לתשובה שלך',
+  // סט #26 q26-10: לקוח אחר על אותו טלפון/מייל כתב — לא הלקוח הזה (התווית המלאה עם השם: holdLabel)
+  shared_contact_hold: 'הטלפון משותף עם לקוח אחר — ממתין להכרעתכם על ההודעה שלו/שלה',
   compliance: 'הנוסח נחסם במסנן הניסוח — לתקן את שם העסק או את הנוסח',
   no_reply_to: 'ללקוח יש רק מייל ולא הוגדרה כתובת תשובה לעסק — להגדיר בהגדרות',
+  // מנהל 565: שם העסק סומן כפרסומי ועוד לא אושר — אישור חד-פעמי בהגדרות משחרר
+  business_name_ack: 'שם העסק נראה כמו פרסומת ועוד לא אושר — לאשר אותו פעם אחת בהגדרות',
+  // מנהל 609: תזכורת שנתוניה נפגמו בוטלה (באישור או בריצת השליחה) — זהה ל-BLOCK ב-app/ui.html
+  payload_corrupt: 'נתוני התזכורת היו פגומים — בוטלה ולא נשלחה. התכנון הבא ייצור תזכורת חדשה',
 };
+
+/** מנהל 609: התצוגה המקדימה חזרה עם corrupt:true (603) — אין נוסח להציג ⇒ אין אישור. זהה ל-app/ui.html. */
+export const REMINDER_CORRUPT = 'נתוני התזכורת פגומים — אין נוסח להציג, ולכן אי אפשר לאשר אותה. דחו אותה, והתכנון הבא ייצור תזכורת חדשה.';
+/** מנהל 609: אפשר לאשר רק תצוגה שיש בה נוסח תקין (טהור — נבדק ב-tests/lib.check.ts). */
+export const previewApprovable = (pv: Pick<Preview, 'corrupt'> | null | undefined) => !!pv && !pv.corrupt;
 
 /** מנהל 322: תזכורת **מאושרת** שלא יצאה כי הרענון מול המקור נכשל (ר-4). לא חסימה ולא «לאשר מחדש» —
  *  השרת מנסה שוב בכל ריצה. היה: /app/ לא הציג כלום, ו-/ui הציג «מושהה עד שתבדקו». זהה ל-BLOCK ב-app/ui.html. */
@@ -267,6 +316,9 @@ export const REAPPROVE_LABEL: Record<string, string> = {
   amount_check: 'סכום חריג מאוד מהרגיל ללקוח — לבדוק שהוא נכון ולאשר במפורש',
   csv_stale: 'עברו יותר מ-24 שעות מאישור «הסכום עדיין פתוח» — לוודא שוב ולאשר מחדש',
   csv_missing_from_import: 'החשבונית לא הופיעה בייבוא ה-CSV האחרון (אולי שולמה?) — לבדוק ולאשר מחדש',
+  csv_not_in_source: 'החשבונית הגיעה מהקובץ (לפני המעבר למערכת החשבוניות) ולא נמצאה שם — שולמה? לסמן «שולם»; עדיין פתוחה? לאשר מחדש',
+  csv_from_previous_source: 'החשבונית הגיעה מהמקור הקודם (לפני המעבר לקובץ) ועוד לא הופיעה בקובץ — להעלות קובץ שכולל אותה, או לסמן «שולם»',
+  api_from_previous_source: 'החשבונית הגיעה ממערכת החשבוניות הקודמת (לפני המעבר) ולא נמצאה בחדשה — שולמה? לסמן «שולם»; עדיין פתוחה? לאשר מחדש',
 };
 
 /** הפעלה 160: לטבלת החשבוניות של /app/. התווית זהה ל-DRIFT ב-app/ui.html (נעול בבדיקה); ההסבר מקביל ל-driftText שם. */
@@ -275,6 +327,12 @@ export const driftText = (d: { was: string | null; now: string }) =>
   `הסכום במקור השתנה${d.was ? ` מ-${d.was}` : ''} ל-${d.now} אחרי שאישרתם. התזכורת לא תישלח על הסכום הקודם: לפני השליחה היא תחזור אליכם לאישור עם הסכום המעודכן.`;
 
 /** 'hard' = אסור לאשר (כפתור מושבת) · 'reapprove' = מותר, עם הסבר · 'refresh' = כבר אושרה, ממתינה לרענון מול המקור · null = אין. לא מוכר ⇒ 'hard' (שמרני). */
+/** סט #26 q26-10: «הטלפון משותף עם {שם} — ממתין להכרעתכם על ההודעה שלו/שלה» (במקום «הלקוח כתב לך»). */
+export function holdLabel(block: string, holdWith?: string | null): string {
+  if (block === 'shared_contact_hold' && holdWith) return `הטלפון משותף עם ${holdWith} — ממתין להכרעתכם על ההודעה שלו/שלה`;
+  return BLOCK_LABEL[block] ?? block;
+}
+
 export function blockKind(b: string | null | undefined): 'hard' | 'reapprove' | 'refresh' | null {
   if (!b) return null;
   if (b in REFRESH_LABEL) return 'refresh';   // מנהל 322: מאושרת וממתינה לרענון — לא «⛔ חסום: refresh_failed»
@@ -294,7 +352,7 @@ export function fromDashboard(d: Dashboard, pending: PendingRow[]) {
   for (const p of pending) for (const iid of p.invoice_ids ?? []) if (iid !== p.invoice_id) mergedBy.set(String(iid), String(p.invoice_id));
   for (const r of d.invoices) {
     const cid = `c${r.invoice_id}`;
-    customers.push({ id: cid, name: r.customer, phone: r.phone || undefined, email: r.email || undefined, optedOut: r.customer_block === 'opted_out',
+    customers.push({ id: cid, name: r.customer, phone: r.phone || undefined, email: r.email || undefined, optedOut: r.customer_block === 'opted_out' || r.customer_block === 'inherited_optout',
       backendId: r.customer_id, paused: r.paused_reason ?? null, emailState: r.email_state ?? null });
     const status: InvoiceStatus = r.status !== 'open' ? 'paid'
       : r.customer_block === 'disputed' ? 'disputed'
@@ -313,12 +371,15 @@ export function fromDashboard(d: Dashboard, pending: PendingRow[]) {
     const drift = r.status === 'open' && !r.customer_block ? r.last_reminder?.amount_drift : null;
     const lr = r.last_reminder;
     const refreshNote = r.status === 'open' && lr?.status === 'approved' && lr.block_reason ? REFRESH_LABEL[lr.block_reason] : undefined;
-    const blockNote = r.customer_block ? BLOCK_LABEL[r.customer_block] ?? r.customer_block : refreshNote;
+    // מנהל 448 (מבקר 274ℹ️): מאושרת ונשארה בתור ⇒ «⏳ אושרה, טרם נשלחה: <סיבה>» (לא רק באנר העצירה)
+    const heldNote = r.status === 'open' && !drift ? reminderHeldNote(lr) : undefined;
+    const blockNote = r.customer_block ? holdLabel(r.customer_block, r.hold_with) : refreshNote ?? heldNote;
     invoices.push({
       id: String(r.invoice_id), source: r.source === 'csv' ? 'csv' : 'api', number: r.number, customerId: cid, amount: r.amount_agorot / 100,
       issuedAt: r.due ?? d.today, dueAt: r.due ?? d.today, dueEstimated: !!r.due_estimated, status, payUrl: '', reminders, note: blockNote,
       ...(r.currency && r.currency !== 'ILS' ? { currency: r.currency } : {}),
       ...(lastSent ? { lastSent } : {}),
+      ...(heldNote && !r.customer_block ? { queued: true } : {}),
       ...(drift ? { amountDrift: { was: drift.was_text, now: drift.now_text, ...(r.last_reminder?.id ? { reminderId: r.last_reminder.id } : {}) } } : {}),
     });
   }

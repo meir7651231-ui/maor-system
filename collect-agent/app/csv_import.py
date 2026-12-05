@@ -25,13 +25,29 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "client": ("שם לקוח", "לקוח", "client", "customer", "name"),
     "phone": ("טלפון", "נייד", "phone", "mobile"),
     "email": ("מייל", "אימייל", "דוא\"ל", "email", "e-mail"),
-    "amount": ("יתרה לתשלום", "יתרה", "סכום", "סה\"כ", "amount", "balance", "total"),
+    "amount": ("יתרה לתשלום", "יתרה", "amount due", "balance", "סכום", "סה\"כ", "amount", "total"),
     "issued": ("תאריך", "תאריך מסמך", "date", "issued"),
     "due": ("תאריך לתשלום", "מועד תשלום", "due", "due date"),
     "currency": ("מטבע", "currency"),
     "status": ("סטטוס", "status"),
+    # מנהל 379: סוג המסמך — קבלה / זיכוי / הצעת מחיר / תעודת משלוח אינם חוב (ראו `_doctype_block`)
+    "doctype": ("סוג מסמך", "סוג המסמך", "סוג", "document type", "doc type", "doctype", "type"),
+    # מנהל 370: סכום ששולם לצד סכום ברוטו (בלי עמודת יתרה) ⇒ לא דורשים את מה ששולם (ראו `_paid_conflict`)
+    # מבקר 215: גם «שולם עד כה» / «התקבל» / «Amount Received» / «Payments» וכו׳; שמות אחרים ⇒ `_paid_like`
+    "paid": ("סכום ששולם", "שולם", "תקבולים", "זכות", "paid", "amount paid", "paid amount",
+             "שולם עד כה", "שולם עד היום", "התקבל", "נתקבל", "סכום שהתקבל", "סכום שנתקבל", "תקבול",
+             "amount received", "received", "paid to date", "payments", "payments received", "total paid"),
 }
-CLOSED_STATUSES = {"סגור", "שולם", "נסגר", "מבוטל", "closed", "paid", "cancelled", "canceled"}
+# שמות עמודת סכום שהם כבר נטו (אחרי תשלומים) — עמודת «שולם» לצידם לא משנה דבר
+BALANCE_NAMES = ("יתרה לתשלום", "יתרה", "amount due", "balance")
+DEBIT_CREDIT_HINT = (" — בקובץ יש עמודות חובה/זכות: צריך עמודת «יתרה לתשלום» לכל חשבונית"
+                     " (ייצוא «חשבוניות פתוחות», לא כרטסת)")
+CLOSED_STATUSES = {"סגור", "שולם", "נסגר", "מבוטל", "closed", "paid", "cancelled", "canceled",
+                   # מנהל 372: נקבה/מלא/void — היו נקלטים כחוב פתוח ⇒ תזכורת על חשבונית ששולמה
+                   "סגורה", "נסגרה", "שולמה", "מבוטלת", "בוטל", "בוטלה", "שולם במלואו", "שולמה במלואה",
+                   "שולם במלואה", "paid in full", "fully paid", "paid-in-full", "void", "voided", "settled"}
+PARTIAL_MSG = ("החשבונית מסומנת «{}» ועמודת הסכום היא סכום המסמך, לא היתרה — לא נקלטה, כדי לא לדרוש"
+               " סכום ששולם. ייצאו עם עמודת «יתרה לתשלום»")
 
 
 @dataclass
@@ -40,6 +56,8 @@ class CsvResult:
     errors: list[dict] = field(default_factory=list)
     credits: list[Invoice] = field(default_factory=list)   # critic סבב 35: יתרה שלילית = זיכוי ⇒ לבדיקה
     date_order: str = "dmy"                                # הפעלה 112: dmy / mdy / mixed (זוהה מהקובץ)
+    # מנהל 374 (מבקר 217): מספרי מסמך שהקובץ מסמן סגורים («שולם»/«מבוטל») או ביתרה 0 ⇒ הייבוא סוגר את הקיימת
+    closed: list[str] = field(default_factory=list)
 
 
 _DMY = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})$")
@@ -115,7 +133,12 @@ def _agorot(v: str) -> int:
 # מרשימת הבדיקה, וקובץ שכולו בפורמט הזה נדחה כולו. וגם: «₪500» בשורה שעמודת המטבע שלה USD נקלט בשקט
 # כ-500 דולר. עכשיו: סוגריים / מינוס בסוף = שלילי ⇒ זיכוי (לבדיקה, אף פעם לא חוב); סימן כפול
 # («(-500)», «-500-») ⇒ שגיאה; סימן מטבע בתא נבדק מול עמודת המטבע — סתירה ⇒ שגיאה גלויה, בלי ניחוש.
-_CELL_INVISIBLE = ("\u200f", "\u200e", "\u202a", "\u202b", "\u202c", "\ufeff")
+_CELL_INVISIBLE = ("\u200f", "\u200e", "\u202a", "\u202b", "\u202c", "\ufeff", "\u2066", "\u2067", "\u2068",
+                   "\u2069", "\u061c")
+# מנהל 370: Excel ב-Mac / Numbers / העתקה מ-Word כותבים מינוס כ-U+2212 או מקף לא-ASCII («−500», «500–»).
+# קודם ⇒ «סכום לא תקין» ⇒ הזיכוי נעלם מרשימת הבדיקה (כמו 369). מקף ארוך «—» לא כלול: משמש כ«אין ערך».
+_MINUS_LIKE = str.maketrans({"\u2212": "-", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
+                             "\ufe63": "-", "\uff0d": "-"})
 _CUR_MARK = re.compile(r'^([+-]?)\s*(?:US\$|₪|\$|€|£|ש["״\'׳]?ח|NIS|ILS|USD|EUR|GBP)', re.I)
 _CUR_MARK_END = re.compile(r'(?:US\$|₪|\$|€|£|ש["״\'׳]?ח|NIS|ILS|USD|EUR|GBP)$', re.I)
 
@@ -125,12 +148,27 @@ def _mark_currency(m: str) -> str:
     return parse_currency(m.replace("׳", "'"))
 
 
-def _amount_cell(v: str) -> tuple[int, str | None]:
+_DOT_THOUSANDS = re.compile(r"[+-]?[1-9]\d{0,2}\.\d{3}")
+# מנהל 532 (מבקר 339 · VV, רגרסיה מ-531): קובץ ERP שמיוצא עם 3 ספרות עשרוניות — «1200.000» לצד «850.500»/«12.000».
+# 531 דחה את השורות מתחת ל-1,000 כ«לא חד-משמעי». תא שהנקודה בו חייבת להיות עשרונית (4+ ספרות או אלפים-בפסיק לפני
+# «.ddd») מוכיח שבקובץ הזה נקודה = עשרונית ⇒ ההכרעה ברמת הקובץ. קובץ בלי הוכחה כזו ⇒ RR כמו קודם (שגיאה גלויה).
+_DOT_DECIMAL_PROOF = re.compile(r"(?<![\d.,])(?:\d{4,}|\d{1,3}(?:,\d{3})+)\.\d{3}(?![\d.,])")
+
+
+_SHORT_DECIMAL = re.compile(r"\d\.\d{1,2}(?![\d.,])")
+
+
+def _file_dot_decimal(cells: list[str]) -> bool:
+    """קובץ 3-עשרוני אחיד: יש תא-הוכחה, ואין אף תא עם 1–2 ספרות אחרי נקודה («1.20» לצד «1.200» ⇒ לא אחיד ⇒ RR)."""
+    return any(_DOT_DECIMAL_PROOF.search(c) for c in cells) and not any(_SHORT_DECIMAL.search(c) for c in cells)
+
+
+def _amount_cell(v: str, dot_decimal: bool = False) -> tuple[int, str | None]:
     """תא סכום ⇒ (אגורות, מטבע שהופיע בתא או None)."""
     t = v or ""
     for ch in _CELL_INVISIBLE:
         t = t.replace(ch, "")
-    t = t.replace("\u00a0", " ").replace("\u202f", " ").strip()
+    t = t.translate(_MINUS_LIKE).replace("\u00a0", " ").replace("\u202f", " ").strip()
     if not t:
         raise ValueError(f"סכום לא תקין: {v}")   # תא ריק = שגיאה, לא 0
     marks: set[str] = set()
@@ -152,7 +190,11 @@ def _amount_cell(v: str) -> tuple[int, str | None]:
     if t.startswith("(") and t.endswith(")"):
         neg = True
         t = strip_marks(t[1:-1].strip())
-    if t.endswith("-") and len(t) > 1:
+    # גבי חיבורים (xfail של גבי בדיקות 21.11): «500.-» / «1,200.- ש״ח» = כתיב ישראלי לסכום **שלם** (אין אגורות),
+    # לא מינוס בסוף. מאז 369 נקרא כזיכוי ⇒ החשבונית נעלמה מהתזכורות. נקודה מיד לפני המקף, אחרי ספרה ⇒ שלם.
+    if re.fullmatch(r"\d[\d,]*\.-", t):
+        t = t[:-2]
+    elif t.endswith("-") and len(t) > 1:
         if neg:
             raise ValueError(f"סכום לא תקין (סימן שלילי כפול): {v}")
         neg = True
@@ -165,6 +207,12 @@ def _amount_cell(v: str) -> tuple[int, str | None]:
         raise ValueError(f"סכום לא תקין: {v}")
     if len(marks) > 1:
         raise ValueError(f"שני מטבעות שונים בתא הסכום: {v}")
+    # מבקר 338 · RR: Excel באזור עברי/אירופאי כותב נקודה כמפריד אלפים — «1.200» / «12.500» / «350.000».
+    # קודם נקלט בשקט כ-1.20 / 12.50 / 350 ₪ ⇒ תזכורת על סכום שגוי. סכום בשקלים לא מגיע עם בדיוק 3 ספרות אחרי
+    # נקודה יחידה כשלפניה קבוצת-אלפים (1–3 ספרות, בלי אפס מוביל) — זו צורה דו-משמעית ⇒ שגיאה גלויה בשורה,
+    # לא ניחוש (הכלל «סכום שגוי בתזכורת גרוע מדילוג»). «2.350.000» כבר נדחה ב-parse_amount_agorot.
+    if not dot_decimal and _DOT_THOUSANDS.fullmatch(t):
+        raise ValueError(f"סכום לא חד-משמעי (נקודה כמפריד אלפים? כתבו 1200 או 1,200): {v}")
     out = parse_amount_agorot(t, max_agorot=10_000_000_000)
     return (-out if neg else out), (next(iter(marks)) if marks else None)
 
@@ -219,6 +267,22 @@ def _delim(line: str) -> str:
     return max(counts, key=lambda d: (counts[d], d == ","))
 
 
+# מבקר 215🟠 (הפעלה 371): רשימה סגורה של שמות «שולם» פספסה ניסוחים נפוצים ⇒ סכום ברוטו נקלט כחוב מלא.
+# שם עמודה שלא זוהה, שיש בו מילת תשלום-שהתקבל ⇒ עמודת «שולם». לא: שלילה («לא שולם», «unpaid» = יתרה),
+# תאריך («תאריך תשלום», «date paid»), מספר/כמות («מספר תשלומים», «# payments»), ולא «תשלום» לבד (דו-משמעי).
+_PAID_TOKENS = ("שולם", "התקבל", "נתקבל", "תקבול", "paid", "received", "payments")
+_PAID_NOT = ("לא שולם", "טרם", "unpaid", "not paid", "un-paid", "תאריך", "date", "מספר", "כמות", "count",
+             "number", "no.", "#", "אמצעי", "method", "via", "by")
+
+
+def _paid_like(h: str) -> bool:
+    t = re.sub(r"\s+", " ", h).replace("to date", "")      # «paid to date» = מצטבר, לא עמודת תאריך
+    if not any(k in t for k in _PAID_TOKENS):
+        return False
+    return not any(re.search(rf"(?<![a-z\u05d0-\u05ea]){re.escape(k)}(?![a-z\u05d0-\u05ea])", t)
+                   if k.isalpha() else k in t for k in _PAID_NOT)
+
+
 def _columns(cells: list[str]) -> dict[str, int]:
     head = [h.strip().lower() for h in cells]
     idx: dict[str, int] = {}
@@ -227,6 +291,12 @@ def _columns(cells: list[str]) -> dict[str, int]:
         for name in names:
             if name.lower() in head:
                 idx[key] = head.index(name.lower())
+                break
+    if "paid" not in idx:
+        used = set(idx.values())
+        for i, h in enumerate(head):
+            if i not in used and _paid_like(h):
+                idx["paid"] = i
                 break
     return idx
 
@@ -249,12 +319,171 @@ def _find_header(text: str) -> tuple[int, str]:
 _SUMMARY = re.compile(r'^(?:סה["\u05f4\'\u2019]?כ|סך\s*הכ[ו]?ל|סיכום|total|totals|grand\s+total|subtotal|sum)'
                       r'(?:\s+(?:לתשלום|כללי|כולל|חובות|יתרות|יתרה|פתוחות|amount|due|balance|open))?$',
                       re.IGNORECASE)
+# מבקר 214🟠 (הפעלה 371): הרשימה המעוגנת ב-$ פספסה «סה"כ לגבייה», «*** סה"כ ***», «סכום כולל», «Sub-total»,
+# «Total (ILS)» ⇒ חשבונית בשקט. בעמודת המספר: **תחילית** (אחרי עיטורים) מספיקה — שגיאה גלויה עדיפה על חוב מזויף.
+# בעמודת הלקוח נשאר המעוגן (לקוח «Total Solutions» / «סיכום בע״מ»).
+_DECOR = " \t*=#_~•·:.|>-–—«»\"'()[]"
+_SUMMARY_PREFIX = re.compile(r'^(?:סה["\u05f4\'\u2019]?כ|סך\s*ה?כ[ו]?ל|סיכום|סכום\s+כולל|grand\s+total|'
+                             r'sub[\s-]?totals?|totals?|sum|summary)(?![a-z\u05d0-\u05ea])', re.IGNORECASE)
 SUMMARY_MSG = "שורת סיכום (סה״כ) — לא חשבונית, לא נקלטה"
+NO_DIGIT_MSG = "מספר מסמך בלי ספרות ({!r}) — אולי שורת סיכום או הערה? לא נקלט"
 MERGED_HINT = " (אם התא ממוזג עם השורה שמעל ב-Excel — בטלו את המיזוג ומלאו את הערך בכל שורה)"
+
+
+_PAID_NO = {"לא", "no", "n", "false", "0", "-", "—"}
+_PAID_YES = {"כן", "yes", "y", "true", "v", "✓", "✔", "שולם", "paid", "x"}
+
+
+def _paid_conflict(v: str, dot_decimal: bool = False) -> None:
+    """מנהל 370: עמודת «סכום/סה״כ» (ברוטו) + עמודת «שולם», בלי עמודת יתרה. קודם: «סכום 1,200 · שולם 800»
+    נקלט כחוב של 1,200 ⇒ תזכורת דורשת 800 ₪ ששולמו. לא מחסרים (ניחוש — אולי «שולם» כבר בניכוי זיכוי,
+    אולי במטבע אחר): שורה עם תשלום שאינו אפס ⇒ שגיאה גלויה; תשלום ריק/0 ⇒ הסכום הוא היתרה ⇒ נקלט."""
+    t = v.strip().lower()
+    if not t or t in _PAID_NO:
+        return
+    if t in _PAID_YES:
+        raise ValueError("החשבונית מסומנת «שולם» — לא נקלטה (אם נשארה יתרה, ייצאו עם עמודת «יתרה לתשלום»)")
+    try:
+        paid, _ = _amount_cell(v, dot_decimal)
+    except ValueError:
+        raise ValueError(f"עמודת «שולם» לא קריאה ({v[:20]!r}) — לא נקלט, כי לא ברור כמה נשאר לתשלום") from None
+    if paid != 0:
+        raise ValueError(f"בשורה רשום תשלום ({v.strip()}) ועמודת הסכום היא סכום המסמך, לא היתרה"
+                         " — לא נקלט, כדי לא לדרוש סכום ששולם. ייצאו עם עמודת «יתרה לתשלום»")
+
+
+def _status_norm(v: str) -> str:
+    return re.sub(r"\s+", " ", v.strip().strip(_DECOR).strip().lower())
+
+
+# מנהל 372 (BACKLOG חיבורים): סטטוס «שולם חלקית» / «Partially Paid» ליד עמודת סכום ברוטו (בלי יתרה) ⇒
+# נקלט חוב מלא ⇒ תזכורת דורשת סכום ששולם 🟠. לא מחסרים (אין לנו את היתרה) ⇒ שגיאה גלויה; לצד עמודת יתרה ⇒ תקין.
+_PARTIAL = re.compile(r"חלקי|(?<![a-z])(?:partial(?:ly)?|part[\s-]?paid|partly)(?![a-z])")
+_PARTIAL_NOT = re.compile(r"לא שולם|טרם|unpaid|not paid")
+
+
+# מנהל 375: סטטוס שהוא קוד מספרי («1», «4», «1.0») — כל מערכת ממספרת אחרת (ב-morning 1=סגור, 4=מבוטל) ⇒
+# לא מנחשים. שורה עם סכום חיובי ⇒ שגיאה גלויה (קודם: נקלט כחוב פתוח ⇒ תזכורת על חשבונית שאולי שולמה/בוטלה).
+_STATUS_CODE = re.compile(r"^\d{1,3}(?:\.0+)?$")
+STATUS_CODE_MSG = ("הסטטוס «{}» הוא קוד מספרי שגבי לא יודע לפרש — לא נקלט, כדי לא לשלוח תזכורת על חשבונית"
+                   " שאולי שולמה או בוטלה. ייצאו עם סטטוס במילים (פתוח / שולם) או בלי עמודת סטטוס")
+
+
+# מנהל 377 (חיבורים «הבא» מ-375/376): סטטוס «טיוטה» / «הצעת מחיר» / «Draft» / «Quote» / «Estimate» — מסמך שלא
+# הופק כדרישת תשלום. קודם: נקלט כחוב פתוח ⇒ תזכורת «טרם שולמה» על הצעה שהלקוח מעולם לא אישר 🟠. ⇒ שגיאה גלויה,
+# בכל סכום (גם 0 — טיוטה לא «סוגרת» חשבונית קיימת באותו מספר). «חשבון עסקה» / «Proforma» = דרישת תשלום ⇒ ללא שינוי.
+_DRAFT = re.compile(r"טיוט[הא]|הצעת[\s-]*מחיר|הצ[\"״']מ|(?<![a-z])(?:draft(?:ed)?|quot(?:e|ation)|estimate)(?![a-z])")
+DRAFT_MSG = ("המסמך מסומן «{}» — טיוטה או הצעת מחיר אינה חשבונית לתשלום, ולכן לא נקלט ולא תצא עליו תזכורת."
+             " אם כבר הופקה עליו חשבונית — ייצאו אותה")
+
+
+# מנהל 379 (חיבורים «הבא» מ-376/377/378): עמודת «סוג מסמך» לא נקראה בכלל ⇒ ייצוא «כל המסמכים» הכניס קבלות,
+# חשבוניות מס-קבלה (= כבר שולמו), חשבוניות זיכוי בסכום חיובי, הצעות מחיר ותעודות משלוח **כחוב פתוח** ⇒ תזכורת
+# «טרם שולמה» על כסף שכבר התקבל 🔴. עכשיו: שגיאה גלויה בכל סכום — גם 0, כי לכל סוג מסמך מספור נפרד (קבלה 1001
+# ≠ חשבונית 1001) ⇒ אסור לה לסגור חשבונית קיימת באותו מספר. זיכוי בסכום **שלילי** ⇒ זרימת הזיכוי הקיימת (לבדיקה).
+# חשבונית / חשבונית מס / חשבון עסקה / proforma / ערך לא מוכר (למשל «type» = סוג לקוח) ⇒ ללא שינוי.
+_DOC_RECEIPT = re.compile(r"קבלה|(?<![a-z])(?:receipt|invoice[\s/-]*receipt)(?![a-z])")
+_DOC_CREDIT = re.compile(r"זיכוי|(?<![a-z])(?:credit(?:[\s-]*note)?(?![\s-]*card)|refund)(?![a-z])")
+_DOC_OTHER = re.compile(r"תעודת[\s-]*משלוח|ת[\.\s]*משלוח|(?<![a-z])(?:delivery[\s-]*note|packing[\s-]*slip)(?![a-z])"
+                        r"|^הזמנה$|^הזמנת|(?<![a-z])(?:purchase\s+)?order(?![a-z])")
+DOCTYPE_MSG = ("סוג המסמך «{}» — {} ולכן לא נקלט ולא תצא עליו תזכורת. ייצאו רק חשבוניות פתוחות"
+               " (או סננו את העמודה לחשבוניות)")
+
+
+def _doctype_block(v: str, amount_negative: bool) -> str | None:
+    """הסבר לשגיאה אם סוג המסמך אינו דרישת תשלום; None ⇒ ממשיכים כרגיל."""
+    t = _status_norm(v)
+    if not t:
+        return None
+    if _DOC_RECEIPT.search(t):                # לפני «חשבונית» — «חשבונית מס קבלה» = כבר שולם
+        return "קבלה מתעדת תשלום שכבר התקבל, היא לא חוב"
+    if _DOC_CREDIT.search(t):
+        return None if amount_negative else "חשבונית זיכוי מחזירה כסף ללקוח, היא לא חוב"
+    if _DRAFT.search(t):
+        return "טיוטה או הצעת מחיר אינה חשבונית לתשלום"
+    if _DOC_OTHER.search(t):
+        return "תעודת משלוח או הזמנה אינה חשבונית לתשלום"
+    return None
+
+
+# מנהל 381 (חיבורים «הבא» מ-379/380): סוג מסמך כ**קוד מספרי** («400», «320», «305», «330.0») — morning ממספר
+# 305=חשבונית מס, 320=חשבונית מס-קבלה, 330=זיכוי, 400=קבלה; מערכות אחרות ממספרות אחרת. קודם: «לא מוכר» ⇒ נקלט
+# ⇒ קבלה 400 בסכום חיובי = תזכורת «טרם שולמה» על כסף שכבר התקבל 🔴, וקבלה 400 בסכום 0 סגרה חשבונית **אחרת**
+# באותו מספר. כמו סטטוס-קוד (375): לא מנחשים ⇒ שגיאה גלויה בכל סכום. רק כשהכותרת **מפורשת** «סוג מסמך» /
+# «Document Type» — בכותרת סתמית «סוג»/«Type» מספר הוא לרוב סוג לקוח (1/2) ⇒ ללא שינוי (אין הכללת-יתר, 379).
+_DOCTYPE_CODE = re.compile(r"^\d{1,4}(?:\.0+)?$")
+DOCTYPE_GENERIC_HEADERS = ("סוג", "type")
+DOCTYPE_CODE_MSG = ("סוג המסמך «{}» הוא קוד מספרי שגבי לא מכיר (מוכרים: 300/305 חשבונית · 320 מס-קבלה · 330 זיכוי"
+                    " · 400 קבלה) — לא נקלט ולא תצא עליו תזכורת. ייצאו עם סוג המסמך במילים או רק חשבוניות פתוחות")
+
+
+def _doctype_code(v: str) -> bool:
+    return bool(_DOCTYPE_CODE.match(_status_norm(v)))
+
+
+# גבי חיבורים (סט עיוור #24, גבי בדיקות): 381 דחה **כל** קוד בכותרת מפורשת ⇒ ייצוא morning עם «סוג מסמך» 305
+# נקלט כאפס חשבוניות 🔴; ובכותרת סתמית «סוג» קבלה 400 עדיין נקלטה כחוב 🟠. עכשיו: הקודים של חשבונית ירוקה
+# (morning; אותם קודים כמו ב-API — app/greeninvoice.py, gi_mock) ממופים. דרישת תשלום (300/305) ⇒ חוב.
+# כבר שולם / לא דרישת תשלום ⇒ שגיאה גלויה עם ההסבר. 330 זיכוי בסכום שלילי ⇒ זרימת הזיכוי (כמו «זיכוי» במילים).
+# קוד לא מוכר בכותרת מפורשת ⇒ שגיאה (DOCTYPE_CODE_MSG); בכותרת סתמית רק קודי הקבלה/זיכוי חוסמים (1/2 = סוג לקוח).
+GI_DEBT_CODES = {300: "חשבון עסקה", 305: "חשבונית מס"}
+GI_NOT_DEBT_CODES = {
+    10: "הצעת מחיר אינה חשבונית לתשלום", 100: "הזמנה אינה חשבונית לתשלום",
+    200: "תעודת משלוח אינה חשבונית לתשלום", 210: "תעודת החזרה אינה חשבונית לתשלום",
+    320: "חשבונית מס-קבלה (320) מתעדת תשלום שכבר התקבל, היא לא חוב",
+    330: "חשבונית זיכוי (330) מחזירה כסף ללקוח, היא לא חוב",
+    400: "קבלה (400) מתעדת תשלום שכבר התקבל, היא לא חוב",
+    405: "קבלה על תרומה (405) מתעדת תשלום שכבר התקבל, היא לא חוב",
+}
+GI_PAID_OR_CREDIT = (320, 330, 400, 405)   # בכותרת סתמית «סוג»: רק אלה חוסמים (אף פעם לא סוג-לקוח סביר)
+
+
+def _doctype_code_block(v: str, explicit: bool, amount_negative: bool) -> str | None:
+    """קוד מספרי בעמודת סוג המסמך ⇒ הסבר לשגיאה, או None (חוב / לא קוד / סתמי שאינו קבלה-זיכוי)."""
+    if not _doctype_code(v):
+        return None
+    code = int(float(_status_norm(v)))
+    if code == 330 and amount_negative:
+        return None                                  # זיכוי בסכום שלילי ⇒ זרימת הזיכוי הקיימת (לבדיקה)
+    if not explicit:
+        return GI_NOT_DEBT_CODES[code] if code in GI_PAID_OR_CREDIT else None
+    if code in GI_DEBT_CODES:
+        return None
+    if code in GI_NOT_DEBT_CODES:
+        return GI_NOT_DEBT_CODES[code]
+    return ""                                        # מפורש + לא מוכר ⇒ DOCTYPE_CODE_MSG
+
+
+def _status_draft(v: str) -> bool:
+    return bool(_DRAFT.search(_status_norm(v)))
+
+
+def _status_code(v: str) -> bool:
+    return bool(_STATUS_CODE.match(_status_norm(v)))
+
+
+def _status_partial(v: str) -> bool:
+    t = _status_norm(v)
+    return bool(t) and bool(_PARTIAL.search(t)) and not _PARTIAL_NOT.search(t)
 
 
 def _is_summary(label: str) -> bool:
     return bool(_SUMMARY.match(label.strip().rstrip(":").strip()))
+
+
+# מבקר 216🟡 (מנהל 373): 214 הכליל-יתר — «SUM-1001», «Sum1001», «TOTAL-1001», «Total2024-5», «סהכ-1001»,
+# «סיכום-1001» נדחו כ«שורת סיכום» (חשבונית אמיתית יוצאת עם הסבר שגוי). מספר מסמך = מילת הסיכום **צמודה**
+# (או במקף/קו תחתון/לוכסן אחד) לרצף של ≥3 ספרות, בלי רווח, בלי גרש/מרכאות ובלי עיטור מקדים.
+# «סה"כ-1200», «Total 1200», «Total: 1001», «*** TOTAL-1001», «Total-12» נשארים סיכום.
+_SUMMARY_DOCNUM = re.compile(r'^(?:סה[כך]|סיכום|totals?|sum)[-_/]?\d{3,}[0-9a-z\u05d0-\u05ea\-_/.]*$', re.IGNORECASE)
+
+
+def _is_summary_number(label: str) -> bool:
+    """תווית בעמודת **מספר המסמך**: מספיק שמתחילה (אחרי עיטורים) בסה״כ/סך הכל/סיכום/סכום כולל/total/sum —
+    חוץ ממספר מסמך שהתחילית שלו מילת סיכום צמודה לספרות (מבקר 216)."""
+    if _SUMMARY_DOCNUM.match(label.strip()):
+        return False
+    return _is_summary(label) or bool(_SUMMARY_PREFIX.match(label.strip(_DECOR)))
 
 
 def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
@@ -272,9 +501,17 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     idx = _columns(rows[0])
     missing = [k for k in REQUIRED if k not in idx]
     if missing:
+        head = {h.strip().lower() for h in rows[0]}
+        dc = "amount" in missing and ({"חובה", "debit"} & head)
         raise ValueError(f"חסרות עמודות חובה: {', '.join(missing)} — "
-                         f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ")
-    if len(rows) - 1 > MAX_ROWS:
+                         f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
+                         + (DEBIT_CREDIT_HINT if dc else ""))
+    amount_is_balance = rows[0][idx["amount"]].strip().lower() in BALANCE_NAMES
+    gross = "paid" in idx and not amount_is_balance
+    doctype_explicit = ("doctype" in idx
+                        and rows[0][idx["doctype"]].strip().lower() not in DOCTYPE_GENERIC_HEADERS)
+    # מבקר 267: התקרה סופרת שורות עם תוכן — שורות ריקות / «,,,,,,,» (שאריות עיצוב של Excel) מדולגות ממילא
+    if sum(1 for r in rows[1:] if any(c.strip() for c in r)) > MAX_ROWS:
         raise ValueError(f"יותר מדי שורות (מקס׳ {MAX_ROWS})")
     out = CsvResult()
     seen: set[str] = set()
@@ -282,6 +519,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
                   if k in idx and idx[k] < len(r)]
     order = detect_date_order(date_cells)
     out.date_order = order
+    dot_dec = _file_dot_decimal([r[idx[k]] for r in rows[1:] for k in ("amount", "paid")
+                                 if k in idx and idx[k] < len(r)])
     prev: dict[str, str] = {}
     for n, row in enumerate(rows[1:], start=skip + 2):
         def cell(k: str, row=row) -> str:
@@ -293,7 +532,7 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         try:
             raw_num = cell("number")
             # «סה״כ» בעמודת המספר הוא אף פעם לא מספר מסמך (גם אם יש בשורה טלפון של העסק) ⇒ תמיד סיכום
-            if _is_summary(raw_num) or (not raw_num and _is_summary(cell("client"))
+            if _is_summary_number(raw_num) or (not raw_num and _is_summary(cell("client"))
                                         and not cell("phone") and not cell("email")):
                 raise ValueError(SUMMARY_MSG)
             if not raw_num:
@@ -303,19 +542,44 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
             num = clean_doc_number(raw_num)
             if not num:
                 raise ValueError(f"מספר מסמך לא תקין: {raw_num[:30]!r}")
+            if not any(ch.isdigit() for ch in num):     # מבקר 214: אין מספר מסמך בלי אף ספרה
+                raise ValueError(NO_DIGIT_MSG.format(raw_num[:30]))
             if len(num) > DOC_NUMBER_MAX:
                 raise ValueError(f"מספר מסמך ארוך מדי (מעל {DOC_NUMBER_MAX} תווים)")
             if num in seen:
                 raise ValueError(f"מספר מסמך כפול: {num}")
-            if cell("status").strip().lower() in CLOSED_STATUSES:
-                continue                                   # מסמך סגור/מבוטל ⇒ לא חוב
-            amount, cell_cur = _amount_cell(cell("amount"))
+            if _status_draft(cell("status")):              # מנהל 377: טיוטה/הצעה ⇒ לא חוב, לא סוגר
+                raise ValueError(DRAFT_MSG.format(cell("status").strip()[:30]))
+            if cell("doctype"):                            # מנהל 379: קבלה/זיכוי/הצעה ⇒ לא חוב, לא סוגר
+                try:
+                    neg = _amount_cell(cell("amount"), dot_dec)[0] < 0
+                except ValueError:
+                    neg = False
+                why = _doctype_block(cell("doctype"), neg)
+                if why:
+                    raise ValueError(DOCTYPE_MSG.format(cell("doctype").strip()[:30], why))
+                why = _doctype_code_block(cell("doctype"), doctype_explicit, neg)   # 381 + סט #24: קודי morning
+                if why:
+                    raise ValueError(DOCTYPE_MSG.format(_status_norm(cell("doctype"))[:10], why))
+                if why == "":                              # קוד לא מוכר בכותרת מפורשת ⇒ לא מנחשים
+                    raise ValueError(DOCTYPE_CODE_MSG.format(_status_norm(cell("doctype"))[:10]))
+            if _status_norm(cell("status")) in CLOSED_STATUSES:
+                out.closed.append(num)                     # מסמך סגור/מבוטל ⇒ לא חוב (וסוגר קיימת)
+                continue
+            amount, cell_cur = _amount_cell(cell("amount"), dot_dec)
             currency = parse_currency(cell("currency")) if cell("currency").strip() else (cell_cur or "ILS")
             if cell_cur and cell_cur != currency:
                 raise ValueError(f"המטבע בתא הסכום ({cell_cur}) שונה מעמודת המטבע ({currency})"
                                  " — לא נקלט, כדי לא לשלוח תזכורת בסכום שגוי")
+            if gross and amount > 0:
+                _paid_conflict(cell("paid"), dot_dec)
+            if not amount_is_balance and amount > 0 and _status_partial(cell("status")):
+                raise ValueError(PARTIAL_MSG.format(cell("status").strip()[:30]))
             if amount == 0:
-                continue                                   # שולמה / אפס ⇒ לא חוב
+                out.closed.append(num)                     # שולמה / אפס ⇒ לא חוב (וסוגר קיימת)
+                continue
+            if amount > 0 and _status_code(cell("status")):    # מנהל 375: קוד מספרי ⇒ לא מנחשים
+                raise ValueError(STATUS_CODE_MSG.format(_status_norm(cell("status"))[:10]))
             issued = _parse_date(cell("issued"), order)
             due = _parse_date(cell("due"), order)
             # הפעלה 121: תאריך מסמך מעל שנה בעתיד = טעות בשנה ⇒ שגיאה גלויה (קודם: «אולי העמודות הפוכות?» מטעה,

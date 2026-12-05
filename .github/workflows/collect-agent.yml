@@ -137,7 +137,8 @@ jobs:
   # ה-e2e החי אוכף: 409/401 רק צפויים ומאומתים, סגירת טיוטת plan_request מול השרת, בלי גלילה רוחבית בדסקטופ/מובייל.
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # מנהל 613: 20 ⇒ 25 — ריצה רגילה ~10 דק׳; מרווח לניסיון התקנה חוזר אחד בלי לגעת בבדיקות
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: collect-agent/web
@@ -170,7 +171,16 @@ jobs:
       # הפעלה 196 (critic סבב 71 💡1): playwright הוא devDependency מדויק ב-package-lock (עם integrity),
       # מותקן ב-npm ci למעלה. בלי npm i -g ובלי npx -y (מחוץ לנעילה). --no-install: הבינארי המקומי בלבד.
       - name: Playwright (מהנעילה, chromium בלבד)
-        run: npx --no-install playwright install --with-deps chromium
+        # מנהל 613: ריצה 47277826555 — ההתקנה (רגיל 20–60 ש׳) נתקעה 18 דק׳ ובלעה את ה-timeout של הג׳וב ⇒ cancelled.
+        # כל ניסיון עד 4 דק׳, עד 3 ניסיונות; הצעד כולו נכשל מהר (13 דק׳) במקום לבלוע את הג׳וב.
+        timeout-minutes: 13
+        run: |
+          for i in 1 2 3; do
+            timeout 240 npx --no-install playwright install --with-deps chromium && exit 0
+            echo "::warning::התקנת Playwright נכשלה/נתקעה (ניסיון $i) — מנסה שוב"
+            sleep 5
+          done
+          exit 1
       - name: לוג השרתים של בדיקות הדפדפן ⇒ תיקיית הצילומים (עולה כ-artifact בכישלון)
         # ההקשר runner לא זמין ב-env ברמת הג'וב (ריצה 479 נפסלה על זה) ⇒ דרך GITHUB_ENV. e2e/lib.mjs srvStdio
         run: echo "E2E_LOG_DIR=$RUNNER_TEMP/shots" >> "$GITHUB_ENV"
@@ -184,6 +194,8 @@ jobs:
         run: mkdir -p "$RUNNER_TEMP/shots" && TZ=Asia/Jerusalem node e2e/shots.mjs "$RUNNER_TEMP/shots"
       - name: נגישות (ת״י 5568 / WCAG 2.1 AA) — 7 דפי שיווק + 3 עמודי לקוח (/p /pay /u, DEMO=1), axe-core מקומי, נכשל על serious/critical
         run: node e2e/a11y.mjs
+      - name: "clickSave (מבקר 270ℹ️) — «שמירה» כבויה ⇒ שגיאה עם שם השלב ומצב המסך, בלי שרת"
+        run: node e2e/clicksave-diag.mjs
       - name: e2e חי מול שרת DEMO=1 (dry-run)
         run: TZ=UTC node e2e/live.mjs "$RUNNER_TEMP/shots"
       - name: e2e התראות לבעל העסק (סוף ניסיון) מול DEMO=1
@@ -192,6 +204,8 @@ jobs:
         run: TZ=UTC node e2e/dsr.mjs "$RUNNER_TEMP/shots"
       - name: "e2e צוות ותפקידים בהגדרות (מנהל 328+330) — הבעלים האחרון מוגן; מינוי⇒הורדה⇒השבתה⇒הפעלה מחדש בלחיצה כפולה ובשרת; 390px, AA, מול DEMO=1"
         run: TZ=UTC node e2e/team.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e תיבת האישור לשם פרסומי (מנהל 565/574) — 422 ⇒ תיבה, כלום לא נשמר; אישור ⇒ נשמר+audit, חד-פעמי; שם אחר ⇒ שוב; ויתור לא ניתן לאישור; 390px, מול DEMO=1"
+        run: TZ=UTC node e2e/app-promo-ack.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הגדרות כעובדת (מבקר 194) — שדות בעל העסק נעולים ומסומנים, «שמירה» כבויה, CSV פתוח; בעלים רואה פתוח; 390px, מול DEMO=1"
         run: TZ=UTC node e2e/app-staff-settings.mjs "$RUNNER_TEMP/shots"
       - name: "e2e בעל העסק בלבד (מבקר 195 + הכרעות 20.11) — חידוש השהיית-בעלים וייצוא נעולים לעובדת (+תג); «בדוק ואשר» על הבטחה מעל 14 יום; 390px, מול DEMO=1"
@@ -216,8 +230,22 @@ jobs:
         run: TZ=UTC node e2e/app-plans-missed.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — הצעת פריסה מהדשבורד ⇒ «מאשר» (202🟠/356): חימוש, plan_request יוצא מהתור, plan_accept על אותו הסדר, «ההסדר בתוקף» ⇒ אשר ושלח; 390px (מנהל 363)"
         run: TZ=UTC node e2e/app-plan-offer-accept.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — הסדר פגום (corrupt): הצעה עם הסבר ואישור כבוי, הסדר «⚠ נתונים פגומים» ראשון בכרטיס, לא נעלם; 390px (מנהל 608, מבקר 394 HHHHH)"
+        run: TZ=UTC node e2e/app-plans-corrupt.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — «אשר ושלח» בזמן שהשירות עצור: טוסט «עדיין לא נשלח» + כרטיס «ממתינות לשליחה» (queued_reason), אפס יציאות; 390px (מנהל 443, מבקר 270🟡)"
+        run: TZ=UTC node e2e/app-reply-queued.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — תיבת «⚠ הלקוח בהשהיה» (confirm_pause, מנהל 622): השרת דוחה בלי אישור · «אשר ושלח» כבוי עד סימון · נוסח ערוך עם סכום ⇒ «לא נשלח» · סימון ⇒ נשלח +1; 390px (מנהל 652)"
+        run: TZ=UTC node e2e/app-draft-confirm-pause.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — «שולם» מכרטיס «טוען/ת ששילם/ה»: חימוש דו-שלבי ⇒ סגירה בשרת + audit, המענה ללקוח נשאר, אפס יציאות; 390px (מנהל 491)"
+        run: TZ=UTC node e2e/app-claim-paid.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
+        run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — תזכורת שאושרה בזמן שהשירות עצור: סימן «⏳ טרם נשלחה» בשורת החשבונית (queued_reason), אפס יציאות; 390px (מנהל 448, מבקר 274ℹ️)"
+        run: TZ=UTC node e2e/app-reminder-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e עצירת שליחה אחרי שחזור (critic 177) — באנר /app/ + כרטיס בלי «טופל» + שחרור מתועד ב-/ui ⇒ hold=null (מנהל 325)"
         run: TZ=UTC node e2e/ui-restore-hold.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /ui — «סנכרון» כששער בטא 4 חוסם (טלפון אמיתי במקור): הודעה בעברית, לא נשמר דבר, audit בלי תוכן, 390px (מנהל 384)"
+        run: TZ=UTC node e2e/ui-sync-blocked.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הדשבורד הפשוט (/ui) — «טעות בשם בחשבונית, תתקנו ואשלם» ⇒ פעולת תיקון-חשבונית בכרטיס, מחלוקת סכום דחופה, מלכודת בלי התראת שווא מול DEMO=1"
         run: TZ=UTC node e2e/ui-invoice-fix.mjs "$RUNNER_TEMP/shots"
       - name: "e2e המסך המעוצב (/app/#/inbox) — פעולת תיקון-חשבונית (SMS+מייל), «השם שלי בחשבונית שגוי» = דחוף+תיקון, מחלוקת סכום בלי תיקון, מלכודת, אישור, מובייל מול DEMO=1"
@@ -232,8 +260,38 @@ jobs:
         run: TZ=UTC node e2e/app-email-state.mjs "$RUNNER_TEMP/shots"
       - name: e2e — «מועד מוערך» (תג+הסבר, תיקון מועד ברשימת הפתוחות, 409 בעברית), 390px, AA
         run: TZ=UTC node e2e/app-due-estimated.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — סריקת עיצוב למצבים מותנים (הבטחה>14, שיוך משותף, bounce לבדיקה, ספאם, DSR, מוערך, קטין): AA, 390px, יעדים ≥40px"
+        run: TZ=UTC node e2e/app-states-sweep.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — עסק CSV: באנר «העלו קובץ CSV עדכני» (ייבוא מעל 24 שעות), ייבוא ⇒ נעלם, 390px, AA"
+        run: TZ=UTC node e2e/app-csv-fresh.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — רשימות ארוכות (מבקר 319): 130 פתוחות ⇒ דף 50 + «הצג עוד», «הכול עדיין פתוח» כולל מוסתרות, תור 50 + חיפוש מעבר לדף; 390px, AA"
+        run: TZ=UTC node e2e/app-long-lists.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — שינוי שם בקובץ CSV (מנהל 382/383) מהמסך ⇒ אותו לקוח ברשימת /app/, השם הישן נעלם, אדם אחר באותו טלפון נפרד, תזכורת ממתינה לא בוטלה; 390px"
+        run: TZ=UTC node e2e/app-csv-rename.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — כרטיס «יתרה עלתה בקובץ» (csv_balance_rose): קובץ ישן מהמסך ⇒ כרטיס אחד ב«דורש טיפול», בלי PII, 390px; קובץ עדכני ⇒ הכרטיס יורד"
+        run: TZ=UTC node e2e/app-csv-balance-rose.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — כרטיס «נסגרה ושוב פתוחה בקובץ» (csv_reopened): קובץ ישן מהמסך ⇒ כרטיס אחד ב«דורש טיפול», בלי PII, 390px; קובץ «שולם» ⇒ הכרטיס יורד"
+        run: TZ=UTC node e2e/app-csv-reopened.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — «אולי שינוי שם?» (388/392): קובץ חלקי מהמסך ⇒ כרטיס אחד בלי PII, 390px; קובץ מלא ⇒ לקוח אחד ברשימה; «איך משלמים?» מהטלפון ⇒ טיוטה, לא דו-משמעית"
+        run: TZ=UTC node e2e/app-csv-maybe-rename.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — «אולי שינוי שם?» why=back (מנהל 401): קובץ חלקי ⇒ כרטיס; קובץ בשם הישן מהמסך ⇒ הכרטיס יורד (שרת+דשבורד, 390px), audit בלי PII, קובץ חוזר בלי כפילות"
+        run: TZ=UTC node e2e/app-csv-rename-back.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e חזרה ללשונית (מנהל 403) — ≥60 ש׳ ⇒ רענון שקט אחד והכרטיס ממכשיר אחר מופיע; <60 ש׳/ברקע ⇒ בלי בקשה; 390px, מול DEMO=1"
+        run: TZ=UTC node e2e/app-tab-return.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — מודאל «תצוגה ואישור» במקלדת (מנהל 500, מבקר 315 W): Tab/Shift+Tab נלכדים בדיאלוג, Escape מחזיר מיקוד לכפתור הפותח; דסקטופ+390px, מול DEMO=1"
+        run: TZ=UTC node e2e/app-modal-focus.mjs
       - name: "e2e — ייבוא CSV מהמסך בקבצי Excel עברי (Windows-1255, UTF-16+טאבים, «;»), קידוד לא מזוהה ⇒ עברית, 390px"
         run: TZ=UTC node e2e/app-csv-excel.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — «זה אדם אחר» / «השאר מוסר/ת» בכרטיס ההסרה שעברה בירושה (שם הלקוחה בכרטיס, 407, תכנון אחרי ביטול, 390px)"
+        run: TZ=UTC node e2e/app-inherited-optout.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — תקלת ספק (/_mock/outage) ⇒ כרטיס «נעלמו» אחד ב-/app/: «השאר פתוחות» / «כולן שולמו» (2 לחיצות), לא מציק שוב באותו יום, 390px, מול ה-mock של חשבונית ירוקה (מנהל 435)"
+        run: TZ=UTC node e2e/app-mass-vanish.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — תקלה חלקית (/_mock/outage mode=hide): מתחת לסף נסגרות כרגיל בלי כרטיס; מעל הסף כרטיס ⇒ «כולן שולמו» סוגר רק את מה שנעלם, זו שחזרה נשארת פתוחה; 390px (מנהל 438)"
+        run: TZ=UTC node e2e/app-mass-vanish-hide.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — «⬇ ייצוא כל הנתונים»: הורדה אמיתית (דסקטופ+390) = מה שנרשם ביומן, בלי סודות, יומן מלא; עובדת ⇒ אין כפתור + 403 (מנהל 436)"
+        run: TZ=UTC node e2e/app-business-export.mjs "$RUNNER_TEMP/shots"
+      - name: e2e יומן פעולות ללקוח + ייצוא CSV (מנהל 635)
+        run: TZ=UTC node e2e/app-audit-customer.mjs "$RUNNER_TEMP/shots"
       - name: e2e בנייה מחדש אמיתית של תזכורת מול ה-mock של חשבונית ירוקה (בלי יירוט, /ui ו-/app/)
         run: TZ=UTC node e2e/rebuild.mjs "$RUNNER_TEMP/shots"
       - name: e2e CSP — 7 עמודי HTML (/p, /p-404, /ui, /app, /pay, /connect/orbit) בלי הפרות, וסקריפט מוזרק נחסם

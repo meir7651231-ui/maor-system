@@ -4,8 +4,9 @@ import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { RULES } from '../lib/domain.ts';
-import { diffPatch, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, toForm, validate, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
+import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { TeamCard } from '../components/TeamCard.tsx';
 import { failPrefix } from '../lib/failure.ts';
@@ -19,11 +20,22 @@ const PAY: [PayProvider, string][] = [['greeninvoice', 'חשבונית ירוק�
  * כללי המוצר (3 תזכורות, 08–20, אישור לכל הודעה), הסולם והמחיר — קבועים, מוצגים לקריאה בלבד.
  */
 export function Settings() {
-  const { mode, business, setBusiness, showToast, reload, dataSeq, me, sendWindow } = useApp();
+  const { mode, business, setBusiness, showToast, reload, dataSeq, me, sendWindow, today, showFail } = useApp();
+  // מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק — TERMS §9 «30 יום לייצוא אחרי הסיום»
+  const [exportingAll, setExportingAll] = useState(false);
+  const exportAll = async () => {
+    if (exportingAll) return;
+    setExportingAll(true);
+    try { downloadJson(businessExportFileName(today), await api.businessExport()); showToast('הקובץ ירד — כל נתוני העסק ויומן הביקורת המלא'); }
+    catch (e) { showFail(`הייצוא לא בוצע: ${(e as Error).message}`); }
+    finally { setExportingAll(false); }
+  };
   // «לפרטים ועדכון» מבאנר לוח החגים בבית ⇒ #/settings?s=holidays ⇒ גוללים לסעיף (אחרי גלילת-הראוטר לראש)
   useEffect(() => {
-    if (hashParam(location.hash, 's') !== 'holidays') return;
-    const t = setTimeout(() => document.getElementById('holidays')?.scrollIntoView({ block: 'center' }), 50);
+    // b050cc8: באנר «העלו קובץ CSV עדכני» ⇒ #/settings?s=csv ⇒ גוללים לייבוא ה-CSV
+    const target = { holidays: 'holidays', csv: 'csv-import' }[hashParam(location.hash, 's') ?? ''];
+    if (!target) return;
+    const t = setTimeout(() => document.getElementById(target)?.scrollIntoView({ block: 'center' }), 50);
     return () => clearTimeout(t);
   }, [sendWindow]);
   const live = mode === 'live';
@@ -40,7 +52,7 @@ export function Settings() {
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [csvErr, setCsvErr] = useState<string | null>(null);
-  const [csv, setCsv] = useState<{ imported: number; credits?: number; date_order?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
+  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
 
   // הפעלה 143: בחי הטופס נטען מהשרת פעם אחת בכניסה למסך. קודם האפקט היה תלוי גם ב-mockForm, שמתחלף בכל
   // רענון ברקע (שם העסק מהשרת) ⇒ GET /settings נוסף שדרס את מה שהמשתמש כבר הקליד, ו«שמירה» נשארה כבויה.
@@ -79,8 +91,13 @@ export function Settings() {
   const ownerOnly = settingsOwnerOnly(me);
   const lk = (k: keyof SettingsForm) => fieldLocked(me, k);
   const errs = validate(f);
-  const patch = diffPatch(orig, f);
+  // מנהל 565: אישור חד-פעמי לשם שסומן כפרסומי — שמירה אפשרית גם כשרק האישור סומן
+  const [promoAck, setPromoAck] = useState(false);
+  const askAck = live && needsPromoAck(server, saveErr);
+  const formPatch = diffPatch(orig, f);
+  const patch: Record<string, unknown> = askAck && promoAck ? { ...formPatch, [PROMO_ACK_FIELD]: true } : formPatch;
   const dirty = Object.keys(patch).length > 0;
+  const blockers = saveBlockers({ busy, dirty, ownerOnly, errs });
   const set = <K extends keyof SettingsForm>(k: K, v: SettingsForm[K]) => { setF({ ...f, [k]: v }); setSaveErr(null); };
   const cadence = server?.cadence_days ?? business.cadenceDays;
 
@@ -89,9 +106,12 @@ export function Settings() {
     try {
       if (live) {
         reqSeq.current++;   // טעינה שכבר באוויר משקפת את המצב שלפני השמירה
+        const sent = f;      // מנהל 577: מה שנשלח — עריכה שהוקלדה בזמן שהשמירה באוויר לא נדרסת בתשובה
         const s = await api.saveSettings(patch);
         reqSeq.current++;
-        setServer(s); setOrig(toForm(s)); setF(toForm(s));
+        setPromoAck(false);
+        const m = mergeServerForm(sent, cur.current.f, toForm(s));
+        setServer(s); setOrig(m.orig); setF(m.f);
         await reload().catch(() => { /* נשמר; כשל ברענון ⇒ הפס «הנתונים לא עודכנו» */ }); // שם העסק בהודעות מתעדכן
         showToast('✓ נשמר בשרת');
       } else {
@@ -130,6 +150,10 @@ export function Settings() {
       )}
       {live && <HolidayBanner where="settings" />}
       {loadErr && <p role="alert" className="text-critical-ink font-bold">לא הצלחנו לטעון את ההגדרות: {loadErr}</p>}
+      {/* מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings (606) — הגדרה שמורה פגומה אופסה; היה: לא הוצג באף מסך */}
+      {live && corruptSettingsText(server?.corrupt_settings) && <div role="alert" data-testid="settings-corrupt"
+        className="rounded-2xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 p-4 text-sm">
+        <b>⚠️ {corruptSettingsText(server?.corrupt_settings)}</b> אם זה חוזר, פנו לתמיכה.</div>}
 
       <Card className="p-5 space-y-4">
         <h2 className="text-lg font-extrabold">פרטי העסק{ownerOnly && <OwnerBadge />}</h2>
@@ -139,6 +163,12 @@ export function Settings() {
           <Field label="ע.מ. / ח.פ." hint={err('vat_id')}><input className={`${inputCls} num text-right`} inputMode="numeric" disabled={lk('vat_id')} value={f.vat_id} onChange={e => set('vat_id', e.target.value)} /></Field>
           <Field label="מייל לתשובות לקוחות" hint={err('reply_email')}><input className={`${inputCls} num text-right`} type="email" disabled={lk('reply_email')} value={f.reply_email} onChange={e => set('reply_email', e.target.value)} /></Field>
         </div>
+        {askAck && !lk('business_name') && (
+          <div role="alert" data-testid="promo-ack" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
+            <p><b>שם העסק נראה כמו פרסומת.</b> {server?.business_name_promo?.explain?.replace(/\s*\(business_name_promo_ack\)/, '') ?? 'אם זה באמת השם של העסק — אשרו פעם אחת.'} עד האישור התזכורות ממתינות (לא נשלחות).</p>
+            <label className="flex items-center gap-2 font-bold"><input type="checkbox" checked={promoAck} onChange={e => setPromoAck(e.target.checked)} data-testid="promo-ack-check" /> זה השם האמיתי של העסק — אני מאשר/ת אותו (נרשם)</label>
+          </div>
+        )}
       </Card>
 
       <Card className="p-5 space-y-4">
@@ -169,6 +199,11 @@ export function Settings() {
             </>
           )}
         </div>
+        {(() => {
+          const note = live ? sourceSwitchNotice(orig.source_system, f.source_system, server?.source.switch_preview) : null;
+          return note && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="source-switch-notice">⚠️ {note}</p>;
+        })()}
+        <div id="csv-import" />
         <Field label="📄 חלופה: ייבוא קובץ CSV של חשבוניות פתוחות" hint="עמודות: מספר חשבונית, שם לקוח, טלפון, מייל, סכום/יתרה, תאריך לתשלום. שורה לא תקינה מדווחת ולא מפילה את הקובץ.">
           {/* קלט קובץ נייטיב מציג טקסט באנגלית ⇒ מוסתר, ותווית-כפתור בעברית במקומו */}
           <span className={`inline-flex items-center gap-2 rounded-xl border px-4 h-11 font-bold ${live ? 'border-ink-200 bg-white cursor-pointer hover:bg-ink-50 focus-within:ring-2 focus-within:ring-brand' : 'border-ink-200 bg-ink-100 text-ink-400'}`}>
@@ -182,6 +217,7 @@ export function Settings() {
         {csv && (
           <div className="rounded-xl bg-white border border-ink-200 p-3 text-sm" data-testid="csv-result">
             ✓ יובאו <b className="num">{csv.imported}</b> חשבוניות{csv.rejected.length ? ` · ${csv.rejected.length} שורות נדחו:` : ''}
+            {(csv.closed ?? 0) > 0 && <p className="mt-1 text-xs text-ink-700" data-testid="csv-closed">✓ <span className="num">{csv.closed}</span> חשבוניות סומנו בקובץ כשולמו / יתרה 0 — נסגרו, ותזכורות עליהן בוטלו.</p>}
             {csv.rejected.length > 0 && <ul className="mt-1 text-xs text-critical-ink">{csv.rejected.map(r => <li key={r.row}>שורה <span className="num">{r.row}</span>: {r.reason}</li>)}</ul>}
             {csv.date_order === 'mdy' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 התאריכים בקובץ זוהו בפורמט אמריקאי (חודש/יום) ונקראו כך. אם זו טעות — ייצאו מחדש בפורמט YYYY-MM-DD.</p>}
             {csv.date_order === 'mixed' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 בקובץ יש גם יום/חודש וגם חודש/יום — שורות עם תאריך דו-משמעי נדחו.</p>}
@@ -199,7 +235,7 @@ export function Settings() {
           ✉️ <b>מייל:</b> נוסח מלא עם קישור לתשלום וקישור הסרה.
         </div>
         <Field label="שם השולח ב-SMS" hint={err('sender') ?? 'עד 11 אותיות לועזיות/ספרות, בלי רווחים. נרשם אצל הספק לפני שליחה ראשונה.'}>
-          <input className={`${inputCls} num text-right ${errs.sender ? 'border-critical' : ''}`} disabled={lk('sender')} value={f.sender} maxLength={11} onChange={e => set('sender', e.target.value)} />
+          <input className={`${inputCls} num text-right ${errs.sender ? 'border-critical' : ''}`} disabled={lk('sender')} value={f.sender} maxLength={11} onChange={e => set('sender', e.target.value)} aria-invalid={!!errs.sender} />
         </Field>
       </Card>
 
@@ -213,7 +249,7 @@ export function Settings() {
           ))}
         </div>
         <Field label="כתובת עמוד התשלום" hint={err('pay_url') ?? 'https בלבד, ובדומיין של הספק שנבחר (נבדק בשרת).'}>
-          <input className={`${inputCls} num text-left ${errs.pay_url ? 'border-critical' : ''}`} disabled={lk('pay_url')} value={f.pay_url} onChange={e => set('pay_url', e.target.value)} aria-label="כתובת עמוד התשלום" />
+          <input className={`${inputCls} num text-left ${errs.pay_url ? 'border-critical' : ''}`} disabled={lk('pay_url')} value={f.pay_url} onChange={e => set('pay_url', e.target.value)} aria-label="כתובת עמוד התשלום" aria-invalid={!!errs.pay_url} />
         </Field>
       </Card>
 
@@ -226,10 +262,18 @@ export function Settings() {
         <p className="text-xs text-ink-500">כללים קבועים של המוצר — לא ניתנים לשינוי.</p>
       </Card>
 
+      <Card className="p-5 space-y-3" data-testid="business-export">
+        <h2 className="text-lg font-extrabold">ייצוא כל הנתונים{exportOwnerOnly(me) && <OwnerBadge />}</h2>
+        <p className="text-sm text-ink-500">קובץ אחד עם הלקוחות, החשבוניות, התזכורות, ההודעות ויומן הביקורת המלא. סיסמאות ומפתחות גישה לא נכללים. הייצוא נרשם ביומן.</p>
+        {exportOwnerOnly(me) ? <p className="text-sm" data-testid="business-export-owner-only">רק בעל העסק מייצא את כל הנתונים.</p>
+          : <Button variant="ghost" disabled={!live || exportingAll} onClick={exportAll} data-testid="business-export-btn">{exportingAll ? 'מכינים את הקובץ…' : '⬇ ייצוא כל הנתונים'}</Button>}
+        {!live && <p className="text-xs text-ink-500">זמין בחיבור לשרת בלבד.</p>}
+      </Card>
+
       <TeamCard />
 
       <div data-sticky-bar data-testid="settings-bar" className="flex flex-wrap items-center gap-3 sticky bottom-4 bg-paper/90 backdrop-blur rounded-xl p-2">
-        <Button disabled={busy || !dirty || ownerOnly || Object.keys(errs).length > 0} onClick={save} data-testid="settings-save">
+        <Button disabled={blockers.length > 0} onClick={save} data-testid="settings-save" data-block={blockers.join(' ') || undefined}>
           {live ? 'שמירה בשרת' : 'שמירה בלשונית בלבד (מוק)'}
         </Button>
         <Button variant="ghost" disabled={!dirty} onClick={() => { setF(orig); setSaveErr(null); setRestored(false); }}>ביטול שינויים</Button>

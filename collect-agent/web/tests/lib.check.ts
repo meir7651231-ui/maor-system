@@ -292,7 +292,7 @@ test('הודעות מערכת לבעל העסק: רק direction=system, סוף �
   assert.equal(n[1].title, 'הודעה מגבי');
 });
 
-import { diffPatch, explainImportError, explainSettingsError, SOURCE_SYSTEMS, sourceLabel, toForm, validate, vatOk, type DesignSettings } from '../src/lib/settings.ts';
+import { diffPatch, explainImportError, explainSettingsError, needsPromoAck, SOURCE_SYSTEMS, sourceLabel, toForm, validate, vatOk, type DesignSettings } from '../src/lib/settings.ts';
 test('הגדרות: PUT חלקי בלבד, ולידציה כמו בשרת, שגיאות בעברית', () => {
   const s: DesignSettings = {
     business_name: 'סטודיו דמו', owner_name: '', vat_id: '', reply_email: 'owner@example.com',
@@ -314,6 +314,12 @@ test('הגדרות: PUT חלקי בלבד, ולידציה כמו בשרת, שג�
   assert.ok(validate({ ...a, pay_url: 'http://pay.example/x' }).pay_url);
   assert.ok(validate({ ...a, business_name: 'x' }).business_name);
   assert.equal(explainSettingsError("sms_sender_id: String should match pattern '^[A-Za-z0-9]{1,11}$'"), 'שם השולח: ערך לא תקין');
+  // מנהל 574: 422 של שם פרסומי ⇒ שורה קצרה שמפנה לתיבה, בלי שם השדה הטכני ובלי לשכפל את ההסבר
+  const promo = explainSettingsError('שם העסק נראה כמו פרסומת (מבצע/הנחה/דחיפות). אם זה באמת השם של העסק — אשרו פעם אחת. האישור נרשם (business_name_promo_ack).');
+  assert.ok(!promo.includes('business_name_promo_ack') && !promo.includes('ס׳30א') && promo.includes('בתיבה'));
+  // …והתיבה עדיין נפתחת מהשגיאה (needsPromoAck היה תלוי בשם השדה שבטקסט — נמצא ב-e2e)
+  assert.equal(needsPromoAck(null, `לא נשמר: ${promo}`), true);
+  assert.equal(needsPromoAck(null, 'לא נשמר: שם העסק: 2–40 תווים'), false);
   assert.equal(explainSettingsError('קישור התשלום חייב להיות https בדומיין של bit: pay.example'), 'קישור התשלום חייב להיות https בדומיין של bit: pay.example');
 });
 
@@ -411,7 +417,7 @@ test('block_reason: חסימה קשה משביתה; «לאשר מחדש» לא',
     assert.equal(blockKind(b), 'hard', b);
   for (const b of ['compliance', 'no_reply_to']) assert.equal(blockKind(b), 'hard', b);
   // critic סבב 51: CSV שחזר לאישור (24 ש׳ / חסר בייבוא) — השרת מתיר; הממשק השבית עם קוד גולמי
-  for (const b of ['approval_expired', 'approval_invalidated', 'amount_changed', 'amount_check', 'csv_stale', 'csv_missing_from_import']) {
+  for (const b of ['approval_expired', 'approval_invalidated', 'amount_changed', 'amount_check', 'csv_stale', 'csv_missing_from_import', 'csv_from_previous_source']) {
     assert.equal(blockKind(b), 'reapprove', b);
     assert.ok(REAPPROVE_LABEL[b], b);
   }
@@ -473,8 +479,20 @@ test('עמוד החייב: מספר חשבונית ריק ⇒ «(ללא מספר
 test('תשובות לקוחות: סכום חריג ⇒ תיבת «הסכום נכון» והכפתור שולח confirm_amount', () => {
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(inbox, /data-testid="draft-confirm-amount"/);
-  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount\)/);
+  assert.match(inbox, /api\.approveDraft\(d\.id, body === d\.body \? undefined : body, confirmAmount, confirmPause, confirmHold\)/);
   assert.match(inbox, /odd\.length > 0 && !confirmAmount/);
+});
+
+// מנהל 622 (מבקר 404 · TTTTT): גבייה ללקוח בהשהיה (מצוקה/עו״ד/מחלוקת) — השרת דורש confirm_pause; בלי תיבה בממשק בעל העסק תקוע.
+test('תשובות לקוחות: השהיה ⇒ תיבת «בדקתי שמתאים לשלוח» והכפתור שולח confirm_pause', () => {
+  const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+  assert.match(inbox, /data-testid="draft-confirm-pause"/);
+  assert.match(inbox, /!!d\.pause_check && body === d\.body && !confirmPause/);
+  assert.match(api, /confirmPause \? \{ confirm_pause: true \}/);
+  assert.match(api, /pause_check\?: string \| null/);
+  const py = readFileSync(new URL('../../app/main.py', import.meta.url), 'utf8');
+  assert.match(py, /confirm_pause: bool = False/);
 });
 
 test('סכום חריג: מראה של app/policy.py amount_outlier + כרטיס בהדגמה הסטטית (הפעלה 126)', async () => {
@@ -768,7 +786,7 @@ test('הפעלה 141: טעינה שנכשלה ⇒ מצב error עם «נסו ש�
 test('הפעלה 142: רענון שנכשל במצב חי ⇒ stale ופס «הנתונים לא עודכנו»; קוד גישה מבחין בין 401 לכשל שרת', () => {
   const store = readFileSync(new URL('../src/store.tsx', import.meta.url), 'utf8');
   // רענון מוצלח מנקה את הסימון; כשל שאינו 401 במצב חי מדליק אותו
-  assert.match(store, /if \(await load\(\)\) \{ setStale\(false\); setDataSeq\(n => n \+ 1\); \}/);
+  assert.match(store, /if \(await load\(\)\) \{ (?:lastOk\.current = Date\.now\(\); )?setStale\(false\); setDataSeq\(n => n \+ 1\); \}/);
   assert.match(store, /else if \(modeRef\.current === 'live' && seq === loadSeq\.current\) setStale\(true\);/);
   // הפעלה 143: תשובה של רענון ישן לא דורסת רענון חדש יותר
   assert.match(store, /if \(my !== loadSeq\.current\) return false;/);
@@ -882,7 +900,17 @@ test('הפעלה 144: כתיבה שנקטעה ⇒ «לא ידוע אם נרשמ�
   assert.deepEqual(diffPatch(...Object.values(mergeServerForm(base, typed, { ...base, owner_name: 'רות' })) as [typeof base, typeof base]), {});
   const st = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');
   assert.match(st, /if \(!on \|\| my !== reqSeq\.current\) return;/, 'תשובה ישנה לא נכתבת לטופס');
-  assert.match(st, /reqSeq\.current\+\+;[^\n]*\n\s*const s = await api\.saveSettings\(patch\);\n\s*reqSeq\.current\+\+;/);
+  assert.match(st, /reqSeq\.current\+\+;[^\n]*\n\s*const sent = f;[^\n]*\n\s*const s = await api\.saveSettings\(patch\);\n\s*reqSeq\.current\+\+;/);
+  // מנהל 577 (CI אדום מאז 574): «שמירה» באוויר, המשתמש מקליד שם אחר ⇒ התשובה (setF(toForm(s))) דרסה את מה
+  // שהוקלד, הטופס חזר ל«לא נערך» ו«שמירה» נשארה כבויה. עכשיו התשובה ממוזגת מול מה שנשלח.
+  assert.doesNotMatch(st, /setF\(toForm\(s\)\)/, 'תשובת השמירה לא דורסת עריכה שהוקלדה בזמן השמירה');
+  assert.match(st, /mergeServerForm\(sent, cur\.current\.f, toForm\(s\)\)/);
+  const sent = { ...base, business_name: 'מבצע 50%' };
+  const during = { ...sent, business_name: 'הנחה מיוחדת' };   // הוקלד אחרי ששלחנו
+  const saved = mergeServerForm(sent, during, { ...sent, owner_name: 'נועה א' });
+  assert.equal(saved.f.business_name, 'הנחה מיוחדת'); assert.equal(saved.f.owner_name, 'נועה א');
+  assert.deepEqual(diffPatch(saved.orig, saved.f), { business_name: 'הנחה מיוחדת' });   // «שמירה» נשארת פעילה
+  assert.deepEqual(mergeServerForm(sent, sent, sent), { orig: sent, f: sent });       // בלי הקלדה ⇒ כמו קודם
 });
 
 test('הפעלה 145: טיוטת ההגדרות שורדת סשן שפג (בזיכרון בלבד) ונמחקת ביציאה יזומה; ה-toast בהגדרות לא על סרגל השמירה', async () => {
@@ -1228,7 +1256,7 @@ test('הפעלה 171: חיפוש ב-/app/ (lib/search.ts) — אותם כללי�
   const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
   assert.match(inv, /found\(t, c\.name, i\.number, c\.phone\)/);
   assert.match(dash, /pendingOf\(i\.id\)\?\.ids/);
-  assert.match(dash, /shownQueue\.map\(i =>/);
+  assert.match(dash, /pageOf\(shownQueue, qShown\)\.visible\.map\(i =>/);   // מבקר 319: דף מתוך התור המסונן
   assert.doesNotMatch(dash, /\{queue\.map\(i =>/, 'התור חייב להיות מסונן');
 });
 
@@ -1329,6 +1357,14 @@ test('dataExport: שם קובץ ASCII בלי שם הלקוח', () => {
   assert.equal(dataExportFileName(NaN, 'bad'), 'gabi-data-request-customer-0-export.json');
   assert.equal(dataExportFileName(-3, '../x'), 'gabi-data-request-customer-0-export.json');
   assert.match(dataExportFileName(123456, '2026-01-02'), /^[\x20-\x7e]+$/);
+});
+test('מנהל 429: ייצוא עסקי — שם קובץ ASCII בלי פרטים, כפתור בהגדרות לבעל העסק בלבד', async () => {
+  const { businessExportFileName } = await import('../src/lib/dataExport.ts');
+  assert.equal(businessExportFileName('2026-11-26'), 'gabi-business-export-2026-11-26.json');
+  assert.equal(businessExportFileName('../x'), 'gabi-business-export-export.json');
+  const src = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');
+  assert.match(src, /exportOwnerOnly\(me\) \? <p[^>]*business-export-owner-only/);
+  assert.match(src, /api\.businessExport\(\)/);
 });
 test('dataExport: התוכן הוא בדיוק מה שהשרת החזיר', () => {
   const d = { customer: { id: 1, name: 'דנה' }, invoices: [] };
@@ -1495,6 +1531,19 @@ test('הסדרים: הוחמצו ראשונים, פעילים לפי מועד, �
   assert.deepEqual(plansVisible(rows, 1).map(r => r.id), [5, 4, 2, 9]);
   assert.deepEqual(plansVisible([{ id: 1, status: 'approved', progress: null }]), [], 'בלי progress (שרת ישן) ⇒ לא מוצג');
 });
+test('הסדרים: פגום (מנהל 608 · מבקר 394 HHHHH) — לא נעלם, ראשון, עם תג אזהרה', async () => {
+  const { planBadgeFor, PLAN_CORRUPT_BADGE } = await import('../src/lib/plans.ts');
+  const pr = (due: string): PlanProgress => ({ total_agorot: 1, paid_agorot: 0, open_agorot: 1, done: 0, count: 2, next: { n: 1, due, amount_agorot: 1 } });
+  const rows = [
+    { id: 1, status: 'approved', progress: pr('2026-12-20') }, { id: 2, status: 'approved', progress: null, corrupt: true },
+    { id: 3, status: 'missed', progress: pr('2026-11-01') }, { id: 4, status: 'proposed', progress: null, corrupt: true },
+    { id: 5, status: 'approved', progress: null }, { id: 6, status: 'completed', progress: null, corrupt: true },
+  ];
+  assert.deepEqual(plansVisible(rows).map(r => r.id), [2, 3, 1, 6], 'פגום ראשון; proposed לא בכרטיס; בלי דגל ⇒ לא מוצג');
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: true }), PLAN_CORRUPT_BADGE);
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: true, offer_queued: true }).tone, 'warn');
+  assert.equal(planBadgeFor({ status: 'approved', corrupt: false })?.label, 'פעיל');
+});
 test('הסדרים: אחוז ושורת «הבא»', () => {
   const fmt = (n: number) => `${n}₪`;
   const p: PlanProgress = { total_agorot: 120000, paid_agorot: 39999, open_agorot: 80001, done: 0, count: 3, next: { n: 1, due: '2026-11-10', amount_agorot: 40000 } };
@@ -1512,8 +1561,9 @@ test('הסדרים: מטבע ההסדר (מבקר 185 🔴) — הסדר בדו�
   // שומר-מקור: בכרטיסי ההסדר (מוצע + «הסדרי תשלומים») אין fmtIls — רק fmtMoney עם מטבע ההסדר
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
-  const plansCard = src.slice(src.indexOf('data-testid="plan"'), src.indexOf('data-testid="plan"') + 2500);
-  const proposedCard = src.slice(src.indexOf('💳 הצעת פריסה'), src.indexOf('💳 הצעת פריסה') + 900);
+  // מנהל 608: לפני כל כרטיס יש ענף «פגום» (בלי סכומים) ⇒ השומר בודק את הענף הרגיל — המופע האחרון
+  const plansCard = src.slice(src.lastIndexOf('data-testid="plan"'), src.lastIndexOf('data-testid="plan"') + 2500);
+  const proposedCard = src.slice(src.lastIndexOf('💳 הצעת פריסה'), src.lastIndexOf('💳 הצעת פריסה') + 900);
   for (const [name, card, end] of [['plans', plansCard, '</li>'], ['proposed', proposedCard, '</ol>']] as const) {
     const chunk = card.split(end)[0];
     assert.ok(chunk.length > 100, name);
@@ -1544,6 +1594,17 @@ test('critic 192: כרטיס email_bounce_review — כותרת ייעודית +
   assert.match(n.title, /מושהים/);
   const [m] = systemNotices([{ id: 8, customer_id: 3, direction: 'system', channel: 'owner', body: 'x', intent: 'amount_check', created_at: '2026-11-20T10:00:00+02:00' }]);
   assert.equal(m.customerId, undefined);
+});
+
+test('מנהל 405 (מבקר 240א): כרטיס inherited_optout נושא customerId — כפתור «זה אדם אחר» לבעל העסק', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const [n] = systemNotices([{ id: 9, customer_id: 4, direction: 'system', channel: 'owner', body: 'x', intent: 'inherited_optout', created_at: '2026-11-25T10:00:00+02:00' }]);
+  assert.equal(n.customerId, 4);
+  const { readFileSync } = await import('node:fs');
+  const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
+  // הגנת-מקור: הכפתור קורא ל-api.liftInheritedOptout ומוצג רק למי שאינו עובד/ת (השרת: 403)
+  assert.match(dash, /n\.intent === 'inherited_optout' && n\.customerId != null && !isStaff\(me\)/);
+  assert.match(dash, /api\.liftInheritedOptout\(n\.customerId!\)/);
 });
 
 test('מבקר 194: שדות בעל העסק בהגדרות נעולים לעובד/ת בלבד', async () => {
@@ -1585,6 +1646,10 @@ test('מבקר 195א: «✓ טופל» על התראת-ביטחון — נעול
   const token = { actor: 'owner', kind: 'owner' as const, name: 'בעלים' };
   assert.equal(noticeDoneLocked(staff, 'settings_changed'), true);
   assert.equal(noticeDoneLocked(staff, 'max_reminders'), false);
+  assert.equal(noticeDoneLocked(staff, 'api_mass_vanish'), true);    // מנהל 422 (מבקר 253🟡)
+  assert.equal(noticeDoneLocked(ownerUser, 'api_mass_vanish'), false);
+  assert.equal(noticeDoneLocked(staff, 'inherited_optout'), true);    // מנהל 423 (מבקר 254🟡)
+  assert.equal(noticeDoneLocked(ownerUser, 'inherited_optout'), false);
   assert.equal(noticeDoneLocked(ownerUser, 'settings_changed'), false);
   assert.equal(noticeDoneLocked(token, 'settings_changed'), false);
   assert.equal(noticeDoneLocked(null, 'settings_changed'), false);
@@ -1618,6 +1683,13 @@ test('מבקר 195ג (+194): פעולות בעל העסק בלבד — עובד/
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(inbox, /disabled=\{busy \|\| promiseLocked\} data-testid="promise-approve"/);
   assert.match(inbox, /disabled=\{busy \|\| promiseLocked\} data-testid="promise-refuse"/);
+  // מנהל 632 (מבקר 410 · DDDDDD): אישור תשובה ללקוח מסומן ר-6 — עובד/ת נעול/ה (השרת: 403)
+  const { holdSendLocked } = await import('../src/lib/roles.ts');
+  assert.equal(holdSendLocked(staff, 'קטין/ה'), true);
+  assert.equal(holdSendLocked(staff, null), false, 'בלי סימון — עובד/ת מאשר/ת כרגיל');
+  for (const m of [ownerUser, ownerTok, null]) assert.equal(holdSendLocked(m, 'קטין/ה'), false);
+  assert.match(inbox, /\|\| \(!!d\.hold_check && !confirmHold\) \|\| holdLocked\}/);
+  assert.match(inbox, /data-testid="draft-hold-owner-only"/);
 });
 
 test('d018a41 · מועד מוערך: תאריך תקין בלוח, ותיקונים נשלחים רק לפתוחות שהשתנו ותקינות', async () => {
@@ -1690,4 +1762,301 @@ test('מנהל 365 (ממצא גבייה סוכן 21.11): קטין/מצוקה/מ�
   assert.match(t ?? '', /«אף אחד מהם»/);
   assert.match(sharedWarningText({ card_id: 9, urgent: 'legal', channel: 'email' }) ?? '', /מכתובת המייל המשותפת ללקוח/);
   assert.doesNotMatch(sharedWarningText({ card_id: 9, urgent: 'distress', received_at: 'bad' }) ?? '', / ב-/);
+});
+
+test('b050cc8 · באנר «העלו קובץ CSV עדכני»: רק כש-upload_needed, עם תאריך הייבוא האחרון', async () => {
+  const { csvBannerText } = await import('../src/lib/csvFreshness.ts');
+  for (const f of [null, undefined, { last_import: '2026-11-20', upload_needed: false }]) assert.equal(csvBannerText(f), null);
+  assert.equal(csvBannerText({ last_import: '2026-11-08', upload_needed: true }), 'העלו קובץ CSV עדכני — הרשימה של היום מבוססת על ייבוא מ-08.11.2026');
+  assert.match(csvBannerText({ last_import: null, upload_needed: true })!, /עוד לא הועלה קובץ CSV/);
+});
+
+test('סט #26 q26-10: לקוח מוחזק בגלל טלפון משותף — «הטלפון משותף עם {שם}», לא «הלקוח כתב לך»', async () => {
+  const { holdLabel, BLOCK_LABEL } = await import('../src/api.ts');
+  const t = holdLabel('shared_contact_hold', 'דנה כהן');
+  assert.equal(t, 'הטלפון משותף עם דנה כהן — ממתין להכרעתכם על ההודעה שלו/שלה');
+  assert.ok(!t.includes('כתב לך'));
+  assert.equal(holdLabel('awaiting_owner', null), BLOCK_LABEL.awaiting_owner);
+  assert.ok(holdLabel('shared_contact_hold', null).includes('הטלפון משותף'));
+});
+
+test('מבקר 263: הסרה בירושה מוצגת «הלקוח לא ביקש», לא «הלקוח ביקש הסרה»', async () => {
+  const { BLOCK_LABEL, holdLabel } = await import('../src/api.ts');
+  assert.match(BLOCK_LABEL.inherited_optout, /לא ביקש/);
+  assert.notEqual(holdLabel('inherited_optout'), BLOCK_LABEL.opted_out);
+});
+
+test('מבקר 233: כרטיס הבטחה מכתובת משותפת — מוצג עם הלקוחות לשיוך', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const n = systemNotices([{ id: 7, customer_id: null, direction: 'in', channel: 'sms', body: 'אשלם ב-12 לחודש',
+    intent: 'shared_contact_promise', created_at: '2026-11-08T10:00:00+02:00',
+    payload: JSON.stringify({ linked_customers: [{ id: 1, name: 'דויד' }, { id: 2, name: 'שרה' }] }) }]);
+  assert.equal(n.length, 1);
+  assert.deepEqual((n[0] as { linked?: unknown }).linked, [{ id: 1, name: 'דויד' }, { id: 2, name: 'שרה' }]);
+});
+
+test('מבקר 234א: כרטיס בקשת הסדר מכתובת משותפת — מוצג עם הלקוחות לשיוך', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const n = systemNotices([{ id: 8, customer_id: null, direction: 'in', channel: 'sms', body: 'אפשר בשלושה תשלומים?',
+    intent: 'shared_contact_plan_request', created_at: '2026-11-08T10:00:00+02:00',
+    payload: JSON.stringify({ linked_customers: [{ id: 1, name: 'דויד' }, { id: 2, name: 'שרה' }] }) }]);
+  assert.equal(n.length, 1);
+  assert.deepEqual((n[0] as { linked?: unknown }).linked, [{ id: 1, name: 'דויד' }, { id: 2, name: 'שרה' }]);
+});
+
+test('מנהל 403: רענון בחזרה ללשונית רק אחרי ≥60 ש׳ מהרענון המוצלח האחרון', async () => {
+  const { refreshOnReturn, RETURN_REFRESH_MS } = await import('../src/lib/failure.ts');
+  assert.equal(RETURN_REFRESH_MS, 60_000);
+  assert.equal(refreshOnReturn(0, 10 ** 12), false, 'אין רענון מוצלח עדיין');
+  assert.equal(refreshOnReturn(1_000_000, 1_059_999), false);
+  assert.equal(refreshOnReturn(1_000_000, 1_060_000), true);
+  assert.equal(refreshOnReturn(1_000_000, 900_000), false, 'שעון שזז אחורה');
+  const store = readFileSync(new URL('../src/store.tsx', import.meta.url), 'utf8');
+  // הגנת-מקור: המאזין רק במצב חי ולא-stale, ובודק נראות לפני רענון
+  assert.match(store, /if \(mode !== 'live' \|\| stale\) return;\s*const onVis/);
+  assert.match(store, /visibilityState !== 'visible' \|\| !refreshOnReturn\(lastOk\.current, Date\.now\(\)\)/);
+  assert.match(store, /lastOk\.current = Date\.now\(\); setStale\(false\)/);
+});
+
+test('מנהל 443 (מבקר 270🟡): טוסט «אשר ושלח» לפי הסטטוס — אושר ≠ נשלח', async () => {
+  const { approveToast, queueReasonText, QUEUE_REASON } = await import('../src/lib/draftQueue.ts');
+  assert.match(approveToast({ status: 'sent_dry_run' }), /ונשלח/);
+  for (const r of ['outside_window', 'trial_expired', 'restore_hold', 'retry'] as const) {
+    const t = approveToast({ status: 'approved', queued_reason: r });
+    assert.doesNotMatch(t, /ונשלח/);
+    assert.match(t, /עדיין לא נשלח/);
+    assert.ok(t.includes(QUEUE_REASON[r]));
+  }
+  assert.match(approveToast({ status: 'approved', queued_reason: 'trial_expired' }), /חידוש/);
+  assert.equal(queueReasonText('zzz'), QUEUE_REASON.retry);
+  assert.equal(queueReasonText(undefined), QUEUE_REASON.retry);
+  assert.match(approveToast({ status: 'rejected' }), /לא נשלח/);
+  assert.doesNotMatch(approveToast(null), /נשלח/);
+});
+
+test('מנהל 444 (מבקר 271🟡+ℹ️): אישור הצעת פריסה / תזכורת — «נשלחה» רק כשבאמת יצאה', async () => {
+  const { planApproveToast, reminderQueuedText } = await import('../src/lib/draftQueue.ts');
+  assert.match(planApproveToast({ queued: false, draft_status: 'sent_dry_run' }), /ונשלחה ללקוח/);
+  for (const r of ['outside_window', 'trial_expired', 'restore_hold', 'retry']) {
+    const t = planApproveToast({ queued: true, queued_reason: r, draft_status: 'approved' });
+    assert.doesNotMatch(t, /ונשלחה/);
+    assert.match(t, /עדיין לא נשלחה/);
+    assert.match(t, /4 ימים/);
+  }
+  assert.match(planApproveToast({ queued: true, queued_reason: 'trial_expired', draft_status: 'approved' }), /חידוש/);
+  assert.match(planApproveToast({ queued: false, draft_status: 'rejected' }), /לא נשלחה/);
+  assert.doesNotMatch(planApproveToast(null), /נשלחה/);
+  assert.match(reminderQueuedText('trial_expired'), /חידוש/);
+  assert.doesNotMatch(reminderQueuedText('trial_expired'), /בחלון השליחה הבא/);
+  assert.match(reminderQueuedText('restore_hold'), /שחזור/);
+  assert.match(reminderQueuedText('outside_window'), /בחלון השליחה הבא/);
+  assert.match(reminderQueuedText(null), /בחלון השליחה הבא/);
+});
+
+// מנהל 447 (מבקר 273🟡): הסדר שההצעה שלו בתור — לא «פעיל» בלוח ההסדרים
+import { planBadgeFor } from '../src/lib/plans.ts';
+test('הסדרים: הצעה בתור ⇒ «טרם נשלחה» עם הסיבה, לא «פעיל»', () => {
+  const q = planBadgeFor({ status: 'approved', offer_queued: true, queued_reason: 'trial_expired' })!;
+  assert.doesNotMatch(q.label, /פעיל/);
+  assert.match(q.label, /טרם נשלחה/);
+  assert.equal(q.tone, 'warn');
+  assert.match(q.hint, /עוד לא נשלח/);
+  assert.match(q.hint, /אחרי חידוש/);
+  assert.match(q.hint, /4 ימים/);
+  assert.doesNotMatch(q.hint, /כל עוד משלמים לפי הלוח/);
+  assert.match(planBadgeFor({ status: 'approved', offer_queued: true })!.hint, /ננסה שוב/);
+  assert.equal(planBadgeFor({ status: 'approved' })?.label, 'פעיל');
+  assert.equal(planBadgeFor({ status: 'missed', offer_queued: true })?.tone, 'warn');
+  assert.equal(planBadgeFor({ status: 'proposed' }), null);
+});
+
+// מנהל 448 (מבקר 274ℹ️): תזכורת שאושרה ונשארה בתור — סימן בשורת החשבונית, לא רק באנר העצירה
+import { reminderHeldNote } from '../src/lib/draftQueue.ts';
+test('חשבוניות: תזכורת מאושרת בתור ⇒ «⏳ אושרה, טרם נשלחה» עם הסיבה', () => {
+  const lr = (o: Record<string, unknown>) => ({ id: 9, step: 0, status: 'approved', template_key: 'friendly', sent_at: null, block_reason: null, ...o });
+  const t = reminderHeldNote(lr({ queued_reason: 'trial_expired' }))!;
+  assert.match(t, /טרם נשלחה/); assert.match(t, /אחרי חידוש/); assert.match(t, /7 ימים/);
+  assert.match(reminderHeldNote(lr({ queued_reason: 'restore_hold' }))!, /שחזור/);
+  assert.match(reminderHeldNote(lr({ queued_reason: 'outside_window' }))!, /בחלון השליחה הבא/);
+  assert.equal(reminderHeldNote(lr({})), undefined);                                   // שרת ישן / חלון פתוח
+  assert.equal(reminderHeldNote(lr({ status: 'sent_dry_run', queued_reason: 'trial_expired' })), undefined);
+  assert.equal(reminderHeldNote(lr({ block_reason: 'refresh_failed', queued_reason: 'trial_expired' })), undefined);
+  assert.equal(reminderHeldNote(lr({ queued_reason: 'bogus' })), undefined);
+  const row = (o: Partial<Dashboard['invoices'][0]>): Dashboard['invoices'][0] => ({
+    invoice_id: 1, number: '2001', customer: 'דנה', phone: '050-0000001', email: '', amount_agorot: 100, currency: 'ILS',
+    due: '2026-10-01', status: 'open', days_overdue: 38, reminders_sent: 0, last_reminder: null, customer_block: null, ...o });
+  const d: Dashboard = { today: '2026-11-08', totals: {} as Dashboard['totals'], invoices: [
+    row({ last_reminder: lr({ queued_reason: 'trial_expired' }) as never }),
+    row({ invoice_id: 2, last_reminder: lr({ queued_reason: 'trial_expired' }) as never, customer_block: 'paid_claim' }),
+    row({ invoice_id: 3, last_reminder: lr({}) as never }),
+    row({ invoice_id: 4, status: 'closed', last_reminder: lr({ queued_reason: 'trial_expired' }) as never }) ] };
+  const m = fromDashboard(d, []);
+  assert.equal(m.invoices[0].queued, true); assert.match(m.invoices[0].note!, /טרם נשלחה/);
+  assert.equal(m.invoices[1].queued, undefined); assert.doesNotMatch(m.invoices[1].note ?? '', /טרם נשלחה/);   // השהיה גוברת
+  assert.equal(m.invoices[2].queued, undefined); assert.equal(m.invoices[2].note, undefined);
+  assert.equal(m.invoices[3].queued, undefined);
+});
+
+// מנהל 449 (STATUS 448 «הבא» עיצוב): ספירה לאחור עד שהתזכורת שבתור תחזור לאישור
+import { reminderQueuedAge } from '../src/lib/draftQueue.ts';
+test('חשבוניות: תזכורת בתור ⇒ «בתור מאז 20.11 · עוד N ימים» במקום ההערה הכללית', () => {
+  assert.equal(reminderQueuedAge('2026-11-20', 3), 'בתור מאז 20.11 · עוד 3 ימים עד שתחזור אליכם לאישור מחדש.');
+  assert.match(reminderQueuedAge('2026-11-02', 1)!, /^בתור מאז 2\.11 · עוד יום אחד/);
+  assert.match(reminderQueuedAge('2026-11-02', 0)!, /בסבב הבא/);
+  for (const [s, n] of [[null, 3], ['2026-11-20', null], ['20.11', 3], ['2026-11-20', -1], ['2026-11-20', Number.NaN]] as const)
+    assert.equal(reminderQueuedAge(s, n), undefined);
+  const lr = (o: Record<string, unknown>) => ({ status: 'approved', block_reason: null, queued_reason: 'trial_expired', ...o });
+  const t = reminderHeldNote(lr({ queued_since: '2026-11-20', queued_days_left: 4 }))!;
+  assert.match(t, /אחרי חידוש/); assert.match(t, /בתור מאז 20\.11 · עוד 4 ימים/); assert.doesNotMatch(t, /יותר מ-7 ימים/);
+  assert.match(reminderHeldNote(lr({}))!, /יותר מ-7 ימים/);                                 // שרת ישן ⇒ ההערה הכללית
+  assert.doesNotMatch(reminderHeldNote(lr({ queued_reason: 'outside_window', queued_since: '2026-11-20', queued_days_left: 4 }))!, /בתור מאז/);
+  const d: Dashboard = { today: '2026-11-24', totals: {} as Dashboard['totals'], invoices: [{
+    invoice_id: 1, number: '2001', customer: 'דנה', phone: '050-0000001', email: '', amount_agorot: 100, currency: 'ILS',
+    due: '2026-10-01', status: 'open', days_overdue: 38, reminders_sent: 0, customer_block: null,
+    last_reminder: { id: 9, step: 0, status: 'approved', template_key: 'friendly', sent_at: null, block_reason: null,
+      queued_reason: 'restore_hold', queued_since: '2026-11-20', queued_days_left: 3 } }] };
+  const m = fromDashboard(d, []);
+  assert.equal(m.invoices[0].queued, true); assert.match(m.invoices[0].note!, /שחזור.*בתור מאז 20\.11 · עוד 3 ימים/);
+});
+
+// מנהל 450 (STATUS 449 «הבא» עיצוב): אותה ספירה לאחור לתשובה / הצעת פריסה שבתור (inbox._queued_age)
+import { draftQueuedAge } from '../src/lib/draftQueue.ts';
+test('תור: תשובה/הצעת פריסה ⇒ «בתור מאז · עוד N ימים עד שתחזור / תבוטל»', () => {
+  const q = { queued_reason: 'trial_expired', queued_since: '2026-11-20', queued_days_left: 3 };
+  assert.equal(draftQueuedAge(q), 'בתור מאז 20.11 · עוד 3 ימים עד שתחזור אליכם לאישור מחדש.');
+  assert.equal(draftQueuedAge(q, 'plan'), 'בתור מאז 20.11 · עוד 3 ימים עד שתבוטל ותצטרכו לאשר הצעה חדשה.');
+  assert.match(draftQueuedAge({ ...q, queued_days_left: 0 }, 'plan')!, /תבוטל בסבב הבא/);
+  assert.match(draftQueuedAge({ ...q, queued_days_left: 1 })!, /עוד יום אחד/);
+  assert.equal(draftQueuedAge({ ...q, queued_reason: 'outside_window' }), undefined);   // קצר — לא מבהילים
+  assert.equal(draftQueuedAge({ queued_reason: 'trial_expired' }), undefined);           // שרת ישן
+  const b = planBadgeFor({ status: 'approved', offer_queued: true, ...q })!;
+  assert.match(b.hint, /בתור מאז 20\.11 · עוד 3 ימים עד שתבוטל/); assert.doesNotMatch(b.hint, /יותר מ-4 ימים/);
+  assert.match(planBadgeFor({ status: 'approved', offer_queued: true, queued_reason: 'trial_expired' })!.hint, /יותר מ-4 ימים/);
+});
+
+import { invoicesSourceLine } from '../src/lib/settings.ts';
+test('מנהל 488 (מבקר 305🟡 I): כותרת מסך החשבוניות לפי מקור העסק', () => {
+  assert.equal(invoicesSourceLine(false, undefined), 'מסונכרן מחשבונית ירוקה (דמו)');   // דמו ביט-זהה
+  assert.equal(invoicesSourceLine(true, undefined), 'מסונכרן מחשבונית ירוקה (sandbox מדומה)');   // שרת ישן ביט-זהה
+  assert.equal(invoicesSourceLine(true, 'greeninvoice', 'api'), 'מסונכרן מחשבונית ירוקה (sandbox מדומה)');
+  for (const [s, t] of [['csv', 'csv'], ['csv', undefined], ['greeninvoice', 'csv'], ['icount', 'csv']] as const) {
+    const l = invoicesSourceLine(true, s, t);
+    assert.match(l, /CSV/); assert.doesNotMatch(l, /חשבונית ירוקה|iCount/);
+  }
+  assert.match(invoicesSourceLine(true, 'icount', 'api'), /^מסונכרן מ-iCount/);
+  assert.match(invoicesSourceLine(true, 'rivhit', 'api'), /^מסונכרן מרווחית/);
+  assert.match(invoicesSourceLine(true, 'ezcount', 'api'), /EZcount/);
+  const src = readFileSync(new URL('../src/pages/Invoices.tsx', import.meta.url), 'utf-8');
+  assert.ok(!src.includes("'מסונכרן מחשבונית ירוקה (sandbox מדומה)'"));
+  assert.match(src, /invoicesSourceLine\(live, business\.sourceSystem, business\.dataSource\)/);
+});
+
+import { openListSavedToast } from '../src/lib/dueEstimate.ts';
+test('מנהל 491: טוסט אחרי אישור הפתוחות — «הוכנו N תזכורות» מ-planned; שרת ישן/0 ⇒ ביט-זהה', () => {
+  const old = (o: number, p: number, f: number) => `נשמר: ${o} פתוחות${p ? ` · ${p} סומנו כשולמו` : ''}${f ? ` · ${f} מועדים תוקנו` : ''}`;
+  for (const [o, p, f] of [[3, 0, 0], [2, 1, 1], [0, 4, 0]] as const) {
+    assert.equal(openListSavedToast(o, p, f), old(o, p, f));          // שרת ישן (אין planned)
+    assert.equal(openListSavedToast(o, p, f, 0), old(o, p, f));       // ניסיון כבוי / אין מה לתזכר
+  }
+  assert.equal(openListSavedToast(3, 1, 0, 2), 'נשמר: 3 פתוחות · 1 סומנו כשולמו · הוכנו 2 תזכורות שמחכות לאישור שלך (עוד לא נשלח דבר)');
+  assert.match(openListSavedToast(1, 0, 0, 1), /הוכנה תזכורת אחת שמחכה לאישור שלך/);
+  assert.doesNotMatch(openListSavedToast(5, 0, 0, 3), /נשלח(?!ו)? (?!דבר)/);   // לא מבטיחים שליחה
+  const src = readFileSync(new URL('../src/components/OpenListCard.tsx', import.meta.url), 'utf-8');
+  // מנהל 596: הספירה מגיעה מ-splitConfirmResult (בניכוי already_closed), לא מאורך המסומנות
+  assert.match(src, /openListSavedToast\(got\.open, got\.paid, fixed, res\?\.planned\?\.length, got\.closed\)/);
+});
+
+test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — אותו markPaid, חימוש דו-שלבי, רק לחשבוניות הפתוחות של הלקוח', () => {
+  const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf-8');
+  // מנהל 562: + foreign={foreign} (💱 מטבע זר) — אותו רכיב, אותו גידור
+  assert.match(src, /d\.intent === 'paid_claim' && <PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} \/>/);
+  const fn = src.slice(src.indexOf('function PaidClaimActions'));
+  assert.match(fn, /i\.status !== 'paid' && customerOf\(i\.customerId\)\?\.backendId === customerId/);   // בחי: c<iid> ⇒ backendId
+  assert.match(fn, /await markPaid\(id\)/);                       // אותו מסלול של מסך החשבוניות (store ⇒ POST mark-paid)
+  assert.match(fn, /if \(arm !== id\) \{ setArm\(id\)/);           // לחיצה ראשונה מחמשת בלבד
+  assert.match(fn, /Date\.now\(\) - armedAt < 400/);                // מגן דאבל-טאפ
+  assert.match(fn, /data-testid="claim-mark-paid"/);
+  assert.doesNotMatch(fn, /api\./);                                 // לא עוקף את ה-store (הודעות הצלחה/כשל אחידות)
+});
+
+import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
+test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false }]);
+  assert.deepEqual(reviewBeforeHandover({}), []);
+  assert.deepEqual(reviewBeforeHandover(null), []);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false }]);
+  // מנהל 587: hidden רק כש-true מפורש (לא "true"/1)
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 4, hidden: true }, { message_id: 5, hidden: 'true' }] }),
+    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false }]);
+  assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
+  assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
+  assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
+  assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
+  // מנהל 636 (KKKKKK): הערת-בעלים — ownerNote רק כש-true מפורש
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 9, hidden: true, owner_note: true }, { message_id: 10, owner_note: 1 }] }),
+    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false }]);
+  assert.doesNotMatch(dataExportDoneText('דנה', 1), /אדם אחר/);   // לא כל פריט הוא «מספר שגוי»
+});
+
+import { closedMeanwhileNote, splitConfirmResult } from '../src/lib/dueEstimate.ts';
+test('מנהל 596: «נסגרה בינתיים» — already_closed לא נספר כנשמר ומוצג בשמו', () => {
+  // שרת ישן (אין already_closed) ⇒ הכול נשמר, הטוסט ביט-זהה
+  const old = splitConfirmResult([1, 2], [3], undefined, id => `90${id}`);
+  assert.deepEqual(old, { open: 2, paid: 1, closed: [] });
+  assert.equal(openListSavedToast(old.open, old.paid, 0, undefined, old.closed), openListSavedToast(2, 1, 0));
+  // אחת פתוחה ואחת «שולם» נסגרו בינתיים
+  const r = splitConfirmResult([1, 2], [3], [2, 3], id => `90${id}`);
+  assert.deepEqual(r, { open: 1, paid: 0, closed: ['902', '903'] });
+  assert.equal(openListSavedToast(r.open, r.paid, 0, undefined, r.closed),
+    'נשמר: 1 פתוחות · 2 חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #902, #903');
+  assert.match(openListSavedToast(1, 0, 0, 2, ['5']), /עוד לא נשלח דבר\) · חשבונית אחת נסגרה בינתיים במקום אחר ולא שונו: #5$/);
+  // כפול (אותו מזהה פעמיים) נספר פעם אחת; מספר לא ידוע ⇒ המזהה
+  assert.deepEqual(splitConfirmResult([7, 7], [], [7], () => undefined).closed, ['7']);
+  assert.equal(closedMeanwhileNote([]), '');
+  assert.equal(closedMeanwhileNote(['1', '2', '3', '4', '5']), ' · 5 חשבוניות נסגרו בינתיים במקום אחר ולא שונו: #1, #2, #3 ועוד 2');
+});
+
+import { previewApprovable, REMINDER_CORRUPT, BLOCK_LABEL } from '../src/api.ts';
+test('מנהל 609: תצוגה מקדימה פגומה (corrupt) — אין אישור; payload_corrupt עם תווית עברית', () => {
+  assert.equal(previewApprovable(null), false);
+  assert.equal(previewApprovable(undefined), false);
+  assert.equal(previewApprovable({ corrupt: true }), false);
+  assert.equal(previewApprovable({ corrupt: false }), true);
+  assert.equal(previewApprovable({}), true);   // שרת ישן (אין שדה) ⇒ ביט-זהה
+  assert.match(REMINDER_CORRUPT, /פגומים/);
+  assert.match(BLOCK_LABEL.payload_corrupt, /בוטלה/);
+  assert.equal(blockKind('payload_corrupt'), 'hard');
+});
+
+import { corruptSettingsText } from '../src/lib/settings.ts';
+test('מנהל 609 (מבקר 395 · JJJJJ): corrupt_settings ⇒ הודעה עברית; אין ⇒ null', () => {
+  assert.equal(corruptSettingsText(undefined), null);
+  assert.equal(corruptSettingsText([]), null);
+  assert.equal(corruptSettingsText(['payment_link']), 'הגדרה שמורה אחת נפגמה ואופסה לברירת המחדל: קישור התשלום. בדקו את הערכים למטה ושמרו אותם מחדש.');
+  assert.match(corruptSettingsText(['business_name', 'mystery_key'])!, /^2 הגדרות שמורות נפגמו ואופסו לברירת המחדל: שם העסק, mystery_key\./);
+  assert.match(corruptSettingsText(['holidays', 'extra_holidays'])!, /^הגדרה שמורה אחת/);   // אותה תווית ⇒ פעם אחת
+});
+
+test('מנהל 625+626 (WWWWW/ZZZZZ): לקוח מסומן ר-6 ⇒ תיבת confirm_hold, הכפתור כבוי עד הסימון', () => {
+  const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
+  const apiSrc = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+  assert.match(inbox, /data-testid="draft-confirm-hold"/);
+  assert.match(inbox, /!!d\.hold_check && !confirmHold/);   // מנהל 626 (ZZZZZ): כל אישור תחת ר-6
+  assert.match(apiSrc, /hold_check\?: string \| null/);
+  assert.match(apiSrc, /confirmHold \? \{ confirm_hold: true \}/);
+});
+
+test('מנהל 626 (XXXXX): כרטיס 👥 — מקושר מסומן ר-6 / בהשהיה מסומן ליד השם', async () => {
+  const { systemNotices, withHolds } = await import('../src/lib/notices.ts');
+  const rows = [{ id: 9, customer_id: null, direction: 'in', channel: 'sms', body: 'אשלם ב-12', intent: 'shared_contact_promise', created_at: '2026-12-04',
+    payload: JSON.stringify({ linked_customers: [{ id: 1, name: 'דנה' }, { id: 2, name: 'יוסי' }] }),
+    linked_holds: [{ id: 1, name: 'דנה', hold: 'קטין/ה', customer_pause: 'מסומן/ת: קטין/ה' }] }];
+  const n = systemNotices(rows)[0];
+  assert.equal(n.linked?.[0].flag, '⛔ מסומן/ת: קטין/ה — בלי גבייה');
+  assert.equal(n.linked?.[1].flag, undefined);
+  assert.match(n.body, /דנה \(⛔ מסומן\/ת: קטין\/ה — בלי גבייה\) · יוסי/);
+  assert.deepEqual(withHolds([{ id: 3, name: 'x' }], 'broken'), [{ id: 3, name: 'x' }]);
+  assert.equal(withHolds([{ id: 4, name: 'y' }], [{ id: 4, customer_pause: 'מצוקה' }])[0].flag, '⚠ בהשהיה: מצוקה');
 });

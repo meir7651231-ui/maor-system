@@ -51,9 +51,12 @@ def test_protective_inside_auto_reply_wins(text, intent):
     assert intent in d.all_intents and "auto_reply_state_kept" not in d.tags
 
 
-def test_auto_reply_outside_flow_unchanged():
+def test_auto_reply_in_idle_is_quiet():
+    # מנהל 551 (מבקר 352 · OOO): היה «מחוץ לזרימה ⇒ כמו קודם (בעל העסק)» — אבל IDLE אחרי תזכורת הוא המסלול
+    # הנפוץ למענה «מחוץ למשרד», וכל אחד הפך לכרטיס «לא זיהיתי». עכשיו גם ב-IDLE: המצב נשמר, בלי כרטיס/תשובה.
     d = _d(AUTO[0], state="idle")
-    assert "auto_reply_state_kept" not in d.tags
+    assert "auto_reply_state_kept" in d.tags and d.next_state == State.IDLE
+    assert d.escalate == Escalation.NONE and d.reply is None and d.pause_until is None
 
 
 # המשך (20.11 צהריים): אחרי «עד מתי?» / בהמתנה לבעלים — מענה אוטומטי «away until 30 November» הפך

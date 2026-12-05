@@ -47,7 +47,7 @@ white-space:pre-wrap;word-break:break-word}
 margin-bottom:8px;word-break:break-all}
 iframe{width:100%;min-height:360px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .empty{color:var(--muted);padding:24px;text-align:center}.err{color:var(--bad);margin-top:8px}
-.note{color:var(--warn);background:var(--warn-bg);padding:8px 12px;border-radius:8px;margin-top:8px}
+.note{color:var(--warn);background:var(--warn-bg);padding:8px 12px;border-radius:8px;margin-top:8px}.note a{color:inherit;font-weight:700;text-decoration:underline}
 #oiLink{display:inline-flex;align-items:center;min-height:40px;font-weight:700;color:inherit}
 .confirm{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border:1px solid var(--bad);border-radius:8px;cursor:pointer}
 .decide{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -106,6 +106,8 @@ button.resume{margin-inline-start:6px;padding:4px 10px;min-height:32px;font-size
 <div id="dash">
   <!-- critic סבב 150: פקיעת לוח החגים (גם ב-/app/). אחרי התאריך גבי עוצרת את כל השליחות -->
   <div class="note" id="holWarn" role="status" hidden></div>
+  <!-- גבי עיצוב (b050cc8): עסק CSV — ייבוא אחרון מעל 24 שעות ⇒ תזכורות מהקובץ לא יוצאות (ר-4) -->
+  <div class="note" id="csvWarn" role="status" hidden><span id="csvMsg"></span> <a href="/app/#/settings?s=csv" id="csvLink">ייבוא קובץ ←</a></div>
   <!-- critic סבב 151: «דורש טיפול שלך» היה רק מספר ב-/ui — הרשימה והפעולות נמצאות ב-/app/ (אותה התחברות) -->
   <div class="note" id="oiNote" role="status" hidden><span id="oiMsg"></span> <a href="/app/#/dashboard" id="oiLink">במסך הניהול ←</a></div>
   <!-- critic סבב 177: עצירת שליחה אחרי שחזור מגיבוי — עד היום רק API (POST /owner/restore-hold/release); ב-/ui לא נראתה
@@ -155,11 +157,13 @@ const PAUSE={paid_claim:"כתב/ה ששילם/ה. בדקו בחשבון ואז �
   plan_accept:"הסכים/ה להצעת הפריסה",plan_reject:"דחה/תה את הצעת הפריסה",cant_pay:"כתב/ה שאין אפשרות לשלם כרגע",
   dispute:"יש מחלוקת על החשבונית",legal:"הוזכר עניין משפטי",distress:"נראה שהלקוח/ה במצוקה. כדאי לפנות אישית",
   callback:"ביקש/ה שתחזרו אליו/ה",wrong_person:"כתב/ה שזה לא המספר הנכון",abusive:"תגובה פוגענית. כדאי לטפל אישית",
-  credit_review:"יש זיכוי שלא שויך לחשבונית. בדקו ואז חדשו",minor:"קטין/ה (לפי הודעת הלקוח או סימון שלכם). פנו להורה, לא ללקוח",
+  credit_review:"יש זיכוי שלא שויך לחשבונית. בדקו ואז חדשו",csv_contact_changed:"פרטי הקשר השתנו בקובץ (חשבונית בהסדר). עדכנו ואז חדשו",currency_changed:"המטבע של חשבונית השתנה במקור. בדקו שהסכום והמטבע נכונים ואז חדשו",minor:"קטין/ה (לפי הודעת הלקוח או סימון שלכם). פנו להורה, לא ללקוח",
   deceased:"נפטר/ה (לפי הודעה או סימון שלכם). אין לשלוח תזכורות",
   insolvency:"הליך חדלות פירעון (לפי הודעה או סימון שלכם). בדקו עם עו״ד לפני חידוש",
   shared_contact_urgent:"הודעה דחופה מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»",
   shared_contact_paid_claim:"כתבו ששילמו מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»",
+  shared_contact_promise:"הבטיחו לשלם מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»",
+  shared_contact_plan_request:"ביקשו הסדר תשלומים מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»",
   sensitive:"כתב/ה על מצב רגיש (מחלה, אשפוז, אבל). כדאי לפנות אישית",channel_pref:"ביקש/ה ערוץ אחר (מייל/SMS). עדכנו ערוץ ואז חדשו",
   foreign_language:"כתב/ה בשפה זרה. כדאי לענות אישית"};
 // critic סבב 155: חידוש בסיבה מגינה (קטין/נפטר/חדלות/מצוקה/רגיש/משפטי) ⇒ אזהרה מפורשת. זהה ל-PROTECTIVE ב-/app/.
@@ -174,20 +178,29 @@ const pause=r=>{const [b,u]=String(r).split(":until=");const t=BLOCK[b]||PAUSE[b
   return u?t+" · עד "+u.split("-").reverse().join("."):t};
 const BLOCK={no_contact:"אין נייד או מייל תקין",compliance:"נחסם במסנן הניסוח",plan_active:"בהסדר תשלומים",disputed:"מחלוקת",no_payment_link:"אין קישור תשלום",
   no_reply_to:"ללקוח יש רק מייל ולא הוגדרה כתובת תשובה לעסק",
+  business_name_ack:"שם העסק נראה כמו פרסומת ועוד לא אושר — לאשר אותו פעם אחת בהגדרות",
   awaiting_owner:"הלקוח כתב לכם — התזכורות ממתינות לתשובה שלכם (בכרטיס «הודעות מלקוחות» למעלה)",
-  opted_out:"הלקוח ביקש הסרה",paid_claim:"הלקוח טוען ששילם",dispute:"מחלוקת",credit_review:"זיכוי לא משויך, לבדיקתך",
+  shared_contact_hold:"הטלפון משותף עם לקוח אחר — ממתין להכרעתכם על ההודעה שלו/שלה",
+  opted_out:"הלקוח ביקש הסרה",inherited_optout:"הסרה שעברה מפרטי קשר קודמים — הלקוח לא ביקש, להכרעתכם",paid_claim:"הלקוח טוען ששילם",dispute:"מחלוקת",credit_review:"זיכוי לא משויך, לבדיקתך",
   invoice_closed:"החשבונית נסגרה",plan_request:"ביקש פריסה",
+  // מנהל 609: נתוני התזכורת נפגמו ⇒ בוטלה (באישור או בריצת השליחה) — זהה ל-BLOCK_LABEL ב-web/src/api.ts
+  payload_corrupt:"נתוני התזכורת היו פגומים — בוטלה ולא נשלחה. התכנון הבא ייצור תזכורת חדשה",
   // מנהל 322: מאושרת ולא יצאה כי הבדיקה מול המקור נכשלה (היה: «מושהה עד שתבדקו», כאילו מחכה לכם)
   refresh_failed:"מאושרת, ממתינה: לא הצלחנו לוודא את הסכום מול מערכת החשבוניות. ננסה שוב אוטומטית",
   refresh_page_cap:"מאושרת, ממתינה: יותר מ-10,000 קבלות/זיכויים מאז תאריך החשבונית, אי אפשר לוודא שלא שולמה. לבדוק ידנית"};
 // הפעלה 133: חסימה קשה = HARD_BLOCKS בשרת (אסור לאשר). REAPPROVE = התזכורת רק חזרה לאישור, השרת מתיר.
-const HARD=["no_contact","no_payment_link","compliance","no_reply_to"];
+const HARD=["no_contact","no_payment_link","compliance","no_reply_to","business_name_ack"];
+// מנהל 609: התצוגה חזרה עם corrupt:true (603) — אין נוסח ⇒ אין אישור. זהה ל-REMINDER_CORRUPT ב-web/src/api.ts
+const PV_CORRUPT="נתוני התזכורת פגומים — אין נוסח להציג, ולכן אי אפשר לאשר אותה. דחו אותה, והתכנון הבא ייצור תזכורת חדשה.";
 const REAPPROVE={approval_expired:"האישור הקודם פג (חיכה יותר מ-7 ימים). לאשר מחדש",
   approval_invalidated:"הנוסח השתנה מאז האישור. לאשר מחדש",
   amount_changed:"הסכום התעדכן מהמקור. לבדוק ולאשר מחדש",
   amount_check:"סכום חריג מאוד מהרגיל ללקוח. לבדוק שהוא נכון ולאשר במפורש",
   csv_stale:"עברו יותר מ-24 שעות מאישור «הסכום עדיין פתוח». לוודא שוב ולאשר מחדש",
-  csv_missing_from_import:"החשבונית לא הופיעה בייבוא ה-CSV האחרון (אולי שולמה?). לבדוק ולאשר מחדש"};
+  csv_from_previous_source:"החשבונית הגיעה מהמקור הקודם (לפני המעבר לקובץ) ועוד לא הופיעה בקובץ. העלו קובץ שכולל אותה, או סמנו «שולם»",
+  csv_missing_from_import:"החשבונית לא הופיעה בייבוא ה-CSV האחרון (אולי שולמה?). לבדוק ולאשר מחדש",
+  csv_not_in_source:"החשבונית הגיעה מהקובץ (לפני המעבר למערכת החשבוניות) ולא נמצאה שם. שולמה? סמנו «שולם». עדיין פתוחה? אשרו מחדש",
+  api_from_previous_source:"החשבונית הגיעה ממערכת החשבוניות הקודמת (לפני המעבר) ולא נמצאה בחדשה. שולמה? סמנו «שולם». עדיין פתוחה? אשרו מחדש"};
 // תווית קצרה לצ׳יפ: המשפט הראשון של ההסבר
 const why=b=>REAPPROVE[b]?REAPPROVE[b].split(". ")[0]:pause(b);
 // הפעלה 157: הצ׳יפ של תזכורת (בתור ובטבלת החובות). סיבה מ-REAPPROVE מתארת תזכורת ש*ממתינה* לאישור; אחרי
@@ -198,7 +211,14 @@ const DRIFT="הסכום השתנה במקור, תחזור לאישורך";
 const SHWHO={minor:"קטין/ה ענה/תה",distress:"הגיעה הודעת מצוקה",legal:"הגיעה הודעה על צעד משפטי"};
 const sharedWarn=w=>{if(!w||!SHWHO[w.urgent])return "";const d=/^\d{4}-\d{2}-\d{2}/.test(w.received_at||"")?` ב-${w.received_at.slice(8,10)}.${w.received_at.slice(5,7)}`:"";
   return `${SHWHO[w.urgent]} ${w.channel==="email"?"מכתובת המייל המשותפת":"מהמספר המשותף"} ללקוח/ה הזה/זו${d}, ובחרתם «אף אחד מהם». ודאו שהתזכורת לא תגיע אליו/ה לפני שמאשרים.`};
-const chipOf=r=>r.amount_drift?DRIFT:r.block_reason&&!(REAPPROVE[r.block_reason]&&r.status!=="pending_approval")?why(r.block_reason):STATUS[r.status]||r.status;
+// מנהל 448 (מבקר 274ℹ️): «מאושרת» ⇒ «⏳ אושרה, טרם נשלחה: <סיבה>» כשהשרת מחזיר queued_reason. זהה ל-reminderHeldNote ב-/app/.
+const HELD={trial_expired:"⏳ אושרה, טרם נשלחה: השירות עצור (המנוי לא פעיל), תישלח אחרי חידוש",
+  restore_hold:"⏳ אושרה, טרם נשלחה: השליחה עצורה עד שתאשרו את השחזור מגיבוי",
+  outside_window:"⏳ אושרה, תישלח בחלון השליחה הבא (לא בלילה, בשבת או בחג)"};
+// מנהל 449: ספירה לאחור עד שתחזור לאישור (queued_since/queued_days_left) — זהה ל-reminderQueuedAge ב-/app/. לא בחלון-שליחה.
+const heldAge=r=>{const s=r.queued_since,n=r.queued_days_left;if(r.queued_reason==="outside_window"||!/^\d{4}-\d{2}-\d{2}$/.test(s||"")||typeof n!=="number"||n<0)return "";
+  return ` · בתור מאז ${+s.slice(8,10)}.${+s.slice(5,7)} · ${n===0?"תחזור לאישור בסבב הבא":n===1?"עוד יום אחד עד שתחזור לאישור":`עוד ${n} ימים עד שתחזור לאישור`}`};
+const chipOf=r=>r.amount_drift?DRIFT:r.block_reason&&!(REAPPROVE[r.block_reason]&&r.status!=="pending_approval")?why(r.block_reason):(r.status==="approved"&&HELD[r.queued_reason]&&HELD[r.queued_reason]+heldAge(r))||STATUS[r.status]||r.status;
 let sel=null,shown=null,pvHash=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -276,6 +296,11 @@ async function loadDash(ask){
      w.textContent=gone?`⛔ לוח החגים פג ב-${h.until} — גבי לא שולחת תזכורות עד שהלוח יתעדכן (בעדכון גרסה).`
        :`📅 לוח החגים בתוקף עד ${h.until} (עוד ${left} ימים). אחרי התאריך גבי תעצור את כל השליחות עד העדכון.`;
      w.hidden=false}else w.hidden=true}
+  {const f=d.csv_freshness,w=$("#csvWarn");
+   if(f&&f.upload_needed){$("#csvMsg").textContent=f.last_import&&/^\d{4}-\d{2}-\d{2}$/.test(f.last_import)
+       ?`📄 העלו קובץ CSV עדכני — הרשימה של היום מבוססת על ייבוא מ-${f.last_import.split("-").reverse().join(".")}. עד אז תזכורות מהקובץ לא יוצאות.`
+       :"📄 עוד לא הועלה קובץ CSV — העלו קובץ חשבוניות פתוחות כדי שגבי תכין את הרשימה של היום.";w.hidden=false}
+   else w.hidden=true}
   $("#today").textContent="נכון ל-"+d.today+(tr.on_trial?(tr.active
     ?` · ניסיון חינם: נותרו ${tr.days_left} ימים, אחר כך ₪${tr.price_ils_month} לחודש, כולל מע״מ ככל שחל`
     :` · תקופת הניסיון הסתיימה: התזכורות נעצרו (הנתונים נשמרו). ₪${tr.price_ils_month} לחודש להמשך, כולל מע״מ ככל שחל`):"");
@@ -328,8 +353,11 @@ $("#olOk").onclick=async()=>{const ids=m=>Object.keys(olMark).filter(k=>olMark[k
   // תיקון מועד: רק לפתוחות, רק כשהשתנה ותקין (השרת: 409 אחרת)
   const due={};for(const id of open){const i=olItems.find(x=>x.id===id),v=(olDue[id]||"").trim();if(i&&v&&v!==(i.due||"")&&validDue(v))due[String(id)]=v}
   const fixed=Object.keys(due).length;
-  try{await api("/open-list/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({still_open:open,paid,...(fixed?{due}:{})})});
-    olMark={};olDue={};$("#olDone").textContent=`נשמר: ${open.length} פתוחות${paid.length?` · ${paid.length} סומנו כשולמו ולא יתוזכרו`:""}${fixed?` · ${fixed} מועדים תוקנו`:""}`;$("#olDone").hidden=false}
+  try{const r=await api("/open-list/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({still_open:open,paid,...(fixed?{due}:{})})});
+    // מנהל 596: already_closed (נסגרה בין ההצגה לאישור) לא נספרת כ«נשמר» ומוצגת במספרה
+    const gone=new Set((r&&r.already_closed)||[]),so=open.filter(i=>!gone.has(i)).length,sp=paid.filter(i=>!gone.has(i)).length,
+      gn=[...new Set([...open,...paid].filter(i=>gone.has(i)))].map(i=>{const it=olItems.find(o=>o.id===i);return "#"+(it?it.number:i)});
+    olMark={};olDue={};$("#olDone").textContent=`נשמר: ${so} פתוחות${sp?` · ${sp} סומנו כשולמו ולא יתוזכרו`:""}${fixed?` · ${fixed} מועדים תוקנו`:""}${gn.length?` · נסגרו בינתיים במקום אחר ולא שונו: ${gn.join(", ")}`:""}`;$("#olDone").hidden=false}
   catch(e){failed(e,m=>{$("#olErr").textContent="האישור לא נשמר: "+m.replace(/חשבונית (\d+)/g,(x,id)=>{const it=olItems.find(o=>o.id===Number(id));return it?`חשבונית ${it.number}`:x})})}
   finally{olBusy=false;await load()}};
 // הפעלה 232: critic סבב 95 — לקוח כתב משהו (טיוטה/כרטיס בתור) ⇒ awaiting_owner עוצר את התזכורות אליו, ו-/ui הציג
@@ -344,11 +372,11 @@ const INTENT={how_to_pay:"שאל/ה איך משלמים",paid_claim:"טוען/ת
   plan_accept:"הסכים/ה להצעת הפריסה",plan_reject:"דחה/תה את הצעת הפריסה"};
 const ESCL={urgent:"דחוף",normal:"לטיפולך"};
 const whenIL=v=>{const d=new Date(v);return isNaN(d)?"":d.toLocaleString("he-IL",{timeZone:"Asia/Jerusalem",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})};
-let cmItems=[],cmBody={},cmAmt={},cmBusy=null,cmArm=null;   // cmArm: critic סבב 97 — הסרה בשתי לחיצות
+let cmItems=[],cmBody={},cmAmt={},cmPause={},cmHold={},cmBusy=null,cmArm=null;   // cmArm: critic סבב 97 — הסרה בשתי לחיצות
 async function loadMsgs(){
   try{cmItems=await api("/conversation/drafts",{},false);$("#cmErr").textContent=""}
   catch(e){if(e.auth)return;$("#cmErr").textContent="הודעות הלקוחות לא נטענו: "+e.message}
-  const live=new Set(cmItems.map(d=>String(d.id)));for(const o of [cmBody,cmAmt])for(const k in o)if(!live.has(k))delete o[k];
+  const live=new Set(cmItems.map(d=>String(d.id)));for(const o of [cmBody,cmAmt,cmPause,cmHold])for(const k in o)if(!live.has(k))delete o[k];
   drawMsgs()}
 function drawMsgs(){
   const c=$("#cm"),n=cmItems.length;c.hidden=!n&&!$("#cmErr").textContent;
@@ -360,20 +388,28 @@ function drawMsgs(){
     return `<li data-did="${d.id}"><div class="hd">${ESCL[d.escalate]?`<span class="chip ${d.escalate==="urgent"?"urgent":"pending"}">${ESCL[d.escalate]}</span>`:""}<strong>${esc(d.customer)}</strong>
       <span class="slogan">${esc(INTENT[d.intent]||d.intent)} · ${d.channel==="sms"?"SMS":"מייל"}${d.created_at?" · "+esc(whenIL(d.created_at)):""}</span></div>
       <p class="sum">${esc(d.owner_summary||"")}</p>
+      ${d.customer_pause&&!d.pause_check?`<p class="note" data-cpause role="note">⏸ <b>הלקוח בהשהיה (${esc(d.customer_pause)}).</b> שימו לב לנוסח לפני האישור.</p>`:""}
       ${(d.owner_actions||[]).length?`<ul class="acts">${d.owner_actions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
       <label><span class="lbl">${w?"אין טיוטה. כתבו מענה, או סגרו בלי מענה":"טיוטת המענה של גבי (אפשר לערוך)"}</span>
       <textarea rows="3" aria-label="מענה ל${esc(d.customer)}">${esc(body)}</textarea></label>
       ${odd.length?`<label class="confirm"><input type="checkbox" data-amt${cmAmt[d.id]?" checked":""}><span><b>הסכום נכון, בדקתי.</b> ${esc(odd.map(o=>`חשבונית ${o.number||"(ללא מספר)"}: ${fmtCur(o.amount_agorot,o.currency)} (בדרך כלל ${fmtCur(o.usual_agorot,o.currency)})`).join(" · "))}. אולי הנקודה העשרונית במקום הלא נכון?</span></label>`:""}
+      ${d.pause_check?`<label class="confirm"><input type="checkbox" data-pause${cmPause[d.id]?" checked":""}><span><b>⚠ הלקוח בהשהיה (${esc(d.pause_check)}).</b> הטיוטה כוללת גבייה (קישור תשלום, סכום או הצעה). בדקתי שמתאים לשלוח, או ערכו לתשובה בלי גבייה.</span></label>`:""}
+      ${d.hold_check?`<label class="confirm"><input type="checkbox" data-hold${cmHold[d.id]?" checked":""}${isStaff()?" disabled":""}><span><b>⛔ הלקוח מסומן (${esc(d.hold_check)}).</b> כל תשובה ללקוח נשלחת רק בלי גבייה. בדקתי: אין בה סכום, יתרה, קישור תשלום או הצעה.${isStaff()?` <span data-hold-owner-only>${OWNER_BADGE} — ממתין לבעל העסק</span>`:""}</span></label>`:""}
       <div class="decide"><button class="primary" data-a="approve">אישור ושליחה</button><button class="ghost-bad" data-a="reject">סגירה בלי מענה</button><button class="ghost-bad" data-a="optout" title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה">${cmArm===String(d.id)?"⚠ לחצו שוב להסרה סופית":"⛔ הלקוח ביקש הסרה"}</button></div>
       <div class="err" data-e role="alert"></div></li>`}).join("");
   btnsMsgs()}
 function btnsMsgs(){for(const li of $("#cmList").children){const id=li.dataset.did,d=cmItems.find(x=>String(x.id)===id);if(!d)continue;
   const body=(cmBody[id]??(d.body||"")).trim(),odd=(d.amount_check||[]).length,busy=cmBusy!==null||locked;
-  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id]);li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
+  li.querySelector('[data-a="approve"]').disabled=busy||!body||(odd&&!cmAmt[id])||(!!d.pause_check&&(cmBody[id]??(d.body||""))===(d.body||"")&&!cmPause[id])||(!!d.hold_check&&!cmHold[id])||(!!d.hold_check&&isStaff());li.querySelector('[data-a="reject"]').disabled=busy;li.querySelector('[data-a="optout"]').disabled=busy||!d.customer_id}}
 $("#cmList").addEventListener("input",e=>{const li=e.target.closest("li[data-did]");if(!li)return;
   if(e.target.matches("textarea"))cmBody[li.dataset.did]=e.target.value;
-  if(e.target.matches("[data-amt]"))cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()});
-$("#cmList").addEventListener("change",e=>{const li=e.target.closest("li[data-did]");if(li&&e.target.matches("[data-amt]")){cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()}});
+  if(e.target.matches("[data-amt]"))cmAmt[li.dataset.did]=e.target.checked;
+  if(e.target.matches("[data-pause]"))cmPause[li.dataset.did]=e.target.checked;
+  if(e.target.matches("[data-hold]"))cmHold[li.dataset.did]=e.target.checked;btnsMsgs()});
+$("#cmList").addEventListener("change",e=>{const li=e.target.closest("li[data-did]");if(!li)return;
+  if(e.target.matches("[data-amt]")){cmAmt[li.dataset.did]=e.target.checked;btnsMsgs()}
+  if(e.target.matches("[data-pause]")){cmPause[li.dataset.did]=e.target.checked;btnsMsgs()}
+  if(e.target.matches("[data-hold]")){cmHold[li.dataset.did]=e.target.checked;btnsMsgs()}});
 $("#cmList").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b||cmBusy!==null)return;
   const li=b.closest("li"),id=li.dataset.did,d=cmItems.find(x=>String(x.id)===id);if(!d)return;const a=b.dataset.a;
   // critic סבב 97: הסרה ע"י בעל העסק (המנוע לא זיהה בקשת הסרה). סופית ⇒ לחיצה ראשונה רק מחמשת
@@ -383,13 +419,13 @@ $("#cmList").addEventListener("click",async e=>{const b=e.target.closest("button
       $("#cmDone").textContent=`${d.customer} הוסר/ה. לא יישלחו אליו/ה עוד תזכורות`;$("#cmDone").hidden=false}
     catch(e){cmBusy=null;btnsMsgs();return failed(e,m=>{li.querySelector("[data-e]").textContent="לא הוסר: "+m})}
     cmBusy=null;await load();return}
-  const body=cmBody[id],payload={...(body!==undefined&&body!==(d.body||"")?{body}:{}),...(cmAmt[id]?{confirm_amount:true}:{})};
+  const body=cmBody[id],payload={...(body!==undefined&&body!==(d.body||"")?{body}:{}),...(cmAmt[id]?{confirm_amount:true}:{}),...(cmPause[id]?{confirm_pause:true}:{}),...(cmHold[id]?{confirm_hold:true}:{})};
   cmBusy=id;btnsMsgs();li.querySelector("[data-e]").textContent="";$("#cmDone").hidden=true;let msg="";
   try{await api(`/conversation/drafts/${id}/${a}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(a==="approve"?payload:{})});
     msg=a==="approve"?`המענה ל${d.customer} אושר ונשלח (בדיקה)`:`ההודעה של ${d.customer} נסגרה בלי מענה`}
   catch(e){if(e.already===DONE[a])msg=e.message+". המסך עודכן";
     else{cmBusy=null;btnsMsgs();return failed(e,m=>{li.querySelector("[data-e]").textContent=(a==="approve"?"לא נשלח: ":"לא נסגר: ")+m})}}
-  delete cmBody[id];delete cmAmt[id];cmBusy=null;$("#cmDone").textContent=msg;$("#cmDone").hidden=false;await load()});
+  delete cmBody[id];delete cmAmt[id];delete cmPause[id];cmBusy=null;$("#cmDone").textContent=msg;$("#cmDone").hidden=false;await load()});
 // מנהל 324: מרשם בקשות העיון/התיקון/המחיקה גם ב-/ui. בעל עסק שעובד רק בדשבורד הפשוט (גם demo.sh בלי build) קיבל
 // התראת «📄 בקשת עיון/מחיקה — יש מועד להשיב», ו«✓ טופל» סגר רק את ההודעה ⇒ הבקשה נשארה open והתראות האיחור
 // המשיכו (critic 172). כאן: רק הבקשות הפתוחות מ-GET /dsr (סדר השרת: המועד המוקדם ראשון), ימים שנותרו בימי לוח
@@ -484,13 +520,15 @@ function drawDebts(){
   if(left)$("#dMoreBtn").onclick=()=>{dLim+=DPAGE;drawDebts()};
   if(!pick.length){el.innerHTML=`<tr><td colspan="7" class="empty">${dQ&&rows0.length?`לא נמצאו ${dAll?"חשבוניות":"חובות פתוחים"} עבור «${esc(dQ)}».${!dAll&&rows.length?` «הכול» מציג ${rows.length} שנסגרו.`:""}`:rows.length?`אין חובות פתוחים. «הכול» מציג ${rows.length} חשבוניות שנסגרו.`:"אין חשבוניות. לחצו \"סנכרון\" כדי למשוך אותן."}</td></tr>`;return}
   el.innerHTML=view.map(x=>{const L=x.last_reminder;
-    const st=x.status!=="open"?"שולמה ונסגרה":x.customer_block?pause(x.customer_block)
+    const st=x.status!=="open"?"שולמה ונסגרה":x.customer_block==="shared_contact_hold"&&x.hold_with?"הטלפון משותף עם "+x.hold_with+" — ממתין להכרעתכם על ההודעה שלו/שלה":x.customer_block?pause(x.customer_block)
       :L?chipOf(L):"טרם הוכנה";
     return `<tr class="${x.status!=="open"?"closed":""}"><td>${esc(x.customer)}${x.status==="open"?estate(x.email_state):""}${
     x.status==="open"&&x.paused_reason&&(x.customer_block===x.paused_reason||x.customer_block==="disputed")
       ?(holdOwnerOnly(x.paused_reason)?` <span data-testid="resume-owner-only"><button class="resume" disabled data-owner-only="1" title="השהיה שבעל העסק סימן — רק הוא יכול לחדש">↻ חידוש תזכורות</button>${OWNER_BADGE}</span>`
         :` <button class="resume" data-cid="${x.customer_id}"${busy?" disabled":""}${PROTECT.has(String(x.paused_reason).split(":until=")[0])?' data-protect="1"':""} title="${PROTECT.has(String(x.paused_reason).split(":until=")[0])?"שימו לב: חידוש ישלח שוב תזכורות תשלום לאותו נייד/מייל. חדשו רק אחרי שבדקתם":"בדקתם והתשלום לא התקבל? התזכורות ללקוח יחודשו"}">↻ חידוש תזכורות</button>`):""}</td><td>${esc(x.number)}${
-    x.status==="open"?` <button class="markpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="הלקוח שילם בביט/העברה/מזומן? החשבונית תיסגר כאן ולא יישלחו עליה תזכורות">✓ שולם מחוץ למערכת</button>`:""}</td>
+    x.status==="open"?` <button class="markpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="הלקוח שילם בביט/העברה/מזומן? החשבונית תיסגר כאן ולא יישלחו עליה תזכורות">✓ שולם מחוץ למערכת</button>`
+    :x.owner_marked_paid?(isStaff()?` <span data-testid="unmark-owner-only"><button class="unmarkpaid" disabled data-owner-only="1">↺ בטל סימון «שולם»</button>${OWNER_BADGE}</span>`
+      :` <button class="unmarkpaid" data-iid="${x.invoice_id}"${busy?" disabled":""} title="סומן «שולם» בטעות? החשבונית תחזור לגבייה; תזכורת תוכן לאישורכם">↺ בטל סימון «שולם»</button>`):""}</td>
     <td class="num">${esc(fmtCur(x.amount_agorot,x.currency))}</td><td>${esc(x.due||"")}${x.due_estimated?" "+estBadge(false):""}</td>
     <td class="${x.days_overdue>0?"late":""}">${x.days_overdue>0?x.days_overdue+" ימים":"—"}</td>
     <td class="num sent">${x.reminders_sent}${esc(lastSent(x))}</td><td><span class="chip ${x.status==="open"&&!x.customer_block&&L&&(L.status==="pending_approval"||L.amount_drift)?"pending":""}">${esc(st)}</span></td></tr>`}).join("");
@@ -506,6 +544,11 @@ $("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.
   if(!b.dataset.armed){b.dataset.armed="1";b.textContent=b.dataset.protect?"סיבה מגינה! בדקתם? לחצו שוב":"בטוח? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="✓ שולם מחוץ למערכת"}},4000);return}
   b.disabled=true;b.dataset.going="1";try{await api(`/invoices/${b.dataset.iid}/mark-paid`,{method:"POST"});await load()}
   catch(err){failed(err,m=>{delete b.dataset.going;b.disabled=busy;b.textContent="שגיאה: "+m})}});
+// מנהל 570 (DDDD): ביטול «שולם» ידני שסומן בטעות — בעל העסק בלבד, חימוש דו-שלבי כמו הסימון
+$("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.unmarkpaid");if(!b||busy||b.dataset.ownerOnly)return;
+  if(!b.dataset.armed){b.dataset.armed="1";b.textContent="להחזיר לגבייה? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="↺ בטל סימון «שולם»"}},4000);return}
+  b.disabled=true;b.dataset.going="1";try{await api(`/invoices/${b.dataset.iid}/unmark-paid`,{method:"POST"});await load()}
+  catch(err){failed(err,m=>{delete b.dataset.going;b.disabled=busy;b.textContent="שגיאה: "+m})}});
 // הפעלה 142: כשל ב-/dashboard נבלע בשקט (הטבלה נשארה ריקה או ישנה), וכשל ב-/reminders השאיר תור ריק בלי הסבר.
 // עכשיו: פס שגיאה עם «נסו שוב»; מה שכבר על המסך נשאר, עם האזהרה שאולי אינו עדכני.
 // הפעלה 145: כשהנתונים לא עדכניים הדף מרענן לבד: אחרי 2, 4, 8 ו-15 שניות, מיד כשהחיבור חוזר (online),
@@ -520,9 +563,12 @@ const PL_BADGE={approved:["פעיל","good","גבי לא שולח תזכורות
   missed:["תשלום לא התקבל","pending","התזכורות הרגילות חזרו — ממתינות לאישורכם"],completed:["הושלם","","כל התשלומים בהסדר התקבלו"]},
   PL_ORD={missed:0,approved:1,completed:2},PL_DONE=3;
 let plItems=[],plToday="";
-function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&p.progress),nd=p=>(p.progress.next&&p.progress.next.due)||"9";
+// מנהל 608 (מבקר 394 · HHHHH): הסדר פגום (corrupt, progress=null) נעלם בשקט — עכשיו מוצג ראשון ומסומן
+function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&(p.progress||p.corrupt===true)),nd=p=>(p.progress&&p.progress.next&&p.progress.next.due)||"9",
+  rk=p=>p.progress?PL_ORD[p.status]:-1;
   const done=s.filter(p=>p.status==="completed").sort((x,y)=>y.id-x.id).slice(0,PL_DONE);
-  return [...s.filter(p=>p.status!=="completed").sort((x,y)=>PL_ORD[x.status]-PL_ORD[y.status]||nd(x).localeCompare(nd(y))||x.id-y.id),...done]}
+  return [...s.filter(p=>p.status!=="completed").sort((x,y)=>rk(x)-rk(y)||nd(x).localeCompare(nd(y))||x.id-y.id),...done]}
+const PL_CORRUPT=["⚠ נתונים פגומים","pending","פרטי ההסדר השמורים פגומים, ולכן גבי לא יכול להציג אותו או לעקוב אחרי התשלומים. פנו לתמיכה."];
 const plPct=p=>p.total_agorot>0?Math.max(0,Math.min(100,Math.floor(p.paid_agorot*100/p.total_agorot))):0;
 function plNext(p,today,c){if(!p.next)return "כל התשלומים התקבלו";
   const late=today?Math.round((Date.parse(today+"T12:00:00")-Date.parse(p.next.due+"T12:00:00"))/864e5):0;
@@ -534,7 +580,9 @@ async function loadPlans(today){if(today)plToday=today;
   catch(e){if(e.auth)return;$("#plErr").textContent="ההסדרים לא נטענו: "+e.message}
   drawPlans()}
 function drawPlans(){$("#pl").hidden=!plItems.length&&!$("#plErr").textContent;
-  $("#plList").innerHTML=plItems.map(p=>{const [l,tone,hint]=PL_BADGE[p.status],pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
+  $("#plList").innerHTML=plItems.map(p=>{if(!p.progress){const [l,tone,hint]=PL_CORRUPT;
+      return `<li data-pid="${p.id}" data-status="${esc(p.status)}" data-corrupt="1"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div><div class="nx late">${esc(hint)}</div></li>`}
+    const [l,tone,hint]=PL_BADGE[p.status],pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
     return `<li data-pid="${p.id}" data-status="${esc(p.status)}"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="שולם ${pct}% מההסדר"><span style="width:${pct}%"></span></div>
       <div class="slogan">${esc(fmtCur(pr.paid_agorot,c))} מתוך ${esc(fmtCur(pr.total_agorot,c))} · ${pr.done}/${pr.count} תשלומים</div>
@@ -621,7 +669,7 @@ async function show(id,info,stale){
      <div><b>נושא:</b> ${esc(mail.subject)}</div></div>
      <iframe sandbox title="תצוגה מקדימה של המייל" id="mailFrame"></iframe>`
     :'<div class="empty">אין כתובת מייל — מייל לא יישלח</div>';
-  const can=p.status==="pending_approval"&&!HARD.includes(p.block_reason);
+  const can=p.status==="pending_approval"&&!HARD.includes(p.block_reason)&&!p.corrupt;
   // השרת דורש אישור מפורש: confirm_amount (סכום חריג) ו-confirm_open (חשבונית מ-CSV). בלי התיבות האלה
   // «אישור ושליחה» נדחה תמיד ⇒ התזכורת נתקעה במסך הזה.
   const odd=p.amount_check||[];
@@ -633,9 +681,11 @@ async function show(id,info,stale){
     <span class="chip">מתוזמנת: ${esc(new Date(p.scheduled_for).toLocaleString("he-IL",{timeZone:"Asia/Jerusalem",dateStyle:"short",timeStyle:"short"}))}</span></div>
     ${p.block_reason&&!(REAPPROVE[p.block_reason]&&p.status!=="pending_approval")?(REAPPROVE[p.block_reason]?`<div class="note" id="blockNote">לבדיקתך: ${esc(REAPPROVE[p.block_reason])}</div>`
       :`<div class="err" id="blockNote">חסום: ${esc(pause(p.block_reason))}</div>`):""}
+    ${p.corrupt?`<div class="err" id="pvCorrupt" role="alert">⚠ ${esc(PV_CORRUPT)} אם זה חוזר, פנו לתמיכה.</div>`:""}
     ${p.amount_drift?`<div class="note" id="driftNote" role="status">${esc(driftText(p.amount_drift))}</div>`:""}
     ${sharedWarn(p.shared_warning)?`<div class="err" id="sharedWarn" role="alert">⚠ לבדוק לפני אישור: ${esc(sharedWarn(p.shared_warning))}</div>`:""}
-    <div class="previews"><div><h2>SMS</h2>${smsHtml}</div><div><h2>מייל</h2>${mailHtml}</div></div>
+    ${p.name_omitted?`<div class="note" id="nameNote" role="status">שם הלקוח הושמט מהפנייה («שלום,») כי נתפס במסנן הניסוח. ההודעה תישלח בלי השם — אפשר לתקן את השם במקור</div>`:""}
+    ${p.corrupt?"":`<div class="previews"><div><h2>SMS</h2>${smsHtml}</div><div><h2>מייל</h2>${mailHtml}</div></div>`}
     ${checks}
     <div class="decide">${p.status==="pending_approval"?`<button class="primary" id="ok" ${can?"":"disabled"}>אישור ושליחה</button>`:""}
     ${["pending_approval","approved"].includes(p.status)?`<button class="ghost-bad" id="no">דחייה</button>`:""}</div>

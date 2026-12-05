@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import gzip
 import hmac
-import json
 import logging
 import os
 import re
@@ -19,13 +18,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import csp, dbcrypt, security
+from . import csp, dbcrypt, jsonsafe, security
+from .bodycap import BodyCapMiddleware
 from .config import SafetyError, Settings, load_settings
 from .db import DB
 from .greeninvoice import GreenInvoiceClient
+from .inbox import linked_holds, source_wording
 from .integrations.base import jstr
-from .ratelimit import RateLimiter, group_for
-from .service import CollectService, OwnerOnly, RealDataBlocked
+from .ratelimit import RateLimiter, group_for, ip_key
+from .service import SYNC_PAGE_CAP_MSG, CollectService, OwnerOnly, RealDataBlocked, is_page_cap
 from .templates import SLOGAN, TAGLINE
 from .users import Users
 
@@ -34,6 +35,33 @@ from .users import Users
 # בכל רענון (`/ui`: שתי תצוגות `view=list`; `/app/`, הפעלה 173: `/dashboard` המלא ו-`/reminders?view=summary`),
 # לא לכל האפליקציה: אין שם סוד שמשתקף לצד קלט של תוקף (BREACH), כי ההרשאה ב-Bearer מ-sessionStorage ולא בעוגייה.
 GZIP_MIN = 1400
+
+
+_INSTALLMENTS_RE = re.compile(r"[0-9]{1,3}")
+_HEB_RE = re.compile(r"[\u0590-\u05ff]")
+
+
+# מנהל 598: JSON מקונן עמוק (`[[[[…`, ~5K תווים — מתחת לתקרת הגוף) מעלה RecursionError, לא ValueError ⇒
+# עבר את `except ValueError` ונפל ל-500 (webhooks ציבוריים של morning/מקור/InforU, ו-orbit). כל פענוח JSON מקלט חיצוני.
+_BAD_JSON = (ValueError, RecursionError)
+
+
+def _installments(v) -> int | None:
+    """מנהל 597 (BBBBB): מספר תשלומים מקלט ציבורי — int אמיתי (לא bool) או 1–3 ספרות ASCII; אחרת None.
+    «²»/«٣» (isdigit אמת, int נכשל) ומחרוזות של אלפי ספרות לא מגיעים ל-int()."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v if 0 <= v <= 999 else None
+    if isinstance(v, str) and _INSTALLMENTS_RE.fullmatch(v):
+        return int(v)
+    return None
+
+
+def _public_err(e: ValueError) -> str:
+    """הודעת שגיאה לחייב: רק הודעה מנוסחת שלנו (עברית); חריגה פנימית של Python ⇒ ניסוח קבוע."""
+    msg = str(e)
+    return msg if _HEB_RE.search(msg) else "הבקשה אינה תקינה — בעל העסק ייצור איתכם קשר"
 
 
 def _accepts_gzip(request: Request) -> bool:
@@ -86,6 +114,8 @@ class EmailIn(BaseModel):
 class DraftEdit(BaseModel):
     body: str | None = None
     confirm_amount: bool = False   # critic סבב 48: סכום חריג ⇒ אישור מפורש
+    confirm_pause: bool = False    # מנהל 622: גבייה ללקוח בהשהיה (מצוקה/עו״ד/מחלוקת) ⇒ אישור מפורש
+    confirm_hold: bool = False     # מנהל 625 (WWWWW): נוסח ערוך ללקוח מסומן ר-6 ⇒ אישור מפורש שאין בו גבייה
 
 
 class EmailBounceIn(BaseModel):
@@ -106,7 +136,7 @@ PII_READ_ROUTES = frozenset({
     "/reminders", "/reminders/{rid}/preview", "/dashboard", "/customers", "/outbox",
     "/owner/inbox", "/plans", "/audit", "/conversation/drafts", "/access-log",
     "/open-list",    # שער רשימת הפתוחות: שמות לקוחות + סכומים
-    "/customers/{cid}/data",
+    "/customers/{cid}/data", "/export",
     "/dsr"})   # מרשם בקשות עיון/תיקון/מחיקה (שם לקוח + מועדים)   # מנהל 309: ייצוא לבקשת עיון (סעיף 13)
 
 
@@ -175,6 +205,22 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=200)
     code: str = Field(max_length=12)
 
+def _rotate_secrets_on_boot(svc) -> None:
+    """מבקר 295🟠: בעלייה עם `COLLECT_MASTER_KEYS` — הצפנה מחדש של סודות-השדה (business_secrets + TOTP) למפתח
+    הפעיל. אידמפוטנטי וזול כשאין מה לסובב. כשל לא מפיל את העלייה (הסודות עדיין נקראים במפתח הישן) — נרשם ביומן."""
+    if not os.environ.get("COLLECT_MASTER_KEYS"):
+        return
+    from .secret_rotation import rotate_secretbox_tokens
+    from .secretbox import SecretBox, SecretError
+    try:
+        res = rotate_secretbox_tokens(svc.db, SecretBox.from_env(), at=svc.clock().isoformat())
+    except SecretError as e:
+        svc.audit("system", "secretbox_rotation_failed", {"error": type(e).__name__})
+        return
+    if res["business_secrets"] or res["totp"] or res["failed"]:
+        svc.audit("system", "secretbox_rotated", res)
+
+
 def create_app(service: CollectService | None = None, *, owner_token: str | None = None,
                webhook_secret: str | None = None,
                limiter: RateLimiter | None = None) -> FastAPI:
@@ -204,6 +250,20 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     app = FastAPI(title=SLOGAN + " (dry-run)", docs_url="/docs" if docs else None,
                   redoc_url=None, openapi_url="/openapi.json" if docs else None)
     app.state.svc = svc
+
+    # מנהל 605: מפייתון 3.13 `json.loads` עמיד לקינון ⇒ גוף `[[[[…` (5K) מתפענח, נכשל בוולידציה, ו-jsonable_encoder
+    # של FastAPI נופל ב-RecursionError על ה-input המקונן בתוך הודעת השגיאה ⇒ 500 (/api/pay הציבורי, webhooks עם מודל).
+    # קלט רגיל ⇒ המטפל המקורי (ביט-זהה); רק כשהקידוד קורס — אותן שגיאות בלי input/ctx ⇒ 422.
+    from fastapi.exception_handlers import request_validation_exception_handler
+    from fastapi.exceptions import RequestValidationError
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(request: Request, exc: RequestValidationError):
+        try:
+            return await request_validation_exception_handler(request, exc)
+        except RecursionError:
+            errs = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+            return JSONResponse(status_code=422, content={"detail": errs})
     web_dist = Path(os.environ.get("WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist"))
     rl = limiter if limiter is not None else RateLimiter()
     app.state.limiter = rl
@@ -220,10 +280,37 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return JSONResponse({"detail": "יותר מדי בקשות, נסו שוב בעוד רגע"}, status_code=429,
                             headers={"Retry-After": str(int(retry) + 1)})
 
+    def _webhook_key_ok(request: Request) -> bool:
+        """מבקר 293א: האם ה-webhook מגיע עם המפתח הנכון של הספק (אותה בדיקה כמו בנתיב עצמו)."""
+        path = request.url.path
+        if path in ("/webhooks/sms/019", "/webhooks/sms/inforu"):
+            secret = svc.s.sms_webhook_key
+        elif path == "/webhooks/email":
+            secret = svc.s.email_webhook_key
+        elif path == "/webhooks/greeninvoice":
+            secret = svc.s.gi_webhook_key
+        elif path.startswith("/webhooks/source/"):
+            secret = svc.s.source_webhook_key
+        else:
+            return False
+        k = request.query_params.get("k", "")
+        return bool(secret) and hmac.compare_digest(k.encode("utf-8"), secret.encode("utf-8"))
+
+    def _bearer_ok(request: Request) -> bool:
+        """מבקר 293ב: טוקן תקין (עובד מחובר / הטוקן המשותף כשמותר) — אותה בדיקה כמו ב-owner(), בלי תופעות לוואי."""
+        presented = security.bearer(request.headers.get("authorization"))
+        if not presented:
+            return False
+        if users.actor(presented) is not None:
+            return True
+        return not require_login and security.token_ok(presented, token)
+
     @app.middleware("http")
     async def rate_limit(request: Request, call_next):
-        ip = client_ip(request)
+        ip = ip_key(client_ip(request))  # מבקר 294: IPv6 ⇒ /64
         group = group_for(request.url.path)
+        if group == "webhook" and _webhook_key_ok(request):
+            group = "webhook_auth"  # מבקר 293א: הספק המאומת לא חולק דלי עם ניסיונות ניחוש
         if group:
             retry = rl.check(group, ip)
             if retry is not None:
@@ -235,8 +322,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 return too_many(retry)
         if group is None and request.url.path not in ("/health",):
             retry = rl.blocked("auth_fail", ip)
-            if retry is not None:
-                return too_many(retry)
+            # מבקר 293ב: החסימה היא נגד ניחוש — בקשה עם טוקן תקין עוברת (NAT/CGNAT משותף: מי שמנחש מאותה
+            # כתובת לא נועל את בעל העסק והעובדות). ניחוש בטוקן שגוי ממשיך לקבל 429 בלי להגיע לאימות.
+            if retry is not None and not _bearer_ok(request):
+                # מנהל 475: אותו דפוס בכניסה בסיסמה — /auth/login לא נושא טוקן, ולכן עובדת מאחורי אותה כתובת
+                # נחסמה גם עם סיסמה+קוד נכונים. עכשיו: דלי קטן נפרד; כשל עדיין נרשם כ-auth_fail (למטה).
+                if not (request.url.path == "/auth/login" and request.method == "POST"
+                        and rl.check("login_while_blocked", ip) is None):
+                    return too_many(retry)
         resp = await call_next(request)
         if resp.status_code == 401:
             rl.check("auth_fail", ip)  # רושמים כשל אימות (ניחוש טוקן)
@@ -263,6 +356,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return resp
 
     users = Users(svc.db, svc.clock)
+    _rotate_secrets_on_boot(svc)   # מבקר 295🟠: מפתח ראשי חדש ⇒ כל טוקני SecretBox עוברים אליו לפני הוצאת הישן
     require_login = os.environ.get("REQUIRE_USER_LOGIN") == "1"
     if built_from_env and getattr(svc.s, "real_data_allowed", False) and not require_login:
         # critic סבב 17 (פתוח מסבב 7): נתוני חייבים אמיתיים (שער 4) עם הטוקן המשותף פתוח = גישה
@@ -371,6 +465,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if security.verify_webhook(wh_secret, request.headers.get("x-collect-timestamp"),
                                    request.headers.get("x-collect-signature"), body):
             return
+        # מבקר 306 K: סשן משתמש (עובד/ת מחובר/ת) ⇒ 403 מוסבר, לא 401 — אחרת הממשק מפרש «תוקף הכניסה פג» ומנתק
+        presented = security.bearer(request.headers.get("authorization"))
+        if presented and users.actor(presented) is not None:
+            raise HTTPException(403, "סימולציית תשובת לקוח זמינה רק בהדגמה. תשובות אמיתיות מגיעות מספק ה-SMS/המייל")
         raise HTTPException(401, "חתימה לא תקינה")
 
     auth = [Depends(owner)]
@@ -378,6 +476,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def guard(fn, *a):
         try:
             return fn(*a)
+        except RealDataBlocked as e:   # מבקר 222: שער בטא 4 גם ב-POST /sync ⇒ 403 כמו ב-CSV (לא 500)
+            raise HTTPException(403, str(e)) from e
         except KeyError:
             raise HTTPException(404, "לא נמצא") from None
         except ValueError as e:
@@ -388,7 +488,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             headers = {**({"X-Gabi-Already": state} if state else {}), **({"X-Gabi-Stale": stale} if stale else {})}
             raise HTTPException(409, str(e), headers=headers or None) from e
         except RuntimeError as e:
-            raise HTTPException(503, str(e)) from e
+            # מנהל 431: תקרת עמודים ⇒ הסבר בעברית במקום «page_cap: more than 200 pages (types=…)»
+            raise HTTPException(503, SYNC_PAGE_CAP_MSG if is_page_cap(e) else str(e)) from e
 
     @app.get("/health")
     def health():
@@ -397,7 +498,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 "channels": list(svc.s.channels), "sms_provider": svc.s.sms_provider,
                 "trial": svc.trial(),
                 # הממשק: כש-True מוצגת רק כניסת עובד (מייל+סיסמה+קוד), בלי «קוד גישה משותף»
-                "login_required": require_login}
+                "login_required": require_login,
+                # מבקר 306 K: «סימולציה: לקוח עונה» רק בהדגמה — לא בבטא אמיתית (כניסת עובד). נתונים אמיתיים
+                # בלי REQUIRE_USER_LOGIN נחסמים כבר בעלייה (למעלה) ⇒ הדגל הזה מספיק
+                "demo_sim": not require_login}
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/ui", response_class=HTMLResponse)
@@ -411,12 +515,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         built = (web_dist / "index.html").is_file()
         return RedirectResponse("/app/" if built else "/ui", status_code=307)
 
+    # מבקר 292ℹ️: הרצה ידנית (לא ה-cron) נרשמת ביומן עם המבצע — מי לחץ «סנכרן/תכנן/שלח עכשיו»
     @app.post("/sync", dependencies=auth)
-    def sync():
+    def sync(request: Request):
+        svc.audit(request.state.actor, "manual_run", {"op": "sync"})
         return guard(svc.sync)
 
     @app.post("/plan", dependencies=auth)
-    def plan():
+    def plan(request: Request):
+        svc.audit(request.state.actor, "manual_run", {"op": "plan"})
         return {"created": svc.plan()}
 
     # מנהל 337: הזזת שעון ההדגמה — כדי ש-e2e בדפדפן יכסה מצבים שתלויים בזמן (הסדר «הוחמץ» אחרי 7 ימי חסד),
@@ -490,7 +597,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         rows = svc.db.q(sql + " ORDER BY r.id", args)
         # תזכורת מאוחדת (critic 15.1/2.12): כל החשבוניות שבהודעה; invoice_id = העוגן
         ex = svc.reminder_extras_many(rows)   # הפעלה 179: אותם שדות, שתי שאילתות לכל הרשימה
-        return [{**dict(r), "payload": json.loads(r["payload"]),
+        # מנהל 599: שורה אחת עם payload פגום (DB שנערך ידנית / שחזור חלקי) הפילה את כל הרשימה ל-500 ⇒ [] + corrupt
+        def _payload(r):
+            try:
+                v = jsonsafe.loads(r["payload"])
+            except (*_BAD_JSON, TypeError):
+                return [], True
+            return (v, False) if isinstance(v, list) else ([], True)
+        return [{**dict(r), "payload": _payload(r)[0], "corrupt": _payload(r)[1],
                  "invoice_ids": ex[r["id"]]["invoice_ids"],
                  # הפעלה 134: number/currency הם של העוגן בלבד; הרשימה מציגה כמה חשבוניות ואת הסה״כ לפי מטבע
                  "invoice_count": ex[r["id"]]["invoice_count"], "total_text": ex[r["id"]]["total_text"],
@@ -506,8 +620,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         body = {}
         if await request.body():
             try:
-                body = await request.json()
-            except ValueError:
+                body = jsonsafe.loads(await request.body())
+            except _BAD_JSON:
                 raise HTTPException(400, "JSON לא תקין") from None
         body = body if isinstance(body, dict) else {}
         return guard(lambda: svc.approve(rid, request.state.actor,
@@ -521,8 +635,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return guard(svc.reject, rid, request.state.actor)
 
     @app.post("/dispatch", dependencies=auth)
-    def dispatch():
-        return {"dry_run": True, "sent": svc.dispatch()}
+    def dispatch(request: Request):
+        svc.audit(request.state.actor, "manual_run", {"op": "dispatch"})   # מבקר 292ℹ️
+        sent = svc.dispatch()
+        # מנהל 444 (מבקר 271ℹ️): כשלא יצא כלום — למה (הממשק לא יבטיח «ייצא בחלון הבא» כשהשירות עצור)
+        return {"dry_run": True, "sent": sent, "held": None if sent else svc.dispatch_hold()}
 
     # ---------- שער «אישור רשימת הפתוחות» (לפני תזכורת ראשונה) ----------
     @app.get("/open-list", dependencies=auth)
@@ -532,8 +649,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/open-list/confirm", dependencies=auth)
     async def open_list_confirm(request: Request):
         try:
-            body = await request.json()
-        except ValueError:
+            body = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         if not isinstance(body, dict) or set(body) - {"still_open", "paid", "due"}:
             raise HTTPException(422, "גוף: {still_open: [id], paid: [id], due?: {id: YYYY-MM-DD}}")
@@ -547,7 +664,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 isinstance(k, str) and k.isdigit() and isinstance(v, str) for k, v in raw_due.items()):
             raise HTTPException(422, "due: {מזהה חשבונית: YYYY-MM-DD}")
         due = {int(k): v for k, v in raw_due.items()}
-        return guard(lambda: svc.confirm_open_list(ids["still_open"], ids["paid"], due=due))
+        # מנהל 503 (מבקר 317🟡 Y): אישור (כולל «כבר שולם» שסוגר חוב) נרשם על שם מי שאישר, לא «owner» קבוע
+        actor = request.state.actor
+        return guard(lambda: svc.confirm_open_list(ids["still_open"], ids["paid"], due=due, actor=actor,
+                                                plan_now=True))   # מנהל 488 (מבקר 305🟡 J)
 
     @app.get("/dashboard", dependencies=auth)
     def dashboard(request: Request, view: str | None = None):
@@ -610,6 +730,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def mark_paid(iid: int, request: Request):
         return guard(svc.mark_paid_outside, iid, request.state.actor)
 
+    @app.post("/invoices/{iid}/unmark-paid", dependencies=auth)
+    def unmark_paid(iid: int, request: Request):
+        # מנהל 570 (מבקר 366 DDDD): ביטול «שולם» ידני = החזרת חוב לגבייה ⇒ בעל העסק בלבד (כמו ביטול השהיית-בעלים)
+        owner_only(request, "invoice_mark_paid_undo", {"invoice": iid}, "רק בעל העסק מבטל סימון «שולם»")
+        return guard(svc.reopen_invoice, iid, request.state.actor)
+
     @app.post("/customers/{cid}/resume", dependencies=auth)
     def resume(cid: int, request: Request):
         # critic סבב 191א: השהיה שבעל העסק סימן (OWNER_HOLDS — קטין/פטירה/חדלות פירעון, ר-6 «השהיה קשה») בוטלה ע״י
@@ -619,7 +745,19 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if c and (c["paused_reason"] or "").split(":", 1)[0] in OWNER_HOLDS and not request.state.is_owner:
             svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid})
             raise HTTPException(403, "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
-        return guard(svc.resume_customer, cid, request.state.actor)
+        try:   # מנהל 586 (VVVV): השירות בודק שוב על הקריאה שה-CAS משתמש בה (בעלים סימן השהיה באמצע הבקשה)
+            return guard(svc.resume_customer, cid, request.state.actor)
+        except OwnerOnly as e:
+            svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid, "race": True})
+            raise HTTPException(403, str(e)) from e
+
+    @app.post("/customers/{cid}/lift-inherited-optout", dependencies=auth)
+    def lift_inherited_optout(cid: int, request: Request):
+        # מנהל 405 (מבקר 240א): ביטול הסרה = הכרעה משפטית (§30א) ⇒ בעל העסק בלבד, כמו ביטול השהיית-בעלים (191א)
+        if not request.state.is_owner:
+            svc.audit(request.state.actor, "inherited_optout_lift_refused", {"customer": cid})
+            raise HTTPException(403, "רק בעל העסק מבטל הסרה שעברה בירושה")
+        return guard(svc.lift_inherited_optout, cid, request.state.actor)
 
     @app.post("/customers/{cid}/email-bounce", dependencies=auth)
     def customer_email_bounce(cid: int, b: EmailBounceIn, request: Request):   # q22-04: הכרעת בעל העסק
@@ -629,8 +767,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/customers/{cid}/promise-request", dependencies=auth)
     async def promise_request_decide(cid: int, request: Request):
         try:
-            body = await request.json()
-        except ValueError:
+            body = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         approve = body.get("approve") if isinstance(body, dict) else None
         if not isinstance(approve, bool):
@@ -662,7 +800,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/maintenance/purge", dependencies=auth)
     def purge(request: Request):                     # ר-10 (רץ גם בכל plan)
         owner_only(request, "maintenance_purge", {}, "רק בעל העסק מריץ פעולות תחזוקה")
-        return svc.purge_closed(request.state.actor)   # critic סבב 73: מי הפעיל
+        out = svc.purge_closed(request.state.actor)   # critic סבב 73: מי הפעיל
+        # מנהל 432 (מבקר 259 ℹ️): שירות שה-cron שלו לא רץ — המסלול הידני הוא החלופה היחידה ל-plan(), ולכן גם
+        # מועדי בקשות עיון/תיקון/מחיקה (30 יום) נבדקים כאן. אידמפוטנטי (warned + message_id), התראה פנימית בלבד.
+        from . import dsr
+        n = dsr.sweep(svc)
+        return {**out, "dsr_alerts": n} if n else out   # בלי התראה חדשה ⇒ אותה תשובה כמו קודם
 
     @app.get("/outbox", dependencies=auth)
     def outbox(limit: int | None = None):
@@ -703,8 +846,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > MAX_WEBHOOK_BODY:
             raise HTTPException(413, "too large")
         try:
-            ev = json.loads(raw or b"{}")
-        except ValueError:
+            ev = jsonsafe.loads(raw or b"{}")
+        except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict) or not ev.get("id"):
             raise HTTPException(400, "missing document id")
@@ -734,8 +877,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > MAX_WEBHOOK_BODY:
             raise HTTPException(413, "too large")
         try:
-            ev = json.loads(raw or b"{}")
-        except ValueError:
+            ev = jsonsafe.loads(raw or b"{}")
+        except _BAD_JSON:
             raise HTTPException(400, "invalid json") from None
         if not isinstance(ev, dict):
             raise HTTPException(400, "invalid payload")
@@ -801,14 +944,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def paylink_post(code: str, action: str, request: Request):
         from urllib.parse import parse_qs
 
-        form = {k: v[0] for k, v in parse_qs((await request.body()).decode()).items()}
-        n = form.get("n", "")
+        # מנהל 597 (BBBBB): נתיב ציבורי — גוף שאינו UTF-8 לא מפיל ל-500, ו-n רק ספרות ASCII קצרות.
+        form = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8", errors="replace")).items()}
         try:
-            res = svc.landing_action(code, action, int(n) if n.isdigit() else None)
+            res = svc.landing_action(code, action, _installments(form.get("n")))
         except KeyError:
             raise HTTPException(404, "לא נמצא") from None
         except ValueError as e:
-            raise HTTPException(400, str(e)) from e
+            raise HTTPException(400, _public_err(e)) from e
         # הפעלה 209 (PRG): עמוד ישיר מ-POST ⇒ רענון/«חזרה» בדפדפן שולח את הטופס שוב (טיוטת «שילמתי»
         # או בקשת פריסה כפולה אצל בעל העסק). 303 ⇒ GET על עמוד תוצאה שלא משנה כלום.
         from urllib.parse import quote
@@ -835,6 +978,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not svc.has_unsub_token(token):
             # הפעלה 208 (בדיקת עין): היה משפט בודד בלי כותרת ובלי מה-עושים. עכשיו כמו /p לא-תקף + הכוונה.
             return _unsub_page(_UNSUB_INVALID, 404)
+        if svc.unsub_settled(token):
+            # מנהל 515 (מבקר 324ℹ️): «חזרה אחורה» אחרי ההסרה הציגה שוב «כן, הסירו אותי» — ההסרה כבר בוצעה ⇒
+            # עמוד התוצאה (GET, לא משנה כלום).
+            from urllib.parse import quote
+            return RedirectResponse(f"/u/{quote(token, safe='')}/done", status_code=303)
         from . import legal
         biz = svc.s.business_name
         return _unsub_page(
@@ -882,8 +1030,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.put("/api/settings", dependencies=auth)
     async def put_settings(request: Request):
         try:
-            raw = await request.json()
-        except ValueError:
+            raw = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
             return svc.update_settings(raw, request.state.actor, request.state.is_owner)
@@ -902,8 +1050,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.put("/settings", dependencies=auth)
     async def put_design_settings(request: Request):
         try:
-            raw = await request.json()
-        except ValueError:
+            raw = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         try:
             return svc.update_design_settings(raw, request.state.actor, request.state.is_owner)
@@ -930,6 +1078,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         except (ValueError, UnicodeDecodeError) as e:
             raise HTTPException(400, str(e)) from e
         return {"imported": r["imported"], "credits": r.get("credits", 0),   # critic סבב 35: זיכויים ⇒ בדיקה
+                "closed": r.get("closed", 0),                                # מנהל 374: «שולם» סגר קיימת
                 "date_order": r.get("date_order", "dmy"),                    # הפעלה 112
                 "amount_check": r.get("amount_check", []),                   # הפעלה 124
                 "rejected": [{"row": e["row"], "reason": e["error"]} for e in r["errors"]]}
@@ -947,14 +1096,27 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
 
     @app.get("/owner/inbox", dependencies=auth)
     def owner_inbox():
-        return [dict(r) for r in svc.db.q(
-            "SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
+        # מנהל 520 (מבקר 330🟡 FF): כרטיסי מערכת (DLR/bounce) כתבו «בחשבונית ירוקה» קבוע ⇒ שם המקור הנוכחי
+        # בקריאה, כמו owner_actions (490). רק direction='system' — טקסט שהלקוח כתב לא משוכתב.
+        system = getattr(svc.s, "source_system", None)
+        # מנהל 626 (מבקר 407 · XXXXX): כרטיס 👥 ⇒ `linked_holds` חי — מקושרים מסומנים ר-6 / בהשהיה (⛔/⚠ ליד השם)
+        return [dict(r) | ({"body": source_wording(r["body"], system)} if r["direction"] == "system" else {})
+                | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
+                for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
 
     @app.post("/owner/inbox/{mid}/done", dependencies=auth)
     def owner_inbox_done(mid: int, request: Request):   # critic סבב 34: «טופל» ⇒ יורד מ«דורש טיפול שלך»
         try:
             return guard(svc.owner_message_done, mid, request.state.actor)
         except OwnerOnly as e:   # מבקר 195א: התראת-ביטחון של בעל העסק — עובד/ת ⇒ 403
+            raise HTTPException(403, str(e)) from e
+
+    @app.post("/owner/inbox/{mid}/accept-close", dependencies=auth)
+    def owner_accept_mass_close(mid: int, request: Request):
+        """מנהל 416 (מבקר 249🟠): «כולן באמת שולמו» על כרטיס api_mass_vanish ⇒ סגירה. בעל העסק בלבד (עובד/ת ⇒ 403)."""
+        try:
+            return guard(svc.accept_mass_close, mid, request.state.actor)
+        except OwnerOnly as e:
             raise HTTPException(403, str(e)) from e
 
     @app.get("/plans", dependencies=auth)
@@ -970,10 +1132,40 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # מנהל 336: `customer` = שם הלקוח לכרטיס ההסדרים ב-/ui (שאין לו רשימת לקוחות משלו); נמחק (§14) ⇒ ""
         names = {c["id"]: c["name"] or "" for c in svc.db.q(
             "SELECT id, name FROM customers WHERE id IN (SELECT customer_id FROM plans)")}
-        return [{**dict(r), "installments": json.loads(r["installments"]), "amount_check": check(r),
-                 "progress": progress(r), "currency": svc.plan_currency(r),
-                 "customer": names.get(r["customer_id"], "")}
-                for r in svc.db.q("SELECT * FROM plans ORDER BY id")]
+        def queued(r):   # מנהל 447 (מבקר 273🟡): הסדר שאושר וההצעה שלו עדיין בתור — לא «פעיל» בלוח
+            if r["status"] != "approved":
+                return {}
+            try:
+                dr = svc.db.one("SELECT * FROM drafts WHERE plan_id=? AND status='approved' AND "
+                                "intent IN ('plan_offer','plan_request') ORDER BY id DESC LIMIT 1", (r["id"],))
+            except svc.db.OperationalError:   # טבלת הטיוטות נוצרת רק עם מנוע השיחה
+                return {}
+            if not dr:
+                return {}
+            q = svc.inbox._with_queue_reason(dict(dr))   # מנהל 450: + queued_since/queued_days_left (ספירה לאחור)
+            return {"offer_queued": True, "queued_reason": q["queued_reason"],
+                    "queued_since": q["queued_since"], "queued_days_left": q["queued_days_left"]}
+        from .policy import HOLD_HE
+        def hold(r):   # מנהל 628 (AAAAAA): הצעה ללקוח מסומן ר-6 — חי, הכפתור כבוי עם הסבר (השרת ממילא דוחה)
+            if r["status"] != "proposed":
+                return {}
+            h = svc._owner_hold(r["customer_id"])
+            return {"owner_hold": HOLD_HE[h]} if h else {}
+        def row(r):
+            # מנהל 599: installments פגום (JSON שבור / מקונן / פריט בלי amount_agorot) הפיל את כל לוח ההסדרים ל-500.
+            # שורה פגומה ⇒ installments=[] + corrupt, בלי progress/check (שניהם מפענחים שוב); השאר ללא שינוי.
+            try:
+                items = jsonsafe.loads(r["installments"])
+                if not isinstance(items, list):
+                    raise ValueError("installments")
+                return {**dict(r), "installments": items, "amount_check": check(r),
+                        "progress": progress(r), "currency": svc.plan_currency(r),
+                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r), **hold(r)}
+            except (*_BAD_JSON, TypeError, KeyError, AttributeError):
+                return {**dict(r), "installments": [], "amount_check": [], "progress": None,
+                        "currency": svc.plan_currency(r), "customer": names.get(r["customer_id"], ""),
+                        "corrupt": True}
+        return [row(r) for r in svc.db.q("SELECT * FROM plans ORDER BY id")]
 
     @app.post("/plans/{pid}/approve", dependencies=auth)
     def approve_plan(pid: int, request: Request, e: DraftEdit | None = None):
@@ -985,8 +1177,25 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return [dict(r) for r in svc.db.q("SELECT * FROM access_log ORDER BY id DESC LIMIT 500")]
 
     @app.get("/audit", dependencies=auth)
-    def audit():
+    def audit(request: Request, all: int = 0):   # noqa: A002 — שם הפרמטר בכתובת (?all=1)
+        # מנהל 429 (מבקר 259🟡): ?all=1 = היומן המלא (TERMS §9 «היומן מיוצא לעסק») — בעל העסק בלבד, נרשם ב-audit.
+        # בלי הפרמטר — 200 אחרונות כמו קודם (גם לעובד/ת). limit/page לא נתמכים במכוון: מסלול מלא אחד, מבוקר.
+        if all:
+            if not request.state.is_owner:
+                svc.audit(request.state.actor, "audit_export_refused", {})
+                raise HTTPException(403, "רק בעל העסק מייצא את יומן הביקורת המלא")
+            rows = [dict(r) for r in svc.db.q("SELECT * FROM audit ORDER BY id DESC")]
+            svc.audit(request.state.actor, "audit_export", {"rows": len(rows)})
+            return rows
         return [dict(r) for r in svc.db.q("SELECT * FROM audit ORDER BY id DESC LIMIT 200")]
+
+    @app.get("/export", dependencies=auth)
+    def business_export(request: Request):
+        # מנהל 429 (מבקר 259🟡): ייצוא עסקי מלא בסיום התקשרות (TERMS §9, DPA 4.3) — בעל העסק בלבד, כמו ייצוא לקוח
+        if not request.state.is_owner:
+            svc.audit(request.state.actor, "business_export_refused", {})
+            raise HTTPException(403, "רק בעל העסק מייצא את כל נתוני העסק")
+        return svc.business_export(request.state.actor)
 
     # ---------- כניסה מאורביט (חוזה-המסירה v1, app/orbit_connect.py) ----------
     from .orbit_connect import CONNECT_PAGE, HandoffRejected, OrbitConnect
@@ -1017,8 +1226,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if len(raw) > 6144:   # מסירה (≤2048) + זכאות (≤2048) + מעטפת
             raise HTTPException(413, "too large")
         try:
-            body = json.loads(raw or b"{}")
-        except ValueError:
+            body = jsonsafe.loads(raw or b"{}")
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         tok = body.get("token") if isinstance(body, dict) else None
         import hashlib as _h
@@ -1103,7 +1312,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if done:
             svc.audit(request.state.actor, "orbit_unlinked", {"org": link["org"] if link else ""})
             # critic סבב 73: ניתוק יכול לעצור את השירות (68–69) ⇒ בעל העסק יודע מי ניתק
-            svc.notify_owner_sensitive(f"הקישור לאורביט נותק על ידי {request.state.actor} (ארגון: "
+            svc.notify_owner_sensitive(f"הקישור לאורביט נותק על ידי {svc.alert_actor_he(request.state.actor)} (ארגון: "
                                        f"{link['org'] if link else '—'}). החיוב והזכאות כבר לא מתעדכנים. "
                                        "אם לא אתם ניתקתם — בדקו מיד.", request.state.actor)
         return {"unlinked": done}
@@ -1126,16 +1335,22 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     # שער 6: אישור/דחיית טיוטת תשובה נרשמים ב-audit על שם העובד המחובר, לא «owner»
     @app.post("/conversation/drafts/{did}/approve", dependencies=auth)
     def conversation_approve(did: int, request: Request, e: DraftEdit | None = None):
-        return guard(lambda: inbox.approve_draft(did, body=e.body if e else None,
-                                                 actor=request.state.actor,
-                                                 confirm_amount=bool(e and e.confirm_amount)))
+        try:   # מנהל 632 (DDDDDD): שליחה ללקוח מסומן ר-6 = בעל העסק בלבד ⇒ עובד/ת 403
+            return guard(lambda: inbox.approve_draft(did, body=e.body if e else None,
+                                                     actor=request.state.actor,
+                                                     confirm_amount=bool(e and e.confirm_amount),
+                                                     confirm_pause=bool(e and e.confirm_pause),
+                                                     confirm_hold=bool(e and e.confirm_hold),
+                                                     is_owner=request.state.is_owner))
+        except OwnerOnly as ex:
+            raise HTTPException(403, str(ex)) from ex
 
     # נושא 5: כרטיס דחוף מכתובת משותפת ⇒ בעל העסק בוחר למי ההודעה שייכת (customer_id=null ⇒ «אף אחד מהם»)
     @app.post("/owner/shared-cards/{card_id}/assign", dependencies=auth)
     async def shared_card_assign(card_id: int, request: Request):
         try:
-            body = await request.json()
-        except ValueError:
+            body = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         cid = body.get("customer_id") if isinstance(body, dict) else "bad"
         if cid is not None and (not isinstance(cid, int) or isinstance(cid, bool)):
@@ -1152,8 +1367,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not request.state.is_owner:
             raise HTTPException(403, "רק בעל העסק מחדש שליחה אחרי שחזור")
         try:
-            body = await request.json()
-        except ValueError:
+            body = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         note = body.get("note") if isinstance(body, dict) else None
         if not isinstance(note, str):
@@ -1183,8 +1398,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def team_role(uid: int, request: Request):
         _owner_only(request, "משנה תפקידים")
         try:
-            body = await request.json()
-        except ValueError:
+            body = jsonsafe.loads(await request.body())
+        except _BAD_JSON:
             raise HTTPException(400, "JSON לא תקין") from None
         role = body.get("role") if isinstance(body, dict) else None
         if role not in ("owner", "staff"):
@@ -1197,10 +1412,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(422, str(e)) from e
         if r["from"] != r["to"]:
             actor = request.state.actor
+            who = svc.alert_actor_he(actor)   # מנהל 470: שם, לא user:N
             # ה-audit (פסאודונים) נרשם ב-Users.set_role; השם רק בהודעה לבעל העסק, שנמחקת עם העסק
             label = {"owner": "בעל העסק", "staff": "עובד"}
             svc.notify_owner_sensitive(
-                f"תפקיד שונה על ידי {actor}: {r['name']} — «{label[r['from']]}» ⇒ «{label[r['to']]}». "
+                f"תפקיד שונה על ידי {who}: {r['name']} — «{label[r['from']]}» ⇒ «{label[r['to']]}». "
                 "בעל עסק יכול לחדש שליחה אחרי שחזור ולנהל את הצוות. אם לא אתם שיניתם — בדקו מיד.", actor)
         return {"users": users.listing(), "me": _me_id(request)}
 
@@ -1215,8 +1431,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(422, str(e)) from e
         if r["was_active"]:
             actor = request.state.actor
+            who = svc.alert_actor_he(actor)
             svc.notify_owner_sensitive(
-                f"עובד הושבת על ידי {actor}: {r['name']} — כל הכניסות הפתוחות שלו נותקו. "
+                f"עובד הושבת על ידי {who}: {r['name']} — כל הכניסות הפתוחות שלו נותקו. "
                 "אם לא אתם השבתתם — בדקו מיד.", actor)
         return {"users": users.listing(), "me": _me_id(request)}
 
@@ -1230,8 +1447,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(404, "אין עובד כזה") from None
         if not r["was_active"]:
             actor = request.state.actor
+            who = svc.alert_actor_he(actor)
             svc.notify_owner_sensitive(
-                f"עובד הופעל מחדש על ידי {actor}: {r['name']} — חזר כ«עובד» ויכול להיכנס שוב עם הסיסמה "
+                f"עובד הופעל מחדש על ידי {who}: {r['name']} — חזר כ«עובד» ויכול להיכנס שוב עם הסיסמה "
                 "והאימות הדו-שלבי שלו. אם לא אתם הפעלתם — בדקו מיד.", actor)
         return {"users": users.listing(), "me": _me_id(request)}
 
@@ -1285,13 +1503,13 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
 
     @app.post("/api/pay/{code}/{action}")
     def pay_action(code: str, action: str, body: dict | None = None):
-        n = (body or {}).get("installments")
+        n = (body or {}).get("installments") if isinstance(body, dict) else None
         try:
-            res = svc.landing_action(code, action, int(n) if isinstance(n, int) or str(n).isdigit() else None)
+            res = svc.landing_action(code, action, _installments(n))
         except KeyError:
             raise HTTPException(404, "לא נמצא") from None
         except ValueError as e:
-            raise HTTPException(400, str(e)) from e
+            raise HTTPException(400, _public_err(e)) from e
         return {"action": action, "ok": bool(res.get("ok"))}   # בלי פרטי השיחה הפנימיים
 
     # הממשק המעוצב (web/, React) — מוגש מ-/app/ אם נבנה (`npm run build`). אותו origin ⇒ הממשק
@@ -1300,6 +1518,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         from fastapi.staticfiles import StaticFiles
         app.mount("/app", StaticFiles(directory=web_dist, html=True), name="web")
 
+    # מבקר 267🟠: תקרת גוף לפני כל קריאה לזיכרון (אחרון שנוסף = החיצוני מבין ה-middleware)
+    app.add_middleware(BodyCapMiddleware)
     return app
 
 
@@ -1343,7 +1563,8 @@ def landing_page(info: dict | None) -> str:
     if len(items) > 1:   # הודעה מאוחדת (critic 15.1/2.12): כל החשבוניות שבה + סה״כ
         head = f'<h1>{e(info["business"])}</h1><div class="m">{len(items)} חשבוניות פתוחות</div>'
     else:
-        head = (f'<h1>{e(info["business"])}</h1><div class="m">חשבונית {e(info["number"] or "(ללא מספר)")}'
+        num = security.customer_doc_number(info["number"])   # מנהל 563 (YYY): טלפון במספר לא מוצג לחייב
+        head = (f'<h1>{e(info["business"])}</h1><div class="m">חשבונית {e(num or "(ללא מספר)")}'
                 + (f' · מועד {e(fmt_due(info["due"]))}' if info["due"] else "") + "</div>")
     if not info["open"]:
         return _PAGE.format(title="שולם", body=head + "<p>החשבונית סגורה. תודה רבה!</p>")
@@ -1352,8 +1573,8 @@ def landing_page(info: dict | None) -> str:
     if len(items) > 1:
         amount = info["total"]
         rows = "".join(
-            f'<li><span><span class="n">חשבונית {e(i["number"] or "(ללא מספר)")}</span>'
-            f' — <span class="n">{e(i["amount"])}</span>'
+            f'<li><span><span class="n">חשבונית {e(security.customer_doc_number(i["number"]) or "(ללא מספר)")}</span>'
+            + (f' — <span class="n">{e(i["amount"])}</span>' if i["amount"] else "")
             + (f' · <span class="n">מועד {e(fmt_due(i["due"]))}</span>' if i["due"] else "") + "</span>"
             + ("" if info["pay_shared"] or not i["can_pay"] else
                f'<a class="l" href="/p/{e(i["code"])}/pay">לתשלום</a>') + "</li>" for i in items)
@@ -1373,7 +1594,8 @@ def landing_page(info: dict | None) -> str:
         f'<form method="post" action="{base}/plan"><select name="n" aria-label="מספר תשלומים">'
         + opts + '</select><button class="b">בקשת פריסה ללא תוספת</button></form>'
         + f'<form method="post" action="{base}/paid"><button class="b">כבר שילמתי</button></form>')
-    body = head + f'<div class="amt">{e(amount)}</div>' + pay + actions + stop
+    # מנהל 631: לקוח מסומן (ר-6/מצוקה) ⇒ בלי סכום בעמוד (amount ריק מהשרת)
+    body = head + (f'<div class="amt">{e(amount)}</div>' if amount else "") + pay + actions + stop
     # ר-13 (critic סבב 2): זה העמוד שקישור ה-SMS מוביל אליו («להפסקה: בקישור»), ולכן גם בו —
     # כמו ב-/u — למה קיבלתם, מי בעל השליטה ופרטיות (טיוטה לעו״ד)
     from . import legal

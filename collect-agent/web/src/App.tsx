@@ -11,6 +11,7 @@ import { Settings } from './pages/Settings.tsx';
 import { Inbox } from './pages/Inbox.tsx';
 import { Pay } from './pages/Pay.tsx';
 import { Login } from './pages/Login.tsx';
+import { AuditLog } from './pages/AuditLog.tsx';
 import { payCodeOf, takeTokenFromHash } from './lib/auth.ts';
 
 /** הפעלה 141: השרת לא ענה או שהטעינה נכשלה ⇒ הודעה ברורה ו«נסו שוב», בלי נתוני מוק שנראים כמו נתוני העסק. */
@@ -106,7 +107,7 @@ function Routed() {
     // וסכומים בדויים בכל טעינה. מצב ניטרלי עד שהשרת עונה (חי) או שאין שרת (מוק).
     <Shell route={r}>{mode === 'loading' ? <div role="status" data-testid="app-loading"><LoadingSkeleton route={r} /></div>
       : mode === 'error' ? <LoadError />
-      : r === 'dashboard' ? <Dashboard /> : r === 'invoices' ? <Invoices /> : r === 'inbox' ? <Inbox /> : <Settings />}</Shell>
+      : r === 'dashboard' ? <Dashboard /> : r === 'invoices' ? <Invoices /> : r === 'inbox' ? <Inbox /> : r === 'audit' ? <AuditLog /> : <Settings />}</Shell>
   );
   return (
     <>

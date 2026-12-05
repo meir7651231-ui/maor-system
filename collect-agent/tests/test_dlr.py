@@ -55,10 +55,15 @@ def test_failed_alerts_owner_once_and_final_is_sticky(api, svc):
     inbox = api.get("/owner/inbox").json()
     assert len(inbox) == before + 1 and inbox[0]["intent"] == "sms_undelivered"
     assert inbox[0]["customer_id"] == m["customer_id"]
-    # דוח מאוחר "נמסר" לא דורס סטטוס סופי, ואין התראה כפולה
-    late = _dlr(api, f"type=dlr&shipment_id={m['provider_id']}&status=delivered")
-    assert late["final"] and late["status"] == "failed"
+    # דוח "נכשל" חוזר לא מוסיף התראה כפולה
+    again = _dlr(api, f"type=dlr&shipment_id={m['provider_id']}&status=UNDELIV")
+    assert again["final"] and again["status"] == "failed"
     assert len(api.get("/owner/inbox").json()) == before + 1
+    # מנהל 522 (מבקר 330ℹ️): היה — «נמסר» מאוחר נזרק והכרטיס «לא נמסר» נשאר. עכשיו ההודעה הגיעה ⇒ «נמסר»
+    # והכרטיס של אותה הודעה נסגר (בלי התראה חדשה)
+    late = _dlr(api, f"type=dlr&shipment_id={m['provider_id']}&status=delivered")
+    assert late["late"] and late["status"] == "delivered" and late["cards_closed"] == 1
+    assert len(api.get("/owner/inbox").json()) == before
     # לא הסרה אוטומטית: ההחלטה של בעל העסק
     assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m["customer_id"],))[0] == 0
 

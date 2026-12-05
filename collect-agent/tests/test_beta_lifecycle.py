@@ -12,6 +12,7 @@ test_beta_kit בודק את **היום הראשון**. כאן: בעל עסק ש�
 """
 from __future__ import annotations
 
+import functools
 import json
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -41,31 +42,36 @@ def allowed_by_spec(when: datetime) -> bool:
     return 8 <= t.hour < end
 
 
+@functools.cache
 def _run(vertical: str):
+    """דטרמיניסטי (שעון מזויף) ⇒ מנהל 524: תוצאה אחת לענף — test_all_outgoing_are_dry_run
+    קורא את אותה ריצת garage במקום להריץ 60 יום שוב. הבדיקות רק קוראות את התוצאה."""
     docs = beta_docs(vertical)
     api, svc, fake, clock = build(docs, START)
     sent = []  # (when, reminder_id, channel, to, body)
-    for _ in range(DAYS):
-        day0 = clock.now.replace(hour=8, minute=0)
-        clock.now = day0
-        api.post("/sync")
-        api.post("/plan")
-        for r in api.get("/reminders", params={"status": "pending_approval"}).json():
-            if not r["block_reason"]:
-                api.post(f"/reminders/{r['id']}/approve")   # בעל העסק מאשר כל אחת, פרטנית
-        clock.now = clock.now.replace(hour=0, minute=0)
-        end = clock.now + timedelta(days=1)
-        while clock.now < end:   # cron מסביב לשעון: החלון נאכף בקוד, לא בסימולציה
-            mark = sent_mark(svc.sender.sent)
-            out = api.post("/dispatch").json()["sent"]
-            new = sent_since(svc.sender.sent, mark)
-            for s in out:
-                for m in new:
-                    if m["id"] in s.get("message_ids", []):
-                        sent.append((clock.now, s["reminder_id"], m["channel"], m["to"],
-                                     m["body"]))
-            clock.now += timedelta(minutes=30)
-        clock.now = day0 + timedelta(days=1)
+    # מנהל 524: portal אחד לכל הסימולציה (ראו test_e2e) — אותה התנהגות, ~פי 5 מהר יותר.
+    with api:
+        for _ in range(DAYS):
+            day0 = clock.now.replace(hour=8, minute=0)
+            clock.now = day0
+            api.post("/sync")
+            api.post("/plan")
+            for r in api.get("/reminders", params={"status": "pending_approval"}).json():
+                if not r["block_reason"]:
+                    api.post(f"/reminders/{r['id']}/approve")   # בעל העסק מאשר כל אחת, פרטנית
+            clock.now = clock.now.replace(hour=0, minute=0)
+            end = clock.now + timedelta(days=1)
+            while clock.now < end:   # cron מסביב לשעון: החלון נאכף בקוד, לא בסימולציה
+                mark = sent_mark(svc.sender.sent)
+                out = api.post("/dispatch").json()["sent"]
+                new = sent_since(svc.sender.sent, mark)
+                for s in out:
+                    for m in new:
+                        if m["id"] in s.get("message_ids", []):
+                            sent.append((clock.now, s["reminder_id"], m["channel"], m["to"],
+                                         m["body"]))
+                clock.now += timedelta(minutes=30)
+            clock.now = day0 + timedelta(days=1)
     return docs, svc, sent
 
 
@@ -115,7 +121,7 @@ def test_beta_60_days_invariants(vertical):
     assert len(notes) >= len(full) > 0, f"{vertical}: אין חשבונית שהגיעה ל-3 ב-60 יום"
 
 
-def test_all_outgoing_are_dry_run(monkeypatch):
+def test_all_outgoing_are_dry_run():
     docs, svc, sent = _run("garage")
     assert all(m["id"].startswith("dryrun.") for m in svc.sender.sent)
     assert json.dumps(svc.sender.sent, ensure_ascii=False).count("whatsapp") == 0

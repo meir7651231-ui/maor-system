@@ -25,6 +25,14 @@ DEPS='import fastapi, httpx, uvicorn, cryptography, pydantic'
 PY_OK='import sys; sys.exit(sys.version_info < (3, 11))'
 # הפעלה 215 (QA, מ-213): .venv שהמפרש שלו מת (symlink למפרש שנמחק — פייתון זמני, brew שהוסר) ⇒ `-x` שקרי,
 # ו-`python3 -m venv` על התיקייה הישנה השאיר קישור מת. בונים מחדש.
+# מנהל 558 (תשתית, «בידוד test_wait_loud»): DEMO_NO_VENV=1 ⇒ לא נוגעים ב-.venv בכלל — לא משתמשים בו, לא בונים
+# מחדש (rm -rf!) ולא מתקינים בו. בדיקות pytest שמריצות את demo.sh האמיתי מתוך העץ (test_wait_loud,
+# test_demo_sh_inherited_env) מחקו את ה-.venv של המפתח כשהיה שבור/ישן, או התקינו בו, או התנגשו בו בין רסיסים.
+# במצב הזה python3 מ-PATH חייב להיות 3.11+ עם התלויות — אחרת עצירה בהסבר (הבדיקה שאחרי הבלוק).
+if [[ "${DEMO_NO_VENV:-}" == "1" ]]; then
+  python3 -c "$PY_OK" 2>/dev/null || {
+    echo "❌ DEMO_NO_VENV=1: דרוש python3 3.11 ומעלה ב-PATH (נמצא: $(python3 --version 2>&1 || echo 'אין python3'))." >&2; exit 1; }
+else
 if [[ -d .venv ]] && [[ ! -x .venv/bin/python3 ]]; then
   echo "▶ .venv שבור (המפרש שלו לא קיים) — יוצר מחדש"; rm -rf .venv
 fi
@@ -47,11 +55,14 @@ if ! python3 -c "$PY_OK" 2>/dev/null || ! python3 -c "$DEPS" 2>/dev/null; then
   python3 -m pip install -q --disable-pip-version-check --require-hashes -r requirements-dev.lock
   python3 -m pip install -q --disable-pip-version-check --no-deps -e .
 fi
+fi
 python3 -c "$DEPS" 2>/dev/null || {
   echo "❌ חסרות תלויות ל-$(command -v python3): הריצו  python3 -m pip install --require-hashes -r requirements-dev.lock && python3 -m pip install --no-deps -e ." >&2; exit 1; }
-# הממשק המעוצב (web/) — נבנה פעם אחת אם יש Node, ומוגש מ-/app/ (חי מול ה-API, dry-run).
-if [[ ! -f web/dist/index.html ]] && command -v npm >/dev/null 2>&1 && [[ "${SKIP_WEB:-}" != "1" ]]; then
-  echo "▶ בונה את הממשק (web/)…"; (cd web && npm ci --no-audit --no-fund --silent && npm run build --silent) >/dev/null
+# הממשק המעוצב (web/) — מוגש מ-/app/ (חי מול ה-API, dry-run). הפעלה 421 (ביקורת 252): נבנה מחדש גם כש-dist
+# ישן מהמקור (לא רק כשהוא חסר) — scripts/web_build.sh. build שנכשל ⇒ עצירה עם הפלט; אין npm ⇒ אזהרה וממשיכים.
+if [[ "${SKIP_WEB:-}" != "1" ]]; then
+  rc=0; bash scripts/web_build.sh web || rc=$?
+  [[ $rc -eq 0 || $rc -eq 2 ]] || exit "$rc"
 fi
 # ה-API דורש טוקן בעלים (team/qa.md S1). להדגמה: טוקן חד-פעמי אקראי, אלא אם הוגדר.
 export OWNER_API_TOKEN="${OWNER_API_TOKEN:-$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')}"
@@ -122,10 +133,12 @@ if [[ "${1:-}" != "--check" ]]; then
 fi
 
 LOG="$(mktemp)"
+# מנהל 554: DEMO_CLOCK=1 (רק בשירות דמו) ⇒ בדיקת «הסדר שהוחמץ» בסוף; DEMO_TRIAL_START קבוע (לא יורש מהסביבה) ⇒ הניסיון
+# לא נגמר באמצע הזזת השעון (14 יום מ-15.11; שעון הדמו 8.11) — אחרת ריצת הבוקר לא רצה וההסדר לא מוחמץ.
 # עובד דמו + סוד TOTP בקובץ זמני ⇒ בודקים כניסה אמיתית (מייל+סיסמה+קוד) מקצה לקצה
 OWN_SECRET="$(mktemp)"
 export DEMO_USER_EMAIL="dana@example.co.il" DEMO_USER_PASSWORD="demo-pass-12345" DEMO_USER_SECRET_FILE="$OWN_SECRET"
-DEMO=1 python3 -m uvicorn app.main:_lazy_app --factory --host 127.0.0.1 --port "$PORT" --log-level warning >"$LOG" 2>&1 &
+DEMO=1 DEMO_CLOCK=1 DEMO_TRIAL_START=2026-11-15 python3 -m uvicorn app.main:_lazy_app --factory --host 127.0.0.1 --port "$PORT" --log-level warning >"$LOG" 2>&1 &
 PID=$!
 wait_up "http://127.0.0.1:${PORT}/health" "$PID" "שרת גבי" "$LOG" -f
 cat "$LOG"
@@ -243,6 +256,126 @@ se1 = json.loads(get("/dashboard"))["totals"]["sent_email"]
 assert se1 == se0, f"המייל לבעלים נספר כ«מייל שנשלח» בדשבורד: {se0} ⇒ {se1}"
 assert len(json.loads(get("/outbox"))["messages"]) - n0 == 2, "ב-/outbox צריכים להיות 2 מיילים לבעלים (שינוי+החזרה)"
 print("✅ שינוי הגדרות רגישות: מייל לבעלים ב-/outbox לכתובת הקודמת (owner@), לא לחדשה + התראה בתיבה; «מיילים שנשלחו» בדשבורד ללא שינוי")
+# הפעלה 547 (בדיקות, «הבא» מ-539): לקוח עם חוב בשני מטבעות — 1,200 ₪ + $300 (אבי מזרחי, בדוי). שתי החשבוניות
+# נוצרות ב-mock (webhook «מסמך נוצר» ⇒ סנכרון), ואז שתי הודעות נכנסות מהלקוח:
+#   «איך אפשר לשלם?» ⇒ נוקבים רק בסכום שהקישור באמת גובה (מנהל 499) + טיוטה לאישור + פעולה לבעלים על ה-$
+#   «שילמתי 300 דולר» ⇒ «חלקי ($300) מתוך 1,200 ₪ + $300» לבדיקת הבעלים — בלי המרה ובלי סגירה (מנהל 534)
+def gpost(path, body):
+    rq = urllib.request.Request(gi + path, data=json.dumps(body).encode(), method="POST",
+                                headers={"content-type": "application/json"})
+    return json.loads(urllib.request.urlopen(rq, timeout=5).read())
+MX = {"id": "dcl11", "name": "אבי מזרחי (דמו)", "phone": "050-0000011", "emails": ["avi@example.com"]}
+for i, amt, cur in ((11, "1200.00", "ILS"), (12, "300.00", "USD")):
+    gpost("/_mock/documents", {"id": f"demo{i}", "number": str(2000 + i), "type": 305, "amount": amt,
+                               "currency": cur, "documentDate": "2026-09-20", "dueDate": "2026-10-20",
+                               "client": dict(MX)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 10, (c_, sy)
+t3 = json.loads(get("/dashboard"))["totals"]; t3o, oc = t3["open_agorot"], t3["other_currency"]
+assert t3["open_invoices"] == 10 and t3o == 872530 + 120000, t3  # ה-₪ נכנס לשקלים, ה-$ לא מתחבר אליהם
+assert [(o["currency"], o["open_invoices"], o["open_agorot"]) for o in oc] == [("USD", 1, 30000)], oc
+c_, r1 = post("/inbound", {"channel": "sms", "sender": "050-0000011", "text": "איך אפשר לשלם?"}, AUTH)
+assert c_ == 200 and r1["intent"] == "how_to_pay" and r1["tags"] == ["mixed_currency"], r1
+assert r1["escalation"] == "normal" and not r1["auto_sent"] and r1["draft_id"], r1
+assert any("$300" in a for a in r1["owner_actions"]), r1["owner_actions"]
+dr = [x for x in json.loads(get("/conversation/drafts")) if x["id"] == r1["draft_id"]]
+assert len(dr) == 1, dr
+body1 = dr[0].get("body") or dr[0].get("text") or ""
+assert body1.count("https://") == 1 and "את 1,200 ₪ בקישור" in body1 and "על $300 נשלח" in body1 \
+    and "1,200 ₪ + $300" not in body1, body1
+c_, r2 = post("/inbound", {"channel": "sms", "sender": "050-0000011", "text": "שילמתי 300 דולר"}, AUTH)
+assert c_ == 200 and r2["intent"] == "paid_claim" and r2["tags"] == ["partial"] and not r2["auto_sent"], r2
+assert "חלק ($300) מתוך 1,200 ₪ + $300" in r2["owner_summary"], r2["owner_summary"]
+t4 = json.loads(get("/dashboard"))["totals"]
+assert t4["open_agorot"] == t3o and t4["other_currency"][0]["open_agorot"] == 30000, t4  # טענה ≠ תשלום: אין סגירה
+print("✅ חוב בשני מטבעות (1,200 ₪ + $300): «איך משלמים» ⇒ קישור רק ל-₪ + פרטים בנפרד ל-$ (טיוטה לאישור); "
+      "«שילמתי 300 דולר» ⇒ חלקי מול ה-$, בלי המרה ובלי סגירה")
+# הפעלה 548 (בדיקות, «הבא» 5 מ-547): הסדר תשלומים מקצה לקצה — רונית לוי (בדויה), חשבונית 1,800 ₪ ב-mock.
+#   «אפשר לפרוס ל-3 תשלומים?» ⇒ הסדר מוצע (3 × 600 ₪, מדויק לאגורה), טיוטה לאישור — לא יוצא לבד
+#   אישור הבעלים ⇒ approved (אישור שני ⇒ 409, אין הסדר כפול) · תשלום ראשון במקור (600 ₪, חלקי) ⇒ סנכרון ⇒
+#   התקדמות 1/3 + «הבא» = תשלום 2; החשבונית נשארת פתוחה (שולם רק חלק) — בלי סגירה מוקדמת.
+RL = {"id": "dcl12", "name": "רונית לוי (דמו)", "phone": "050-0000012", "emails": ["ronit@example.com"]}
+gpost("/_mock/documents", {"id": "demo13", "number": "2013", "type": 305, "amount": "1800.00", "currency": "ILS",
+                           "documentDate": "2026-09-25", "dueDate": "2026-10-25", "client": dict(RL)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+c_, r3 = post("/inbound", {"channel": "sms", "sender": "050-0000012", "text": "אפשר לפרוס ל-3 תשלומים?"}, AUTH)
+assert c_ == 200 and r3.get("plan_id") and not r3["auto_sent"], r3
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+assert pl["status"] == "proposed" and pl["customer"] == RL["name"] and pl["currency"] == "ILS", pl
+assert [i["amount_agorot"] for i in pl["installments"]] == [60000, 60000, 60000], pl["installments"]
+c_, ap = post(f"/plans/{r3['plan_id']}/approve", {}, AUTH)
+assert c_ == 200, (c_, ap)
+c_, _ = post(f"/plans/{r3['plan_id']}/approve", {}, AUTH)
+assert c_ == 409, f"אישור שני של אותו הסדר: {c_}"
+gpost("/_mock/documents/demo13/partial", {"paid": 600})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)   # שולם רק התשלום הראשון ⇒ החשבונית עדיין פתוחה
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "approved" and pg["done"] == 1 and pg["count"] == 3 and pg["paid_agorot"] == 60000 \
+    and pg["next"]["n"] == 2 and pg["next"]["amount_agorot"] == 60000, pl
+print("✅ הסדר תשלומים (1,800 ₪): «אפשר ב-3 תשלומים?» ⇒ 3 × 600 ₪ מוצע לאישור; אישור הבעלים (פעם אחת בלבד); "
+      "תשלום ראשון במקור ⇒ 1/3, הבא = תשלום 2, החשבונית נשארת פתוחה")
+# הפעלה 550 (בדיקות, «הבא» 2 מ-549): השלמת ההסדר — תשלום 2 (600 ₪ חלקי) ⇒ 2/3, הבא = 3, עדיין פתוחה;
+#   תשלום 3 סוגר את החשבונית במקור (קבלה) ⇒ סנכרון ⇒ ההסדר completed (מנהל 552: כבר בסנכרון), 3/3, אין «הבא», החשבונית יורדת מהפתוחות.
+gpost("/_mock/documents/demo13/partial", {"paid": 600})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "approved" and pg["done"] == 2 and pg["paid_agorot"] == 120000 \
+    and pg["next"]["n"] == 3 and pg["next"]["amount_agorot"] == 60000, pl
+gpost("/_mock/documents/demo13/pay", {})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 10, (c_, sy)   # התשלום האחרון סגר את החשבונית
+# מנהל 552: ההסדר מסומן «הושלם» כבר בסנכרון (לא «מאושר 3/3» עד הבוקר); הריצה היומית לא משנה אותו
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+assert pl["status"] == "completed" and pl["progress"]["done"] == 3, pl
+c_, _ = post("/plan", {}, AUTH)
+assert c_ == 200, c_
+pl = {p["id"]: p for p in json.loads(get("/plans"))}[r3["plan_id"]]
+pg = pl["progress"]
+assert pl["status"] == "completed" and pg["done"] == 3 and pg["paid_agorot"] == 180000 and not pg.get("next"), pl
+print("✅ השלמת ההסדר: תשלום 2 ⇒ 2/3 (הבא = 3, עדיין פתוחה); תשלום 3 סוגר במקור ⇒ ההסדר הושלם 3/3, "
+      "החשבונית ירדה מהפתוחות")
+# מנהל 554 (בדיקות, «הבא» 2 מ-553): הסדר שהוחמץ — יוסי כהן (בדוי), חשבונית 900 ₪, 3 × 300 ₪, אושר ולא שולם כלום.
+#   השעון (DEMO_CLOCK=1, רק בשירות דמו) זז ליום האחרון של 7 ימי החסד ⇒ ריצת הבוקר ⇒ עדיין approved (בקרה, אין התראה);
+#   עוד יום ⇒ missed + התראת plan_missed אחת ב«דורש טיפול» + audit; ריצה שנייה באותו יום לא מכפילה את ההתראה.
+#   ההסדר של רונית (completed) לא נוגע. השעון זז רק כאן — בסוף הבדיקה, אחרי כל מה שתלוי בתאריך הדמו (TOTP/סשנים).
+YK = {"id": "dcl14", "name": "יוסי כהן (דמו)", "phone": "050-0000014", "emails": ["yossi@example.com"]}
+gpost("/_mock/documents", {"id": "demo14", "number": "2014", "type": 305, "amount": "900.00", "currency": "ILS",
+                           "documentDate": "2026-09-25", "dueDate": "2026-10-25", "client": dict(YK)})
+c_, sy = post("/sync", {}, AUTH)
+assert c_ == 200 and sy["open"] == 11, (c_, sy)
+c_, r4 = post("/inbound", {"channel": "sms", "sender": "050-0000014", "text": "אפשר לפרוס ל-3 תשלומים?"}, AUTH)
+assert c_ == 200 and r4.get("plan_id") and not r4["auto_sent"], r4
+c_, _ = post(f"/plans/{r4['plan_id']}/approve", {}, AUTH)
+assert c_ == 200, c_
+pm = {p["id"]: p for p in json.loads(get("/plans"))}[r4["plan_id"]]
+assert pm["status"] == "approved" and [i["amount_agorot"] for i in pm["installments"]] == [30000] * 3, pm
+from datetime import date as _d
+missed_notes = lambda: [m for m in json.loads(get("/owner/inbox")) if m["intent"] == "plan_missed"]
+today0 = _d.fromisoformat(json.loads(get("/dashboard"))["today"])
+due1 = _d.fromisoformat(pm["installments"][0]["due"])
+GRACE = 7
+c_, adv = post(f"/demo/advance?days={(due1 - today0).days + GRACE}", {}, AUTH)
+assert c_ == 200 and adv["trial_active"], (c_, adv)   # הניסיון נגמר ⇒ הסבב לא ירוץ ⇒ הבדיקה תיכשל בהסבר
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_
+pm = {p["id"]: p for p in json.loads(get("/plans"))}[r4["plan_id"]]
+assert pm["status"] == "approved" and not missed_notes(), ("הוחמץ כבר ביום האחרון של החסד", pm)
+c_, adv = post("/demo/advance?days=1", {}, AUTH)
+assert c_ == 200 and adv["trial_active"], (c_, adv)
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_
+c_, _ = post("/plan", {}, AUTH); assert c_ == 200, c_   # ריצה שנייה באותו יום — אין התראה כפולה
+plans_now = {p["id"]: p for p in json.loads(get("/plans"))}
+pm = plans_now[r4["plan_id"]]
+assert pm["status"] == "missed" and pm["progress"]["done"] == 0 and pm["progress"]["paid_agorot"] == 0, pm
+assert plans_now[r3["plan_id"]]["status"] == "completed", plans_now[r3["plan_id"]]   # ההסדר שהושלם לא נוגע
+mn = missed_notes()
+assert len(mn) == 1, mn
+print(f"✅ הסדר שהוחמץ (900 ₪, 3 × 300 ₪): ביום האחרון של {GRACE} ימי החסד עדיין פעיל; יום אחרי ⇒ «הוחמץ» "
+      "+ התראה אחת לבעל העסק (גם בריצה שנייה); ההסדר שהושלם לא נוגע")
 import http.client
 hc = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1]), timeout=5); hc.request("GET", "/landing")
 loc = hc.getresponse().getheader("location"); assert loc in ("/app/", "/ui"), f"/landing לא מפנה: {loc}"

@@ -34,6 +34,7 @@ import httpx
 
 from ..config import SafetyError
 from ..greeninvoice import TYPE_CREDIT, Invoice, Netting, _to_agorot, net_credits
+from ..jsonsafe import loads_obj
 from .base import IntegrationError, ProviderError, classify_status, guard_transport, jstr, parse_currency, safe_map
 from .sources import credits_on_doc, due_or_estimate, parse_il_date
 
@@ -108,7 +109,10 @@ class EZcountClient:
                                                "developer_email": self._dev, **payload})
         if r.status_code >= 400:
             raise classify_status(self.provider, r)
-        b = r.json()
+        try:   # מנהל 607: גוף לא-אובייקט / מקונן-עמוק ⇒ שגיאת ספק (נתפסת בסנכרון), לא AttributeError
+            b = loads_obj(r.content)
+        except ValueError as e:
+            raise ProviderError(self.provider, f"תשובה לא צפויה: {e}", retryable=False) from e
         if b.get("success") is not True:
             raise ProviderError(self.provider, str(b.get("errMsg") or b.get("error") or "success=false"))
         return b
@@ -126,6 +130,14 @@ class EZcountClient:
                     yield inv
             if len(rows) < self.page_size:
                 return
+        # מנהל 430: עמוד מלא אחרון ב-max_pages ⇒ עמוד בדיקה אחד. יש עוד ⇒ קודם עצירה שקטה ⇒ החובות שמעבר
+        # «נעלמו» ⇒ הסנכרון סגר אותם כשולמו. עכשיו נכשל בלי לסגור כלום (fail-closed).
+        probe = self._call({"types": list(DEBT_TYPES), "open_only": True,
+                            "page": self.max_pages + 1, "page_size": self.page_size})
+        if not [r for r in (probe.get("docs") or []) if isinstance(r, dict)]:
+            return
+        raise ProviderError(self.provider, f"page_cap: יותר מ-{self.max_pages * self.page_size:,} "
+                            "חשבוניות פתוחות — הסנכרון נעצר ולא נסגר אף חוב")
 
     def iter_credits(self) -> Iterator[Invoice]:
         """זיכויים (330) שלא בוטלו. נקודת החיפוש עצמה «לאמת» (ראו למעלה)."""

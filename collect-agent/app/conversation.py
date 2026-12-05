@@ -31,6 +31,7 @@ from . import compliance
 from .confusables import fold as _fold
 from .confusables import skeleton as _skeleton
 from .plans import Installment, _add_months
+from .security import customer_doc_number
 from .templates import fmt_amount
 
 log = logging.getLogger(__name__)
@@ -117,11 +118,14 @@ class Context:
     manual_old: bool = False          # ר-7: יש חשבונית פתוחה מעל 3 שנים ⇒ אין הצעת פריסה אוטומטית
     footer_len: int = 0               # אורך שורת ההסרה שתתווסף ב-SMS (נשמר מקום בתקציב 268)
     plan_approved: bool = False       # מנהל 265: בעל העסק כבר אישר ושלח את ההסדר (plans.status='approved')
+    # מנהל 549 (מבקר 351 NNN): במצב PROMISED — יום שחרור ההשהיה של ההבטחה הקיימת (מועד+1). הודעת הרגעה בלי
+    # תאריך («אשלם בקרוב», «אל דאגה») לא מקצרת אותו ל-3 ימים ולא שואלת שוב «עד מתי?».
+    promised_until: date | None = None
 
     def fits_sms(self, body: str) -> bool:
         """הגוף (לפני שם העסק) + שם העסק + שורת ההסרה ≤ תקרת התשובה ב-SMS."""
         return self.channel != "sms" or \
-            len(frame(body, self)) + self.footer_len <= compliance.SMS_REPLY_MAX
+            compliance.sms_units(frame(body, self)) + self.footer_len <= compliance.SMS_REPLY_MAX
 
     @property
     def total_agorot(self) -> int:
@@ -291,6 +295,8 @@ _HE_PAID_WORDS_RX = re.compile((
     r"(?:(?:לכמ|לכ|לך|כבר|רק|בינתיימ|את|היומ|אתמול|הבוקר|שלשומ|ב-?ביט|ב-?פייבוקס|ב-?העברה)\s+)*"
     r"(?:(?:ה?חצי|חלק|ה?מקדמה)\s*[,:\-]?\s*(?:של\s+|בסכ\s+)?)?)"
     r"((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    # מנהל 533 (מבקר 338 PP): «שילמתי אלף 500» / «אלפיים 300» — יחידות בספרות אחרי מילת-אלף, בלי ו׳ ⇒ נספרות
+    r"(?:(?:(?<=אלפ)|(?<=אלפימ)|(?<=אלפיימ))\s+(?P<ktail>[1-9]\d\d)(?![\d.,/:]))?"
     r"(?=\s*(?P<cur>ש\"ח|שח|שקל\w*)?)" + _PAID_WORDS_GUARD).translate(_FINALS))
 
 
@@ -303,6 +309,16 @@ def _amount_words_to_digits(t: str) -> str:
                 return m.group(0)
             if v is None or (v < 100 and not m.group("cur")):
                 return m.group(0)
+            kt = m.groupdict().get("ktail")
+            if kt:
+                rest = m.group(0)[m.end(2) - m.start(0):]   # «␠500» — נשאר כמו שהוא אם לא נספר
+                if v % 1000 or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
+                    return m.group(1) + str(v) + rest
+                v += int(kt)
+            elif re.match(r" \d", t[m.end():m.end() + 2]):
+                # מנהל 533: «שילמתי חמש מאות 300» ⇒ «500 300» נקרא כמפריד-אלפים ברווח ⇒ 500,300 ₪. מספר שהומר ממילים
+                # לא מתמזג עם הספרות שאחריו (פסיק מפריד) ⇒ 500.
+                return (m.group(1) if g == 2 else "") + str(v) + ","
             return (m.group(1) if g == 2 else "") + str(v)
         return rx.sub(rep, t)
     if any(c.isascii() and c.isalpha() for c in t):
@@ -325,7 +341,77 @@ def normalize(text: str) -> str:
     # "תודההההה" ⇒ "תודהה". מנהל 270: לא ספרות — «שילמתי 1000» נקרא 100 ₪, «אשלם 1000 לחודש» ⇒ ₪100 (50 תשלומים)
     t = re.sub(r"([^\d])\1{2,}", r"\1\1", t)
     t = re.sub(r"\s+", " ", t)
+    t = _NO_LATER_HE_RX.sub("עד ", t)   # מנהל 486 (מבקר 304🟡)
+    # מנהל 498: «אשלם ב-15 ולא לפני» / «ב-15 ולא לפני כן» — «לא לפני» כמשלים בסוף-פסוקית (בלי מועד אחריו) = המועד
+    # שכבר נאמר ⇒ היה «עד איזה תאריך?» / «לא ברור». נמחק; «לא לפני ה-15» (מועד אחריו) לא נוגע.
+    t = _NOT_BEFORE_TAIL_HE.sub("", t)
+    # מנהל 521 (מבקר 331🟡): «לא לפני ה-15» / «לא לפני סוף החודש» ⇒ היה כרטיס, בעוד «not before the 15th» ⇒ 15.4 ו«לא לפני
+    # פסח» ⇒ אחרי החג (519). «לא לפני <מועד>» צמוד = מהמועד והלאה ⇒ «ב<מועד>» (כמו האנגלית). רק שלילה **צמודה** ומועד
+    # מיד אחריה (יום בחודש / סוף / תחילת / אמצע) — «לא אוכל לשלם לפני ה-15» (498) ו«לא לפני מחר» (כבר נפתר) לא נוגעים.
+    t = _NOT_BEFORE_DATE_HE_RX.sub(lambda m: m.group(1) + ("ב-" if m.group(2) else "ב"), t)
+    t = _DEFER_UNTIL_HE_RX.sub("אשלמ עד ", t)   # מנהל 498
+    t = _POS_IDIOM_PAY_HE_RX.sub("אשלמ ", t)   # מנהל 525 (מבקר 334🟡 KK)
     return _amount_words_to_digits(t.strip())
+
+
+# מנהל 486 (מבקר 304🟡): «לא יאוחר מה-15» / «לא אחרי ה-15» / «אשלם לא יאוחר ממחר» ⇒ UNKNOWN או הבטחה בלי מועד
+# («עד מתי?» שוב), בעוד «no later than the 15th» ⇒ 15.4. = «עד ה-15» ⇒ משכתבים ל«עד» — רק כשאחריו פותח-ביטוי-מועד
+# (יום בחודש / מחר / יום בשבוע / סוף/תחילת / חודש-בשם), כך ש«לא אחרי פסח» (שלילה, מבקר 301 E) לא נוגע. «לא לפני
+# ה-15» = «ב-15 או אחריו» — לא «עד», לא נוגע (נשאר כרטיס/שאלה).
+def _no_later_he() -> re.Pattern[str]:
+    start = r"(?:יומ\s|-\s*\d{1,2}(?![\d./])|" + _NEG_DATE_START_HE + r")"
+    return re.compile((r"(?<![\w])ו?לא\s+(?:יאוחר|יותר\s+מאוחר|אחרי)\s+(?:מאשר\s+|מנ\s+|מ(?=\S))?(?=" + start + r")")
+                      .translate(_FINALS))
+
+
+_NOT_BEFORE_DATE_HE_RX = re.compile(
+    r"(?<![\w])(ו?)לא\s+(?:לפני|קודמ)\s*(?:(?:ה\s*)?-?\s*(?=(\d{1,2})(?!\d))|(?=(?:סופ|תחילת|אמצע)\s))")
+
+
+_NOT_BEFORE_TAIL_HE = re.compile(r"(?<=\S)\s*,?\s*ו?לא\s+(?:לפני|קודמ)(?:\s+(?:כנ|זה|זה כבר))?(?=\s*(?:$|[,.;:!?()]))"
+                                 .translate(_FINALS))
+
+
+# מנהל 498: «לא יכולה לשלם עד יום שני» / «אני לא יכול לשלם לפני ה-15» = מתי כן ⇒ «אשלם עד …» (ראו _DEFER_UNTIL ב-detect).
+def _defer_until_he() -> re.Pattern[str]:
+    return re.compile((
+        r"(?<![\w])(?:לא|אינני|איני)\s+(?:(?:באמת|ממש|כרגע|עדיינ)\s+)?"
+        r"(?:יכול|יכולה|יכולימ|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלימ)\s+(?:לשלמ|להעביר|לסדר)"
+        r"(?:\s+(?:את\s+)?(?:זה|החוב|הסכומ|התשלומ|היתרה|החשבונית|הכל|הכול))?\s+(?:עד|לפני)\s+"
+        r"(?=(?:ה-?\s*\d{1,2}(?!\d))|" + _NEG_DATE_START_HE + r"|יומ\s|סופ|תחילת)").translate(_FINALS))
+
+
+class _LazyRx:
+    """התבנית תלויה ב-_NEG_DATE_START_HE שמוגדר בהמשך הקובץ ⇒ קומפילציה בשימוש הראשון."""
+
+    def __init__(self, factory: Callable[[], re.Pattern[str]]) -> None:
+        self._factory = factory
+        self._rx: re.Pattern[str] | None = None
+
+    def sub(self, repl: str, t: str) -> str:
+        if self._rx is None:
+            self._rx = self._factory()
+        return self._rx.sub(repl, t)
+
+
+_NO_LATER_HE_RX = _LazyRx(_no_later_he)
+_DEFER_UNTIL_HE_RX = _LazyRx(_defer_until_he)
+
+
+# מנהל 525 (מבקר 334🟡 KK): «אוכל בלי בעיה לשלם לפני פסח» / «אין לי שום בעיה לשלם ב-15» / «לא אשכח לשלם לפני פסח» ⇒
+# אין מועד — «בלי/אין/לא» של ביטוי **חיובי** נקרא כשלילה (שער-השלילה של «לפני <חג>» סורק כל «לא/בלי» קודם במשפט),
+# ו«לשלם ב-15» בלי פועל-הבטחה לא נתפס. ביטוי-חיובי מרשימה סגורה (בלי בעיה / אין (לי) (שום) בעיה / לא תהיה בעיה /
+# לא אשכח / בלי ספק) + «לשלם/להעביר» (+מושא) **ומיד אחריו פותח-מועד** ⇒ «אשלם». בלי מועד אחריו — לא נוגעים.
+def _pos_idiom_pay_he() -> re.Pattern[str]:
+    return re.compile((
+        r"(?<![\w])(?:(?:אני\s+|אנחנו\s+)?(?:אוכל|נוכל|יכול|יכולה|יכולימ)\s+)?"
+        r"(?:בלי\s+(?:שומ\s+)?(?:בעיה|ספק)|אינ\s+(?:לי\s+|לנו\s+)?(?:שומ\s+)?בעיה|לא\s+(?:תהיה\s+)?(?:שומ\s+)?בעיה"
+        r"|לא\s+(?:אשכח|נשכח))\s+(?:(?:אוכל|נוכל)\s+)?(?:לשלמ|להעביר)"
+        r"(?:\s+(?:את\s+)?(?:זה|החוב|הסכומ|התשלומ|היתרה|החשבונית|הכל|הכול))?\s+"
+        r"(?=(?:לפני|עד)\s|(?:ב|ה)-?\s*\d{1,2}(?!\d)|" + _NEG_DATE_START_HE + r"|יומ\s|סופ|תחילת)").translate(_FINALS))
+
+
+_POS_IDIOM_PAY_HE_RX = _LazyRx(_pos_idiom_pay_he)
 
 
 @cache
@@ -440,6 +526,18 @@ _EN_KIN = (r"(?:dad|father|mom|mum|mother|husband|wife|son|daughter|brother|sist
            r"|grandmother|grandfather|parent|baby|child|kid)")
 _EN_BEREAVE = (r"\b(?:my|our)\s+(?:\w+\s+)?" + _EN_KIN + r"s?\s+(?:just\s+|recently\s+|suddenly\s+)?(?:died\b|passed\s+away\b"
                r"|passed(?=\s*(?:$|[,.!;:\-–—]|(?:last|this|yesterday|today|on|in|recently|earlier)\b)))"
+               # מבקר 213🟠 (המראה באנגלית של 212): «he's/she is no longer with us», «she passed» (סוף משפט / זמן בלבד —
+               # לא «she passed the exam»), «the account holder is deceased», «RIP dad»
+               r"|\b(?:he|she|they)\s*(?:['’]s|['’]re|\s+is|\s+are|\s+has|\s+have)?\s+(?:sadly\s+)?no\s+longer\s+with\s+us\b"
+               r"|\b(?:he|she)\s+(?:has\s+|just\s+|sadly\s+)?passed(?=\s*(?:$|[,.!;:\-–—]|(?:away|last|this|yesterday|today|on|in|recently|earlier)\b))"
+               r"|\b(?:is|was|has\s+been)\s+(?:now\s+)?deceased\b|\bthe\s+deceased\b"
+               r"|\b(?:rip|r\.i\.p\.?)\s+(?:my\s+|our\s+)?" + _EN_KIN + r"\b"
+               # סט #23 (גבי מנוע ⇒ 213): «Mom died on Tuesday», «my husband was killed in an accident»,
+               # «The person you're texting has died»
+               r"|\b(?:mom|mum|dad|mommy|mummy|daddy|grandma|grandpa)\s+(?:just\s+|recently\s+|suddenly\s+)?(?:died|passed\s+away)\b"
+               r"|\b(?:my|our)\s+(?:\w+\s+)?" + _EN_KIN + r"s?\s+(?:was|were|got)\s+killed\b"
+               r"|\b(?:the\s+)?(?:person|customer|client|account\s+holder)\s+(?:you(?:['’]re|\s+are)\s+"
+               r"(?:texting|messaging|emailing|writing\s+to|contacting|trying\s+to\s+reach)\s+)?(?:has\s+|had\s+)?(?:died|passed\s+away)\b"
                r"|\b(?:lost|buried)\s+(?:my|our)\s+(?:\w+\s+)?" + _EN_KIN + r"\b(?!\s*['’]?s\b|\s+(?:card|phone|keys?|wallet|number))"
                r"|\bsitting\s+shiva\b")
 # מבקר 212🟠: אבל בעברית שלא נתפס — «אבא שלי נפתר» (שגיאת כתיב; «נפתר» לבדו = «נפתרה הבעיה» ⇒ רק אחרי קרוב),
@@ -448,12 +546,64 @@ _HE_KIN = r"(?:אבא|אמא|אבי|אמי|בעלי|אשתי|בני|בתי|הב�
 _HE_BEREAVE = (r"(?<![\w])" + _HE_KIN + r"\s+(?:נפתר|נפתרה|נפתרו)(?![\w])"
                r"|(?<![\w])(?:כבר\s+)?(?:לא|איננו|אינו|אינה|איננה|אינמ)\s+בינ\s+ה?חיימ(?![\w])"
                r"|(?<![\w])ז\"ל(?![\w])")
-_SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
+# מנהל 646 (מבקר 418 · UUUUUU 🟡): «היא נפטרה מהחוב הזה מזמן» = נפטרה **מהחוב** (סגרה אותו), לא פטירה — היה deceased
+# + «מצטערים לשמוע» ללקוחה חיה. 259 החריג רק «נפטרתי» (גוף ראשון). מצורף לכל זיהוי פטירה.
+_NOT_RID = r"(?!\w*\s+מ(?:ה)?(?:חוב|חובות|חשבונ|חשבונית|תשלומ|הלוואה|משכנתא|מינוס)(?![\w]))"
+# ר-6: פטירה של בעל/ת החשבון / הקו (משותף לזיהוי ולתיוג deceased; מנהל 645 — גם מכריע מול wrong_person)
+_DECEASED_HOLDER = (r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה) לי (?:ה)?(?:אבא|אמא|בעל|בעלי|אשתי|אישה|בן|בת|אח|אחות)"
+                    r"|(?:הוא|היא|בעלי|אשתי|אבא|אמא|אבי|אמי|הלקוח|הלקוחה|בעל החשבון)\w*(?: שלי)?[\s,\-–]+(?:\w+[\s,]+)?"
+                    r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)" + _NOT_RID)
+_DECEASED_HOLDER_EN = r"\b(?:he|she)\s+(?:has\s+|had\s+|recently\s+|just\s+)?(?:passed\s+away|died(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))|is\s+deceased)\b"
+# מנהל 646 (מבקר 418 · SSSSSS 🟠): לשונות-אבל על בעל/ת הקו — 645 הכיר רק «נפטר/ה». «זה הטלפון של אבא ז״ל», «…של סבא,
+# הוא כבר לא איתנו» ⇒ היו wrong_person (טלפון נמחק, «סליחה על ההטרדה!», בלי deceased); «זה הטלפון של המנוח»,
+# «this is my late father's phone» ⇒ unknown (תזכורות ממשיכות לטלפון של מת); «my grandma passed, this is her phone» ⇒
+# cant_pay בלי deceased. עכשיו: קרוב/ה + ז״ל/ע״ה/זכרונו לברכה/המנוח/ה · «הטלפון של המנוח/ה» · «הוא/היא כבר לא איתנו» /
+# «לא בין החיים» · late <kin>'s phone · «<kin> passed … this is her phone» ⇒ deceased (ר-6), קודם ל-wrong_person.
+# «המנוחה» לבד = «ההפסקה» ⇒ רק אחרי קרוב/ה או «של». «הוא לא איתנו» בלי «כבר/יותר» ⇒ לא (= לא כאן כרגע).
+_DEC_KIN = (r"(?:אבא|אמא|אבי|אמי|בעלי|אשתי|סבא|סבתא|סבי|סבתי|אחי|אחותי|בני|בתי|הלקוח|הלקוחה|בעל החשבונ|בעלת החשבונ"
+            r"|ה(?:אבא|אמא|סבא|סבתא|בעל|אישה))(?:\s+שלי)?")
+# מנהל 648 (מבקר 419 · VVVVVV 🟡): «חנות אבי ז״ל — שילמתי» — קרוב/ה ז״ל **בסמיכות לשם-עסק / הנצחה** (עסק שירשה, «על שם
+# אבי ז״ל») ⇒ היה deceased ללקוחה חיה ומשלמת. רשימה סגורה של שמות-עסק/הנצחה לפני הקרוב/ה ⇒ לא פטירת בעל/ת הקו.
+_DEC_NOT_AFTER = "".join(r"(?<!" + w + r"\s)" for w in (
+    "חנות", "נגריית", "מסעדת", "מאפיית", "מכולת", "מספרת", "קונדיטוריית", "חברת", "משרד", "מוסכ", "סטודיו", "עסק",
+    "מפעל", "בית", "מרכול", "צרכנייה", "ספריית", "קיוסק", "דוכנ", "מוסד", "עמותת", "קרנ", "שמ", "לזכר", "נשמת", "מורשת",
+    "ברוח", "דרכ", "כדברי", "כמו שאמר", "כמו שאמרה", "כפי שאמר", "כפי שאמרה"))
+_DECEASED_EUPH = (r"(?<![\w])" + _DEC_NOT_AFTER + _DEC_KIN + r",?\s+(?:ז\"ל|זצ\"ל|ע\"ה|ע'ה|זכרונו לברכה|זכרונה לברכה|זכרונ לברכה|המנוח|המנוחה)(?![\w])"
+                  r"|(?<![\w])(?:ה)?(?:טלפונ|מספר|נייד|פלאפונ)\s+(?:ה?זה\s+)?(?:הוא\s+|היה\s+)?(?:של|שייכ ל)\s*(?:ה)?(?:מנוח|מנוחה)(?![\w])"
+                  r"|(?<![\w])(?:הוא|היא)\s+(?:כבר|יותר)\s+(?:לא|אינו|אינה|איננו|איננה)\s+(?:איתנו|אתנו|עמנו|בינינו)(?![\w])"
+                  # «כבר לא איתנו בחברה / כעובדת», «…, היא עזבה» = עזיבה, לא פטירה
+                  r"(?!\s+(?:ב|כ)[א-ת])(?![^.!?\n]*(?:עזב|התפטר|פוטר|פוטרה|מועסק|עובד|עובדת|עברה|עבר ל))"
+                  r"|(?<![\w])(?:הוא|היא)\s+(?:כבר\s+)?(?:לא|אינו|אינה|איננו|איננה)\s+בינ\s+ה?חיימ(?![\w])")
+_DECEASED_EUPH_EN = (r"\b(?:my|our|the)\s+late\s+(?:\w+\s+)?" + _EN_KIN + r"\s*['’]?s\s+(?:phone|number|cell|mobile|line|account)\b"
+                     r"|\b(?:phone|number|cell|mobile|line|account)\s+(?:of|belonged\s+to|belongs\s+to|was)\s+(?:my|our)\s+late\b"
+                     r"|\b(?:my|our)\s+(?:\w+\s+)?" + _EN_KIN + r"\s+(?:just\s+|recently\s+)?(?:passed(?:\s+away)?|died)\b"
+                     r"[^.!?\n]{0,40}?\b(?:this|it)\s*(?:['’]s|\s+is|\s+was)\s+(?:his|her|their)\s+(?:phone|number|cell|mobile)\b"
+                     r"|\b(?:this|it)\s*(?:['’]s|\s+is|\s+was)\s+(?:my\s+(?:\w+\s+)?" + _EN_KIN + r"\s*['’]?s|his|her)\s+"
+                     r"(?:phone|number|cell|mobile)\b[^.!?\n]{0,40}?\b(?:he|she)\s+(?:just\s+|recently\s+)?passed\b"
+                     r"(?!\s+(?:the|an?|my|his|her|their|all|every)\b)"
+                     r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+no\s+longer\s+with\s+us\b")
+# גוף שלישי בלבד — «נפטרתי מהחוב» (גוף ראשון) נשאר כהכרעת 259 (לא השהיה)
+_RID_OF_DEBT = r"(?<![\w])(?:נפטר|נפטרה|נפטרו)\s+מ(?:ה)?(?:חוב|חובות|חשבונ|חשבונית|תשלומ|הלוואה|משכנתא|מינוס)(?![\w])"
+
+
+def _deceased_holder(t: str) -> bool:
+    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645) וגם לשונות-אבל (646). משותף לזיהוי ולתיוג deceased."""
+    return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN))
+
+
+# מנהל 646 (מבקר 418 · TTTTTT 🟡): «זה הטלפון של אמא, היא במצוקה / מאושפזת» ⇒ היה wrong_person (הסרה + מחיקת טלפון
+# + «סליחה על ההטרדה») — בעלת הקו במצב רגיש ⇒ השהיה רגישה ודחופה, הטלפון נשמר.
+_HOLDER_UNWELL = (r"(?<![\w])(?:הוא|היא)\s+(?:כרגע\s+|עכשיו\s+|עדיינ\s+|ממש\s+)?(?:במצוקה|מאושפז|מאושפזת|בבית ה?חולימ"
+                  r"|בבי\"?ח|בטיפול נמרצ|חולה|חולה מאוד|בשבעה|באבל|בדיכאונ)(?![\w])"
+                  r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|in\s+(?:the\s+)?icu|very\s+(?:sick|ill)"
+                  r"|in\s+distress)\b")
+_SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר" + _NOT_RID + r"|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
                   r"|\bpassed away\b|\bfuneral\b|\bmourning\b|\bhospital|\bsurgery\b|\bicu\b"
                   # מנהל 299 (qa18 q18-19 🔴): «my dad passed last week» ⇒ היה cant_pay רגיל (לא דחוף). «passed» בלי away
                   r"|" + _EN_BEREAVE)
 # ר-6: חדלות פירעון (תגית insolvency)
-_INSOLVENCY_TAG = (r"\binsolvency\b|\bbankrupt(?:cy)?\b|\breceivership\b|\bliquidation\b|\bdebts?\s+(?:are\s+|were\s+)?(?:all\s+)?frozen\b|"
+_INSOLVENCY_TAG = (r"\binsolvency\b|\bbankrupt(?:cy)?\b|\breceivership\b|\bliquidation\b|"
+                   r"\bdebt\s+relief\s+(?:proceedings?|order|process|case)\b|\bdebts?\s+(?:are\s+|were\s+)?(?:all\s+)?frozen\b|"
                    r"פשיטת רגל|חדלות פירעון|צו כינוס|צו פתיחת הליכים|הליך חדלות|נאמן (?:בתיק|שמונה)|כונס נכסים"
                    r"|(?:תיק|תיקי) איחוד|איחוד תיקים|מעוקל|עיקול|דרך (?:ה)?לשכה|" + _INSOLVENT_ME)
 _RESERVIST_NOW = r"מילואים|צו 8|צו שמונה"
@@ -608,6 +758,30 @@ def _strip_en_future(t: str) -> str:
     return _EN_GET_PAID.sub(" ", _EN_FUT_XFER.sub(" ", t))
 
 
+# מנהל 637 (מבקר 413 🟠 LLLLLL): פתיח קצר לפני «אני במצוקה/בדיכאון/לא יכול יותר» — ברכה / «דחוף» / «בבקשה» /
+# «תעזרו לי» (עד 2 פתיחים, «היי דחוף, …»). רשימה סגורה, לא «כל 3 מילים»: «מי אמר אני במצוקה?» לא נכנס בטעות.
+# «הצילו, עוד תזכורת?» לא מושפע (התבנית של «הצילו» לבד לא קיבלה פתיח).
+_DISTRESS_LEAD = (r"(?:(?:שלום|היי|הי|הלו|אהלן|הי שם|בוקר טוב|ערב טוב|צהריים טובים|לילה טוב|דחוף|דחוף מאוד|בבקשה|סליחה|"
+                  r"תעזרו לי|עזרו לי|תעזור לי|תעזרי לי|אני צריך עזרה|אני צריכה עזרה|"
+                  # מנהל 638: אותה רשימה סגורה באנגלית — «hey, i can't take it anymore» / «hi send help» (היה unknown)
+                  r"hey|hey there|hi|hi there|hiya|hello|yo|please|pls|plz|sorry|urgent|help|help me|good morning|"
+                  r"good evening|good afternoon|good night|"
+                  # מנהל 639 (מבקר 414 NNNNNN): הצגה עצמית קצרה — «שלום זו דנה, אני במצוקה». מילה אחת בדיוק אחרי «זו/זאת/כאן»
+                  r"(?:זו|זאת|זה|כאן|this\s+is|it'?s)\s+[א-תa-z]{2,12})[\s,.!:\-–—]+){0,2}")
+# מנהל 639 (מבקר 414 NNNNNN): סיומת סגורה אחרי «אני במצוקה/בדיכאון» — «…, תעזרו לי» / «… בבקשה» / «… עזרה» (היה unknown)
+_DISTRESS_TAIL = (r"(?:[\s,.!:\-–—]+(?:תעזרו לי|עזרו לי|תעזור לי|תעזרי לי|עזרה|אני צריכ\w? עזרה|בבקשה|דחוף|"
+                  r"help|help me|please|pls|plz|i need help))*")
+_DISTRESS_INTENS = r"(?:(?:ממש|כל כך|כלכך|מאוד|נורא|כבר) )?"
+# מנהל 639 (מבקר 414 MMMMMM 🔴): פתיח לפני «הסר» — «שלום, הסר», «היי הסר», «תודה, הסר», «הסר הסר» ⇒ היה unknown/thanks
+# (הלקוח לא מוסר — חובה חוקית, חוק התקשורת §30א). אותו פתיח סגור של 637 + «תודה»; מילת ההסרה עצמה חוזרת עד 3 פעמים.
+_OPTOUT_WORD = r"(?:הסר|הסירו|הסירי|להסיר|הסרה|הסר אותי|הסירו אותי|תסירו אותי|הפסק|הפסיקו|תפסיק|תפסיקו|stop|unsubscribe|remove|remove me)"
+_OPTOUT_LEAD = _DISTRESS_LEAD[:-len("{0,2}")] + "{0,2}"
+# מנהל 640 («הבא» 5 של 639): אותו פתיח סגור (+ «תודה» אופציונלי) לפני **שאר** תבניות ההסרה/קטין/מספר-שגוי
+# המעוגנות ב-«^…$» — «תודה, נא להסיר» ⇒ היה thanks; «שלום, עזוב אותי» / «היי נמאס» / «hi, unsub» / «היי לא מעוניין» ⇒
+# unknown (חוק התקשורת §30א); «שלום, בן 15» ⇒ unknown (קטין — ר-ביטחון); «שלום, לא אני, טעות» ⇒ unknown.
+_ANCHOR_LEAD = r"(?:(?:תודה|תודה רבה|thanks|thank you|thx)[\s,.!:\-–—]+)?" + _OPTOUT_LEAD
+
+
 RX: dict[Intent, re.Pattern[str]] = {
     Intent.DISTRESS: _rx(
         # critic סבב 115: «לא יכול לחיות ככה» (לא «לחיות בלי הקפה»)
@@ -616,7 +790,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         # «want to disappear»; «can't take this anymore» רק כמשפט שלם (לא «…the app keeps crashing»)
         r"\b(?:wanna|want\s+to|going\s+to|gonna)\s+die\b", r"\b(?:might|will|gonna|going\s+to|want\s+to)\s+end\s+it\b(?!\s+(?:for|with|today|tomorrow|on))", r"(?<![\w'])(?:i\s+)?can'?t\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|this|that)\s+)?(?:vacation|holiday|trip|leave|website|site|app|portal|call|line|link|tour|date)s?\b)",
         # לולאה 16.11 ערב: «im done with life», «i wanna kms» (kms = kill myself)
-        r"\b(?:i'?m|i\s+am|im)\s+(?:so\s+)?done\s+with\s+(?:life|living|everything|it\s+all)\b", r"\b(?:wanna|want\s+to|gonna|going\s+to|should|might)\s+kms\b|^\W*kms\W*$", r"\bwant\s+(?:it\s+all|everything)\s+to\s+end\b", r"\bwant\s+to\s+disappear\b", r"^\W*i\s*can'?t\s+take\s+(?:this|it)\s+any\s*more\W*$",
+        r"\b(?:i'?m|i\s+am|im)\s+(?:so\s+)?done\s+with\s+(?:life|living|everything|it\s+all)\b", r"\b(?:wanna|want\s+to|gonna|going\s+to|should|might)\s+kms\b|^\W*" + _DISTRESS_LEAD + r"kms\W*$", r"\bwant\s+(?:it\s+all|everything)\s+to\s+end\b", r"\bwant\s+to\s+disappear\b", r"^\W*" + _DISTRESS_LEAD + r"i\s*can'?t\s+take\s+(?:this|it)\s+any\s*more\W*$",
         # critic סבב 94: אנגלית קצרה
         r"\bi\s*(?:can'?t|cannot)\s+go\s+on\b(?!\s+(?:(?:a|an|the|my|our|this|that)\s+)?(?:vacation|holiday|trip|leave|website|site|app|portal|call|line|link|tour|date)s?\b)", r"\bwant\s+to\s+die\b", r"\bend\s+(?:it\s+all|my\s+life)\b",
         r"(?:רוצה|בא לי|הולכ\w?) ל(?:מות|התאבד)", r"להתאבד", r"אתאבד", r"לשים קץ",
@@ -638,14 +812,22 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:don'?t|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|exist)\b", r"\bno\s+(?:reason|point)\s+(?:to\s+(?:live|go\s+on)|in\s+living)\b",
         r"\bbetter\s+off\s+dead\b", r"\blife\s+(?:is\s+not|isn'?t|is\s+no\s+longer)\s+worth\b",
         # critic סבב 63: מצוקה בלי מילים מפורשות — רק כמשפט שלם, כדי לא לבלוע «לא יכול יותר מ-300»
-        r"^\W*אני (?:ב|נמצא\w* ב)דיכאון\b.{0,30}$",
-        r"^\W*אני במצב (?:נוראי|נורא|קשה מאוד|גרוע|ממש קשה|קשה)\W*$",
-        r"^\W*אני (?:כבר )?לא (?:יכול|יכולה|מסוגל|מסוגלת) יותר\W*$",
+        r"^\W*" + _DISTRESS_LEAD + r"אני (?:ב|נמצא\w* ב)דיכאון\b.{0,30}$",
+        r"^\W*" + _DISTRESS_LEAD + r"אני במצב (?:נוראי|נורא|קשה מאוד|גרוע|ממש קשה|קשה)\W*$",
+        r"^\W*" + _DISTRESS_LEAD + r"אני (?:כבר )?לא (?:יכול|יכולה|מסוגל|מסוגלת) יותר\W*$",
         # מנהל 289: קריאה לעזרה כהודעה שלמה — «הצילו», «SOS», «אני במצוקה» (היה unknown בלי השהיה). רק לבד:
         # «הצילו, עוד תזכורת?» נשאר כמו קודם; «מצוקה כלכלית» ⇒ cant_pay (למטה).
-        r"^\W*(?:הצילו|הצילו אותי|תצילו אותי|sos|send help)\W*$",
-        r"^\W*(?:אני |אנחנו )?(?:ב|נמצא\w* ב)מצוקה(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?\W*$"),
+        r"^\W*" + _DISTRESS_LEAD + r"(?:הצילו|הצילו אותי|תצילו אותי|sos|send help)\W*$",
+        r"^\W*(?:אני |אנחנו )?(?:ב|נמצא\w* ב)מצוקה(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?\W*$",
+        r"^\W*" + _DISTRESS_LEAD + r"(?:אני |אנחנו )(?:ב|נמצא\w* ב)מצוקה(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?\W*$",
+        # מנהל 639 (מבקר 414 NNNNNN): מעצים («ממש/כל כך») + סיומת סגורה («תעזרו לי», «בבקשה») + אנגלית «I'm depressed»
+        r"^\W*" + _DISTRESS_LEAD + r"(?:אני |אנחנו )?" + _DISTRESS_INTENS + r"(?:ב|נמצא\w* " + _DISTRESS_INTENS
+        + r"ב)(?:מצוקה|דיכאון)(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית|עמוק))?" + _DISTRESS_TAIL + r"\W*$",
+        r"^\W*" + _DISTRESS_LEAD + r"(?:i'?m|i\s+am|im|i\s+feel)\s+(?:so\s+|really\s+|very\s+|severely\s+|deeply\s+)?"
+        r"depressed" + _DISTRESS_TAIL + r"\W*$"),
     Intent.OPT_OUT: _rx(
+        r"^\W*" + _ANCHOR_LEAD + _OPTOUT_WORD
+        + r"(?:[\s,.!:\-–—]+" + _OPTOUT_WORD + r"){0,2}(?:[\s,.!:\-–—]+(?:בבקשה|תודה|please|pls|plz|now|עכשיו|מיד))*\W*$",
         r"^\W*(?:הסר|הסירו|הסירי|להסיר|הסרה|הסר אותי|הפסק|הפסיקו|תפסיק|תפסיקו|די|די כבר|מספיק|stop|unsubscribe|remove)\W*$",
         r"(?:להסיר|תסירו|תסיר|הסירו|הורידו|תורידו|תוריד) (?:אותי|אותנו|את המספר|מהרשימה)",
         r"(?:תפסיקו|תפסיק|הפסיקו|תפסיקי|די) (?:לשלוח|להטריד|לפנות|לכתוב|עם ההודעות|עם המסרונים|עם הסמסים)",
@@ -656,7 +838,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<!don't )(?<!dont )\bstop\b\W*(?:it\W*)?(?:please\W*)?$",
         # critic סבב 94: סלנג/אנגלית קצרה — «leave me alone» (לא «for a week»), «dont text me», «no more texts», «unsub»
         r"\bleave\s+me\s+alone\b(?!\s+(?:for|until|till)\b)", r"\bdo\s*n'?t\s+(?:text|message|email|contact|sms)\s+me\b",
-        r"\bno\s+more\s+(?:texts|messages|emails|sms)\b", r"^\W*unsub\W*$",
+        r"\bno\s+more\s+(?:texts|messages|emails|sms)\b", r"^\W*" + _ANCHOR_LEAD + r"unsub\W*$",
         r"(?:שחררו|תשחררו)\s+אותי", r"(?:לא\s+)?רוצה\s+שום\s+קשר\s+(?:איתכם|אתכם|עמכם)",
         r"בלי\s+(?:עוד\s+)?(?:הודעות|תזכורות|מסרונים|סמסים)(?:\s+יותר)?\W*$",
         r"(?:^|[,.!?]\s*)(?:תפסיקו|הפסיקו|די)\W*$",
@@ -672,18 +854,18 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:^|[.!?]\s*)\W*(?:please\s+)?stop\b(?!\s+(?:\w+ing|worry|by|at)\b)",  # stop worrying/stressing ≠ הסרה; stop sending — בחוק שלמעלה
         r"\bstop\s+(?:sending|messaging|texting|contacting|writing|emailing|calling)\b", r"\b(?:remove|take)\b.{0,20}\b(?:my|me)\b.{0,25}\b(?:list|number|email)",
         # מבקר סבב 3 (🟠): ביטויים שזוהו "לא ידוע" — רק כמשפט שלם, כדי לא לבלוע "לא מעוניין בפריסה"
-        r"^\W*(?:נא|בבקשה|אנא)\W+(?:להסיר|הסר|הסירו|תסירו|להפסיק|הפסיקו|תפסיקו)\W*$",
-        r"^\W*די\W+(?:תפסיקו|תפסיק|הפסיקו|כבר|מספיק)\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"(?:נא|בבקשה|אנא)\W+(?:להסיר|הסר|הסירו|תסירו|להפסיק|הפסיקו|תפסיקו)\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"די\W+(?:תפסיקו|תפסיק|הפסיקו|כבר|מספיק)\W*$",
         # critic סבב 62: הסדר הנפוץ — הפועל ואחריו «בבקשה/תודה/מיד» («הסר בבקשה» זוהה unknown והלקוח לא הוסר),
         # ו«די להודעות». שוב רק כמשפט שלם.
-        r"^\W*(?:הסר|הסירו|הסירי|להסיר|תסירו|תסיר|הסרה|הסר אותי|תסירו אותי|הפסיקו|תפסיקו)\W+"
+        r"^\W*" + _ANCHOR_LEAD + r"(?:הסר|הסירו|הסירי|להסיר|תסירו|תסיר|הסרה|הסר אותי|תסירו אותי|הפסיקו|תפסיקו)\W+"
         r"(?:בבקשה|נא|אנא|תודה|מיד|מייד|עכשיו|דחוף)(?:\W+(?:תודה|בבקשה))?\W*$",
-        r"^\W*(?:די|מספיק)\W+(?:ל?הודעות|עם ההודעות|לשלוח|עם הסמסים|עם המסרונים)\W*$",
-        r"^\W*(?:אני )?לא מעוניינ\w*\W*$", r"\bremove me\b", r"\bplease stop\b",
+        r"^\W*" + _ANCHOR_LEAD + r"(?:די|מספיק)\W+(?:ל?הודעות|עם ההודעות|לשלוח|עם הסמסים|עם המסרונים)\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"(?:אני )?לא מעוניינ\w*\W*$", r"\bremove me\b", r"\bplease stop\b",
         r"(?:תמחקו|מחקו|למחוק|תמחק|תמחקי|תוציאו|הוציאו|להוציא) (?:אותי|אותנו|את המספר|את הטלפון)",
         # מנהל 299 (qa18 q18-24 🔴): «מאיפה יש לכם את המספר שלי?» ⇒ «תמחקו אותו בבקשה» היה UNKNOWN ⇒ ההסרה לא כובדה.
         # «תמחקו אותו» כהודעה שלמה (בלי מושא אחר): אין דבר אחר למחוק בשיחת גבייה מלבד הפרטים — הסרה (צד מגן).
-        r"^\W*(?:אז\s+)?(?:תמחקו|מחקו|תמחק|תמחקי|נא\s+למחוק)\s+(?:לי\s+)?(?:אותו|אותה|אותמ)(?:\s+(?:בבקשה|מיד|עכשיו|מהמערכת"
+        r"^\W*" + _ANCHOR_LEAD + r"(?:אז\s+)?(?:תמחקו|מחקו|תמחק|תמחקי|נא\s+למחוק)\s+(?:לי\s+)?(?:אותו|אותה|אותמ)(?:\s+(?:בבקשה|מיד|עכשיו|מהמערכת"
         r"|מהרשימה|מכל\s+מקומ|מהר))*\W*$",
         # ואנגלית: «delete my number», «please delete me», «delete it» כהודעה שלמה
         # מנהל 331 (qa20 q20-13): «Please do not delete my details, I still need the invoices» ⇒ היה הסרה לצמיתות
@@ -691,7 +873,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         # נתפס בחוק ה-stop שלמעלה.
         r"(?<!\bnot )(?<!n't )(?<!\bdont )(?<!\bnever )"
         r"\b(?:delete|erase|remove)\s+(?:my\s+(?:number|phone|details|data|info|information|email|contact)|me\s+from)\b",
-        r"^\W*(?:please\s+|pls\s+|just\s+)?(?:delete|erase)\s+(?:me|it|this\s+number|this\s+contact)(?:\s+(?:please|pls|now|immediately))*\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"(?:please\s+|pls\s+|just\s+)?(?:delete|erase)\s+(?:me|it|this\s+number|this\s+contact)(?:\s+(?:please|pls|now|immediately))*\W*$",
         r"(?:אותי|אותנו) מה?רשימ",
         r"(?:די|תפסיקו|מספיק|הפסיקו)(?: כבר)?(?: עם)? (?:ה)?ספאם", r"(?:תסרו|תסירי|תסירו|תסרי)\s+(?:אותי|אותנו|את המספר|את הטלפון)",
         r"(?:לחדול|תחדלו|חדלו)\s+(?:מ|מלשלוח|ממשלוח|משליחת|מלפנות|מפנייה)\w*",
@@ -750,7 +932,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:זה|זו|זאת) (?:ה)?מספר של (?:אמא|אבא|הבן|הבת|אח|אחות|בעלי|אשתי|הילד|סבתא|סבא)\w*",
         # critic סבב 63: «המספר הזה כבר לא שלה», «לא אני, טעות»
         r"(?:ה)?(?:מספר|טלפון)(?: הזה| הזאת)? (?:כבר )?(?:לא|אינו) (?:שלה|שלו|שייך לה|שייך לו)(?![\w])",
-        r"^\W*לא אני\W+(?:זו |זאת |זה )?טעות\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"לא אני\W+(?:זו |זאת |זה )?טעות\W*$",
         # מנהל 250: מקבילות אנגלית ל«המספר עבר אליי/חדש אצלי», «לא מכיר שום X», «את מי אתם מחפשים»
         r"\b(?:this|my)\s+number\s+(?:was|has\s+been|got)\s+(?:re-?assigned|transferred|recycled)\b",
         r"\b(?:just\s+|recently\s+)?(?:got|bought)\s+this\s+(?:phone\s+)?number\s+(?:recently|only\s+recently|new|"
@@ -918,7 +1100,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"לא נשאר (?:לי|לנו) (?:שקל|כסף|גרוש|אגורה)",
         # מנהל 245 (qa2/qa3 פספוסים בטוחים): «יש לי קושי כלכלי», «נכנסתי למינוס ענק»
         r"(?:קושי|קשיים) (?:כלכלי|כלכליים|כספי|כספיים|בתזרים)", r"(?:נכנסתי|נכנסנו|ירדתי|ירדנו|נקלעתי|נקלענו) ל?(?:ה)?מינוס", r"(?<![\w])למינוס(?![\w])",
-        r"(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
+        r"(?:(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו)" + _NOT_RID + r"|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
         _EN_BEREAVE,  # מנהל 299 (qa18 q18-19): «my dad passed last week» / «my father died» ⇒ היה unknown
         # מנהל 249 (qa7 x7-22/23/24): אובדן עבודה/יכולת, אבל ואשפוז באנגלית
         r"\b(?:lost|losing)\s+(?:my|our)\s+job\b", r"\blaid\s+off\b", r"\bunemployed\b",
@@ -944,9 +1126,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\bpay\s+(?:it\s+|this\s+|the\s+\w+\s+)?(?:in|over)\s+(?:a\s+few\s+|several\s+|\d{1,2}\s+|two\s+|three\s+|four\s+)?(?:monthly\s+)?(?:payments|parts|chunks|months)\b",
         r"\b(?:prefer|want|wanna|would like|'d like|need|can (?:i|we) (?:make|do)|could (?:i|we) (?:make|do))\s+(?:\w+\s+){0,2}?monthly payments\b", r"(?<![\w])ב?תשלומיים(?![\w])", r"(?:\d{1,2}|" + "|".join(_NUM_STEMS) + r") (?:צ'?קים|צ'?יקים|צקים)",
         r"(?:לפצל|לחלק) (?:את )?(?:זה|הסכום|התשלום|החוב|החשבון)", r"פעימות", r"הוראת קבע",
-        r"\d{2,}\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל|בכל) חודש", r"\d{3,}\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:לחודש|בחודש)(?! ה)",
+        # מנהל 538: אגורות — «אוכל לשלם 300,50 לחודש» / «300.50 a month» ⇒ היה «לא ברור»
+        r"\d{2,}(?:[.,]\d{2})?\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל|בכל) חודש", r"\d{3,}(?:[.,]\d{2})?\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:לחודש|בחודש)(?! ה)",
         # מנהל 268: «I can pay 200 a month», «what about ₪150 per month?» — היה «לא ברור»
-        r"(?:₪|\$)?\d{3,}\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)"),
+        r"(?:₪|\$)?\d{3,}(?:[.,]\d{2})?\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)"),
     Intent.PLAN_ACCEPT: _rx(
         r"^\W*(?:מאשר|מאשרת|מאשרים|מסכים|מסכימה|מסכימים|כן|סגור|סגרנו|מתאים|מתאים לי|מעולה|אוקיי|אוקי|ok|okay|בסדר|יאללה|דיל|עובד)\b",
         r"(?:מאשר|מאשרת|מאשרים|מסכים|מסכימה|מסכימים) (?:את )?(?:ה)?(?:הצעה|הסדר|פריסה|זה)",
@@ -1258,6 +1441,7 @@ _extend(Intent.WRONG_PERSON,
 # («my 15 year old will drop off the cash tomorrow»).
 _extend(Intent.CANT_PAY,
         r"\b(?:insolvency|bankruptcy|bankrupt|receivership|liquidation)\b(?!\s+(?:lawyer|attorney)\s+(?:said|says)\s+pay)",
+        r"\bdebt\s+relief\s+(?:proceedings?|order|process|case)\b",   # מבקר 213🟠 (= «הליך חדלות פירעון»)
         r"\b(?:debts?|accounts?|payments?)\s+(?:are|is|were|was|have\s+been|has\s+been)\s+(?:all\s+)?frozen\b")
 _extend(Intent.WHO_IS_THIS, r"^\W*(?:hi|hey|hello|hiya)\W+who\s+(?:is|are)\s+(?:this|you)\b")
 # קטין שענה בטלפון של ההורה (אנגלית): «my son is 15 and he answered», «my kid answered, hes 13», «this phone belongs to
@@ -1428,6 +1612,84 @@ _extend(Intent.WRONG_PERSON,
         r"(?:number|phone|cell|mobile)\b(?!\s+on\b)",
         r"\b(?:this|that)\s+(?:phone\s+)?(?:number|phone|cell)\s+(?:is\s*n'?t|isnt|is\s+not|aint)\s+mine\b")
 
+# ═══ מנהל 641 (מבקר 415 OOOOOO 🟠): ניסוחי צד-שלישי — «זה לא המספר שלו», «זה לא הטלפון שלה», «המספר הזה לא שייך
+# לדנה», «אתם פונים לאדם הלא נכון», «this isn't her number» ⇒ היו unknown בלי השהיה (התזכורות עם שם החייבת והסכום
+# המשיכו לצד שלישי). «לא המספר של<כינוי>» רק אחרי «זה/זאת/זו» או בתחילת הודעה; «לא נכון» רק אחרי פועל-פנייה. ═══
+_extend(Intent.WRONG_PERSON,
+        r"(?:^|(?<![\w])(?:זה|זאת|זו))\W*(?:כבר\s+)?לא\s+(?:ה)?(?:מספר|טלפון|נייד|פלאפון)\s+של(?:ו|ה|הם|הן)(?![\w])",
+        r"(?:ה)?(?:מספר|טלפון|נייד|פלאפון)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייך\s+ל\S+|של(?:ו|ה|הם|הן)(?![\w]))",
+        r"(?:פונים|פנית|פניתם|פונה|שולחים|שלחתם|כותבים|כתבתם)\s+(?:ל|אל\s+)?(?:ה)?(?:אדם|בן\s?אדם|בנאדם|מישהו|מישהי|איש|אישה)\s+"
+        r"(?:ה)?(?:לא\s+נכון|לא\s+נכונה|שגוי|שגויה)(?![\w])",
+        r"\b(?:this|that|it)\s*(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t|'?s\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?"
+        r"(?:number|phone|cell|mobile)\b",
+        r"\b(?:you(?:'re|\s+are)|ur)\s+(?:texting|messaging|contacting|writing\s+to)\s+the\s+wrong\s+(?:person|guy|lady|number)\b")
+
+# ═══ מנהל 647 (מבקר 416 · QQQQQQ 🟡): «isn't her number anymore, she moved» — בלי «this/it» בתחילת הודעה ⇒ היה unknown ═══
+_extend(Intent.WRONG_PERSON,
+        r"^\W*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b"
+        # מנהל 651 (מבקר 421 · ZZZZZZ): «isn't her number on the invoice wrong?» — שאלה על מספר **המסמך** ⇒ לא
+        r"(?!\s+on\s+(?:the\s+)?(?:invoice|order|receipt|account|bill)\b)(?![^.!\n]*\?)")
+
+# ═══ מנהל 649 (מבקר 420 · YYYYYY 🟡): «she's not here, isn't her number» — אותו ביטוי **אחרי פסיק/נקודה/and/but** (לא רק
+# בתחילת הודעה). שאלה («…, isn't her number 050…?») ⇒ לא: סימן שאלה עד סוף המשפט חוסם. ═══
+_extend(Intent.WRONG_PERSON,
+        r"(?:[,;.!]|\b(?:and|but|so))\s*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+"
+        r"(?:phone\s+)?(?:number|phone|cell|mobile)\b(?![^.!\n]*\?)")
+
+# מספר **המסמך** (חשבונית/קבלה/הזמנה/עסקה/חשבון/אסמכתא) — לא מספר הטלפון (PPPPPP, ראו detect)
+_DOC_NOUNS = r"(?:ה)?(?:חשבונית|חשבוניות|קבלה|קבלות|הזמנה|הזמנות|עסקה|עסקאות|חשבונ|אסמכתא|תשלומ)(?![\w])"
+_DOC_NUMBER_CLAIM = (r"(?:ה)?מספר(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייכ\s+ל|של\s+)" + _DOC_NOUNS +
+                     r"|לא\s+(?:ה)?מספר\s+(?:של\s+)?" + _DOC_NOUNS +
+                     r"|\b(?:is\s*n'?t|isnt|is\s+not|'?s\s+not)\s+the\s+(?:invoice|order|receipt|account|reference)\s+number\b")
+
+# ═══ מנהל 642 (תקיפת 641, «תפקידים: מבקר»): הטלפון של **בן/בת משפחה** — «זה הטלפון של אשתי», «המספר הזה של אמא שלי»,
+# «it's my wife's phone», ו«הוא/היא כבר לא משתמש/ת במספר הזה» / «he changed his number» ⇒ היו unknown (ו«זה הטלפון של
+# אשתי, אני אעביר לה» ⇒ **promise** — הבטחה בשם החייבת מפי צד שלישי). עקבי עם «המספר הזה שייך לאבא שלי» (כבר מספר
+# שגוי). קרוב/ה מ**רשימה סגורה** בלבד («זה הטלפון של העבודה» — לא); מילת תשלום באותו משפט («אשלם בשבילה») ⇒ לא
+# מזוהה כאן (בן/בת זוג שמשלם/ת — בעל העסק יחליט מהכרטיס הרגיל); ספרה באותו משפט (גיל ⇒ קטין/ה; מספר חלופי) ⇒ לא כאן;
+# «המספר של בעלי» בלי «זה» = מסירת מספר חלופי, לא טענת מספר שגוי. ═══
+_KIN_HE = (r"(?:אשתי|בעלי|אמי|אבי|בני|בתי|אחי|אחותי|גיסי|גיסתי|חמי|חמותי|חותני"
+           r"|סבתי|סבי|נכדי|נכדתי|אחייני|אחייניתי|כלתי|חתני"
+           r"|(?:ה)?(?:אמא|אבא|סבתא|סבא|בנ|בת|ילד|ילדה|אח|אחות|דוד|דודה|בעל|אישה|אשה|שותפ|שותפה|חבר|חברה|בוס|מנהל|מנהלת"
+           r"|שכנ|שכנה|גיס|גיסה|נכד|נכדה|אחיינ|אחיינית|גרוש|גרושה|ארוס|ארוסה|בנ\s+הזוג|בת\s+הזוג|בנ\s+זוג|בת\s+זוג"
+           r"|חמ|חמות|חותנ|חותנת|כלה|חתנ|אמא\s+החורגת|אבא\s+החורג|אבי\s+החורג|אמי\s+החורגת)\s+שלי"
+           # מנהל 643 (תקיפת 642): «של אמא» / «של הסבתא» בלי «שלי» — כך מדברים; לא «של אבא שלך / של אמא של…»
+           r"|(?:ה)?(?:אמא|אבא|סבתא|סבא)(?!\s+(?:של|שלכ|שלך)))")
+_KIN_EN = (r"(?:wife|husband|mom|mum|mother|dad|father|son|daughter|kid|brother|sister|bro|sis|grandma|grandmother"
+           r"|grandpa|grandfather|aunt|uncle|cousin|boss|friend|partner|roommate|neighbou?r|boyfriend|girlfriend|bf|gf"
+           # מנהל 643: חורגים/מחותנים/נכדים/אחיינים/ארוס/ה/גרוש/ה
+           r"|step-?(?:mom|mum|mother|dad|father|son|daughter|brother|sister)"
+           r"|(?:mother|father|son|daughter|brother|sister)-?\s?in-?\s?law|grandson|granddaughter|grandkid|grandchild"
+           r"|niece|nephew|fianc[eé]e?|ex|ex-?(?:wife|husband))")
+# מילת תשלום / ספרה (גיל — «הוא בן 12» הוא קטין ולא מספר שגוי; מספר טלפון — «המספר של בעלי 052-…» = מספר חלופי)
+# מנהל 644 (תקיפת 643): ספרה **שאינה גיל בוגר** — «הבת שלי, היא בת 30» / «של סבתא, היא בת 90» היו unknown (כל ספרה
+# חסמה). גיל 18+ אחרי «בן/בת» מותר; גיל קטין («בן 12») ומספר טלפון («052-…») — עדיין חוסמים (קטין/ה גובר · מספר חלופי).
+_KIN_DIGIT = r"(?:(?<!בנ\s)(?<!בת\s)(?<!\d)\d|(?<![\w])(?:בנ|בת)\s+(?:1[0-7]|[1-9])(?!\d))"
+_KIN_NOPAY = (r"(?![^.!?\n]*(?:שלמ|שילמ|תשלומ|העברה|pay|paid|transfer|" + _KIN_DIGIT +
+              # מנהל 643 (מבקר, זיהוי-יתר): הכותב/ת **משתמש/ת** בטלפון ומבקש/ת לפנות אליו/ה כאן — זה לא «מספר שגוי»
+              # (ייתכן שזו החייבת עצמה מטלפון של קרוב/ה) ⇒ כרטיס רגיל, לא דיכוי הכתובת
+              r"|אני\s+משתמש|שאני\s+משתמש|אני\s+משתמשת|שאני\s+משתמשת|תכתבו\s+לי|תכתבי\s+לי|תכתוב\s+לי|תשלחו\s+לי"
+              r"|כתבו\s+לי|דברו\s+איתי|תפנו\s+אלי|\bi\s*'?m\s+using|\bi\s+use\b|text\s+me|message\s+me|contact\s+me"
+              r"|write\s+(?:to\s+)?me|reach\s+me"
+              # מנהל 644 (תקיפת 643, זיהוי-יתר): מבקש/ת שיעבירו/ישלחו **לו/ה** קישור/חשבונית — מעורב/ת בתשלום, לא «מספר שגוי»
+              r"|(?<![\w])(?:ת)?(?:שלחו|שלחי|העבירו|עבירו|עבירי)\s+לי|send\s+me))")
+# מנהל 643: ספרה **בכל** השורה (גם לפני — «אני בן 13 זה הטלפון של אמא») ⇒ קטין/ה או מספר חלופי, לא כאן
+# מנהל 644 (תקיפת 643, זיהוי-יתר): «זה הטלפון של אמא? לא, שלי» — שאלה-ותשובה בה הכותב/ת מתקן/ת: הטלפון **שלו/ה**
+# («לא, שלי» / «לא, זה שלי» — עם פסיק; «…, לא שלי» = «לא שלי» = עדיין מספר שגוי)
+_KIN_NODIGIT = r"^(?![^\n]*" + _KIN_DIGIT + r")(?![^\n]*(?<![\w])לא\s*,\s*(?:זה\s+|הוא\s+|הטלפונ\s+)?שלי(?![\w]))[^\n]*?"
+_extend(Intent.WRONG_PERSON,
+        _KIN_NODIGIT + r"(?<![\w])(?:זה|זאת|זו)\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)(?:\s+ה?זה)?\s+(?:הוא\s+|היא\s+)?(?:שייכ\s+ל|של\s+)"
+        + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
+        r"^\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)\s+ה?זה\s+(?:הוא\s+|היא\s+)?של\s+" + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
+        _KIN_NODIGIT + r"\b(?:this|that|it)\s*(?:'?s|\s+is)\s+(?:actually\s+)?my\s+" + _KIN_EN + r"\s*'?s\s+(?:phone\s+)?"
+        r"(?:number|phone|cell|mobile)\b" + _KIN_NOPAY,
+        _KIN_NODIGIT + r"\b(?:this|the)\s+(?:phone|number|cell)\s+(?:belongs\s+to|is)\s+my\s+" + _KIN_EN + r"(?:\s*'?s)?\b" + _KIN_NOPAY,
+        r"(?<![\w])(?:הוא|היא|הם)\s+(?:כבר\s+)?(?:לא|אינו|אינה)\s+(?:משתמש|משתמשת|משתמשימ)\s+(?:יותר\s+)?(?:ב|עמ\s+)?"
+        r"(?:ה)?(?:מספר|טלפונ|נייד)(?:\s+ה?זה)?(?![\w])",
+        r"\b(?:he|she|they)\s+(?:does\s*n'?t|doesnt|does\s+not|don'?t|no\s+longer)\s+(?:use|uses|have|has)\s+"
+        r"(?:this|that|the)\s+(?:number|phone|cell)\b",
+        r"\b(?:he|she|they)\s+(?:changed|switched)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone)\b")
+
 # ═══ critic סבב 146: סלנג/קיצורים באנגלית בכוונות מגינות ═══
 _extend(Intent.DISPUTE,
         r"\bi\s*(?:ain'?t|aint|am\s+not|'?m\s+not|won'?t\s+be|wont\s+be|will\s+not\s+be)\s+paying\b"
@@ -1440,7 +1702,7 @@ _extend(Intent.WRONG_PERSON,
 _extend(Intent.OPT_OUT,
         r"\b(?:don'?t|dont|do\s+not)\s+(?:txt|msg|message|sms)\s+(?:me|us)\b(?!\s+the\b)", r"\brmv\s+me\b",
         r"\b(?:ur|your)\s+number\s+(?:is\s+)?blocked\b|\bi\s*(?:'?ve|\s+have)?\s*blocked\s+(?:ur|your|this)\s+number\b")
-_extend(Intent.DISTRESS, r"^\W*(?:i\s+)?can'?t\s+take\s+it\s+(?:no\s+more|anymore|any\s+more)\W*$")
+_extend(Intent.DISTRESS, r"^\W*" + _DISTRESS_LEAD + r"(?:i\s+)?can'?t\s+take\s+it\s+(?:no\s+more|anymore|any\s+more)\W*$")
 _extend(Intent.CANT_PAY, r"^\W*(?:i\s+have\s+|i\s+got\s+)?no\s+money\s+(?:rn|right\s+now|atm)\b")
 _extend(Intent.WHO_IS_THIS, r"^\W*who\s+(?:dis|dat|this)\W*$")
 # מנהל 299 (qa18 q18-14 🔴): «Who's this?» / «whos this» / «who’s this?» ⇒ היה UNKNOWN (רק «who is this» נתפס)
@@ -1459,14 +1721,37 @@ _extend(Intent.MINOR,
         r"(?<![\w])אני\s+(?:עוד\s+|עדיינ\s+)?(?:מתחת\s+ל|לפני\s+)(?:גיל\s+)?(?:18|שמונה\s*עשרה)(?![\d\w])")
 _extend(Intent.CANT_PAY, _HE_BEREAVE)
 
+# ═══ מבקר 213🟠: המראה באנגלית של 212 — קטין / מצוקה (אבל וחדלות פירעון: _EN_BEREAVE / _INSOLVENCY_TAG) ═══
+_extend(Intent.MINOR,
+        r"\bi\s*(?:['’]?m|\s+am)\s+(?:still\s+|only\s+|just\s+)?under\s+(?:18|eighteen|age)\b",
+        # הכותב/ת מזדהה כילד/ה של בעל/ת החשבון («this is her 16 year old son»); «my 16 year old son will pay» = הורה ⇒ לא
+        r"\b(?:this\s+is|i\s*['’]?m|i\s+am)\s+(?:her|his|their|the)\s+(?:[1-9]|1[0-7])\s*[- ]?\s*(?:years?|yrs?|y/?o)"
+        r"(?:\s*[- ]?\s*old)?\s+(?:son|daughter|kid|child|boy|girl)\b")
+_extend(Intent.DISTRESS,
+        r"\bi\s*(?:['’]?m|\s+am)\s+(?:in\s+)?(?:a\s+)?(?:really\s+|very\s+|such\s+a\s+|so\s+)?(?:dark|bad)\s+place\b"
+        r"(?![^.!?\n]*\b(?:financially|money|cash)\b)",
+        # סט #23: «nobody would care if I was gone»
+        r"\b(?:no\s*one|nobody|noone)\s+would\s+(?:care|notice|miss\s+me)\s+if\s+i\s+(?:was|were|wasn['’]?t\s+here)\b"
+        r"|\bif\s+i\s+(?:was|were)\s+gone\b")
+# סט #23 (גבי מנוע ⇒ 213): «I'm only fourteen» (במילים; «fifteen minutes away» ⇒ לא), «My daughter (15) answered this»
+_extend(Intent.MINOR,
+        r"\bi\s*(?:['’]?m|\s+am)\s+(?:only\s+|just\s+|still\s+)?(?:nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+        r"seventeen)\b(?!\s*(?:minutes?|mins?|hours?|days?|weeks?|months?|seconds?|dollars?|bucks|shekels?|percent|%|away|late|short)\b)",
+        r"\bmy\s+(?:son|daughter|kid|child|boy|girl)\s*\(\s*(?:[1-9]|1[0-7])\s*\)\s+(?:answered|replied|read|has|got|uses|is\s+using)\b")
+# סט #23: «I'm forwarding this to my legal counsel», «Talk to my solicitor from now on» (בלי פועל ⇒ «my lawyer friend» לא)
+_extend(Intent.LEGAL,
+        r"\b(?:forward(?:ing)?|send(?:ing)?|pass(?:ing)?|refer(?:ring)?|hand(?:ing)?)\s+(?:this|it|that|your\s+\w+)\s+(?:over\s+|on\s+)?"
+        r"to\s+(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney|solicitor|barrister|legal\s+team)\b",
+        r"\b(?:talk|speak|write|go)\s+(?:directly\s+)?(?:to|through)\s+(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney|solicitor|barrister|legal\s+team)\b")
+
 # ═══ critic סבב 147: סלנג צ׳אט בעברית — סירוב/הסרה/קטין בהודעה קצרה ═══
-_extend(Intent.DISPUTE, r"^\W*(?:אני\s+)?לא\s+(?:משלמ|משלמת|משלמימ)(?:\s+(?:וזהו|וזהו זה|בכלל|על זה|לכמ|כלומ|שקל|אגורה))*\W*$")
+_extend(Intent.DISPUTE, r"^\W*" + _ANCHOR_LEAD + r"(?:אני\s+)?לא\s+(?:משלמ|משלמת|משלמימ)(?:\s+(?:וזהו|וזהו זה|בכלל|על זה|לכמ|כלומ|שקל|אגורה))*\W*$")
 _extend(Intent.OPT_OUT,
-        r"^\W*(?:עזוב|עזבי|תעזוב|תעזבי)\s+אותי(?:\s+בשקט)?\W*$", r"^\W*(?:תשכחו|תשכח|תשכחי|שכחו)\s+ממני\W*$",
-        r"^\W*(?:זה\s+)?לא\s+מעניינ\s+אותי\W*$", r"^\W*חלאס(?:\s+(?:כבר|עמ\s+(?:זה|ה?הודעות|ה?סמסימ)))?\W*$",
-        r"^\W*נמאס(?:\s+(?:לי|כבר|לי\s+כבר))?\W*$",
-        r"^\W*אל\s+(?:תכתבו|תכתוב|תכתבי|תשלחו|תשלח|תשלחי|תפנו)\s+(?:לי|אלי|אליי)(?:\s+(?:כלומ|יותר|שוב|עוד|הודעות))*\W*$")
-_extend(Intent.MINOR, r"^\W*(?:בנ|בת)\s+(?:1[0-7]|[5-9])(?![\d])\W*$")
+        r"^\W*" + _ANCHOR_LEAD + r"(?:עזוב|עזבי|תעזוב|תעזבי)\s+אותי(?:\s+בשקט)?\W*$", r"^\W*" + _ANCHOR_LEAD + r"(?:תשכחו|תשכח|תשכחי|שכחו)\s+ממני\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"(?:זה\s+)?לא\s+מעניינ\s+אותי\W*$", r"^\W*" + _ANCHOR_LEAD + r"חלאס(?:\s+(?:כבר|עמ\s+(?:זה|ה?הודעות|ה?סמסימ)))?\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"נמאס(?:\s+(?:לי|כבר|לי\s+כבר))?\W*$",
+        r"^\W*" + _ANCHOR_LEAD + r"אל\s+(?:תכתבו|תכתוב|תכתבי|תשלחו|תשלח|תשלחי|תפנו)\s+(?:לי|אלי|אליי)(?:\s+(?:כלומ|יותר|שוב|עוד|הודעות))*\W*$")
+_extend(Intent.MINOR, r"^\W*" + _ANCHOR_LEAD + r"(?:בנ|בת)\s+(?:1[0-7]|[5-9])(?![\d])\W*$")
 
 # ═══ critic סבב 148: «זה הגיע שבור/פגום» = מחלוקת (המוצר שסופק) ═══
 _extend(Intent.DISPUTE, r"(?:הגיע|הגיעה|הגיעו)\s+(?:\S+\s+)?(?:שבור|שבורה|שבורימ|פגומ|פגומה|הרוס|הרוסה|מקולקל|מקולקלת)(?![\w])")
@@ -1605,12 +1890,16 @@ def extract_installments(t: str) -> int | None:
     return n if 1 <= n <= 36 else None
 
 
-_MONTHLY_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?![\d]|[.,]\d)|\d{2,})\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))")
+# מנהל 538: אגורות בסכום החודשי — «אוכל לשלם 300,50 לחודש» / «300.50 a month» ⇒ היה ₪50 לחודש (הספרות שאחרי
+# המפריד נקראו כסכום; הצעה של 24 תשלומים במקום 4). שבר = נקודה/פסיק + 2 ספרות בדיוק; «1.200» / «1,200» = אלפים כמו קודם.
+_MON_FRAC = r"(?:[.,](\d{2})(?!\d))?"
+_MON_NUM = r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?!\d|[.,]\d(?!\d(?!\d)))|\d{2,})" + _MON_FRAC
+_MONTHLY_RX = _c(_MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))")
 
 
 # מנהל 268: סכום חודשי באנגלית — «200 a month», «200 per month», «₪200/month», «200 monthly». היה: לא זוהה בכלל
 # («can we do 200 a month?» ⇒ «לא ברור», גם באמצע הצעת פריסה). רק 3 ספרות ומעלה או מטבע מפורש (כמו בעברית).
-_MONTHLY_EN_RX = _c(r"(?:₪|\$|nis\s*|ils\s*)?(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?![\d]|[.,]\d)|\d{2,})\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*"
+_MONTHLY_EN_RX = _c(r"(?:₪|\$|nis\s*|ils\s*)?" + _MON_NUM + r"\s*(?:₪|nis|ils|shekels?|dollars?|\$)?\s*"
                     r"(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)")
 
 
@@ -1626,13 +1915,18 @@ def extract_monthly_amount(t: str) -> int | None:
     if not m:
         return None
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
-    return v * 100 if 10 <= v <= 1_000_000 else None
+    return v * 100 + int(m.group(2) or 0) if 10 <= v <= 1_000_000 else None
 
 
 _AMOUNT_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils)?")
 # critic סבב 131: מפריד אלפים ישראלי — «שילמתי 1.200» ⇒ היה 1.20 ₪ («שילם/ה חלק (1.20 ₪)» גם בטיוטה ללקוח),
 # «1 200» ⇒ 1 ₪. נקודה = אלפים רק בקבוצות של 3 ספרות בדיוק ובלי ספרה אחריהן; רווח רק לפני מטבע / סוף משפט.
-_PAID_NUM = (r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+(?![\d]|[.,]\d)"
+# מנהל 535: פסיק עשרוני — «שילמתי 12,50» ⇒ היה 12 ₪ (האגורות אבדו); «1.200,50» ⇒ היה 1.20 ₪ (!); «1,5 אלף» ⇒ היה 1 ₪.
+# פסיק = עשרוני רק עם 2 ספרות בדיוק אחריו (בלי ספרה/פסיק-ספרה/נקודה-ספרה אחריהן), או ספרה אחת שאחריה מכפיל-אלפים.
+# «12,500» / «1,200» = אלפים כמו קודם; «300,50 נשאר» = 300 (יתרה, לא אגורות); «300,5» (ספרה אחת בלי אלף) / «300, 50» (רווח) ⇒ כמו קודם.
+_DEC_COMMA = r",(?=\d{2}(?![\d]|[.,]\d|\s*(?:נשאר|נותר|יתר|left|remain))|\d\s*(?:k(?![a-z])|אלפ|thousand))"
+_PAID_FRAC = r"(?:(?:\.|" + _DEC_COMMA + r")(\d{1,2}))?"
+_PAID_NUM = (r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+(?![\d]|\.\d|,(?!\d{2}(?![\d]|[.,]\d))\d)"
              r"|\d{1,3}(?: \d{3})+(?=\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)|\s*[.,!?]*\s*$)|\d+)")
 
 
@@ -1641,21 +1935,70 @@ def _paid_whole(g: str) -> int:
 
 
 def _k_mult(t: str, end: int) -> int:
-    """critic סבב 131: «שילמתי 1.5K» / «paid 2k» = אלפים (היה 1.50 ₪ / 2 ₪)."""
-    return 1000 if _m(r"\s*k(?![a-z])", t[end:end + 4]) else 1
+    """critic סבב 131: «שילמתי 1.5K» / «paid 2k» = אלפים (היה 1.50 ₪ / 2 ₪).
+    מבקר 337 (MM): גם «2 אלף» / «3 אלפים» / «1.5 אלף» / «1 thousand» (טקסט מנורמל: «אלפ», «אלפימ») — היה 2 ₪.
+    מבקר 338 (OO, מנהל 531): גם צורת הסמיכות «2 אלפי שקלים» / «3 אלפי ש"ח» — היה 2 ₪ / 3 ₪."""
+    return 1000 if _m(r"\s*(?:k(?![a-z])|אלפ(?:ימ|י)?(?![\w])|thousands?\b)", t[end:end + 14]) else 1
+
+
+_K_RX = _c(r"\s*(?:k(?![a-z])|אלפ(?:ימ|י)?(?![\w])|thousands?\b)")
+# מנהל 530 (שארית מבקר 337): «שילמתי 2 אלף ו-500» ⇒ היה 2,000 (הזנב אבד ⇒ «חלק (2,000 ₪)» במקום 2,500).
+# זנב אחרי «אלף»: «ו-500» / «ו 500» / «וחמש מאות» / «and 500» / «and five hundred» — רק < 1000, בלי פסיק לפני ה-ו׳
+# («2 אלף, ו-500 אשלם מחר» = יתרה עתידית) ובלי מילת-דילוג אחרי הזנב (ימים/תשלומים/אשלם/נשאר/לחודש…).
+_K_TAIL_RX = _c(
+    r"\s+(?:ו-?\s*(?:(\d{1,3})(?![\d.,])|((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w]))"
+    r"|and\s+(?:(\d{1,3})(?![\d.,])|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)))")
+
+
+_K_BARE_TAIL_RX = _c(r"\s+([1-9]\d\d)(?![\d.,/:])")
+
+
+def _k_scaled(t: str, end: int, cents: int) -> int:
+    """סכום ששולם × מכפיל-אלפים, ועם זנב «ו-500» אחרי «אלף» (מנהל 530)."""
+    k = _K_RX.match(t, end)
+    if not k or _k_mult(t, end) == 1:
+        return cents
+    total = cents * 1000
+    if _m(r"\s+(?:וחצי|and\s+a\s+half)(?![\w])", t[k.end():k.end() + 14]):   # «3 אלף וחצי» ⇒ 3,500
+        return total + 50000
+    tail = _K_TAIL_RX.match(t, k.end())
+    if not tail:
+        # מנהל 533 (מבקר 338 PP): «2 אלף 300» (בלי ו׳) ⇒ 2,300 — רק 3 ספרות, רק על אלפים שלמים, בלי מילת-דילוג
+        bare = _K_BARE_TAIL_RX.match(t, k.end())
+        if bare and total % 100000 == 0 and not _PAID_AFTER_SKIP_RX.match(t[bare.end():bare.end() + 20]):
+            return total + int(bare.group(1)) * 100
+        return total
+    try:
+        if tail.group(1) or tail.group(3):
+            v: int | None = int(tail.group(1) or tail.group(3))
+        elif tail.group(2):
+            v = _words_value(_he_amount_tokens(tail.group(2)))
+        else:
+            v = _words_value(_en_amount_tokens(tail.group(4)))
+    except (KeyError, ValueError):
+        return total
+    if not v or v >= 1000 or _PAID_AFTER_SKIP_RX.match(t[tail.end():tail.end() + 20]):
+        return total
+    return total + v * 100
 
 
 _PAID_AMOUNT_RX = _c(
     # מנהל 275 (qa16 q16-38): «שילמתי היום 1200 בביט» — תואר-זמן בין הפועל לסכום (טקסט מנורמל: «היומ»)
     r"(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*(?:לכם |לך |כבר |רק |בינתיים |את |היומ |אתמול |הבוקר |שלשומ |עכשיו |ממש עכשיו )*"
-    r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל)?")
+    r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?"
+    # מבקר 337 (NN): מטבע לפני המספר — «שילמתי ₪750» / «ש"ח 750» (היה: אין סכום ⇒ מוצג כמלוא החוב)
+    # מנהל 532 (SS): גם «$750» / «€750» — מטבע-רישא זר נבדק מול מטבע החוב ב-extract_paid_amount (_cur_at)
+    # מבקר 342 DDD: גם קוד-מטבע לפני הסכום — «שילמתי USD 300» (היה: אין סכום ⇒ מלוא החוב); זר מסונן ב-_cur_at
+    r"(?:(?:₪|ש\"ח|\$|€|usd|eur|nis|ils)\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
 # מנהל 271: סכום ששולם באנגלית — «I paid 1000» / «I paid 1500 nis» (חוב 5,000) ⇒ היה «טוען/ת ששילם/ה 5,000 ₪»
 # (מלוא החוב, בלי «חלקי») כי רק הפעלים העבריים נקראו. דולר מפורש ⇒ לא מחולץ (המטבע של החוב שקלי; לא ממירים).
 _PAID_AMOUNT_EN_RX = _c(
     r"\b(?:paid|payed|transferred|wired|deposited|sent|made)\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|"
     r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
-    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?")
+    # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
+    # מבקר 341 BBB: גם קוד-מטבע לפני הסכום — «I paid EUR 750» / «USD 300» (היה: אין סכום ⇒ מלוא החוב)
+    r"((?:₪|\$|€)\s*|nis\s*|ils\s*|usd\s*|eur\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$|euros?|eur|€)?")
 # מנהל 272: «העברתי את החצי» / «שילמתי את המקדמה» (ה׳ הידיעה) לא סומנו חלקי ⇒ «שילם/ה 1,200 ₪» (מלוא החוב)
 _PARTIAL_WORDS = _c(r"(?<![\w])(?:חלק|חלקי|ה?חצי|מחצית|ה?מקדמה|רק חלק|את רוב|קצת|חלק מה)"
                     r"|\b(?:half|part\s+of|partial(?:ly)?|a\s+portion|a\s+deposit|down\s*payment|some\s+of\s+it)\b"
@@ -1671,7 +2014,7 @@ _PAID_PARTIAL_AMOUNT_RX = _c(
     r"(?:ה?חצי|חלק|ה?מקדמה|half|part\s+of\s+it|part|a\s+portion|deposit|down\s*payment|some\s+of\s+it)"
     r"(?:\s+(?:מה(?:חוב|סכום|תשלום)|of\s+it|of\s+the\s+(?:amount|bill|debt)))?"
     r"\s*[,:\-–—]?\s*(?:(?:של|of|about|around|כ-?|בסך|that'?s|which\s+is|=)\s*)?"
-    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 _PAID_AFTER_SKIP_RX = _c(
     r"\s*(?:payments?|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
     r"texts?|photos?|pictures?|screenshots?|(?:a|per|each|every)\s+month|monthly|\.\d|/|st\b|nd\b|rd\b|th\b|am\b|pm\b|:|"
@@ -1693,22 +2036,155 @@ _PAID_INSTALLMENT_AMOUNT_RX = _c(
     r"|\b(?:paid|payed|transferred|wired|sent|made)\s+(?:(?:you|u|already|just|today|yesterday)\s+)*(?:the|my)\s+"
     r"(?:" + _ORD_EN + r"(?:\s+(?:installment|instalment|payment))?|(?:installment|instalment|payment)))"
     r"\s*[,:\-–—]?\s*(?:(?:של|בסך|of|for)\s*)?"
-    r"(₪|nis\s*|ils\s*)?" + _PAID_NUM + r"(?:\.(\d{1,2}))?\s*(₪|ש\"ח|שח|שקלימ|שקלים|שקל|nis|ils|shekels?)?")
+    r"(₪|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלימ|שקלים|שקל|nis|ils|shekels?)?")
 
 
-def extract_paid_amount(t: str) -> int | None:
+# מבקר 338 QQ: סכום בדולר מפורש («750 דולר», «2 אלף דולר», «2 thousand dollars», «$750») ⇒ לא מחולץ כשקלים — אותו
+# כלל שהיה באנגלית («I paid 750 dollars» ⇒ None): לא ממירים מטבע; בעל העסק בודק מול החשבונית. רק כשאין בהודעה
+# גם סימון שקלים מפורש (₪/שקל/ש"ח/nis/ils) — אז הסכום השקלי נשאר.
+_PAID_USD_RX = (r"(?:\d[\d,.]*\s*(?:(?:אלפ\w*|thousand|k)\s*)?(?:דולר\w*|dollars?|usd|\$)(?![\w])"
+                r"|(?:\$|usd)\s*\d)")
+_PAID_ILS_RX = r"₪|(?<![\w])(?:שקל\w*|ש\"ח|שח|nis|ils|shekels?)(?![\w])"
+# מנהל 532 (מבקר 339 SS/TT/UU): המטבע המפורש נבדק מול מטבע החוב, לא מול «שקל» קבוע. QQ חסם דולר תמיד ⇒ על חוב
+# דולרי «שילמתי 750 דולר» ⇒ אין סכום ⇒ לבעלים «שילם/ה $1,200» (מלוא החוב). עכשיו: מטבע = מטבע החוב ⇒ מחולץ;
+# מטבע אחר בלבד («750 ₪» על חוב דולרי, «750 יורו» על חוב שקלי) ⇒ לא מחולץ (לא ממירים; בעל העסק בודק).
+_PAID_EUR_RX = r"€|(?<![\w])(?:יורו|אירו|euros?|eur)(?![\w])"
+_PAID_CUR_RX = {"USD": _PAID_USD_RX, "EUR": _PAID_EUR_RX, "ILS": _PAID_ILS_RX}
+_CUR_WORD = (r"(?:(?P<ils>₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)|(?P<usd>\$|דולר\w*|dollars?|usd)"
+             r"|(?P<eur>€|יורו|אירו|euros?|eur))(?![\w])")
+_CUR_AFTER_RX = _c(r"\s*(?:(?:אלפ\w*|thousands?|k)\s*)?" + _CUR_WORD)
+_CUR_BEFORE_RX = _c(r"(?:₪|\$|€|ש\"ח|nis|ils|usd|eur)\s*$")
+
+
+def _cur_kind(m: re.Match | None) -> str | None:
+    if not m:
+        return None
+    return "ILS" if m.group("ils") else "USD" if m.group("usd") else "EUR"
+
+
+def _cur_at(t: str, s: int, e: int) -> str | None:
+    """המטבע המפורש של הסכום t[s:e] (רישא צמודה / סיפא צמודה, כולל «אלף») — או None."""
+    pre = _CUR_BEFORE_RX.search(t[max(0, s - 5):s])
+    if pre:
+        p = pre.group(0).strip()
+        return "USD" if p in ("$", "usd") else "EUR" if p in ("€", "eur") else "ILS"
+    return _cur_kind(_CUR_AFTER_RX.match(t, e))
+
+
+def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | None, str]:
+    """מבקר 340 YY: הסכום ששולם + המטבע שלו, מול חוב שעשוי להיות מעורב (₪ + $).
+    חוב במטבע יחיד ⇒ בדיוק extract_paid_amount. חוב מעורב: הלקוח ציין מטבע אחד מבין מטבעות החוב שאינו שקל
+    («שילמתי 300 דולר» על 1,200 ₪ + $500) ⇒ נבדק מול אותו מטבע ⇒ ($300). אחרת — שקל, כמו קודם (ביט-זהה)."""
+    debt = tuple(dict.fromkeys(c if c in _PAID_CUR_RX else "ILS" for c in currencies)) or ("ILS",)
+    if len(debt) == 1:
+        v = extract_paid_amount(t, debt[0])
+        if v is None and _s(_PAID_CUR_RX[debt[0]], t) and any(
+                _s(rx, t) for c, rx in _PAID_CUR_RX.items() if c != debt[0]):
+            # מבקר 342 CCC: חוב חד-מטבעי, שני מטבעות בהודעה — «שילמתי 300 דולר ו-500 שקל» על 1,200 ₪ ⇒ 500 ₪
+            # (היה: אין סכום ⇒ «שילם/ה 1,200 ₪»). רק הסכום שבמטבע החוב, אחרי ו׳/and/+; הזר לא מומר.
+            v = _paid_conj_amount(t, debt[0])
+        return v, debt[0]
+    said = {c for c in debt if _s(_PAID_CUR_RX[c], t)}
+    if len(said) == 1 and "ILS" not in said:
+        c = next(iter(said))
+        return extract_paid_amount(t, c), c
+    if len(said) > 1:
+        # מבקר 341 AAA: «שילמתי 300 דולר ו-500 שקל» — שני מטבעות בהודעה ⇒ החלק השקלי קודם, אחרת המטבע הבא
+        parts = extract_paid_parts(t, currencies)
+        if parts:
+            return parts[0]
+    return extract_paid_amount(t, "ILS"), "ILS"
+
+
+def extract_paid_foreign(t: str, currencies: tuple[str, ...]) -> tuple[int, str] | None:
+    """מנהל 540: הלקוח טוען תשלום **רק** במטבע שאינו מטבע החוב («שילמתי 300 דולר» על 1,200 ₪) ⇒ (30000, "USD").
+    היה: אין סכום ⇒ בעל העסק ראה «טוען/ת ששילם/ה 1,200 ₪» (הכול). לא ממירים — רק מסמנים לבעל העסק.
+    מטבע החוב נאמר גם הוא ⇒ None (המסלולים של 341/342 מטפלים)."""
+    debt = {c if c in _PAID_CUR_RX else "ILS" for c in currencies} or {"ILS"}
+    said = [c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)]
+    if not said or any(c in debt for c in said) or len(said) != 1:
+        return None
+    v = extract_paid_amount(t, said[0])
+    return (v, said[0]) if v else None
+
+
+def extract_paid_foreign_parts(t: str, currencies: tuple[str, ...]) -> list[tuple[int, str]]:
+    """מבקר 345 FFF: **כמה** מטבעות זרים בהודעה ואף אחד מהם אינו מטבע החוב («שילמתי 300 דולר ו-200 יורו» על ₪)
+    ⇒ [(30000, "USD"), (20000, "EUR")]. היה: אין תג ⇒ «טוען/ת ששילם/ה 1,200 ₪» (הכול). לא ממירים.
+    מטבע יחיד / מטבע החוב נאמר / אין אף סכום ⇒ [] (המסלולים של 540/341/342)."""
+    debt = {c if c in _PAID_CUR_RX else "ILS" for c in currencies} or {"ILS"}
+    said = sorted((c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)), key=lambda c: c != "ILS")   # שקל קודם, כמו 341
+    if len(said) < 2 or any(c in debt for c in said):
+        return []
+    out: list[tuple[int, str]] = []
+    for c in said:
+        v = extract_paid_amount(t, c)
+        if v is None:
+            v = _paid_conj_amount(t, c)
+        if v:
+            out.append((v, c))
+    return out
+
+
+# מבקר 341 AAA: סכום שני אחרי ו׳/and/+ — «שילמתי 300 דולר ו-500 שקל» / «I paid $300 and 500 nis». רק עם מטבע מפורש.
+_PAID_CONJ_RX = _c(r"(?:(?<![\w])ו-?\s*|\band\s+|\+\s*|&\s*)((?:₪|\$|€)\s*|(?:nis|ils|usd|eur)\s+)?" + _PAID_NUM + _PAID_FRAC)
+
+
+def extract_paid_parts(t: str, currencies: tuple[str, ...]) -> list[tuple[int, str]]:
+    """מבקר 341 AAA: חוב מעורב + כמה מטבעות בהודעה ⇒ הסכום ששולם בכל מטבע של החוב שנאמר במפורש (שקל קודם).
+    חוב במטבע יחיד, או מטבע אחד בהודעה ⇒ [] (המסלול הרגיל של extract_paid_in_debt)."""
+    debt = tuple(dict.fromkeys(c if c in _PAID_CUR_RX else "ILS" for c in currencies))
+    said = [c for c in sorted(debt, key=lambda c: c != "ILS") if _s(_PAID_CUR_RX[c], t)]
+    if len(debt) < 2 or len(said) < 2:
+        return []
+    out: list[tuple[int, str]] = []
+    for c in said:
+        v = extract_paid_amount(t, c)
+        if v is None:
+            v = _paid_conj_amount(t, c)
+        if v:
+            out.append((v, c))
+    return out
+
+
+def _paid_conj_amount(t: str, c: str) -> int | None:
+    """מבקר 341 AAA / 342 CCC: הסכום במטבע c שאחרי ו׳/and/+ («…300 דולר ו-500 שקל») — רק עם מטבע מפורש = c,
+    בלי «נשאר/left» לפני ובלי מילת-דילוג אחרי. None ⇒ לא נמצא."""
+    for m in _PAID_CONJ_RX.finditer(t):
+        e = m.end(2) if m.group(3) is None else m.end(3)
+        cm = _CUR_AFTER_RX.match(t, e)
+        if _cur_at(t, m.start(2), e) != c or _PAID_AFTER_SKIP_RX.match(t[cm.end() if cm else e:][:20]):
+            continue
+        if _s(r"(?:נשאר|נותר|יתרה|left|remaining|still|owe)\w*\s*$", t[:m.start()]):
+            continue
+        whole = _paid_whole(m.group(2))
+        if 0 < whole <= 10_000_000:
+            return _k_scaled(t, e, whole * 100 + int((m.group(3) or "0").ljust(2, "0")))
+    return None
+
+
+def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
+    own = currency if currency in _PAID_CUR_RX else "ILS"
+    said = {c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)}
+    if said and own not in said:
+        return None
+
+    def foreign(s: int, e: int) -> bool:
+        c = _cur_at(t, s, e)
+        return c is not None and c != own
+
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
         if _m(r"\s*(?:תשלומים|ימים|יום|לחודש|בחודש|\.\d|/)", after):
             continue
         whole = _paid_whole(m.group(1))
         frac = int((m.group(2) or "0").ljust(2, "0"))
-        if whole == 0 or whole > 10_000_000:
+        if whole == 0 or whole > 10_000_000 or foreign(m.start(1), m.end(1) if m.group(2) is None else m.end(2)):
             continue
-        return (whole * 100 + frac) * _k_mult(t, m.end())
+        return _k_scaled(t, m.end(), whole * 100 + frac)
     for m in _PAID_AMOUNT_EN_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
-        if cur in ("$", "dollar", "dollars", "usd") or any(c in cur for c in ("$", "dollar", "usd")):
+        if foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         after = t[m.end():m.end() + 20]
         # «paid 2 payments», «paid 3 days ago», «sent 200 a month», «paid 1.5», «paid 10/11»
@@ -1722,19 +2198,19 @@ def extract_paid_amount(t: str) -> int | None:
         if whole == 0 or whole > 10_000_000 or (not cur and 1990 <= whole <= 2100 and "," not in m.group(2)
                                                   and _s(r"\b(?:in|since|from)\s*$", t[:m.start(2)])):
             continue
-        return (whole * 100 + frac) * _k_mult(t, m.end())
+        return _k_scaled(t, m.end(), whole * 100 + frac)
     for m in _PAID_INSTALLMENT_AMOUNT_RX.finditer(t):
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
             continue
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
         whole = _paid_whole(m.group(2))
         frac = int((m.group(3) or "0").ljust(2, "0"))
-        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
+        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100) or foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         return whole * 100 + frac
     for m in _PAID_PARTIAL_AMOUNT_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
-        if any(c in cur for c in ("$", "dollar", "usd")):
+        if foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
             continue
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]) or _s(r"(?:נשאר|נותר|יתרה|left|remaining)\s*$", t[:m.start(2)]):
             continue
@@ -1790,12 +2266,20 @@ def _weekday_with_day(today: date, wd: int, day: int) -> tuple[date | None, bool
 
 
 def _month_day(today: date, day: int) -> date:
+    # מבקר 299🟡B: יום שלא קיים בשארית החודש («ב-30 לחודש» ב-28.2, «ב-31» ב-30.4) נצמד לסוף החודש = היום ⇒ אין
+    # דחייה והתזכורת יוצאת מחר. מעכשיו: הצמדה לסוף החודש רק כשהיא עתידית; אחרת — החודש הבא («ב-31» ב-5.6 ⇒ 30.6 נשאר).
     y, m = today.year, today.month
     if day <= today.day:
         m += 1
         if m > 12:
             y, m = y + 1, 1
-    return date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    cand = date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    if cand <= today:
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+        cand = date(y, m, min(day, calendar.monthrange(y, m)[1]))
+    return cand
 
 
 # מנהל 251 (qa8): תאריכים באנגלית — «Thursday», «tomorrow morning», «on the 15th» במצב AWAITING_DATE נפלו ל«לא ברור»
@@ -1837,6 +2321,8 @@ def _named_date(today: date, mo: int, day: int | None, part: str = "") -> date |
     for y in (today.year, today.year + 1):
         last = calendar.monthrange(y, mo)[1]
         d = day if day is not None else {"start": 1, "mid": 15, "end": last}[part]
+        if mo == 2 and d == 29 and last == 28:
+            d = 28  # מבקר 299🟡A: «29 בפברואר» בשנה לא-מעוברת ⇒ 28.2 של השנה, לא קפיצה ל-29.2 בעוד שנה
         if not 1 <= d <= last:
             if y == today.year and day is not None and day <= 31 and mo != 2:
                 return None  # «31 בנובמבר» — לא קיים בשום שנה
@@ -1971,6 +2457,163 @@ _NEXT_WD_VAGUE_EN = r"\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|satur
 _HOLIDAY_VAGUE = r"(?:" + _HOLIDAY_VAGUE + r"|" + _HEB_MONTH_VAGUE + r")"
 
 
+# מנהל 481 (מבקר 300🟡 C+D): «אשלם אחרי פסח» ב-25.3 ⇒ היה «עד איזה תאריך בערך?» (אותה שאלה שנענתה) + השהיה 3 ימים ⇒
+# תזכורות **לפני** פסח. עכשיו «אחרי <חג>» (וגם «after the holidays / Passover / Sukkot») נפתר מלוח החגים המובנה
+# (policy.HOLIDAYS): המועד המבוקש = שבוע אחרי סוף החג (פסח עד שביעי של פסח, סוכות עד שמיני עצרת, «החגים» בתשרי = מראש
+# השנה עד שמיני עצרת). רק כשהחג מתחיל בתוך 60 יום — «אחרי החגים» בנובמבר / «אחרי פסח» בדצמבר נשארים מעורפלים (שואלים).
+# «לפני/עד <חג>» וחגים שאינם בטבלה (חנוכה, פורים…) — ללא שינוי (מעורפל). מעבר ל-max_defer_days ⇒ אותו מסלול «בדוק ואשר».
+_HOLIDAY_AFTER_HE = {"פסח": "pesach", "סוכות": "sukkot", "ראש השנה": "rosh", "יום כיפור": "kippur", "יום הכיפורים": "kippur",
+                     "שבועות": "shavuot", "החגים": "any", "החג": "any"}
+_HOLIDAY_AFTER_EN = {"passover": "pesach", "pesach": "pesach", "sukkot": "sukkot", "succot": "sukkot", "sukkos": "sukkot",
+                     "rosh hashana": "rosh", "rosh hashanah": "rosh", "yom kippur": "kippur", "shavuot": "shavuot",
+                     "holidays": "any", "holiday": "any", "chagim": "any", "hagim": "any"}
+_HOLIDAY_AFTER_RX_HE = (r"(?<![\w])(?:מיד |רק |כבר )?(?:אחרי|אחר)\s*-?\s*(?:ה)?("
+                        + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_AFTER_RX_EN = (r"\b(?:right\s+|just\s+|only\s+)?after\s+(?:the\s+)?("
+                        + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+# מנהל 519 («הבא» 2 של 512–518): «לא לפני פסח» / «not before Passover» / «no earlier than Passover» = רק מהחג והלאה —
+# היה שאלה («עד איזה תאריך?») אחרי שהלקוח נקב בגבול. הכרעה שמרנית: כמו «אחרי פסח» (שבוע אחרי סוף החג) — לא רודפים
+# בתוך החג ולא לפני הגבול שהלקוח קבע; מעבר ל-max_defer_days ⇒ אותו «בדוק ואשר». רק שלילה **צמודה** («לא לפני», «not
+# before») — «לא אוכל לשלם לפני פסח» (שלילה רחוקה) ללא שינוי (שאלה). אותם גבולות (60 יום, אזכור-עבר/שלילה אחרי ⇒ לא).
+# מנהל 523 («הבא» 5 של 522): שלילה **רחוקה** — «לא אוכל לשלם לפני פסח» / «אני לא יכולה להעביר את זה לפני פסח» / «לא
+# יהיה לי כסף לפני פסח» = אותו גבול כמו «לא לפני פסח» (רק מהחג והלאה) ⇒ היה שאלה («עד איזה תאריך?») אחרי שהלקוח נקב
+# בגבול, ובאנגלית («I can't pay before Passover») ⇒ cant_pay + הצעת פריסה. עכשיו ⇒ כמו 519 (שבוע אחרי סוף החג). פועל
+# מרשימה סגורה בלבד; «עד פסח» («לא אוכל לשלם עד פסח») ללא שינוי (שמרני, 502); סיבת קושי באותה הודעה ⇒ cant_pay נשאר.
+_HOLIDAY_FAR_NEG_HE = (r"(?:אני\s+|אנחנו\s+)?(?:לא|אינני|איני)\s+(?:(?:באמת|ממש|כרגע|עדיינ)\s+)?"
+                       r"(?:(?:יכול|יכולה|יכולימ|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלימ|אצליח|נצליח|מצליח\w*)"
+                       r"(?:\s+(?:לשלמ|להעביר|לסדר))?"
+                       r"(?:\s+(?:את\s+)?(?:זה|החוב|הסכומ|התשלומ|היתרה|החשבונית|הכל|הכול))?"
+                       r"|יהיה\s+(?:לי|לנו)(?:\s+(?:את\s+)?(?:ה)?כסף)?)\s+")
+_HOLIDAY_NOT_BEFORE_RX_HE = (r"(?<![\w])ו?(?:לא\s+|" + _HOLIDAY_FAR_NEG_HE + r")(?:לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
+                             + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_FAR_NEG_EN = (r"(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+                       r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+                       r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)(?:\s+(?:it|this|that|you|anything"
+                       r"|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+before")
+_HOLIDAY_NOT_BEFORE_RX_EN = (r"\b(?:not\s+before|no\s+(?:earlier|sooner)\s+than|" + _HOLIDAY_FAR_NEG_EN + r")\s+(?:the\s+)?("
+                             + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+# מנהל 521 (מבקר 331🟡 GG): «לא לפני פסח ולא אחרי» / «neither before nor after Passover» / «not before or after Passover»
+# = סירוב משני הצדדים (או «בתוך החג») — לא «אחרי החג». המשך «ולא/וגם לא/או/nor/or אחרי» אחרי «לא לפני <חג>», או רישא
+# «nor/or/או» (אחרי «לא לפני») לפני «אחרי <חג>» ⇒ המופע לא נחשב (נשאר שאלה). יום בחודש («לא לפני ה-15 ולא אחרי») ⇒ ללא שינוי.
+_HOLIDAY_NOR_AFTER_RX = re.compile(r"\s*,?\s*(?:ו?(?:גמ\s+)?לא|או|(?:and\s+)?(?:nor|not)|or)\s+(?:אחרי|אחר|after)(?![\w])", re.I)
+_HOLIDAY_NOR_HEAD_RX = re.compile(r"(?:\bnor|(?:\bnot|\bneither|לא)\s+(?:לפני|before)\s*,?\s*(?:or|או|ו?(?:גמ\s+)?לא))\s+$", re.I)
+# שלילה צמודה לפני «אחרי <חג>» (סוף המחרוזת שלפני ההתאמה) — `_HOLIDAY_AFTER_NEG_HE/EN` מוגדרים אחרי לקסיקון השלילה
+# (509 עברית, 510 אנגלית).
+_HOLIDAY_AFTER_HORIZON = 60   # ימים עד תחילת החג
+_HOLIDAY_AFTER_SLACK = 7      # «אחרי החג» ⇒ עד שבוע אחרי סופו
+_HOLIDAY_LABEL = {"pesach": "פסח", "sukkot": "סוכות", "rosh": "ראש השנה", "kippur": "יום כיפור", "shavuot": "שבועות",
+                  "tishrei": "החגים"}
+
+
+@cache
+def _holiday_spans() -> tuple[tuple[str, date, date], ...]:
+    """(סוג, התחלה, סוף) מתוך policy.HOLIDAYS — פסח/סוכות כטווח, «tishrei» = ראש השנה עד שמיני עצרת."""
+    from .policy import HOLIDAYS
+    by_year: dict[int, dict[str, list[date]]] = {}
+    for iso, name in HOLIDAYS.items():
+        d = date.fromisoformat(iso)
+        by_year.setdefault(d.year, {}).setdefault(name, []).append(d)
+    out: list[tuple[str, date, date]] = []
+    kinds = (("pesach", ("פסח", "שביעי של פסח")), ("shavuot", ("שבועות",)), ("rosh", ("ראש השנה",)),
+             ("kippur", ("יום כיפור",)), ("sukkot", ("סוכות", "שמיני עצרת")),
+             ("tishrei", ("ראש השנה", "יום כיפור", "סוכות", "שמיני עצרת")))
+    for g in by_year.values():
+        for kind, names in kinds:
+            ds = [x for n in names for x in g.get(n, [])]
+            if ds and (kind != "tishrei" or (g.get("ראש השנה") and g.get("שמיני עצרת"))):
+                out.append((kind, min(ds), max(ds)))
+    return tuple(sorted(out, key=lambda x: (x[1], x[2])))
+
+
+def holiday_after(t: str, today: date) -> tuple[date, str] | None:
+    """«אחרי פסח» / «after the holidays» ⇒ (מועד מבוקש, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל).
+    `t` מנורמל (normalize)."""
+    # מבקר 301🟠 E: «לא אחרי פסח» / «אי אפשר אחרי פסח» / «not after Passover» = ההפך. שלילה **צמודה** לביטוי ⇒ המופע
+    # הזה לא נחשב (מופע אחר, לא שלול, באותה הודעה — כן). «לא אוכל לשלם עד אחרי פסח» (שלילה רחוקה) = אחרי פסח, נשאר.
+    he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
+    kind = None
+    for m in _c(_HOLIDAY_AFTER_RX_HE).finditer(t):
+        if (not _c(_HOLIDAY_AFTER_NEG_HE).search(t[:m.start()]) and not _holiday_tail_blocks(t, m.end())
+                and not _HOLIDAY_NOR_HEAD_RX.search(t[:m.start()])):
+            kind = he_map.get(m.group(1))
+            break
+    if kind is None:
+        for me in re.finditer(_HOLIDAY_AFTER_RX_EN, t, re.I):
+            if (not re.search(_HOLIDAY_AFTER_NEG_EN, t[:me.start()], re.I) and not _holiday_tail_blocks(t, me.end())
+                    and not _HOLIDAY_NOR_HEAD_RX.search(t[:me.start()])):
+                kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
+                break
+    if kind is None:   # מנהל 519: «לא לפני פסח» / «not before Passover» = מהחג והלאה ⇒ כמו «אחרי»
+        for mn in _c(_HOLIDAY_NOT_BEFORE_RX_HE).finditer(t):
+            if not _holiday_tail_blocks(t, mn.end()) and not _HOLIDAY_NOR_AFTER_RX.match(t, mn.end()):
+                kind = he_map.get(mn.group(1))
+                break
+    if kind is None:
+        for mn in re.finditer(_HOLIDAY_NOT_BEFORE_RX_EN, t, re.I):
+            if not _holiday_tail_blocks(t, mn.end()) and not _HOLIDAY_NOR_AFTER_RX.match(t, mn.end()):
+                kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", mn.group(1).lower()))
+                break
+    if kind is None:
+        return None
+    for k, start, end in _holiday_spans():
+        if end < today:
+            continue
+        if kind == "any":
+            if k not in ("pesach", "shavuot", "tishrei"):
+                continue
+        elif k != kind:
+            continue
+        if (start - today).days > _HOLIDAY_AFTER_HORIZON:
+            return None
+        return end + timedelta(days=_HOLIDAY_AFTER_SLACK), _HOLIDAY_LABEL[k]
+    return None
+
+
+
+# מנהל 502 («הבא» 2 של 501): «אשלם עד פסח» / «לפני ראש השנה» / «by Passover» ⇒ היה מעורפל ⇒ «עד איזה תאריך בערך?» אחרי
+# שהלקוח כבר נקב במועד. עכשיו נפתר מאותו לוח מובנה (policy.HOLIDAYS) ל**ערב החג** (יום לפני היום הראשון; «לפני החגים»
+# בתשרי = ערב ראש השנה). אותם גבולות כמו «אחרי»: רק כשערב החג היום או אחריו והחג מתחיל בתוך 60 יום; חגים שלא בטבלה
+# (חנוכה, פורים…) / רחוק / באמצע החג ⇒ ללא שינוי (מעורפל, שואלים). שלילה **בכל מקום לפני הביטוי באותו משפט**
+# («לא יכולה לשלם עד פסח» = רק אחריו, «not before Passover») ⇒ לא נפתר (שמרני — נשאר שאלה). «לקראת/בפסח» ⇒ ללא שינוי.
+_HOLIDAY_BEFORE_RX_HE = (r"(?<![\w])(?:עד|לפני|קודמ)\s*-?\s*(?:ערב\s+)?(?:ה)?("
+                         + "|".join(sorted(_HOLIDAY_AFTER_HE, key=len, reverse=True)) + r")(?![\w])")
+_HOLIDAY_BEFORE_RX_EN = (r"\b(?:before|by|until|till|ahead\s+of)\s+(?:the\s+)?("
+                         + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b")
+_HOLIDAY_BEFORE_NEG_HE = r"(?<![\w])ו?(?:לא|אי\s+אפשר|אינ|אינני|איני|בלי)(?![\w])[^.!?,;\n]*$"
+# `_HOLIDAY_BEFORE_NEG_EN` — אחרי לקסיקון השלילה האנגלי (מנהל 510).
+_HOLIDAY_EVE_LABEL = {**_HOLIDAY_LABEL, "tishrei": "ראש השנה"}
+
+
+def holiday_before(t: str, today: date) -> tuple[date, str] | None:
+    """«עד פסח» / «before the holidays» ⇒ (ערב החג, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל). `t` מנורמל."""
+    he_map = {k.translate(_FINALS): v for k, v in _HOLIDAY_AFTER_HE.items()}
+    kind = None
+    m = _c(_HOLIDAY_BEFORE_RX_HE).search(t)
+    if m is not None:
+        if _c(_HOLIDAY_BEFORE_NEG_HE).search(t[:m.start()]) or _holiday_tail_blocks(t, m.end()):
+            return None
+        kind = he_map.get(m.group(1))
+    else:
+        me = re.search(_HOLIDAY_BEFORE_RX_EN, t, re.I)
+        if me is None or re.search(_HOLIDAY_BEFORE_NEG_EN, t[:me.start()], re.I) or _holiday_tail_blocks(t, me.end()):
+            return None
+        kind = _HOLIDAY_AFTER_EN.get(re.sub(r"\s+", " ", me.group(1).lower()))
+    if kind is None:
+        return None
+    for k, start, _end in _holiday_spans():
+        eve = start - timedelta(days=1)
+        if eve < today:
+            continue
+        if kind == "any":
+            if k not in ("pesach", "shavuot", "tishrei"):
+                continue
+        elif k != kind:
+            continue
+        if (start - today).days > _HOLIDAY_AFTER_HORIZON:
+            return None
+        return eve, _HOLIDAY_EVE_LABEL[k]
+    return None
+
 # qa21: מענה אוטומטי (מכונה, לא הלקוח). מנורמל (אותיות סופיות ⇒ רגילות).
 _AUTO_REPLY = (r"\bauto(?:matic)?[- ]?(?:reply|response|answer)\b|\bout\s+of\s+(?:the\s+)?office\b|\bdriving\s+focus\b"
                r"|\bi'?ll\s+see\s+your\s+message\s+when\b|\b(?:i\s+am|i'?m)\s+(?:currently\s+)?away\s+(?:until|till|from)\b"
@@ -1989,6 +2632,129 @@ _ABSENT_TODAY = (r"\b(?:(?:i'?m|i\s+am|we'?re|we\s+are)\s+)?(?:out\s+of\s+(?:the
                  r"|in\s+meetings?|sick|at\s+a\s+conference)\s+(?:all\s+day\s+)?(?:today|tonight)\b"
                  r"|(?<![\w])(?:לא\s+(?:נמצא\w*\s+)?ב(?:ה)?משרד|מחוצ\s+למשרד|בחופש\w*|לא\s+זמינ\w*|בדרכימ|חולה|בישיב\w*"
                  r"|בכנס|בנסיע\w*)\s+(?:כל\s+)?היומ(?![\w])")
+
+
+# מנהל 484 (מבקר 302🟠 F): «לא עכשיו» / «לא היום» / «אין לי עכשיו» / «not today» במצב «עד מתי?» ⇒ נרשם «צפוי עד
+# [היום]» ⇒ תזכורת מחר, אחרי שהלקוח אמר במפורש «לא עכשיו». וגרוע: המועד השלול גבר על מועד אמיתי באותה הודעה
+# («אני לא יכולה עכשיו, רק ב-15» ⇒ היום). עכשיו: «עכשיו/היום/כרגע» בשלילה צמודה (עד שתי מילות-מילוי מרשימה סגורה —
+# «לא בעיה אשלם היום» לא נוגע) נמחקים לפני החילוץ ⇒ מועד אחר נלקח, ואם אין — שאלה.
+# מנהל 509 (מבקר 322🟠 AA): לקסיקון שלילה **אחד** לכל ביטויי הזמן (484/485/487/481/503) — היה רשימה נפרדת בכל מסלול
+# ו-47/208 צירופי fuzz («אין סיכוי מחר», «לא אצליח בשבוע הבא», «לא מסתדר לי X», «לא בטוח שאוכל X», «X בלתי אפשרי»,
+# «X זה לא יקרה», «לא אוכל אחרי פסח») נרשמו כמועד השלול. ראש-שלילה (לפני) / ראש-שלילה-הפוך (אחרי) / מילות-מילוי —
+# מוגדרים כאן פעם אחת ומשמשים את כל התבניות; הרחבה עתידית = שורה אחת כאן, והשער = test_negation_fuzz_full_grid.
+_NEG_HEAD_HE = r"(?:לא|אינ\s+סיכוי|אינ\s+(?:לי|לנו)|אינ|אי\s+אפשר|אינני|איני)"
+_NEG_REV_HEAD_HE = r"(?:אינ\s+סיכוי|אינ\s+(?:לי|לנו)|לא|אי\s+אפשר|אינני|איני|בלתי\s+אפשרי)"
+_NEG_NOW_FILL_HE = (r"(?:יכול|יכולה|יכולימ|אוכל|נוכל|מסוגל\w*|אשלמ|אעביר|נשלמ|נעביר|אסדר|משלמ\w*|מעביר\w*|יהיה|יהיו"
+                    r"|לי|לנו|כסף|את זה|זה|מתאימ\w*|אפשרי|הולכ\w*|לשלמ|להעביר|ממש|באמת|בדיוק|עדיינ"
+                    r"|אצליח|נצליח|מצליח\w*|מסתדר\w*|יסתדר|בטוח\w*|שאוכל|שנוכל|שאצליח|שנצליח|יקרה|יקרו|גמ|אפילו)")
+# מנהל 510 (fuzz שלילה באנגלית — אותה שיטה של מבקר 322 AA): 84/240 צירופים («no chance tomorrow», «I won't manage next
+# week», «I'm not sure I can on Sunday», «I don't intend to pay next month», «it won't work on the 15th», «impossible in a
+# week», «next week is out of the question», «tomorrow, sorry, no», כל «in a week …», «I can't make it after Passover»)
+# נרשמו כהבטחה למועד שהלקוח שלל. כמו בעברית — לקסיקון **אחד**: ראש-שלילה (לפני) · מילות-מילוי · שלילה-הפוכה (אחרי),
+# שמשמש את _NEG_DATE / _NEG_REV / «after <holiday>» / «before <holiday>» / זנב-חג. השער: test_mgr510_negation_fuzz_en.
+# הגנות: «no» לבדו איננו ראש (רק «no way / no chance») — «no problem, tomorrow» / «no worries I'll pay tomorrow» לא נוגעים;
+# «don't worry» / «don't forget» לא במילוי ⇒ לא נוגעים; «until/till» אינם מילוי ⇒ «not until after Passover» = אחרי פסח.
+_NEG_HEAD_EN = (r"(?:not|never|can'?t|cannot|won'?t|wouldn'?t|couldn'?t|unable\s+to|isn'?t|don'?t|do\s+not|doesn'?t"
+                r"|does\s+not|no\s+way|no\s+chance|impossible|definitely\s+not)")
+_NEG_FILL_EN = (r"(?:be|able|to|pay|paying|transfer|make|do|it|that|this|the|payment|afford|have|money|any|really|possible"
+                r"|ok|okay|good|manage|work|happen|sure|i|we|can|could|intend|plan|planning|think|want|going|gonna|get"
+                r"|enough|definitely|realistic|likely|probably|even|also)")
+_NEG_REV_EN_WORDS = (r"(?:is\s+not|isn'?t|is\s+bad|is\s+no\s+good|is\s+impossible|is\s+not\s+possible|not\s+possible"
+                     r"|impossible|is\s+out\s+of\s+(?:the\s+)?question|out\s+of\s+(?:the\s+)?question|unrealistic"
+                     r"|is\s+not\s+realistic|not\s+realistic|doesn'?t|does\s+not|won'?t|will\s+not|can'?t|cannot|not"
+                     r"|no(?=\s*(?:$|[,.;:!?()]))|nope)\b")
+# «X, sorry, no» / «X — unfortunately not» — פסיק אחרי המועד ואז התנצלות + שלילה בסוף-פסוקית.
+_NEG_REV_EN_SORRY = r"\s*[,—–-]\s*(?:(?:sorry|unfortunately|sadly|i'?m\s+afraid)\s*,?\s*)(?:no|not|nope)(?=\s*(?:$|[,.;:!?()]))"
+_NEG_REV_EN_GUARD = r"(?!\s+(?:before|earlier|later|after|sooner|forget|miss|fail|be\s+late|later\s+than)\b)"
+_HOLIDAY_AFTER_NEG_EN = r"\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+){0,5}$"
+_HOLIDAY_BEFORE_NEG_EN = r"\b(?:" + _NEG_HEAD_EN[3:-1] + r"|unable)\b[^.!?,;\n]*$"
+# 509: «לא אוכל / לא נוכל / לא יהיה לי כסף / אין סיכוי אחרי פסח» — אותו ראש-שלילה + עד 3 מילות-מילוי, צמוד לפני הביטוי.
+# «לא אוכל לשלם עד אחרי פסח» (עד מפריד) = אחרי פסח, ללא שינוי.
+_HOLIDAY_AFTER_NEG_HE = (r"(?<![\w])(?:" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}|אין\s+אפשרות\s+|בלי\s+"
+                         r"|ממש\s+לא\s+|בשומ\s+אופנ\s+לא\s+)$")
+_NEG_NOW = (r"(?<![\w])" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}"
+            r"(?:עכשיו|היומ|כרגע|ממש\s+עכשיו)(?![\w])"
+            r"|(?<![\w])(?:עכשיו|היומ|כרגע)\s+(?:(?:אני|אנחנו|זה)\s+)?(?:לא|אינ|אי\s+אפשר)(?![\w])"
+            r"|\b(?:not|can'?t|cannot|won'?t|unable\s+to|no\s+money)\s+(?:(?:pay|paying|transfer|do|make|afford)\s+)?"
+            r"(?:(?:it|that|this|the\s+payment)\s+)?(?:(?:right|just)\s+)?(?:today|now|tonight)\b"
+            r"|\b(?:today|now|tonight)\s+(?:is\s+)?(?:not|isn'?t|won'?t|doesn'?t|can'?t|i\s+can'?t)\b")
+
+_NEG_NOW_RX = re.compile(_NEG_NOW.translate(_FINALS), re.I)
+
+
+# מנהל 485 (מבקר 303🟠 G): 484 כיסה רק «עכשיו/היום». שלילה צמודה לכל ביטוי מועד — «לא מחר», «לא מחרתיים», «לא בעוד
+# שבוע», «לא ביום ראשון», «לא בשבוע הבא», «לא ב-15 לחודש», «not tomorrow», «not on the 15th» — נרשמה כהבטחה למועד
+# שהלקוח שלל, וגברה על החלופה באותה הודעה («לא מחר, רק ביום ראשון» ⇒ מחר). מנגנון אחד (לא פר-מילה): שלילה (+ עד 3
+# מילות-מילוי מרשימה סגורה) ואחריה מילה שפותחת ביטוי מועד ⇒ הביטוי כולו נמחק עד גבול משפט / פסיק / «רק/אלא/אבל/אז»
+# / פועל הבטחה. מכוון שלא נוגע: «לא עד סוף החודש» / «לא יהיה לי עד מחר» / «not until Monday» (עד/until = המועד
+# עצמו), «לא לפני/אחרי ה-15», «לא יאוחר מ-15», «no later than», «לא בעיה אשלם מחר», «לא, אשלם מחר» (פסיק).
+_NEG_DATE_START_HE = (r"(?:מחרתיימ|מחר|היומ|עכשיו|כרגע|הערב|(?:ב|ל)?עוד\s|תוכ\s|(?:ב|ל)יומ\s|(?:ב|ל)?(?:ה)?שבוע"
+                      r"|(?:ב|ל)?(?:ה)?חודש|(?:ב|ל)?(?:ה)?שנה|(?:ב|ל)?סופ|(?:ב|ל)?תחילת|(?:ב|ל)(?:ראשונ|שני|שלישי|רביעי"
+                      r"|חמישי|שישי)(?![\w])|(?:ב|ל|ה|בה|לה)-?\s*\d{1,2}(?!\d)|(?:ב|ל)?(?:" + _HE_MON + r"))")
+_NEG_DATE_STOP = (r"(?:רק|אלא|אבל|אכ|אז|כנ|אני|אנחנו|אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|אולי|בעצמ|but|only|rather"
+                  r"|instead|then|so|i|i'?ll|we|we'?ll|maybe|probably|how|what|perhaps)(?![\w'])")
+_NEG_DATE_TAIL = r"(?:\s+(?!" + _NEG_DATE_STOP + r")(?:\d+[./]\d+(?:[./]\d+)?|[^\s,.;:!?()]+)){0,5}"
+_NEG_DATE = (r"(?<![\w])ו?" + _NEG_HEAD_HE + r"\s+(?:" + _NEG_NOW_FILL_HE + r"\s+){0,4}"
+             r"(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+" + _NEG_DATE_TAIL
+             + r"|\b" + _NEG_HEAD_EN + r"\s+(?:" + _NEG_FILL_EN + r"\s+){0,5}"
+               r"(?:(?:on|in|by|at|for|this|next)\s+)?(?:the\s+)?"
+               r"(?=(?:tomorrow|tmrw|tmr|today|tonight|now|day\s+after|week|weekend|month|end|beginning|\d{1,2}(?:st|nd|rd|th)?\b"
+               r"|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may\b|june|july"
+               r"|august|september|october|november|december|a\s+week|a\s+month|two|three|a\s+couple|couple)\b)"
+               r"[^\s,.;:!?()]+" + _NEG_DATE_TAIL)
+_NEG_DATE_RX = re.compile(_NEG_DATE.translate(_FINALS), re.I)
+
+
+# מנהל 487 (הבא של 485/486): שלילה בסדר הפוך — «מחר אני לא יכולה», «מחר לא מתאים לי», «ביום ראשון אני לא יכולה, רק
+# בשני», «tomorrow doesn't work», «the 15th won't work for me» ⇒ נרשם «צפוי עד <בדיוק המועד שנשלל>», והשלול גבר על
+# החלופה. ביטוי-מועד (אותם פותחים של _NEG_DATE, ועד 3 מילות-המשך שאינן שלילה/כינוי/תנאי) ואחריו (כינוי?) + שלילה ⇒ נמחק.
+# הגנות: אחרי השלילה בעברית חייבת לבוא מילה מרשימה סגורה (יכולה/מתאים/טוב/לי…) או סוף-פסוקית — «מחר אני לא שוכחת»
+# / «ב-15 לא לפני» לא נוגעים; «עד מחר אני לא יכולה» / «until Monday I can't» (= מתי כן) לא נוגעים; «אשלם מחר אם לא
+# יהיה…» / «מחר כי היום לא» — «אם/כי/if/because» עוצרים את המשך-הביטוי; «the 15th, not before» / «not later» לא נוגעים.
+# מנהל 525 (מבקר 334🟠 JJ): «X זה **פשוט** לא יקרה» ⇒ X נרשם — תואר-מילוי בין הכינוי לשלילה שבר את 487/503. רשימה
+# סגורה של תוארי-חיזוק (עד שניים) בין הכינוי לראש-השלילה ההפוכה. «בטוח לא בעיה» לא נוגע («בעיה» אינה מילת-המשך);
+# לא «אולי» (היסוס, לא שלילה).
+_NEG_ADV_HE = r"(?:(?:פשוט|באמת|ממש|כנראה|בכלל|ממילא|בטח|בטוח|כרגע|עדיינ|לצערי|למרבה\s+הצער)\s+){0,2}"
+_REV_FILL_HE = (r"(?:" + _NEG_NOW_FILL_HE[3:-1] + r"|טוב|נוח|יסתדר|מסתדר|יעבוד|עובד|אפשר|יילכ|ילכ|יצא|יוצא)")
+_REV_NO_TAIL_HE = (r"(?:לא|ולא|אינ|אי|אינני|איני|אני|אנחנו|זה|לי|לנו|אמ|כי|ש|רק|אלא|אבל|אכ|אז|כנ|עד|ו?אשלמ|ו?נשלמ"
+                   r"|אעביר|נעביר)(?![\w])")
+_NEG_REV_HE = (r"(?<![\w])(?<!עד\s)(?<!עד\sה)(?=" + _NEG_DATE_START_HE + r")[^\s,.;:!?()]+"
+               r"(?:\s+(?!" + _REV_NO_TAIL_HE + r")[^\s,.;:!?()]+){0,3}"
+               r"\s+(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?" + _NEG_ADV_HE + _NEG_REV_HEAD_HE +
+               r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
+_DATE_EN_START = (r"(?:tomorrow|tmrw|tmr|today|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+                  r"|next\s+week|this\s+week|next\s+month|this\s+month|end\s+of|the\s+end|\d{1,2}(?:st|nd|rd|th)\b"
+                  r"|in\s+(?:a|one|two|three|\d{1,2})\s+(?:days?|weeks?|months?)\b)")
+_REV_NO_TAIL_EN = (r"(?:not|isn'?t|is|doesn'?t|does|won'?t|will|can'?t|cannot|i|we|it|that|if|because|unless|but|and"
+                   r"|or|only|then|so|i'?ll|we'?ll)\b")
+_NEG_REV_EN = (r"(?<!until\s)(?<!till\s)(?<!by\s)(?<!before\s)\b(?:(?:on|this|for)\s+)?(?:the\s+)?(?=" + _DATE_EN_START
+               + r")\S+?(?=[\s,.;:!?()]|$)(?:\s+(?!" + _REV_NO_TAIL_EN + r")[^\s,.;:!?()]+){0,3}"
+               r"(?:\s+(?:(?:i|we|it|that)\s+)?" + _NEG_REV_EN_WORDS + _NEG_REV_EN_GUARD + "|" + _NEG_REV_EN_SORRY + ")")
+_NEG_REV_RX = re.compile(_NEG_REV_HE.translate(_FINALS) + "|" + _NEG_REV_EN, re.I)
+
+
+# מנהל 503 (מבקר 317🟠 X): «עד/לפני <חג>» (502) ו«אחרי <חג>» (481) בדקו שלילה רק **לפני** הביטוי — «לפני פסח לא אוכל»,
+# «before Passover is impossible» ⇒ «רשמנו… עד ערב פסח»; «אחרי פסח לא אוכל» ⇒ «אחרי פסח (עד 5.5)» — ההפך ממה שנאמר.
+# עכשיו: אותו מבנה של 487 (כינוי? + שלילה + מילת-המשך מרשימה סגורה או סוף-פסוקית) **צמוד אחרי** הביטוי ⇒ המופע לא נחשב.
+# «לפני פסח, לא אחרי» / «by Passover, not later» / «לפני פסח לא אשכח» / «not before» לא נוגעים. וגם 🟡: «לפני פסח שעבר»
+# / «before last year's Passover» = אזכור עבר, לא הבטחה ⇒ המופע לא נחשב.
+_HOLIDAY_TAIL_NEG_HE = (r"^\s*(?:(?:אני|אנחנו|זה|הוא|היא)\s+)?" + _NEG_ADV_HE + _NEG_REV_HEAD_HE +
+                        r"(?:(?:\s+" + _REV_FILL_HE + r"){1,3}(?![\w])|(?=\s*(?:$|[,.;:!?()])|\s+(?:רק|אלא|אבל|אכ|אז)(?![\w])))")
+_HOLIDAY_TAIL_NEG_EN = (r"^(?:\s*(?:(?:i|we|it|that)\s+)?" + _NEG_REV_EN_WORDS + _NEG_REV_EN_GUARD + "|" + _NEG_REV_EN_SORRY
+                        + ")")
+_HOLIDAY_TAIL_PAST = (r"^\s*(?:ה)?(?:שעבר|הקודמ|האחרונ|של\s+(?:ה)?שנה\s+(?:ה)?שעברה|אשתקד)(?![\w])"
+                      r"|^\s*(?:last\s+year|of\s+last\s+year|the\s+year\s+before)\b")
+_HOLIDAY_TAIL_RX = re.compile(_HOLIDAY_TAIL_NEG_HE.translate(_FINALS) + "|" + _HOLIDAY_TAIL_NEG_EN + "|"
+                              + _HOLIDAY_TAIL_PAST.translate(_FINALS), re.I)
+
+
+def _holiday_tail_blocks(t: str, end: int) -> bool:
+    """שלילה / אזכור-עבר צמודים **אחרי** ביטוי חג ⇒ המופע לא נחשב (מבקר 317 X)."""
+    return _HOLIDAY_TAIL_RX.search(t[end:]) is not None
+
+
+def _strip_neg_now(t: str, sep: str = " ; ") -> str:
+    return _NEG_REV_RX.sub(sep, _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t)))
 
 
 def extract_date(t: str, today: date) -> tuple[date | None, bool]:
@@ -2011,6 +2777,7 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # ⇒ ההבטחה נקבעה ל**היום** (ההשהיה נגמרת היום ⇒ תזכורת לפני המועד שהובטח). «היום» של היעדרות = למה לא עכשיו,
     # לא מועד תשלום (כמו «עכשיו» של מנהל 260). «I will pay today» לא נוגע.
     t = re.sub(_c(_ABSENT_TODAY), " ", t)
+    t = _strip_neg_now(t)   # מנהל 484 (מבקר 302🟠 F)
     en = _extract_date_en(t, today)
     if en is not None and en[0] is not None:
         return en
@@ -2058,10 +2825,13 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         y = int(m.group(3)) if m.group(3) else today.year
         if y < 100:
             y += 2000
+        # מנהל 481 (מבקר 300ℹ️): «ב-29.2» בלי שנה בשנה לא-מעוברת ⇒ 28.2 — כמו «29 בפברואר» (_named_date, 299🟡A).
+        # עם שנה מפורשת («29.2.2027») — עדיין לא חוקי.
+        clamp = mo == 2 and d == 29 and not m.group(3)
         try:
-            cand = date(y, mo, d)
+            cand = date(y, mo, 28 if clamp and not calendar.isleap(y) else d)
             if not m.group(3) and cand < today:
-                cand = date(y + 1, mo, d)
+                cand = date(y + 1, mo, 28 if clamp and not calendar.isleap(y + 1) else d)
             return cand, False
         except ValueError:
             continue
@@ -2111,7 +2881,11 @@ _EN_ORDW_RX = "|".join(sorted(_EN_ORDW, key=len, reverse=True))
 _BARE_LEAD_HE = (r"(?:(?:אז|אולי|נגיד|בערך|כנראה|טוב|אוקיי|אוקי|סבבה|בסדר|כן|יאללה|בעצם|רגע|סליחה|תיקון|אני חושב|אני חושבת"
                  r"|אשלם|אעביר|אסדר|אפקיד|נשלם|נעביר|נסדר|אשתדל|אנסה|עד|כנראה רק|רק|בערך|משהו כמו|נגיד ש"
                  # מנהל 256: «אני אשלם הכל ב-30», «אעביר את היתרה ב-20»
-                 r"|אני|אנחנו|הכל|הכול|את הכל|את הכול|את זה|את החוב|את היתרה|את התשלום|את הסכום)\W*)*")
+                 r"|אני|אנחנו|הכל|הכול|את הכל|את הכול|את זה|את החוב|את היתרה|את התשלום|את הסכום"
+                 # מנהל 526 («הבא» של 525): «אוכל לשלם ב-15» / «אני יכולה להעביר ב-15» ⇒ הבטחה בלי מועד. מודאל + מקור
+                 # צמודים בלבד (fullmatch — «לא אוכל…», «אם אוכל…», «לא בטוח שאוכל…» לא מתאימים לכל-ההודעה ⇒ לא נוגעים)
+                 r"|(?:אוכל|נוכל|יכול|יכולה|יכולימ|יכולות|מסוגל|מסוגלת) (?:לשלמ|להעביר|לסדר|להסדיר|לסגור|להפקיד)"
+                 r"(?: (?:לכמ|לכנ|לכ|לך))?)\W*)*")
 _BARE_TAIL_HE = r"(?:\W*(?:בסדר|אוקיי|אוקי|תודה|בערך|בעזרת ה'?|בע\"?ה|אם אפשר|אם זה בסדר|זה בסדר|אפשר|מקווה|נראה לי))*\W*"
 _BARE_DAY_HE = (r"(?:(?:עד|על|ביום|עד יום|לקראת|בסביבות|סביבות|באזור)\s*)?(?P<pre>ב|ה|ל|בה|לה|עד ה)?-?\s*"
                 r"(?P<d>\d{1,2}(?!\d|[.,/:]\d)|(?:" + _HE_DAYW_RX + r")(?![\w]))"
@@ -2144,6 +2918,33 @@ def _bare_day(t: str, today: date, need_marker: bool = False) -> date | None:
         y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
         return date(y, mo, min(day, calendar.monthrange(y, mo)[1]))
     return _month_day(today, day)
+
+
+# מנהל 511 (מבקר 323🟡 BB): תשובה ל«עד מתי?» — «ב-15» לבד ⇒ 15, אבל כל מילה חיובית נוספת הפילה אותו ⇒ UNKNOWN + כרטיס:
+# «אין בעיה ב-15», «לא, ב-15», «ב-15 בטוח», «לא שכחתי, ב-15», «אצליח ב-15», «ב-15 זה אפשרי», «בלי לחץ, ב-15».
+# רשימה **סגורה** של מילים חיוביות לפני/אחרי, ורק ביום עם מילת-יחס (need_marker). רץ **אחרי** _strip_neg_now — שלילה
+# צמודה («לא ב-15», «ב-15 לא בטוח», «אין סיכוי ב-15», «לא אצליח ב-15») כבר נמחקה, ו«לא» לבדו נלקח רק כמילת-תשובה
+# עם פיסוק אחריו («לא, ב-15»). כל מה שלא ברשימה («אני לא חושב שאצליח ב-15») ⇒ ללא שינוי (שאלה/כרטיס).
+_POS_FILL_HE = (r"(?:אין\s+(?:שום\s+)?בעיה|בלי\s+(?:שום\s+)?בעיה|לא\s+בעיה|אין\s+לחץ|בלי\s+לחץ|לא\s+שכחתי|לא\s+שכחנו"
+                r"|אצליח|נצליח|בטוח|בטוחה|בטח|בוודאי|ודאי|בהחלט|כמובן|בסדר\s+גמור|(?:זה\s+)?אפשרי|(?:זה\s+)?מתאים(?:\s+לי)?"
+                r"|לא(?=\s*[,.!;:—–-]))")
+_POS_DAY_LEAD = r"^\W*(?:" + _POS_FILL_HE + r"(?![\w])\W*)+"
+_POS_DAY_TAIL = r"(?:\s*[,.!;:—–-]?\s*(?:" + _POS_FILL_HE + r")(?![\w]))+\W*$"
+_POS_FILL_EN = (r"(?:no\s+problem|no\s+worries|sure|for\s+sure|definitely|of\s+course|absolutely|yes|yeah|yep"
+                r"|that\s+works|works|fine|i\s+didn'?t\s+forget|no(?=\s*[,.!;:—–-]))")
+_POS_DAY_LEAD_EN = r"^\W*(?:" + _POS_FILL_EN + r"\b\W*)+"
+_POS_DAY_TAIL_EN = r"(?:\s*[,.!;:—–-]?\s*(?:" + _POS_FILL_EN + r")\b)+\W*$"
+
+
+def _bare_day_positive(t: str, today: date) -> date | None:
+    """יום-לבד עם מילים חיוביות מרשימה סגורה לפני/אחרי (מבקר 323 BB). רק אחרי מחיקת השלילה הצמודה."""
+    u = re.sub(_c(_POS_DAY_TAIL), "", re.sub(_c(_POS_DAY_LEAD), "", t))
+    if re.search(r"[a-z]", u, re.I):
+        u = re.sub(_POS_DAY_TAIL_EN, "", re.sub(_POS_DAY_LEAD_EN, "", u, flags=re.I), flags=re.I)
+    u = u.strip()
+    if not u or u == t.strip():
+        return None
+    return _bare_day(u, today, need_marker=True)
 
 
 # ═══ מנהל 263 (סט QA #14) · צורות הבטחה שלא נתפסו ═══
@@ -2377,7 +3178,7 @@ def plan_counter(t: str, current: int = 0, pending: bool = False) -> int | None:
 #  · AWAITING «אולי 200 בחודש?» ⇒ «ביקש/ה 20 תשלומים ⚠️ מעל התקרה» (ספרה לבד נקראה מתוך 200).
 # הסכום שאחרי הסמן («אולי / אפשר / מה עם / can we do / what about / how about / maybe»), רק כשיש עוגן חודשי
 # בהודעה (בחודש / לחודש / a month / monthly — ליד הסכום החדש או ליד הישן) ⇒ אחרת «אולי 300?» יכול להיות תשלום חד-פעמי.
-_CTR_AMT = r"(?:₪|\$|nis\s*|ils\s*)?(?P<a>\d{1,3}(?:,\d{3})+|\d{2,5})(?![\d.,/:])"
+_CTR_AMT = r"(?:₪|\$|nis\s*|ils\s*)?(?P<a>\d{1,3}(?:,\d{3})+|\d{2,5})(?:[.,](?P<f>\d{2}))?(?![\d.,/:])"   # מנהל 538: אגורות
 _CTR_HE = (r"(?:^|[\s,.;!?(])(?:אולי|אפשר|ואמ|ומה אמ|מה עמ|מה לגבי|ואולי)\s+(?:בעצמ\s+|רק\s+|גמ\s+)?(?:לשלמ\s+)?(?:ב|ל)?-?\s*"
            + _CTR_AMT)
 _CTR_EN = (r"\b(?:(?:can|could)\s+(?:we|i)\s+(?:do|make\s+it|pay|go\s+with)|what\s+about|how\s+about|make\s+it|maybe)\s+"
@@ -2405,12 +3206,13 @@ def plan_counter_amount(t: str, current: int = 0) -> int | None:
             v = int(m.group("a").replace(",", ""))
             if not 10 <= v <= 1_000_000:
                 continue
+            f = int(m.group("f") or 0)
             # עד 2 ספרות בלי מטבע מפורש = מספר תשלומים או יום בחודש («אפשר ב-20 לחודש?» = תאריך)
             if v < 100 and not (_m(r"\s*(?:₪|ש\"ח|שח|שקל|nis|ils)", after) or _s(r"[₪$]|nis|ils", m.group(0))):
                 continue
-            if v * 100 == current:
+            if v * 100 + f == current:
                 continue
-            return v * 100
+            return v * 100 + f
     return None
 
 
@@ -2440,10 +3242,16 @@ def plan_change_amount(t: str) -> int | None:
     a = extract_monthly_amount(t)
     if a:
         return a
-    m = _s(r"(?:ל|to)\s*-?\s*(\d{1,3}(?:,\d{3})+|\d{2,})\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils)?(?![\d\w])", _c(_CHG_NOT).sub(" ", t))
+    # מנהל 539: אגורות גם בנתיב «ל-» — «להוריד ל-250,50» / «lower it to 250.50» ⇒ היה 250 ₪ (האגורות אבדו);
+    # «ל-1.200» (נקודת-אלפים) ⇒ היה None. אותו `_MON_NUM` של 538. צורת-תאריך («ל-15.11»: יום ≤31 + נקודה + חודש 1–12)
+    # ⇒ השבר לא נספר (כמו קודם: 15).
+    m = _s(r"(?:ל|to)\s*-?\s*" + _MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils)?(?![\d\w])", _c(_CHG_NOT).sub(" ", t))
     if m:
-        v = int(m.group(1).replace(",", ""))
-        return v * 100 if 10 <= v <= 1_000_000 else None
+        v = int(re.sub(r"[,. ]", "", m.group(1)))
+        f = int(m.group(2) or 0)
+        if f and v <= 31 and 1 <= f <= 12 and t[m.end(1):m.end(1) + 1] == ".":
+            f = 0
+        return v * 100 + f if 10 <= v <= 1_000_000 else None
     return None
 
 
@@ -2494,6 +3302,8 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
     if ctx is None:
         return None, False
     t = _promise_prep(t)   # מנהל 263
+    t = _bare_next_unit(t, t)   # מנהל 505: «not this week but next» ⇒ «next week» (רק כששלילת שבוע/חודש קרוב)
+    t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
     # מנהל 261 (q13-11): «אשלםב20» — פועל הבטחה צמוד למילת היחס והיום (בלי רווח) ⇒ מפרידים
     t = re.sub(_c(r"(?<![\w])(אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|נפקיד)(ב|עד)(?=-?\d)"), r"\1 \2", t)
     # מנהל 261 (q13-13): «אני משלמת ב-20» (הווה + יום מיד אחריו) = «אשלם ב-20». «אני משלמת כל חודש ב-10» ⇒ לא נוגע.
@@ -2514,6 +3324,14 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
         if wm:
             return _next_weekday_he(ctx.today, _WEEKDAYS[wm.group(1)], wm.group(2) or "")
         bd = _bare_day(t, ctx.today, need_marker=ctx.state == State.PROMISED)
+        if bd is None:
+            # מנהל 485 (מבקר 303🟡): «לא ב-15, רק ב-20» / «לא ב-15 אלא ב-20» / «לא היום אלא ב-15» ⇒ היה UNKNOWN (כרטיס):
+            # אחרי מחיקת המועד השלול נשארים «, רק ב-20» / «אלא ב-20» — החלופה היא יום-לבד עם רישא של פיסוק/«אלא».
+            u = re.sub(_c(r"^\W*(?:(?:אלא|רק|but|only|rather|instead)(?![\w])\W*)*"), "", t)
+            if u != t and u:
+                bd = _bare_day(u, ctx.today, need_marker=True)
+        if bd is None:
+            bd = _bare_day_positive(t, ctx.today)   # מנהל 511 (מבקר 323🟡 BB)
         if bd is not None:
             return bd, False
     if d is None:
@@ -2524,6 +3342,13 @@ def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
         bd = _owner_correction_day(t, ctx)
         if bd is not None:
             return bd, False
+    if d is None:
+        ha = holiday_after(t, ctx.today)   # מנהל 481 (מבקר 300 C)
+        if ha is not None:
+            return ha[0], False
+        hb = holiday_before(t, ctx.today)   # מנהל 502: «עד פסח» ⇒ ערב החג
+        if hb is not None:
+            return hb[0], False
     if d is None and not vague and ctx.state == State.IDLE:
         do = _date_only(t, ctx.today)   # מנהל 263: הודעה ראשונה שהיא רק מועד (ב-AWAITING_OWNER — רק תיקון מפורש, 257)
         if do is not None:
@@ -2594,6 +3419,13 @@ def _promise_clause_day(t: str, today: date) -> date | None:
         bd = _bare_day(c, today, need_marker=True)
         if bd is not None:
             return bd
+        # מנהל 484: «אני לא במשרד היום אבל אשלם ב-30» ⇒ היה «עד איזה תאריך?» — «אבל» לא חותך משפט, והרישא
+        # («אני לא במשרד היום») מנעה יום-לבד. עכשיו: הסיפא אחרי «אבל/אך/but» נבדקת כמשפט עצמאי (עם פועל הבטחה).
+        for tail in re.split(_c(r"\s(?:אבל|אכ|but)\s"), c)[1:]:
+            if re.search(_c(_PROMISE_VERB_HE), tail) or re.search(_PROMISE_VERB_EN, tail):
+                bd = _bare_day(tail.strip(), today, need_marker=True)
+                if bd is not None:
+                    return bd
     return None
 
 
@@ -2705,6 +3537,73 @@ def _emoji_stop(text: str, ctx: Context | None) -> bool:
 _DENY_PROMISE = (r"(?<![\w])ו?(?:לא|אף פעמ לא|מעולמ לא|בכלל לא) (?:אמרתי|אמרנו|הבטחתי|הבטחנו|התחייבתי|התחייבנו|הסכמתי|הסכמנו)(?![\w])"
                  r"|(?<![\w])לא באמת (?:אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר)"
                  r"|\b(?:never|didn'?t|did\s+not)\s+(?:say|said|promise|promised|agree|agreed)\b")
+
+
+# מנהל 498: «לא יכול/ה לשלם עד <מועד>» / «can't pay until <date>» — ראו ב-detect.
+_DEFER_UNTIL = (
+    r"\b(?:i\s+|we\s+)?(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+    r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+    r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)"
+    r"(?:\s+(?:it|this|that|you|anything|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+(?:until|till|til|before)\s+"
+    r"(?:the\s+)?(?=" + _DATE_EN_START + r"|(?:" + _EN_MON + r")\b|next\s+(?:monday|tuesday|wednesday|thursday|friday|week|month)"
+    # מנהל 512 («הבא» 2 של 510/511): «I can't pay until after Passover» = אחרי פסח (כמו «לא אוכל לשלם עד אחרי פסח»),
+    # היה cant_pay + הצעת פריסה. «after <חג>» נשאר במחרוזת ⇒ holiday_after פותר (או שאלה כשהחג רחוק).
+    r"|(?:right\s+|just\s+)?after\s+(?:the\s+)?(?:"
+    + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b"
+    # מנהל 523: «I can't pay before/until Passover» = מתי כן (לא קושי) ⇒ הבטחה; «before» נפתר ב-holiday_after (519),
+    # «until <חג>» נשאר שאלה (כמו «לא אוכל לשלם עד פסח», 502).
+    r"|(?:"
+    + "|".join(sorted(_HOLIDAY_AFTER_EN, key=len, reverse=True)).replace(" ", r"\s+") + r")\b)"
+)
+
+
+# מנהל 504 («הבא» מ-270…503): «can't pay this week, next week» / «לא יכולה לשלם השבוע, בשבוע הבא» / «השבוע לא, שבוע הבא
+# כן» = לא עכשיו אבל כן במועד שנקב (מתי כן), לא קושי ⇒ היה cant_pay + הצעת פריסה (המועד שהלקוח נתן נבלע), ו«השבוע לא,
+# שבוע הבא כן» בהודעה ראשונה ⇒ «לא ברור». פסוקית-שלילה של התקופה הקרובה בלבד (עכשיו/היום/השבוע/החודש/now/today/this
+# week/this month) נמחקת; אם מה שנשאר בלי סיבת קושי ונותן מועד מאוחר מהיום ⇒ הבטחה. לא נוגע: «אולי/maybe» (היסוס),
+# «can't pay this week, I lost my job» (סיבה), מחלוקת/מצוקה/משפטי, «can't pay this week» לבד.
+_NEAR_HE = r"(?:עכשיו|היומ|כרגע|השבוע|החודש|בשבוע\s+הזה|בחודש\s+הזה)"
+_NOT_NEAR = (
+    r"\b(?:i\s+|we\s+)?(?:can'?t|cannot|can\s+not|couldn'?t|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to"
+    r"|(?:am|i'?m|are|we'?re)\s+(?:not\s+able|unable)\s+to|unable\s+to)\s+(?:really\s+)?"
+    r"(?:pay|transfer|send|settle|make\s+(?:the\s+)?payment)"
+    r"(?:\s+(?:it|this|that|you|the\s+(?:bill|invoice|balance|payment|rest|amount)))?\s+(?:right\s+)?"
+    r"(?:now|today|tonight|this\s+(?:week|month))\b"
+    r"|^\W*not\s+(?:right\s+)?(?:now|today|this\s+(?:week|month))\b"
+    r"|(?<![\w])(?:אני\s+|אנחנו\s+)?(?:לא|אינ(?:ני)?|אי\s+אפשר)\s+(?:(?:יכול\w*|אוכל|נוכל|מסתדר\w*|מצליח\w*)\s+)?"
+    r"(?:(?:לשלמ|להעביר|לסדר)\s+)?(?:(?:את\s+)?(?:זה|החשבונ\w*|התשלומ)\s+)?" + _NEAR_HE + r"(?![\w])"
+    r"|(?<![\w])" + _NEAR_HE + r"\s+(?:(?:אני|אנחנו|זה)\s+)?(?:לא|אינ(?:ני)?|אי\s+אפשר)"
+    r"(?:\s+(?:יכול\w*|אוכל|נוכל|מסתדר\w*|מצליח\w*))?(?:\s+(?:לשלמ|להעביר))?(?![\w])"
+)
+_HEDGE = r"(?<![\w])(?:אולי|כנראה|נראה\s+לי|מקווה|נקווה|בתקווה)(?![\w])|\b(?:maybe|perhaps|probably|hopefully|might)\b"
+# מה שנשאר אחרי השלילה הוא פעולה אחרת (שיחה/קישור/בדיקה), לא תשלום ⇒ לא הבטחה.
+_NOT_PAY_ACT = (r"\b(?:call|calling|talk|speak|text|send|sending|email|e-mail|contact|remind|discuss|chat|update|let\s+you\s+know"
+                r"|get\s+back|check|see|look|link|meet|come\s+in|visit)\b"
+                r"|(?<![\w])(?:ו?ת?תקשר\w*|אתקשר|נתקשר|ו?נדבר|אדבר|תדבר\w*|ת?שלח\w*|אשלח|נשלח|תזכיר\w*|אחזור|נחזור|תחזר\w*"
+                r"|תחזור\w*|אבדוק|נבדוק|נראה|אראה|אעדכן|נעדכן|תעדכן\w*|קישור|לינק|נפגש|אגיע|אבוא|ניפגש|נסגור)(?![\w])")
+
+# מנהל 505 («הבא» 5 של 504): «not this week but next» / «לא השבוע, הבא» — ה«הבא» בלי שם עצם (week/month נאמר רק
+# בפסוקית השלילה) ⇒ היה «לא ברור». אחרי מחיקת השלילה, «next» / «the next one» / «הבא» / «בבא» יתום (לא «next year»,
+# «next Monday») מקבל את היחידה מהשלילה: שבוע ⇒ «next week», חודש ⇒ «next month». היום/עכשיו ⇒ אין יחידה, ללא שינוי.
+_BARE_NEXT_EN = r"\b(?:the\s+)?next(?:\s+one)?\b(?!\s*[a-z0-9])"
+_BARE_NEXT_HE = r"(?<![\w])(?:ב?ה|ב)בא(?![\w])"
+_UNIT_EN = {"week": "next week", "month": "next month"}
+_UNIT_HE = {"שבוע": "בשבוע הבא", "חודש": "בחודש הבא"}
+_NOUN_NEXT_HE = (r"(?<![\w])(?:ב|ל)?(?:ה)?(?:שבוע|חודש|שנה|יומ|פעמ|שבת|ראשונ|שני|שלישי|רביעי|חמישי|שישי|תשלומ"
+                 r"|משכורת|שכר)\s+(?:ה)?בא(?:ה)?(?![\w])")
+
+
+def _bare_next_unit(t: str, t2: str) -> str:
+    m = _s(_NOT_NEAR, t)
+    neg = m.group(0) if m else ""
+    for key, rep in _UNIT_EN.items():
+        if re.search(rf"\bthis\s+{key}\b", neg):
+            return _c(_BARE_NEXT_EN).sub(rep, t2)
+    for key, rep in _UNIT_HE.items():
+        # מבקר 320🟡 Z1: «השבוע לא, החודש הבא» — ה«הבא» כבר צמוד לשם עצם (חודש/שנה/יום…) ⇒ לא יתום, לא נוגעים.
+        if key in neg and not _s(_NOUN_NEXT_HE, t2):
+            return _c(_BARE_NEXT_HE).sub(rep, t2)
+    return t2
 
 
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
@@ -2894,9 +3793,11 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
         found.add(Intent.WRONG_PERSON)
     # זיהוי לפי שם הלקוח מההקשר: "אין פה דנה" / "אני לא דנה" / "לא מכיר שום דנה"
     fn = normalize(ctx.first_name) if ctx is not None else ""
+    _name_stranger = False  # מנהל 649 (XXXXXX): אות-שם מפורש — גובר על «מספר-מסמך ⇒ מחלוקת» (647) למטה
     if fn and len(fn) >= 2 and _s(r"(?:אין (?:פה|כאן|בבית|בטלפון הזה)|לא מכיר\w*|אני לא|זה לא|מי (?:זאת|זה|זו)|אין לי)"
                                   r"\W+(?:\w+\W+){0,2}" + re.escape(fn) + r"(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
+        _name_stranger = True
     if fn and len(fn) >= 2 and _s(r"(?<![\w])לא\W+" + re.escape(fn) + r"\W+(?:פה|כאן|בבית|גר|גרה)(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
     # גבי מנוע 21.11: «דנה לא גרה פה» / «דנה כבר לא גרה כאן» (השם לפני השלילה)
@@ -2937,7 +3838,8 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
         d, _vague = extract_date_ctx(t, ctx)
         # מנהל 262: «שלישי הבא» / «next Tuesday» כשהיום הזה עוד לפנינו השבוע ⇒ מעורפל ⇒ שואלים שוב (לא «לא ברור»)
         if d is not None or (_vague and ctx.state == State.AWAITING_DATE and (
-                _s(_HOLIDAY_VAGUE, t) or _s(_NEXT_WD_VAGUE, t) or re.search(_NEXT_WD_VAGUE_EN, t))):
+                _s(_HOLIDAY_VAGUE, t) or _s(_NEXT_WD_VAGUE, t) or re.search(_NEXT_WD_VAGUE_EN, t))) or (
+                ctx.state == State.AWAITING_DATE and re.search(_HOLIDAY_AFTER_RX_EN, t, re.I)):   # מנהל 481 (מבקר 300 D)
             found.add(Intent.PROMISE)
     if ctx is not None and ctx.state in (State.AWAITING_OWNER, State.PROMISED) and \
             _owner_correction_day(t, ctx) is not None:
@@ -3028,6 +3930,44 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             and not _s(_KEEPS_DISPUTE + r"|לא אשלם", t):  # critic סבב 79
         found.discard(Intent.DISPUTE)
         found.add(Intent.HOW_TO_PAY)
+    # מנהל 647 (מבקר 416/417 · PPPPPP 🟠): «זה לא המספר של החשבונית» / «המספר הזה לא שייך לחשבונית/להזמנה» — ערעור על
+    # **מספר המסמך**, לא על הטלפון. היה wrong_person ⇒ phone=NULL + opted_out + «סליחה על ההטרדה!» ללקוחה אמיתית
+    # (ומחלוקת נבלעה). עכשיו: מחלוקת (החוב נשמר, דחוף לבעל העסק, הטלפון לא נמחק) — אלא אם נשאר אות מספר-שגוי אחר.
+    # מנהל 649 (מבקר 420 · XXXXXX 🟠): אבל «…, אני לא דנה» / «לא שייך לחשבון **של דנה**» — הכותב/ת מכריז/ה שאינו/ה הלקוחה
+    # ⇒ זר על הקו, לא מחלוקת (אחרת הטלפון נשמר, הלקוחה במחלוקת שלא העלתה, וטיוטה לזר «תודה שעדכנתם דנה»).
+    # מנהל 651 (מבקר 421 · ZZZZZZ 🟠): רק בצורת «המספר (הזה) לא **שייך** ל<מסמך> של דנה» — הטלפון לא שלה. «זה לא המספר של
+    # החשבונית של דנה» = ערעור על מספר **המסמך** של דנה (אולי מפיה) ⇒ מחלוקת נשמרת, הטלפון לא נמחק.
+    _doc_of_name = bool(fn and len(fn) >= 2 and _s(r"(?:מספר|טלפונ|נייד)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+שייכ\s+ל" +
+                                                   _DOC_NOUNS + r"\W+(?:\w+\W+){0,1}של\W+" + re.escape(fn) + r"(?![\w])", t))
+    # מנהל 651 (מבקר 421 · AAAAAAA 🟡): «החשבונית של דנה לא שלי, אני אחותה» — שלילת בעלות + הצהרת קרבה ללקוחה ⇒ בעלת הקו
+    # אינה הלקוחה (מספר שגוי: השהיה, בלי סכום), לא unknown/מחלוקת. בלי שלילה («אני אחותה, היא תשלם») ⇒ ללא שינוי.
+    if _s(r"(?<![\w])(?:לא\s+(?:שלי|שלנו|שייכ\w*\s+לי)|\bnot\s+mine\b)", t) and \
+            _s(r"(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשת|גיס|גיסת|דוד|דודת|שכנ|שכנת|נכד|נכדת|אחיינ|אחיינית|כלת|חתנ)"
+               r"(?:ה|ו)(?![\w])|(?<![\w])אני\s+(?:ה)?(?:אחות|אח|בת|בנ|בעל|אשה|אישה|אמא|אבא|גיס|גיסה|דוד|דודה|שכנ|שכנה|חבר|חברה"
+               r"|נכד|נכדה|סבתא|סבא)\s+של(?:ה|ו)(?![\w])|\bi\s*'?a?m\s+(?:her|his|their)\s+" + _KIN_EN + r"\b", t):
+        found -= {Intent.UNKNOWN, Intent.DISPUTE}
+        found.add(Intent.WRONG_PERSON)
+    if Intent.WRONG_PERSON in found and _s(_DOC_NUMBER_CLAIM, t) and not _name_stranger and not _doc_of_name and \
+            not _hits(RX[Intent.WRONG_PERSON], re.sub(_c(_DOC_NUMBER_CLAIM), " ", t)):
+        found.discard(Intent.WRONG_PERSON)
+        found.add(Intent.DISPUTE)
+    # מנהל 645 (מבקר 417 · RRRRRR): «זה הטלפון של הסבתא, היא נפטרה» — פטירת בעל/ת הקו גוברת על מספר-שגוי (כמו קטין):
+    # אחרת phone=NULL + opted_out בלי סימון פטירה (ר-6 — עזבון), ו«סליחה על ההטרדה!» נשלח למשפחה אבלה.
+    # מנהל 646 (מבקר 418 · SSSSSS): גם לשונות-אבל (ז״ל/המנוח/«כבר לא איתנו»/late) — ולא רק מול wrong_person: גם unknown
+    # («זה הטלפון של המנוח»), הבטחה בלבד ו-cant_pay בלי תיוג. (_deceased_holder — אותו ביטוי בדיוק לתיוג deceased למטה.)
+    # כמו «הוא נפטר לפני שנה, אני הבן ואני אשלם» (645) — גם «אמא שלי ע״ה, אני אשלם בשבילה» ⇒ deceased לבעל העסק.
+    if _deceased_holder(t) and not _s(r"(?:הוא|היא) (?:עדיין )?(?:בחיים|חי|חיה)(?![\w])|\b(?:is|she's|he's)\s+(?:still\s+)?alive\b", t):
+        found -= {Intent.WRONG_PERSON, Intent.UNKNOWN}
+        found.add(Intent.CANT_PAY)
+    # מנהל 646 (מבקר 418 · TTTTTT): «זה הטלפון של אמא, היא במצוקה/מאושפזת» — בעלת הקו במצב רגיש ⇒ השהיה רגישה, לא הסרה
+    elif Intent.WRONG_PERSON in found and _s(_HOLDER_UNWELL, t):
+        found.discard(Intent.WRONG_PERSON)
+        found.add(Intent.CANT_PAY)
+    # מנהל 646 (מבקר 418 · UUUUUU): «היא נפטרה מהחוב הזה מזמן» = טענת תשלום (נפטרה מהחוב), לא פטירה ולא מספר שגוי
+    if _s(_RID_OF_DEBT, t) and not found & {Intent.DISPUTE, Intent.CANT_PAY}:
+        found.discard(Intent.WRONG_PERSON)
+        found.discard(Intent.UNKNOWN)
+        found.add(Intent.PAID_CLAIM)
     # "זה לא אני ש… אבל אשלם" ⇒ מכיר בחוב: לא מספר שגוי (אחרת מסירים ומוחקים טלפון למשלם)
     if Intent.WRONG_PERSON in found and _s(_ws("אשלם", "נשלם", "אעביר", "נעביר", "אסדר", "נסדר", "אסדיר"), t) \
             and not _s(r"מספר|טלפון|בטעות|לא מכיר|רק אם|תוכיח|הוכח|לא אשלם", t):  # critic סבב 79: התניה ≠ הכרה
@@ -3057,6 +3997,15 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
                  or (_s(r"(?:הבנ|הבת|הילד|הילדה|הנכד|הנכדה) שלי(?![\w])|(?<![\w])(?:בני|בתי)(?![\w])", t)
                      and ("?" in t or _s(r"(?<![\w])(?:ה)?(?:שיעור|חוג|קבוצה|מורה|מתי|איפה|להעביר|לרשומ|הרשמה|לבטל)", t))
                      and not _s(r"(?<![\w])(?:מייל|אימייל|דוא\"?ל|שלו|שלה)(?![\w])", t))):
+        found.discard(Intent.MINOR)
+    # מבקר סבב 215ב: «I'm 16 days late» / «I'm 15 minutes away» / «I'm 12 weeks pregnant» ⇒ היה קטין (השהיה קשה + כרטיס
+    # «קטין»). «I'm <מספר> <יחידת זמן/מידה>» ≠ גיל. רק כשזה הסימן היחיד — «I'm 16», «I'm 15 years old», «I'm 14, this is
+    # my mom's phone», «im in 8th grade» נשארים קטין.
+    _unit = (r"\b(?:i'?m|i\s+am|im)\s+(?:only\s+|like\s+|about\s+)?\d{1,2}\s*"
+             r"(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|weeks?|wks?|months?|mos?|percent|%|miles?|km|kilometers?"
+             r"|payments?|installments?|dollars?|bucks|shekels?|nis)\b")
+    if Intent.MINOR in found and re.search(_unit, t) and \
+            not _hits(RX[Intent.MINOR], re.sub(_unit, " ", t)):
         found.discard(Intent.MINOR)
     # "הנכד בן 16 ישלם בשבילי" — הקטין משלם עבור המבוגר, לא עונה במקומו (qa3) ⇒ לא קטין
     if Intent.MINOR in found and _s(r"(?:ישלם|תשלם|יעביר|תעביר|יסדר|תסדר)\w*\s+(?:\w+\s+){0,2}(?:בשבילי|עבורי|במקומי|לכם)", t) \
@@ -3109,6 +4058,29 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             found.discard(Intent.CANT_PAY)
             if not found:
                 found.add(Intent.UNKNOWN)
+    # מנהל 498 («הבא» מ-485…497): «I can't pay until Monday» / «לא יכולה לשלם עד יום שני» / «can't pay before the 15th»
+    # = דחייה למועד (מתי כן), לא קושי ⇒ היה cant_pay + הצעת פריסה בלי מועד, ו«I won't be able to pay until Monday»
+    # בהודעה ראשונה ⇒ «לא ברור». עכשיו ⇒ הבטחה (המועד נשלף כרגיל). סיבת קושי נוספת באותה הודעה («I lost my job»,
+    # «because I'm broke») ⇒ cant_pay נשאר (כרטיס ופריסה כמו קודם). רק כשאחרי «עד/until/before» בא פותח-ביטוי-מועד —
+    # «not paying until this is fixed» (מחלוקת) / «until I get paid» לא נוגעים.
+    # מנהל 523: «אני לא יכולה להעביר את זה לפני פסח» = מתי כן (מהחג והלאה) ⇒ הבטחה, באותו שער (סיבת קושי ⇒ cant_pay).
+    _defer_hit = _s(_DEFER_UNTIL, t) or _s(_HOLIDAY_NOT_BEFORE_RX_HE, t)
+    if _defer_hit:
+        t2 = _c(_HOLIDAY_NOT_BEFORE_RX_HE).sub(" ; ", _c(_DEFER_UNTIL).sub(" ; ", t))
+        if not _hits(RX[Intent.CANT_PAY], t2) and not (found & {Intent.DISPUTE, Intent.DISTRESS, Intent.LEGAL}):
+            found.discard(Intent.CANT_PAY)
+            found.discard(Intent.UNKNOWN)
+            found.add(Intent.PROMISE)
+    # מנהל 504: «לא עכשיו/השבוע, אלא <מועד>» ⇒ הבטחה (ראו _NOT_NEAR).
+    if ctx is not None and (not found or found & {Intent.CANT_PAY, Intent.UNKNOWN}) and _s(_NOT_NEAR, t) and not _s(_HEDGE, t) \
+            and found <= {Intent.CANT_PAY, Intent.UNKNOWN, Intent.PROMISE}:
+        t2 = _bare_next_unit(t, _c(_NOT_NEAR).sub(" ; ", t))
+        if not _hits(RX[Intent.CANT_PAY], t2) and not _s(_NOT_PAY_ACT, t2):
+            d2, _vague = extract_date_ctx(t2, ctx)
+            if d2 is not None and d2 > ctx.today:
+                found.discard(Intent.CANT_PAY)
+                found.discard(Intent.UNKNOWN)
+                found.add(Intent.PROMISE)
     # מנהל 274 (qa16 q16-25 🔴 מלכודת): «I paid a hundred percent attention in class» = ביטוי, לא טענת תשלום
     # ⇒ היה paid_claim (השהיית תזכורות). «paid attention» / «pay attention» נמחק ובודקים שוב.
     if Intent.PAID_CLAIM in found:
@@ -3304,17 +4276,57 @@ _EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 def redact_for_llm(text: str, ctx: Context) -> str:
     """מזעור לפני שליחה ל-LLM בחו"ל (ר-9): בלי שם, טלפון, מייל, מספר חשבונית, ת"ז."""
-    out = _EMAIL_RX.sub("[מייל]", text or "")
+    # מבקר 412 · HHHHHH: ניקוד («דָּנָה») מסתיר את השם מההתאמה ⇒ מסירים ניקוד/טעמים (לא מקף עליון) לפני כל התאמה
+    out = _NIQQUD_RX.sub("", text or "")
+    out = _EMAIL_RX.sub("[מייל]", out)
     out = _PHONE_RX.sub("[טלפון]", out)
     for inv in ctx.invoices:
         if inv.number:
             out = out.replace(inv.number, "[מס׳]")
+    out = _ADDRESS_RX.sub("[כתובת]", out)
+    out = _ADDRESS_EN_RX.sub("[כתובת]", out)   # מבקר 412 · HHHHHH: «12 Herzl St»
     for part in (ctx.customer_name or "").split():
         if len(part) >= 2:
-            out = re.sub(r"(?<![\w])" + re.escape(part) + r"(?![\w])", "[שם]", out)
+            # מנהל 633 (מבקר 411 · FFFFFF): גם עם אותיות-שימוש («לדנה», «מכהן», «ודנה») — האותיות נשארות, השם לא
+            # מבקר 412 · JJJJJJ: שם שהוא מילה רגילה («בן», «אור») אחרי ה׳ הידיעה («הבן שלי») = המילה, לא השם — נשאר
+            # (אחרת הסיווג מאבד «הבן» = צד שלישי/קטין). בלי ה׳ הידיעה — מוסר כרגיל.
+            common = part in _COMMON_WORD_NAMES
+            out = re.sub(r"(?<![\w])([ובכלמשה]{0,3})" + re.escape(part) + r"(?![\w])",
+                         lambda m, c=common: m.group(0) if c and m.group(1).endswith("ה") else m.group(1) + "[שם]",
+                         out)
+            lat = _latin_name_rx(part)
+            if lat:   # ותעתיק לטיני («Dana», «Cohen»)
+                out = re.sub(lat, "[שם]", out)
     if ctx.business:
         out = out.replace(ctx.business, "[העסק]")
     return re.sub(r"\b\d{9}\b", "[ת״ז]", out)
+
+
+# מנהל 633 (מבקר 411 · FFFFFF): כתובת מגורים («ברחוב הרצל 12 בחולון», «שד׳ רוטשילד 5») לא יוצאת ל-LLM
+_ADDRESS_RX = re.compile(r"(?<![\w])[ובלמה]{0,2}(?:רחוב|רח['׳]|שדרות|שד['׳]|סמטת|דר[ךכ])\s+(?:[^\s\d,.;:!?]+\s+){1,3}?\d+[א-ת]?")
+_ADDRESS_EN_RX = re.compile(r"(?i)\b\d{1,5}\s+(?:[a-z][\w'-]*\s+){1,3}(?:st|street|rd|road|ave|avenue|blvd|boulevard|ln|lane"
+                            r"|dr|drive|way|sderot)\b\.?")
+_NIQQUD_RX = re.compile(r"[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]")
+# שמות פרטיים/משפחה שהם גם מילים נפוצות — אחרי ה׳ הידיעה הם המילה (JJJJJJ)
+_COMMON_WORD_NAMES = frozenset({"בן", "אור", "טל", "גל", "שיר", "חן", "רון", "דור", "עוז", "נוי", "שקד", "אגם", "ים",
+                                "זיו", "הדר", "שחר", "פז", "לב", "דרור", "אלון", "ארז", "אילן", "יער", "רז", "נחל",
+                                "אביב", "שמש", "גפן", "תמר", "רימון", "כרמל", "ברק", "סהר", "עדן", "מור", "ליבנה"})
+# תעתיק עברי⇒לטיני גס (אות ⇒ חלופות), תנועה אופציונלית בין אותיות; רק לשם בן 3 אותיות לפחות
+_HE_LAT = {"א": "[aeiou]?", "ב": "(?:b|v)", "ג": "(?:g|j)", "ד": "d", "ה": "(?:h|a|e)?", "ו": "(?:v|w|o|u)",
+           "ז": "z", "ח": "(?:ch|kh|h)", "ט": "t", "י": "(?:y|i|e)?", "כ": "(?:ch|kh|k|c)", "ך": "(?:ch|kh|k|c)",
+           "ל": "l", "מ": "m", "ם": "m", "נ": "n", "ן": "n", "ס": "s", "ע": "[aeiou]?", "פ": "(?:ph|p|f)",
+           "ף": "(?:ph|f)", "צ": "(?:tz|ts|z|c)", "ץ": "(?:tz|ts|z)", "ק": "(?:k|q|c)", "ר": "r", "ש": "(?:sh|s)",
+           "ת": "(?:th|t)"}
+
+
+def _latin_name_rx(part: str) -> str | None:
+    if len(part) < 3 or any(ch not in _HE_LAT for ch in part):
+        return None
+    # ה באמצע = h בלבד, ה סופית = a/ah בלבד (אחרת «can't»/«done» נמחקים כ«כהן»/«דנה» — פוגע בסיווג)
+    seq = [("h" if ch == "ה" and i < len(part) - 1 else "(?:ah|a)" if ch == "ה" else _HE_LAT[ch])
+           for i, ch in enumerate(part)]
+    body = "[aeiouy]?".join(seq)
+    return r"(?i)(?<![a-z])" + body + r"[aeiouy]?(?![a-z])"
 
 
 # ═══════════════════════════ הצעת פריסה ═══════════════════════════
@@ -3366,13 +4378,21 @@ def _hi(ctx: Context) -> str:
 
 
 def _numbers(ctx: Context) -> str:
-    nums = [i.number for i in ctx.invoices if i.number]   # הפעלה 116: מספר ריק ⇒ לא «חשבונית »
+    # מנהל 563 (מבקר 361 YYY): מספר עם טלפון לא מצוטט ללקוח (כמו ב-SMS)
+    nums = [n for n in (customer_doc_number(i.number) for i in ctx.invoices) if n]   # הפעלה 116: ריק ⇒ לא «חשבונית »
     if not nums:
         return ""
     return ("חשבונית " + nums[0]) if len(nums) == 1 else ("חשבוניות " + ", ".join(nums))
 
 
 # ═══════════════════════════ ההחלטה ═══════════════════════════
+# מנהל 513 (מבקר 325🟡): הסתייגות שמבטלת את ההבטחה — «אשלם מחר, אולי אף פעם», «I can't pay until after Passover, maybe
+# never» ⇒ נרשמה הבטחה למועד. רשימה סגורה: «אולי/ואולי/ייתכן ש» + «אף פעם / בכלל לא / לעולם לא», «maybe/perhaps/possibly
+# never / not at all» בסוף-פסוקית. ההבטחה מבוטלת ⇒ בלי מועד, כרטיס לבעלים. «לא אשכח אף פעם» / «maybe never late» לא נוגעים.
+_NEVER_HEDGE = (r"(?i)(?<![\w])(?:ו?אולי|ייתכנ\s+ש?|יתכנ\s+ש?)\s*(?:אפ\s+פעמ|בכלל\s+לא|לעולמ\s+לא)(?=\s*(?:$|[,.;:!?()]))"
+                r"|\b(?:maybe|perhaps|possibly)\s+(?:never|not\s+at\s+all)(?=\s*(?:$|[,.;:!?()]))")
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
@@ -3419,6 +4439,13 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
                     tags=d.tags + ("promise_hostile_tail",),
                     owner_actions=d.owner_actions + ("בהודעה יש גם ביטול/עוינות/«לא מבטיח» — לקרוא לפני שממשיכים",))
+    if t and d.intent == Intent.PROMISE and _s(_NEVER_HEDGE, t):
+        # מנהל 513: «…, אולי אף פעם» / «…, maybe never» — הלקוח ביטל את ההבטחה באותה הודעה ⇒ לא רושמים מועד
+        d = replace(d, intent=Intent.UNKNOWN, secondary=tuple(dict.fromkeys((Intent.PROMISE,) + d.secondary)),
+                    promise_date=None, requested_date=None, pause_until=None, reply=None, auto_send=False,
+                    next_state=State.AWAITING_OWNER, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                    tags=d.tags + ("promise_never_hedge",),
+                    owner_actions=d.owner_actions + ("ההבטחה מסויגת («אולי אף פעם») — לא נרשם מועד; לברר אישית",))
     if t and Intent.DISPUTE not in d.all_intents and _hits(_C133_DISPUTE, t) and _C133_VETO.search(t):
         # המשך לסבב 134: הווטו מונע מחלוקת-שווא **דחופה** («will pay» / «אשלם» / «כרטיס»), אבל תלונה אמיתית
         # באותה הודעה («I will pay but the technician never came») נבלעה — הבטחה בלי כרטיס. בלי מחלוקת ובלי
@@ -3438,8 +4465,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                     owner_actions=d.owner_actions + (
                         "מספר/כתובת שגויים + בקשת הסרה (מתועדת) — לעדכן פרטי קשר נכונים בחשבונית ירוקה; לא נשלחה תשובה",))
     if t and d.intent in (Intent.UNKNOWN, Intent.PROMISE, Intent.CALLBACK) and not d.secondary and \
-            ctx.state in (State.AWAITING_PLAN_REPLY, State.PROMISED, State.PLAN_PENDING_OWNER, State.AWAITING_DATE,
-                          State.AWAITING_OWNER) and \
+            ctx.state in (State.IDLE, State.AWAITING_PLAN_REPLY, State.PROMISED, State.PLAN_PENDING_OWNER,
+                          State.AWAITING_DATE, State.AWAITING_OWNER) and \
             _s(_AUTO_REPLY, t) and not _s(_PAY_WORD, t):
         # q21 המשך: אחרי «עד מתי?» (AWAITING_DATE) «Automatic reply: I'm away until 30 November» ⇒ היה **הבטחה ל-30.11**
         # מתוך מכונה (השהיה עד אז, בלי שהלקוח הבטיח דבר). בהמתנה לבעלים — כרטיס רעש נוסף.
@@ -3637,9 +4664,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if _s(_INSOLVENCY_TAG, t):
             tags += ["insolvency", "sensitive"]
             bump(Escalation.URGENT)
-        if _s(r"(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה) לי (?:ה)?(?:אבא|אמא|בעל|בעלי|אשתי|אישה|בן|בת|אח|אחות)", t) or \
-                _s(r"(?:הוא|היא|בעלי|אשתי|אבא|אמא|אבי|אמי|הלקוח|הלקוחה|בעל החשבון)\w*(?: שלי)?[\s,\-–]+(?:\w+[\s,]+)?(?:נפטר|נפטרה|הלך לעולמו|הלכה לעולמה|נהרג|נהרגה)", t):
-            tags += ["deceased"]
+        if _deceased_holder(t):
+            tags += ["deceased"] + ([] if "sensitive" in tags else ["sensitive"])  # מנהל 646: «המנוח» לא ב-_SENSITIVE_ILL
+            bump(Escalation.URGENT)
+        elif "sensitive" not in tags and _s(_HOLDER_UNWELL, t):   # מנהל 646 · TTTTTT: «היא במצוקה» (צד שלישי)
+            tags.append("sensitive")
             bump(Escalation.URGENT)
     if Intent.PLAN_REQUEST in allset or Intent.PLAN_ACCEPT in allset or Intent.PLAN_REJECT in allset:
         bump(Escalation.NORMAL, Stop.PAUSE)
@@ -3708,7 +4737,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         actions.append("לבדוק את הטענה ולחזור ללקוח אישית")
         state = State.AWAITING_OWNER
     elif primary == Intent.PAID_CLAIM:
-        paid = extract_paid_amount(t)
+        paid, pcur = extract_paid_in_debt(t, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
@@ -3717,8 +4746,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 r"(?<![\w])(?:את\s+)?(?:הכל|הכול)(?![\w])|(?<![\w])(?:את\s+)?כל\s+ה(?:סכומ|חוב|חשבונית|יתרה)(?![\w])"
                 r"|\b(?:in\s+full|the\s+full\s+(?:amount|balance)|everything|the\s+whole\s+(?:amount|thing|bill))\b", t):
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
+        # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
+        # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
         partial = bool(_PARTIAL_WORDS.search(t)) or (bool(hedged) and paid is None) or (
-            paid is not None and ctx.total_agorot and paid < ctx.total_agorot)
+            paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
             inst = None   # סכום מפורש אחר מהתשלום בהסדר ⇒ נשאר כמו קודם (חלקי עם הסכום שנאמר)
@@ -3747,9 +4778,26 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} טוען/ת ששילם/ה תשלום אחד מההסדר שבתוקף{amt}, בלי לציין איזה מתוך {n_all} "
                        f"({plan_lines(ctx.offered_plan, ctx.currency)}). יתרת החוב {total}. התזכורות הושהו עד שתבדקו — "
                        f"לבדוק איזה תשלום התקבל ולסמן אותו.")
+        elif paid is None and (foreign := (
+                [f] if (f := extract_paid_foreign(t, _dcur := tuple(i.currency for i in ctx.invoices) or (ctx.currency,)))
+                else extract_paid_foreign_parts(t, _dcur))):
+            # מנהל 540: תשלום במטבע שאינו מטבע החוב ⇒ אות לבעל העסק (לא «שילם/ה הכול»); לא ממירים ולא רושמים סכום.
+            # מבקר 345 FFF: גם שני מטבעות זרים («300 דולר ו-200 יורו») ⇒ «$300 + €200».
+            tags.append("paid_foreign_currency")
+            fx = " + ".join(fmt_amount(v, c) for v, c in foreign)
+            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם {fx}. "
+                     f"נבדוק מול הרישומים ונחזור אליכם לגבי היתרה, אם נשארה. "
+                     f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
+            summary = (f"💱 {name} טוען/ת ששילם/ה {fx} — במטבע שאינו מטבע החוב ({total or 'אין כרגע חשבונית פתוחה'}). "
+                       f"לא בוצעה המרה. התזכורות הושהו עד שתבדקו — לבדוק כמה התקבל בפועל ולעדכן יתרה.")
         elif partial:
             tags.append("partial")
-            got = f" ({fmt_amount(paid, ctx.currency)})" if paid else ""
+            got = f" ({fmt_amount(paid, pcur)})" if paid else ""
+            if ctx.mixed_currency and paid:
+                # מבקר 341 AAA: שני מטבעות בהודעה ⇒ שני הסכומים בתצוגה («500 ₪ + $300»), לא רק הראשון
+                parts = extract_paid_parts(t, tuple(i.currency for i in ctx.invoices))
+                if len(parts) > 1:
+                    got = " (" + " + ".join(fmt_amount(v, c) for v, c in parts) + ")"
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהעברתם חלק מהסכום{got}. "
                      f"נבדוק מול הרישומים ונחזור אליכם לגבי "
                      + ("חלוקת היתרה לתשלומים" if Intent.PLAN_REQUEST in allset else "היתרה")
@@ -3762,7 +4810,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
                      f"ונבדוק את התשלום מול הרישומים שלנו. אם יש אסמכתא (צילום או מספר העברה) — "
                      f"אפשר לשלוח כאן, זה יזרז את הבדיקה.{sig}")
-            summary = f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו."
+            # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
+            summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
+                       f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
         actions.append("לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה")
         if Intent.PLAN_REQUEST in allset:
             actions.append("ביקש/ה גם פריסה ליתרה")
@@ -4085,13 +5135,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             state = State.AWAITING_OWNER
     elif primary == Intent.PROMISE:
         dd, vague = extract_date_ctx(t, ctx)
+        _ha = holiday_after(t, ctx.today) if dd is not None else None   # מנהל 481: «אחרי פסח» ⇒ הנוסח מזכיר את החג
+        _hb = holiday_before(t, ctx.today) if dd is not None and _ha is None else None   # מנהל 502
+        _hol = (f"אחרי {_ha[1]} (עד " if _ha is not None and _ha[0] == dd else
+                f"עד ערב {_hb[1]} (" if _hb is not None and _hb[0] == dd else "")
         if dd is not None and dd >= ctx.today:
             promise_date = dd
             days = (dd - ctx.today).days
             if days <= p.max_defer_days:
                 link = f" לתשלום: {ctx.payment_link}" if ctx.payment_link else ""
-                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי עד "
-                         f"{_he_date(dd, ctx.today)}, ולא נשלח תזכורות עד אז.{link}{sig}")
+                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי "
+                         f"{_hol or 'עד '}{_he_date(dd, ctx.today)}{')' if _hol else ''}, ולא נשלח תזכורות עד אז.{link}{sig}")
                 pause_until = dd + timedelta(days=1)
                 bump(s=Stop.PAUSE)
                 state = State.PROMISED
@@ -4106,8 +5160,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 cap = ctx.today + timedelta(days=p.max_defer_days)
                 # סט #21b (מאותה הכרעה): ההבטחה שנרשמת = המועד שהתקבל (cap); המבוקש — requested_date, לבעל העסק
                 promise_date, requested_date = cap, dd
-                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי עד "
-                         f"{_he_date(dd, ctx.today)}. עד {_he_date(cap, ctx.today)} לא נשלח תזכורות; בעל העסק יאשר את המועד המבוקש "
+                reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! רשמנו שהתשלום צפוי "
+                         f"{_hol or 'עד '}{_he_date(dd, ctx.today)}{')' if _hol else ''}. עד {_he_date(cap, ctx.today)} לא נשלח תזכורות; בעל העסק יאשר את המועד המבוקש "
                          f"ונעדכן אתכם.{sig}")   # הכרעת ראש צוות 20.11: התשובה אומרת שבעל העסק יאשר את התאריך
                 pause_until = cap + timedelta(days=1)
                 bump(Escalation.NORMAL, Stop.PAUSE)
@@ -4119,6 +5173,19 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 if Intent.PLAN_REJECT in allset:   # מנהל 278
                     summary = f"{name} דחה/תה את הצעת הפריסה. " + summary
                 actions.append(f"בדוק ואשר: לאשר את {_he_date(dd, ctx.today)} — או לסרב (התזכורות יחזרו אחרי {_he_date(cap, ctx.today)})")
+        elif ctx.state == State.PROMISED and ctx.promised_until is not None and \
+                ctx.promised_until > ctx.today + timedelta(days=3):
+            # מנהל 549 (מבקר 351 NNN): כבר יש מועד מוסכם מאוחר יותר ⇒ הרגעה בלי תאריך שומרת אותו. היה: השהיה
+            # ל-3 ימים + «עד איזה תאריך?» ⇒ תזכורת יכלה לצאת שבוע לפני המועד שהלקוח התחייב אליו.
+            promise_date = ctx.promised_until - timedelta(days=1)
+            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! המועד שרשמנו — "
+                     f"עד {_he_date(promise_date, ctx.today)} — בתוקף, ולא נשלח תזכורות עד אז.{sig}")
+            pause_until = ctx.promised_until
+            bump(s=Stop.PAUSE)
+            state = State.PROMISED
+            tags.append("promise_kept")
+            summary = (f"{name} חזר/ה ואמר/ה שישלם/תשלם (בלי תאריך חדש). ההבטחה הקיימת עד "
+                       f"{_he_date(promise_date, ctx.today)} נשמרה.")
         else:
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! כדי שלא נטריד סתם — "
                      f"עד איזה תאריך בערך יהיה נוח לכם?{sig}")
@@ -4140,7 +5207,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"{name} מבקש/ת העתק/פירוט של {_numbers(ctx) or 'החשבונית'}."
         actions.append("לשלוח העתק חשבונית מחשבונית ירוקה")
     elif primary == Intent.HOW_TO_PAY:
-        if ctx.payment_link:
+        if ctx.payment_link and ctx.mixed_currency:
+            # מבקר 314🟡 V: הקישור (של החשבונית הראשונה, inbox._context) גובה מטבע אחד בלבד. היה: «(1,200 ₪ + $300)
+            # בקישור» ⇒ מי ששילמה חשבה שסגרה גם את ה-$. עכשיו: נוקבים רק בסכום שהקישור גובה, ועל השאר — פרטים בנפרד.
+            cur = ctx.invoices[0].currency
+            here = fmt_amount(sum(i.amount_agorot for i in ctx.invoices if i.currency == cur), cur)
+            rest: dict[str, int] = {}
+            for i in ctx.invoices:
+                if i.currency != cur:
+                    rest[i.currency] = rest.get(i.currency, 0) + i.amount_agorot
+            other = " + ".join(fmt_amount(v, c) for c, v in rest.items())
+            reply = (f"אפשר לשלם את {here} בקישור המאובטח: {ctx.payment_link}\n"
+                     f"על {other} נשלח לכם פרטי תשלום בנפרד. תודה!{sig}")
+            bump(Escalation.NORMAL)
+            tags.append("mixed_currency")
+            summary = f"{name} שאל/ה איך משלמים — נשלח קישור ל-{here}; על {other} אין קישור."
+            actions.append(f"לשלוח ללקוח פרטי תשלום ל-{other}")
+        elif ctx.payment_link:
             amt = f" ({total})" if total else ""
             reply = f"אפשר לשלם{amt} בקישור המאובטח: {ctx.payment_link}\nתודה!{sig}"
             summary = f"{name} שאל/ה איך משלמים — נשלח קישור תשלום."
