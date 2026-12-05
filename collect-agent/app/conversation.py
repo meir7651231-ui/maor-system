@@ -782,6 +782,28 @@ _OPTOUT_LEAD = _DISTRESS_LEAD[:-len("{0,2}")] + "{0,2}"
 _ANCHOR_LEAD = r"(?:(?:תודה|תודה רבה|thanks|thank you|thx)[\s,.!:\-–—]+)?" + _OPTOUT_LEAD
 
 
+# הכרעת Grok 5.12.2026: תת-מסלול «סיכון אובדני» בתוך מצוקה — רק ביטויים מפורשים של רצון למות / לפגוע בעצמו / שאין טעם
+# לחיות. מצוקה כלכלית, דיכאון, «לא יודע מה לעשות יותר» ⇒ מצוקה רגילה (טיוטה לאישור). רשימה סגורה ושמרנית.
+CRISIS_TAG = "suicide_risk"
+CRISIS_REPLY = ("מצטערים מאוד לשמוע. עצרנו את כל התזכורות — התשלום לא חשוב עכשיו. "
+                "ער\"ן (עזרה ראשונה נפשית) זמינים בכל שעה בטלפון 1201. אם יש סכנה ממשית עכשיו — מד\"א 101.")
+_SUICIDE_RISK = (
+    r"(?:רוצה|בא לי|הולכ\w?|חושב\w*|מתכוונ\w*) ל(?:מות|התאבד)(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))", r"להתאבד", r"אתאבד", r"התאבדות", r"לשים קצ",
+    r"אינ (?:לי )?(?:טעמ|סיבה|כוח) (?:לחיות|יותר לחיות)", r"נמאס לי מהחיימ", r"לא רוצה לחיות", r"אינ לי בשביל מה לחיות",
+    r"(?:לא רוצה להיות|לא אהיה) (?:פה|כאנ|בחיימ) (?:יותר|בכלל)", r"לסיימ את (?:החיימ|עצמי)", r"אני גומר עמ (?:החיימ)",
+    r"לפגוע בעצמי", r"(?<![\w])בא לי לסיימ עמ (?:הכול|הכל)(?![\w])",
+    r"\bsuicid", r"\bkill(?:ing|ed)?\s+my\s*self\b", r"\bhurt(?:ing)?\s+my\s*self\b", r"\bself[- ]harm",
+    r"\bwant\s+to\s+die\b", r"\bend(?:ing|ed|s)?\s+(?:it\s+all|my\s+(?:own\s+)?life)\b",
+    r"\btak(?:e|ing)\s+my\s+(?:own\s+)?life\b", r"\b(?:don'?t|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|exist)\b",
+    r"\bno\s+(?:reason|point)\s+(?:to\s+(?:live|go\s+on)|in\s+living)\b", r"\bbetter\s+off\s+dead\b", r"\bkms\b",
+)
+
+
+def suicide_risk(t: str) -> bool:
+    """t מנורמל. True ⇒ מסלול ער״ן האוטומטי (רק בתוך כוונת מצוקה — respond בודק שהכוונה העיקרית היא DISTRESS)."""
+    return any(_s(p, t) for p in _SUICIDE_RISK)
+
+
 RX: dict[Intent, re.Pattern[str]] = {
     Intent.DISTRESS: _rx(
         # critic סבב 115: «לא יכול לחיות ככה» (לא «לחיות בלי הקפה»)
@@ -4691,6 +4713,18 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         reply = None  # לא מנהלים שיחה על חוב עם קטין
         summary = f"🔴 נראה שמי שענה במספר של {name} הוא קטין. כל האוטומציה נעצרה ולא נשלחה תשובה."
         actions.append("לבדוק פרטי קשר נכונים של בעל החשבון; לא לפנות שוב למספר הזה בלי בירור")
+        state = State.AWAITING_OWNER
+    elif primary == Intent.DISTRESS and suicide_risk(t):
+        # הכרעת ראש הצוות (Grok, 5.12.2026 · team/legal-findings.md 21.11): במסלול סיכון אובדני הודעת ער״ן **בנוסח
+        # קבוע** יוצאת מיד ואוטומטית, בלי לחכות לבעל העסק (גם מחוץ לשעות) — inbox._send_crisis לפי התג. בלי כסף, בלי
+        # קישור, בלי הבטחה, בלי שם. בעל העסק מקבל התראה דחופה, וכל שאר השיחה נעצרת (AWAITING_OWNER + השהיה) עד אישורו.
+        reply = CRISIS_REPLY
+        tags.append(CRISIS_TAG)
+        summary = (f"🔴 {name} כתב/ה משהו שנשמע כמו סיכון אובדני. נשלחה אוטומטית הודעת ער״ן (1201) בנוסח קבוע; "
+                   f"כל התזכורות והשיחה נעצרו עד שתאשרו.")
+        actions.append("לקרוא את ההודעה ולפנות אישית ובעדינות — לא לדבר על כסף")
+        actions.append("אם נשמע שיש סכנה מיידית — מד״א 101 / משטרה 100")
+        pause_until = ctx.today + timedelta(days=30)
         state = State.AWAITING_OWNER
     elif primary == Intent.DISTRESS:
         reply = (f"{hi}מצטערים מאוד לשמוע. התשלום יכול לחכות — עצרנו את כל התזכורות. "

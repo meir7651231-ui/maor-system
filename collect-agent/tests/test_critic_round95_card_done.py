@@ -11,7 +11,7 @@ from tests.conftest import AUTH, OWNER_TOKEN
 
 
 @pytest.mark.parametrize("text", ["הסירו אותי בבקשה", "טעות במספר, אני לא דנה", "הילד שלי ענה, הוא בן 9",
-                                  "אני רוצה למות", "עורך הדין שלי ייצור איתכם קשר", "לא הזמנתי כלום מכם",
+                                  "אני בדיכאון קשה", "עורך הדין שלי ייצור איתכם קשר", "לא הזמנתי כלום מכם",
                                   "I am 14", "leave me alone"])
 def test_closing_the_card_does_not_resume(svc, clock, text):
     api = TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH)

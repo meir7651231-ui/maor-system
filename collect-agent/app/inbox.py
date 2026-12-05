@@ -23,6 +23,7 @@ from typing import Any
 from . import compliance, jsonsafe
 from .channels import Message, is_il_mobile, normalize_il_phone, valid_email
 from .conversation import (
+    CRISIS_TAG,
     Context,
     Decision,
     Escalation,
@@ -624,6 +625,18 @@ class ConversationInbox:
                     "draft_id": None, "auto_reply": None, "plan_id": None}
         return self.handle_customer(cust, channel, text)
 
+    def _send_crisis(self, draft_id: int) -> dict:
+        """הכרעת Grok 5.12.2026 (team/legal-findings.md 21.11): סיכון אובדני ⇒ הודעת ער״ן **בנוסח הקבוע**
+        (conversation.CRISIS_REPLY) יוצאת מיד, בלי אישור בעל העסק ובלי לחכות לחלון. רק הטיוטה הזו — שאר השיחה
+        נשארת עצורה (AWAITING_OWNER + השהיית מצוקה) עד אישורו. נכשל (אין כתובת/מייל חזר) ⇒ הטיוטה לבעל העסק כרגיל."""
+        if not self.db.update("UPDATE drafts SET status='approved', decided_at=?, decided_by=? WHERE id=? "
+                              "AND status IN ('pending_approval','needs_owner')",
+                              (_iso(self.svc.clock()), CRISIS_ACTOR, draft_id)):
+            return dict(self._get(draft_id))
+        self.svc.audit("system", "crisis_reply_auto", {"draft": draft_id})
+        self._try_send(draft_id)
+        return dict(self._get(draft_id))
+
     def _sensitive_pause(self, cid: int) -> bool:
         """מבקר 412 · IIIIII: גם השהיה קשה של המנוע (מצוקה — מידע בריאותי/נפשי · עו״ד · מחלוקת) ⇒ ההודעה לא יוצאת
         לסיווג LLM בחו״ל (ר-9 מזעור). לא מזוהה ⇒ כרטיס לבעל העסק, כמו ר-6 (633)."""
@@ -713,14 +726,18 @@ class ConversationInbox:
             self._wrong_number = False
         self._save_state(cust["id"], d, bump_turn=bool(d.reply))
         # מבקר סבב 99: כרטיס דחוף לא הודיע לבעלים מחוץ לאפליקציה ⇒ מייל קצר (בלי טקסט הלקוח, עם throttle)
+        crisis = CRISIS_TAG in d.tags and not web
         if d.escalate == Escalation.URGENT or d.intent.value in _URGENT_OWNER_ALERT:
-            self.svc.email_owner_urgent(_alert_kind(d), auto_replied=bool(d.auto_send and d.reply))
+            self.svc.email_owner_urgent(_alert_kind(d), auto_replied=bool((d.auto_send or crisis) and d.reply),
+                                        force=crisis)
         self.svc.audit("customer", "conversation", {
             "customer": cust["id"], "intent": d.intent.value,
             "secondary": [i.value for i in d.secondary], "escalate": d.escalate.value,
             "stop": d.stop.value, "draft": draft_id})
         sent = None
-        if draft_id and d.auto_send and _protected(self.db.one(
+        if draft_id and crisis:
+            sent = self._send_crisis(draft_id)
+        elif draft_id and d.auto_send and _protected(self.db.one(
                 "SELECT paused_reason, disputed FROM customers WHERE id=?", (cust["id"],))):
             # critic סבב 153: המנוע קובע auto_send לפי ההודעה הנוכחית בלבד ⇒ אחרי «אני בן 14» / «אני רוצה למות» /
             # עו״ד / מחלוקת (או «שילמתי»), «איך משלמים?» הוציא קישור תשלום אוטומטית. לקוח מושהה-מגן ⇒ טיוטה בלבד.
@@ -787,6 +804,10 @@ class ConversationInbox:
         מצוקה) ⇒ בעל העסק קיבל טיוטה, אישר, והיא נדחתה בשקט כ-`system:opted_out`. במקום טיוטה שלא
         תצא לעולם ⇒ כרטיס «דרוש טיפול» עם הנחיה לפנות אישית (ההגבלה עצמה לא משתנה — TERMS §6)."""
         if channel == "web" or not d.reply or d.intent.value in _ALLOWED_AFTER_OPT_OUT:
+            return d
+        if CRISIS_TAG in d.tags:
+            # Grok 5.12.2026: הודעת ער״ן הקבועה בסיכון אובדני היא מענה בטיחותי ישיר להודעה שהאדם שלח עכשיו — לא תזכורת
+            # ולא דבר פרסומת — ולכן יוצאת גם למי שביקש/ה הסרה (ההסרה עצמה נשארת; גבייה לא חוזרת)
             return d
         if not (cust["opted_out"] or self.svc.suppressed(channel, self._addr(cust, channel) or "")):
             return d
@@ -1436,7 +1457,8 @@ class ConversationInbox:
         """מאציל לשער היחיד של השירות (שעות/שבת/חג/ניסיון/רשימת הסרה מגובבת)."""
         to = dr["to_addr"] or self._addr(cust, dr["channel"]) or ""
         return self.svc.gate(cust, dr["channel"], to,
-                             opt_out_ack=dr["intent"] in _ALLOWED_AFTER_OPT_OUT)
+                             opt_out_ack=dr["intent"] in _ALLOWED_AFTER_OPT_OUT,
+                             crisis=dr["decided_by"] == CRISIS_ACTOR)
 
     def _withdraw_if_stale(self, dr) -> bool:
         """critic סבב 30: טיוטה שאושרה וחיכתה בתור (סוף ניסיון, חלון) יצאה גם שבועות אחרי האישור —
@@ -1655,6 +1677,7 @@ _MONEY_INTENTS = {Intent.PLAN_REQUEST.value, Intent.PLAN_ACCEPT.value, Intent.PL
 # השהיות "קשות": רק בעל העסק משחרר, ולא מוחלפות בסיבה רכה יותר
 _ESC_ORDER = (Escalation.NONE, Escalation.NORMAL, Escalation.URGENT)
 _HOLD_HE = HOLD_HE   # מנהל 621 (628: מקור יחיד ב-policy — גם כרטיסי ההסדר בשירות)
+CRISIS_ACTOR = "system:crisis"   # הודעת ער״ן האוטומטית (Grok 5.12.2026)
 _HARD_PAUSES = ("minor", "deceased", "insolvency", "distress", "legal", "dispute")
 _PAUSE_HE = {"distress": "מצוקה", "legal": "הליך משפטי / עו״ד", "dispute": "מחלוקת"}   # מנהל 622
 
