@@ -67,13 +67,11 @@ def test_dst_send_window_control():
     assert p.reason_closed(datetime(2026, 3, 29, 5, 30, tzinfo=u)) is None    # 08:30 קיץ
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMM 🔴 פתיח לפני «הסר» ⇒ לא מזוהה הסרה")
 @pytest.mark.parametrize("text", ["שלום, הסר", "היי הסר", "תודה, הסר", "הסר הסר"])
 def test_optout_with_greeting_detected(text):
     assert "opt_out" in _intents(text)
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMM 🔴 «שלום, הסר» ⇒ הלקוח לא מוסר")
 def test_greeting_optout_opts_out(svc, fake_gi):
     svc.sync()
     _trial(svc)
@@ -81,14 +79,12 @@ def test_greeting_optout_opts_out(svc, fake_gi):
     assert svc.db.one("SELECT opted_out FROM customers WHERE id=1")["opted_out"]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNN 🟡 מעצים/סיומת/אנגלית שוברים זיהוי מצוקה")
 @pytest.mark.parametrize("text", ["שלום אני ממש במצוקה", "אני במצוקה, תעזרו לי", "אני במצוקה בבקשה",
                                   "שלום זו דנה, אני במצוקה", "I'm depressed", "hello, I'm depressed"])
 def test_distress_variants_detected(text):
     assert "distress" in _intents(text)
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNN 🟡 «אני במצוקה, תעזרו לי» ⇒ אין השהיה ואין מייל")
 def test_distress_tail_pauses_and_alerts(svc, fake_gi):
     svc.sync()
     _trial(svc)
