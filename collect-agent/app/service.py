@@ -6011,24 +6011,6 @@ class CollectService:
                 self.audit("customer", "opt_out", {"customer": o["id"], "via": how,
                                                     "shared_contact_of": cid})
 
-    def previous_owner_reminder_ids(self) -> set[int]:
-        """הכרעת ראש צוות 5.12 (סט QA #27 (2)): תזכורות שנשלחו/נבנו ללקוח **קודם** של חשבונית שעברה (אותה בעלות כמו
-        `_export_reminders_by_owner`: `upto_reminder`, ובמעבר ישן — זמן). התצוגות הפעילות של החשבונית (/reminders)
-        מסתירות את התוכן שלהן; הנתון עצמו נשמר לזכות העיון של הקודם ונמחק איתו לפי מדיניות השמירה."""
-        out: set[int] = set()
-        for a in self.db.q("SELECT at, detail FROM audit WHERE action='csv_contact_changed' ORDER BY id"):
-            try:
-                d = jsonsafe.loads(a["detail"] or "{}")
-                iid, upto = int(d["invoice"]), d.get("upto_reminder")
-            except (ValueError, KeyError, TypeError):
-                continue
-            for r in self.db.q("SELECT id, sent_at, decided_at, scheduled_for FROM reminders WHERE invoice_id=?",
-                               (iid,)):
-                when = r["sent_at"] or r["decided_at"] or r["scheduled_for"]
-                if (r["id"] <= upto) if isinstance(upto, int) else bool(when and when < a["at"]):
-                    out.add(r["id"])
-        return out
-
     def _own_optout(self, cid: int, c) -> bool:
         """הסרה של הלקוח עצמו: הכתובת שלו ברשימת ההסרה, או audit `opt_out` על שמו."""
         if (c["phone"] and self.suppressed("sms", c["phone"])) or (c["email"] and self.suppressed("email", c["email"])):

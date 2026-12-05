@@ -221,6 +221,7 @@ def _rotate_secrets_on_boot(svc) -> None:
         svc.audit("system", "secretbox_rotated", res)
 
 
+
 def create_app(service: CollectService | None = None, *, owner_token: str | None = None,
                webhook_secret: str | None = None,
                limiter: RateLimiter | None = None) -> FastAPI:
@@ -589,8 +590,16 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                             "total_text": e["total_text"], "amount_drift": e["amount_drift"]})
             # הפעלה 173: `/app/` טוען את התצוגה הזו בכל רענון של לוח הבקרה ⇒ אותה דחיסה כמו של `/ui` (170)
             return gzip_json(request, out)
-        sql, args = ("SELECT r.*, i.number, i.amount_agorot, i.currency, c.name customer_name "
-                     "FROM reminders r JOIN invoices i ON i.id=r.invoice_id "
+        # הכרעת ראש צוות 5.12 (סט QA #27 (2)): `_prev_owner` = תזכורת של לקוח **קודם** של חשבונית שעברה (אותה בעלות
+        # כמו `_export_reminders_by_owner`: upto_reminder, ובמעבר ישן — זמן). מחושב באותה שאילתה (≤4 שאילתות לרשימה)
+        # CASE+json_valid ⇒ רשומת audit פגומה לא מפילה את הרשימה (json_extract על JSON שבור זורק ב-SQLite)
+        sql, args = ("SELECT r.*, i.number, i.amount_agorot, i.currency, c.name customer_name, "
+                     "EXISTS(SELECT 1 FROM audit a WHERE a.action='csv_contact_changed' AND "
+                     "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.invoice')=r.invoice_id AND CASE "
+                     "WHEN json_type(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.upto_reminder')='integer' "
+                     "THEN r.id<=json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.upto_reminder') "
+                     "ELSE COALESCE(NULLIF(r.sent_at,''),NULLIF(r.decided_at,''),NULLIF(r.scheduled_for,''))<a.at END"
+                     ") _prev_owner FROM reminders r JOIN invoices i ON i.id=r.invoice_id "
                      "JOIN customers c ON c.id=i.customer_id"), ()
         if status:
             sql, args = sql + " WHERE r.status=?", (status,)
@@ -606,11 +615,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             return (v, False) if isinstance(v, list) else ([], True)
         # הכרעת ראש צוות 5.12 (סט QA #27 (2)): תזכורת של לקוח **קודם** של חשבונית שעברה — התוכן (שם/טלפון/מייל שלו)
         # לא מוצג תחת החשבונית של הלקוח החדש; נשמר לזכות העיון של הקודם (/customers/{cid}/data) ולמחיקה לפי השמירה
-        prev_owner = svc.previous_owner_reminder_ids()
-
         def _row(r):
             d = {**dict(r), "payload": _payload(r)[0], "corrupt": _payload(r)[1]}
-            if r["id"] in prev_owner:
+            if d.pop("_prev_owner"):
                 d.update(body="", payload=[], previous_owner=True)
             return d
         return [{**_row(r),

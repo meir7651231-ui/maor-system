@@ -108,6 +108,11 @@ def test_previous_customer_not_in_active_views_after_move(svc):
         body = api.get(path).text
         assert "דנה" not in body and "050-1234567" not in body and "972501234567" not in body, path
     assert svc.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed'")              # היומן שומר את ההעברה
+    assert any(r.get("previous_owner") for r in api.get("/reminders").json())               # הסימון מגיע מהשאילתה
+    # רשומת audit פגומה (DB שנערך ידנית) לא מפילה את הרשימה ל-500 — json_extract מוגן ב-json_valid
+    svc.db.x("INSERT INTO audit(at,actor,action,detail) VALUES('2026-01-01','system','csv_contact_changed','{x')")
+    r = api.get("/reminders")
+    assert r.status_code == 200 and any(x.get("previous_owner") for x in r.json())
 
 
 def test_previous_customer_purged_by_retention_from_move_even_if_moved_debt_open(svc, clock):
