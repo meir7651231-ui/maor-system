@@ -101,8 +101,9 @@ def test_lift_refused_when_her_phone_already_suppressed(svc, clock):
     clock.now += timedelta(days=1)
     svc.import_csv(_row("מיכל לוי", MICHAL))
     m = _cid(svc, MICHAL)
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"
     with pytest.raises(ValueError):
         svc.lift_inherited_optout(m)
-    assert svc.suppressed("sms", MICHAL)
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    assert svc.suppressed("sms", MICHAL)   # הכתובת שלה חסומה — זו העצירה; ההשהיה לא שוחררה
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"

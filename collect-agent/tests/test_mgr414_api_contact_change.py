@@ -55,7 +55,9 @@ def test_phone_change_carries_optout(svc, clock, fake_gi):
     fake_gi.docs[:] = [_doc(phone="050-0000999", name="מיכל לוי")]
     clock.now += timedelta(days=1)
     svc.sync()
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (_owner(svc, iid),))["opted_out"] == 1
+    c = svc.db.one("SELECT opted_out, paused_reason FROM customers WHERE id=?", (_owner(svc, iid),))
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert (c["opted_out"], c["paused_reason"]) == (0, "inherited_optout")
 
 
 def test_rename_same_phone_unchanged(svc, clock, fake_gi):

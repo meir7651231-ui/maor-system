@@ -604,7 +604,16 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             except (*_BAD_JSON, TypeError):
                 return [], True
             return (v, False) if isinstance(v, list) else ([], True)
-        return [{**dict(r), "payload": _payload(r)[0], "corrupt": _payload(r)[1],
+        # הכרעת ראש צוות 5.12 (סט QA #27 (2)): תזכורת של לקוח **קודם** של חשבונית שעברה — התוכן (שם/טלפון/מייל שלו)
+        # לא מוצג תחת החשבונית של הלקוח החדש; נשמר לזכות העיון של הקודם (/customers/{cid}/data) ולמחיקה לפי השמירה
+        prev_owner = svc.previous_owner_reminder_ids()
+
+        def _row(r):
+            d = {**dict(r), "payload": _payload(r)[0], "corrupt": _payload(r)[1]}
+            if r["id"] in prev_owner:
+                d.update(body="", payload=[], previous_owner=True)
+            return d
+        return [{**_row(r),
                  "invoice_ids": ex[r["id"]]["invoice_ids"],
                  # הפעלה 134: number/currency הם של העוגן בלבד; הרשימה מציגה כמה חשבוניות ואת הסה״כ לפי מטבע
                  "invoice_count": ex[r["id"]]["invoice_count"], "total_text": ex[r["id"]]["total_text"],
@@ -679,7 +688,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
 
     @app.get("/customers", dependencies=auth)
     def customers():
-        return [dict(r) for r in svc.db.q("SELECT * FROM customers ORDER BY id")]
+        # הכרעת ראש צוות 5.12 (סט QA #27 (2)): לקוח שכל החשבוניות שלו עברו ללקוח אחר (ואין לו אחרות) — רק ביומן
+        # הביקורת, לא ברשימה הפעילה. נשמר ב-DB עד מדיניות השמירה (_purge_rows), ואז מותמם.
+        return [dict(r) for r in svc.db.q(
+            "SELECT * FROM customers c WHERE EXISTS (SELECT 1 FROM invoices i WHERE i.customer_id=c.id) OR NOT EXISTS "
+            "(SELECT 1 FROM audit a WHERE a.action='csv_contact_changed' AND "
+            "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.from')=c.id) ORDER BY id")]
 
     @app.get("/dsr", dependencies=auth)
     def dsr_list():
@@ -742,7 +756,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # עובד/ת בשקט ⇒ תזכורות למשפחת נפטר/ת. ביטול השהיית-בעלים = בעל העסק בלבד; השהיות אחרות — כמו קודם
         from .policy import OWNER_HOLDS
         c = svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))
-        if c and (c["paused_reason"] or "").split(":", 1)[0] in OWNER_HOLDS and not request.state.is_owner:
+        # 5.12: גם השהיית-הבדיקה אחרי העברת חשבונית (inherited_optout) — רק בעל העסק משחרר (כמו lift, q27-11)
+        if c and (c["paused_reason"] or "").split(":", 1)[0] in (*OWNER_HOLDS, "inherited_optout") \
+                and not request.state.is_owner:
             svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid})
             raise HTTPException(403, "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
         try:   # מנהל 586 (VVVV): השירות בודק שוב על הקריאה שה-CAS משתמש בה (בעלים סימן השהיה באמצע הבקשה)

@@ -83,7 +83,8 @@ def test_lift_does_not_undo_real_optout_written_meanwhile(svc, clock):
             svc.lift_inherited_optout(m, "owner")
     finally:
         svc._inherited_optout = real
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"
     assert svc.suppressed("sms", MICHAL)
     assert not svc.db.one("SELECT 1 FROM audit WHERE action='inherited_optout_lifted'")
 
@@ -103,7 +104,8 @@ def test_lift_refused_when_address_suppressed_meanwhile(svc, clock):
             svc.lift_inherited_optout(m, "owner")
     finally:
         svc._inherited_optout = real
-    assert svc.db.one("SELECT opted_out FROM customers WHERE id=?", (m,))["opted_out"] == 1
+    # הכרעת ראש צוות 5.12 (QA #27): ההסרה לא עוברת — במקומה השהיית-בדיקה עד שבעל העסק מאשר
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (m,))["paused_reason"] == "inherited_optout"
 
 
 def test_lift_normal_path_still_works(svc, clock):

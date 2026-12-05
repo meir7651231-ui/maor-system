@@ -1609,11 +1609,11 @@ class CollectService:
         prev = self.db.one("SELECT opted_out, disputed, paused_reason, legal_hold FROM customers WHERE id=?",
                            (old["customer_id"],))
         if prev is not None:
-            inherit = 0 if self._optout_lift_covers(cid, old["customer_id"]) else prev["opted_out"]
-            self.db.x("UPDATE customers SET opted_out=MAX(opted_out, ?), disputed=MAX(disputed, ?), "
+            # הכרעת ראש צוות 5.12 (סט QA #27): opted_out **לא** עובר — ההסרה שייכת לנמען הקודם (_carry_consent_on_move)
+            self.db.x("UPDATE customers SET disputed=MAX(disputed, ?), "
                       "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) WHERE id=?",
-                      (inherit, prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"],
-                       cid))
+                      (prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"], cid))
+            self._carry_consent_on_move(prev, old["customer_id"], cid, old["id"])
         rot = self._move_invoice(old["id"], old["customer_id"], cid)
         if rot is None:
             return
@@ -1697,11 +1697,11 @@ class CollectService:
         prev = self.db.one("SELECT opted_out, disputed, paused_reason, legal_hold FROM customers WHERE id=?",
                            (old["customer_id"],))
         if prev is not None:
-            inherit = 0 if self._optout_lift_covers(cid, old["customer_id"]) else prev["opted_out"]
-            self.db.x("UPDATE customers SET opted_out=MAX(opted_out, ?), disputed=MAX(disputed, ?), "
+            # הכרעת ראש צוות 5.12 (סט QA #27): opted_out **לא** עובר — ההסרה שייכת לנמען הקודם (_carry_consent_on_move)
+            self.db.x("UPDATE customers SET disputed=MAX(disputed, ?), "
                       "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) WHERE id=?",
-                      (inherit, prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"],
-                       cid))
+                      (prev["disputed"], _inheritable_pause(prev["paused_reason"]), prev["legal_hold"], cid))
+            self._carry_consent_on_move(prev, old["customer_id"], cid, old["id"])
         rot = self._move_invoice(old["id"], old["customer_id"], cid)
         if rot is None:
             return
@@ -1788,11 +1788,11 @@ class CollectService:
                 prev = self.db.one("SELECT opted_out, disputed, paused_reason, legal_hold FROM customers WHERE id=?",
                                    (from_cid,))
                 if prev is not None:
-                    inherit = 0 if self._optout_lift_covers(to, from_cid) else prev["opted_out"]
                     pause = _inheritable_pause(prev["paused_reason"])
-                    self.db.x("UPDATE customers SET opted_out=MAX(opted_out, ?), disputed=MAX(disputed, ?), "
+                    self.db.x("UPDATE customers SET disputed=MAX(disputed, ?), "
                               "paused_reason=COALESCE(paused_reason, ?), legal_hold=COALESCE(legal_hold, ?) "
-                              "WHERE id=?", (inherit, prev["disputed"], pause, prev["legal_hold"], to))
+                              "WHERE id=?", (prev["disputed"], pause, prev["legal_hold"], to))
+                    self._carry_consent_on_move(prev, from_cid, to, row["id"])
                 rot = self._move_invoice(row["id"], from_cid, to)
                 if rot is None:
                     continue   # הועברה בינתיים (סבב/קובץ מקבילי) — הכרטיס ייבדק שוב בסבב הבא
@@ -3927,11 +3927,15 @@ class CollectService:
         """מנהל 408 (מבקר 242🟠, ר-10): True רק כשמ-cid עברה לפחות חשבונית אחת (audit `csv_contact_changed` from=cid,
         CSV וגם API) וכל החשבוניות שעברו ממנו כבר נמחקו (purged_at) או אינן קיימות. לקוח שמעולם לא היו לו
         חשבוניות — False (ההתנהגות הקודמת נשמרת)."""
-        r = self.db.one("SELECT COUNT(*) n, SUM(CASE WHEN i.id IS NULL OR i.purged_at IS NOT NULL THEN 1 ELSE 0 END) "
-                        "done FROM audit a LEFT JOIN invoices i ON i.id="
+        # הכרעת ראש צוות 5.12 (סט QA #27 (2), q27-23): פרטי הלקוח הקודם נשמרים לפי מדיניות השמירה **מההעברה** — לא
+        # «כל עוד החוב של מישהו אחר פתוח» (אולי ללא הגבלה). חשבונית שעברה ממנו «סגורה» לגביו כשנמחקה **או** כשההעברה
+        # עצמה ישנה מ-RETENTION_DAYS. (פעילות אחרונה שלו ו-legal_hold / כרטיס פתוח נבדקים ב-_purge_rows.)
+        cutoff = _iso(self.clock() - timedelta(days=RETENTION_DAYS))
+        r = self.db.one("SELECT COUNT(*) n, SUM(CASE WHEN i.id IS NULL OR i.purged_at IS NOT NULL OR a.at<=? "
+                        "THEN 1 ELSE 0 END) done FROM audit a LEFT JOIN invoices i ON i.id="
                         "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.invoice') "
                         "WHERE a.action='csv_contact_changed' AND "
-                        "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.from')=?", (cid,))
+                        "json_extract(CASE WHEN json_valid(a.detail) THEN a.detail END,'$.from')=?", (cutoff, cid))
         return bool(r["n"]) and r["done"] == r["n"]
 
     def _open_urgent_shared_cards(self, floor: str):
@@ -5934,11 +5938,59 @@ class CollectService:
                 self.audit("customer", "opt_out", {"customer": o["id"], "via": how,
                                                     "shared_contact_of": cid})
 
+    def previous_owner_reminder_ids(self) -> set[int]:
+        """הכרעת ראש צוות 5.12 (סט QA #27 (2)): תזכורות שנשלחו/נבנו ללקוח **קודם** של חשבונית שעברה (אותה בעלות כמו
+        `_export_reminders_by_owner`: `upto_reminder`, ובמעבר ישן — זמן). התצוגות הפעילות של החשבונית (/reminders)
+        מסתירות את התוכן שלהן; הנתון עצמו נשמר לזכות העיון של הקודם ונמחק איתו לפי מדיניות השמירה."""
+        out: set[int] = set()
+        for a in self.db.q("SELECT at, detail FROM audit WHERE action='csv_contact_changed' ORDER BY id"):
+            try:
+                d = jsonsafe.loads(a["detail"] or "{}")
+                iid, upto = int(d["invoice"]), d.get("upto_reminder")
+            except (ValueError, KeyError, TypeError):
+                continue
+            for r in self.db.q("SELECT id, sent_at, decided_at, scheduled_for FROM reminders WHERE invoice_id=?",
+                               (iid,)):
+                when = r["sent_at"] or r["decided_at"] or r["scheduled_for"]
+                if (r["id"] <= upto) if isinstance(upto, int) else bool(when and when < a["at"]):
+                    out.add(r["id"])
+        return out
+
+    def _own_optout(self, cid: int, c) -> bool:
+        """הסרה של הלקוח עצמו: הכתובת שלו ברשימת ההסרה, או audit `opt_out` על שמו."""
+        if (c["phone"] and self.suppressed("sms", c["phone"])) or (c["email"] and self.suppressed("email", c["email"])):
+            return True
+        return bool(self.db.one("SELECT 1 FROM audit WHERE action='opt_out' AND "
+                                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?", (cid,)))
+
+    def _carry_consent_on_move(self, prev, from_cid: int, to_cid: int, invoice_id: int) -> None:
+        """הכרעת ראש צוות 5.12 (סט QA #27, q27-06/07/17): הסרה **לא** עוברת בהעברת חשבונית — היא שייכת לנמען הקודם;
+        הלקוח החדש כפוף רק להסכמה שלו (ולרשימת ההסרה לפי כתובת, אם הכתובת שלו היא הכתובת שהוסרה). כשהקודם ביקש
+        הסרה: השהיית-בדיקה `inherited_optout` (לא opted_out, לא suppression) + כרטיס לבעל העסק **כבר בהעברה** —
+        שהחשבונית הועברה ומה מצב ההסכמה של החדש; בעל העסק משחרר (`lift_inherited_optout`, בעלים בלבד). audit בלי PII."""
+        if not prev["opted_out"] or self._optout_lift_covers(to_cid, from_cid):
+            return
+        self.db.x("UPDATE customers SET paused_reason=COALESCE(paused_reason, ?) WHERE id=?",
+                  (INHERITED_OPTOUT, to_cid))
+        c = self.db.one("SELECT opted_out, phone, email FROM customers WHERE id=?", (to_cid,))
+        addr_blocked = bool(c and ((c["phone"] and self.suppressed("sms", c["phone"])) or
+                                   (c["email"] and self.suppressed("email", c["email"]))))
+        self._inherited_optout_card(to_cid, moved_invoice=invoice_id, addr_blocked=addr_blocked,
+                                    own_opt_out=bool(c and c["opted_out"]))
+        self.audit("system", "invoice_moved_consent", {"invoice": invoice_id, "from": from_cid, "to": to_cid,
+                                                       "from_opted_out": True,
+                                                       "to_opted_out": bool(c and c["opted_out"]),
+                                                       "to_address_suppressed": addr_blocked, "held": True})
+
     def _inherited_optout(self, cid: int) -> bool:
         """מבקר 239🟡: opted_out של הלקוח הגיע **בירושה** — קובץ CSV העביר אליו חשבונית מלקוח שביקש הסרה (219א,
         `csv_contact_changed`), והוא עצמו מעולם לא ביקש: הכתובת שלו לא ברשימת ההסרה ואין audit הסרה על שמו.
         הסרה אמיתית (שלו / כתובת משותפת / שחזור — כולן מסמנות suppression או audit) ⇒ False."""
-        c = self.db.one("SELECT opted_out, phone, email FROM customers WHERE id=?", (cid,))
+        c = self.db.one("SELECT opted_out, phone, email, paused_reason FROM customers WHERE id=?", (cid,))
+        if c is not None and (c["paused_reason"] or "") == INHERITED_OPTOUT and not c["opted_out"]:
+            # 5.12: השהיית-בדיקה אחרי העברה (לא opted_out) — ראו _carry_consent_on_move. הסרה **שלו** (הכתובת שלו
+            # ברשימה / audit opt_out על שמו) ⇒ זו כבר לא «ירושה»
+            return not self._own_optout(cid, c)
         if c is None or not c["opted_out"]:
             return False
         if (c["phone"] and self.suppressed("sms", c["phone"])) or (c["email"] and self.suppressed("email", c["email"])):
@@ -5949,7 +6001,8 @@ class CollectService:
         return bool(self.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed' "
                                 "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.to')=?", (cid,)))
 
-    def _inherited_optout_card(self, cid: int) -> None:
+    def _inherited_optout_card(self, cid: int, *, moved_invoice: int | None = None, addr_blocked: bool = False,
+                               own_opt_out: bool = False) -> None:
         """מבקר 239🟡: הודעה מלקוח שההסרה שלו ירושה, והיא אינה בקשת הסרה ⇒ לא נרשמת כבקשה שלו (בלי suppression,
         בלי audit `opt_out` על שמו — §30א). העצירה נשארת (שמרני: אין תזכורות), ובעל העסק מכריע. כרטיס אחד ללקוח."""
         key = f"inherited_optout:{cid}"
@@ -5962,10 +6015,21 @@ class CollectService:
             return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(?,'system','owner',?,'inherited_optout',1,?,?)",
-                  (cid, "חשבונית עברה בקובץ ללקוח הזה מפרטי קשר קודמים, ואיתה עברה גם בקשת הסרה של בעל הפרטים "
-                   "הקודמים. הלקוח כתב עכשיו ולא ביקש הסרה — לא רשמנו זאת כבקשת הסרה שלו. תזכורות אליו עדיין "
-                   "עצורות. אם זה אדם אחר שלא ביקש הסרה — עדכנו בכרטיס הלקוח.", key, _iso(self.clock())))
+                  (cid, self._inherited_optout_text(moved_invoice, addr_blocked, own_opt_out), key, _iso(self.clock())))
         self.audit("system", "inherited_optout_not_applied", {"customer": cid})
+
+    def _inherited_optout_text(self, moved_invoice: int | None, addr_blocked: bool, own_opt_out: bool) -> str:
+        """נוסח הכרטיס. בלי פרטי הלקוח הקודם (סט #27 (2): רק ביומן הביקורת) — רק מספר החשבונית ומצב ההסכמה."""
+        if moved_invoice is None:   # כרטיס ישן (לקוח שההסרה עברה אליו לפני 5.12 וכתב עכשיו)
+            return ("חשבונית עברה בקובץ ללקוח הזה מפרטי קשר קודמים, ואיתה עברה גם בקשת הסרה של בעל הפרטים "
+                    "הקודמים. הלקוח כתב עכשיו ולא ביקש הסרה — לא רשמנו זאת כבקשת הסרה שלו. תזכורות אליו עדיין "
+                    "עצורות. אם זה אדם אחר שלא ביקש הסרה — עדכנו בכרטיס הלקוח.")
+        num = (self.db.one("SELECT number FROM invoices WHERE id=?", (moved_invoice,)) or {"number": ""})["number"]
+        consent = ("הלקוח הזה ביקש הסרה בעצמו — ההסרה שלו בתוקף." if own_opt_out else
+                   "הלקוח הזה לא ביקש הסרה" + (", אבל הטלפון/המייל שלו ברשימת ההסרה — אליהם לא נשלח."
+                                                 if addr_blocked else "."))
+        return (f"חשבונית {num} הועברה בקובץ מפרטי קשר קודמים ללקוח הזה. בעל הפרטים הקודמים ביקש הסרה — ההסרה שייכת "
+                f"לו ולא עוברת. {consent} עד שתאשרו בכרטיס הלקוח («זה אדם אחר»), תזכורות אליו מוחזקות.")
 
     def lift_inherited_optout(self, customer_id: int, actor: str = "owner") -> dict:
         """מנהל 405 (מבקר 240א🟡): כרטיס «ההסרה עברה בירושה» ביקש הכרעה שלא הייתה לה דרך — אין מסלול שמבטל
@@ -5978,6 +6042,19 @@ class CollectService:
             raise KeyError(customer_id)
         if not self._inherited_optout(customer_id):
             raise ValueError("ההסרה של הלקוח לא הגיעה בירושה מפרטי קשר קודמים — אי אפשר לבטל אותה כאן")
+        cc0 = self.db.one("SELECT phone, email FROM customers WHERE id=?", (customer_id,))
+        h0 = (self.addr_hash("sms", cc0["phone"]) if cc0["phone"] else "",
+              self.addr_hash("email", cc0["email"]) if cc0["email"] else "")
+        if self.db.update("UPDATE customers SET paused_reason=NULL WHERE id=? AND paused_reason=? AND opted_out=0 "
+                          "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+                          "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?) "
+                          "AND NOT EXISTS (SELECT 1 FROM suppressions WHERE hash IN (?,?) AND hash!='')",
+                          (customer_id, INHERITED_OPTOUT, customer_id, *h0)):
+            # 5.12: השהיית-הבדיקה — שום הסרה לא הועברה; ההסכמה של הלקוח עצמו (opted_out / רשימת הסרה) נשארת כמות שהיא
+            self.db.x("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND intent='inherited_optout' "
+                      "AND needs_owner=1", (customer_id,))
+            self.audit(actor, "inherited_optout_lifted", {"customer": customer_id})
+            return dict(self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,)))
         # מנהל 483: הבדיקה והביטול באותה פקודה — בקשת הסרה אמיתית של הלקוח שנכנסה בין הבדיקה לעדכון (audit
         # opt_out על שמו / הכתובת שלו נוספה לרשימת ההסרה) ⇒ לא מבוטלת (§30א); בעל העסק מקבל הודעה.
         cc = self.db.one("SELECT phone, email FROM customers WHERE id=?", (customer_id,))
