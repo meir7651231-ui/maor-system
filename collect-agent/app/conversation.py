@@ -1580,19 +1580,34 @@ _extend(Intent.WRONG_PERSON,
 # מזוהה כאן (בן/בת זוג שמשלם/ת — בעל העסק יחליט מהכרטיס הרגיל); ספרה באותו משפט (גיל ⇒ קטין/ה; מספר חלופי) ⇒ לא כאן;
 # «המספר של בעלי» בלי «זה» = מסירת מספר חלופי, לא טענת מספר שגוי. ═══
 _KIN_HE = (r"(?:אשתי|בעלי|אמי|אבי|בני|בתי|אחי|אחותי|גיסי|גיסתי|חמי|חמותי|חותני"
+           r"|סבתי|סבי|נכדי|נכדתי|אחייני|אחייניתי|כלתי|חתני"
            r"|(?:ה)?(?:אמא|אבא|סבתא|סבא|בנ|בת|ילד|ילדה|אח|אחות|דוד|דודה|בעל|אישה|אשה|שותפ|שותפה|חבר|חברה|בוס|מנהל|מנהלת"
-           r"|שכנ|שכנה|גיס|גיסה)\s+שלי)")
+           r"|שכנ|שכנה|גיס|גיסה|נכד|נכדה|אחיינ|אחיינית|גרוש|גרושה|ארוס|ארוסה|בנ\s+הזוג|בת\s+הזוג|בנ\s+זוג|בת\s+זוג"
+           r"|חמ|חמות|חותנ|חותנת|כלה|חתנ|אמא\s+החורגת|אבא\s+החורג|אבי\s+החורג|אמי\s+החורגת)\s+שלי"
+           # מנהל 643 (תקיפת 642): «של אמא» / «של הסבתא» בלי «שלי» — כך מדברים; לא «של אבא שלך / של אמא של…»
+           r"|(?:ה)?(?:אמא|אבא|סבתא|סבא)(?!\s+(?:של|שלכ|שלך)))")
 _KIN_EN = (r"(?:wife|husband|mom|mum|mother|dad|father|son|daughter|kid|brother|sister|bro|sis|grandma|grandmother"
-           r"|grandpa|grandfather|aunt|uncle|cousin|boss|friend|partner|roommate|neighbou?r|boyfriend|girlfriend|bf|gf)")
+           r"|grandpa|grandfather|aunt|uncle|cousin|boss|friend|partner|roommate|neighbou?r|boyfriend|girlfriend|bf|gf"
+           # מנהל 643: חורגים/מחותנים/נכדים/אחיינים/ארוס/ה/גרוש/ה
+           r"|step-?(?:mom|mum|mother|dad|father|son|daughter|brother|sister)"
+           r"|(?:mother|father|son|daughter|brother|sister)-?\s?in-?\s?law|grandson|granddaughter|grandkid|grandchild"
+           r"|niece|nephew|fianc[eé]e?|ex|ex-?(?:wife|husband))")
 # מילת תשלום / ספרה (גיל — «הוא בן 12» הוא קטין ולא מספר שגוי; מספר טלפון — «המספר של בעלי 052-…» = מספר חלופי)
-_KIN_NOPAY = r"(?![^.!?\n]*(?:שלמ|שילמ|תשלומ|העברה|pay|paid|transfer|\d))"
+_KIN_NOPAY = (r"(?![^.!?\n]*(?:שלמ|שילמ|תשלומ|העברה|pay|paid|transfer|\d"
+              # מנהל 643 (מבקר, זיהוי-יתר): הכותב/ת **משתמש/ת** בטלפון ומבקש/ת לפנות אליו/ה כאן — זה לא «מספר שגוי»
+              # (ייתכן שזו החייבת עצמה מטלפון של קרוב/ה) ⇒ כרטיס רגיל, לא דיכוי הכתובת
+              r"|אני\s+משתמש|שאני\s+משתמש|אני\s+משתמשת|שאני\s+משתמשת|תכתבו\s+לי|תכתבי\s+לי|תכתוב\s+לי|תשלחו\s+לי"
+              r"|כתבו\s+לי|דברו\s+איתי|תפנו\s+אלי|\bi\s*'?m\s+using|\bi\s+use\b|text\s+me|message\s+me|contact\s+me"
+              r"|write\s+(?:to\s+)?me|reach\s+me))")
+# מנהל 643: ספרה **בכל** השורה (גם לפני — «אני בן 13 זה הטלפון של אמא») ⇒ קטין/ה או מספר חלופי, לא כאן
+_KIN_NODIGIT = r"^(?![^\n]*\d)[^\n]*?"
 _extend(Intent.WRONG_PERSON,
-        r"(?<![\w])(?:זה|זאת|זו)\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)(?:\s+ה?זה)?\s+(?:הוא\s+|היא\s+)?(?:שייכ\s+ל|של\s+)"
+        _KIN_NODIGIT + r"(?<![\w])(?:זה|זאת|זו)\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)(?:\s+ה?זה)?\s+(?:הוא\s+|היא\s+)?(?:שייכ\s+ל|של\s+)"
         + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
         r"^\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)\s+ה?זה\s+(?:הוא\s+|היא\s+)?של\s+" + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
-        r"\b(?:this|that|it)\s*(?:'?s|\s+is)\s+(?:actually\s+)?my\s+" + _KIN_EN + r"\s*'?s\s+(?:phone\s+)?"
+        _KIN_NODIGIT + r"\b(?:this|that|it)\s*(?:'?s|\s+is)\s+(?:actually\s+)?my\s+" + _KIN_EN + r"\s*'?s\s+(?:phone\s+)?"
         r"(?:number|phone|cell|mobile)\b" + _KIN_NOPAY,
-        r"\b(?:this|the)\s+(?:phone|number|cell)\s+(?:belongs\s+to|is)\s+my\s+" + _KIN_EN + r"(?:\s*'?s)?\b" + _KIN_NOPAY,
+        _KIN_NODIGIT + r"\b(?:this|the)\s+(?:phone|number|cell)\s+(?:belongs\s+to|is)\s+my\s+" + _KIN_EN + r"(?:\s*'?s)?\b" + _KIN_NOPAY,
         r"(?<![\w])(?:הוא|היא|הם)\s+(?:כבר\s+)?(?:לא|אינו|אינה)\s+(?:משתמש|משתמשת|משתמשימ)\s+(?:יותר\s+)?(?:ב|עמ\s+)?"
         r"(?:ה)?(?:מספר|טלפונ|נייד)(?:\s+ה?זה)?(?![\w])",
         r"\b(?:he|she|they)\s+(?:does\s*n'?t|doesnt|does\s+not|don'?t|no\s+longer)\s+(?:use|uses|have|has)\s+"
