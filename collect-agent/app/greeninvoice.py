@@ -564,8 +564,11 @@ class GreenInvoiceClient:
                 inv = safe_map(self, map_document, doc)
                 if inv is None:
                     continue
-                # ממצא מבקר 2.10: רק מסמך בסטטוס «פתוח» הוא חוב, גם אם החיפוש החזיר אחר
-                if inv.amount_agorot > 0 and inv.status == STATUS_OPEN:
+                # ממצא מבקר 2.10: רק מסמך בסטטוס «פתוח» הוא חוב, גם אם החיפוש החזיר אחר.
+                # מבקר 425 (JJJJJJJ 🔴): וגם רק מסוג חוב (300/305) — זיכוי 330 / קבלה שהחיפוש החזיר
+                # נקלטו כ«חוב פתוח» ⇒ יתרה מנופחת (700 + זיכוי 500 = «1,200 ₪») ואף תזכורת על הזיכוי עצמו.
+                # סינון כפול בצד שלנו, כמו ב-_iter_docs: לא סומכים על פילטר השרת.
+                if inv.amount_agorot > 0 and inv.status == STATUS_OPEN and inv.doc_type in OPEN_DEBT_TYPES:
                     yield inv
             if not _has_more(body, page, page_size):
                 return

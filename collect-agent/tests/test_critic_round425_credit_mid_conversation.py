@@ -62,7 +62,6 @@ def test_usd_invoice_no_shekel_control(svc, fake_gi, clock):
     assert out and "$1,200" in out[0] and "₪" not in out[0]
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJ — זיכוי שנראה בסנכרון לפני האישור ⇒ «1,200 ₪» יוצא על יתרה 700")
 def test_credit_seen_by_sync_blocks_stale_amount(svc, fake_gi, clock):
     _, out = _ask_then(svc, fake_gi, clock, _CHANGES["credit_part"], sync_between=True)
     assert not any("1,200" in b for b in out), out
