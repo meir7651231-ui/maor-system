@@ -262,6 +262,8 @@ jobs:
         run: TZ=UTC node e2e/app-states-sweep.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — עסק CSV: באנר «העלו קובץ CSV עדכני» (ייבוא מעל 24 שעות), ייבוא ⇒ נעלם, 390px, AA"
         run: TZ=UTC node e2e/app-csv-fresh.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — רשימות ארוכות (מבקר 319): 130 פתוחות ⇒ דף 50 + «הצג עוד», «הכול עדיין פתוח» כולל מוסתרות, תור 50 + חיפוש מעבר לדף; 390px, AA"
+        run: TZ=UTC node e2e/app-long-lists.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — שינוי שם בקובץ CSV (מנהל 382/383) מהמסך ⇒ אותו לקוח ברשימת /app/, השם הישן נעלם, אדם אחר באותו טלפון נפרד, תזכורת ממתינה לא בוטלה; 390px"
         run: TZ=UTC node e2e/app-csv-rename.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — כרטיס «יתרה עלתה בקובץ» (csv_balance_rose): קובץ ישן מהמסך ⇒ כרטיס אחד ב«דורש טיפול», בלי PII, 390px; קובץ עדכני ⇒ הכרטיס יורד"
