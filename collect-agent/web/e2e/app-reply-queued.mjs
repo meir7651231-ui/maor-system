@@ -39,7 +39,15 @@ try {
   p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   p.on('response', x => { if (x.status() >= 400) errors.push(`${x.status()} ${x.url()}`); });
-  await p.goto(`${base}/app/#/inbox`);
+  // מנהל 650: המסך הראשי מציג פס «תשובות ממתינות» (אותו קריטריון כמו סיכום הבוקר) — לחיצה ⇒ התשובות
+  const queued = (await api('/conversation/drafts')).length;
+  await p.goto(`${base}/app/#/dashboard`);
+  const rw = p.getByTestId('replies-waiting');
+  await rw.waitFor();
+  const rwt = await rw.textContent();
+  ok(queued === 1 ? rwt.includes('תשובה אחת') : rwt.includes(String(queued)), `פס התשובות (${queued}): ${rwt}`);
+  await rw.click();
+  await p.waitForURL(/#\/inbox/);
   const card = p.getByTestId('drafts').locator('li', { hasText: cust.name.split(' ')[0] }).first();
   await card.waitFor();
   await card.getByRole('button', { name: 'אשר ושלח' }).click();
@@ -56,5 +64,5 @@ try {
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'גלילה רוחבית ב-390px');
   if (out) await p.screenshot({ path: `${out}/app-reply-queued-390.png`, fullPage: true });
   ok(errors.length === 0, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ /app/ «אשר ושלח» בזמן עצירה: טוסט «עדיין לא נשלח … חידוש» · כרטיס «ממתינות לשליחה» · queued_reason=trial_expired · אפס יציאות · 390px · 0 שגיאות');
+  console.log('✓ /app/ פס «תשובות ממתינות» במסך הראשי ⇒ התשובות · «אשר ושלח» בזמן עצירה: טוסט «עדיין לא נשלח … חידוש» · כרטיס «ממתינות לשליחה» · queued_reason=trial_expired · אפס יציאות · 390px · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

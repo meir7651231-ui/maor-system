@@ -20,12 +20,12 @@ import { mockAmountCheck } from '../lib/policy.ts';
 import { areaPath, cumulative, otherInSeries, toBars, type Bar } from '../lib/series.ts';
 import { BOUNCE_REVIEW, requeuedToast } from '../lib/notices.ts';
 import { OWNER_ONLY_TAG, isStaff, noticeDoneLocked, resumeOwnerOnly } from '../lib/roles.ts';
-import { planApproveToast, type PlanApproveResult } from '../lib/draftQueue.ts';
+import { planApproveToast, replySummary, replySummaryText, type PlanApproveResult } from '../lib/draftQueue.ts';
 
 const AGING_COLOR: Record<Aging, string> = { notDue: 'bg-ink-400', d0_30: 'bg-due', d31_60: 'bg-late', d61_90: 'bg-red-500', d90p: 'bg-red-700' };
 
 export function Dashboard() {
-  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health } = useApp();
+  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts } = useApp();
   // מבקר 306 K: הסימולציה רק כשהשרת מצהיר הדגמה (אין כניסת עובד/נתונים אמיתיים) — אחרת POST /inbound ⇒ 403
   const demoSim = health?.demo_sim === true;
   const live = mode === 'live';
@@ -70,6 +70,19 @@ export function Dashboard() {
           <a href="#/settings" className="font-bold underline whitespace-nowrap">ייבוא קובץ מעודכן ←</a>
         </div>
       )}
+      {/* מנהל 650: תשובות של לקוחות שממתינות לבעל העסק (אותו קריטריון של סיכום הבוקר: replies_to_approve / urgent) */}
+      {live && (() => {
+        const rs = replySummary(drafts);
+        const text = replySummaryText(rs);
+        return text ? (
+          <a href="#/inbox" role="status" data-testid="replies-waiting" data-urgent={rs.urgent}
+            className={`rounded-2xl border p-4 flex flex-wrap items-center gap-3 min-h-11 no-underline ${rs.urgent ? 'border-red-300 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+            <span aria-hidden className="text-xl">{rs.urgent ? '🚨' : '💬'}</span>
+            <span className="flex-1 min-w-0 font-bold">{text}</span>
+            <span className="font-bold underline whitespace-nowrap">לתשובות ←</span>
+          </a>
+        ) : null;
+      })()}
       {live && <RestoreHoldBanner />}
       {live && <HolidayBanner where="dashboard" />}
       {live && <CsvFreshBanner />}

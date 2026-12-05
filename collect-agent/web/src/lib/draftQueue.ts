@@ -94,3 +94,31 @@ export function reminderHeldNote(lr: { status: string; block_reason: string | nu
   if (lr.queued_reason === 'outside_window') return t;
   return `${t}. ${reminderQueuedAge(lr.queued_since, lr.queued_days_left) ?? REMINDER_STALE_NOTE}`;
 }
+
+// מנהל 650 (המשך WWWWWW · מנהל 648): סיכום הבוקר בשרת סופר `replies_to_approve` + `urgent`, אבל המסך הראשי אמר רק
+// «יש לך N תזכורות מוכנות לאישור» — «הסר» / מצוקה / קטין שממתינים לבעל העסק נראו רק כמספר קטן בתפריט.
+// אותו קריטריון של השרת (service._open_urgent_count ← inbox._URGENT_OWNER_ALERT): escalate='urgent' או כוונה ברשימה.
+// הרשימה כאן חייבת להיות זהה לזו שבשרת — נאכף ב-tests/reply-summary.check.ts (קורא את app/inbox.py).
+export const URGENT_OWNER_INTENTS: ReadonlySet<string> = new Set(['dispute', 'distress', 'legal', 'minor', 'opt_out']);
+const OPEN = new Set(['pending_approval', 'needs_owner']);
+
+export interface ReplySummary { replies: number; urgent: number }
+
+/** טהור: כמה תשובות/כרטיסים ממתינים לבעל העסק, וכמה מהם דחופים. רק סטטוסים פתוחים נספרים. */
+export function replySummary(drafts: ReadonlyArray<{ status: string; escalate?: string; intent?: string }>): ReplySummary {
+  let replies = 0, urgent = 0;
+  for (const d of drafts) {
+    if (!OPEN.has(d.status)) continue;
+    replies++;
+    if (d.escalate === 'urgent' || URGENT_OWNER_INTENTS.has(d.intent ?? '')) urgent++;
+  }
+  return { replies, urgent };
+}
+
+/** הטקסט לפס במסך הראשי; null כשאין מה להציג. */
+export function replySummaryText(s: ReplySummary): string | null {
+  if (!s.replies) return null;
+  const head = s.replies === 1 ? 'תשובה אחת של לקוח/ה ממתינה לך' : `${s.replies} תשובות של לקוחות ממתינות לך`;
+  if (!s.urgent) return head;
+  return `${head} · ${s.urgent === 1 ? 'אחת דחופה' : `${s.urgent} דחופות`}`;
+}
