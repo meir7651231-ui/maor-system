@@ -1256,7 +1256,7 @@ test('הפעלה 171: חיפוש ב-/app/ (lib/search.ts) — אותם כללי�
   const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
   assert.match(inv, /found\(t, c\.name, i\.number, c\.phone\)/);
   assert.match(dash, /pendingOf\(i\.id\)\?\.ids/);
-  assert.match(dash, /shownQueue\.map\(i =>/);
+  assert.match(dash, /pageOf\(shownQueue, qShown\)\.visible\.map\(i =>/);   // מבקר 319: דף מתוך התור המסונן
   assert.doesNotMatch(dash, /\{queue\.map\(i =>/, 'התור חייב להיות מסונן');
 });
 
