@@ -66,7 +66,6 @@ def test_email_quote_stripped_control(key):
     assert got == (["opt_out"] if key == "gmail_he" else ["paid_claim"])
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPP 🟠 (הרחבה) «המספר לא שייך להזמנה» ⇒ wrong_person")
 def test_order_number_not_wrong_person():
     assert "wrong_person" not in _intents("המספר לא שייך להזמנה")
 

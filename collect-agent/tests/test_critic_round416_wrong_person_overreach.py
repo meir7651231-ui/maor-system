@@ -3,6 +3,7 @@
 ✓ אימות: מנהל 641 ⇒ OOOOOO ✓ («זה לא המספר שלו», «זה לא הטלפון שלה», «אתם פונים לאדם הלא נכון», «this isn't her
 number» ⇒ wrong_person). «זה לא הסכום הנכון» ⇒ לא wrong_person ✓. «זה לא המספר שלו, זה של אשתו, היא תשלם» ⇒
 wrong_person (+promise) — סביר.
+מנהל 647: PPPPPP/QQQQQQ נסגרו — ה-xfail הוסרו (בדיקות רגילות).
 ✓ דומיין חדש · ביטול-הסרה: לקוח שהוסר כותב «תחזירו אותי» / «START» / «טעיתי, לא התכוונתי להסיר» ⇒ נשאר מוסר,
 כרטיס `needs_owner` לבעל העסק, אף הודעה לא יוצאת אוטומטית — שמרני (בקרה).
 
@@ -58,13 +59,11 @@ def test_opt_back_in_stays_out_and_goes_to_owner_control(svc, fake_gi, clock, te
     assert sent_since(svc.sender.sent, n0) == []
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPP 🟠 «מספר החשבונית» ⇒ wrong_person")
 @pytest.mark.parametrize("text", ["זה לא המספר של החשבונית", "המספר הזה לא שייך לחשבונית"])
 def test_invoice_number_not_wrong_person(text):
     assert "wrong_person" not in _intents(text)
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPP 🟠 לקוחה אמיתית מאבדת טלפון ומוסרת")
 def test_invoice_number_keeps_phone(svc, fake_gi):
     _trial(svc)
     svc.sync()
@@ -73,6 +72,5 @@ def test_invoice_number_keeps_phone(svc, fake_gi):
     assert r["phone"] and not r["opted_out"]
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQ 🟡 «isn't her number anymore» בלי this")
 def test_isnt_her_number_detected():
     assert "wrong_person" in _intents("isn't her number anymore, she moved")

@@ -1618,6 +1618,16 @@ _extend(Intent.WRONG_PERSON,
         r"(?:number|phone|cell|mobile)\b",
         r"\b(?:you(?:'re|\s+are)|ur)\s+(?:texting|messaging|contacting|writing\s+to)\s+the\s+wrong\s+(?:person|guy|lady|number)\b")
 
+# ═══ מנהל 647 (מבקר 416 · QQQQQQ 🟡): «isn't her number anymore, she moved» — בלי «this/it» בתחילת הודעה ⇒ היה unknown ═══
+_extend(Intent.WRONG_PERSON,
+        r"^\W*(?:(?:no|nope|sorry)\W+)?(?:is\s*n'?t|isnt|is\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone|cell|mobile)\b")
+
+# מספר **המסמך** (חשבונית/קבלה/הזמנה/עסקה/חשבון/אסמכתא) — לא מספר הטלפון (PPPPPP, ראו detect)
+_DOC_NOUNS = r"(?:ה)?(?:חשבונית|חשבוניות|קבלה|קבלות|הזמנה|הזמנות|עסקה|עסקאות|חשבונ|אסמכתא|תשלומ)(?![\w])"
+_DOC_NUMBER_CLAIM = (r"(?:ה)?מספר(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייכ\s+ל|של\s+)" + _DOC_NOUNS +
+                     r"|לא\s+(?:ה)?מספר\s+(?:של\s+)?" + _DOC_NOUNS +
+                     r"|\b(?:is\s*n'?t|isnt|is\s+not|'?s\s+not)\s+the\s+(?:invoice|order|receipt|account|reference)\s+number\b")
+
 # ═══ מנהל 642 (תקיפת 641, «תפקידים: מבקר»): הטלפון של **בן/בת משפחה** — «זה הטלפון של אשתי», «המספר הזה של אמא שלי»,
 # «it's my wife's phone», ו«הוא/היא כבר לא משתמש/ת במספר הזה» / «he changed his number» ⇒ היו unknown (ו«זה הטלפון של
 # אשתי, אני אעביר לה» ⇒ **promise** — הבטחה בשם החייבת מפי צד שלישי). עקבי עם «המספר הזה שייך לאבא שלי» (כבר מספר
@@ -3904,6 +3914,13 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             and not _s(_KEEPS_DISPUTE + r"|לא אשלם", t):  # critic סבב 79
         found.discard(Intent.DISPUTE)
         found.add(Intent.HOW_TO_PAY)
+    # מנהל 647 (מבקר 416/417 · PPPPPP 🟠): «זה לא המספר של החשבונית» / «המספר הזה לא שייך לחשבונית/להזמנה» — ערעור על
+    # **מספר המסמך**, לא על הטלפון. היה wrong_person ⇒ phone=NULL + opted_out + «סליחה על ההטרדה!» ללקוחה אמיתית
+    # (ומחלוקת נבלעה). עכשיו: מחלוקת (החוב נשמר, דחוף לבעל העסק, הטלפון לא נמחק) — אלא אם נשאר אות מספר-שגוי אחר.
+    if Intent.WRONG_PERSON in found and _s(_DOC_NUMBER_CLAIM, t) and \
+            not _hits(RX[Intent.WRONG_PERSON], re.sub(_c(_DOC_NUMBER_CLAIM), " ", t)):
+        found.discard(Intent.WRONG_PERSON)
+        found.add(Intent.DISPUTE)
     # מנהל 645 (מבקר 417 · RRRRRR): «זה הטלפון של הסבתא, היא נפטרה» — פטירת בעל/ת הקו גוברת על מספר-שגוי (כמו קטין):
     # אחרת phone=NULL + opted_out בלי סימון פטירה (ר-6 — עזבון), ו«סליחה על ההטרדה!» נשלח למשפחה אבלה.
     # מנהל 646 (מבקר 418 · SSSSSS): גם לשונות-אבל (ז״ל/המנוח/«כבר לא איתנו»/late) — ולא רק מול wrong_person: גם unknown
