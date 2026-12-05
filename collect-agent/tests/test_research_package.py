@@ -137,9 +137,9 @@ def test_research_handoffs_reference_existing_sections():
     txt = (ROOT / "team" / "research-handoffs.md").read_text(encoding="utf-8")
     rows = [ln for ln in txt.splitlines() if re.match(r"^\| H\d+ \|", ln)]
     assert len(rows) >= 6
-    headings = set(re.findall(r"^### (\d+\.\d+א?)", MARKET, flags=re.M))
+    headings = set(re.findall(r"^### (\d+\.\d+[א-ת]?)", MARKET, flags=re.M))
     for r in rows:
-        refs = re.findall(r"§(\d+\.\d+א?)", r.split("|")[5])
+        refs = re.findall(r"§(\d+\.\d+[א-ת]?)", r.split("|")[5])
         assert refs, f"בלי הפניה ל-market.md: {r[:40]}"
         for ref in refs:
             assert ref in headings, f"§{ref} לא קיים ב-market.md"
@@ -155,3 +155,25 @@ def test_research_handoffs_reference_existing_sections():
     assert all(k in src for k in ("icount", "rivhit", "ezcount"))
     # H3: ההגדרה פר-עסק קיימת בקוד
     assert "sms_sender_id" in (ROOT / "app" / "settings_api.py").read_text(encoding="utf-8")
+
+
+def test_outreach_pack_ready_but_unsent_and_clean():
+    """team/outreach-pack.md (הכרעת ראש צוות 5.12): פנייה לגורם אמיתי = מאיר. החבילה מוכנה,
+    לא נשלחה, בלי פרטי אנשים, בלי הבטחה מסחרית; כל יעד מופיע עם «למה» ונוסח."""
+    txt = (ROOT / "team" / "outreach-pack.md").read_text(encoding="utf-8")
+    assert "לא נשלחה ולא תישלח" in txt
+    assert not EMAIL.search(txt) and not IL_PHONE.search(txt)
+    targets = re.findall(r"^\| P\d+ \| \*\*([^*]+)\*\*", txt, flags=re.M)
+    assert len(targets) == 6 and targets[0].startswith("morning")
+    # חמש מערכות הקליניקה הן בדיוק אלה שב-market.md §2.5 (לא המצאה)
+    sec = MARKET.split("### 2.5")[1].split("## 3.")[0]
+    for t in targets[1:]:
+        assert t.strip() in sec, t
+    for bad in ("עמלה של", "% מכל", "בלעדיות מובטחת", "מאושר על ידי morning"):
+        assert bad not in txt.split("## נוסח P1")[1], bad
+    assert txt.count("placeholder") >= 4
+    # ההכרעה על שם השולח מתועדת במחקר ובקוד אין «גבי» בתבניות ה-SMS
+    assert "שם השולח הוא לפי עסק" in MARKET
+    from app import templates as t
+    for st in list(t.STEPS) + list(t.STEPS_MULTI):
+        assert "גבי" not in re.sub(r"לגבי", "", st.sms), st.key
