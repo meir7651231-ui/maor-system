@@ -46,8 +46,9 @@ def test_list_has_only_ui_fields_with_same_values_as_full(api, fake_gi):
     lst = api.get("/dashboard?view=list").json()
     # critic סבב 150: holidays ל-/ui · מנהל 325 (critic 177): restore_hold לכרטיס #rh
     # גבי עיצוב (b050cc8): csv_freshness לבאנר «העלו קובץ CSV עדכני» ב-/ui (null למקור שאינו CSV)
-    assert set(lst) == {"today", "trial", "totals", "invoices", "holidays", "restore_hold", "csv_freshness"}
-    keep = ("today", "trial", "totals", "restore_hold", "csv_freshness")
+    assert set(lst) == {"today", "trial", "totals", "invoices", "holidays", "restore_hold", "csv_freshness",
+                         "sms_outage"}  # מבקר 422: באנר השבתת SMS
+    keep = ("today", "trial", "totals", "restore_hold", "csv_freshness", "sms_outage")
     assert {k: full[k] for k in keep} == {k: lst[k] for k in keep}
     assert [x["invoice_id"] for x in lst["invoices"]] == [x["invoice_id"] for x in full["invoices"]]
     assert {x["status"] for x in lst["invoices"]} == {"open", "closed"}

@@ -365,3 +365,10 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
 - **בכותרת סתמית «סוג» / «Type»** רק 320/330/400/405 חוסמים. מספר כמו 1 או 2 הוא בדרך כלל סוג לקוח, ולכן נקלט כרגיל.
 - **אף שורה כזו לא סוגרת חשבונית קיימת**, גם בסכום 0.
 - **הוכחה:** `tests/test_mgr381_csv_doctype_code.py` (92 בדיקות). סט #24: 30/30, קריטיים 25/25. מוטציות 5/5.
+
+## 26. השבתת שני ספקי ה-SMS ⇒ התראה לבעל העסק (מבקר 422 DDDDDDD) — `2902654a`
+- **סימון:** `DryRunSender.send` מסמן `IntegrationError.sms_provider_outage=True` רק כשכל הספקים שנוסו נכשלו בתקלה זמנית (retryable / Timeout). שגיאה קבועה (דחיית נמען/שולח) ⇒ False.
+- **ספירה:** `note_sms_failure` (dispatch, תשובה מהתיבה, שליחת טיוטה) ⇒ audit `sms_providers_failed`. `sms_outage()` = כשלים מאז ה-SMS היוצא האחרון.
+- **התראה:** `check_sms_outage()` בתחילת כל `dispatch`: מעל `SMS_OUTAGE_ALERT` (שעה) ⇒ כרטיס אחד לכל השבתה (`message_id=sms_outage:<since>`) + מייל לבעל העסק; כשל במייל ⇒ `sms_outage_email_failed` (הכרטיס נשאר). SMS שיצא ⇒ `needs_owner=0` + `sms_outage_resolved`. השבתה חדשה ⇒ התראה חדשה.
+- **דשבורד:** `sms_outage` (מלא + `view=list`), `null` כשאין השבתה מעל הסף.
+- **הוכחה:** `tests/test_integrations_422_sms_outage.py` + `test_long_outage_alerts_owner` במבקר 422. הכול מוק (MockTransport), בלי רשת.
