@@ -1573,6 +1573,32 @@ _extend(Intent.WRONG_PERSON,
         r"(?:number|phone|cell|mobile)\b",
         r"\b(?:you(?:'re|\s+are)|ur)\s+(?:texting|messaging|contacting|writing\s+to)\s+the\s+wrong\s+(?:person|guy|lady|number)\b")
 
+# ═══ מנהל 642 (תקיפת 641, «תפקידים: מבקר»): הטלפון של **בן/בת משפחה** — «זה הטלפון של אשתי», «המספר הזה של אמא שלי»,
+# «it's my wife's phone», ו«הוא/היא כבר לא משתמש/ת במספר הזה» / «he changed his number» ⇒ היו unknown (ו«זה הטלפון של
+# אשתי, אני אעביר לה» ⇒ **promise** — הבטחה בשם החייבת מפי צד שלישי). עקבי עם «המספר הזה שייך לאבא שלי» (כבר מספר
+# שגוי). קרוב/ה מ**רשימה סגורה** בלבד («זה הטלפון של העבודה» — לא); מילת תשלום באותו משפט («אשלם בשבילה») ⇒ לא
+# מזוהה כאן (בן/בת זוג שמשלם/ת — בעל העסק יחליט מהכרטיס הרגיל); ספרה באותו משפט (גיל ⇒ קטין/ה; מספר חלופי) ⇒ לא כאן;
+# «המספר של בעלי» בלי «זה» = מסירת מספר חלופי, לא טענת מספר שגוי. ═══
+_KIN_HE = (r"(?:אשתי|בעלי|אמי|אבי|בני|בתי|אחי|אחותי|גיסי|גיסתי|חמי|חמותי|חותני"
+           r"|(?:ה)?(?:אמא|אבא|סבתא|סבא|בנ|בת|ילד|ילדה|אח|אחות|דוד|דודה|בעל|אישה|אשה|שותפ|שותפה|חבר|חברה|בוס|מנהל|מנהלת"
+           r"|שכנ|שכנה|גיס|גיסה)\s+שלי)")
+_KIN_EN = (r"(?:wife|husband|mom|mum|mother|dad|father|son|daughter|kid|brother|sister|bro|sis|grandma|grandmother"
+           r"|grandpa|grandfather|aunt|uncle|cousin|boss|friend|partner|roommate|neighbou?r|boyfriend|girlfriend|bf|gf)")
+# מילת תשלום / ספרה (גיל — «הוא בן 12» הוא קטין ולא מספר שגוי; מספר טלפון — «המספר של בעלי 052-…» = מספר חלופי)
+_KIN_NOPAY = r"(?![^.!?\n]*(?:שלמ|שילמ|תשלומ|העברה|pay|paid|transfer|\d))"
+_extend(Intent.WRONG_PERSON,
+        r"(?<![\w])(?:זה|זאת|זו)\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)(?:\s+ה?זה)?\s+(?:הוא\s+|היא\s+)?(?:שייכ\s+ל|של\s+)"
+        + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
+        r"^\W*(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)\s+ה?זה\s+(?:הוא\s+|היא\s+)?של\s+" + _KIN_HE + r"(?![\w])" + _KIN_NOPAY,
+        r"\b(?:this|that|it)\s*(?:'?s|\s+is)\s+(?:actually\s+)?my\s+" + _KIN_EN + r"\s*'?s\s+(?:phone\s+)?"
+        r"(?:number|phone|cell|mobile)\b" + _KIN_NOPAY,
+        r"\b(?:this|the)\s+(?:phone|number|cell)\s+(?:belongs\s+to|is)\s+my\s+" + _KIN_EN + r"(?:\s*'?s)?\b" + _KIN_NOPAY,
+        r"(?<![\w])(?:הוא|היא|הם)\s+(?:כבר\s+)?(?:לא|אינו|אינה)\s+(?:משתמש|משתמשת|משתמשימ)\s+(?:יותר\s+)?(?:ב|עמ\s+)?"
+        r"(?:ה)?(?:מספר|טלפונ|נייד)(?:\s+ה?זה)?(?![\w])",
+        r"\b(?:he|she|they)\s+(?:does\s*n'?t|doesnt|does\s+not|don'?t|no\s+longer)\s+(?:use|uses|have|has)\s+"
+        r"(?:this|that|the)\s+(?:number|phone|cell)\b",
+        r"\b(?:he|she|they)\s+(?:changed|switched)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone)\b")
+
 # ═══ critic סבב 146: סלנג/קיצורים באנגלית בכוונות מגינות ═══
 _extend(Intent.DISPUTE,
         r"\bi\s*(?:ain'?t|aint|am\s+not|'?m\s+not|won'?t\s+be|wont\s+be|will\s+not\s+be)\s+paying\b"
