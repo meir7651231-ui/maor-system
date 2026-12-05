@@ -1,8 +1,9 @@
 """backend · מבקר 422 · CCCCCCC (🟠, בעלות backend לפי ראש הצוות 5.12).
 
 מצוקה/קטין מכתובת **משותפת** (שני לקוחות) או משולח **לא משויך** ⇒ אין שורת drafts, רק כרטיס ב-messages
-(needs_owner=1, customer_id NULL). המייל הדחוף אמר «עכשיו: 1», סיכום הבוקר `urgent: 0`, והדשבורד לא ידע כלום —
-סתירה דווקא בכרטיס הרגיש. עכשיו מקור אחד (`_open_urgent_count`) לשלושתם, והכרטיס יורד מהספירה כשבעל העסק מטפל.
+(needs_owner=1, customer_id NULL). המייל הדחוף אמר «עכשיו: 1» וסיכום הבוקר `urgent: 0` —
+סתירה דווקא בכרטיס הרגיש. תוקן במקביל ע״י מנהל 653 (`_open_urgent_orphans`, נשמר במיזוג); כאן בדיקות-השלמה:
+אין ספירה כפולה במייל, «טופל»/שיוך מורידים מהספירה, כרטיס לא-דחוף לא נספר.
 """
 from __future__ import annotations
 
@@ -26,18 +27,15 @@ def _urgent_mails(svc):
     return [m["body"] for m in svc.sender.sent if m["channel"] == "email" and "פנייה דחופה" in (m.get("body") or "")]
 
 
-def test_email_summary_dashboard_agree_shared_and_stranger(svc, fake_gi, clock):
+def test_email_and_summary_agree_shared_and_stranger(svc, fake_gi, clock):
     _setup(svc, fake_gi)
     svc.inbound("sms", SHARED, "אני במצוקה")
     assert re.search(r"עכשיו: 1\.", _urgent_mails(svc)[-1])
     assert _summary(svc)["urgent"] == 1
-    d = svc.dashboard()["urgent_open"]
-    assert d == {"total": 1, "without_customer": 1}
-    assert svc.dashboard(view="list")["urgent_open"] == d
     clock.now += timedelta(hours=1)
     svc.inbound("sms", STRANGER, "אני במצוקה")
     assert _summary(svc)["urgent"] == 2
-    assert svc.dashboard()["urgent_open"]["without_customer"] == 2
+    assert svc._open_urgent_orphans() == 2
 
 
 def test_email_does_not_double_count_its_own_card(svc, fake_gi, clock):
@@ -56,7 +54,7 @@ def test_card_handled_drops_from_count(svc, fake_gi):
     assert _summary(svc)["urgent"] == 1
     svc.owner_message_done(mid, "owner")
     assert _summary(svc)["urgent"] == 0
-    assert svc.dashboard()["urgent_open"] == {"total": 0, "without_customer": 0}
+    assert svc._open_urgent_orphans() == 0
 
 
 def test_shared_card_assigned_counts_once(svc, fake_gi):
@@ -65,7 +63,7 @@ def test_shared_card_assigned_counts_once(svc, fake_gi):
     r = svc.inbound("sms", SHARED, "אני במצוקה")
     dana = svc.db.one("SELECT id FROM customers WHERE name='דנה כהן'")["id"]
     svc.inbox.assign_shared_card(r["card_id"], dana)
-    assert svc.dashboard()["urgent_open"]["without_customer"] == 0
+    assert svc._open_urgent_orphans() == 0
     assert _summary(svc)["urgent"] <= 1
 
 
