@@ -874,7 +874,8 @@ class CollectService:
                     "insolvency": "הליך חדלות פירעון / פשיטת רגל", "deceased": "דיווח על פטירה",
                     "sensitive": "מצב רגיש (מחלה/אשפוז/אבל)"}
 
-    def email_owner_urgent(self, intent: str, *, unmatched: bool | str = False, auto_replied: bool = False) -> str:
+    def email_owner_urgent(self, intent: str, *, unmatched: bool | str = False, auto_replied: bool = False,
+                           force: bool = False) -> str:
         """כרטיס דחוף (מצוקה/קטין/מחלוקת/משפטי/הסרה) ⇒ מייל קצר לבעל העסק מחוץ לאפליקציה, כדי שאדם במצוקה
         יקבל מענה אנושי גם אם בעל העסק לא נכנס היום. **בלי טקסט הלקוח, בלי שם, בלי טלפון, בלי סכום** — רק
         סוג הפנייה, כמה כרטיסים דחופים ממתינים, וקישור כניסה. throttle: 30 דק׳ + 8 ביום; פנייה שנבלעה
@@ -891,7 +892,9 @@ class CollectService:
         sent = [_dt(r["at"]) for r in self.db.q(
             "SELECT at FROM audit WHERE action='urgent_owner_email_sent' AND at>=? ORDER BY id DESC",
             (_iso(now - timedelta(days=1)),))]
-        if (sent and now - sent[0] < self.URGENT_EMAIL_MIN_GAP) or len(sent) >= self.URGENT_EMAIL_DAY_MAX:
+        # force (סיכון אובדני, Grok 5.12.2026): ההתראה לא נבלעת ב-throttle — כל מקרה כזה מגיע לבעל העסק מיד
+        throttled = (sent and now - sent[0] < self.URGENT_EMAIL_MIN_GAP) or len(sent) >= self.URGENT_EMAIL_DAY_MAX
+        if throttled and not force:
             self.audit("system", "urgent_owner_email_throttled", {"intent": intent})
             return "throttled"
         waiting = self._open_urgent_count() + (1 if unmatched else 0)   # שולח לא משויך — לא טיוטה
@@ -2721,9 +2724,13 @@ class CollectService:
             held.append(c["id"])
         return held
 
-    def gate(self, cust, channel: str, to: str, *, opt_out_ack: bool = False) -> str | None:
+    def gate(self, cust, channel: str, to: str, *, opt_out_ack: bool = False, crisis: bool = False) -> str | None:
         """כל הודעה יוצאת עוברת כאן: תזכורת, תשובה, אישור פריסה. None ⇒ מותר עכשיו.
-        'outside_window' ⇒ מותר מאוחר יותר (נשאר בתור); כל ערך אחר ⇒ אסור."""
+        'outside_window' ⇒ מותר מאוחר יותר (נשאר בתור); כל ערך אחר ⇒ אסור.
+        crisis (הכרעת Grok 5.12.2026 — הודעת ער״ן הקבועה בסיכון אובדני): לא גבייה ולא שיווק ⇒ יוצאת מיד, גם מחוץ
+        לשעות/בשבת, אחרי ניסיון, בזמן השהיית-שחזור ולכתובת שביקשה הסרה. נשאר רק מה שמונע מסירה (מייל שחזר)."""
+        if crisis:
+            return "email_bounced" if channel == "email" and self.email_bounced(to) else None
         if restore_guard.active(self.db):
             return "restore_hold"   # critic 175: DB משוחזר — עד שבעל העסק מאשר שהחיל הסרות/מחיקות מאז הגיבוי
         if not self.trial()["active"]:
