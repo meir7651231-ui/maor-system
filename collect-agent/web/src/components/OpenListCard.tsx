@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { api, type OpenItem } from '../api.ts';
 import { useApp } from '../store.tsx';
 import { fmtDate, fmtMoney } from '../lib/format.ts';
-import { Button, Card, inputCls } from './ui.tsx';
+import { Button, Card, ShowMore, inputCls } from './ui.tsx';
+import { PAGE_SIZE, pageOf } from '../lib/paging.ts';
 import { DueEstimatedBadge } from './DueEstimatedBadge.tsx';
 import { dueCorrections, humanizeOpenListError, openListSavedToast, splitConfirmResult, validDue } from '../lib/dueEstimate.ts';
 
@@ -17,6 +18,7 @@ export function OpenListCard({ count }: { count: number }) {
   const [busy, setBusy] = useState(false);
   const [dueEdit, setDueEdit] = useState<Record<number, string>>({});   // תיקון מועד (בעיקר «מועד מוערך»)
   const [err, setErr] = useState<string | null>(null);
+  const [shown, setShown] = useState(PAGE_SIZE);   // מבקר 319: 2,000 שורות ⇒ דף ראשון; הסימון/האישור על כל הרשימה
 
   useEffect(() => {
     let live = true;
@@ -26,6 +28,8 @@ export function OpenListCard({ count }: { count: number }) {
 
   if (!count || !items?.length) return null;
   const chosen = items.filter(i => mark[i.id]);
+  const page = pageOf(items, shown);
+  const chosenHidden = chosen.length - page.visible.filter(i => mark[i.id]).length;
   const set = (id: number, m: Mark) => setMark(x => {
     const y = { ...x };
     if (y[id] === m) delete y[id]; else y[id] = m;
@@ -59,7 +63,7 @@ export function OpenListCard({ count }: { count: number }) {
         <h2 className="text-lg font-extrabold mb-1">{count === 1 ? 'חשבונית אחת מחכה' : <>יש <span className="num">{count}</span> חשבוניות שמחכות</>} לאישור שלך</h2>
         <p className="text-sm text-ink-500 mb-4">לפני תזכורת ראשונה: מה עדיין פתוח, ומה כבר שולם בביט, במזומן או בהעברה? על מה שלא סימנת לא תצא תזכורת.</p>
         <ul className="divide-y divide-ink-100">
-          {items.map(i => (
+          {page.visible.map(i => (
             <li key={i.id} className="py-3 flex flex-wrap items-center gap-2" data-testid={`open-item-${i.number}`}>
               <div className="flex-1 min-w-0">
                 <div className="font-bold truncate">{i.customer}</div>
@@ -86,8 +90,10 @@ export function OpenListCard({ count }: { count: number }) {
             </li>
           ))}
         </ul>
+        <ShowMore hidden={page.hidden} next={page.next} onMore={() => setShown(n => n + PAGE_SIZE)} testId="open-list-more" />
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {err && <p role="alert" data-testid="open-list-error" className="basis-full text-sm font-bold text-critical-ink">האישור לא נשמר: {err}</p>}
+          {chosenHidden > 0 && <p className="basis-full text-sm text-ink-700" data-testid="open-list-hidden-marked">כולל <span className="num">{chosenHidden}</span> שסומנו ולא מוצגות כרגע ברשימה</p>}
           <Button data-testid="open-list-confirm" disabled={busy || !chosen.length} onClick={submit}>אישור ({chosen.length})</Button>
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => setMark(Object.fromEntries(items.map(i => [i.id, 'open' as Mark])))}>הכול עדיין פתוח</Button>
         </div>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../store.tsx';
 import { api } from '../api.ts';
-import { Button, Card, OwnerBadge } from './ui.tsx';
+import { Button, Card, OwnerBadge, ShowMore } from './ui.tsx';
+import { PAGE_SIZE, pageOf } from '../lib/paging.ts';
 import { dsrCloseLocked } from '../lib/roles.ts';
 import { failPrefix } from '../lib/failure.ts';
 import { DSR_NOTE_MIN, dsrCanClose, dsrSorted, dsrView, type DsrRow } from '../lib/dsr.ts';
@@ -17,6 +18,8 @@ export function DsrRegister() {
   const { mode, dataSeq } = useApp();
   const [rows, setRows] = useState<DsrRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const [doneShown, setDoneShown] = useState(PAGE_SIZE);
   const load = useCallback(async () => {
     try { setRows(await api.dsr()); setErr(null); } catch (e) { setErr((e as Error).message); }
   }, []);
@@ -28,7 +31,9 @@ export function DsrRegister() {
   if (mode !== 'live') return null;
   const sorted = dsrSorted(rows ?? []);
   const open = sorted.filter(r => r.status === 'open');
+  const openPg = pageOf(open, shown);   // מבקר 285ℹ️: 200 בקשות פתוחות = 56,508px במובייל ⇒ הדחופות ראשונות, «הצג עוד»
   const done = sorted.filter(r => r.status !== 'open');
+  const donePg = pageOf(done, doneShown);
   return (
     <section id="dsr" aria-labelledby="dsr-h" data-testid="dsr-register" className="scroll-mt-4">
       <Card className="p-5">
@@ -36,14 +41,16 @@ export function DsrRegister() {
         <p className="text-xs text-ink-500 mt-1">לפי חוק הגנת הפרטיות יש להשיב תוך 30 יום (לבדיקת עו״ד). גבי לא עונה ללקוח בשמכם — כשטיפלתם, סגרו כאן עם תיעוד קצר: מה נמסר/תוקן/נמחק ואיך.</p>
         {err && <p role="alert" className="mt-3 text-sm text-critical-ink font-bold">{failPrefix('המרשם לא נטען', err)}</p>}
         {rows && open.length === 0 && <p className="mt-3 text-sm text-ink-500" data-testid="dsr-empty">אין בקשות פתוחות ✨</p>}
-        {open.length > 0 && <ul className="mt-3 space-y-3" data-testid="dsr-open">{open.map(r => <DsrItem key={r.id} r={r} onDone={load} />)}</ul>}
+        {open.length > 0 && <ul className="mt-3 space-y-3" data-testid="dsr-open">{openPg.visible.map(r => <DsrItem key={r.id} r={r} onDone={load} />)}</ul>}
+        <ShowMore hidden={openPg.hidden} next={openPg.next} onMore={() => setShown(n => n + PAGE_SIZE)} testId="dsr-more" />
         {done.length > 0 && (
           <details className="mt-4" data-testid="dsr-done">
             <summary className="cursor-pointer text-sm font-bold text-ink-700">בקשות שטופלו (<span className="num">{done.length}</span>)</summary>
-            <ul className="mt-2 space-y-2">{done.map(r => {
+            <ul className="mt-2 space-y-2">{donePg.visible.map(r => {
               const v = dsrView(r);
               return <li key={r.id} className="rounded-lg bg-ink-50 p-3 text-sm"><b>{v.kind}</b> · {v.who} · {v.state}<div className="text-xs text-ink-500 mt-0.5 break-words">{r.note}</div></li>;
             })}</ul>
+            <ShowMore hidden={donePg.hidden} next={donePg.next} onMore={() => setDoneShown(n => n + PAGE_SIZE)} testId="dsr-done-more" />
           </details>
         )}
       </Card>
