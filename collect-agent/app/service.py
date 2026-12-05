@@ -953,24 +953,26 @@ class CollectService:
     def _open_urgent_count(self) -> int:
         """מבקר 290🟡: אותו קריטריון כמו המייל עצמו (inbox: escalate=urgent **או** כוונה ב-_URGENT_OWNER_ALERT)
         וכמו _flush_urgent_owner_email — אחרת «הסר» (טיוטת אישור escalate='none') שלח «כרטיסים דחופים: 0»."""
-        from app.inbox import _URGENT_OWNER_ALERT
-        kinds = json.dumps(sorted(_URGENT_OWNER_ALERT))   # SQL קבוע (test_no_dynamic_sql) — רשימה כ-JSON
-        try:
-            drafts = self.db.one("SELECT COUNT(*) n FROM drafts WHERE status IN ('pending_approval','needs_owner') "
-                                 "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))",
-                                 (kinds,))["n"]
-        except sqlite3.OperationalError:
-            drafts = 0
-        return drafts + self._open_urgent_cards_without_draft()
+        return sum(self._urgent_open_counts())
 
     _URGENT_NO_DRAFT_INTENTS = (_SHARED_URGENT_INTENT, "unknown_sender_urgent")
 
-    def _open_urgent_cards_without_draft(self) -> int:
-        """מבקר 422 · CCCCCCC (backend, 5.12): מצוקה/קטין/משפטי מכתובת **משותפת** או משולח **לא משויך** ⇒ אין שורת
+    def _urgent_open_counts(self) -> tuple[int, int]:
+        """(טיוטות דחופות פתוחות, כרטיסים דחופים בלי לקוח) — שאילתה אחת (bench הדשבורד סופר שאילתות).
+        מבקר 422 · CCCCCCC (backend, 5.12): מצוקה/קטין/משפטי מכתובת **משותפת** או משולח **לא משויך** ⇒ אין שורת
         drafts, רק כרטיס ב-messages (needs_owner=1, customer_id NULL). המייל הדחוף אמר «עכשיו: 1» והסיכום/הדשבורד
-        «0». עכשיו אותו מקור לכולם: הכרטיסים האלה נספרים כאן (והמייל כבר לא מוסיף +1 משלו — הכרטיס נכתב לפניו)."""
-        return self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
-                           "AND intent IN (?,?)", self._URGENT_NO_DRAFT_INTENTS)["n"]
+        «0». עכשיו אותו מקור לכולם (והמייל כבר לא מוסיף +1 משלו — הכרטיס נכתב לפניו)."""
+        from app.inbox import _URGENT_OWNER_ALERT
+        kinds = json.dumps(sorted(_URGENT_OWNER_ALERT))   # SQL קבוע (test_no_dynamic_sql) — רשימה כ-JSON
+        try:
+            r = self.db.one("SELECT (SELECT COUNT(*) FROM drafts WHERE status IN ('pending_approval','needs_owner') "
+                            "AND (escalate='urgent' OR intent IN (SELECT value FROM json_each(?)))) d, "
+                            "(SELECT COUNT(*) FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
+                            "AND intent IN (?,?)) m", (kinds, *self._URGENT_NO_DRAFT_INTENTS))
+            return r["d"], r["m"]
+        except sqlite3.OperationalError:   # DB ישן בלי טבלת drafts
+            return 0, self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
+                                  "AND intent IN (?,?)", self._URGENT_NO_DRAFT_INTENTS)["n"]
 
     # ---------- audit ----------
     def audit(self, actor: str, action: str, detail: Any = None) -> None:
@@ -6657,8 +6659,7 @@ class CollectService:
             # מבקר 422: באנר «ה-SMS לא יוצאים» — רק מעבר לסף (שעה). None ⇒ אין השבתה / עדיין מתחת לסף
             "sms_outage": (lambda o: o if o and o["over_threshold"] else None)(self.sms_outage()),
             # מבקר 422 · CCCCCCC: אותה ספירה כמו המייל הדחוף וסיכום הבוקר (כולל כרטיסים בלי לקוח) — לרצועה
-            "urgent_open": {"total": self._open_urgent_count(),
-                            "without_customer": self._open_urgent_cards_without_draft()},
+            "urgent_open": (lambda d, m: {"total": d + m, "without_customer": m})(*self._urgent_open_counts()),
             "today": today.isoformat(),
             "trial": self.trial(),
             # critic 2.3.2: בשבת/בלילה/בחג «לא נשלח כלום» נראה כמו תקלה. מציגים מתי מותר ולמה
