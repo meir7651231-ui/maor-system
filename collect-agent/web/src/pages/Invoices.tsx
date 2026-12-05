@@ -16,6 +16,7 @@ import { api } from '../api.ts';
 import { invoicesSourceLine } from '../lib/settings.ts';
 import { dataExportDoneText, dataExportFileName, downloadJson, exportOwnerOnly, reviewBeforeHandover, type ReviewItem } from '../lib/dataExport.ts';
 import { showScrollHint } from '../lib/scrollHint.ts';
+import { auditCustomerHref } from '../lib/auditLog.ts';
 
 type Sort = 'late' | 'amount' | 'name';
 type Filter = InvoiceStatus | 'all' | 'drift' | 'paused';
@@ -151,6 +152,9 @@ export function Invoices() {
                         title="לבקשת עיון של הלקוח: קובץ עם כל המידע ששמור עליו בגבי (חשבוניות, תזכורות, הודעות, הסדרים)"
                         className="mt-1 min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
                         {exporting === c.backendId ? 'מכין קובץ…' : '⬇ ייצוא מידע (בקשת עיון)'}</button>}
+                      {live && c.backendId != null && <a href={auditCustomerHref(c.backendId)} data-testid="customer-audit-link"
+                        title="מי עשה מה מול הלקוח הזה — אישורים, סימונים, הודעות (קריאה בלבד)"
+                        className="mt-1 ms-1 inline-flex min-h-9 items-center rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700">📜 יומן פעולות</a>}
                       {live && i.status !== 'paid' && <EmailStateNote state={c.emailState} source={i.source} />}</td>
                     <td className="px-3 sm:px-4 py-3"><span className="num">{i.number}</span>{i.source === 'csv' && <span className="ms-1.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5" title="יובאה מקובץ CSV — לא מתעדכנת לבד">CSV</span>}</td>
                     <td className="px-3 sm:px-4 py-3 font-bold whitespace-nowrap">{fmtMoney(i.amount, i.currency)}</td>

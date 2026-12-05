@@ -286,6 +286,8 @@ jobs:
         run: TZ=UTC node e2e/app-mass-vanish-hide.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — «⬇ ייצוא כל הנתונים»: הורדה אמיתית (דסקטופ+390) = מה שנרשם ביומן, בלי סודות, יומן מלא; עובדת ⇒ אין כפתור + 403 (מנהל 436)"
         run: TZ=UTC node e2e/app-business-export.mjs "$RUNNER_TEMP/shots"
+      - name: e2e יומן פעולות ללקוח + ייצוא CSV (מנהל 635)
+        run: TZ=UTC node e2e/app-audit-customer.mjs "$RUNNER_TEMP/shots"
       - name: e2e בנייה מחדש אמיתית של תזכורת מול ה-mock של חשבונית ירוקה (בלי יירוט, /ui ו-/app/)
         run: TZ=UTC node e2e/rebuild.mjs "$RUNNER_TEMP/shots"
       - name: e2e CSP — 7 עמודי HTML (/p, /p-404, /ui, /app, /pay, /connect/orbit) בלי הפרות, וסקריפט מוזרק נחסם

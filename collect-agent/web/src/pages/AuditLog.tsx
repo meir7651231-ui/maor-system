@@ -5,10 +5,23 @@ import { useApp } from '../store.tsx';
 import { api } from '../api.ts';
 import { Button, Card } from '../components/ui.tsx';
 import { isStaff, OWNER_ONLY_TEXT } from '../lib/roles.ts';
-import { AUDIT_GROUP_HE, AUDIT_GROUPS, auditCounts, auditView, filterAudit, type AuditGroup, type AuditRow } from '../lib/auditLog.ts';
+import { AUDIT_GROUP_HE, AUDIT_GROUPS, auditCounts, auditCsv, auditCsvFileName, auditView, customerParam, filterAudit, type AuditGroup, type AuditRow } from '../lib/auditLog.ts';
+import { downloadText } from '../lib/dataExport.ts';
+import { hashParam } from '../router.ts';
+
+/** מנהל 635: «#/audit?c=12» (מכרטיס הלקוח) — נקרא מה-hash ומתעדכן במעבר. */
+function useCustomerParam(): [number | null, () => void] {
+  const [c, setC] = useState(() => customerParam(hashParam(location.hash, 'c')));
+  useEffect(() => {
+    const on = () => setC(customerParam(hashParam(location.hash, 'c')));
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return [c, () => { location.hash = '/audit'; }];
+}
 
 export function AuditLog() {
-  const { mode, me, dataSeq, showFail } = useApp();
+  const { mode, me, dataSeq, showFail, showToast, today } = useApp();
   const live = mode === 'live';
   const [rows, setRows] = useState<AuditRow[] | null>(null);
   const [full, setFull] = useState(false);
@@ -16,6 +29,7 @@ export function AuditLog() {
   const [group, setGroup] = useState<AuditGroup | 'all'>('all');
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [q, setQ] = useState('');
+  const [customer, clearCustomer] = useCustomerParam();
   const staff = isStaff(me);
 
   useEffect(() => {
@@ -26,14 +40,31 @@ export function AuditLog() {
   }, [live, dataSeq, full]);
 
   const views = useMemo(() => (rows ?? []).map(auditView), [rows]);
-  const counts = useMemo(() => auditCounts(views), [views]);
-  const shown = useMemo(() => filterAudit(views, { group, attentionOnly, q }), [views, group, attentionOnly, q]);
+  // המונים — בתוך הלקוח הנבחר (אם יש), כדי שהצ׳יפים יתאימו למה שרואים
+  const scoped = useMemo(() => customer == null ? views : filterAudit(views, { group: 'all', attentionOnly: false, q: '', customer }), [views, customer]);
+  const counts = useMemo(() => auditCounts(scoped), [scoped]);
+  const shown = useMemo(() => filterAudit(views, { group, attentionOnly, q, customer }), [views, group, attentionOnly, q, customer]);
 
   const loadFull = () => {
     setBusy(true);
     api.audit(true).then(r => { setRows(r); setFull(true); })
       .catch((e: unknown) => showFail(e instanceof Error ? e.message : 'טעינת היומן המלא נכשלה'))
       .finally(() => setBusy(false));
+  };
+
+  /** מנהל 635: ייצוא CSV של המסונן — בעל העסק בלבד. תמיד מהיומן **המלא** (נטען ונרשם בשרת כ-audit_export)
+   *  ⇒ אין ייצוא שלא משאיר עקבות, וגם לא «200 האחרונות» בטעות. */
+  const exportCsv = async () => {
+    setBusy(true);
+    try {
+      const all = full && rows ? rows : await api.audit(true);
+      if (!full) { setRows(all); setFull(true); }
+      const out = filterAudit(all.map(auditView), { group, attentionOnly, q, customer });
+      downloadText(auditCsvFileName(today, customer), auditCsv(out), 'text/csv;charset=utf-8');
+      showToast(`הקובץ ירד — ${out.length} רשומות מהיומן המלא`);
+    } catch (e: unknown) {
+      showFail(e instanceof Error ? e.message : 'ייצוא היומן נכשל');
+    } finally { setBusy(false); }
   };
 
   const chip = (on: boolean) => `h-10 sm:h-9 rounded-full px-3 text-sm font-bold cursor-pointer border ${on ? 'bg-ink-900 text-white border-ink-900' : 'bg-white text-ink-700 border-ink-200 hover:bg-ink-50'}`;
@@ -49,6 +80,14 @@ export function AuditLog() {
         <Card className="p-8 text-center text-ink-500" data-testid="audit-loading">טוען את היומן…</Card>
       ) : (
         <>
+          {customer != null && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-sky-50 ring-1 ring-inset ring-sky-200 px-4 py-2" data-testid="audit-customer">
+              <b className="text-sky-900">פעולות על לקוח <span className="num">#{customer}</span></b>
+              {!full && <span className="text-sm text-ink-700">מתוך {rows.length} הפעולות האחרונות{staff ? '' : ' — לתמונה מלאה: «טעינת היומן המלא»'}</span>}
+              <button type="button" data-testid="audit-customer-clear" onClick={clearCustomer}
+                className="ms-auto h-10 sm:h-9 rounded-full px-3 text-sm font-bold text-sky-900 underline cursor-pointer">✕ כל הלקוחות</button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי סוג פעולה">
             <button type="button" className={chip(group === 'all')} aria-pressed={group === 'all'} onClick={() => setGroup('all')}>הכול <span className="num">{counts.all}</span></button>
             {AUDIT_GROUPS.filter(g => counts[g] > 0).map(g => (
@@ -69,6 +108,10 @@ export function AuditLog() {
             {!full && (staff
               ? <span className="text-sm text-ink-500" data-testid="audit-full-locked">היומן המלא: {OWNER_ONLY_TEXT}</span>
               : <Button variant="outline" size="sm" disabled={busy} data-testid="audit-full" onClick={loadFull}>{busy ? 'טוען…' : 'טעינת היומן המלא'}</Button>)}
+            {staff
+              ? <span className="text-sm text-ink-500" data-testid="audit-csv-locked">ייצוא CSV: {OWNER_ONLY_TEXT}</span>
+              : <Button variant="outline" size="sm" disabled={busy} data-testid="audit-csv" onClick={() => void exportCsv()}
+                  title="קובץ CSV של מה שמסונן כאן, מתוך היומן המלא (הייצוא נרשם ביומן)">⬇ ייצוא CSV</Button>}
             <span className="text-sm text-ink-500" data-testid="audit-scope">{full ? `היומן המלא · ${rows.length} רשומות` : `${rows.length} הפעולות האחרונות`}</span>
           </div>
           {shown.length === 0 ? (

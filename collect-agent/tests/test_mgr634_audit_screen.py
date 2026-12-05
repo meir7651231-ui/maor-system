@@ -44,3 +44,16 @@ def test_screen_contract_with_server(svc):
     assert re.match(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", r["at"])   # auditLog.ts ddmmhhmm
     assert c.get("/audit?all=1", headers=h).status_code == 200      # בעלים ⇒ היומן המלא
     assert any(x["action"] == "audit_export" for x in c.get("/audit", headers=h).json())
+
+
+def test_mgr635_customer_keys_in_audit_detail():
+    """מנהל 635: הסינון «פעולות על לקוח» (auditCustomers ב-auditLog.ts) מזהה customer / customer_id / customers.
+    ratchet: אף קריאת audit בשרת לא רושמת לקוח במפתח אחר (cid / customer_ids / client) — אחרת הפעולה נעלמת מהסינון."""
+    src = _server_src()
+    calls = re.findall(r"\.audit\([^\n]*", src)
+    assert len(calls) > 100
+    bad = [c for c in calls if re.search(r'"(cid|customer_ids|client|client_id|cust)":', c)]
+    assert not bad, bad
+    ts = (ROOT / "web/src/lib/auditLog.ts").read_text(encoding="utf-8")
+    for k in ("'customer'", "'customer_id'", "d.customers"):
+        assert k in ts

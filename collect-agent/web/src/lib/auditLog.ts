@@ -69,6 +69,23 @@ export const auditOverrides = (d: Record<string, unknown> | null): string[] =>
 export interface AuditView {
   id: number; when: string; actor: string; action: string; label: string; group: AuditGroup;
   attention: boolean; overrides: string[]; summary: string;
+  /** מנהל 635: לקוחות שהרשומה נוגעת בהם (detail.customer / customer_id / customers[]) — לסינון מכרטיס הלקוח */
+  customers: number[];
+  /** מנהל 635: הגולמי — לייצוא CSV (at ISO מלא, detail כמו שהשרת שמר) */
+  at: string; detail: string | null;
+}
+
+const posInt = (v: unknown): number | null => {
+  const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
+};
+/** מזהי הלקוחות ב-detail — השרת רושם customer (רוב), customer_id, או customers (רשימה). */
+export function auditCustomers(d: Record<string, unknown> | null): number[] {
+  if (!d) return [];
+  const out = new Set<number>();
+  for (const k of ['customer', 'customer_id']) { const n = posInt(d[k]); if (n) out.add(n); }
+  if (Array.isArray(d.customers)) for (const x of d.customers) { const n = posInt(x); if (n) out.add(n); }
+  return [...out];
 }
 
 const ddmmhhmm = (iso: string) => {
@@ -90,13 +107,16 @@ export function auditView(r: AuditRow): AuditView {
     label: AUDIT_LABEL[r.action] ?? r.action, group: auditGroup(r.action),
     attention: ATTENTION_RX.test(r.action) || overrides.length > 0,
     overrides: overrides.map(o => OVERRIDE_HE[o] ?? o), summary: detailSummary(d),
+    customers: auditCustomers(d), at: r.at, detail: r.detail,
   };
 }
 
-export interface AuditFilter { group: AuditGroup | 'all'; attentionOnly: boolean; q: string }
+export interface AuditFilter { group: AuditGroup | 'all'; attentionOnly: boolean; q: string; customer?: number | null }
 export function filterAudit(rows: AuditView[], f: AuditFilter): AuditView[] {
   const q = f.q.trim().toLowerCase();
-  return rows.filter(v => (f.group === 'all' || v.group === f.group) && (!f.attentionOnly || v.attention)
+  const cust = f.customer ?? null;
+  return rows.filter(v => (cust == null || v.customers.includes(cust))
+    && (f.group === 'all' || v.group === f.group) && (!f.attentionOnly || v.attention)
     && (!q || [v.label, v.action, v.actor, v.summary, ...v.overrides].some(s => s.toLowerCase().includes(q))));
 }
 export const auditCounts = (rows: AuditView[]) => {
@@ -105,3 +125,27 @@ export const auditCounts = (rows: AuditView[]) => {
   for (const v of rows) { c[v.group] += 1; if (v.attention) c.attention += 1; }
   return c;
 };
+
+/** מנהל 635: «#/audit?c=12» ⇒ 12. מזהה לא תקין ⇒ null (אין סינון — לא «אפס תוצאות» מטעה). */
+export const customerParam = (raw: string | null): number | null => posInt(raw);
+/** הקישור מכרטיס הלקוח. רק המזהה — לא השם (היסטוריית הדפדפן/כתובת = מידע אישי גלוי). */
+export const auditCustomerHref = (cid: number): string => `#/audit?c=${Math.trunc(cid)}`;
+
+/** מנהל 635: ייצוא CSV של המסונן — בעל העסק בלבד. תא מוגן מנוסחה (=,+,-,@,TAB,CR ⇒ «'» בתחילה) ומצוטט. */
+export function csvCell(v: unknown): string {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+}
+export const AUDIT_CSV_HEAD = ['מזהה', 'זמן', 'משתמש/ת', 'פעולה', 'קוד', 'קבוצה', 'דורש תשומת לב', 'עקיפות', 'לקוחות', 'פרטים'];
+/** BOM בתחילה (אקסל פותח עברית נכון), CRLF בין שורות. הפרטים — ה-detail הגולמי, בלי קיצור. */
+export function auditCsv(rows: AuditView[]): string {
+  const lines = [AUDIT_CSV_HEAD, ...rows.map(v => [v.id, v.at, v.actor, v.label, v.action, AUDIT_GROUP_HE[v.group],
+    v.attention ? 'כן' : '', v.overrides.join(' · '), v.customers.join(' '), v.detail ?? ''])];
+  return `\uFEFF${lines.map(l => l.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+/** שם קובץ ASCII (Chromium + בלי שם לקוח בתיקיית ההורדות) — כמו dataExportFileName. */
+export function auditCsvFileName(today: string, customer: number | null): string {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : 'export';
+  return `gabi-audit-${customer ? `customer-${customer}-` : ''}${day}.csv`;
+}

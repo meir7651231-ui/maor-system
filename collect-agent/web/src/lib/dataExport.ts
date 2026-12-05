@@ -25,7 +25,11 @@ export const dataExportText = (data: unknown): string => `${JSON.stringify(data,
 
 /** הורדה בדפדפן (לא נבדק ב-node; מכוסה ב-e2e/live.mjs). */
 export function downloadJson(fileName: string, data: unknown): void {
-  const url = URL.createObjectURL(new Blob([dataExportText(data)], { type: 'application/json;charset=utf-8' }));
+  downloadText(fileName, dataExportText(data), 'application/json;charset=utf-8');
+}
+/** מנהל 635: אותה הורדה לכל טקסט (CSV של יומן הפעולות). */
+export function downloadText(fileName: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url; a.download = fileName;
   document.body.appendChild(a); a.click(); a.remove();
