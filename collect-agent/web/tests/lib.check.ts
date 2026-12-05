@@ -1683,6 +1683,13 @@ test('מבקר 195ג (+194): פעולות בעל העסק בלבד — עובד/
   const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(inbox, /disabled=\{busy \|\| promiseLocked\} data-testid="promise-approve"/);
   assert.match(inbox, /disabled=\{busy \|\| promiseLocked\} data-testid="promise-refuse"/);
+  // מנהל 632 (מבקר 410 · DDDDDD): אישור תשובה ללקוח מסומן ר-6 — עובד/ת נעול/ה (השרת: 403)
+  const { holdSendLocked } = await import('../src/lib/roles.ts');
+  assert.equal(holdSendLocked(staff, 'קטין/ה'), true);
+  assert.equal(holdSendLocked(staff, null), false, 'בלי סימון — עובד/ת מאשר/ת כרגיל');
+  for (const m of [ownerUser, ownerTok, null]) assert.equal(holdSendLocked(m, 'קטין/ה'), false);
+  assert.match(inbox, /\|\| \(!!d\.hold_check && !confirmHold\) \|\| holdLocked\}/);
+  assert.match(inbox, /data-testid="draft-hold-owner-only"/);
 });
 
 test('d018a41 · מועד מוערך: תאריך תקין בלוח, ותיקונים נשלחים רק לפתוחות שהשתנו ותקינות', async () => {

@@ -30,5 +30,8 @@ export const dsrCloseLocked = (me: Me | null | undefined, kind: string) => isSta
 /** מבקר 201: «בדוק ואשר» על מועד הבטחה שמעבר ל-14 יום (q21-19) — הכרעת בעל העסק בלבד (השרת: 403). */
 export const promiseDecisionLocked = (me: Me | null | undefined) => isStaff(me);
 
+/** מנהל 632 (מבקר 410 · DDDDDD): תשובה ללקוח מסומן ר-6 (hold_check) — בעל העסק בלבד (השרת: 403 OwnerOnly). */
+export const holdSendLocked = (me: Me | null | undefined, holdCheck: string | null | undefined) => isStaff(me) && !!holdCheck;
+
 export const OWNER_ONLY_TEXT = '🔒 בעל העסק בלבד';
 export const OWNER_ONLY_TAG = OWNER_ONLY_TEXT;

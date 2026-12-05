@@ -1335,11 +1335,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     # שער 6: אישור/דחיית טיוטת תשובה נרשמים ב-audit על שם העובד המחובר, לא «owner»
     @app.post("/conversation/drafts/{did}/approve", dependencies=auth)
     def conversation_approve(did: int, request: Request, e: DraftEdit | None = None):
-        return guard(lambda: inbox.approve_draft(did, body=e.body if e else None,
-                                                 actor=request.state.actor,
-                                                 confirm_amount=bool(e and e.confirm_amount),
-                                                 confirm_pause=bool(e and e.confirm_pause),
-                                                 confirm_hold=bool(e and e.confirm_hold)))
+        try:   # מנהל 632 (DDDDDD): שליחה ללקוח מסומן ר-6 = בעל העסק בלבד ⇒ עובד/ת 403
+            return guard(lambda: inbox.approve_draft(did, body=e.body if e else None,
+                                                     actor=request.state.actor,
+                                                     confirm_amount=bool(e and e.confirm_amount),
+                                                     confirm_pause=bool(e and e.confirm_pause),
+                                                     confirm_hold=bool(e and e.confirm_hold),
+                                                     is_owner=request.state.is_owner))
+        except OwnerOnly as ex:
+            raise HTTPException(403, str(ex)) from ex
 
     # נושא 5: כרטיס דחוף מכתובת משותפת ⇒ בעל העסק בוחר למי ההודעה שייכת (customer_id=null ⇒ «אף אחד מהם»)
     @app.post("/owner/shared-cards/{card_id}/assign", dependencies=auth)

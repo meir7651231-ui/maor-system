@@ -16,7 +16,6 @@ import json
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app import totp
@@ -64,7 +63,7 @@ def test_staff_without_confirm_hold_blocked_control(svc, clock, monkeypatch):
     assert not _sent(svc, did)
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDD: עובד/ת עוקף/ת השהיית-בעלים ר-6 ב-confirm_hold ושולח/ת לקטין/ה")
+
 def test_staff_confirm_hold_is_owner_only(svc, clock, monkeypatch):
     api, hdr = _api(svc, clock, monkeypatch)
     did = _held_copy_draft(svc)
@@ -72,10 +71,37 @@ def test_staff_confirm_hold_is_owner_only(svc, clock, monkeypatch):
     assert r.status_code == 403 and not _sent(svc, did)
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEE: היומן לא מתעד שאישור עקף שער (confirm_hold/pause)")
+
 def test_audit_records_guard_override(svc, clock, monkeypatch):
     api, hdr = _api(svc, clock, monkeypatch)
     did = _held_copy_draft(svc)
     api.post(f"/conversation/drafts/{did}/approve", headers=hdr("owner"), json={"confirm_hold": True})
     row = svc.db.one("SELECT detail FROM audit WHERE action='draft_approved' ORDER BY id DESC")
     assert row and "hold" in json.dumps(json.loads(row["detail"]), ensure_ascii=False)
+
+
+# ── מנהל 632: בקרות נוספות לתיקון DDDDDD/EEEEEE ──
+def test_mgr632_owner_still_sends_and_staff_refusal_audited(svc, clock, monkeypatch):
+    api, hdr = _api(svc, clock, monkeypatch)
+    did = _held_copy_draft(svc)
+    r = api.post(f"/conversation/drafts/{did}/approve", headers=hdr("staff"), json={"confirm_hold": True})
+    assert r.status_code == 403 and "בעל העסק" in r.json()["detail"]
+    assert svc.db.one("SELECT 1 FROM audit WHERE action='owner_hold_send_refused'")
+    assert api.post(f"/conversation/drafts/{did}/approve", headers=hdr("owner"),
+                    json={"confirm_hold": True}).status_code == 200
+    assert _sent(svc, did)
+
+
+def test_mgr632_staff_unheld_customer_unchanged_no_overrides(svc, clock, monkeypatch):
+    api, hdr = _api(svc, clock, monkeypatch)
+    did = svc.inbound("sms", "050-1234567", "אפשר העתק של החשבונית?")["draft_id"]
+    assert api.post(f"/conversation/drafts/{did}/approve", headers=hdr("staff"), json={}).status_code == 200
+    row = svc.db.one("SELECT detail FROM audit WHERE action='draft_approved' ORDER BY id DESC")
+    assert "overrides" not in json.loads(row["detail"])
+
+
+def test_mgr632_ui_html_locks_hold_for_staff():
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / "app" / "ui.html").read_text(encoding="utf-8")
+    assert "||(!!d.hold_check&&isStaff())" in src
+    assert "data-hold-owner-only" in src

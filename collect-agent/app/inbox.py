@@ -1278,7 +1278,7 @@ class ConversationInbox:
 
     def approve_draft(self, draft_id: int, *, body: str | None = None, actor: str = "owner",
                       confirm_amount: bool = False, confirm_pause: bool = False,
-                      confirm_hold: bool = False) -> dict:
+                      confirm_hold: bool = False, is_owner: bool = True) -> dict:
         dr = self._get(draft_id)
         if dr["status"] not in ("pending_approval", "needs_owner"):
             if dr["decided_by"] == "system:opted_out":   # critic סבב 58: נעצרה בהסרה ⇒ הסבר מדויק
@@ -1292,7 +1292,8 @@ class ConversationInbox:
                 raise ValueError("היתרה של הלקוח השתנתה בזמן ההשהיה (תשלום או עדכון), ולכן הסכום בתשובה כבר "
                                  "לא נכון והיא לא תישלח. אם צריך, תכינו תשובה חדשה")
             raise _draft_decided(dr["status"], "approve", self._draft_who(dr))
-        if self._amount_check(dr) and not confirm_amount:
+        amount_odd = bool(self._amount_check(dr))
+        if amount_odd and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "
                              "יש לאשר במפורש שהסכום נכון (confirm_amount)")
         if dr["status"] == "needs_owner" and not (body or "").strip():
@@ -1305,6 +1306,13 @@ class ConversationInbox:
         if hold_edit and not confirm_hold:
             raise ValueError(f"הלקוח מסומן ({hold_edit}) — תשובה נשלחת רק אחרי אישור מפורש שאין בה גבייה "
                              "(סכום, יתרה, קישור תשלום או הצעה) — confirm_hold")
+        if hold_edit and not is_owner:
+            # מנהל 632 (מבקר 410 · DDDDDD 🟠): ביטול סימון ר-6 = בעל העסק בלבד (191/586) ⇒ גם שליחה ללקוח מסומן.
+            # היה: עובד/ת עם confirm_hold שלח/ה לקטין/ה בלי כרטיס לבעל העסק — עקיפת ההשהיה בשליחה אחת.
+            from .service import OwnerOnly  # מקומי: service מייבא את inbox
+            self.svc.audit(actor, "owner_hold_send_refused", {"draft": draft_id, "customer": dr["customer_id"]})
+            raise OwnerOnly(f"הלקוח מסומן ({hold_edit}) — תשובה אליו נשלחת רק באישור בעל העסק. "
+                            "הטיוטה ממתינה לבעל העסק")
         pause = self._pause_check(dr, body.strip() if will_edit else dr["body"], will_edit)   # מנהל 622
         if pause and not confirm_pause:
             raise ValueError(f"הלקוח בהשהיה ({pause}) והתשובה כוללת גבייה (קישור תשלום, סכום או הצעה) — "
@@ -1334,8 +1342,12 @@ class ConversationInbox:
                               (text, edited, _iso(self.svc.clock()), actor, draft_id, dr["status"])):
             raise self._draft_decided_now(draft_id, "approve")
         # ר-12: מה בדיוק אושר (כמו approved_hash בתזכורות) — שינוי מאוחר של הגוף ב-DB יתגלה
+        # מנהל 632 (מבקר 410 · EEEEEE 🟡): אילו שערים האישור עקף — עקבה למי שאישר שליחה לקטין/ה או במצוקה (ר-12)
+        overrides = [g for g, on in (("hold", bool(hold_edit)), ("pause", bool(pause)),
+                                     ("amount", bool(confirm_amount and amount_odd))) if on]
         self.svc.audit(actor, "draft_approved", {"draft": draft_id, "edited": bool(edited),
-                                                 "body_sha": _body_sha(text)})
+                                                 "body_sha": _body_sha(text),
+                                                 **({"overrides": overrides} if overrides else {})})
         self._try_send(draft_id)
         return self._with_queue_reason(dict(self._get(draft_id)))
 
