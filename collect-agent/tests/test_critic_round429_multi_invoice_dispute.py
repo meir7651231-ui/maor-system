@@ -45,12 +45,10 @@ def test_dispute_survives_other_invoice_paid_control(svc, fake_gi, clock, text):
     assert svc.db.one("SELECT disputed FROM customers WHERE id=1")["disputed"]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNN — «אני לא חייבת אותה» לא מזוהה כמחלוקת")
 @pytest.mark.parametrize("text", ["אני לא חייבת אותה", "1003 לא נכונה"])
 def test_object_pronoun_dispute(text):
     assert "dispute" in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNN — מחלוקת נבלעת בהודעה עם הבטחה ⇒ תזכורת לחשבונית שבמחלוקת")
 def test_disputed_invoice_not_reminded_after_promise(svc, fake_gi, clock):
     assert not _two_invoices_then(svc, fake_gi, clock, "1003 לא נכונה, אני לא חייבת אותה. 1001 אשלם מחר")
