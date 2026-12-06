@@ -134,7 +134,6 @@ def test_long_outage_alerts_owner(svc, fake_gi, clock):
     assert owner_mail or svc.db.q("SELECT 1 FROM messages WHERE needs_owner=1") or s["needs_owner"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEE — תשובה שנכשלה בשליחה לא ניתנת לשליחה חוזרת")
 def test_send_error_reply_can_be_resent(svc, fake_gi):
     _send(svc, "איך משלמים?")
     d = svc.db.one("SELECT id FROM drafts ORDER BY id DESC LIMIT 1")["id"]

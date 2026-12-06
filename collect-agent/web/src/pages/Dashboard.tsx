@@ -449,6 +449,19 @@ function NeedsYou() {
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'החשבוניות נשארות פתוחות — סומן כטופל')}>
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר פתוחות — אבדוק את החיבור'}</Button>
               </div>
+            ) : n.intent === 'send_error' && n.draftId != null ? (
+              // מנהל 660 (מבקר 422 · EEEEEEE): תשובה שנכשלה בשליחה — שליחה חוזרת בלי להקליד מחדש (השרת בודק שוב הכול)
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `rs${n.id}` ? 'dark' : 'outline'} data-testid="notice-resend"
+                  onClick={() => act(`rs${n.id}`, () => api.approveDraft(n.draftId!),
+                    r => { const st = (r as { status?: string } | null)?.status;
+                      return st === 'approved' ? 'התשובה בתור — תצא בחלון השליחה הבא'
+                        : st === 'sent_dry_run' || st === 'sent' ? 'התשובה נשלחה שוב' : 'התשובה עדיין לא נשלחה — ראו את הכרטיס'; })}>
+                  {armed === `rs${n.id}` ? 'לחצו שוב לאישור' : '🔁 שלח שוב'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'סומן כטופל — התשובה לא תישלח')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'לא צריך — טופל'}</Button>
+              </div>
             ) : n.intent === 'wrong_number_new_contact' && n.customerId != null && !isStaff(me) ? (
               // מנהל 658 (מבקר 426 · KKKKKKK): «מספר שגוי» נרשם מזר — המקור נתן פרטים חדשים; בעל העסק מחדש או משאיר עצור
               <div className="flex flex-wrap gap-2 mt-2">

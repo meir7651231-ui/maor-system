@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
-export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number }
+export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; draftId?: number }
 
 const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -144,6 +144,13 @@ export function sharedWarningText(w: unknown): string | null {
 
 /** critic סבב 169: כרטיס ממייל שלא עבר אימות שולח (SPF/DKIM/DMARC) — payload.email_verified === false. */
 export const UNVERIFIED_EMAIL_LINE = '⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח. לפני שיוך או «שולם» כדאי לוודא מולו.';
+/** מנהל 660 (מבקר 422 · EEEEEEE): כרטיס «תשובה לא נשלחה — שגיאת שליחה» נושא `senderr-draft:<id>` ⇒ «🔁 שלח שוב». */
+export function sendErrorDraftId(r: Pick<OwnerMsg, 'intent' | 'message_id'>): number | undefined {
+  if (r.intent !== 'send_error') return undefined;
+  const m = /^senderr-draft:(\d+)$/.exec(r.message_id ?? '');
+  return m ? Number(m[1]) : undefined;
+}
+
 function unverifiedEmail(payload?: string | null): boolean {
   try { return JSON.parse(payload ?? '{}')?.email_verified === false; } catch { return false; }
 }
@@ -163,7 +170,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
       return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
-        ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout' || r.intent === 'wrong_number_new_contact') && r.customer_id != null ? { customerId: r.customer_id } : {}) };
+        ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout' || r.intent === 'wrong_number_new_contact') && r.customer_id != null ? { customerId: r.customer_id } : {}),
+        ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}) };
     })
     .sort((a, b) => Number(URGENT_ORPHANS.has(b.intent)) - Number(URGENT_ORPHANS.has(a.intent))
       || Number(b.intent === 'trial_ending') - Number(a.intent === 'trial_ending') || b.id - a.id);

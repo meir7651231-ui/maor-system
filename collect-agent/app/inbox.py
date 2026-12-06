@@ -166,6 +166,14 @@ def _stored_dict(raw: Any) -> dict:
     return out if isinstance(out, dict) else {}
 
 
+SEND_ERROR_BY = "system:send_error"
+
+
+def send_error_card_mid(draft_id: int) -> str:
+    """מנהל 660: מזהה כרטיס «תשובה לא נשלחה — שגיאת שליחה» ⇒ הממשק יודע איזו טיוטה לשלוח שוב (web: notices.ts)."""
+    return f"senderr-draft:{draft_id}"
+
+
 STALE_DRAFT_HOURS = 96   # critic סבב 30: טיוטה מאושרת שחיכתה מעבר לזה מהשאלה ⇒ לא נשלחת
 
 
@@ -1312,6 +1320,8 @@ class ConversationInbox:
                       confirm_amount: bool = False, confirm_pause: bool = False,
                       confirm_hold: bool = False, is_owner: bool = True) -> dict:
         dr = self._get(draft_id)
+        if dr["status"] == "rejected" and dr["decided_by"] == SEND_ERROR_BY:
+            dr = self._reopen_send_error(dr, actor)   # מנהל 660 (מבקר 422 · EEEEEEE): «🔁 שלח שוב»
         if dr["status"] not in ("pending_approval", "needs_owner"):
             if dr["decided_by"] == "system:opted_out":   # critic סבב 58: נעצרה בהסרה ⇒ הסבר מדויק
                 raise ValueError("הלקוח ביקש הסרה אחרי שהטיוטה נוסחה, ולכן היא לא תישלח")
@@ -1382,6 +1392,37 @@ class ConversationInbox:
                                                  **({"overrides": overrides} if overrides else {})})
         self._try_send(draft_id)
         return self._with_queue_reason(dict(self._get(draft_id)))
+
+    def _reopen_send_error(self, dr, actor: str):
+        """מנהל 660 (מבקר 422 · EEEEEEE 🟡): תשובה שבעל העסק אישר ונכשלה **בשליחה** (תקלת ספק) — `rejected` +
+        `system:send_error` — ניתנת ל«🔁 שלח שוב»: חוזרת (CAS) ל-pending_approval ועוברת את **כל** שערי האישור
+        והשליחה מחדש (השהיה/סימון/סכום חריג/שער/רענון היתרה מול `total_agorot`). היה: «הטיוטה כבר נסגרה בלי מענה» ⇒
+        כשהספק חוזר בעל העסק מקליד מחדש (קישור+סכום). לא נפתחת: הצעת פריסה (ההסדר הוכרע בנפרד — הצעה חדשה) ·
+        תשובה מאוחרת יותר כבר יצאה ללקוח · הכשל ישן מ-STALE_DRAFT_HOURS. כרטיס הכשל יורד (הוא נפתח שוב אם תיכשל)."""
+        did = dr["id"]
+        if dr["plan_id"]:
+            raise ValueError("הצעת פריסה שנכשלה בשליחה לא נשלחת שוב — שלחו הצעה חדשה מ«הסדרים»")
+        if self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>? AND status IN "
+                       "('sending','sent_dry_run','sent','send_unknown')", (dr["customer_id"], did)):
+            raise ValueError("כבר יצאה ללקוח תשובה חדשה יותר — התשובה שנכשלה לא תישלח שוב")
+        cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
+        to = dr["to_addr"] or (self._addr(cust, dr["channel"]) if cust else None) or ""
+        if cust is None or cust["opted_out"] or self.svc.suppressed(dr["channel"], to):
+            # כמו _stop_drafts: טיוטה מאושרת נעצרת בהסרה. how_to_pay עובר את השער אחרי הסרה (בקשה מפורשת) — אבל
+            # הבקשה הזו קדמה להסרה; שליחה חוזרת שלה = הודעה לאחר «הסר»
+            raise ValueError("הלקוח ביקש הסרה אחרי שהתשובה נכשלה בשליחה, ולכן היא לא תישלח שוב")
+        card = self.db.one("SELECT created_at FROM messages WHERE message_id=? ORDER BY id DESC LIMIT 1",
+                           (send_error_card_mid(did),))
+        since = _parse_iso((card and card["created_at"]) or dr["decided_at"] or dr["created_at"])
+        if since is not None and self.svc.clock() - since > timedelta(hours=STALE_DRAFT_HOURS):
+            raise ValueError("התשובה נכשלה לפני יותר מ-4 ימים ולא תישלח שוב — אם עדיין רלוונטי, ענו מחדש")
+        if self.db.update("UPDATE drafts SET status='pending_approval', decided_by=NULL, decided_at=NULL "
+                          "WHERE id=? AND status='rejected' AND decided_by=?", (did, SEND_ERROR_BY)) != 1:
+            raise self._draft_decided_now(did, "approve")
+        closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE message_id=? AND intent='send_error' "
+                                "AND needs_owner=1", (send_error_card_mid(did),))
+        self.svc.audit(actor, "draft_resend", {"draft": did, "card_closed": closed})
+        return self._get(did)
 
     _QUEUE_GATES = ("outside_window", "trial_expired", "restore_hold")
 
@@ -1575,8 +1616,10 @@ class ConversationInbox:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
-            self._drop_approved(draft_id, cust, "system:send_error", f"שגיאת שליחה: {str(e)[:160]}",
-                                intent="send_error", body=f"הטיוטה לא נשלחה: {str(e)[:160]}", expect="sending")
+            self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {str(e)[:160]}",
+                                intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
+                                body=f"הטיוטה לא נשלחה: {str(e)[:160]}\n\nכשהתקלה תיפתר — «🔁 שלח שוב» "
+                                     "(בלי להקליד מחדש; הסכום והקישור נבדקים שוב לפני השליחה).")
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": str(e)[:200]})
             return False
         self.svc._log_out(cust["id"], msg, mid, now)
@@ -1629,7 +1672,7 @@ class ConversationInbox:
 
     def _drop_approved(self, draft_id: int, cust, decided_by: str, reason: str, *,
                        intent: str = "draft_not_sent", body: str | None = None,
-                       expect: str = "approved") -> bool:
+                       expect: str = "approved", card_mid: str | None = None) -> bool:
         """critic סבב 61: טיוטה **שבעל העסק אישר** לא יוצאת בגלל החלטת מערכת ⇒ נדחית **ובעל העסק מקבל הודעה**.
         היה: amount_changed / no_address / חסימה בשער נדחו בשקט, ובעל העסק בטוח שהלקוח קיבל תשובה.
         מנהל 464 (check-then-update): הדחייה מותנית במצב שהבדיקה ראתה (`expect`: approved לפני התפיסה, sending
@@ -1642,9 +1685,9 @@ class ConversationInbox:
             return False
         who = cust["name"] if cust and cust["name"] else "הלקוח"
         text = body or f"התשובה שאישרתם ל{who} לא נשלחה: {reason}."
-        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,created_at) "
-                  "VALUES(?,'system','owner',?,?,1,?)",
-                  (cust["id"] if cust else None, text, intent, _iso(self.svc.clock())))
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(?,'system','owner',?,?,1,?,?)",
+                  (cust["id"] if cust else None, text, intent, card_mid, _iso(self.svc.clock())))
         return True
 
     @staticmethod
