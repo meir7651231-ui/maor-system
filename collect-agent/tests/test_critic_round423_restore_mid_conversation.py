@@ -66,7 +66,7 @@ def test_sensitive_card_survives_restore(svc, clock, tmp_path, text):
     assert s["needs_owner"] + s["urgent"] + s["replies_to_approve"] >= 1
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGG — השהיית הבטחה אוטומטית לא ביומן, נמחקת בשחזור")
+# GGGGGGG נסגר במנהל 662 (השעון של holds_apply היה שעון-הקיר, לא שעון השירות)
 def test_auto_promise_survives_restore(svc, clock, tmp_path):
     s2 = _restored_after(svc, clock, tmp_path, "אשלם ב-20 לחודש")
     assert not _reminders_to_1(s2)

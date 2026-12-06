@@ -271,7 +271,6 @@ def holds_apply(conn, rows: list[dict]) -> dict:
     has_legal = "legal_hold" in _cols(conn, "customers")
     held: list[int] = []
     cards: list[tuple[int, str | None, object]] = []
-    today = datetime.now().date().isoformat()
     for row in conn.execute(_HOLD_SEL[has_legal]).fetchall():
         st = state.get(customer_key(row[1], row[0]))
         if not st:
@@ -279,8 +278,9 @@ def holds_apply(conn, rows: list[dict]) -> dict:
         cid, cur_pause, cur_disp = row[0], row[2] or "", row[3]
         changed = False
         p = st.get("pause")
-        if isinstance(p, str) and ":until=" in p and p.split(":until=", 1)[1] <= today:
-            p = None   # הבטחה שמועדה עבר — release_expired_pauses היה משחרר אותה ממילא
+        # מנהל 662 (מבקר 423 GGGGGGG): היה כאן «מועד ההבטחה עבר לפי שעון-הקיר ⇒ לא מחילים». השעון של השחזור אינו
+        # השעון של השירות (שעון מוזרק/סטייה/שחזור לתאריך אחר) ⇒ הבטחה שבתוקף נזרקה והתזכורת נבנתה לפני המועד.
+        # עכשיו מחילים תמיד; release_expired_pauses (שעון השירות) משחרר הבטחה שפגה בסבב התכנון הבא — אותה תוצאה.
         if isinstance(p, str) and p and p != cur_pause and not _keeps_old_pause(cur_pause, p):
             conn.execute("UPDATE customers SET paused_reason=? WHERE id=?", (p, cid))
             changed = True
@@ -317,6 +317,14 @@ _HOLD_LABEL = {"distress": "מצוקה", "minor": "קטין/ה", "deceased": "פ
                "paid_claim": "טענת תשלום", "legal": "פנייה משפטית", "dispute": "מחלוקת", "promise": "הבטחת תשלום"}
 
 
+def _hold_tail(pause: str | None) -> str:
+    """מנהל 662: הבטחה משתחררת לבד במועדה (release_expired_pauses) — לא «עד שתשחררו»."""
+    if isinstance(pause, str) and pause.startswith("promise") and ":until=" in pause:
+        u = pause.split(":until=", 1)[1][:10]
+        return f"התזכורות ללקוח/ה עצורות עד {u[8:10]}.{u[5:7]}.{u[:4]} (מועד ההבטחה) ואז חוזרות לבד."
+    return "התזכורות ללקוח/ה עצורות עד שתשחררו את ההשהיה."
+
+
 def _hold_review_cards(conn, cards: list[tuple[int, str | None, object]]) -> int:
     if not cards or not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").fetchone():
         return 0
@@ -328,7 +336,7 @@ def _hold_review_cards(conn, cards: list[tuple[int, str | None, object]]) -> int
         when = at[:10] if isinstance(at, str) and _iso_at(at) == at else ""
         body = (f"השהיה מגנה ({label}{', מ-' + when if when else ''}) הוחזרה ליומן אחרי שחזור מגיבוי — ההודעה "
                 "והכרטיס שגרמו לה נכתבו אחרי הגיבוי ואבדו. ייתכן שיש פנייה רגישה שלא טופלה: צרו קשר עם הלקוח/ה "
-                "או בדקו ביומן ההודעות של ספק ה-SMS/המייל. התזכורות ללקוח/ה עצורות עד שתשחררו את ההשהיה.")
+                "או בדקו ביומן ההודעות של ספק ה-SMS/המייל. " + _hold_tail(pause))
         cur = conn.execute("INSERT OR IGNORE INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                            "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
                            (cid, body, RESTORED_HOLD_CARD, f"{RESTORED_HOLD_CARD}:{cid}:{now}", now))
