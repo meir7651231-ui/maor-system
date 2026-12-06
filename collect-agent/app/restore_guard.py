@@ -263,12 +263,14 @@ def holds_apply(conn, rows: list[dict]) -> dict:
         for f in ("pause", "disputed", "legal"):
             if f in r:
                 st[f] = r[f]
+                st["at"] = r.get("at")
     if not state:
         return res
     from .inbox import _keeps_old_pause
     from .service import ACTIVE
     has_legal = "legal_hold" in _cols(conn, "customers")
     held: list[int] = []
+    cards: list[tuple[int, str | None, object]] = []
     today = datetime.now().date().isoformat()
     for row in conn.execute(_HOLD_SEL[has_legal]).fetchall():
         st = state.get(customer_key(row[1], row[0]))
@@ -290,6 +292,7 @@ def holds_apply(conn, rows: list[dict]) -> dict:
             res["legal"] += 1
         if changed:
             held.append(cid)
+            cards.append((cid, p if isinstance(p, str) and p and p != cur_pause else None, st.get("at")))
     if held and _cols(conn, "reminders"):
         for cid in held:   # כמו _cancel_invoice: גם תזכורת מאוחדת שכוללת חשבונית של הלקוח
             conn.execute("UPDATE reminders SET status='cancelled', block_reason='restored_hold' WHERE status IN (?,?) "
@@ -297,11 +300,40 @@ def holds_apply(conn, rows: list[dict]) -> dict:
                          "(SELECT reminder_id FROM reminder_invoices WHERE invoice_id IN "
                          "(SELECT id FROM invoices WHERE customer_id=?)))", (*ACTIVE, cid, cid))
     res["holds"] = len(held)
+    res["hold_cards"] = _hold_review_cards(conn, cards)
     if (res["holds"] or res["legal"]) and _cols(conn, "audit"):
         conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), "system", "restore_holds", json.dumps(res)))
     conn.commit()
     return res
+
+
+# מנהל 661 (מבקר 423 · FFFFFFF 🟠): ההשהיה חוזרת מהיומן, אבל ההודעה הנכנסת והכרטיס שגרמו לה («אני במצוקה» /
+# «אני בן 15» / «הוא נפטר») נכתבו אחרי הגיבוי ⇒ נמחקו בשחזור. היה: הלקוחה מושהית לתמיד ואף אחד לא יודע שיש פנייה
+# רגישה לטפל בה. עכשיו: לכל לקוח שהשהיה/מחלוקת הוחזרה אצלו מהיומן — כרטיס needs_owner אחד «השהיה הוחזרה מהיומן,
+# הפנייה המקורית אבדה — בדקו». **בלי ציטוט** (היומן מחזיק גיבובים וקטגוריה בלבד); השיוך דרך customer_id.
+RESTORED_HOLD_CARD = "restored_hold_review"
+_HOLD_LABEL = {"distress": "מצוקה", "minor": "קטין/ה", "deceased": "פטירה", "insolvency": "חדלות פירעון",
+               "paid_claim": "טענת תשלום", "legal": "פנייה משפטית", "dispute": "מחלוקת", "promise": "הבטחת תשלום"}
+
+
+def _hold_review_cards(conn, cards: list[tuple[int, str | None, object]]) -> int:
+    if not cards or not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").fetchone():
+        return 0
+    now = datetime.now().isoformat(timespec="seconds")
+    n = 0
+    for cid, pause, at in cards:
+        kind = (pause or "dispute").split(":", 1)[0]
+        label = _HOLD_LABEL.get(kind, "השהיה")
+        when = at[:10] if isinstance(at, str) and _iso_at(at) == at else ""
+        body = (f"השהיה מגנה ({label}{', מ-' + when if when else ''}) הוחזרה ליומן אחרי שחזור מגיבוי — ההודעה "
+                "והכרטיס שגרמו לה נכתבו אחרי הגיבוי ואבדו. ייתכן שיש פנייה רגישה שלא טופלה: צרו קשר עם הלקוח/ה "
+                "או בדקו ביומן ההודעות של ספק ה-SMS/המייל. התזכורות ללקוח/ה עצורות עד שתשחררו את ההשהיה.")
+        cur = conn.execute("INSERT OR IGNORE INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                           "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
+                           (cid, body, RESTORED_HOLD_CARD, f"{RESTORED_HOLD_CARD}:{cid}:{now}", now))
+        n += cur.rowcount or 0
+    return n
 
 
 # ---------- «שולם» ידני (מנהל 579, מבקר 372 NNNN) ----------
@@ -402,6 +434,9 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
             if n_h or n_l:
                 rev += (f"השהיות מגנות מאז הגיבוי הוחזרו: {n_h} השהיות (קטין/פטירה/מחלוקת/הבטחה) ו-{n_l} עצירות "
                         "משפטיות. ")
+            if revocations.get("hold_cards"):
+                rev += (f"ההודעות שגרמו להשהיות לא נשמרו בגיבוי — נפתחו {revocations['hold_cards']} כרטיסי «בדקו» "
+                        "(אחד לכל לקוח/ה). ")
             n_pm, n_pu = revocations.get("paid_marks", 0), revocations.get("paid_unmarks", 0)
             if n_pm or n_pu:
                 rev += (f"סימוני «שולם» ידניים מאז הגיבוי הוחזרו: {n_pm} חשבוניות נסגרו שוב ו-{n_pu} ביטולי סימון "

@@ -58,7 +58,7 @@ def test_message_and_audit_count_holds(svc, clock, tmp_path):
     assert "השהיות מגנות מאז הגיבוי הוחזרו: 1 השהיות" in _hold_body(s2.db)
     assert "1 עצירות משפטיות" in _hold_body(s2.db)
     a = json.loads(s2.db.one("SELECT detail FROM audit WHERE action='restore_holds'")["detail"])
-    assert a == {"holds": 1, "legal": 1}
+    assert a == {"holds": 1, "legal": 1, "hold_cards": 1}   # מנהל 661: גם כרטיס «בדקו» ללקוח/ה
 
 
 def test_ledger_has_no_note_or_pii(svc, clock, tmp_path):

@@ -60,7 +60,6 @@ def test_holds_survive_restore_control(svc, clock, tmp_path, text):
 
 
 @pytest.mark.parametrize("text", ["אני במצוקה", "אני בן 15", "הוא נפטר"])
-@pytest.mark.xfail(strict=True, reason="FFFFFFF — הכרטיס הרגיש נמחק בשחזור, ההשהיה נשארת בלי מטפל")
 def test_sensitive_card_survives_restore(svc, clock, tmp_path, text):
     s2 = _restored_after(svc, clock, tmp_path, text)
     s = _summary(s2)

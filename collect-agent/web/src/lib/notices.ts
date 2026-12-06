@@ -46,6 +46,8 @@ const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }
   doc_malformed: { icon: '🧾', title: 'מסמכים עם נתון לא תקין — דולגו, ולא נסגרה אף חשבונית', tone: 'warn' },
   // critic 175: DB שוחזר מגיבוי — כל השליחה עצורה עד שבעל העסק מאשר (POST /owner/restore-hold/release)
   restore_hold: { icon: '🛑', title: 'המערכת שוחזרה מגיבוי — השליחה ללקוחות עצורה', tone: 'warn' },
+  // מנהל 661 (מבקר 423 · FFFFFFF): השהיה מגנה חזרה מהיומן אחרי שחזור — ההודעה והכרטיס המקוריים אבדו
+  restored_hold_review: { icon: '🛟', title: 'השהיה הוחזרה אחרי שחזור — הפנייה המקורית אבדה, לבדוק עם הלקוח/ה', tone: 'warn' },
   // מנהל 323: תזכורת מאושרת שלא יוצאת >48 שעות כי הרענון מול מערכת החשבוניות נכשל
   refresh_stuck: { icon: '⏳', title: 'תזכורות מאושרות לא יוצאות — הבדיקה מול מערכת החשבוניות נכשלת', tone: 'warn' },
   plan_missed: { icon: '📅', title: 'תשלום בהסדר לא התקבל — התזכורות חוזרות לאישורכם', tone: 'warn' },
