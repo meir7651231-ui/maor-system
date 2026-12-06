@@ -1208,6 +1208,9 @@ class CollectService:
             cid = self.db.one("SELECT id FROM customers WHERE external_id=?", (cust_ext,))["id"]
             if prev_contact is not None:
                 self._wrong_number_new_contact(cid, prev_contact)
+            elif restore_guard.pending_hold_apply(self.db.conn, cust_ext, cid):   # מנהל 663 (מבקר 431 QQQQQQQ)
+                self.db.conn.commit()
+                self.audit("system", "restore_hold_pending_applied", {"customer": cid})
             reopened = None
             was_open = None
             if source == "csv":

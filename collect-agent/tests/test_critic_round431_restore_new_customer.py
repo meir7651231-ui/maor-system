@@ -17,8 +17,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
-
 from app import restore_guard
 from app.backup import create_backup, restore_backup
 from app.db import DB
@@ -66,13 +64,11 @@ def test_existing_customer_hold_and_card_control(svc, fake_gi, clock, tmp_path):
     assert (c["paused_reason"] or "").startswith("distress") and not rem and card
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQ — השהיה של לקוחה שנוצרה אחרי הגיבוי לא מוחלת")
 def test_new_customer_after_backup_keeps_hold(svc, fake_gi, clock, tmp_path):
     c, rem, _ = _michal(_restore_after(svc, fake_gi, clock, tmp_path, new_customer=True))
     assert (c["paused_reason"] or "").startswith("distress") and not rem
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQ — אין כרטיס «בדקו» ללקוחה שנוצרה אחרי הגיבוי")
 def test_new_customer_after_backup_gets_review_card(svc, fake_gi, clock, tmp_path):
     _, _, card = _michal(_restore_after(svc, fake_gi, clock, tmp_path, new_customer=True))
     assert card

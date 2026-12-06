@@ -114,10 +114,12 @@ def test_ledger_write_failure_audited_hold_kept(svc, clock, tmp_path, monkeypatc
 
 
 def test_customer_not_in_backup_ignored(svc, clock, tmp_path):
-    """לקוח שנוצר אחרי הגיבוי לא קיים ב-DB המשוחזר — היומן לא נכשל עליו (הסנכרון הבא מביא אותו)."""
+    """לקוח שנוצר אחרי הגיבוי לא קיים ב-DB המשוחזר — היומן לא נכשל עליו. מנהל 663 (מבקר 431 QQQQQQQ): ההשהיה
+    שלו נשמרת כממתינה (restore_hold_pending) ומוחלת כשהסנכרון יוצר אותו — לא מוחלת על אף לקוח קיים."""
     box = _setup(svc, tmp_path)
     bk = create_backup(svc.db.conn, tmp_path / "b.gbk", box)
     restore_guard.revoke("cust_hold", restore_guard.customer_key("ghost-999", 999), at="2026-11-28T00:00:00",
                          pause="minor")
     s2 = _restore(svc, clock, tmp_path, box, bk)
-    assert s2.db.one("SELECT 1 FROM audit WHERE action='restore_holds'") is None
+    assert not s2.db.q("SELECT 1 FROM customers WHERE paused_reason IS NOT NULL")
+    assert s2.db.one("SELECT COUNT(*) n FROM restore_hold_pending")["n"] == 1

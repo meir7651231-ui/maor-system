@@ -266,46 +266,112 @@ def holds_apply(conn, rows: list[dict]) -> dict:
                 st["at"] = r.get("at")
     if not state:
         return res
-    from .inbox import _keeps_old_pause
-    from .service import ACTIVE
     has_legal = "legal_hold" in _cols(conn, "customers")
     held: list[int] = []
     cards: list[tuple[int, str | None, object]] = []
+    seen: set[str] = set()
     for row in conn.execute(_HOLD_SEL[has_legal]).fetchall():
-        st = state.get(customer_key(row[1], row[0]))
+        k = customer_key(row[1], row[0])
+        seen.add(k)
+        st = state.get(k)
         if not st:
             continue
-        cid, cur_pause, cur_disp = row[0], row[2] or "", row[3]
-        changed = False
-        p = st.get("pause")
-        # מנהל 662 (מבקר 423 GGGGGGG): היה כאן «מועד ההבטחה עבר לפי שעון-הקיר ⇒ לא מחילים». השעון של השחזור אינו
-        # השעון של השירות (שעון מוזרק/סטייה/שחזור לתאריך אחר) ⇒ הבטחה שבתוקף נזרקה והתזכורת נבנתה לפני המועד.
-        # עכשיו מחילים תמיד; release_expired_pauses (שעון השירות) משחרר הבטחה שפגה בסבב התכנון הבא — אותה תוצאה.
-        if isinstance(p, str) and p and p != cur_pause and not _keeps_old_pause(cur_pause, p):
-            conn.execute("UPDATE customers SET paused_reason=? WHERE id=?", (p, cid))
-            changed = True
-        if st.get("disputed") is True and not cur_disp:
-            conn.execute("UPDATE customers SET disputed=1 WHERE id=?", (cid,))
-            changed = True
-        if has_legal and st.get("legal") is True and not row[4]:
-            conn.execute("UPDATE customers SET legal_hold=? WHERE id=?", (LEGAL_RESTORED, cid))
-            res["legal"] += 1
+        changed, card, legal = _apply_hold_state(conn, row[0], row[2], row[3], row[4] if has_legal else None,
+                                                 st, has_legal)
+        res["legal"] += legal
         if changed:
-            held.append(cid)
-            cards.append((cid, p if isinstance(p, str) and p and p != cur_pause else None, st.get("at")))
+            held.append(row[0])
+            cards.append(card)
+    _cancel_held_reminders(conn, held)
+    # מנהל 663 (מבקר 431 · QQQQQQQ 🟠): לקוחה שנוצרה **אחרי הגיבוי** וכתבה «אני במצוקה» — אין לה שורה ב-DB המשוחזר.
+    # היה: ההשהיה ביומן לא נקראה שוב ⇒ הסנכרון יצר אותה מחדש בלי השהיה ובלי כרטיס, ו-plan() בנה לה תזכורת. עכשיו
+    # המצב נשמר כממתין ומוחל כשהסנכרון יוצר אותה (pending_hold_apply — רק לפי external_id). גיבוב + קטגוריה בלבד.
+    pend = [(k, json.dumps({f: st[f] for f in ("pause", "disputed", "legal", "at") if f in st}))
+            for k, st in state.items() if k not in seen and _hold_worth_keeping(st)]
+    if pend:
+        conn.execute(_HOLD_PENDING_SCHEMA)
+        conn.executemany("INSERT OR REPLACE INTO restore_hold_pending(key, state) VALUES(?,?)", pend)
+        res["hold_pending"] = len(pend)
+    res["holds"] = len(held)
+    res["hold_cards"] = _hold_review_cards(conn, cards)
+    if (res["holds"] or res["legal"] or res.get("hold_pending")) and _cols(conn, "audit"):
+        conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
+                     (datetime.now().isoformat(timespec="seconds"), "system", "restore_holds", json.dumps(res)))
+    conn.commit()
+    return res
+
+
+def _apply_hold_state(conn, cid: int, cur_pause, cur_disp, cur_legal, st: dict,
+                      has_legal: bool) -> tuple[bool, tuple[int, str | None, object], int]:
+    """מחיל את המצב האחרון ביומן על לקוח אחד. רק מחזק — לא מנקה השהיה קיימת ולא דורס קשה ברכה.
+    מחזיר (changed, card, legal)."""
+    from .inbox import _keeps_old_pause
+    cur_pause = cur_pause or ""
+    changed = False
+    legal = 0
+    p = st.get("pause")
+    # מנהל 662 (מבקר 423 GGGGGGG): היה כאן «מועד ההבטחה עבר לפי שעון-הקיר ⇒ לא מחילים». השעון של השחזור אינו
+    # השעון של השירות (שעון מוזרק/סטייה/שחזור לתאריך אחר) ⇒ הבטחה שבתוקף נזרקה והתזכורת נבנתה לפני המועד.
+    # עכשיו מחילים תמיד; release_expired_pauses (שעון השירות) משחרר הבטחה שפגה בסבב התכנון הבא — אותה תוצאה.
+    if isinstance(p, str) and p and p != cur_pause and not _keeps_old_pause(cur_pause, p):
+        conn.execute("UPDATE customers SET paused_reason=? WHERE id=?", (p, cid))
+        changed = True
+    if st.get("disputed") is True and not cur_disp:
+        conn.execute("UPDATE customers SET disputed=1 WHERE id=?", (cid,))
+        changed = True
+    if has_legal and st.get("legal") is True and not cur_legal:
+        conn.execute("UPDATE customers SET legal_hold=? WHERE id=?", (LEGAL_RESTORED, cid))
+        legal = 1
+    card = (cid, p if isinstance(p, str) and p and p != cur_pause else None, st.get("at"))
+    return changed, card, legal
+
+
+def _cancel_held_reminders(conn, held: list[int]) -> None:
+    from .service import ACTIVE
     if held and _cols(conn, "reminders"):
         for cid in held:   # כמו _cancel_invoice: גם תזכורת מאוחדת שכוללת חשבונית של הלקוח
             conn.execute("UPDATE reminders SET status='cancelled', block_reason='restored_hold' WHERE status IN (?,?) "
                          "AND (invoice_id IN (SELECT id FROM invoices WHERE customer_id=?) OR id IN "
                          "(SELECT reminder_id FROM reminder_invoices WHERE invoice_id IN "
                          "(SELECT id FROM invoices WHERE customer_id=?)))", (*ACTIVE, cid, cid))
-    res["holds"] = len(held)
-    res["hold_cards"] = _hold_review_cards(conn, cards)
-    if (res["holds"] or res["legal"]) and _cols(conn, "audit"):
-        conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
-                     (datetime.now().isoformat(timespec="seconds"), "system", "restore_holds", json.dumps(res)))
-    conn.commit()
-    return res
+
+
+def _hold_worth_keeping(st: dict) -> bool:
+    p = st.get("pause")
+    return (isinstance(p, str) and bool(p)) or st.get("disputed") is True or st.get("legal") is True
+
+
+_HOLD_PENDING_SCHEMA = "CREATE TABLE IF NOT EXISTS restore_hold_pending (key TEXT PRIMARY KEY, state TEXT NOT NULL)"
+
+
+def pending_hold_apply(conn, external_id: str | None, cid: int) -> bool:
+    """מנהל 663 (מבקר 431 QQQQQQQ): השהיה ממתינה (משחזור) ללקוח/ה שהסנכרון יצר/ה עכשיו ⇒ מוחלת כמו ב-holds_apply
+    (השהיה/מחלוקת/עצירה משפטית + כרטיס «בדקו»), נצרכת פעם אחת. רק external_id — מזהה פנימי אחרי שחזור עלול
+    להיות לקוח אחר. מחזיר True אם הוחל משהו."""
+    if not external_id or not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='restore_hold_pending'").fetchone():
+        return False
+    k = customer_key(external_id, 0)
+    row = conn.execute("SELECT state FROM restore_hold_pending WHERE key=?", (k,)).fetchone()
+    if not row:
+        return False
+    conn.execute("DELETE FROM restore_hold_pending WHERE key=?", (k,))
+    try:
+        st = _jloads(row[0])
+    except ValueError:
+        return False
+    if not isinstance(st, dict):
+        return False
+    has_legal = "legal_hold" in _cols(conn, "customers")
+    cur = conn.execute(_HOLD_SEL[has_legal] + " WHERE id=?", (cid,)).fetchone()
+    if cur is None:
+        return False
+    changed, card, legal = _apply_hold_state(conn, cid, cur[2], cur[3], cur[4] if has_legal else None,
+                                             st, has_legal)
+    if changed:
+        _cancel_held_reminders(conn, [cid])
+        _hold_review_cards(conn, [card])
+    return bool(changed or legal)
 
 
 # מנהל 661 (מבקר 423 · FFFFFFF 🟠): ההשהיה חוזרת מהיומן, אבל ההודעה הנכנסת והכרטיס שגרמו לה («אני במצוקה» /
