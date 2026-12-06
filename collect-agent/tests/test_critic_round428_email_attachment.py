@@ -39,7 +39,6 @@ def test_html_only_body_control(api, svc, text, intent):  # noqa: F811
 
 
 @pytest.mark.parametrize("subject", ["אסמכתא העברה בנקאית", "קבלה על התשלום"])
-@pytest.mark.xfail(strict=True, reason="LLLLLLL — אסמכתת תשלום בנושא (גוף ריק) לא מזוהה כ«שילמתי»")
 def test_payment_proof_subject_is_paid_claim(api, svc, subject):  # noqa: F811
     first_cycle(api)
     r = _post(api, subject)
@@ -47,7 +46,6 @@ def test_payment_proof_subject_is_paid_claim(api, svc, subject):  # noqa: F811
     assert (_cust(svc)["paused_reason"] or "").startswith("paid_claim")
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMM — מייל מלקוחה מוכרת בלי טקסט ובלי נושא נבלע בשקט")
 def test_attachment_only_email_reaches_owner(api, svc):  # noqa: F811
     first_cycle(api)
     _post(api, "")

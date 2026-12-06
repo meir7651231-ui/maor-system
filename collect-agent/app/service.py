@@ -5462,6 +5462,8 @@ class CollectService:
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,created_at)"
                   " VALUES(NULL,'webhook','email','inbound',?,?)", (key, _iso(self.clock())))
         if not addr or not body:
+            if addr:
+                self._email_no_text_notice(addr, key)
             return {"ok": True, "ignored": True}
         auth = email_auth_verdict(auth_results)
         if auth["verified"] and self._table_exists("email_bounces"):
@@ -5483,6 +5485,28 @@ class CollectService:
             self.db.x("UPDATE drafts SET owner_summary=COALESCE(owner_summary,'') || ? WHERE id=?",
                       (_unverified_note(), out["draft_id"]))
         return {"ok": True, **out, "email_verified": auth["verified"]}
+
+    EMAIL_NO_TEXT = "email_no_text"
+
+    def _email_no_text_notice(self, addr: str, key: str) -> None:
+        """מנהל 659 (מבקר 428 · MMMMMMM 🟡): מייל מלקוחה **מוכרת** בלי טקסט ובלי נושא שאומר משהו (בדרך כלל קובץ מצורף
+        בלבד — אסמכתא/צילום) ⇒ היה נבלע בשקט, בעל העסק לא ידע שכתבה. עכשיו כרטיס אחד «התקבל מייל בלי טקסט — בדקו בתיבה»,
+        **בלי** השהיה/שינוי מצב (אין מה לסווג). שולח לא מוכר ⇒ כמו קודם (התעלמות — אין למי לשייך). כרטיס פתוח אחד ללקוח
+        (מייל נוסף כזה לפני «טופל» לא מוסיף כרטיס). בלי PII בגוף — השיוך דרך customer_id."""
+        custs = self._find_customers("email", addr)
+        if not custs:
+            return
+        cid = custs[0]["id"] if len(custs) == 1 else None
+        if cid is not None and self.db.one("SELECT 1 FROM messages WHERE intent=? AND needs_owner=1 AND customer_id=?",
+                                           (self.EMAIL_NO_TEXT, cid)):
+            return
+        body = ("התקבל מייל מהלקוח/ה בלי טקסט (כנראה קובץ מצורף בלבד — אולי אסמכתת תשלום). "
+                "גבי לא יכול/ה לקרוא קבצים — בדקו בתיבת הדואר. התזכורות לא שונו."
+                + ("" if cid is not None else f" הכתובת משותפת ל-{len(custs)} לקוחות."))
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,created_at)"
+                  " VALUES(?,'system','owner',?,?,1,?,?)",
+                  (cid, body, self.EMAIL_NO_TEXT, key + ":no_text", _iso(self.clock())))
+        self.audit("system", self.EMAIL_NO_TEXT, {"customer": cid, "shared": len(custs)})
 
     @staticmethod
     def _payload_to(payload: str | None) -> str | None:
