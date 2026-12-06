@@ -232,6 +232,7 @@ export const api = {
   /** מנהל 416 (מבקר 249): «כולן באמת שולמו» על כרטיס api_mass_vanish (בעל העסק בלבד; עובד/ת ⇒ 403) */
   acceptMassClose: (id: number) => j<{ id: number; closed: number }>(`/owner/inbox/${id}/accept-close`, { method: 'POST' }),
   liftInheritedOptout: (cid: number) => j<unknown>(`/customers/${cid}/lift-inherited-optout`, { method: 'POST' }),
+  liftWrongNumber: (cid: number) => j<unknown>(`/customers/${cid}/lift-wrong-number`, { method: 'POST' }),
   emailBounce: (cid: number, confirm: boolean) => j<{ customer: number; email: 'blocked' | 'resumed' }>(`/customers/${cid}/email-bounce`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm }) }),
   // critic סבב 149: שיוך כרטיס כתובת משותפת (החלטה 5) — לקוח נבחר, או null = «אף אחד מהם»

@@ -323,6 +323,8 @@ _OWNER_ONLY_NOTICES = {
     "api_mass_vanish": "רק בעל העסק מכריע אם החשבוניות שנעלמו באמת שולמו או נשארות פתוחות.",
     # מנהל 423 (מבקר 254🟡): «טופל» של עובד/ת הסתיר לצמיתות את הכרעת ההסרה שעברה (מפתח קבוע ⇒ לא חוזר)
     "inherited_optout": "רק בעל העסק מכריע אם הלקוח שקיבל חשבונית מפרטי קשר שביקשו הסרה הוא אדם אחר.",
+    # מנהל 658 (KKKKKKK): «טופל» של עובד/ת היה מוריד לתמיד את ההכרעה «פרטים חדשים אחרי מספר שגוי — לחדש?»
+    "wrong_number_new_contact": "רק בעל העסק מכריע אם לחדש תזכורות לפרטים החדשים אחרי «מספר שגוי».",
 }
 _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "shared_contact_promise",
                         "shared_contact_plan_request")   # מבקר 233 · 234א
@@ -1190,6 +1192,8 @@ class CollectService:
                 continue
             seen.add(inv.external_id)
             cust_ext = self._customer_key_db(inv)
+            # מנהל 658 (מבקר 426 · KKKKKKK): הפרטים לפני העדכון — כדי לזהות טלפון/מייל **חדש** מהמקור
+            prev_contact = self.db.one("SELECT phone, email FROM customers WHERE external_id=?", (cust_ext,))
             self.db.x(
                 "INSERT INTO customers(external_id,name,phone,email) "
                 "VALUES(?,?,?,?) ON CONFLICT(external_id) DO UPDATE SET "
@@ -1202,6 +1206,8 @@ class CollectService:
                 "ELSE excluded.email END",
                 (cust_ext, clean_client_name(inv.client_name), inv.client_phone, inv.client_email))
             cid = self.db.one("SELECT id FROM customers WHERE external_id=?", (cust_ext,))["id"]
+            if prev_contact is not None:
+                self._wrong_number_new_contact(cid, prev_contact)
             reopened = None
             was_open = None
             if source == "csv":
@@ -6035,6 +6041,94 @@ class CollectService:
                 self._stop_pending_drafts(o["id"])
                 self.audit("customer", "opt_out", {"customer": o["id"], "via": how,
                                                     "shared_contact_of": cid})
+
+    # ---------- מנהל 658 (מבקר 426 · KKKKKKK): «מספר שגוי» של זר מול פרטים חדשים מהמקור ----------
+    WRONG_NUMBER_NEW_CONTACT = "wrong_number_new_contact"
+    # ההסרה נרשמה רק מ«מספר שגוי» (זר ענה בכתובת הישנה) — ולא מבקשה של הלקוח עצמו (כל via אחר)
+    # (SQL קבוע — אותו תנאי מילולי בשתי השאילתות, בלי שרשור; tests/test_security + ruff S608)
+    _STRANGER_ONLY_CHECK_SQL = (
+        "SELECT 1 WHERE "
+        "EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.via')='wrong_number') "
+        "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? AND "
+        "COALESCE(json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.via'),'')!='wrong_number')")
+    _LIFT_WRONG_NUMBER_SQL = (
+        "UPDATE customers SET opted_out=0 WHERE id=? AND opted_out=1 AND "
+        "EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.via')='wrong_number') "
+        "AND NOT EXISTS (SELECT 1 FROM audit WHERE action='opt_out' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? AND "
+        "COALESCE(json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.via'),'')!='wrong_number') "
+        # לפחות כתובת נוכחית אחת שלא ברשימת ההסרה (ה«מספר שגוי» הכניס לרשימה גם את המייל הקיים של הלקוחה —
+        # לא מוציאים ממנה כאן; חוזרים בכתובת החדשה בלבד)
+        "AND ((?!='' AND ? NOT IN (SELECT hash FROM suppressions)) OR "
+        "(?!='' AND ? NOT IN (SELECT hash FROM suppressions)))")
+
+    def _stranger_only_optout(self, cid: int) -> bool:
+        return bool(self.db.one(self._STRANGER_ONLY_CHECK_SQL, (cid, cid)))
+
+    def _wrong_number_new_contact(self, cid: int, prev) -> None:
+        """מבקר 426 · KKKKKKK 🟡: זר כתב «זה לא המספר של דנה» ⇒ `opted_out=1` לדנה (שמרני — כל הערוצים עוצרים).
+        אחר כך המקור נותן נייד/מייל **חדש** ⇒ הסנכרון כתב אותו, אבל ההסרה נשארה לתמיד ואף אחד לא ידע. הכרעת 5.12:
+        «ההסרה שייכת לנמען» — וכאן הנמען שביקש הוא הזר. לא מחדשים לבד (אולי המקור טועה שוב): כרטיס אחד לבעל העסק
+        לכל כתובת חדשה, וחידוש רק בלחיצה שלו (`lift_wrong_number_optout`). הכתובת החסומה / כתובת ברשימת ההסרה /
+        הסרה של הלקוח עצמו ⇒ אין כרטיס. audit בלי PII."""
+        c = self.db.one("SELECT opted_out, phone, email, blocked_phone, blocked_email FROM customers WHERE id=?",
+                        (cid,))
+        if not c or not c["opted_out"]:
+            return
+        fresh = []
+        for ch, cur, old, blocked in (("sms", c["phone"], prev["phone"], c["blocked_phone"]),
+                                      ("email", c["email"], prev["email"], c["blocked_email"])):
+            if not cur:
+                continue
+            h = self.addr_hash(ch, cur)
+            if h in {self.addr_hash(ch, old) if old else "", self.addr_hash(ch, blocked) if blocked else ""}:
+                continue   # לא חדש / זו הכתובת של הזר
+            if self.suppressed(ch, cur):
+                continue
+            fresh.append((ch, h))
+        if not fresh or not self._stranger_only_optout(cid):
+            return
+        for ch, h in fresh:
+            key = f"{self.WRONG_NUMBER_NEW_CONTACT}:{cid}:{h[:16]}"
+            if self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?",
+                           (self.WRONG_NUMBER_NEW_CONTACT, key)):
+                continue
+            what = "מספר טלפון חדש" if ch == "sms" else "כתובת מייל חדשה"
+            body = (f"התקבל מהמקור {what} ללקוח הזה. הפרטים הקודמים סומנו «מספר שגוי» על ידי מי שענה שם — "
+                    "לא הלקוח עצמו — ולכן התזכורות אליו עצורות. אם הפרטים החדשים נכונים, חדשו את התזכורות; "
+                    "אם לא — השאירו עצור.")
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                      "created_at) VALUES(?,'system','owner',?,?,1,?,?)",
+                      (cid, body, self.WRONG_NUMBER_NEW_CONTACT, key, _iso(self.clock())))
+            self.audit("system", self.WRONG_NUMBER_NEW_CONTACT, {"customer": cid, "channel": ch})
+
+    def lift_wrong_number_optout(self, customer_id: int, actor: str = "owner") -> dict:
+        """מנהל 658 (KKKKKKK): בעל העסק מאשר שהפרטים החדשים נכונים ⇒ ההסרה שנרשמה מ«מספר שגוי» של זר מבוטלת.
+        באותה פקודה: רק כשכל ההסרות על שם הלקוח הן «מספר שגוי», ולפחות כתובת נוכחית אחת שלו לא ברשימת ההסרה (§30א —
+        בקשת הסרה של הלקוח עצמו לא מבוטלת כאן). רשימת ההסרה לא נוגעת: הכתובת של הזר — וגם מייל קיים שנכנס אליה
+        יחד איתה ב-`_opt_out` — נשארים חסומים; התזכורות הבאות (בתכנון הבא) יוצאות רק לכתובת החדשה."""
+        c = self.db.one("SELECT phone, email FROM customers WHERE id=?", (customer_id,))
+        if not c:
+            raise KeyError(customer_id)
+        if not (c["phone"] or c["email"]):
+            raise ValueError("אין ללקוח טלפון או מייל חדשים — עדכנו את הפרטים במקור קודם")
+        hashes = (self.addr_hash("sms", c["phone"]) if c["phone"] else "",
+                  self.addr_hash("email", c["email"]) if c["email"] else "")
+        if not self.db.update(self._LIFT_WRONG_NUMBER_SQL, (customer_id, customer_id, customer_id,
+                                                            hashes[0], hashes[0], hashes[1], hashes[1])):
+            raise ValueError("ההסרה של הלקוח לא נרשמה רק מ«מספר שגוי» (או שהפרטים שלו ברשימת ההסרה) — "
+                             "אי אפשר לחדש כאן")
+        self.db.x("UPDATE conversations SET state='idle', updated_at=? WHERE customer_id=? AND state='opted_out'",
+                  (_iso(self.clock()), customer_id))
+        self.db.x("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND intent=? AND needs_owner=1",
+                  (customer_id, self.WRONG_NUMBER_NEW_CONTACT))
+        self.audit(actor, "wrong_number_optout_lifted", {"customer": customer_id})
+        return dict(self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,)))
 
     def _own_optout(self, cid: int, c) -> bool:
         """הסרה של הלקוח עצמו: הכתובת שלו ברשימת ההסרה, או audit `opt_out` על שמו."""

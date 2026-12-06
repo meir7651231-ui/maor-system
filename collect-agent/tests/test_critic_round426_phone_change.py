@@ -47,7 +47,7 @@ def test_customer_optout_survives_phone_change_control(svc, fake_gi, clock):
     assert r["phone"] == "052-1111111" and r["opted_out"] and not rem
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKK — הסרה של זר חוסמת את הנייד החדש של הלקוחה לתמיד")
+# KKKKKKK ✓ מנהל 658 (כרטיס «פרטים חדשים מהמקור» + lift_wrong_number_optout)
 def test_stranger_optout_not_on_new_phone(svc, fake_gi, clock):
     r, rem = _new_phone_then_plan(svc, fake_gi, clock, "זה לא המספר של דנה")
     assert r["phone"] == "052-1111111"

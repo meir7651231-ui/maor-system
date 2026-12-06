@@ -24,6 +24,7 @@ const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }
   // מבקר 219ב: חשבונית CSV שנסגרה לפי קובץ חזרה כפתוחה בקובץ חדש (קובץ ישן שהועלה בטעות?)
   csv_contact_plan: { icon: '📇', title: 'פרטי קשר השתנו בקובץ לחשבונית בהסדר — הלקוח הושהה, לעדכן', tone: 'warn' },
   // מבקר 239: הסרה שעברה בקובץ עם חשבונית — הלקוח החדש כתב ולא ביקש הסרה; לא נרשמה כבקשה שלו
+  wrong_number_new_contact: { icon: '📱', title: 'פרטים חדשים מהמקור אחרי «מספר שגוי» — התזכורות עצורות עד שתכריעו', tone: 'warn' },
   inherited_optout: { icon: '📇', title: 'חשבונית עברה מפרטי קשר שביקשו הסרה — הלקוח לא ביקש, תזכורות מוחזקות עד שתכריעו', tone: 'warn' },
   csv_reopened: { icon: '📂', title: 'חשבונית שנסגרה לפי קובץ חזרה כפתוחה — לבדוק', tone: 'warn' },
   // מנהל 415 (מבקר 248): מסמך שנסגר במערכת החשבוניות חזר פתוח (קבלה שבוטלה?) — היה שקט בסנכרון API
@@ -161,7 +162,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
       return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
-        ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout') && r.customer_id != null ? { customerId: r.customer_id } : {}) };
+        ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout' || r.intent === 'wrong_number_new_contact') && r.customer_id != null ? { customerId: r.customer_id } : {}) };
     })
     .sort((a, b) => Number(URGENT_ORPHANS.has(b.intent)) - Number(URGENT_ORPHANS.has(a.intent))
       || Number(b.intent === 'trial_ending') - Number(a.intent === 'trial_ending') || b.id - a.id);

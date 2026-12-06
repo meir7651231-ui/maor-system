@@ -449,6 +449,16 @@ function NeedsYou() {
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'החשבוניות נשארות פתוחות — סומן כטופל')}>
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר פתוחות — אבדוק את החיבור'}</Button>
               </div>
+            ) : n.intent === 'wrong_number_new_contact' && n.customerId != null && !isStaff(me) ? (
+              // מנהל 658 (מבקר 426 · KKKKKKK): «מספר שגוי» נרשם מזר — המקור נתן פרטים חדשים; בעל העסק מחדש או משאיר עצור
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `wn${n.id}` ? 'dark' : 'outline'} data-testid="notice-wrong-number-lift"
+                  onClick={() => act(`wn${n.id}`, () => api.liftWrongNumber(n.customerId!), 'התזכורות חודשו לפרטים החדשים — הבאות לאישורכם')}>
+                  {armed === `wn${n.id}` ? 'לחצו שוב לאישור' : 'הפרטים החדשים נכונים — חדש תזכורות'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'התזכורות נשארות עצורות — סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר עצור/ה'}</Button>
+              </div>
             ) : n.intent === 'inherited_optout' && n.customerId != null && !isStaff(me) ? (
               // מנהל 405 (מבקר 240א) · מנהל 655 (הכרעת 5.12 — ההסרה לא עוברת, רק השהיית-בדיקה): שחרור «אדם אחר», או השארה עצורה
               <div className="flex flex-wrap gap-2 mt-2">
@@ -484,6 +494,8 @@ function NeedsYou() {
                 {/* מנהל 423 (מבקר 254🟡): הסרה שעברה מפרטי קשר קודמים — ההכרעה של בעל העסק */}
                 {n.intent === 'inherited_optout' && <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">
                   בעל העסק מכריע אם זה אדם אחר. עד אז לא נשלחות ללקוח תזכורות.</span>}
+                {n.intent === 'wrong_number_new_contact' && <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">
+                  בעל העסק מכריע אם לחדש תזכורות לפרטים החדשים. עד אז לא נשלחות ללקוח תזכורות.</span>}
               </div>
             ) : (
             <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} className="mt-2" data-testid="notice-done"
