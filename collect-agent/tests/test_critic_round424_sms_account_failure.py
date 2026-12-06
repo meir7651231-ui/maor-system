@@ -66,7 +66,7 @@ def test_transient_outage_one_card_control():
 
 
 @pytest.mark.parametrize("kind", ["401", "no_credit", "bad_sender"])
-@pytest.mark.xfail(strict=True, reason="HHHHHHH — תקלת חשבון SMS (401/יתרה/שם שולח) לא מזוהה כהשבתה")
+# HHHHHHH — תוקן במנהל 657 (ProviderError.account ⇒ failover + התראה מהכשל הראשון)
 def test_account_level_failure_alerts_owner(kind):
     svc = _day_down(kind)
     assert svc.db.one("SELECT count(*) FROM audit WHERE action='send_failed'")[0] >= 10

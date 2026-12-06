@@ -129,10 +129,12 @@ def test_failover_019_to_inforu_on_temporary_error(demo):
 
 
 def test_permanent_019_error_does_not_try_backup(demo):
+    # מנהל 657 (HHHHHHH): «bad sender» הוא תקלת **חשבון** 019 (עוברים ל-InforU — חשבון נפרד, נבדק ב-test_mgr657);
+    # כאן דחיית נמען — שגיאה קבועה שהגיבוי יחזיר באותה תוצאה ⇒ לא מנסים
     svc, _, _ = demo
     calls = []
     svc.sender = _sender(httpx.MockTransport(lambda r: calls.append("019") or httpx.Response(
-                             200, text="<sms><status>5</status><message>bad sender</message></sms>")),
+                             200, text="<sms><status>4</status><message>invalid destination</message></sms>")),
                          httpx.MockTransport(lambda r: calls.append("inforu") or httpx.Response(500)))
     svc.plan()
     inv, rid = _dana(svc)

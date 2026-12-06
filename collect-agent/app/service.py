@@ -4386,7 +4386,10 @@ class CollectService:
 
     def note_sms_failure(self, e: Exception) -> None:
         if getattr(e, "sms_provider_outage", False):
-            self.audit("system", "sms_providers_failed", {"error": str(e)[:300]})
+            d = {"error": str(e)[:300]}
+            if getattr(e, "sms_account_blocked", False):
+                d["account"] = True   # מבקר 424 HHHHHHH ⇒ התראה מהכשל הראשון (sms_outage)
+            self.audit("system", "sms_providers_failed", d)
 
     def sms_outage(self) -> dict | None:
         """השבתה פעילה: כשלים ברמת הספק מאז ה-SMS האחרון שיצא. None ⇒ אין."""
@@ -4398,9 +4401,13 @@ class CollectService:
         hours = (self.clock() - _dt(row["since"])).total_seconds() / 3600
         alerted = self.db.one("SELECT 1 FROM messages WHERE message_id=?",
                               (f"{self.SMS_OUTAGE_INTENT}:{row['since']}",)) is not None
+        # מבקר 424 HHHHHHH: דחייה ברמת החשבון (הרשאה/יתרה/שם שולח) לא תחלוף לבד ⇒ אין טעם לחכות שעה
+        account = self.db.one("SELECT 1 FROM audit WHERE action='sms_providers_failed' AND at>? "
+                              "AND detail LIKE '%\"account\": true%'", (last_ok or "",)) is not None
         return {"since": row["since"], "last_failure": row["last"], "failures": row["n"],
-                "hours": round(hours, 1), "over_threshold": hours * 3600 >= self.SMS_OUTAGE_ALERT.total_seconds(),
-                "alerted": alerted}
+                "hours": round(hours, 1),
+                "over_threshold": account or hours * 3600 >= self.SMS_OUTAGE_ALERT.total_seconds(),
+                "alerted": alerted, "account": account}
 
     def check_sms_outage(self) -> str | None:
         """נקרא מ-dispatch (ה-cron). מחזיר alerted / resolved / None."""
@@ -4414,9 +4421,15 @@ class CollectService:
         if not o["over_threshold"] or o["alerted"]:
             return None
         since = _dt(o["since"]).astimezone(TZ)
-        body = (f"ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז {since:%d.%m %H:%M} "
-                f"({o['failures']} ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים "
-                "יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.")
+        if o.get("account"):
+            body = (f"ה-SMS לא יוצאים: ספק ה-SMS דחה את החשבון מאז {since:%d.%m %H:%M} ({o['failures']} ניסיונות) — "
+                    "כנראה יתרה שנגמרה, סיסמה/מפתח שפג תוקפם, או שם שולח שלא מאושר. זה לא יסתדר לבד: בדקו את "
+                    "חשבון ה-SMS או פנו לספק. התזכורות שאישרתם ממתינות ויֵצאו כשהחשבון יחזור לפעול. מיילים "
+                    "ממשיכים לצאת כרגיל.")
+        else:
+            body = (f"ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז {since:%d.%m %H:%M} "
+                    f"({o['failures']} ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים "
+                    "יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.")
         mid = f"{self.SMS_OUTAGE_INTENT}:{o['since']}"
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
@@ -4425,13 +4438,15 @@ class CollectService:
         mail = "skipped"
         if valid_email(to) and getattr(self.sender, "email", None) is not None:
             try:
+                what = "חשבון ה-SMS חסום" if o.get("account") else "ה-SMS לא יוצאים"
                 self.sender.send_owner(Message("email", to, f"שלום,\n\n{body}\n\nגבי",
-                                               subject=f"גבי: ה-SMS לא יוצאים ({self.s.business_name})"))
+                                               subject=f"גבי: {what} ({self.s.business_name})"))
                 mail = "sent"
             except IntegrationError as e:
                 mail = "failed"
                 self.audit("system", "sms_outage_email_failed", {"error": str(e)[:300]})
-        self.audit("system", "sms_outage_alert", {"since": o["since"], "failures": o["failures"], "email": mail})
+        self.audit("system", "sms_outage_alert", {"since": o["since"], "failures": o["failures"], "email": mail,
+                                                  "account": bool(o.get("account"))})
         return "alerted"
 
     def _resolve_send_unknown_card(self, card_mid: str, ref: dict) -> None:

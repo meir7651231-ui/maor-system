@@ -106,7 +106,7 @@ button.resume{margin-inline-start:6px;padding:4px 10px;min-height:32px;font-size
 <div class="err loaderr" id="locked" role="alert" hidden><span id="lockMsg"></span><button id="btnLogin" class="primary">כניסה</button></div>
 <div id="dash">
   <!-- גבי עיצוב (2902654a): שני ספקי ה-SMS נכשלים מעל שעה ⇒ באנר בלי שמות ספקים; יורד כש-sms_outage מתרוקן -->
-  <div class="note" id="smsWarn" role="alert" hidden>📵 <b>שליחת SMS לא זמינה כרגע — התזכורות ממתינות ויישלחו כשהשירות יחזור</b><span id="smsSince"></span> מיילים ממשיכים לצאת כרגיל.</div>
+  <div class="note" id="smsWarn" role="alert" hidden>📵 <b id="smsText">שליחת SMS לא זמינה כרגע — התזכורות ממתינות ויישלחו כשהשירות יחזור</b><span id="smsSince"></span> מיילים ממשיכים לצאת כרגיל.</div>
   <!-- critic סבב 150: פקיעת לוח החגים (גם ב-/app/). אחרי התאריך גבי עוצרת את כל השליחות -->
   <div class="note" id="holWarn" role="status" hidden></div>
   <!-- גבי עיצוב (b050cc8): עסק CSV — ייבוא אחרון מעל 24 שעות ⇒ תזכורות מהקובץ לא יוצאות (ר-4) -->
@@ -301,6 +301,7 @@ async function loadDash(ask){
      w.hidden=false}else w.hidden=true}
   {const o=d.sms_outage,w=$("#smsWarn");
    if(o&&typeof o==="object"&&o.over_threshold!==false){const t=Date.parse(o.since||"");let x="";
+     $("#smsText").textContent=o.account===true?"חשבון ה-SMS חסום — כנראה נגמרה היתרה או פגה ההרשאה. התזכורות ממתינות ויישלחו כשהחשבון יחזור לפעול":"שליחת SMS לא זמינה כרגע — התזכורות ממתינות ויישלחו כשהשירות יחזור";
      if(isFinite(t)){const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jerusalem",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t)).map(q=>[q.type,q.value]));x=`${p.day}.${p.month} ${p.hour}:${p.minute}`}
      const ss=$("#smsSince");ss.textContent=x?" · ":".";if(x){const n=document.createElement("span"),d=document.createElement("bdi");n.className="nowrap";d.dir="ltr";d.textContent=x;n.append("מאז ",d);ss.append(n,".")}w.hidden=false}
    else w.hidden=true}

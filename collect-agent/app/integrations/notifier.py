@@ -74,7 +74,7 @@ class Notifier:
                     return rep
                 if "Timeout" in r.error and not self.failover_on_timeout:
                     return rep            # ייתכן שנשלח — לא מציקים בערוץ נוסף
-                if not r.retryable:
+                if not (r.retryable or r.account):   # מבקר 424: חשבון חסום אצל 019 ⇒ כן מנסים את InforU
                     break
         if n.email and n.email_text and self.email is not None:
             try:

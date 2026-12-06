@@ -58,7 +58,7 @@ class HttpAdapter:
                                  dry_run=False, message_id=mid, preview=preview)
             except ProviderError as e:
                 return SendResult(ok=False, provider=self.provider, channel=self.channel,
-                                  dry_run=False, error=str(e), retryable=e.retryable,
+                                  dry_run=False, error=str(e), retryable=e.retryable, account=e.account,
                                   preview=preview)
             except (httpx.TimeoutException, httpx.TransportError) as e:
                 # לא יודעים אם נשלח ⇒ retryable, אבל לא נרשם כ-seen (מניעת כפילות בצד הספק

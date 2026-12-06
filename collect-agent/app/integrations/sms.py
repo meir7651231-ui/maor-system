@@ -131,7 +131,8 @@ class InforUSms(SmsAdapter):
         if b.get("StatusId") != 1:
             # StatusId שלילי = שגיאת קלט/הרשאה — לא חוזרים
             raise ProviderError(self.provider, f"StatusId={jstr(b.get('StatusId')) or '?'} "
-                                f"{jstr(b.get('StatusDescription'))}".strip())
+                                f"{jstr(b.get('StatusDescription'))}".strip(),
+                                account=sms_account_error(jstr(b.get('StatusDescription'))))
         data = b.get("Data") or {}
         return str(data.get("MessageId") or data.get("RequestId") or b.get("RequestId") or "")
 
@@ -186,8 +187,22 @@ class Sms019(SmsAdapter):
             st, msg = str(b.get("status") if b.get("status") is not None else ""), str(b.get("message") or "")
             sid = str(b.get("shipment_id") or b.get("id") or "")
         if st != "0":
-            raise ProviderError(self.provider, f"status={st} {msg}".strip())
+            raise ProviderError(self.provider, f"status={st} {msg}".strip(), account=sms_account_error(msg))
         return sid
+
+
+# מבקר 424 HHHHHHH: הודעת שגיאה של ספק שמעידה על תקלה **בחשבון** (לא בנמען): הרשאה/סיסמה/טוקן, יתרה/קרדיט,
+# שם שולח לא מאושר, חשבון חסום. קודי הסטטוס של 019/InforU לא אומתו מול חשבון ⇒ לפי מילות המפתח בהודעה.
+_ACCOUNT_ERR = re.compile(r"credit|balance|unauthori[sz]|authenticat|forbidden|password|token|login|"
+                          r"unknown\s+user|user\s+(not\s+found|unknown|blocked)|"
+                          r"(bad|invalid|wrong|unapproved|not approved)\s+(sender|source|originator)|"
+                          r"(sender|source|originator)\s+(not\s+)?(approved|allowed|invalid|blocked)|"
+                          r"account\s+(blocked|suspended|disabled|locked|expired)|"
+                          r"יתרה|קרדיט|הרשאה|סיסמה|סיסמא|סיסמת|שם\s*(ה)?שולח|חשבון\s+(חסום|מושעה|נחסם)", re.I)
+
+
+def sms_account_error(message: str) -> bool:
+    return bool(_ACCOUNT_ERR.search(message or ""))
 
 
 SMS_PROVIDERS = {"019": Sms019, "inforu": InforUSms}

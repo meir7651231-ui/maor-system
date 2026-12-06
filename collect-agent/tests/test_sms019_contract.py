@@ -60,7 +60,7 @@ def test_script_against_mock_all_pass(tmp_path, capsys):
     assert _script().main(["--json", str(out)]) == 0
     rep = json.loads(out.read_text("utf-8"))
     st = {c["id"]: c["status"] for c in rep["checks"]}
-    assert set(st.values()) == {"PASS"} and len(st) == 16, st
+    assert set(st.values()) == {"PASS"} and len(st) == 17, st   # מנהל 657: +failover_account
     assert rep["contract_verified"] is False
     assert "demo019-token" not in capsys.readouterr().out + out.read_text("utf-8")
 

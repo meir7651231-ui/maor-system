@@ -169,10 +169,11 @@ def run_mock(make_transport: Callable[[], httpx.MockTransport], mock: Sms019Mock
         need(r.ok, r.error)
         return "OK"
 
-    @check("bad_token", "טוקן שגוי ⇒ status≠0, לא חוזרים (לא retryable)")
+    @check("bad_token", "טוקן שגוי ⇒ status≠0, לא חוזרים (לא retryable), תקלת חשבון (account)")
     def _():
         r = adapter(tok="wrong-token").send(SmsMessage("0501234567", "x"))
-        need(not r.ok and not r.retryable, f"ok={r.ok} retryable={r.retryable}")
+        need(not r.ok and not r.retryable and r.account,
+             f"ok={r.ok} retryable={r.retryable} account={r.account}")
         return r.error
 
     for code in (503, 429):
@@ -198,16 +199,28 @@ def run_mock(make_transport: Callable[[], httpx.MockTransport], mock: Sms019Mock
              str(rep_.as_dict()["attempts"]))
         return "019 ⇒ inforu"
 
-    @check("no_failover_permanent", "שגיאה קבועה (טוקן שגוי) ⇒ לא עוברים ל-InforU")
+    # מנהל 657 (מבקר 424 HHHHHHH): טוקן שגוי/יתרה/שם שולח = תקלה **בחשבון 019** — ל-InforU חשבון נפרד ⇒ כן מנסים.
+    @check("failover_account", "תקלת חשבון (טוקן שגוי) ⇒ עוברים ל-InforU (חשבון נפרד)")
     def _():
         if mock is None:
             return "SKIP", "רק מול mock"
         calls: list[int] = []
         inforu = InforUSms("u", "t", "StudioDemo", transport=httpx.MockTransport(
-            lambda r: calls.append(1) or httpx.Response(500)))
-        Notifier([adapter(tok="wrong-token"), inforu]).send(
+            lambda r: calls.append(1) or httpx.Response(200, json={"StatusId": 1, "Data": {"MessageId": "i-2"}})))
+        rep_ = Notifier([adapter(tok="wrong-token"), inforu]).send(
             Notification("k2", phone="0501234567", sms_text="x"))
-        need(not calls, "InforU נקרא אחרי שגיאה קבועה")
+        need(calls == [1] and rep_.delivered, "InforU לא נוסה אחרי תקלת חשבון ב-019")
+        return "019 (חשבון) ⇒ inforu"
+
+    @check("no_failover_permanent", "דחיית נמען (status≠0, לא חשבון) ⇒ לא עוברים ל-InforU")
+    def _():
+        calls: list[int] = []
+        inforu = InforUSms("u", "t", "StudioDemo", transport=httpx.MockTransport(
+            lambda r: calls.append(1) or httpx.Response(500)))
+        rej = httpx.MockTransport(lambda r: httpx.Response(
+            200, text="<sms><status>4</status><message>invalid destination</message></sms>"))
+        Notifier([adapter(transport=rej), inforu]).send(Notification("k3", phone="0501234567", sms_text="x"))
+        need(not calls, "InforU נקרא אחרי דחיית נמען")
         return "InforU לא נקרא"
 
     @check("local_rejects", "נייח / שם-שולח פסול ⇒ נדחה לפני שליחה (אפס בקשות)")

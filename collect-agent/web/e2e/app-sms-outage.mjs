@@ -13,6 +13,8 @@ const PORT = 8403, base = `http://127.0.0.1:${PORT}`;
 const TOKEN = randomBytes(32).toString('base64url');
 const ROOT = new URL('../..', import.meta.url).pathname;
 const TEXT = 'שליחת SMS לא זמינה כרגע — התזכורות ממתינות ויישלחו כשהשירות יחזור';
+// מנהל 657 (HHHHHHH): חשבון ה-SMS נדחה (יתרה/הרשאה) ⇒ נוסח ייעודי
+const ACCOUNT_TEXT = 'חשבון ה-SMS חסום — כנראה נגמרה היתרה או פגה ההרשאה. התזכורות ממתינות ויישלחו כשהחשבון יחזור לפעול';
 await assertPortFree(PORT);
 const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel()],
   { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN }, stdio: srvStdio('server-app-sms-outage') });
@@ -28,7 +30,7 @@ try {
   const real = await api('/dashboard');
   ok('sms_outage' in real && real.sms_outage === null, 'השרת: sms_outage צריך להיות null בלי השבתה: ' + JSON.stringify(real.sms_outage));
   ok((await api('/dashboard?view=list')).sms_outage === null, 'השרת (view=list): sms_outage');
-  let outage = true;
+  let outage = true, account = false;
   const page = async (vw, scheme) => {
     const ctx = await b.newContext({ viewport: vw, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
@@ -38,7 +40,7 @@ try {
     p.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     await inject(p, /\/dashboard(\?|$)/, async route => {
       const r = await route.fetch(); const j = await r.json();
-      if (outage) j.sms_outage = OUTAGE;
+      if (outage) j.sms_outage = account ? { ...OUTAGE, account: true } : OUTAGE;
       await route.fulfill({ response: r, json: j });
     });
     return { ctx, p };
@@ -80,6 +82,17 @@ try {
       ok(ou.rtl && ou.oneLine, `${tag}: /ui «מאז» לפני התאריך ובשורה אחת: ${JSON.stringify(ou)}`);
       await noH(p, `/ui ${tag}`); await aa(p, `/ui ${tag} ${scheme}`);
       if (out) await w.screenshot({ path: `${out}/sms-outage-ui-${tag}-${scheme}.png` });
+      // חשבון חסום ⇒ נוסח ייעודי בשני המסכים
+      account = true;
+      await p.reload(); await p.locator('#smsWarn:not([hidden])').waitFor();
+      await p.waitForFunction(t => document.getElementById('smsWarn')?.textContent.includes(t), ACCOUNT_TEXT);
+      await noH(p, `/ui חשבון ${tag}`); await aa(p, `/ui חשבון ${tag} ${scheme}`);
+      await p.goto(`${base}/app/#/dashboard`);
+      await p.getByTestId('sms-outage-banner').filter({ hasText: ACCOUNT_TEXT }).waitFor();
+      await noH(p, `/app/ חשבון ${tag}`); await aa(p, `/app/ חשבון ${tag} ${scheme}`);
+      if (out) await p.getByTestId('sms-outage-banner').screenshot({ path: `${out}/sms-account-app-${tag}-${scheme}.png` });
+      account = false;
+      await p.goto(`${base}/ui`); await p.locator('#smsWarn:not([hidden])').waitFor();
       // השדה מתרוקן ⇒ הבאנר יורד (שני המסכים)
       outage = false;
       await p.reload(); await p.locator('#dash').waitFor();
@@ -90,5 +103,5 @@ try {
     }
   }
   ok(!errors.length && !routeErrors.length, 'שגיאות: ' + [...errors, ...routeErrors].join(' | '));
-  console.log('✓ השבתת SMS: באנר «שליחת SMS לא זמינה כרגע…» ב-/app/ וב-/ui (בלי שמות ספקים, «מאז» בשעון ישראל) · יורד כשהשדה מתרוקן · השרת האמיתי null · דסקטופ+390px · בהיר+כהה · AA · 0 שגיאות');
+  console.log('✓ השבתת SMS: באנר «שליחת SMS לא זמינה כרגע…» ב-/app/ וב-/ui (בלי שמות ספקים, «מאז» בשעון ישראל) · חשבון חסום ⇒ נוסח ייעודי · יורד כשהשדה מתרוקן · השרת האמיתי null · דסקטופ+390px · בהיר+כהה · AA · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

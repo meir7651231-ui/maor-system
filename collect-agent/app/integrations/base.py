@@ -219,17 +219,22 @@ class IntegrationError(RuntimeError):
 
     # מבקר 422: True ⇒ כל ספקי ה-SMS שנוסו נכשלו בתקלה זמנית (השבתה), לא דחייה של הנמען (DryRunSender.send)
     sms_provider_outage: bool = False
+    # מבקר 424 HHHHHHH: True ⇒ לפחות ספק אחד דחה ברמת **החשבון** (הרשאה/יתרה/שם שולח) — לא תלוי בנמען
+    sms_account_blocked: bool = False
 
 
 class ProviderError(IntegrationError):
     """הספק החזיר שגיאה. retryable=True ⇒ שווה לנסות שוב / לעבור לספק גיבוי."""
 
     def __init__(self, provider: str, message: str, *, status: int | None = None,
-                 retryable: bool = False) -> None:
+                 retryable: bool = False, account: bool = False) -> None:
         super().__init__(f"{provider}: {message}")
         self.provider = provider
         self.status = status
         self.retryable = retryable
+        # מבקר 424 HHHHHHH: תקלה ברמת החשבון אצל הספק (401/403, יתרה, שם שולח) — כל נמען ייכשל באותו אופן.
+        # לא «retryable» (ניסיון חוזר אצל אותו ספק לא יעזור), אבל כן שווה לעבור לספק הגיבוי ולהתריע מיד.
+        self.account = account
 
 
 @dataclass(frozen=True)
@@ -259,6 +264,7 @@ class SendResult:
     message_id: str = ""
     error: str = ""
     retryable: bool = False
+    account: bool = False              # מבקר 424 HHHHHHH: דחייה ברמת החשבון (ProviderError.account)
     duplicate: bool = False
     preview: dict[str, Any] = field(default_factory=dict)  # הבקשה המדויקת, מצונזרת
 
@@ -310,7 +316,8 @@ def basic_auth(user: str, password: str) -> str:
 
 def classify_status(provider: str, r: httpx.Response) -> ProviderError:
     retry = r.status_code == 429 or r.status_code >= 500
-    return ProviderError(provider, f"HTTP {r.status_code}", status=r.status_code, retryable=retry)
+    return ProviderError(provider, f"HTTP {r.status_code}", status=r.status_code, retryable=retry,
+                         account=r.status_code in (401, 402, 403))
 
 
 def require_https(url: str, what: str) -> str:
