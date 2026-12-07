@@ -4331,6 +4331,16 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             and not _s(r"\b(?:ever|forever|permanent\w*|unsubscribe|remove|delete|anymore|any\s+more|never|for\s+good)\b"
                        r"|יותר|שוב|אף פעמ|בכלל|לעולמ|מהרשימה|להסיר|תסירו|הסירו|הסר(?![\w])|תמחקו", t):
         found.discard(Intent.OPT_OUT)
+    # גבי מנוע · מנהל 677 🟠: «אם אשלם מחר, תפסיקו?» / «כשאעביר, תפסיקו לשלוח?» = שאלה מותנית בתשלום (= הבטחה), לא
+    # בקשת הסרה — היה opt_out ⇒ הסרה **לצמיתות**. רק תנאי-תשלום של הלקוח עצמו (לא «אם אפשר, תפסיקו» = בקשה אמיתית)
+    # שאחריו בקשת העצירה, ובלי מילת תמידיות/הסרה («מהרשימה», «תסירו», «יותר», «לעולם») ⇒ הבטחה בלבד.
+    if Intent.OPT_OUT in found and Intent.PROMISE in found \
+            and _s(r"(?<![\w])(?:אמ\s+|כש|ברגע\s+ש|אחרי\s+ש|if\s+|once\s+|when\s+|after\s+)(?:אני\s+|אנחנו\s+|i\s+|we\s+)?"
+                   r"(?:אשלמ|נשלמ|אעביר|נעביר|אסדיר|נסדיר|אסגור|נסגור|pay|transfer|settle)(?![\w])[^.!?\n]{0,50}?"
+                   r"(?<![\w])(?:(?:אז|אתמ)\s+)?(?:תפסיקו|תפסיק|תפסיקי|הפסיקו|תעצרו|תעצור|will\s+you\s+stop|you'?ll\s+stop|stop)(?![\w])", t) \
+            and not _s(r"\b(?:ever|forever|permanent\w*|unsubscribe|remove|delete|anymore|any\s+more|never|for\s+good)\b"
+                       r"|יותר|שוב|אף פעמ|בכלל|לעולמ|מהרשימה|להסיר|תסירו|הסירו|הסר(?![\w])|תמחקו|להטריד", t):
+        found.discard(Intent.OPT_OUT)
     # "stop calling me sir/madam" = כינוי, לא בקשת הפסקת פנייה (self4)
     if Intent.OPT_OUT in found and _s(r"\bstop calling me (?:sir|madam|ma'?am|mr|mrs|ms|bro|dude|that|names|by)\b", t):
         found.discard(Intent.OPT_OUT)
