@@ -57,7 +57,6 @@ def test_resend_without_new_message_still_works_control(api, svc, clock):  # noq
     assert len(sent_since(svc.sender.sent, mark)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOO — שליחה חוזרת אחרי הודעה חדשה מהלקוחה")
 def test_resend_refused_after_customer_wrote_again(api, svc, clock):  # noqa: F811
     did, st = _failed(api, svc, clock)
     svc.inbound("sms", "050-1234567", "עזבו, הבעל שלי כבר העביר בהעברה בנקאית אתמול")

@@ -1411,6 +1411,14 @@ class ConversationInbox:
             # כמו _stop_drafts: טיוטה מאושרת נעצרת בהסרה. how_to_pay עובר את השער אחרי הסרה (בקשה מפורשת) — אבל
             # הבקשה הזו קדמה להסרה; שליחה חוזרת שלה = הודעה לאחר «הסר»
             raise ValueError("הלקוח ביקש הסרה אחרי שהתשובה נכשלה בשליחה, ולכן היא לא תישלח שוב")
+        # מנהל 664 (מבקר 430 · OOOOOOO 🟠): הלקוח/ה כתב/ה שוב אחרי שהתשובה נוסחה («כבר העביר בהעברה») ⇒ התשובה
+        # הישנה (עם קישור התשלום) לא יוצאת. במסלול הרגיל הודעה חדשה מחליפה את הטיוטה (customer_replied); טיוטה
+        # שנכשלה (`rejected`) לא מוחלפת, אז בודקים כאן: הודעה נכנסת מאוחרת יותר, או טיוטה חדשה יותר (גם בשעון קפוא).
+        if self.db.one("SELECT 1 FROM messages WHERE customer_id=? AND direction='in' AND created_at>?",
+                       (dr["customer_id"], dr["created_at"])) or \
+                self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>?", (dr["customer_id"], did)):
+            raise ValueError("הלקוח כתב הודעה חדשה אחרי שהתשובה נוסחה — התשובה הישנה לא תישלח שוב. "
+                             "ענו על ההודעה החדשה")
         card = self.db.one("SELECT created_at FROM messages WHERE message_id=? ORDER BY id DESC LIMIT 1",
                            (send_error_card_mid(did),))
         since = _parse_iso((card and card["created_at"]) or dr["decided_at"] or dr["created_at"])
