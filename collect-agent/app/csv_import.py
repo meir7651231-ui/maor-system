@@ -24,6 +24,8 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "number": ("מספר מסמך", "מספר חשבונית", "מס' מסמך", "number", "invoice", "invoice number"),
     "client": ("שם לקוח", "לקוח", "client", "customer", "name"),
     "phone": ("טלפון", "נייד", "phone", "mobile"),
+    # מנהל 673: איש הקשר במסמך (לא שם הלקוח) — רק כשיש עמודה מפורשת; «contact» לבד עמום (טלפון?) ⇒ לא
+    "contact": ("איש קשר", "שם איש קשר", "איש הקשר", "שם איש הקשר", "contact person", "contact name"),
     "email": ("מייל", "אימייל", "דוא\"ל", "email", "e-mail"),
     "amount": ("יתרה לתשלום", "יתרה", "amount due", "balance", "סכום", "סה\"כ", "amount", "total"),
     "issued": ("תאריך", "תאריך מסמך", "date", "issued"),
@@ -615,7 +617,7 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
                 amount_agorot=abs(amount),
                 currency=currency, issued=issued, due=due,
                 client_external_id="", client_name=cell("client"), client_phone=phone,
-                client_email=cell("email"), due_estimated=est))
+                client_email=cell("email"), due_estimated=est, contact_name=cell("contact")))
         except ValueError as e:
             out.errors.append({"row": n, "error": str(e)})
     return out

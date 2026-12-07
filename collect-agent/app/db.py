@@ -199,7 +199,10 @@ class DB:
                  "ALTER TABLE invoices ADD COLUMN paid_before_agorot INTEGER NOT NULL DEFAULT 0"),
                 # מנהל 496 (מבקר 310🟡 R): סיבת סגירה. 'cancelled' = המסמך בוטל במקור (GI status 3/4, iCount
                 # is_cancelled) ⇒ לא «נגבה». NULL = שולם / לא ידוע ⇒ נספר כמו קודם (DB קיים ביט-זהה)
-                ("close_reason", "ALTER TABLE invoices ADD COLUMN close_reason TEXT")):
+                ("close_reason", "ALTER TABLE invoices ADD COLUMN close_reason TEXT"),
+                # מנהל 673 (גבי חיבורים): איש הקשר במסמך (GI contactPerson / עמודת CSV) — להקשר של המנוע
+                # («מי זה דני?»). פרט אישי: מתרוקן בהתממת החשבונית (90 יום). NULL = אין במקור
+                ("contact_name", "ALTER TABLE invoices ADD COLUMN contact_name TEXT")):
             if col not in icols:
                 self.conn.execute(ddl)
         self.conn.commit()

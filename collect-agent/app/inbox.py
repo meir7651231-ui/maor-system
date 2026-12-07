@@ -807,6 +807,8 @@ class ConversationInbox:
                                        date.fromisoformat(r["due"]) if r["due"] else None)
                            for r in invs),
             payment_link=link, channel=channel, state=state, offered_plan=offered,
+            # מנהל 673: איש הקשר במסמכים (GI/CSV) — «מי זה דני?» על שם שאינו שם העסק
+            doc_contacts=tuple(dict.fromkeys(r["contact_name"] for r in invs if r["contact_name"])),
             bot_turns=conv["bot_turns"] if conv else 0, policy=self.policy, promised_until=promised_until,
             manual_old=any(invoice_too_old(r, self.svc.clock().date()) for r in invs),
             # critic סבב 25: מקום לשורת ההסרה (`_with_footer`, טוקן של 22 תווים) בתקציב ה-SMS

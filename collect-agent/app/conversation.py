@@ -121,6 +121,14 @@ class Context:
     # מנהל 549 (מבקר 351 NNN): במצב PROMISED — יום שחרור ההשהיה של ההבטחה הקיימת (מועד+1). הודעת הרגעה בלי
     # תאריך («אשלם בקרוב», «אל דאגה») לא מקצרת אותו ל-3 ימים ולא שואלת שוב «עד מתי?».
     promised_until: date | None = None
+    # מנהל 673 (גבי חיבורים): שמות אנשי הקשר במסמכים הפתוחים (GI contactPerson / עמודת «איש קשר» ב-CSV),
+    # בלי כפילויות, לפי סדר החשבוניות. () = אין במקור. «מי זה דני?» ⇒ המנוע בודק אם דני ביניהם.
+    doc_contacts: tuple[str, ...] = ()
+
+    @property
+    def contact_name(self) -> str | None:
+        """איש הקשר במסמך כשהוא יחיד; None כשאין, או כשיש כמה שמות שונים (אז — `doc_contacts`)."""
+        return self.doc_contacts[0] if len(self.doc_contacts) == 1 else None
 
     def fits_sms(self, body: str) -> bool:
         """הגוף (לפני שם העסק) + שם העסק + שורת ההסרה ≤ תקרת התשובה ב-SMS."""

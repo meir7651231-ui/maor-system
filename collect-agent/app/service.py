@@ -1243,8 +1243,8 @@ class CollectService:
                                    "WHERE external_id=? AND status='open'", (inv.external_id,))
             self.db.x(
                 "INSERT INTO invoices(external_id,number,doc_type,amount_agorot,currency,issued,"
-                "due,customer_id,status,payment_url,synced_at,source,credit_agorot,due_estimated) "
-                "VALUES(?,?,?,?,?,?,?,?, 'open', ?, ?, ?, ?, ?) "
+                "due,customer_id,status,payment_url,synced_at,source,credit_agorot,due_estimated,contact_name) "
+                "VALUES(?,?,?,?,?,?,?,?, 'open', ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(external_id) DO UPDATE SET amount_agorot=excluded.amount_agorot, "
                 "currency=COALESCE(NULLIF(excluded.currency,''), invoices.currency), "
                 # מועד שבעל העסק תיקן ברשימת הפתוחות (due_owner_at) לא נדרס בסנכרון, וגם לא חוזר ל«מוערך»
@@ -1256,6 +1256,7 @@ class CollectService:
                 "status=CASE WHEN invoices.owner_paid_at IS NOT NULL THEN invoices.status "
                 "ELSE 'open' END, "
                 "source=excluded.source, credit_agorot=excluded.credit_agorot, adopted_from=NULL, "
+                "contact_name=excluded.contact_name, "   # מנהל 673: המקור קובע (נמחק במקור ⇒ NULL)
                 # מנהל 496: נפתחה מחדש ⇒ סיבת הסגירה הקודמת (בוטלה) לא רלוונטית
                 "close_reason=CASE WHEN invoices.owner_paid_at IS NOT NULL THEN invoices.close_reason ELSE NULL END, "
                 # סכום השתנה (תשלום חלקי) ⇒ טופס התשלום השמור נבנה על הסכום הישן ⇒ לא בשימוש
@@ -1265,7 +1266,8 @@ class CollectService:
                 (inv.external_id, inv.number, inv.doc_type, inv.amount_agorot, inv.currency,
                  inv.issued.isoformat() if inv.issued else None,
                  inv.due.isoformat() if inv.due else None, cid, inv.payment_url, now, source,
-                 inv.credit_agorot, int(bool(getattr(inv, "due_estimated", False)))))
+                 inv.credit_agorot, int(bool(getattr(inv, "due_estimated", False))),
+                 getattr(inv, "contact_name", "") or None))
             if prev_cur is None:
                 self._apply_pending_paid_mark(inv.external_id)   # מנהל 580
             cur_changed = prev_cur is not None and self._note_currency_change(
@@ -3884,7 +3886,8 @@ class CollectService:
                       "(SELECT reminder_id FROM reminder_invoices WHERE invoice_id=?)",
                       (r["id"], r["id"]))
             # critic סבב 28: גם הקוד של הקישור הקצר (/p/) — אחרת הוא חי לנצח אחרי המחיקה
-            self.db.x("UPDATE invoices SET purged_at=?, payment_url=NULL, short_code=NULL WHERE id=?",
+            self.db.x("UPDATE invoices SET purged_at=?, payment_url=NULL, short_code=NULL, contact_name=NULL "
+                      "WHERE id=?",
                       (now, r["id"]))
             inv_n += 1
         # מנהל 424: ריפוי — לקוחות שהותממו לפני 424 עם מפתח phone:/email: גלוי (ריקים לגמרי, בלי חשבונית חיה)

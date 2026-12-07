@@ -106,12 +106,37 @@ class Invoice:
     linked_ids: tuple[str, ...] = ()   # מסמכים מקושרים (זיכוי ⇒ החשבונית; 305 ⇒ ה-300 שממנו הומר)
     gross_agorot: int = 0         # סכום המסמך המלא, כשיש גם amountDueVat (0 = לא ידוע)
     credit_agorot: int = 0        # זיכוי שקוזז מהיתרה (amount_agorot כבר נטו)
+    # מנהל 673 (משימת מקשר): שם איש הקשר במסמך — הלקוח שואל «מי זה דני?» ⇒ המנוע צריך לדעת שדני הוא איש הקשר.
+    # "" = אין במקור. GI: client.contactPerson (לאמת מול התיעוד). שאר ה-adapters: אין שדה מוכר עד מסמכי ה-API.
+    contact_name: str = ""
 
     def __post_init__(self) -> None:
         # הפעלה 116: מספר המסמך מנוקה במקום אחד לכל המקורות (תצוגה לחייב + איחוד CSV↔API).
         object.__setattr__(self, "number", clean_doc_number(self.number))
         # הפעלה 117: גם המייל — כתובת אחת תקינה באותיות קטנות (נמען, מפתח לקוח, הסרה, חסימה) לכל המקורות.
         object.__setattr__(self, "client_email", clean_email(self.client_email))
+        object.__setattr__(self, "contact_name", clean_contact_name(self.contact_name))
+
+
+CONTACT_NAME_MAX = 60
+
+
+def clean_contact_name(v: Any) -> str:
+    """שם איש קשר מהמקור ⇒ שם להקשר של המנוע, או "". טהור.
+    מקבל מחרוזת או {"name": …}; רווחים מאוחדים; תווי בקרה/כיווניות מוסרים; טלפון/מייל/קישור/מספר בלבד ⇒ ""
+    (שדה שגוי במקור לא נכנס להקשר כ«שם»); ארוך מ-60 ⇒ "" (כנראה הערה, לא שם)."""
+    if isinstance(v, dict):
+        v = v.get("name") or v.get("fullName") or ""
+    if not isinstance(v, str):
+        return ""
+    s = "".join(" " if c.isspace() else c for c in v)   # שורה חדשה/טאב בין שם לשם משפחה ⇒ רווח, לא הדבקה
+    s = "".join(c for c in s if c.isprintable() and c not in "\u200e\u200f\u202a\u202b\u202c\u202d\u202e")
+    s = " ".join(s.split())
+    if not s or len(s) > CONTACT_NAME_MAX or "@" in s or "://" in s or "www." in s.lower():
+        return ""
+    if not any(c.isalpha() for c in s) or sum(c.isdigit() for c in s) >= 3:
+        return ""
+    return s
 
 
 def _parse_date(v: Any) -> date | None:
@@ -222,6 +247,7 @@ def map_document(doc: dict[str, Any]) -> Invoice:
         linked_ids=linked,
         gross_agorot=(_to_agorot(doc.get("amount")) if "amountDueVat" in doc and "amount" in doc
                       else 0),
+        contact_name=client.get("contactPerson") or "",   # מנהל 673 — לאמת שם-שדה במסמך (בלקוח: מתועד)
     )
 
 
