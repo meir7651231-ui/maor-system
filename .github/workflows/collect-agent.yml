@@ -232,6 +232,8 @@ jobs:
         run: TZ=UTC node e2e/app-plan-offer-accept.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — הסדר פגום (corrupt): הצעה עם הסבר ואישור כבוי, הסדר «⚠ נתונים פגומים» ראשון בכרטיס, לא נעלם; 390px (מנהל 608, מבקר 394 HHHHH)"
         run: TZ=UTC node e2e/app-plans-corrupt.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — כרטיס 🧩 «נתוני הסדר נפגמו» (plan_corrupt, מנהל 675): לוח שמור פגום ⇒ סבב ⇒ כרטיס לכל הסדר בנוסח השרת, הכותרת לא סותרת את הגוף (מחלוקת), «טופל» ⇒ לא חוזר, אפס יציאות; 390px"
+        run: TZ=UTC node e2e/app-plan-corrupt-card.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אשר ושלח» בזמן שהשירות עצור: טוסט «עדיין לא נשלח» + כרטיס «ממתינות לשליחה» (queued_reason), אפס יציאות; 390px (מנהל 443, מבקר 270🟡)"
         run: TZ=UTC node e2e/app-reply-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — תיבת «⚠ הלקוח בהשהיה» (confirm_pause, מנהל 622): השרת דוחה בלי אישור · «אשר ושלח» כבוי עד סימון · נוסח ערוך עם סכום ⇒ «לא נשלח» · סימון ⇒ נשלח +1; 390px (מנהל 652)"
