@@ -189,3 +189,8 @@ def test_secondary_market_sourced_and_caveated():
     # 7.12: עלות ה-API לפי המחירונים הרשמיים — ריווחית תוסף ₪199 ⇒ CSV; EZcount כלול אך «הפקת מסמכים»
     assert "199" in sec and "CSV בלבד" in sec and "hyp.co.il/digital-invoice-pricing" in sec
     assert "הפקת מסמכים" in sec and "קריאה" in sec
+    # 7.12 (המשך): בתיעוד Hyp אין רשימת מסמכים ⇒ EZcount דרך CSV; קישור לתיעוד + הסתייגות Postman
+    assert "inquireInvoice" in sec and "developers.hyp.co.il" in sec
+    assert "לא נשלל" in sec, "חסרה הסתייגות: אוסף ה-Postman לא נקרא"
+    assert "EZcount וריווחית, שתיהן דרך CSV" in sec
+    assert "אם הקריאה נתמכת" not in sec, "נשארה המלצה ישנה ש-EZcount הוא מקור API"
