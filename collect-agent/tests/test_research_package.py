@@ -186,3 +186,6 @@ def test_secondary_market_sourced_and_caveated():
     assert "calcalist.co.il" in sec and "9.6.2021" in sec and "ישן" in sec
     assert "worldwide" in sec and "בעולם, לא רק בישראל" in sec
     assert "לא נבדקה" in sec, "חסרה הסתייגות זמינות ה-API"
+    # 7.12: עלות ה-API לפי המחירונים הרשמיים — ריווחית תוסף ₪199 ⇒ CSV; EZcount כלול אך «הפקת מסמכים»
+    assert "199" in sec and "CSV בלבד" in sec and "hyp.co.il/digital-invoice-pricing" in sec
+    assert "הפקת מסמכים" in sec and "קריאה" in sec
