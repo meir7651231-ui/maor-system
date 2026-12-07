@@ -850,7 +850,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         # גבי מנוע (מנהל 671 «הבא» 2): «אני במצוקה» כפסוקית שלמה בתוך הודעה מעורבת — «אני במצוקה, אשלם בשבוע הבא»
         # ⇒ מצוקה (השהיה + דחוף, ההבטחה נשמרת משנית). רק הצהרה עצמית בתחילת פסוקית ועד סוף פסוקית; לא «מצוקה
         # כלכלית» (⇒ cant_pay), לא «מי אמר אני במצוקה?», לא «הצילו, עוד תזכורת?» (נשאר הודעה-שלמה בלבד).
-        r"(?:^|[,.;!\n]\s*)" + _DISTRESS_LEAD + r"(?:אני |אנחנו )(?:" + _DISTRESS_INTENS + r")?(?:ב|נמצא\w* ב)מצוקה"
+        r"(?:^|[,.;!?\n]\s*)" + _DISTRESS_LEAD + r"(?:אני |אנחנו )(?:" + _DISTRESS_INTENS + r")?(?:ב|נמצא\w* ב)מצוקה"
         r"(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?(?=\s*[,.;!\n—–-]|\s*$)",
         r"^\W*" + _DISTRESS_LEAD + r"(?:i'?m|i\s+am|im|i\s+feel)\s+(?:so\s+|really\s+|very\s+|severely\s+|deeply\s+)?"
         r"depressed" + _DISTRESS_TAIL + r"\W*$"),
@@ -1925,6 +1925,20 @@ def _courtesy_core(t: str) -> str:
 _COURTESY_GREET = _c(r"^\W*(?:(?:שלומ(?:\s+רב)?|היי|הי|הלו|אהלנ|בוקר\s+טוב|ערב\s+טוב|צהריימ\s+טובימ|סליחה|סליחה\s+רגע"
                      r"|hi|hello|hey|hiya|good\s+(?:morning|evening|afternoon)|sorry|excuse\s+me)(?![\w])[\s,.!:\-–—]*)+")
 _COURTESY_WIDE_INTENTS: tuple[Intent, ...] = (Intent.WHO_IS_THIS, Intent.CANT_PAY)
+# מנהל 673: «מי זה/זאת <שם> ש(חתום|כתוב|מופיע|רשום…)» / «מי זה <שם> בחשבונית» — שאלה על אדם שמופיע במסמך (ראו _detect).
+_DOC_VERB = (r"(?:חתום|חתומה|חתם|חתמה|כתוב|כתובה|מופיע|מופיעה|רשום|רשומה|מצוין|מצוינת|מצויין|מצויינת|מוזכר|מוזכרת"
+             r"|הופיע|הופיעה)")
+_DOC_NOUN = r"(?:חשבונית|חשבון|מסמך|קבלה|חתימה|הודעה|מייל|סמס|דרישה|דרישת התשלום)"
+_WHO_NAMED_ON_DOC = (
+    r"מי (?:זה|זאת|זו|הוא|היא)(?: [\w\"'׳״-]+){0,3} (?:ש|ה)" + _DOC_VERB + r"(?![\w])"
+    r"|מי (?:זה|זאת|זו|הוא|היא)(?: (?!שולח|כותב|שלח|כתב|ש(?:שולח|כותב|שלח|כתב))[\w\"'׳״-]+){1,3} (?:ב|על ה?|מה|שב|שעל ה?)"
+    + _DOC_NOUN + r"(?![\w])"
+    r"|\bwho(?:\s+is|\s*['’]?s)\s+(?:this\s+|that\s+|the\s+)?(?!from\b|for\b|sending\b|texting\b|messaging\b|writing\b)"
+    r"[a-z][\w'’-]*(?:\s+(?!from\b|for\b)[a-z][\w'’-]*){0,2}\s+(?:(?:that|who|which)\s+)?(?:(?:is|was|has)\s+)?"
+    r"(?:signed|listed|named|mentioned|written|appears|appearing|shown)\b"
+    r"|\bwho(?:\s+is|\s*['’]?s)\s+(?:this\s+|that\s+|the\s+)?(?!from\b|for\b|sending\b|texting\b|messaging\b|writing\b|this\b|that\b|it\b)"
+    r"[a-z][\w'’-]*(?:\s+(?!from\b|for\b)[a-z][\w'’-]*){0,2}\s+(?:on|in)\s+(?:the|my|this|your)\s+"
+    r"(?:invoice|bill|receipt|document|signature)\b")
 
 
 def _courtesy_core_wide(t: str) -> str:
@@ -4371,6 +4385,15 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             and not (_s(_SENSITIVE_ILL, t) or _s(_INSOLVENCY_TAG, t) or _s(_RESERVIST_NOW, t)):
         found.add(Intent.PLAN_REJECT)
         found -= {Intent.PLAN_ACCEPT, Intent.UNKNOWN, Intent.THANKS}
+    # מנהל 673 («הבא» 2 של 672): «מי זה דני שחתום על החשבונית?» / «מי זאת רונית בחשבונית?» / «who is Dani on the
+    # invoice?» = שאלה על **אדם שמופיע במסמך**, לא «מי אתם». התשובה האוטומטית «ההודעה נשלחה בנוגע לחשבונית…»
+    # לא עונה עליה ⇒ לא who_is_this; נשאר unknown ⇒ כרטיס לבעל העסק, שיודע מי חתום. צר בכוונה: רק עם עיגון
+    # למסמך (ש/ה + חתום/כתוב/מופיע/רשום…, או «בחשבונית/במסמך/בקבלה»). «מי זה דני?» / «מי זה שכותב לי» / «מי זה
+    # המספר הזה» — כמו קודם. שם העסק עצמו בשאלה («מי זה סטודיו נוגה שמופיע בחשבונית») ⇒ כן «מי אתם».
+    if Intent.WHO_IS_THIS in found and _s(_WHO_NAMED_ON_DOC, t) and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t):
+        _biz = normalize(ctx.business) if ctx is not None and ctx.business else ""
+        if not (_biz and len(_biz) >= 2 and _biz in t):
+            found.discard(Intent.WHO_IS_THIS)
     if not found:
         found.add(Intent.UNKNOWN)
     out = [i for i in PRIORITY if i in found]
