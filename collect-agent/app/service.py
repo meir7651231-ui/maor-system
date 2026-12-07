@@ -892,7 +892,9 @@ class CollectService:
             return "skipped"
         now = self.clock()
         sent = [_dt(r["at"]) for r in self.db.q(
-            "SELECT at FROM audit WHERE action='urgent_owner_email_sent' AND at>=? ORDER BY id DESC",
+            # RRRRRRR: julianday ⇒ חלון 24 השעות נכון גם בלילה של מעבר השעון (at עם היסט +03:00/+02:00)
+            "SELECT at FROM audit WHERE action='urgent_owner_email_sent' AND julianday(at)>=julianday(?) "
+            "ORDER BY id DESC",
             (_iso(now - timedelta(days=1)),))]
         # force (סיכון אובדני, Grok 5.12.2026): ההתראה לא נבלעת ב-throttle — כל מקרה כזה מגיע לבעל העסק מיד
         throttled = (sent and now - sent[0] < self.URGENT_EMAIL_MIN_GAP) or len(sent) >= self.URGENT_EMAIL_DAY_MAX
@@ -933,21 +935,28 @@ class CollectService:
         """critic סבב 102: כרטיס דחוף שנבלע ב-throttle «נספר במייל הבא» — אבל בלי כרטיס דחוף נוסף אין מייל הבא.
         dispatch (ה-cron) שולח מייל השלמה כשהיה throttle אחרי המייל האחרון ועדיין יש כרטיס דחוף/התראה פתוח
         שנוצר אחרי המייל האחרון. אותו throttle, אותו נוסח בלי טקסט לקוח."""
-        last_sent = self.db.one("SELECT MAX(at) m FROM audit WHERE action='urgent_owner_email_sent'")["m"]
-        last_thr = self.db.one("SELECT MAX(at) m FROM audit WHERE action='urgent_owner_email_throttled'")["m"]
-        if not last_thr or (last_sent and last_thr <= last_sent):
+        # מבקר 432 · RRRRRRR: `at` = מחרוזת בשעון ישראל **עם היסט** (+03:00/+02:00). בלילה של המעבר לשעון חורף הסדר
+        # הלקסיקלי הפוך מהזמן ⇒ «האחרון» לפי id (היומן append-only), והשוואות זמן ב-julianday (מנרמל ל-UTC)
+        sent_row = self.db.one("SELECT id, at FROM audit WHERE action='urgent_owner_email_sent' "
+                               "ORDER BY id DESC LIMIT 1")
+        thr_row = self.db.one("SELECT id FROM audit WHERE action='urgent_owner_email_throttled' "
+                              "ORDER BY id DESC LIMIT 1")
+        last_sent = sent_row["at"] if sent_row else None
+        if not thr_row or (sent_row and thr_row["id"] <= sent_row["id"]):
             return None
         # בתוך חלון ה-throttle / מעבר לתקרה ⇒ לא קוראים (אחרת כל ריצת cron מוסיפה audit «throttled»)
         now = self.clock()
         if last_sent and now - _dt(last_sent) < self.URGENT_EMAIL_MIN_GAP:
             return None
-        if self.db.one("SELECT COUNT(*) n FROM audit WHERE action='urgent_owner_email_sent' AND at>=?",
+        if self.db.one("SELECT COUNT(*) n FROM audit WHERE action='urgent_owner_email_sent' "
+                       "AND julianday(at)>=julianday(?)",
                        (_iso(now - timedelta(days=1)),))["n"] >= self.URGENT_EMAIL_DAY_MAX:
             return None
         from app.inbox import _URGENT_OWNER_ALERT
         try:
             rows = self.db.q("SELECT intent, escalate, created_at FROM drafts WHERE status IN "
-                             "('pending_approval','needs_owner') AND created_at>?", (last_sent or "",))
+                             "('pending_approval','needs_owner') AND (?='' OR julianday(created_at)>julianday(?))",
+                             (last_sent or "", last_sent or ""))
         except sqlite3.OperationalError:
             return None
         if not any(r["escalate"] == "urgent" or r["intent"] in _URGENT_OWNER_ALERT for r in rows) \
@@ -976,8 +985,9 @@ class CollectService:
     def _open_urgent_orphans(self, since: str | None = None) -> int:
         kinds = json.dumps(list(self.URGENT_ORPHAN_CARDS))
         return self.db.one("SELECT COUNT(*) n FROM messages WHERE needs_owner=1 AND customer_id IS NULL "
-                           "AND direction='in' AND intent IN (SELECT value FROM json_each(?)) AND created_at>?",
-                           (kinds, since or ""))["n"]
+                           "AND direction='in' AND intent IN (SELECT value FROM json_each(?)) "
+                           "AND (?='' OR julianday(created_at)>julianday(?))",   # RRRRRRR: לא השוואת מחרוזות עם היסט
+                           (kinds, since or "", since or ""))["n"]
 
     # ---------- audit ----------
     def audit(self, actor: str, action: str, detail: Any = None) -> None:

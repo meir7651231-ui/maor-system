@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 from app.policy import TZ
 from tests.test_urgent_owner_email import _owner_mails
 
@@ -40,7 +38,7 @@ def test_flush_on_normal_night_control(svc, clock):
     assert _flush_scenario(svc, clock, datetime(2026, 11, 7, 22, 55, tzinfo=UTC)) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRR — השוואת מחרוזות זמן עם היסט בלילה של מעבר השעון")
+# RRRRRRR נסגר (backend 7.12): «האחרון» לפי id, השוואות זמן ב-julianday
 def test_flush_on_dst_fallback_night(svc, clock):
     # 22:55Z = 01:55+03:00; עשר דקות אחר כך = 01:05+02:00 (השעה החוזרת)
     assert _flush_scenario(svc, clock, datetime(2026, 10, 24, 22, 55, tzinfo=UTC)) == 2
