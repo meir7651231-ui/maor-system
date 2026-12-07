@@ -123,7 +123,8 @@ def test_single_clause_and_long_messages_untouched():
 def test_split_flag_prevents_recursion():
     # זוג פסוקיות שהוא ההודעה כולה («לא אני, טעות») — בלי `_split=False` הפירוק קורא לעצמו בלי סוף
     assert IT.WRONG_PERSON in detect("לא אני, טעות")
-    assert _detect("אני במצוקה. הסר", None, False) != detect("אני במצוקה. הסר")
+    # גבי מנוע 7.12: «אני במצוקה» כפסוקית מזוהה עכשיו גם בלי פירוק ⇒ הדוגמה הוחלפה בזוג שעדיין דורש פירוק
+    assert _detect("אני רק בן 14, הסר", None, False) != detect("אני רק בן 14, הסר")
 
 
 def test_public_detect_signature_unchanged():
