@@ -54,6 +54,16 @@ if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   done
   command -v ruff >/dev/null 2>&1 || { echo "❌ שער גבי: ruff לא מותקן (pip install ruff) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
   [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
+  # מהירות השער (7.12, מקשר): pytest סדרתי ≈ 8.5 דק׳ ⇒ collect-agent זז בזמן הבדיקה ⇒ כמעט כל push נדחה («cannot lock ref»).
+  # pytest-xdist (ב-requirements-dev.lock) ⇒ אותן בדיקות בדיוק, במקביל על כל הליבות. לא מדלגים ולא מצמצמים כלום.
+  # בלי xdist (סביבה ישנה) ⇒ סדרתי כמו קודם, עם הודעה. GABI_PYTEST_WORKERS=1 ⇒ סדרתי בכוונה (אבחון).
+  # --dist loadfile: כל קובץ ב-worker אחד ובסדר שלו — בקרות שקוראות מצב מודול מהזרעים (test_*_fuzz) רצות ולא מדלגות.
+  #   (loadgroup/xdist_group לא מחזיק את הקבוצה עם pytest 9.2 — נבדק.) אומת: 16,505 בדיקות, אותה תוצאה לכל אחת כמו סדרתי.
+  GABI_XDIST=""
+  if [[ "${GABI_PYTEST_WORKERS:-auto}" != "1" ]]; then
+    if "$GABI_PYTHON" -c "import xdist" >/dev/null 2>&1; then GABI_XDIST="-n ${GABI_PYTEST_WORKERS:-auto} --dist loadfile"
+    else echo "ℹ️ שער גבי: pytest-xdist לא מותקן ⇒ סדרתי (pip install -r collect-agent/requirements-dev.lock)"; fi
+  fi
   GABI_TMPDIRS=""
   trap 'for d in $GABI_TMPDIRS; do git worktree remove --force "$d/wt" >/dev/null 2>&1; rm -rf "$d"; done' EXIT
   # GGGG (מבקר 369): בודקים את ה-commit שנדחף, לא את עץ העבודה. HEAD==הנדחף ו-collect-agent/ נקי ⇒ במקום (מהיר);
@@ -69,11 +79,11 @@ if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
       echo "🔎 שער גבי: עץ העבודה שונה מה-commit הנדחף ⇒ בודק את ${GABI_SHA:0:9} ב-worktree זמני"
       GABI_DIR="$GABI_T/wt/collect-agent"
     fi
-    echo "🐍 שער push (גבי · ${GABI_SHA:0:9}): ruff check . + pytest -q"
+    echo "🐍 שער push (גבי · ${GABI_SHA:0:9}): ruff check . + pytest -q ${GABI_XDIST}"
     ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent (${GABI_SHA:0:9}) — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
     # hook רץ עם GIT_DIR וכו׳ (worktree) ⇒ בדיקות שקוראות ל-git ls-files ייכשלו; מנקים את משתני git המקומיים
     GABI_LOG=$(mktemp)
-    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider $GABI_XDIST ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
       tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
       echo "❌ pytest של collect-agent נכשל (${GABI_SHA:0:9}) — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
       exit 1
