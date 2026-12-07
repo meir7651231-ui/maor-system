@@ -782,7 +782,7 @@ _DISTRESS_INTENS = r"(?:(?:ממש|כל כך|כלכך|מאוד|מאד|נורא|כ
 _EMOJI_CH = "\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D"
 _DISTRESS_CL_START = (r"(?:(?:^|[,.;!?\n:()\[\]" + _EMOJI_CH + r"]|\s[-–—])\s*(?:(?:אבל|אך|אולם|כי|אז|פשוט|רק ש|ו)\s*)?"
                       r"|\s(?:אבל|אך|אולם)\s+|\sו)")
-_DISTRESS_CL_END = (r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:אבל|אך|אולם|אז)\s)")
+_DISTRESS_CL_END = (r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:אבל|אך|אולם|אז|לכן|ולכן)\s)")
 # מנהל 639 (מבקר 414 MMMMMM 🔴): פתיח לפני «הסר» — «שלום, הסר», «היי הסר», «תודה, הסר», «הסר הסר» ⇒ היה unknown/thanks
 # (הלקוח לא מוסר — חובה חוקית, חוק התקשורת §30א). אותו פתיח סגור של 637 + «תודה»; מילת ההסרה עצמה חוזרת עד 3 פעמים.
 _OPTOUT_WORD = r"(?:הסר|הסירו|הסירי|להסיר|הסרה|הסר אותי|הסירו אותי|תסירו אותי|הפסק|הפסיקו|תפסיק|תפסיקו|stop|unsubscribe|remove|remove me)"
@@ -2077,6 +2077,36 @@ def _optout_clause(t: str) -> bool:
         if not _OPTOUT_CL_COND.search(head):
             return True
     return False
+
+
+# מנהל 678 («הבא» 1 של 677): הפסקה שמותנית בתשלום של הלקוח עצמו — «אם אשלם מחר, תפסיקו?» / «כשאשלם, תפסיקו לשלוח» /
+# «תפסיקו לשלוח אם אשלם מחר?» / «if i pay tomorrow will you stop?» — נתפסה בתבניות ההסרה הוותיקות ⇒ הסרה לצמיתות של
+# מי ששאל «כשאשלם זה ייגמר?». התנאי מתקיים ממילא (שולם ⇒ אין תזכורות), ואם לא שולם — הלקוח לא ביקש הסרה.
+# צר בכוונה (הסרה-בחסר = סיכון §30א): רק תנאי חיובי על תשלום עצמי שצמוד למילת התנאי («אם לא אשלם» / «אם תפסיקו,
+# אשלם» / «אשלם רק אם תפסיקו» — לא), רק כשמילת ההפסקה באותה פסוקית-תנאי, ולא «גם אם» / «בין אם» / «או לא». מוחקים
+# רק את קטע התנאי; כל סימן הסרה שנשאר מחוצה לו («אם אשלם תפסיקו? די, נמאס») ⇒ ההסרה נשארת.
+_PAYCOND_IF = (r"(?<![\w])(?:אמ\s+|כש|כאשר\s+|ברגע\s+ש|אחרי\s+ש|לאחר\s+ש|מתי\s+ש)(?:אני\s+|אנחנו\s+)?(?:כנ\s+)?"
+               r"(?:אשלמ|נשלמ|אעביר|נעביר|אסדיר|נסדיר|אסגור|נסגור|אפרע|משלמ|משלמת|משלמימ)(?![\w])")
+_PAYCOND_STOP = (r"(?:תפסיקו|תפסיק|תפסיקי|הפסיקו|מפסיקימ|תסירו|תסיר|הסירו|הסר|תורידו|תוריד|הורידו|תעצרו|תעצור|עצרו|"
+                 r"תעזבו|די)(?![\w])")
+_PAYCOND_IF_EN = r"\b(?:if|when|once|after)\s+(?:i|we)\s+(?:pay|paid|settle|transfer|send)\b"
+_PAYCOND_STOP_EN = (r"(?:(?:will|would|do|can|could)\s+)?(?:(?:you|u|this|it|they|the\s+\w+)\s+)?(?:guys\s+)?(?:please\s+)?"
+                    r"(?:stop|unsubscribe|remove|leave)\b")
+_PAYCOND_GAP = r"(?:\s+[^\s.!?\n,]+){0,4}?\s*,?\s*(?:(?:אז|then)\s+)?"
+_PAYCOND_SPAN = _c(
+    r"(?:" + _PAYCOND_IF + _PAYCOND_GAP + _PAYCOND_STOP + r"[^,.!?\n]*\??"                       # «אם אשלם מחר, תפסיקו?»
+    r"|(?<![\w])" + _PAYCOND_STOP + r"(?:\s+[^\s.!?\n,]+){0,4}?\s+" + _PAYCOND_IF + r"[^,.!?\n]*\??"  # «תפסיקו אם אשלם?»
+    r"|" + _PAYCOND_IF_EN + _PAYCOND_GAP + _PAYCOND_STOP_EN + r"[^,.!?\n]*\??"
+    r"|\b" + _PAYCOND_STOP_EN + r"(?:\s+[^\s.!?\n,]+){0,4}?\s+" + _PAYCOND_IF_EN + r"[^,.!?\n]*\??)")
+_PAYCOND_NOT = _c(r"(?<![\w])(?:גמ\s+אמ|גמ\s+כש\w*|בינ\s+אמ|או\s+לא|אפילו\s+אמ|even\s+(?:if|when|after)|whether|or\s+not|regardless)(?![\w])")
+
+
+def _strip_paycond_stop(t: str) -> str:
+    """ההודעה בלי קטעי «אם אשלם … תפסיקו» (הפסקה מותנית בתשלום עצמי). בלי קטע כזה ⇒ ההודעה כמות שהיא."""
+    def cut(m: re.Match[str]) -> str:
+        # «גם / אפילו / even» יושבים לפני מילת התנאי ⇒ בודקים גם את המילה שלפני הקטע
+        return m.group(0) if _PAYCOND_NOT.search(t[max(0, m.start() - 8):m.end()]) else " "
+    return _PAYCOND_SPAN.sub(cut, t)
 
 
 # כוונות שמבוססות על הקשר (מגיבות להצעה שנשלחה)
@@ -3892,6 +3922,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # מנהל 677: «הסר» כפסוקית שלמה בהודעה מעורבת («אשלם מחר, הסר» / «הסר אבל אני במצוקה») — ראו _optout_clause
     if Intent.OPT_OUT not in found and _optout_clause(t):
         found.add(Intent.OPT_OUT)
+    # מנהל 678: «אם אשלם מחר, תפסיקו?» — הפסקה מותנית בתשלום עצמי אינה בקשת הסרה (ראו _strip_paycond_stop)
+    if Intent.OPT_OUT in found:
+        t_nc = _strip_paycond_stop(t)
+        if t_nc != t and not (t_nc.strip() and Intent.OPT_OUT in _detect(t_nc, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):
         t_nf = _strip_en_future(t)
