@@ -93,7 +93,14 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await p.goto(base + '/app/#/settings');
   await p.goto(base + '/app/#/dashboard');
-  await item('9203').waitFor();
+  // מבקר 287ℹ️: נכשל פעם אחת תחת עומס (לא שוחזר: 6/6 גם עם 6 ליבות עמוסות). בלי retry — בכישלון אומרים למה:
+  //   מה השרת חושב (open_unreviewed / pending), האם הכרטיס בכלל ב-DOM, ובאיזה מסך הדף.
+  try { await item('9203').waitFor(); } catch (e) {
+    const d = await api('/dashboard').catch(x => ({ err: String(x) })), o = await api('/open-list').catch(x => ({ err: String(x) }));
+    throw new Error(`מובייל: open-item-9203 לא הופיע · hash=${await p.evaluate(() => location.hash)} · card=${await p.getByTestId('open-list').count()}`
+      + ` · server open_unreviewed=${d?.totals?.open_unreviewed ?? d.err} · pending=${JSON.stringify((o.pending || []).map(x => x.number)) || o.err}`
+      + ` · stale-bar=${await p.getByText('הנתונים לא עודכנו').count()} · ${e.message.split('\n')[0]}`);
+  }
   await item('9203').scrollIntoViewIfNeeded();
   await noHScroll(p, 'מובייל עם הכרטיס');
   const btns = await p.getByTestId('open-list').locator('button').evaluateAll(bs => bs.map(x => {
