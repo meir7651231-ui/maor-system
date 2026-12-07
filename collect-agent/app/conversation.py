@@ -2003,6 +2003,46 @@ _WHO_NAMED_ON_DOC = (
     r"(?:invoice|bill|receipt|document|signature)\b")
 
 
+# מנהל 680 («הבא» 1 של 679 · BACKLOG 673): «מי זה דני?» כשדני הוא **איש הקשר שעל החשבונית** (`Context.doc_contacts`,
+# גבי חיבורים 7df4ff2e). התשובה «ההודעה נשלחה בנוגע לחשבונית…» לא עונה על השאלה ⇒ טיוטה שמזהה את השם, באישור בעל העסק.
+_DOC_CONTACT_WHO = r"(?:מי (?:זה|זאת|זו|הוא|היא)|\bwho(?:\s+is|\s*['’]?s)(?:\s+(?:this|that))?)\s+"
+_DOC_CONTACT_SKIP = (r"חתומ|חתמ|חתימ|שולח|כותב|שלח(?![\w])|כתב(?![\w])|מתקשר|מטריד"
+                     r"|\b(?:sign\w*|send\w*|sent|text\w*|messag\w*|writ\w*|call\w*|email\w*)\b"
+                     # סימן ל«טעות במספר» ליד השאלה («אין פה דני» / «לא מכיר») ⇒ לא מאשרים שם; הנוסח הקיים נשאר
+                     r"|אינ (?:פה|כאנ)|לא (?:מכיר|מזהה)|טעות|\bwrong\b|\bno\s+(?:one|such)\b|\bdon'?t\s+know\b")
+# אחרי השם: סוף / פיסוק / מילת-מילוי / עיגון למסמך. מילה אחרת ⇒ כנראה שם משפחה אחר («דני לוי» איננו «דני כהן»).
+_DOC_CONTACT_AFTER = (r"(?:\s+(?:בכלל|בבקשה|הזה|הזאת|תודה|please|pls|thanks))*(?:\W*$|\s*[?!.,;:—–-]"
+                      r"|\s+(?:ש|ה)" + _DOC_VERB + r"(?![\w])|\s+(?:ש|ה)?(?:ב|על ה?|מה)" + _DOC_NOUN + r"(?![\w])"
+                      r"|\s+(?:(?:that|who|which)\s+)?(?:(?:is|was)\s+)?(?:listed|named|mentioned|written|appears|shown)\b"
+                      r"|\s+(?:on|in)\s+(?:the|my|this|your)\b)")
+
+
+def asked_doc_contact(t: str, ctx: Context) -> str | None:
+    """השם (כפי שנשמר במסמך) של איש הקשר שהלקוח שואל עליו — «מי זה דני?» / «מי זה דני כהן בחשבונית» / «who is dani».
+    None כשאין שמות בהקשר, כשהשם לא ביניהם, כשכמה אנשי קשר מתאימים (דני כהן + דני לוי ⇒ לא מנחשים), כשהשם הוא חלק
+    משם העסק או שם הלקוח (הכללים הקיימים), או כשהשאלה על החותם/השולח («מי זה דני שחתום» / «שכותב לי») — איש הקשר
+    במסמך איננו בהכרח מי שחתם או שלח."""
+    if not ctx.doc_contacts or _s(_DOC_CONTACT_SKIP, t):
+        return None
+    biz = normalize(ctx.business) if ctx.business else ""
+    cust = normalize(ctx.customer_name).split() if ctx.customer_name else []
+    hits: list[str] = []
+    for raw in ctx.doc_contacts:
+        toks = normalize(raw).split()
+        if not toks or len(toks[0]) < 2:
+            continue
+        # השם הפרטי, או השם המלא (פרטי + הבאים אחריו ברצף); «דניאל» איננו «דני».
+        tail = "".join(rf"(?:\s+{re.escape(x)}" for x in toks[1:]) + ")?" * (len(toks) - 1)
+        m = _s(_DOC_CONTACT_WHO + rf"({re.escape(toks[0])}{tail})(?![\w])", t)
+        if not m or not _c(_DOC_CONTACT_AFTER).match(t[m.end():]):
+            continue
+        asked = m.group(1).split()
+        if any(a in biz.split() for a in asked) or (cust and asked[0] == cust[0]):
+            return None
+        hits.append(raw)
+    return hits[0] if len(hits) == 1 else None
+
+
 def _courtesy_core_wide(t: str) -> str:
     """כמו `_courtesy_core`, ובנוסף בלי ברכות פתיחה/התנצלות (לפני משפט-הפתיחה ואחריו)."""
     core = _COURTESY_GREET.sub("", t, count=1)
@@ -5689,6 +5729,28 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 reply = new
                 summary += " שאל/ה גם אם התזכורות ייפסקו אחרי התשלום — התשובה (כן) בטיוטה."
                 tags.append("stop_after_pay_q")
+
+    # מנהל 680: «מי זה דני?» ודני = איש הקשר במסמך ⇒ הטיוטה מזהה אותו (במקום «ההודעה נשלחה בנוגע לחשבונית…» שלא
+    # עונה, או «לא זיהיתי» בלי טיוטה). תמיד באישור בעל העסק (bump NORMAL ⇒ לא auto גם ב-safe_auto): השם הוא פרט
+    # מהמסמך, ובעל העסק יודע אם נכון לאשר אותו למי שמחזיק בטלפון. לא ליד חשש-הונאה / מקור-מידע / כוונה רגישה /
+    # סימן ל«טעות במספר» / לקוח שהוסר — שם הנוסח הקיים לא משתנה.
+    if primary in (Intent.WHO_IS_THIS, Intent.UNKNOWN) and stop == Stop.NONE and esc != Escalation.URGENT \
+            and ctx.state != State.OPTED_OUT and "stop_after_pay_q" not in tags \
+            and not allset & {Intent.OPT_OUT, Intent.DISTRESS, Intent.MINOR, Intent.LEGAL, Intent.DISPUTE,
+                              Intent.WRONG_PERSON} \
+            and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t) and not _hits(RX[Intent.WRONG_PERSON], t):
+        who = asked_doc_contact(t, ctx)
+        if who:
+            for cand in (f"שלום! השם {who} מופיע כאיש הקשר בחשבונית שהופקה עבורכם. אם יש שאלה — אפשר להשיב כאן.{sig}",
+                         f"שלום! השם {who} מופיע כאיש הקשר בחשבונית שהופקה עבורכם.{sig}"):
+                if ctx.fits_sms(cand):
+                    reply = cand
+                    bump(Escalation.NORMAL)
+                    tags.append("doc_contact_q")
+                    summary = (f"{name} שאל/ה מי זה {who}. לפי החשבונית זה איש הקשר — הכנתי תשובה. "
+                               f"\"{_clip(t)}\".")
+                    actions[:] = ["בדוק ואשר את התשובה"]
+                    break
 
     # סבב 10: העדפת ערוץ ("אל תכתבו במייל, רק בסמס") בלי בקשת הסרה מלאה ⇒ השהיה + כרטיס עם הערוץ.
     # אין במנוע עצירה פר-ערוץ; עדיף להשהות הכול עד שבעל העסק מעדכן, מאשר להמשיך בערוץ שהלקוח דחה.
