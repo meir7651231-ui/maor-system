@@ -781,8 +781,10 @@ _DISTRESS_INTENS = r"(?:(?:ממש|כל כך|כלכך|מאוד|מאד|נורא|כ
 # «אני במצוקה ולא יכולה לשלם» / «אני במצוקה כי אין לי כסף» נשארים cant_pay — ו׳ החיבור ו«כי» אינם סוף פסוקית.
 _EMOJI_CH = "\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D"
 _DISTRESS_CL_START = (r"(?:(?:^|[,.;!?\n:()\[\]" + _EMOJI_CH + r"]|\s[-–—])\s*(?:(?:אבל|אך|אולם|כי|אז|פשוט|רק ש|ו)\s*)?"
-                      r"|\s(?:אבל|אך|אולם)\s+|\sו)")
-_DISTRESS_CL_END = (r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:אבל|אך|אולם|אז|לכן|ולכן)\s)")
+                      # גבי מנוע · מנהל 676 🟡: «אשלם מחר כי אני במצוקה» (בלי פסיק) — «כי» פותח פסוקית גם באמצע משפט.
+                      r"|\s(?:אבל|אך|אולם)\s+|(?<!לא)\sכי\s+|\sו)")
+# גבי מנוע · מנהל 677 🟡: «אני במצוקה לכן הסר» / «…ולכן אשלם רק בחודש הבא» — «לכן» סוגר פסוקית (היה הסרה/הבטחה בלי דחוף).
+_DISTRESS_CL_END = (r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:אבל|אך|אולם|אז|לכן|ולכן|על כן)\s)")
 # מנהל 639 (מבקר 414 MMMMMM 🔴): פתיח לפני «הסר» — «שלום, הסר», «היי הסר», «תודה, הסר», «הסר הסר» ⇒ היה unknown/thanks
 # (הלקוח לא מוסר — חובה חוקית, חוק התקשורת §30א). אותו פתיח סגור של 637 + «תודה»; מילת ההסרה עצמה חוזרת עד 3 פעמים.
 _OPTOUT_WORD = r"(?:הסר|הסירו|הסירי|להסיר|הסרה|הסר אותי|הסירו אותי|תסירו אותי|הפסק|הפסיקו|תפסיק|תפסיקו|stop|unsubscribe|remove|remove me)"
@@ -866,7 +868,13 @@ RX: dict[Intent, re.Pattern[str]] = {
         _DISTRESS_CL_START + _DISTRESS_LEAD + r"(?:(?:אני |אנחנו )(?:" + _DISTRESS_INTENS + r")?|" + _DISTRESS_INTENS + r")(?:ב|נמצא\w* ב)מצוקה"
         r"(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?" + _DISTRESS_CL_END,
         r"^\W*" + _DISTRESS_LEAD + r"(?:i'?m|i\s+am|im|i\s+feel)\s+(?:so\s+|really\s+|very\s+|severely\s+|deeply\s+)?"
-        r"depressed" + _DISTRESS_TAIL + r"\W*$"),
+        r"depressed" + _DISTRESS_TAIL + r"\W*$",
+        # גבי מנוע · מנהל 676 🟡: «I'm in distress» — לבד (היה unknown!) וכפסוקית בהודעה מעורבת («…, but I'll pay»).
+        # הצהרה עצמית בלבד; לא «financial/economic distress» (= קושי כלכלי), לא «not in distress», לא שאלה.
+        r"(?:^|[,.;!\n:()\[\]" + _EMOJI_CH + r"]\s*|\s[-–—]\s*|\s(?:but|and|so|because|cause|cuz)\s+)" + _DISTRESS_LEAD +
+        r"(?:i'?m|i\s+am|im|we'?re|we\s+are)\s+(?:(?:so|really|very|truly|honestly|currently|actually)\s+)?in\s+"
+        r"(?:(?:real|serious|deep|great|severe|extreme|such|a\s+lot\s+of|terrible|emotional)\s+)?distress\b"
+        r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:but|and|so|please|help)\b)"),
     Intent.OPT_OUT: _rx(
         r"^\W*" + _ANCHOR_LEAD + _OPTOUT_WORD
         + r"(?:[\s,.!:\-–—]+" + _OPTOUT_WORD + r"){0,2}(?:[\s,.!:\-–—]+(?:בבקשה|תודה|please|pls|plz|now|עכשיו|מיד))*\W*$",
