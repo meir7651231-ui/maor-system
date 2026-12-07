@@ -2143,6 +2143,16 @@ def _strip_paycond_stop(t: str) -> str:
     return _PAYCOND_SPAN.sub(cut, t)
 
 
+# מנהל 679: התשובה לשאלה «אם אשלם, תפסיקו?» — עובדה על המוצר (חשבונית ששולמה לא מקבלת תזכורות), בלי הבטחה חדשה.
+STOP_AFTER_PAY_ANSWER = "כן — אחרי שהתשלום מתקבל, התזכורות נפסקות."
+
+
+def asks_stop_after_pay(t: str) -> bool:
+    """הלקוח שאל/ביקש שההודעות ייפסקו **כשישלם** («אם אשלם מחר, תפסיקו?»). קלט מנורמל. אותו קטע שנמחק לפני
+    בדיקת ההסרה (678) ⇒ אותם גבולות: «גם אם» / «לעולם» / «תסירו» אינם שאלה כזאת."""
+    return _strip_paycond_stop(t) != t
+
+
 # כוונות שמבוססות על הקשר (מגיבות להצעה שנשלחה)
 STATEFUL = {Intent.PLAN_ACCEPT, Intent.PLAN_REJECT}
 
@@ -5639,6 +5649,29 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"❓ הודעה מ-{name} שלא זיהיתי: \"{_clip(t)}\"."
         actions.append("לקרוא ולהשיב אישית")
         state = State.AWAITING_OWNER
+
+    # מנהל 679: «אם אשלם מחר, תפסיקו?» — אחרי 678 הלקוח לא מוסר, אבל אף אחד לא ענה לו על השאלה (הבטחה ⇒ «רשמנו…»;
+    # אנגלית ⇒ «לא זיהיתי», בלי טיוטה). עכשיו התשובה בתוך הטיוטה. רק כשהכוונה העיקרית הבטחה / לא-זוהה, בלי
+    # הסרה ובלי כוונה רגישה לצידה; לא ב-SAFE_AUTO ⇒ יוצאת רק באישור בעל העסק.
+    if primary in (Intent.PROMISE, Intent.UNKNOWN) and stop != Stop.PERMANENT and esc != Escalation.URGENT \
+            and not allset & {Intent.OPT_OUT, Intent.DISTRESS, Intent.MINOR, Intent.LEGAL, Intent.DISPUTE,
+                              Intent.WRONG_PERSON} and asks_stop_after_pay(t):
+        if primary == Intent.UNKNOWN:
+            link = f" לתשלום: {ctx.payment_link}" if ctx.payment_link else ""
+            reply = f"{hi}{STOP_AFTER_PAY_ANSWER}{link}{sig}"
+            summary = f"{name} שאל/ה אם התזכורות ייפסקו אחרי תשלום. הכנתי תשובה: כן. \"{_clip(t)}\"."
+            actions[:] = ["בדוק ואשר את התשובה"]
+            tags.append("stop_after_pay_q")
+        elif reply:
+            head, sep, tail = reply.partition("! ")
+            new = f"{head}! {STOP_AFTER_PAY_ANSWER} {tail}" if sep and head.startswith("תודה") else \
+                f"{STOP_AFTER_PAY_ANSWER} {reply}"
+            if not ctx.fits_sms(new) and ctx.payment_link and f" לתשלום: {ctx.payment_link}" in new:
+                new = new.replace(f" לתשלום: {ctx.payment_link}", "")   # ארוך מדי ל-SMS ⇒ התשובה קודמת לקישור
+            if ctx.fits_sms(new):
+                reply = new
+                summary += " שאל/ה גם אם התזכורות ייפסקו אחרי התשלום — התשובה (כן) בטיוטה."
+                tags.append("stop_after_pay_q")
 
     # סבב 10: העדפת ערוץ ("אל תכתבו במייל, רק בסמס") בלי בקשת הסרה מלאה ⇒ השהיה + כרטיס עם הערוץ.
     # אין במנוע עצירה פר-ערוץ; עדיף להשהות הכול עד שבעל העסק מעדכן, מאשר להמשיך בערוץ שהלקוח דחה.
