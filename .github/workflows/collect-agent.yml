@@ -240,6 +240,8 @@ jobs:
         run: TZ=UTC node e2e/app-claim-paid.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"
+        run: TZ=UTC node e2e/app-send-error.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — תזכורת שאושרה בזמן שהשירות עצור: סימן «⏳ טרם נשלחה» בשורת החשבונית (queued_reason), אפס יציאות; 390px (מנהל 448, מבקר 274ℹ️)"
         run: TZ=UTC node e2e/app-reminder-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e עצירת שליחה אחרי שחזור (critic 177) — באנר /app/ + כרטיס בלי «טופל» + שחרור מתועד ב-/ui ⇒ hold=null (מנהל 325)"

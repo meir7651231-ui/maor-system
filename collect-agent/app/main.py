@@ -551,6 +551,30 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # המצב כדי שבדיקה תיכשל בהסבר ולא ב«ההסדר לא הוחמץ» (מסלול שנמצא בכתיבת הבדיקה הזו).
             return {"today": svc.clock().date().isoformat(), "trial_active": bool(svc.trial()["active"])}
 
+    # מנהל 667: תקלת ספק מדומה — כדי ש-e2e בדפדפן יכסה את כרטיס «תשובה לא נשלחה» (send_error: «🔁 שלח שוב» /
+    # הסבר החסימה של 666), שעד היום כוסה רק ב-pytest (במסלול dry-run השליחה לעולם לא נכשלת). קיים **רק** בשירות
+    # דמו (DEMO=1: מסד בזיכרון, נתונים בדויים, dry-run) ורק עם opt-in נוסף DEMO_FAULT=1; בכל מקרה אחר הנתיב לא
+    # נרשם בכלל (404). בעל העסק בלבד. down=1 ⇒ כל שליחה זורקת (לפני הספק — שום דבר לא יוצא); down=0 ⇒ חוזר.
+    if demo_service and os.environ.get("DEMO_FAULT") == "1":
+        _fault = {"down": False}
+        _real_send = svc.sender.send
+
+        def _faulty_send(msg):
+            if _fault["down"]:
+                raise RuntimeError("תקלת ספק מדומה (DEMO_FAULT)")
+            return _real_send(msg)
+        svc.sender.send = _faulty_send
+
+        @app.post("/demo/provider-down", dependencies=auth)
+        def demo_provider_down(down: int, request: Request):
+            if not request.state.is_owner:
+                raise HTTPException(403, "רק בעל העסק מדמה תקלת ספק")
+            if down not in (0, 1):
+                raise HTTPException(422, "down: 0/1")
+            _fault["down"] = bool(down)
+            svc.audit(request.state.actor, "demo_provider_down", {"down": bool(down)})
+            return {"down": _fault["down"]}
+
     @app.get("/reminders", dependencies=auth)
     def reminders(request: Request, status: str | None = None, view: str | None = None):
         if view == "list":
