@@ -69,7 +69,6 @@
 - ✅ (ראש צוות) באנר השבתת ה-SMS של עיצוב (becedfff) מחובר לשרת: בדיקת חוזה + e2e ירוק. — `90a42493`
 - ✅ (עם מוק, בלי לחכות למאיר) כתובות push: מפתח מקודד ב-DLR של InforU (היה 403 שקט) + `scripts/sms_push_setup.py` (3 כתובות 019 + InforU, בדיקה עצמית בלי רשת) (team/integrations §27). — `91ecf550`
 - 🧱 019: הגדרת push_url לכל סוג ביום ההשקה — מאיר/חשבון. **הכלי מוכן:** `python3 -I scripts/sms_push_setup.py --show-key` מדפיס מה להדביק.
-- 🧱__OLD__ לכל סוג (`&type=dlr|incoming_sms|blacklist`) ביום ההשקה — מאיר/חשבון.
 - 🧱 מסמך API של InforU (DLR + קודים) — מאיר, יחד עם 019.
 - 🧱 מסמך API של 019 + חשבון בדיקה (מאיר).
 
