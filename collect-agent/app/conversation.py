@@ -2002,6 +2002,36 @@ _WHO_NAMED_ON_DOC = (
     r"[a-z][\w'’-]*(?:\s+(?!from\b|for\b)[a-z][\w'’-]*){0,2}\s+(?:on|in)\s+(?:the|my|this|your)\s+"
     r"(?:invoice|bill|receipt|document|signature)\b")
 
+# גבי מנוע · מנהל 673 (נתון מגבי חיבורים 7df4ff2e — `Context.doc_contacts`): «מי זה דני?» / «מי זאת רונית שחתומה על
+# החשבונית?» / «who is Dani?» כשהשם הוא איש קשר בחשבוניות הפתוחות ⇒ תשובה שמזהה אותו כאיש הקשר שבמסמך.
+# שם שאינו ברשימה ⇒ כמו קודם (מעוגן-מסמך ⇒ unknown + כרטיס; ערום ⇒ זיהוי כללי). מחזיר את **החלק שהלקוח כתב** בכתיב
+# השמור (שם פרטי בלבד אם רק הוא נשאל) — לא חושפים שם משפחה שהלקוח לא אמר.
+_WHO_ASK_NAME = _c(r"מי (?:זה|זאת|זו|הוא|היא) (?P<n>[\w\"'׳״-]+(?: [\w\"'׳״-]+){0,2})"
+                   r"|\bwho(?:\s+is|\s*['’]?s)\s+(?P<e>[a-z][\w'’-]*(?:\s+[a-z][\w'’-]*){0,2})")
+_NOT_A_NAME = frozenset({"זה", "זאת", "זו", "הזה", "הזאת", "המספר", "השולח", "שולח", "שכותב", "ששולח", "הוא", "היא",
+                         "this", "that", "it", "the", "texting", "sending", "messaging", "writing", "from", "calling"})
+
+
+def _asked_doc_contact(t: str, ctx: Context | None) -> str | None:
+    """שם איש-קשר מהמסמך שהלקוח שאל עליו («מי זה <שם>»), בכתיב השמור; None כשאין התאמה."""
+    if ctx is None or not getattr(ctx, "doc_contacts", ()):
+        return None
+    for m in _WHO_ASK_NAME.finditer(t):
+        words = [w.strip("\"'׳״-").lower() for w in (m.group("n") or m.group("e") or "").split()]
+        words = [w for w in words if w]
+        if not words or words[0] in _NOT_A_NAME:
+            continue
+        for c in ctx.doc_contacts:
+            raw = (c or "").split()
+            cw = [w.lower() for w in normalize(c or "").split()]
+            if not cw or len(cw[0]) < 2:
+                continue
+            if words[:len(cw)] == cw:
+                return " ".join(raw)
+            if words[0] == cw[0]:
+                return raw[0]
+    return None
+
 
 def _courtesy_core_wide(t: str) -> str:
     """כמו `_courtesy_core`, ובנוסף בלי ברכות פתיחה/התנצלות (לפני משפט-הפתיחה ואחריו)."""
@@ -4544,8 +4574,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # המספר הזה» — כמו קודם. שם העסק עצמו בשאלה («מי זה סטודיו נוגה שמופיע בחשבונית») ⇒ כן «מי אתם».
     if Intent.WHO_IS_THIS in found and _s(_WHO_NAMED_ON_DOC, t) and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t):
         _biz = normalize(ctx.business) if ctx is not None and ctx.business else ""
-        if not (_biz and len(_biz) >= 2 and _biz in t):
+        if not (_biz and len(_biz) >= 2 and _biz in t) and not _asked_doc_contact(t, ctx):
             found.discard(Intent.WHO_IS_THIS)
+    # מנהל 673: «who is Dani?» / «מי זאת רונית בחשבונית?» על איש קשר שבמסמך — גם כשהתבנית הכללית לא זיהתה שאלת זיהוי.
+    if Intent.WHO_IS_THIS not in found and not (found - {Intent.UNKNOWN, Intent.THANKS}) \
+            and not _s(_PHISH, t) and _s(r"^[^?.!\n]*[?.!]*\s*$", t) and _asked_doc_contact(t, ctx):
+        # רק כשכל ההודעה היא השאלה — «מי זאת רונית? אני לא משלמת» לא נבלע בתשובה אוטומטית (נשאר unknown + כרטיס)
+        found.discard(Intent.UNKNOWN)
+        found.add(Intent.WHO_IS_THIS)
     if not found:
         found.add(Intent.UNKNOWN)
     out = [i for i in PRIORITY if i in found]
@@ -5638,6 +5674,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     elif primary == Intent.WHO_IS_THIS:
         reply = f"שלום! ההודעה נשלחה בנוגע לחשבונית שהופקה עבורכם. אם יש שאלה — אפשר להשיב כאן.{sig}"
         summary = f"{name} שאל/ה מי פונה. נשלח זיהוי בלי פרטי חוב."
+        _who = _asked_doc_contact(t, ctx)
+        if _who and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t):
+            # מנהל 673: שאלה על איש הקשר שבמסמך — עונים עליה (רק השם שהלקוח עצמו כתב; בלי פרטי חוב)
+            reply = (f"שלום! השם {_who} מופיע כאיש הקשר בחשבונית שהופקה עבורכם. "
+                     f"אם יש שאלה — אפשר להשיב כאן.{sig}")
+            tags.append("doc_contact")
+            summary = f"{name} שאל/ה מי זה {_who} — נענה שזה איש הקשר שבחשבונית."
         if _s(_PHISH, t):
             # מנהל 248: חשש מהונאה — זיהוי העסק בלי קישור, ובעל העסק מאשר אישית שההודעה אמיתית
             reply = (f"שלום! ההודעה נשלחה בנוגע לחשבונית שהופקה עבורכם. אין צורך ללחוץ על שום קישור — "
