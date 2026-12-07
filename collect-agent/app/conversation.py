@@ -1894,6 +1894,24 @@ def _typofix(t: str) -> str:
     return _TYPO_TOKEN.sub(lambda m: _TYPO_HE.get(m.group(0), m.group(0)), t)
 
 
+# מנהל 670 (המלצת עשור 411–420 של המבקר — כלל אחד במקום כלל-פר-תבנית): «מעטפת נימוס». התבניות המגינות המעוגנות
+# («^…$») נשברו מכל מילת נימוס מסביב: «אני במצוקה, תודה» ⇒ thanks (בלי השהיה, בלי דחוף — התזכורות ממשיכות);
+# «קיבלתי את ההודעה שלכם. אני בדיכאון. יום טוב» / «אני לא יכולה יותר בבקשה» / «לא אני, טעות, תודה» ⇒ unknown.
+# עכשיו: מקלפים **רשימה סגורה** של משפט-פתיחה אחד («קיבלתי את ההודעה») וסיומות נימוס (תודה/בבקשה/יום טוב/ביי…)
+# ובודקים את הכוונות המגינות שוב על הליבה. רק קילוף מהקצוות ורק מהרשימה ⇒ שלילה/ציטוט/המשך משפט לא נוגעים.
+_COURTESY_HEAD = _c(r"^\W*(?:(?:אני\s+)?(?:קיבלתי|ראיתי|קראתי)\s+(?:את\s+)?(?:ה)?(?:הודעה|הודעות|מסרונ|סמס|מייל)(?:\s+(?:שלכמ|שלכ|מכמ|ששלחתמ))?"
+                    r"|(?:i\s+)?(?:got|received|saw|read)\s+(?:your|the)\s+(?:message|messages|text|sms|email|reminder))[\s,.!:\-–—]+")
+_COURTESY_TAIL = _c(r"(?:[\s,.!:\-–—]+(?:תודה(?:\s+רבה)?|בבקשה|יומ\s+טוב|ערב\s+טוב|לילה\s+טוב|שבוע\s+טוב|שבת\s+שלומ|חג\s+שמח|להתראות|ביי"
+                    r"|thanks|thank\s+you|thx|please|pls|plz|have\s+a\s+(?:good|nice|great)\s+(?:day|evening|night|weekend)|bye|regards))+\W*$")
+_COURTESY_INTENTS: tuple[Intent, ...] = (Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
+
+
+def _courtesy_core(t: str) -> str:
+    """הטקסט המנורמל בלי מעטפת הנימוס (רשימה סגורה, מהקצוות בלבד). אין מעטפת ⇒ אותו טקסט."""
+    core = _COURTESY_TAIL.sub("", _COURTESY_HEAD.sub("", t, count=1), count=1).strip()
+    return core or t
+
+
 # כוונות שמבוססות על הקשר (מגיבות להצעה שנשלחה)
 STATEFUL = {Intent.PLAN_ACCEPT, Intent.PLAN_REJECT}
 
@@ -3682,6 +3700,10 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
             continue
         if _hits(rx, t_plan if it == Intent.PLAN_REQUEST else t, negatable=it in NEGATABLE):
             found.add(it)
+    # מנהל 670: כוונה מגינה בתוך מעטפת נימוס («אני במצוקה, תודה» / «קיבלתי את ההודעה. לא אני, טעות. יום טוב»)
+    core = _courtesy_core(t)
+    if core != t:
+        found.update(it for it in _COURTESY_INTENTS if it not in found and _hits(RX[it], core))
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):
         t_nf = _strip_en_future(t)
