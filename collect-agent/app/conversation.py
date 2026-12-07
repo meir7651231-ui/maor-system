@@ -2002,45 +2002,51 @@ _WHO_NAMED_ON_DOC = (
     r"[a-z][\w'’-]*(?:\s+(?!from\b|for\b)[a-z][\w'’-]*){0,2}\s+(?:on|in)\s+(?:the|my|this|your)\s+"
     r"(?:invoice|bill|receipt|document|signature)\b")
 
-
-# מנהל 680 («הבא» 1 של 679 · BACKLOG 673): «מי זה דני?» כשדני הוא **איש הקשר שעל החשבונית** (`Context.doc_contacts`,
-# גבי חיבורים 7df4ff2e). התשובה «ההודעה נשלחה בנוגע לחשבונית…» לא עונה על השאלה ⇒ טיוטה שמזהה את השם, באישור בעל העסק.
+# מנהל 673/680 (נתון: גבי חיבורים 7df4ff2e — `Context.doc_contacts`): «מי זה דני?» / «מי זאת רונית שחתומה על החשבונית?» /
+# «who is Dani?» כשהשם הוא איש קשר בחשבוניות הפתוחות ⇒ טיוטה שמזהה אותו כאיש הקשר שבמסמך (במקום «ההודעה נשלחה
+# בנוגע לחשבונית…» שלא עונה, או «לא זיהיתי»). כלל אחד — איחוד של גבי מנוע (1b27035b: רק החלק שהלקוח כתב) ושל מנהל 680
+# (גבולות: שם משפחה אחר, שולח, סימן ל«טעות במספר», שם העסק/הלקוח; תמיד באישור בעל העסק — ראו _decide).
 _DOC_CONTACT_WHO = r"(?:מי (?:זה|זאת|זו|הוא|היא)|\bwho(?:\s+is|\s*['’]?s)(?:\s+(?:this|that))?)\s+"
-_DOC_CONTACT_SKIP = (r"חתומ|חתמ|חתימ|שולח|כותב|שלח(?![\w])|כתב(?![\w])|מתקשר|מטריד"
-                     r"|\b(?:sign\w*|send\w*|sent|text\w*|messag\w*|writ\w*|call\w*|email\w*)\b"
+_DOC_CONTACT_SKIP = (r"שולח|כותב|שלח(?![\w])|כתב(?![\w])|מתקשר|מטריד"
+                     r"|\b(?:send\w*|sent|text\w*|messag\w*|writ\w*|call\w*|email\w*)\b"
                      # סימן ל«טעות במספר» ליד השאלה («אין פה דני» / «לא מכיר») ⇒ לא מאשרים שם; הנוסח הקיים נשאר
                      r"|אינ (?:פה|כאנ)|לא (?:מכיר|מזהה)|טעות|\bwrong\b|\bno\s+(?:one|such)\b|\bdon'?t\s+know\b")
 # אחרי השם: סוף / פיסוק / מילת-מילוי / עיגון למסמך. מילה אחרת ⇒ כנראה שם משפחה אחר («דני לוי» איננו «דני כהן»).
 _DOC_CONTACT_AFTER = (r"(?:\s+(?:בכלל|בבקשה|הזה|הזאת|תודה|please|pls|thanks))*(?:\W*$|\s*[?!.,;:—–-]"
                       r"|\s+(?:ש|ה)" + _DOC_VERB + r"(?![\w])|\s+(?:ש|ה)?(?:ב|על ה?|מה)" + _DOC_NOUN + r"(?![\w])"
-                      r"|\s+(?:(?:that|who|which)\s+)?(?:(?:is|was)\s+)?(?:listed|named|mentioned|written|appears|shown)\b"
+                      r"|\s+(?:(?:that|who|which)\s+)?(?:(?:is|was|has)\s+)?"
+                      r"(?:signed|listed|named|mentioned|written|appears|shown)\b"
                       r"|\s+(?:on|in)\s+(?:the|my|this|your)\b)")
 
 
-def asked_doc_contact(t: str, ctx: Context) -> str | None:
-    """השם (כפי שנשמר במסמך) של איש הקשר שהלקוח שואל עליו — «מי זה דני?» / «מי זה דני כהן בחשבונית» / «who is dani».
-    None כשאין שמות בהקשר, כשהשם לא ביניהם, כשכמה אנשי קשר מתאימים (דני כהן + דני לוי ⇒ לא מנחשים), כשהשם הוא חלק
-    משם העסק או שם הלקוח (הכללים הקיימים), או כשהשאלה על החותם/השולח («מי זה דני שחתום» / «שכותב לי») — איש הקשר
-    במסמך איננו בהכרח מי שחתם או שלח."""
-    if not ctx.doc_contacts or _s(_DOC_CONTACT_SKIP, t):
+def _asked_doc_contact(t: str, ctx: Context | None) -> str | None:
+    """שם איש-קשר מהמסמך שהלקוח שאל עליו («מי זה <שם>»), בכתיב השמור — **רק החלק שהלקוח כתב** (שם פרטי בלבד אם רק
+    הוא נשאל; לא חושפים שם משפחה שלא נאמר). None כשאין שמות בהקשר, כשהשם לא ביניהם («דניאל» / «דני לוי» איננו
+    «דני כהן»), כשהשם הוא חלק משם העסק או שם הלקוח (הכללים הקיימים), או כשהשאלה על השולח («מי זה דני שכותב לי»)."""
+    if ctx is None or not getattr(ctx, "doc_contacts", ()) or _s(_DOC_CONTACT_SKIP, t):
         return None
-    biz = normalize(ctx.business) if ctx.business else ""
+    biz = normalize(ctx.business).split() if ctx.business else []
     cust = normalize(ctx.customer_name).split() if ctx.customer_name else []
-    hits: list[str] = []
-    for raw in ctx.doc_contacts:
-        toks = normalize(raw).split()
-        if not toks or len(toks[0]) < 2:
+    best: str | None = None
+    for c in ctx.doc_contacts:
+        raw, toks = (c or "").split(), normalize(c or "").split()
+        if not toks or len(toks[0]) < 2 or len(raw) != len(toks):
             continue
-        # השם הפרטי, או השם המלא (פרטי + הבאים אחריו ברצף); «דניאל» איננו «דני».
+        # השם הפרטי, או פרטי + הבאים אחריו ברצף
         tail = "".join(rf"(?:\s+{re.escape(x)}" for x in toks[1:]) + ")?" * (len(toks) - 1)
         m = _s(_DOC_CONTACT_WHO + rf"({re.escape(toks[0])}{tail})(?![\w])", t)
         if not m or not _c(_DOC_CONTACT_AFTER).match(t[m.end():]):
             continue
         asked = m.group(1).split()
-        if any(a in biz.split() for a in asked) or (cust and asked[0] == cust[0]):
+        if any(a in biz for a in asked) or (cust and asked[0] == cust[0]):
             return None
-        hits.append(raw)
-    return hits[0] if len(hits) == 1 else None
+        got = " ".join(raw[:len(asked)])
+        if best is None or len(got) > len(best):
+            best = got
+    return best
+
+
+asked_doc_contact = _asked_doc_contact
 
 
 def _courtesy_core_wide(t: str) -> str:
@@ -4584,8 +4590,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # המספר הזה» — כמו קודם. שם העסק עצמו בשאלה («מי זה סטודיו נוגה שמופיע בחשבונית») ⇒ כן «מי אתם».
     if Intent.WHO_IS_THIS in found and _s(_WHO_NAMED_ON_DOC, t) and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t):
         _biz = normalize(ctx.business) if ctx is not None and ctx.business else ""
-        if not (_biz and len(_biz) >= 2 and _biz in t):
+        if not (_biz and len(_biz) >= 2 and _biz in t) and not _asked_doc_contact(t, ctx):
             found.discard(Intent.WHO_IS_THIS)
+    # מנהל 673: «who is Dani?» / «מי זאת רונית בחשבונית?» על איש קשר שבמסמך — גם כשהתבנית הכללית לא זיהתה שאלת זיהוי.
+    if Intent.WHO_IS_THIS not in found and not (found - {Intent.UNKNOWN, Intent.THANKS}) \
+            and not _s(_PHISH, t) and _s(r"^[^?.!\n]*[?.!]*\s*$", t) and _asked_doc_contact(t, ctx):
+        # רק כשכל ההודעה היא השאלה — «מי זאת רונית? אני לא משלמת» לא נבלע בתשובה אוטומטית (נשאר unknown + כרטיס)
+        found.discard(Intent.UNKNOWN)
+        found.add(Intent.WHO_IS_THIS)
     if not found:
         found.add(Intent.UNKNOWN)
     out = [i for i in PRIORITY if i in found]
@@ -5739,14 +5751,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             and not allset & {Intent.OPT_OUT, Intent.DISTRESS, Intent.MINOR, Intent.LEGAL, Intent.DISPUTE,
                               Intent.WRONG_PERSON} \
             and not _s(_PHISH, t) and not _s(_DATA_SOURCE, t) and not _hits(RX[Intent.WRONG_PERSON], t):
-        who = asked_doc_contact(t, ctx)
+        who = _asked_doc_contact(t, ctx)
         if who:
             for cand in (f"שלום! השם {who} מופיע כאיש הקשר בחשבונית שהופקה עבורכם. אם יש שאלה — אפשר להשיב כאן.{sig}",
                          f"שלום! השם {who} מופיע כאיש הקשר בחשבונית שהופקה עבורכם.{sig}"):
                 if ctx.fits_sms(cand):
                     reply = cand
                     bump(Escalation.NORMAL)
-                    tags.append("doc_contact_q")
+                    tags.append("doc_contact")
                     summary = (f"{name} שאל/ה מי זה {who}. לפי החשבונית זה איש הקשר — הכנתי תשובה. "
                                f"\"{_clip(t)}\".")
                     actions[:] = ["בדוק ואשר את התשובה"]

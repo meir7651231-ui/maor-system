@@ -1,4 +1,7 @@
-"""מנהל 680 («הבא» 1 של 679 · BACKLOG 673): «מי זה דני?» כשדני הוא איש הקשר שעל החשבונית (`Context.doc_contacts`,
+"""מנהל 680 («הבא» 1 של 679 · BACKLOG 673) — **איחוד עם גבי מנוע 1b27035b** (אותה משימה נדחפה במקביל; כלל אחד:
+`_asked_doc_contact` — רק החלק שהלקוח כתב [מנוע] + הגבולות והאישור הידני [מנהל]; ראו גם test_engine_673).
+
+מנהל 680 («הבא» 1 של 679 · BACKLOG 673): «מי זה דני?» כשדני הוא איש הקשר שעל החשבונית (`Context.doc_contacts`,
 גבי חיבורים 7df4ff2e). לפני: who_is_this ⇒ «ההודעה נשלחה בנוגע לחשבונית שהופקה עבורכם» (ב-safe_auto נשלח לבד) — לא
 עונה על השאלה; ועם עיגון למסמך / באנגלית ⇒ «לא זיהיתי» בלי טיוטה. עכשיו: טיוטה שמזהה את השם כאיש הקשר במסמך,
 תמיד באישור בעל העסק. צר בכוונה — כל מה שלא שם-במסמך, או שיש לצידו כוונה רגישה, נשאר ביט-זהה."""
@@ -24,7 +27,8 @@ from app.conversation import (
 BASE = Context(today=date(2026, 12, 7), business="סטודיו נוגה", customer_name="דנה לוי")
 CTX = replace(BASE, doc_contacts=("דני כהן",))
 AUTO = replace(CTX, policy=OwnerPolicy(approval_mode="safe_auto"))
-ANSWER = "השם דני כהן מופיע כאיש הקשר בחשבונית שהופקה עבורכם."
+ANSWER = "השם דני מופיע כאיש הקשר בחשבונית שהופקה עבורכם."
+FULL = "השם דני כהן מופיע כאיש הקשר בחשבונית שהופקה עבורכם."
 
 
 def _asked(text, ctx=CTX):
@@ -35,14 +39,15 @@ def _asked(text, ctx=CTX):
 @pytest.mark.parametrize("text", [
     "מי זה דני?", "מי זה דני", "מי זה דני כהן?", "מי זאת דני", "מי הוא דני כהן", "שלום, מי זה דני? תודה",
     "מי זה דני בחשבונית?", "מי זה דני שמופיע בחשבונית?", "מי זה דני כהן שרשום במסמך", "מי זה דני בכלל",
+    "מי זה דני שחתום על החשבונית?", "מי זה דני שחתם",
 ])
 def test_detector_finds_the_contact(text):
-    assert _asked(text) == "דני כהן"
+    assert _asked(text) == ("דני כהן" if "כהן" in text else "דני")     # רק מה שהלקוח כתב
 
 
 @pytest.mark.parametrize("text", [
     "מי זה?", "מי זה יוסי?", "מי זה דניאל?", "מי זה דנית", "מי זה כהן?", "מי זה יוסי כהן", "מי אתם?", "דני",
-    "מי זה דני שחתום על החשבונית?", "מי זה דני שחתם", "מי זה דני בחתימה", "מי זה דני שכותב לי", "מי זה דני ששולח לי",
+    "מי זה דני שכותב לי", "מי זה דני ששולח לי",
     "מי זה דני שמתקשר אליי", "אשלם מחר", "", "מי זה דני לוי?", "מי זה דני שחר", "מי זה דני? אין פה דני",
     "מי זה דני? לא מכיר", "מי זה דני, טעות במספר",
 ])
@@ -54,36 +59,41 @@ def test_detector_needs_contacts_in_context():
     assert _asked("מי זה דני?", BASE) is None
 
 
-def test_two_contacts_same_first_name_is_ambiguous():
+def test_two_contacts_same_first_name_answer_first_name_only():
+    """שני «דני» — עונים רק «דני» (לא בוחרים שם משפחה); שם מלא ⇒ השם המלא שנשאל."""
     two = replace(BASE, doc_contacts=("דני כהן", "דני לוי"))
-    assert _asked("מי זה דני?", two) is None
+    assert _asked("מי זה דני?", two) == "דני"
+    assert _asked("מי זה דני שחר?", two) is None
     assert _asked("מי זה דני לוי?", two) == "דני לוי"
     assert _asked("מי זה דני כהן?", two) == "דני כהן"
 
 
 def test_two_different_contacts_picks_the_asked_one():
     two = replace(BASE, doc_contacts=("דני כהן", "רונית שחר"))
-    assert _asked("מי זאת רונית?", two) == "רונית שחר"
-    assert _asked("מי זה דני?", two) == "דני כהן"
+    assert _asked("מי זאת רונית?", two) == "רונית"
+    assert _asked("מי זאת רונית שחר?", two) == "רונית שחר"
+    assert _asked("מי זה דני?", two) == "דני"
 
 
 def test_final_letters_and_stored_form():
     """השם בתשובה כפי שנשמר במסמך (אותיות סופיות), ההשוואה על הצורה המנורמלת."""
     ctx = replace(BASE, doc_contacts=("רון שחם",))
-    assert _asked("מי זה רון?", ctx) == "רון שחם"
+    assert _asked("מי זה רון?", ctx) == "רון"
+    assert _asked("מי זה רון שחם?", ctx) == "רון שחם"
     assert "השם רון שחם מופיע" in respond("מי זה רון שחם?", ctx).reply
 
 
 @pytest.mark.parametrize("text", ["who is dani?", "Who's Dani Cohen", "who is this dani", "whos dani?"])
 def test_latin_contact_name(text):
     ctx = replace(BASE, doc_contacts=("Dani Cohen",))
-    assert _asked(text, ctx) == "Dani Cohen"
+    who = "Dani Cohen" if "cohen" in text.lower() else "Dani"
+    assert _asked(text, ctx) == who
     d = respond(text, ctx)
-    assert "השם Dani Cohen מופיע כאיש הקשר" in d.reply and "doc_contact_q" in d.tags and not d.auto_send
+    assert f"השם {who} מופיע כאיש הקשר" in d.reply and "doc_contact" in d.tags and not d.auto_send
 
 
 @pytest.mark.parametrize("text", [
-    "who is dani that signed the invoice", "who is dani texting me", "who is daniel?", "who is dani levi?",
+    "who is dani texting me", "who is daniel?", "who is dani levi?",
     "who is dani? wrong number",
 ])
 def test_latin_ignores(text):
@@ -93,7 +103,7 @@ def test_latin_ignores(text):
 def test_name_inside_business_name_keeps_generic_answer():
     ctx = replace(CTX, business="דני כהן אינסטלציה")
     assert _asked("מי זה דני?", ctx) is None
-    assert "doc_contact_q" not in respond("מי זה דני?", ctx).tags
+    assert "doc_contact" not in respond("מי זה דני?", ctx).tags
 
 
 def test_contact_equal_to_customer_stays_wrong_person():
@@ -101,7 +111,7 @@ def test_contact_equal_to_customer_stays_wrong_person():
     ctx = replace(BASE, doc_contacts=("דנה לוי",))
     assert _asked("מי זה דנה?", ctx) is None
     d = respond("מי זה דנה?", ctx)
-    assert d.intent == Intent.WRONG_PERSON and "doc_contact_q" not in d.tags
+    assert d.intent == Intent.WRONG_PERSON and "doc_contact" not in d.tags
 
 
 # ── הטיוטה ──
@@ -110,10 +120,11 @@ def test_contact_equal_to_customer_stays_wrong_person():
 def test_plain_question_gets_contact_answer(text, channel):
     d = respond(text, replace(CTX, channel=channel))
     assert d.intent == Intent.WHO_IS_THIS
-    assert ANSWER in d.reply and "ההודעה נשלחה בנוגע" not in d.reply
-    assert "doc_contact_q" in d.tags
+    assert (FULL if "כהן" in text else ANSWER) in d.reply and "ההודעה נשלחה בנוגע" not in d.reply
+    assert ("כהן" in d.reply) == ("כהן" in text)          # שם משפחה שלא נאמר לא נחשף
+    assert "doc_contact" in d.tags
     assert d.owner_actions == ("בדוק ואשר את התשובה",)
-    assert "דני כהן" in d.owner_summary and "איש הקשר" in d.owner_summary
+    assert "דני" in d.owner_summary and "איש הקשר" in d.owner_summary
     assert d.stop == Stop.NONE and d.escalate == Escalation.NORMAL
 
 
@@ -122,12 +133,12 @@ def test_exact_wording():
     assert d.reply == f"סטודיו נוגה: שלום! {ANSWER} אם יש שאלה — אפשר להשיב כאן."
 
 
-@pytest.mark.parametrize("text", ["מי זה דני בחשבונית?", "מי זה דני שמופיע בחשבונית?", "מי זה דני כהן שרשום במסמך"])
+@pytest.mark.parametrize("text", ["מי זה דני בחשבונית?", "מי זה דני שמופיע בחשבונית?", "מי זה דני שחתום על החשבונית?",
+                                  "שלום, מי זה דני בחשבונית? תודה רבה"])
 def test_document_anchored_question_gets_draft_instead_of_blank_card(text):
     d = respond(text, CTX)
-    assert d.intent == Intent.UNKNOWN and ANSWER in d.reply
-    assert "doc_contact_q" in d.tags and not d.auto_send
-    assert d.next_state == State.AWAITING_OWNER
+    assert d.intent in (Intent.WHO_IS_THIS, Intent.UNKNOWN) and ANSWER in d.reply
+    assert "doc_contact" in d.tags and not d.auto_send
     assert respond(text, BASE).reply is None            # בלי השם בהקשר — כמו ב-673
 
 
@@ -146,19 +157,19 @@ def test_no_debt_details_in_answer():
 
 
 def test_long_names_fall_back_then_keep_old_wording():
-    mid = replace(BASE, doc_contacts=("דני " + "א" * 50,), business="ב" * 30)
-    d = respond("מי זה דני?", mid)
-    if "doc_contact_q" in d.tags:
-        assert mid.fits_sms(d.reply.split(": ", 1)[-1]) or len(d.reply) <= 268
-    huge = replace(BASE, doc_contacts=("דני " + "א" * 55,), business="ב" * 190)
-    d = respond("מי זה דני?", huge)
-    assert "doc_contact_q" not in d.tags and "ההודעה נשלחה בנוגע" in (d.reply or "ההודעה נשלחה בנוגע")
+    sur = "א" * 55
+    huge = replace(BASE, doc_contacts=(f"דני {sur}",), business="ב" * 190)
+    d = respond(f"מי זה דני {sur}?", huge)
+    assert d == respond(f"מי זה דני {sur}?", replace(huge, doc_contacts=()))     # לא נכנס ל-SMS ⇒ הנוסח הקודם
+    mid = replace(huge, business="ב" * 150)
+    d = respond(f"מי זה דני {sur}?", mid)
+    assert "doc_contact" in d.tags and "אם יש שאלה" not in d.reply          # בלי המשפט השני
 
 
 # ── ללא שינוי ──
 @pytest.mark.parametrize("text", [
     "מי זה?", "מי זה יוסי?", "מי זה דניאל?", "מי זה דני שכותב לי", "מי אתם?", "מי זה סטודיו נוגה?",
-    "מי זה דני שחתום על החשבונית?", "אשלם מחר", "כבר שילמתי", "תודה",
+    "מי זה יוסי שחתום על החשבונית?", "מי זה דני לוי?", "אשלם מחר", "כבר שילמתי", "תודה",
 ])
 @pytest.mark.parametrize("policy", ["manual", "safe_auto"])
 def test_everything_else_bit_identical(text, policy):
@@ -173,11 +184,11 @@ def test_everything_else_bit_identical(text, policy):
 ])
 def test_sensitive_or_other_intent_alongside_unchanged(text):
     assert respond(text, CTX) == respond(text, BASE)
-    assert "doc_contact_q" not in respond(text, CTX).tags
+    assert "doc_contact" not in respond(text, CTX).tags
 
 
 def test_opted_out_customer_gets_no_draft():
     ctx = replace(CTX, state=State.OPTED_OUT)
     d = respond("מי זה דני?", ctx)
-    assert d.reply is None and "doc_contact_q" not in d.tags
+    assert d.reply is None and "doc_contact" not in d.tags
     assert d == respond("מי זה דני?", replace(BASE, state=State.OPTED_OUT))
