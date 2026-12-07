@@ -862,7 +862,8 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 676 («הבא» 2 של 675): גבולות פסוקית שחסרו — נקודתיים / סוגריים / אימוג׳י / מקף עם רווח, ומילת ניגוד
         # מרשימה סגורה («אבל/אך/אולם», «ואני», ואחרי פיסוק גם «כי/אז/פשוט/רק ש»): «אני במצוקה: אשלם בשבוע הבא» /
         # «אשלם מחר 😢 אני במצוקה» / «אשלם אבל אני במצוקה» היו promise בלבד — בלי השהיה ובלי דחוף. ראו _DISTRESS_CL_*.
-        _DISTRESS_CL_START + _DISTRESS_LEAD + r"(?:אני |אנחנו )(?:" + _DISTRESS_INTENS + r")?(?:ב|נמצא\w* ב)מצוקה"
+        # גבי מנוע (Grok 7.12 · q28-06): גם מעצים בלי «אני» — «נורא נורא במצוקה, אשלם מחר» / «ממש במצוקה».
+        _DISTRESS_CL_START + _DISTRESS_LEAD + r"(?:(?:אני |אנחנו )(?:" + _DISTRESS_INTENS + r")?|" + _DISTRESS_INTENS + r")(?:ב|נמצא\w* ב)מצוקה"
         r"(?: (?:קשה|נוראית|נוראה|גדולה|נפשית|רגשית|אמיתית))?" + _DISTRESS_CL_END,
         r"^\W*" + _DISTRESS_LEAD + r"(?:i'?m|i\s+am|im|i\s+feel)\s+(?:so\s+|really\s+|very\s+|severely\s+|deeply\s+)?"
         r"depressed" + _DISTRESS_TAIL + r"\W*$"),
@@ -1686,6 +1687,12 @@ _extend(Intent.WRONG_PERSON,
         r"\b(?:this|that|it)\s*(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t|'?s\s+not)\s+(?:his|her|their)\s+(?:phone\s+)?"
         r"(?:number|phone|cell|mobile)\b",
         r"\b(?:you(?:'re|\s+are)|ur)\s+(?:texting|messaging|contacting|writing\s+to)\s+the\s+wrong\s+(?:person|guy|lady|number)\b")
+
+# ═══ גבי מנוע (QA סט #28 q28-22, וריאנט עברי — Grok 7.12): נושא-שם-עצם + «לא <המספר/הטלפון> שלה» — «הטלפון הזה
+# לא המספר שלה», «המספר הזה כבר לא הטלפון שלו» ⇒ היה unknown. רק כינוי צד-שלישי (שלו/שלה/שלהם); «…לא המספר שלי» לא. ═══
+_extend(Intent.WRONG_PERSON,
+        r"(?:ה)?(?:מספר|טלפון|נייד|פלאפון)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו|איננו)\s+(?:ה)?(?:מספר|טלפון|נייד|פלאפון)"
+        r"\s+של(?:ו|ה|הם|הן)(?![\w])(?!\s*\?)")
 
 # ═══ מנהל 647 (מבקר 416 · QQQQQQ 🟡): «isn't her number anymore, she moved» — בלי «this/it» בתחילת הודעה ⇒ היה unknown ═══
 _extend(Intent.WRONG_PERSON,
