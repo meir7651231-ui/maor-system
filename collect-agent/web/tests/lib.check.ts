@@ -2094,3 +2094,16 @@ test('מנהל 669: כרטיס 🛟 restored_hold_review נושא customerId —
   assert.equal(systemNotices([{ ...row, intent: 'plan_proposal_expired' }])[0].customerId, undefined);
   assert.deepEqual([...WHO_CARDS].sort(), ['email_bounce_review', 'inherited_optout', 'restored_hold_review', 'wrong_number_new_contact']);
 });
+
+test('גבי עיצוב 7.12: 🧩/⌛/📅/🛟 נושאים actCustomerId (שורת פעולות) — בלי שורת «לקוח/ה» כפולה כשהשם בגוף', async () => {
+  const { systemNotices, ACT_CARDS } = await import('../src/lib/notices.ts');
+  const row = { id: 12, customer_id: 9, direction: 'system', channel: 'owner', body: 'x', created_at: '2026-12-07T10:00:00+02:00' };
+  for (const intent of ['plan_corrupt', 'plan_proposal_expired', 'plan_missed', 'restored_hold_review']) {
+    const [n] = systemNotices([{ ...row, intent }]);
+    assert.equal(n.actCustomerId, 9, intent);
+  }
+  assert.equal(systemNotices([{ ...row, intent: 'plan_corrupt' }])[0].customerId, undefined, 'השם כבר בגוף — בלי שורת «לקוח/ה»');
+  assert.equal(systemNotices([{ ...row, customer_id: null, intent: 'plan_corrupt' }])[0].actCustomerId, undefined);
+  assert.equal(systemNotices([{ ...row, intent: 'settings_changed' }])[0].actCustomerId, undefined);
+  assert.equal(ACT_CARDS.size, 4);
+});

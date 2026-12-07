@@ -9,7 +9,7 @@
 // דרישה: npm run build. הרצה: node e2e/app-plan-expired.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, checkNoticeActions } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8276, base = `http://127.0.0.1:${PORT}`;
@@ -83,6 +83,7 @@ try {
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'גלילה רוחבית ב-390px');
   const btn = card.getByTestId('notice-done');
   ok((await btn.boundingBox()).height >= 40, 'יעד «✓ טופל» נמוך מ-40px');
+  ok(await checkNoticeActions(p, card, cs[0].customer_id, ok), '⌛: הלקוח עדיין מושהה — חסר קישור לחידוש');
   if (out) { await card.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-plan-expired-390.png`, fullPage: true }); }
   // ההצעה שפגה לא מוצגת כהצעה לאישור
   await p.goto(`${base}/app/#/inbox`);

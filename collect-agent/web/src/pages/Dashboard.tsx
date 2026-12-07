@@ -21,6 +21,7 @@ import { ALREADY_PLAN, alreadyDone, failPrefix, type Already } from '../lib/fail
 import { mockAmountCheck } from '../lib/policy.ts';
 import { areaPath, cumulative, otherInSeries, toBars, type Bar } from '../lib/series.ts';
 import { BOUNCE_REVIEW, requeuedToast } from '../lib/notices.ts';
+import { auditCustomerHref } from '../lib/auditLog.ts';
 import { OWNER_ONLY_TAG, isStaff, noticeDoneLocked, resumeOwnerOnly } from '../lib/roles.ts';
 import { planApproveToast, replySummary, replySummaryText, type PlanApproveResult } from '../lib/draftQueue.ts';
 
@@ -410,9 +411,10 @@ function NeedsYou() {
       <p className="text-xs text-ink-500 mb-3">גבי עצר כאן ומחכה להחלטה שלך. אישור = לחיצה כפולה.</p>
       <ul className="space-y-2.5" data-testid="needs-you">
         {notices.map(n => (
-          <li key={`n${n.id}`} className={`rounded-lg p-3 text-sm ${n.tone === 'warn' ? 'bg-amber-50' : 'bg-ink-50'}`} data-testid="notice" data-intent={n.intent}>
-            <div className="font-bold"><span aria-hidden>{n.icon}</span> {n.title}</div>
-            <div className="text-ink-700 text-xs mt-0.5 whitespace-pre-line">{n.body}</div>
+          <li key={`n${n.id}`} className={`rounded-lg border-s-4 p-3 text-sm ${n.tone === 'warn' ? 'bg-amber-50 border-amber-400' : 'bg-ink-50 border-ink-300'}`} data-testid="notice" data-intent={n.intent}>
+            <div className="font-bold leading-snug"><span aria-hidden>{n.icon}</span> {n.title}</div>
+            {/* גבי עיצוב 7.12: 12px בקו 16 היה קיר טקסט ב-390px (6–7 שורות צפופות) ⇒ 13px ומרווח שורות */}
+            <div className="text-ink-700 text-[13px] leading-relaxed mt-1 whitespace-pre-line">{n.body}</div>
             {/* מנהל 416 (QA e2e): כרטיס הכרעה על לקוח מסוים (הסרה בירושה / מייל שחזר) לא אמר על מי מדובר — שני כרטיסים
                 נראו זהים, והכפתור «בטל את ההסרה» היה הימור. השם (+טלפון/מייל) מהרשימה; לא נמצא ⇒ בלי שורה. */}
             {n.customerId != null && (() => {
@@ -420,6 +422,18 @@ function NeedsYou() {
               const reach = c?.phone || c?.email;
               return c ? <div className="text-ink-900 text-xs font-bold mt-1" data-testid="notice-customer">
                 לקוח/ה: {c.name}{reach ? <> · <bdi dir="ltr">{reach}</bdi></> : null}</div> : null;
+            })()}
+            {/* גבי עיצוב 7.12 (ACT_CARDS): הגוף אומר «חדשו תזכורות» / «בדקו ביומן» — כאן הדרך לשם, לא רק «✓ טופל» */}
+            {n.actCustomerId != null && (() => {
+              const bid = n.actCustomerId, pz = paused.find(c => c.backendId === bid);
+              // גלולות קומפקטיות בשורה אחת (390px): יעד 40px, ניגודיות ink-900 על לבן
+              const linkCls = 'inline-flex items-center gap-1 min-h-10 rounded-full border border-amber-300 bg-white px-3 text-xs font-bold text-ink-900 hover:bg-amber-100';
+              return <div className="mt-2 flex flex-wrap gap-2" data-testid="notice-actions">
+                {pz && <a href={`#paused-${bid}`} data-testid="notice-act-resume" className={linkCls}
+                  onClick={e => { e.preventDefault(); const t = document.getElementById(`paused-${bid}`); t?.scrollIntoView({ block: 'center' }); t?.focus({ preventScroll: true }); }}>
+                  <span aria-hidden>⏸️</span> לחידוש התזכורות ↓</a>}
+                {<a href={auditCustomerHref(bid)} data-testid="notice-act-audit" className={linkCls}><span aria-hidden>📜</span> יומן הלקוח/ה ←</a>}
+              </div>;
             })()}
             {/* critic סבב 172ב: «✓ טופל» סוגר רק את ההתראה; הבקשה עצמה נסגרת במרשם עם תיעוד */}
             {n.intent === 'dsr' && <a href="#/inbox?dsr=1" data-testid="notice-dsr-link"
@@ -520,7 +534,8 @@ function NeedsYou() {
           </li>
         ))}
         {paused.map(c => (
-          <li key={`c${c.backendId}`} className="rounded-lg bg-amber-50 p-3 text-sm">
+          <li key={`c${c.backendId}`} id={`paused-${c.backendId}`} tabIndex={-1} data-testid="paused-row"
+            className="rounded-lg bg-amber-50 p-3 text-sm scroll-mt-24 outline-none focus-visible:ring-2 focus-visible:ring-ink-900 focus:ring-2 focus:ring-amber-500">
             <div className="font-bold"><span aria-hidden>⏸️</span> {c.name}</div>
             <div className="text-ink-700 text-xs mt-0.5">{pauseLabel(c.paused!)}</div>
             {/* גבי עיצוב: לעובד/ת שלא יכול/ה לחדש — בלי «חדשו רק אחרי שבדקתם» (סותר את הנעילה) */}

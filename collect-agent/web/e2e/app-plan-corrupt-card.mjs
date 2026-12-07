@@ -12,7 +12,7 @@
 // דרישה: npm run build. הרצה: node e2e/app-plan-corrupt-card.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, checkNoticeActions } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8405, base = `http://127.0.0.1:${PORT}`;
@@ -106,6 +106,9 @@ try {
   ok(await p.locator('[data-testid="plan-offer"]').count() === 0, 'ההצעה שבוטלה עדיין מוצגת כהצעה לאישור');
   const plansTxt = await p.getByTestId('plans').count() ? await p.getByTestId('plans').textContent() : '';
   ok(!/פעיל/.test(plansTxt) || !plansTxt.includes(A0.name), 'ההסדר שבוטל מוצג כ«פעיל»: ' + plansTxt);
+  { let withResume = 0;   // אחד שוחרר (קישור יומן בלבד), אחד נשאר במחלוקת (גם חידוש)
+    for (const c of cs) withResume += await checkNoticeActions(p, card.filter({ hasText: c.body.slice(0, 40) }), c.customer_id, ok) ? 1 : 0;
+    ok(withResume >= 1 && withResume < cs.length, `🧩: קישורי חידוש ${withResume}/${cs.length} — צפוי רק ללקוח שנשאר מושהה`); }
   if (out) { await card.first().scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-plan-corrupt-card-390.png`, fullPage: true }); }
 
   // ── 4: «מאשר» על ההסדר שבוטל ⇒ אין הסדר חי
