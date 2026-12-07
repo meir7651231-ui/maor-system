@@ -2,10 +2,11 @@
 // ונכנס לעמוד A5 אחד. הרצה: node e2e/leave-behind.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { launchChromium } from './lib.mjs';
 const page = new URL('../../sales/print/leave-behind.html', import.meta.url).href;
 const out = process.argv[2];
 const ok = (c, m) => { if (!c) throw new Error(m); };
-const b = await chromium.launch();
+const b = await launchChromium(chromium);
 try {
   const p = await b.newPage({ viewport: { width: 560, height: 800 } });
   const errors = [], external = [];
