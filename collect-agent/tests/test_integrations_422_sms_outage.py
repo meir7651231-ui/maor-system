@@ -6,7 +6,9 @@
 """
 from __future__ import annotations
 
-from datetime import timedelta
+import re
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -155,3 +157,26 @@ def _err():
     e = IntegrationError("x")
     e.sms_provider_outage = True
     return e
+
+
+# ---------------------------------------------------------------- חוזה מול הבאנר של העיצוב (becedfff)
+WEB = Path(__file__).resolve().parents[1] / "web" / "src" / "lib" / "smsOutage.ts"
+UI = Path(__file__).resolve().parents[1] / "app" / "ui.html"
+
+
+def test_banner_contract_matches_server_payload(down):
+    """הבאנר ב-/app/ (`SmsOutage` ב-web/src/lib/smsOutage.ts) וב-/ui (`d.sms_outage`) קוראים בדיוק את מה שהשרת
+    מחזיר: אותם מפתחות, `over_threshold` אמיתי, ו-`since` ב-ISO עם אזור זמן (Date.parse ⇒ «מאז» בשעון ישראל)."""
+    svc, clock = down
+    svc.dispatch()
+    clock.now += timedelta(hours=2)
+    svc.dispatch()
+    o = svc.dashboard()["sms_outage"]
+    m = re.search(r"interface SmsOutage \{([^}]*)\}", WEB.read_text("utf-8"))
+    assert m, "הממשק SmsOutage לא נמצא"
+    ts_keys = set(re.findall(r"(\w+)\??:", m.group(1)))
+    assert set(o) == ts_keys
+    assert o["over_threshold"] is True
+    assert datetime.fromisoformat(o["since"]).utcoffset() is not None     # לא שעה «צפה» בלי אזור
+    ui = UI.read_text("utf-8")
+    assert "d.sms_outage" in ui and 'id="smsWarn"' in ui

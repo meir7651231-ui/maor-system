@@ -51,6 +51,7 @@ from .policy import (
     invoice_too_old,
 )
 from .security import clean_client_name, customer_doc_number
+from .sms_push import inforu_dlr_url
 
 # ימים אחרי מועד-התשלום לכל שלב
 STEP_OFFSETS_DAYS = (1, 7, 14)   # 3 תזכורות לכל היותר (הכרעת מאיר) ⇒ עצירה + התראה לבעל העסק
@@ -506,8 +507,8 @@ def build_dry_sender(s: Settings) -> DryRunSender:
                                 backup_token=s.sms_backup_token,
                                 # InforU שולח DLR רק לכתובת שבבקשה (DeliveryNotificationUrl);
                                 # בלי מפתח ה-webhook סגור ⇒ אין טעם לשלוח כתובת
-                                inforu_dlr_url=(f"{s.public_base_url}/webhooks/sms/inforu?k={s.sms_webhook_key}"
-                                                if s.sms_webhook_key else ""))
+                                # גבי חיבורים: מפתח מקודד ב-URL (`+`/`&`/`#` היו שוברים אותו ⇒ 403 שקט)
+                                inforu_dlr_url=inforu_dlr_url(s.public_base_url, s.sms_webhook_key))
     return DryRunSender(sms=sms, email=email, reply_to=s.email_reply_to)
 
 
