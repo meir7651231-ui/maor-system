@@ -35,13 +35,11 @@ def test_nnnnnnn_fix_holds_control(text):
     assert "dispute" in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPP — עיתוי / קוד מזוהים כמחלוקת")
 @pytest.mark.parametrize("text", TIMING)
 def test_timing_or_code_is_not_dispute(text):
     assert "dispute" not in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPP — לקוחה שהבטיחה מסומנת במחלוקת")
 def test_timing_promise_not_marked_disputed(svc):
     svc.s = replace(svc.s, trial_start=(svc.clock().date() - timedelta(days=5)).isoformat())
     svc.sync()
