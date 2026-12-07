@@ -170,7 +170,12 @@ try {
     ok(galRem, 'אין תזכורת מאוחדת של גל בתור');
     const other = { number: galRem.numbers[1] };
     const find = p.getByTestId('queue-find');
-    let reqs = 0; const onReq = r => { if (r.url().startsWith(base) && !r.url().includes('/app/')) reqs++; }; p.on('request', onReq);
+    // מבקר 286ℹ️: נכשל פעם אחת תחת עומס («שלח 1 בקשות») — כנראה טעינת הדשבורד שעוד לא הסתיימה, לא החיפוש.
+    //   כמו בסינון (הפעלה 189): מחכים לשקט ברשת לפני הספירה, ובכישלון — הכתובות. לא מחריגים שום נתיב.
+    await p.waitForLoadState('networkidle');
+    let reqs = 0; const urls = [];
+    const onReq = r => { if (r.url().startsWith(base) && !r.url().includes('/app/')) { reqs++; urls.push(r.method() + ' ' + r.url().slice(base.length)); } };
+    p.on('request', onReq);
     await find.fill(other.number);
     ok(await items.count() === 1 && (await items.first().textContent()).includes('גל שרון'), `חיפוש ${other.number} לא מצא רק את גל`);
     if (galInv[0].phone) {
@@ -181,7 +186,7 @@ try {
     ok(await items.count() === 0, 'חיפוש ריק השאיר שורות'); await p.getByTestId('queue-empty').waitFor();
     await p.getByTestId('queue-empty').getByRole('button', { name: 'ניקוי החיפוש' }).click();
     ok(await items.count() === 3 && await find.inputValue() === '', 'ניקוי החיפוש לא החזיר את התור');
-    p.off('request', onReq); ok(reqs === 0, `החיפוש שלח ${reqs} בקשות לשרת`);
+    p.off('request', onReq); ok(reqs === 0, `החיפוש שלח ${reqs} בקשות לשרת: ${urls.join(', ')}`);
     console.log(`  ✓ חיפוש בתור האישורים (מספר לא-עוגן ${other.number}, טלפון, ריק+ניקוי)`);
   }
   // v2: 8 KPI + גרף גבייה
