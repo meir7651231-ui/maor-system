@@ -45,6 +45,12 @@ def _no_threats_no_marketing():
     return bool(threat) and bool(promo)
 
 
+def _open_list_paid():
+    from app.config import Settings
+    beh = (ROOT / "tests/test_open_list_gate.py").read_text("utf-8")
+    return Settings().open_review is True and "def test_marked_paid_stays_closed_after_resync(" in beh
+
+
 CLAIMS = {
     "שום הודעה לא יוצאת בלי שאישרת": L._approve_each, "אתה מאשר כל הודעה": L._approve_each,
     "אתה מאשר, וההודעה יוצאת בשם העסק שלך": L._business_name,
@@ -55,7 +61,8 @@ CLAIMS = {
     "בלי איומים ובלי שיווק": _no_threats_no_marketing,
     "הכסף עובר ישירות לעמוד התשלום שלך": L._no_money,
     "התזכורות נעצרות": _closed_at_source_stops,
-    "מוצא לבד את החשבוניות שלא שולמו": _finds_unpaid_itself,
+    "מוצא לבד את החשבוניות הפתוחות": _finds_unpaid_itself,
+    "אתה מסמן מה כבר שולם": _open_list_paid,
     "רק קריאה": L._read_only,
     "חשבונית ירוקה, iCount או רווחית": L._sources,
     "₪119 לחודש": L._price,
