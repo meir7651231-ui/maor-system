@@ -2082,3 +2082,15 @@ test('מנהל 666: resend_blocked מהשרת ⇒ resendBlocked בכרטיס sen
   assert.equal(resendBlockedText({ intent: 'send_unknown', message_id: 'senderr-draft:12', resend_blocked: why }), undefined);
   assert.equal(resendBlockedText({ intent: 'send_error', message_id: 'x', resend_blocked: why }), undefined);
 });
+
+test('מנהל 669: כרטיס 🛟 restored_hold_review נושא customerId — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם', async () => {
+  const { systemNotices, WHO_CARDS } = await import('../src/lib/notices.ts');
+  const row = { id: 11, customer_id: 6, direction: 'system', channel: 'owner', body: 'x', created_at: '2026-12-07T10:00:00+02:00' };
+  const [n] = systemNotices([{ ...row, intent: 'restored_hold_review' }]);
+  assert.equal(n.customerId, 6);
+  assert.match(n.title, /השהיה הוחזרה אחרי שחזור/);
+  // בלי לקוח (נמחק) ⇒ בלי שורה; כרטיס שהגוף שלו כבר נוקב בשם ⇒ בלי שורה כפולה
+  assert.equal(systemNotices([{ ...row, customer_id: null, intent: 'restored_hold_review' }])[0].customerId, undefined);
+  assert.equal(systemNotices([{ ...row, intent: 'plan_proposal_expired' }])[0].customerId, undefined);
+  assert.deepEqual([...WHO_CARDS].sort(), ['email_bounce_review', 'inherited_optout', 'restored_hold_review', 'wrong_number_new_contact']);
+});

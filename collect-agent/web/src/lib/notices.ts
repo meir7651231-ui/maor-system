@@ -88,6 +88,8 @@ const INBOUND_ORPHANS = new Set(['unknown_sender', 'unknown_sender_urgent', 'sha
 const SHARED_CARDS = new Set(['shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
 /** critic סבב 192: כרטיס «בדוק ואשר» — נסגר רק בהכרעה (חסום / החזר מיילים), לא ב«טופל». */
 export const BOUNCE_REVIEW = 'email_bounce_review';
+/** כרטיסים שהגוף שלהם לא נוקב בשם הלקוח ⇒ הדשבורד מוסיף שורת «לקוח/ה: שם · טלפון/מייל» (מנהל 416 · 669). */
+export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_number_new_contact', 'restored_hold_review']);
 const URGENT_ORPHANS = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
 
 /** החלטה 5: הלקוחות המקושרים מה-payload (id+שם; בעל העסק בוחר — critic סבב 149) — בלי לזרוק על JSON פגום. */
@@ -180,7 +182,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
       return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
-        ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout' || r.intent === 'wrong_number_new_contact') && r.customer_id != null ? { customerId: r.customer_id } : {}),
+        // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
+        ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),
         ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
         ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
     })
