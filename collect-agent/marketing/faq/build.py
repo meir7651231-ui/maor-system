@@ -78,7 +78,7 @@ FAQ: list[dict] = [
      "lock": lambda: conversation.respond("מתי צריך לשלם?", _ctx()).auto_send is False and _approval_first(),
      "proof": "tests/test_ui_simple_approve.py"},
     {"q": "אין לי זמן לעוד מערכת.",
-     "a": "גבי מוצא לבד את החשבוניות שלא שולמו ומכין את התזכורות. לך נשאר לעבור על הרשימה ולאשר.",
+     "a": "גבי מוצא לבד את החשבוניות הפתוחות ומכין את התזכורות. לך נשאר לסמן פעם אחת מה כבר שולם, ואחר כך לעבור על הרשימה ולאשר.",
      "lock": _approval_first,
      "proof": "tests/test_ui_simple_approve.py"},
     {"q": "מערכת החשבוניות שלי כבר שולחת תזכורות.",
