@@ -33,13 +33,11 @@ def test_real_reason_still_dispute_control(text):
     assert "dispute" in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTT — הודאה בטעות / עיתוי מזוהים כמחלוקת")
 @pytest.mark.parametrize("text", ADMITS)
 def test_admitted_mistake_or_timing_not_dispute(text):
     assert "dispute" not in [i.value for i in detect(text)]
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTT — לקוחה שהודתה בטעות והבטיחה מסומנת במחלוקת")
 def test_admitted_mistake_not_marked_disputed(svc):
     svc.s = replace(svc.s, trial_start=(svc.clock().date() - timedelta(days=5)).isoformat())
     svc.sync()
