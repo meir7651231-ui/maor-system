@@ -23,7 +23,7 @@ from .bodycap import BodyCapMiddleware
 from .config import SafetyError, Settings, load_settings
 from .db import DB
 from .greeninvoice import GreenInvoiceClient
-from .inbox import linked_holds, source_wording
+from .inbox import linked_holds, source_wording, without_resend_hint
 from .integrations.base import jstr
 from .ratelimit import RateLimiter, group_for, ip_key
 from .service import SYNC_PAGE_CAP_MSG, CollectService, OwnerOnly, RealDataBlocked, is_page_cap
@@ -1158,7 +1158,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return [dict(r) | ({"body": source_wording(r["body"], system)} if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
                 # מנהל 666 (המשך OOOOOOO): «🔁 שלח שוב» שיידחה ⇒ הכרטיס מציג את ההסבר במקום הכפתור
-                | ({"resend_blocked": rb} if r["intent"] == "send_error"
+                # מנהל 668: חסום ⇒ גם הגוף בלי «כשהתקלה תיפתר — 🔁 שלח שוב» (הכפתור לא מוצג; בלי סתירה)
+                | ({"resend_blocked": rb, "body": without_resend_hint(source_wording(r["body"], system))}
+                   if r["intent"] == "send_error"
                    and (rb := svc.inbox.resend_blocked_for_card(r["message_id"])) else {})
                 for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
 

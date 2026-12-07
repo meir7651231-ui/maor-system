@@ -96,6 +96,19 @@ _SOURCE_IN = {"csv": "במערכת החשבוניות שלכם", "icount": "ב-i
 _SOURCE_FROM = {"csv": "ממערכת החשבוניות שלכם", "icount": "מ-iCount", "rivhit": "מרווחית", "ezcount": "מ-EZcount"}
 
 
+# מנהל 668: רמז «🔁 שלח שוב» בסוף גוף כרטיס `send_error`. כשהשליחה החוזרת חסומה (`resend_blocked`) הכפתור לא
+# מוצג — והגוף לא יכול להבטיח אותו (סתירה מול «התשובה הישנה לא תישלח שוב», נמצא במסע 667).
+RESEND_HINT = ("\n\nכשהתקלה תיפתר — «🔁 שלח שוב» "
+               "(בלי להקליד מחדש; הסכום והקישור נבדקים שוב לפני השליחה).")
+
+
+def without_resend_hint(body: str | None) -> str | None:
+    """גוף כרטיס `send_error` בלי משפט ה«שלח שוב» — לתצוגה בלבד (ה-DB לא משתנה; החסימה יכולה להיות זמנית)."""
+    if body and body.endswith(RESEND_HINT):
+        return body[:-len(RESEND_HINT)]
+    return body
+
+
 def source_wording(text: str, system: str | None) -> str:
     """«בחשבונית ירוקה» / «מחשבונית ירוקה» ⇒ שם המקור של העסק. מקור לא מוכר / חשבונית ירוקה ⇒ ללא שינוי."""
     if not text or system not in _SOURCE_IN:
@@ -1645,8 +1658,7 @@ class ConversationInbox:
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {str(e)[:160]}",
                                 intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
-                                body=f"הטיוטה לא נשלחה: {str(e)[:160]}\n\nכשהתקלה תיפתר — «🔁 שלח שוב» "
-                                     "(בלי להקליד מחדש; הסכום והקישור נבדקים שוב לפני השליחה).")
+                                body=f"הטיוטה לא נשלחה: {str(e)[:160]}{RESEND_HINT}")
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": str(e)[:200]})
             return False
         self.svc._log_out(cust["id"], msg, mid, now)

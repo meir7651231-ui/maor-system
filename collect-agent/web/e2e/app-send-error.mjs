@@ -63,6 +63,7 @@ try {
   await open();
   ok(await card.count() === 1, 'ציפינו לכרטיס send_error אחד');
   ok(await card.getByTestId('notice-resend-blocked').count() === 0, 'שורת חסימה בלי סיבה');
+  ok((await card.textContent()).includes('כשהתקלה תיפתר'), 'כרטיס לא חסום איבד את רמז ה«שלח שוב»');
   await card.getByTestId('notice-resend').click();
   await card.getByRole('button', { name: 'לחצו שוב לאישור' }).click();
   await toastSays(/עדיין לא נשלחה/);
@@ -81,6 +82,8 @@ try {
   await blocked.waitFor();
   ok((await blocked.textContent()).trim() === srvCard.resend_blocked, 'ההסבר במסך שונה מנוסח השרת: ' + await blocked.textContent());
   ok(await card.getByTestId('notice-resend').count() === 0, 'כפתור «שלח שוב» מוצג למרות החסימה');
+  // מנהל 668: גם גוף הכרטיס לא מבטיח «🔁 שלח שוב» כשהכפתור איננו
+  ok(!srvCard.body.includes('🔁') && !(await card.textContent()).includes('🔁'), 'הכרטיס החסום עדיין מבטיח «🔁 שלח שוב»: ' + await card.textContent());
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'גלילה רוחבית ב-390px');
   if (out) await p.screenshot({ path: `${out}/app-send-error-blocked-390.png`, fullPage: true });
   await card.getByRole('button', { name: 'הבנתי — טופל' }).click();
