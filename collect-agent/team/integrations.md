@@ -372,3 +372,10 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
 - **התראה:** `check_sms_outage()` בתחילת כל `dispatch`: מעל `SMS_OUTAGE_ALERT` (שעה) ⇒ כרטיס אחד לכל השבתה (`message_id=sms_outage:<since>`) + מייל לבעל העסק; כשל במייל ⇒ `sms_outage_email_failed` (הכרטיס נשאר). SMS שיצא ⇒ `needs_owner=0` + `sms_outage_resolved`. השבתה חדשה ⇒ התראה חדשה.
 - **דשבורד:** `sms_outage` (מלא + `view=list`), `null` כשאין השבתה מעל הסף.
 - **הוכחה:** `tests/test_integrations_422_sms_outage.py` + `test_long_outage_alerts_owner` במבקר 422. הכול מוק (MockTransport), בלי רשת.
+
+## 27. כתובות push של ספקי ה-SMS (יום ההשקה, עם מוק) — `91ecf550` · חוזה מול הבאנר — `90a42493`
+- **`app/sms_push.py`** (טהור): `push_urls_019(base, key)` מחזיר URL לכל סוג (`type=dlr|incoming_sms|blacklist`). `inforu_dlr_url` הוא ה-DeliveryNotificationUrl ש-`build_dry_sender` משתמש בו. `check` מחזיר רשימת בעיות: http, כתובת דוגמה או מקומית, `?`/`#` בכתובת הבסיס, מפתח ריק או קצר מ-24 תווים. `mask` מסתיר את המפתח בפלט.
+- **🟠 היה:** `?k={key}` בלי קידוד. מפתח עם `+` נקרא כרווח, ו-`&`/`#` חתכו אותו. התוצאה: 403 על כל DLR של InforU, בלי שום התראה.
+- **הכלי:** `scripts/sms_push_setup.py` (בלי `--show-key` המפתח מוסתר; קוד יציאה 0, 1 או 2). `--self-test` מריץ שרת DEMO בתוך התהליך עם מפתח זמני שכולל `+&#`: שלושת סוגי 019 מגיעים לטיפול הנכון, המספר שהגיע ב-blacklist נחסם, InforU מחזיר 200, מפתח שגוי מחזיר 403, ושום הודעה לא נשלחת.
+- **019 (לא אומת, מחכה למאיר):** כתובת קיימת לא מוחלפת אצלם (517). לכן מוחקים את הישנה ואז מגדירים. שאר החוזה ממתין למסמך ה-API ולחשבון בדיקה.
+- **באנר (עיצוב, becedfff):** `test_banner_contract_matches_server_payload` מוודאת שמפתחות השרת ≡ `SmsOutage`, ש-`/ui` קורא `d.sms_outage`, ושב-`since` יש אזור זמן.
