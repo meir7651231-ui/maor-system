@@ -41,7 +41,7 @@ def test_day_cap_counts_real_time_across_dst(svc, clock):
                  (t.astimezone(TZ).isoformat(timespec="seconds"), "system", "urgent_owner_email_sent", "{}"))
     _at(clock, DST, 10)                                         # 01:05+02:00 — עדיין בתוך 24 שעות מכולם
     assert svc.email_owner_urgent("distress") == "throttled"
-    _at(clock, DST, 23 * 60 + 1)                                # המייל הראשון (‎-23h) יצא מהחלון ⇒ יש מקום
+    _at(clock, DST, 23 * 60 + 1)                                # המייל הראשון (-23h) יצא מהחלון ⇒ יש מקום
     assert svc.email_owner_urgent("distress") == "sent"
 
 
