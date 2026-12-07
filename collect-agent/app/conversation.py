@@ -1110,8 +1110,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<!לא )(?<!אינני )(?:ב|נמצא\w* ב)מצוקה (?:כלכלית|כספית|פיננסית)",
         r"אין (?:לי|לנו) (?:כרגע |עכשיו |בינתיים |את ה)?(?:כסף|מאיפה|אפשרות|יכולת|שקל|גרוש)",
         r"(?:לא|אינני|איני) (?:יכול|יכולה|יכולים|מסוגל|מסוגלת|מסוגלים) (?:לשלם|לעמוד|להעביר)",
-        r"(?:קשה|קשוח) (?:לי|לנו)(?: מאוד| מאד| עכשיו| כרגע)? (?:כלכלית|עם הכסף|לשלם|החודש|עם התשלום)",
-        r"(?:קשה|קשוח) (?:לי|לנו)(?: מאוד| מאד)?\s*(?:עכשיו|כרגע)?\s*(?:[.!,]|$)",
+        # מנהל 672: «לא קשה לי לשלם, אשלם היום» היה cant_pay + השהיה
+        r"(?<!לא )(?:קשה|קשוח) (?:לי|לנו)(?: מאוד| מאד| עכשיו| כרגע)? (?:כלכלית|עם הכסף|לשלם|החודש|עם התשלום)",
+        r"(?<!לא )(?:קשה|קשוח) (?:לי|לנו)(?: מאוד| מאד)?\s*(?:עכשיו|כרגע)?\s*(?:[.!,]|$)",
         r"(?:מצב|מצבי|מצבנו) (?:ה)?כלכלי", r"תקופה (?:קשה|לא פשוטה|מאתגרת)",
         _ws("פוטרתי", "פוטרנו", "פיטרו אותי"), _w("מובטל", "מובטלת", "אבטלה", "דמי אבטלה"),
         _w("מילואים", "במילואים", "צו 8", "צו שמונה"), r"(?:חולה|מחלה|מאושפז\w*|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|בבית ה?חולים|בבי\"?ח|בטיפול נמרץ)",  # critic סבב 18: «בבית חולים» נפל ל-promise ושוחרר אוטומטית
@@ -1909,6 +1910,23 @@ _COURTESY_INTENTS: tuple[Intent, ...] = (Intent.DISTRESS, Intent.MINOR, Intent.W
 def _courtesy_core(t: str) -> str:
     """הטקסט המנורמל בלי מעטפת הנימוס (רשימה סגורה, מהקצוות בלבד). אין מעטפת ⇒ אותו טקסט."""
     core = _COURTESY_TAIL.sub("", _COURTESY_HEAD.sub("", t, count=1), count=1).strip()
+    return core or t
+
+
+# מנהל 672 («הבא» 1 של 671): אותה מעטפת גם ל-who_is_this / cant_pay המעוגנות — «שלום, מה זה» / «מה זה בבקשה?» /
+# «סליחה, who is this» / «hi, no money rn» / «קשה לי בבקשה» היו unknown (או «תודה»). כאן הקילוף רחב יותר — גם ברכות
+# פתיחה והתנצלות («שלום», «היי בוקר טוב», «סליחה», hi/hello/sorry) — כי התבניות האלה מעוגנות ל«^» בלי פתיח משלהן.
+# עדיין רשימה סגורה ומהקצוות בלבד; הכוונות המגינות לא משתמשות בקילוף הרחב (שם הפתיחים כבר מכוסים פר-תבנית).
+_COURTESY_GREET = _c(r"^\W*(?:(?:שלומ(?:\s+רב)?|היי|הי|הלו|אהלנ|בוקר\s+טוב|ערב\s+טוב|צהריימ\s+טובימ|סליחה|סליחה\s+רגע"
+                     r"|hi|hello|hey|hiya|good\s+(?:morning|evening|afternoon)|sorry|excuse\s+me)(?![\w])[\s,.!:\-–—]*)+")
+_COURTESY_WIDE_INTENTS: tuple[Intent, ...] = (Intent.WHO_IS_THIS, Intent.CANT_PAY)
+
+
+def _courtesy_core_wide(t: str) -> str:
+    """כמו `_courtesy_core`, ובנוסף בלי ברכות פתיחה/התנצלות (לפני משפט-הפתיחה ואחריו)."""
+    core = _COURTESY_GREET.sub("", t, count=1)
+    core = _COURTESY_GREET.sub("", _COURTESY_HEAD.sub("", core, count=1), count=1)
+    core = _COURTESY_TAIL.sub("", core, count=1).strip()
     return core or t
 
 
@@ -3792,6 +3810,10 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     core = _courtesy_core(t)
     if core != t:
         found.update(it for it in _COURTESY_INTENTS if it not in found and _hits(RX[it], core))
+    # מנהל 672: «מי זה?» / «קשה לי» בתוך ברכה ומעטפת נימוס («שלום, מה זה», «hi, no money rn», «מה זה בבקשה?»)
+    wide = _courtesy_core_wide(t)
+    if wide != t:
+        found.update(it for it in _COURTESY_WIDE_INTENTS if it not in found and _hits(RX[it], wide))
     # מנהל 671: הודעה שכולה פסוקיות מגינות («טעות במספר. אני במצוקה», «אני רק בן 14, הסר») — ראו _clause_intents
     if _split:
         found.update(it for it in _clause_intents(text, ctx) if it in _CLAUSE_ADD)
