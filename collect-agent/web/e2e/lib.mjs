@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { scan as contrastScan } from './contrast-lib.mjs';
 /** הפעלה 222 (QA, «הבא» 3 מ-221): live.mjs השאיר ב-TMPDIR תיקייה עם סוד ה-TOTP של עובד הדמו, ו-beta.mjs ארבע
  *  תיקיות עם sqlite של נתוני הענף — בכל ריצה, גם בהצלחה. tempDir יוצר תיקייה זמנית ומוחק אותה ביציאה (רגילה,
  *  חריגה שלא נתפסה, SIGINT⇒130, SIGTERM⇒143). שרתים שנרשמו ב-trackProc נהרגים (SIGKILL) *לפני* המחיקה — אחרת
@@ -155,4 +156,28 @@ export async function clickSave(page, stage, timeout = 10000) {
     throw new Error(`שלב «${stage}»: «שמירה» לא זמינה ללחיצה אחרי ${timeout}ms · ${await saveDiag(page)}`);
   }
   await page.getByTestId('settings-save').click();
+}
+
+/** גבי עיצוב 7.12 (ACT_CARDS — 🧩/⌛/📅/🛟): שורת הפעולות בכרטיס «דורש טיפול». יומן הלקוח תמיד; «להשהיה ולחידוש»
+ *  בדיוק כשהלקוח/ה ברשימת המושהים, והלחיצה מגיעה לשורה שלו/ה (בתצוגה + מיקוד). יעדים ≥40px. מחזיר אם היה קישור חידוש. */
+export async function checkNoticeActions(p, card, cid, ok) {
+  const acts = card.getByTestId('notice-actions');
+  ok(await acts.count() === 1, `כרטיס ${cid}: אין שורת פעולות`);
+  const audit = acts.getByTestId('notice-act-audit');
+  ok(await audit.getAttribute('href') === `#/audit?c=${cid}`, `כרטיס ${cid}: קישור היומן ${await audit.getAttribute('href')}`);
+  ok((await audit.boundingBox()).height >= 40, 'קישור היומן נמוך מ-40px');
+  const { fails } = await contrastScan(p);   // הגלולות, הפס והגוף החדש — AA במסך כולו
+  ok(!fails.length, `כרטיס ${cid}: ניגודיות < AA: ` + JSON.stringify(fails.slice(0, 3)));
+  const paused = await p.locator(`#paused-${cid}`).count();
+  const resume = acts.getByTestId('notice-act-resume');
+  ok(await resume.count() === paused, `כרטיס ${cid}: קישור חידוש ${await resume.count()} מול שורת מושהה ${paused}`);
+  if (paused) {
+    ok((await resume.boundingBox()).height >= 40, 'קישור החידוש נמוך מ-40px');
+    await resume.click();
+    await p.waitForFunction(id => document.activeElement?.id === id, `paused-${cid}`);
+    const inView = await p.locator(`#paused-${cid}`).evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    ok(inView, `שורת המושהה ${cid} לא בתצוגה אחרי הלחיצה`);
+    await card.scrollIntoViewIfNeeded();
+  }
+  return paused > 0;
 }
