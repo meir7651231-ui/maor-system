@@ -1912,6 +1912,89 @@ def _courtesy_core(t: str) -> str:
     return core or t
 
 
+# מנהל 671 («הבא» 1 של 670 — שתי כוונות מגינות באותה הודעה): התבניות המגינות המעוגנות («^…$») מזהות רק הודעה
+# שכולה הכוונה ⇒ «טעות במספר. אני במצוקה» = מספר שגוי בלבד (בלי דחוף); «אני במצוקה. הסר» = הסרה בלי כרטיס;
+# «אני רק בן 14, הסר» = קטין בלי הסרה (אחרי «חידוש» התזכורות חוזרות למי שביקש הסרה); «אני במצוקה והסר» = unknown.
+# עכשיו: מפרקים לפסוקיות (משפטים; ובתוך משפט — פסיק / ו׳ החיבור / and), וכל פסוקית מסווגת כהודעה בפני עצמה.
+# **שמרני בכוונה:** מוסיפים רק כשההודעה **כולה** מורכבת מפסוקיות מגינות (לפחות שתיים; ברכה/תודה מותרות ביניהן).
+# פסוקית אחת שאינה מגינה ⇒ לא נוגעים: «זה הטלפון של אשתי, היא שילמה כבר» לא נהיה מספר שגוי (עצירה לצמיתות),
+# «אני במצב קשה, אשלם בשבוע הבא» / «הצילו, עוד תזכורת?» / «sos, how do i pay» נשארים כמו קודם.
+# שני חריגים שההקשר שלהם חי בהודעה השלמה לא נלמדים מפסוקית: מספר שגוי מ«הטלפון של <קרוב>» (643) והסרה מ«תמחקו אותו» (299).
+# זוג פסוקיות-פסיק סמוכות נבדק גם כיחידה אחת («לא אני, טעות»). כל הווטואים שבהמשך detect רצים אחרי זה כרגיל.
+_CLAUSE_HARD = re.compile(r"[.!?;\n\r]+")
+_CLAUSE_SOFT = re.compile(r"\s*,\s*|\s+ו(?=[\u05D0-\u05EA])|\s+and\s+", re.I)
+_CLAUSE_MAX = 12   # הודעה ארוכה מזה אינה «שתי כוונות קצרות» — לא נוגעים
+_CLAUSE_ADD: tuple[Intent, ...] = (Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON)
+_CLAUSE_PROT = frozenset({Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON, Intent.LEGAL, Intent.DISPUTE})
+_CLAUSE_DELETE = _c(r"(?<![\w])(?:ת?מחק\w*|למחוק)(?![\w])|\b(?:delete|erase)\b")
+_CLAUSE_NEUTRAL = _c(r"\W*(?:שלומ|היי|הי|הלו|אהלנ|בוקר טוב|ערב טוב|צהריימ טובימ|hi|hello|hey|good (?:morning|evening|afternoon))\W*")
+
+
+def _clause_parts(text: str) -> list[list[str]]:
+    """ההודעה כמשפטים, וכל משפט כפסוקיות-פסיק (גולמי, לפני normalize)."""
+    out: list[list[str]] = []
+    for sent in _CLAUSE_HARD.split(text or ""):
+        parts = [p.strip() for p in _CLAUSE_SOFT.split(sent) if p and p.strip()]
+        if parts:
+            out.append(parts)
+    return out
+
+
+def _clause_intents(text: str, ctx: Context | None) -> set[Intent]:
+    """הכוונות המגינות של הודעה שכולה פסוקיות מגינות (≥2). אחרת — קבוצה ריקה."""
+    sents = _clause_parts(text)
+    if not 2 <= sum(map(len, sents)) <= _CLAUSE_MAX:
+        return set()
+    memo: dict[str, tuple[bool, frozenset[Intent]] | None] = {}
+
+    def unit(u: str) -> tuple[bool, frozenset[Intent]] | None:
+        """None = לא מגינה ולא ניטרלית (חוסמת את הפירוק); אחרת (מגינה?, הכוונות שמותר ללמוד ממנה)."""
+        if u not in memo:
+            got = set(_detect(u, ctx, False))
+            prot = got & _CLAUSE_PROT
+            nu = normalize(u)
+            if not prot:
+                memo[u] = (False, frozenset()) if got <= {Intent.THANKS} or _CLAUSE_NEUTRAL.fullmatch(nu) else None
+            else:
+                add = set(prot)
+                # מנהל 643/644: «אני בת 14, זה הטלפון של אבא» = קטינה בלבד — הווטו (גיל ליד «של אבא») חי ברמת ההודעה
+                # השלמה ⇒ מספר שגוי שנובע מ«הטלפון של <קרוב>» לא נלמד מפסוקית מבודדת.
+                if _s(_KIN_HE, nu) or re.search(r"\b" + _KIN_EN + r"\b", nu):
+                    add.discard(Intent.WRONG_PERSON)
+                # מנהל 299: «תמחקו אותו, החשבון שגוי» = מחיקת החשבונית (מחלוקת), לא הסרה — «אותו» מתפרש מההודעה השלמה.
+                if _CLAUSE_DELETE.search(nu):
+                    add.discard(Intent.OPT_OUT)
+                memo[u] = (True, frozenset(add))
+        return memo[u]
+
+    total: set[Intent] = set()
+    n_prot = 0
+    for parts in sents:
+        # חלוקת המשפט ליחידות (פסוקית, או זוג סמוך) שכולן מגינות/ניטרליות — תכנון דינמי קצר, מעדיף יותר יחידות מגינות
+        best: list[tuple[int, frozenset[Intent]] | None] = [None] * (len(parts) + 1)
+        best[0] = (0, frozenset())
+        for i in range(len(parts)):
+            cur = best[i]
+            if cur is None:
+                continue
+            for k in (1, 2):
+                if i + k > len(parts):
+                    break
+                got = unit(", ".join(parts[i:i + k]))
+                if got is None:
+                    continue
+                cand = (cur[0] + got[0], cur[1] | got[1])
+                prev = best[i + k]
+                if prev is None or cand[0] > prev[0]:
+                    best[i + k] = cand
+        end = best[-1]
+        if end is None:
+            return set()
+        n_prot += end[0]
+        total |= end[1]
+    return total if n_prot >= 2 else set()
+
+
 # כוונות שמבוססות על הקשר (מגיבות להצעה שנשלחה)
 STATEFUL = {Intent.PLAN_ACCEPT, Intent.PLAN_REJECT}
 
@@ -3681,6 +3764,11 @@ def _bare_next_unit(t: str, t2: str) -> str:
 
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
+    return _detect(text, ctx, True)
+
+
+def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
+    """`_split=False` (מנהל 671) ⇒ בלי פירוק לפסוקיות — כך פסוקית מסווגת בלי רקורסיה."""
     text = _fold(text)
     # critic סבב 142: «ה ס ר», «S T O P», «א נ י ר ו צ ה ל מ ו ת» — הודעה שכולה אותיות בודדות ⇒ המילה המחוברת
     if _SPACED_LETTERS.fullmatch((text or "").strip()) and re.search(r"[א-תa-zA-Z]", text):
@@ -3704,6 +3792,9 @@ def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     core = _courtesy_core(t)
     if core != t:
         found.update(it for it in _COURTESY_INTENTS if it not in found and _hits(RX[it], core))
+    # מנהל 671: הודעה שכולה פסוקיות מגינות («טעות במספר. אני במצוקה», «אני רק בן 14, הסר») — ראו _clause_intents
+    if _split:
+        found.update(it for it in _clause_intents(text, ctx) if it in _CLAUSE_ADD)
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):
         t_nf = _strip_en_future(t)
