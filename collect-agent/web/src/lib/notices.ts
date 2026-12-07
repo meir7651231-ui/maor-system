@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
-export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; draftId?: number }
+export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; draftId?: number; resendBlocked?: string }
 
 const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -153,6 +153,14 @@ export function sendErrorDraftId(r: Pick<OwnerMsg, 'intent' | 'message_id'>): nu
   return m ? Number(m[1]) : undefined;
 }
 
+/** מנהל 666 (המשך OOOOOOO): השרת יודע ש«שלח שוב» יידחה (הלקוח כתב שוב / הסרה / תשובה חדשה יצאה / ישן מדי)
+ *  ⇒ `resend_blocked` = ההסבר. הכרטיס מציג אותו **במקום** הכפתור. שרת ישן / ערך שאינו מחרוזת ⇒ הכפתור נשאר. */
+export function resendBlockedText(r: Pick<OwnerMsg, 'intent' | 'message_id' | 'resend_blocked'>): string | undefined {
+  if (sendErrorDraftId(r) == null) return undefined;
+  const v = r.resend_blocked;
+  return typeof v === 'string' && v.trim() ? v.trim() : undefined;
+}
+
 function unverifiedEmail(payload?: string | null): boolean {
   try { return JSON.parse(payload ?? '{}')?.email_verified === false; } catch { return false; }
 }
@@ -173,7 +181,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
         ...((r.intent === BOUNCE_REVIEW || r.intent === 'inherited_optout' || r.intent === 'wrong_number_new_contact') && r.customer_id != null ? { customerId: r.customer_id } : {}),
-        ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}) };
+        ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
+        ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
     })
     .sort((a, b) => Number(URGENT_ORPHANS.has(b.intent)) - Number(URGENT_ORPHANS.has(a.intent))
       || Number(b.intent === 'trial_ending') - Number(a.intent === 'trial_ending') || b.id - a.id);

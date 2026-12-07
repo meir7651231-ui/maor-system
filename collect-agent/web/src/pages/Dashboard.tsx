@@ -452,15 +452,17 @@ function NeedsYou() {
             ) : n.intent === 'send_error' && n.draftId != null ? (
               // מנהל 660 (מבקר 422 · EEEEEEE): תשובה שנכשלה בשליחה — שליחה חוזרת בלי להקליד מחדש (השרת בודק שוב הכול)
               <div className="flex flex-wrap gap-2 mt-2">
+                {/* מנהל 666 (המשך OOOOOOO): השרת כבר יודע שהשליחה החוזרת תידחה ⇒ הסבר במקום כפתור שייכשל */}
+                {n.resendBlocked ? <p className="basis-full text-xs font-bold text-ink-700" data-testid="notice-resend-blocked">{n.resendBlocked}</p> :
                 <Button size="sm" variant={armed === `rs${n.id}` ? 'dark' : 'outline'} data-testid="notice-resend"
                   onClick={() => act(`rs${n.id}`, () => api.approveDraft(n.draftId!),
                     r => { const st = (r as { status?: string } | null)?.status;
                       return st === 'approved' ? 'התשובה בתור — תצא בחלון השליחה הבא'
                         : st === 'sent_dry_run' || st === 'sent' ? 'התשובה נשלחה שוב' : 'התשובה עדיין לא נשלחה — ראו את הכרטיס'; })}>
-                  {armed === `rs${n.id}` ? 'לחצו שוב לאישור' : '🔁 שלח שוב'}</Button>
+                  {armed === `rs${n.id}` ? 'לחצו שוב לאישור' : '🔁 שלח שוב'}</Button>}
                 <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'סומן כטופל — התשובה לא תישלח')}>
-                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'לא צריך — טופל'}</Button>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : n.resendBlocked ? 'הבנתי — טופל' : 'לא צריך — טופל'}</Button>
               </div>
             ) : n.intent === 'wrong_number_new_contact' && n.customerId != null && !isStaff(me) ? (
               // מנהל 658 (מבקר 426 · KKKKKKK): «מספר שגוי» נרשם מזר — המקור נתן פרטים חדשים; בעל העסק מחדש או משאיר עצור

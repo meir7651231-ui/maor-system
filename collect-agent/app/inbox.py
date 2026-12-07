@@ -1400,30 +1400,9 @@ class ConversationInbox:
         כשהספק חוזר בעל העסק מקליד מחדש (קישור+סכום). לא נפתחת: הצעת פריסה (ההסדר הוכרע בנפרד — הצעה חדשה) ·
         תשובה מאוחרת יותר כבר יצאה ללקוח · הכשל ישן מ-STALE_DRAFT_HOURS. כרטיס הכשל יורד (הוא נפתח שוב אם תיכשל)."""
         did = dr["id"]
-        if dr["plan_id"]:
-            raise ValueError("הצעת פריסה שנכשלה בשליחה לא נשלחת שוב — שלחו הצעה חדשה מ«הסדרים»")
-        if self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>? AND status IN "
-                       "('sending','sent_dry_run','sent','send_unknown')", (dr["customer_id"], did)):
-            raise ValueError("כבר יצאה ללקוח תשובה חדשה יותר — התשובה שנכשלה לא תישלח שוב")
-        cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
-        to = dr["to_addr"] or (self._addr(cust, dr["channel"]) if cust else None) or ""
-        if cust is None or cust["opted_out"] or self.svc.suppressed(dr["channel"], to):
-            # כמו _stop_drafts: טיוטה מאושרת נעצרת בהסרה. how_to_pay עובר את השער אחרי הסרה (בקשה מפורשת) — אבל
-            # הבקשה הזו קדמה להסרה; שליחה חוזרת שלה = הודעה לאחר «הסר»
-            raise ValueError("הלקוח ביקש הסרה אחרי שהתשובה נכשלה בשליחה, ולכן היא לא תישלח שוב")
-        # מנהל 664 (מבקר 430 · OOOOOOO 🟠): הלקוח/ה כתב/ה שוב אחרי שהתשובה נוסחה («כבר העביר בהעברה») ⇒ התשובה
-        # הישנה (עם קישור התשלום) לא יוצאת. במסלול הרגיל הודעה חדשה מחליפה את הטיוטה (customer_replied); טיוטה
-        # שנכשלה (`rejected`) לא מוחלפת, אז בודקים כאן: הודעה נכנסת מאוחרת יותר, או טיוטה חדשה יותר (גם בשעון קפוא).
-        if self.db.one("SELECT 1 FROM messages WHERE customer_id=? AND direction='in' AND created_at>?",
-                       (dr["customer_id"], dr["created_at"])) or \
-                self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>?", (dr["customer_id"], did)):
-            raise ValueError("הלקוח כתב הודעה חדשה אחרי שהתשובה נוסחה — התשובה הישנה לא תישלח שוב. "
-                             "ענו על ההודעה החדשה")
-        card = self.db.one("SELECT created_at FROM messages WHERE message_id=? ORDER BY id DESC LIMIT 1",
-                           (send_error_card_mid(did),))
-        since = _parse_iso((card and card["created_at"]) or dr["decided_at"] or dr["created_at"])
-        if since is not None and self.svc.clock() - since > timedelta(hours=STALE_DRAFT_HOURS):
-            raise ValueError("התשובה נכשלה לפני יותר מ-4 ימים ולא תישלח שוב — אם עדיין רלוונטי, ענו מחדש")
+        why = self.resend_block_reason(dr)
+        if why:
+            raise ValueError(why)
         if self.db.update("UPDATE drafts SET status='pending_approval', decided_by=NULL, decided_at=NULL "
                           "WHERE id=? AND status='rejected' AND decided_by=?", (did, SEND_ERROR_BY)) != 1:
             raise self._draft_decided_now(did, "approve")
@@ -1431,6 +1410,46 @@ class ConversationInbox:
                                 "AND needs_owner=1", (send_error_card_mid(did),))
         self.svc.audit(actor, "draft_resend", {"draft": did, "card_closed": closed})
         return self._get(did)
+
+    def resend_block_reason(self, dr) -> str | None:
+        """מנהל 666 (המשך OOOOOOO): כל הסיבות ש«🔁 שלח שוב» יידחה — בלי לשנות דבר. משמש את השליחה החוזרת עצמה
+        ואת `/owner/inbox` (`resend_blocked`) ⇒ הכרטיס מציג את ההסבר **במקום** כפתור שייכשל. הסדר = סדר הדחייה."""
+        did = dr["id"]
+        if dr["plan_id"]:
+            return "הצעת פריסה שנכשלה בשליחה לא נשלחת שוב — שלחו הצעה חדשה מ«הסדרים»"
+        if self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>? AND status IN "
+                       "('sending','sent_dry_run','sent','send_unknown')", (dr["customer_id"], did)):
+            return "כבר יצאה ללקוח תשובה חדשה יותר — התשובה שנכשלה לא תישלח שוב"
+        cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
+        to = dr["to_addr"] or (self._addr(cust, dr["channel"]) if cust else None) or ""
+        if cust is None or cust["opted_out"] or self.svc.suppressed(dr["channel"], to):
+            # כמו _stop_drafts: טיוטה מאושרת נעצרת בהסרה. how_to_pay עובר את השער אחרי הסרה (בקשה מפורשת) — אבל
+            # הבקשה הזו קדמה להסרה; שליחה חוזרת שלה = הודעה לאחר «הסר»
+            return "הלקוח ביקש הסרה אחרי שהתשובה נכשלה בשליחה, ולכן היא לא תישלח שוב"
+        # מנהל 664 (מבקר 430 · OOOOOOO 🟠): הלקוח/ה כתב/ה שוב אחרי שהתשובה נוסחה («כבר העביר בהעברה») ⇒ התשובה
+        # הישנה (עם קישור התשלום) לא יוצאת. במסלול הרגיל הודעה חדשה מחליפה את הטיוטה (customer_replied); טיוטה
+        # שנכשלה (`rejected`) לא מוחלפת, אז בודקים כאן: הודעה נכנסת מאוחרת יותר, או טיוטה חדשה יותר (גם בשעון קפוא).
+        if self.db.one("SELECT 1 FROM messages WHERE customer_id=? AND direction='in' AND created_at>?",
+                       (dr["customer_id"], dr["created_at"])) or \
+                self.db.one("SELECT 1 FROM drafts WHERE customer_id=? AND id>?", (dr["customer_id"], did)):
+            return ("הלקוח כתב הודעה חדשה אחרי שהתשובה נוסחה — התשובה הישנה לא תישלח שוב. "
+                    "ענו על ההודעה החדשה")
+        card = self.db.one("SELECT created_at FROM messages WHERE message_id=? ORDER BY id DESC LIMIT 1",
+                           (send_error_card_mid(did),))
+        since = _parse_iso((card and card["created_at"]) or dr["decided_at"] or dr["created_at"])
+        if since is not None and self.svc.clock() - since > timedelta(hours=STALE_DRAFT_HOURS):
+            return "התשובה נכשלה לפני יותר מ-4 ימים ולא תישלח שוב — אם עדיין רלוונטי, ענו מחדש"
+        return None
+
+    def resend_blocked_for_card(self, message_id) -> str | None:
+        """כרטיס `senderr-draft:<id>` ⇒ הסיבה ש«שלח שוב» יידחה עכשיו (None = הכפתור יעבוד / לא כרטיס כזה).
+        טיוטה שכבר אינה `rejected`+`system:send_error` ⇒ None (השרת יסביר בלחיצה — מצב מרוץ, לא מצב קבוע)."""
+        mid = message_id or ""
+        if not mid.startswith("senderr-draft:") or not mid[14:].isdigit():
+            return None
+        dr = self.db.one("SELECT * FROM drafts WHERE id=? AND status='rejected' AND decided_by=?",
+                         (int(mid[14:]), SEND_ERROR_BY))
+        return self.resend_block_reason(dr) if dr else None
 
     _QUEUE_GATES = ("outside_window", "trial_expired", "restore_hold")
 

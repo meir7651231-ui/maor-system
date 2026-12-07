@@ -2067,3 +2067,18 @@ test('מנהל 626 (XXXXX): כרטיס 👥 — מקושר מסומן ר-6 / ב�
   assert.deepEqual(withHolds([{ id: 3, name: 'x' }], 'broken'), [{ id: 3, name: 'x' }]);
   assert.equal(withHolds([{ id: 4, name: 'y' }], [{ id: 4, customer_pause: 'מצוקה' }])[0].flag, '⚠ בהשהיה: מצוקה');
 });
+
+test('מנהל 666: resend_blocked מהשרת ⇒ resendBlocked בכרטיס send_error בלבד; ערך לא-מחרוזת/שרת ישן ⇒ הכפתור נשאר', async () => {
+  const { systemNotices, resendBlockedText } = await import('../src/lib/notices.ts');
+  const base = { id: 7, customer_id: 1, direction: 'system', channel: 'sms', body: 'x', created_at: '2026-12-07T08:00:00+00:00' };
+  const why = 'הלקוח כתב הודעה חדשה אחרי שהתשובה נוסחה — התשובה הישנה לא תישלח שוב. ענו על ההודעה החדשה';
+  const [blocked] = systemNotices([{ ...base, intent: 'send_error', message_id: 'senderr-draft:12', resend_blocked: why }]);
+  assert.equal(blocked.draftId, 12);
+  assert.equal(blocked.resendBlocked, why);
+  const [open] = systemNotices([{ ...base, intent: 'send_error', message_id: 'senderr-draft:12' }]);
+  assert.equal(open.resendBlocked, undefined);
+  for (const bad of [true, 5, '', '  ', null, { a: 1 }])
+    assert.equal(resendBlockedText({ intent: 'send_error', message_id: 'senderr-draft:12', resend_blocked: bad }), undefined);
+  assert.equal(resendBlockedText({ intent: 'send_unknown', message_id: 'senderr-draft:12', resend_blocked: why }), undefined);
+  assert.equal(resendBlockedText({ intent: 'send_error', message_id: 'x', resend_blocked: why }), undefined);
+});

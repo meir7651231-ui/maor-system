@@ -1133,6 +1133,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # מנהל 626 (מבקר 407 · XXXXX): כרטיס 👥 ⇒ `linked_holds` חי — מקושרים מסומנים ר-6 / בהשהיה (⛔/⚠ ליד השם)
         return [dict(r) | ({"body": source_wording(r["body"], system)} if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
+                # מנהל 666 (המשך OOOOOOO): «🔁 שלח שוב» שיידחה ⇒ הכרטיס מציג את ההסבר במקום הכפתור
+                | ({"resend_blocked": rb} if r["intent"] == "send_error"
+                   and (rb := svc.inbox.resend_blocked_for_card(r["message_id"])) else {})
                 for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
 
     @app.post("/owner/inbox/{mid}/done", dependencies=auth)
