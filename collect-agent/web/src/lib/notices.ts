@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; draftId?: number; resendBlocked?: string }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; draftId?: number; resendBlocked?: string }
 
 const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -92,6 +92,10 @@ const SHARED_CARDS = new Set(['shared_contact_urgent', 'shared_contact_paid_clai
 export const BOUNCE_REVIEW = 'email_bounce_review';
 /** כרטיסים שהגוף שלהם לא נוקב בשם הלקוח ⇒ הדשבורד מוסיף שורת «לקוח/ה: שם · טלפון/מייל» (מנהל 416 · 669). */
 export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_number_new_contact', 'restored_hold_review']);
+/** גבי עיצוב 7.12 (ביקורת 390px של 🧩/⌛/🛟): כרטיסים שהגוף שלהם אומר «פנו ללקוח/ה» / «חדשו תזכורות» / «בדקו ביומן» —
+ *  עד עכשיו בלי שום דרך להגיע לשם מהכרטיס (רק «✓ טופל»). נושאים `actCustomerId` ⇒ שורת פעולות: יומן הלקוח, וחידוש
+ *  התזכורות כשהלקוח/ה מושהה. נפרד מ-customerId (שורת «לקוח/ה») — שם כבר בגוף ⇒ לא כופלים אותו. */
+export const ACT_CARDS = new Set(['plan_corrupt', 'plan_proposal_expired', 'plan_missed', 'restored_hold_review']);
 const URGENT_ORPHANS = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
 
 /** החלטה 5: הלקוחות המקושרים מה-payload (id+שם; בעל העסק בוחר — critic סבב 149) — בלי לזרוק על JSON פגום. */
@@ -186,6 +190,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
         // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
         ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),
+        ...(ACT_CARDS.has(r.intent ?? '') && r.customer_id != null ? { actCustomerId: r.customer_id } : {}),
         ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
         ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
     })
