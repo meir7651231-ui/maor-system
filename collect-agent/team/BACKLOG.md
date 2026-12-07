@@ -101,6 +101,7 @@
 - [x] ✅ `828af029` · שומר החבילה: כל טענה נשענת על בדיקה שרצה באמת (לא xfail/skip), `tests/test_sales_package.py`.
 - [x] ✅ `a60296fd` · הדף לחמש הדקות של מאיר (`sales/MEIR-5MIN.md`): 7 הכרעות עם המלצה, הדגמה S1–S7, שיחה ראשונה. נעול ב-`tests/test_sales_meir_brief.py`.
 - [x] ✅ (ראו STATUS 6.12) · תיקון ראש הצוות: אין מעגל אישי ⇒ `sales/cold-outreach.md` (פנייה לעסקים זרים: 6 ערוצים, סדר, D15–D18, מדדים, עצירה, ✅ של מאיר לכל עסק); S6 ו-MEIR-5MIN עודכנו; `tests/test_sales_cold_outreach.py`.
+- [x] ✅ (STATUS 7.12) · דף A5 להשאיר בביקור בעסק (`sales/print/leave-behind.html`, C1/D15): כל יתרון נשען על טענה בחבילה; עמוד אחד, בלי רשת (`web/e2e/leave-behind.mjs` ב-CI); `tests/test_sales_leave_behind.py`.
 - 🧱 שליחת חבילת המכירות/בטא (מאיר).
 
 ## גבי שיווק

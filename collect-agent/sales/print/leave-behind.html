@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>גבי · דף להשאיר בביקור (A5)</title>
+<!--
+  דף מודפס לביקור בעסק (C1/C5 ב-sales/cold-outreach.md, נוסח D15). משאירים רק אם בעל העסק ביקש.
+  «טיוטה – לבדיקת עו״ד». לא להדפיס להפצה לפני S5 (פרטי החברה במקום ה-placeholder) ו-S7 (אישור D15).
+  כל שורה ברשימה מסומנת data-claim ⇒ הטענה בחבילה (sales/PACKAGE.md) ⇒ בדיקה בקוד. נעול ב-tests/test_sales_leave_behind.py.
+  בלי משאבים חיצוניים: גופני מערכת, לוגו מקומי. בלי כתובת אתר ובלי QR עד שיש דומיין.
+-->
+<style>
+@page { size: A5 portrait; margin: 10mm; }
+:root { --green:#10B981; --navy:#0F172A; --cream:#FBF8F1; --muted:#475569; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--cream); color: var(--navy); }
+body { font: 10pt/1.4 "Rubik", "Heebo", "Arial Hebrew", Arial, sans-serif; }
+.sheet { width: 128mm; margin: 0 auto; padding: 0; display: flex; flex-direction: column; gap: 2.6mm; }
+.draft { border: 1.5px dashed #b45309; color: #92400e; background: #fef3c7; border-radius: 3mm; padding: 1.5mm 3mm; font-size: 9pt; font-weight: 700; text-align: center; }
+header { display: flex; align-items: center; gap: 3mm; }
+header img { width: 11mm; height: 11mm; }
+header .name { font-size: 17pt; font-weight: 800; line-height: 1; }
+header .sub { font-size: 9.5pt; color: var(--muted); }
+h1 { margin: 0; font-size: 15pt; line-height: 1.2; }
+h1 span { color: var(--green); }
+.lead { margin: 0; color: var(--muted); }
+ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.4mm; }
+li { background: #fff; border: 1px solid #e2e8f0; border-radius: 2.5mm; padding: 1.4mm 3mm; }
+li b::before { content: "✓ "; color: var(--green); font-weight: 800; }
+li b { margin-inline-end: 1mm; }
+.price { background: var(--navy); color: #fff; border-radius: 3mm; padding: 2.2mm; text-align: center; }
+.price .big { font-size: 13.5pt; font-weight: 800; }
+.price .small { font-size: 9.5pt; opacity: .9; }
+.beta { border: 1.5px solid var(--green); border-radius: 3mm; padding: 2mm 3mm; }
+footer { font-size: 8.5pt; color: var(--muted); border-top: 1px solid #cbd5e1; padding-top: 2mm; }
+@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <div class="draft" data-testid="draft-banner">«טיוטה – לבדיקת עו״ד» · לא להפצה לפני אישור מאיר (S5, S7)</div>
+
+  <header>
+    <img src="../../web/public/logo-mark.svg" alt="">
+    <div><div class="name">גבי</div><div class="sub">תזכורות תשלום לעסקים קטנים</div></div>
+  </header>
+
+  <h1>הכסף שלך חוזר.<br><span>בלי שתצטרך לרדוף.</span></h1>
+  <p class="lead">גבי מכין לך כל בוקר תזכורות תשלום מנומסות ללקוחות שעוד לא שילמו, בשם העסק שלך, ב-SMS ובמייל.</p>
+
+  <ul data-testid="claims">
+    <li data-claim="tests/test_beta_kit.py::test_first_day_end_to_end"><b>אף הודעה לא יוצאת בלי האישור שלך.</b>אתה רואה כל הודעה לפני שהיא יוצאת.</li>
+    <li data-claim="tests/test_inbox.py::test_dispute_marks_customer_and_escalates_urgent_first"><b>תשובות הלקוחות מגיעות אליך.</b>«שילמתי», «יש טעות», «אפשר בתשלומים?» ממוינות, והדחוף ראשון.</li>
+    <li data-claim="tests/test_qa_round2.py::test_max_three_reminders_then_stop_and_notify_owner"><b>אחרי 3 תזכורות גבי עוצר</b>ומעביר את הטיפול אליך.</li>
+    <li data-claim="tests/test_payer_v2.py::test_payer_go_redirects_only_to_verified_link"><b>הלקוח משלם בעמוד התשלום שלך.</b>אנחנו לא נוגעים בכסף.</li>
+    <li data-claim="tests/test_qa_round2.py::test_send_window_0800_2000"><b>רק בין 08:00 ל-20:00,</b>לא בשישי אחר הצהריים, לא בשבת ולא בחג.</li>
+  </ul>
+
+  <div class="price" data-testid="price">
+    <div class="big">₪119 לחודש או ₪1,190 לשנה</div>
+    <div class="small">כולל מע״מ ככל שחל · 14 ימי ניסיון בלי כרטיס אשראי · בלי אחוז מהתשלומים</div>
+  </div>
+
+  <div class="beta">
+    <b>אנחנו מחפשים 10 עסקים לניסיון.</b> 14 יום בחינם, ובסוף 15 דקות של משוב כן. אם לא מתאים, לא ממשיכים, ואין חיוב.
+  </div>
+
+  <footer data-testid="company">
+    [שם החברה בע"מ] · ח.פ. [________] · [כתובת] · טלפון: [________]<br>
+    לא תקבל מאיתנו פנייה נוספת אם לא תחזור אלינו.
+  </footer>
+</main>
+</body>
+</html>

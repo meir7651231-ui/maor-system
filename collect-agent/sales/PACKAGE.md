@@ -24,6 +24,7 @@
 | קובץ | תוכן | סטטוס |
 |---|---|---|
 | `MEIR-5MIN.md` | **הדף לחמש הדקות של מאיר:** 7 ההכרעות עם המלצה, הפקודה להדגמה ושלבי S1–S7, ושיחה ראשונה (שאלות, בידול, 7 התנגדויות, «לא לומר»). נעול לחומרים המלאים ב-`tests/test_sales_meir_brief.py` | ✅ מוכן |
+| `print/leave-behind.html` | **דף A5 להשאיר בביקור בעסק** (C1/C5, נוסח D15): 5 יתרונות, כל אחד מצביע על טענה בחבילה; מחיר מלא; placeholder לפרטי החברה; בלי משאבים חיצוניים. נעול ב-`tests/test_sales_leave_behind.py` | ✅ מוכן, ממתין ל-S5, S7 |
 | `cold-outreach.md` | **תוכנית הפנייה לעסקים שמאיר לא מכיר** (תיקון 6.12, אין מעגל אישי): 6 ערוצים עם סיווג §30א, סדר לפי שבועות, משפך כהערכה, מדדים וכללי עצירה. ⛔ אין פנייה בלי ✅ של מאיר לאותו עסק | ✅ מוכן, ממתין ל-S5–S7 |
 | `beta-channels.md` | 30 ערוצים ל-10 עסקי הבטא, מדורגים, עם סימון §30א לכל ערוץ, ותבנית מעקב | ✅ מוכן |
 | `demo-script.md` | תסריט הדגמה של 5 דקות (S1–S6) + S7 «לא עומד בהסדר» כשהשאלה עולה, כל שלב מאומת מול הדמו (`web/e2e/sales-demo.mjs`), עם צילום לכל שלב | ✅ מוכן, ממתין ל-S6 (הדגמה לאדם אמיתי) |
@@ -77,6 +78,8 @@
 | "בקליניקה: שום פרט על הטיפול לא מופיע בהודעה" | `tests/test_beta_kit.py::test_clinic_privacy_no_treatment_words` |
 | "חשבונית בת יותר מ-3 שנים: רק טיפול ידני" | `tests/test_legal_requirements.py::test_r7_old_invoice_is_manual_only` |
 | "קודם אתה מאשר את רשימת הפתוחות. על מה שסימנת כשולם אין תזכורת" | `tests/test_open_list_gate.py::test_no_reminder_before_owner_confirms` |
+| "תשובות הלקוחות מגיעות אליך, ממוינות, והדחוף ראשון" | `tests/test_inbox.py::test_dispute_marks_customer_and_escalates_urgent_first` |
+| "תשובה ללקוח יוצאת רק אחרי שאישרת אותה" | `tests/test_inbox.py::test_nothing_is_sent_without_owner_approval` |
 | "אין API? שומרים מ-Excel כ-CSV, וכל סוג CSV ש-Excel שומר נקלט, גם בעברית" | `tests/test_csv_import.py::test_excel_encodings_and_delimiters` |
 | "סכום חריג (למשל נקודה עשרונית שנשמטה)? גבי עוצר ושואל לפני שליחה" | `tests/test_amount_outlier.py::test_e2e_outlier_needs_explicit_confirm` |
 | "עובד יכול לאשר בשמך, וכל אישור נרשם בשם מי שאישר" | `tests/test_users_2fa.py::test_mutating_actions_are_audited_under_the_employee` |
