@@ -177,3 +177,15 @@ def test_outreach_pack_ready_but_unsent_and_clean():
     from app import templates as t
     for st in list(t.STEPS) + list(t.STEPS_MULTI):
         assert "גבי" not in re.sub(r"לגבי", "", st.sms), st.key
+
+
+def test_secondary_market_sourced_and_caveated():
+    """market.md §2.6: גודל השוק המשני (ריווחית/EZcount) — כל נתון עם מקור, ונתון ישן מסומן ככזה."""
+    sec = MARKET.split("### 2.6")[1].split("## 3.")[0]
+    assert "rivhit.co.il/about-us" in sec and "50K+" in sec
+    assert "calcalist.co.il" in sec and "9.6.2021" in sec and "ישן" in sec
+    assert "worldwide" in sec and "בעולם, לא רק בישראל" in sec
+    assert "לא נבדקה" in sec, "חסרה הסתייגות זמינות ה-API"
+    # 7.12: עלות ה-API לפי המחירונים הרשמיים — ריווחית תוסף ₪199 ⇒ CSV; EZcount כלול אך «הפקת מסמכים»
+    assert "199" in sec and "CSV בלבד" in sec and "hyp.co.il/digital-invoice-pricing" in sec
+    assert "הפקת מסמכים" in sec and "קריאה" in sec
