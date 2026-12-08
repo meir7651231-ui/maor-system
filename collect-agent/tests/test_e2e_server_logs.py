@@ -65,12 +65,14 @@ def test_access_log_is_on_only_when_the_log_is_kept():
 def test_every_browser_script_runs_in_ci():
     """הפעלה 158: בדיקת דפדפן שלא רשומה ב-workflow לא רצה אף פעם (rebuild.mjs נוסף ל-CI רק ב-155)."""
     wf = (ROOT.parent / ".github" / "workflows" / "collect-agent.yml").read_text(encoding="utf-8")
-    libs = {"lib.mjs", "contrast-lib.mjs", "mobile390-lib.mjs"}   # ספריות משותפות (רק export) — לא תסריט
+    # ספריות משותפות (רק export) — לא תסריט. fresh.mjs (מבקר 261): בודק-עדכניות ה-dist, נטען דרך lib.mjs
+    libs = {"lib.mjs", "contrast-lib.mjs", "mobile390-lib.mjs", "fresh.mjs"}
     scripts = sorted(f.name for f in E2E.glob("*.mjs") if f.name not in libs)
     assert "preview.mjs" in scripts
     for name in scripts:
         assert f"node e2e/{name}" in wf, f"{name} לא רץ ב-CI"
     # ספרייה פטורה רק אם תסריט שרץ ב-CI מייבא אותה (אחרת הפטור = חור; ac4b1857 הוסיף את contrast-lib)
     for lib in libs:
-        users = [n for n in scripts if f"./{lib}'" in (E2E / n).read_text(encoding="utf-8")]
+        via = [lib] + [m for m in libs if f"./{lib}'" in (E2E / m).read_text(encoding="utf-8")]   # גם דרך ספרייה
+        users = [n for n in scripts if any(f"./{v}'" in (E2E / n).read_text(encoding="utf-8") for v in via)]
         assert users, f"{lib}: אף תסריט לא מייבא אותה"
