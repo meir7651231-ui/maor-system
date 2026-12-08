@@ -104,12 +104,15 @@ def ledger_apply(conn, rows: list[dict]) -> int:
 #   ent_iat                   iat של זכאות שבה השתנה המצב (מונוטוניות מחוץ ל-DB)
 #   cust_hold                 מבקר 289: השהיה מגנה ללקוח (קטין/פטירה/חדלות/מחלוקת/הבטחה/עצירה משפטית) או שחרורה
 #                             (מפתח = גיבוב מזהה הלקוח; שדות pause/disputed/legal — בלי הערה ובלי PII)
+#   user_creds                מבקר 382 ZZZZ: איפוס סיסמה+TOTP — מפתח = גיבוב המייל; fp = טביעת הפרטים החדשים
+#                             (גיבוב של הגיבוב/הצופן — לא סיסמה ולא סוד). שחזור עם פרטים שאינם תואמים ⇒ נפסלים
 #   inv_paid                  מנהל 579 (מבקר 372 NNNN): «שולם» ידני (paid=True) או ביטולו (paid=False) — מפתח = גיבוב
 #                             מזהה החשבונית; בלי סכום/מספר/PII
 # בשחזור — השבתות/הורדות מוחלות מחדש; סודות וזכאויות נבדקים מול היומן בזמן ריצה (verify / ingest).
 REVOCATION_ENV = "REVOCATION_LEDGER"
 _REV_KINDS = ("user_off", "user_on", "user_demote", "user_promote", "handoff_secret", "ent_iat", "cust_hold",
-              "inv_paid")
+              "inv_paid", "user_creds")
+CREDS_STALE = "!reset-required"   # pw_hash שאף סיסמה לא תואמת (check_pw ⇒ False) — חובה `python -m app.users reset`
 
 
 def revocation_path(env=None) -> str | None:
@@ -137,6 +140,11 @@ def invoice_key(external_id: str | None, iid: int) -> str:
     """כמו customer_key — external_id (מהמקור) יציב בין גיבוי לשחזור; בלעדיו המזהה הפנימי. גיבוב בלבד."""
     base = f"ext:{external_id}" if external_id else f"id:{iid}"
     return hashlib.sha256(f"inv:{base}".encode()).hexdigest()
+
+
+def creds_fp(pw_hash: str, totp_stored: str) -> str:
+    """טביעת פרטי-כניסה ליומן השלילות: גיבוב של הערכים **השמורים** (גיבוב scrypt + סוד מוצפן/דמו) — לא הסיסמה."""
+    return hashlib.sha256(f"creds:{pw_hash}|{totp_stored}".encode()).hexdigest()
 
 
 def secret_key(secret: str) -> str:
@@ -197,18 +205,34 @@ def revocations_apply(conn, rows: list[dict]) -> dict:
     """מחיל השבתות/הורדות על DB משוחזר — לפי **המצב האחרון** ביומן לכל משתמש (הפעלה-מחדש אחרי השבתה מבטלת אותה).
     לא משבית/מוריד את בעל העסק הפעיל האחרון (אף אחד לא ישחרר את העצירה) — נספר ב-``skipped``.
     מחזיר {users_off, users_demoted, skipped, secrets}."""
-    res = {"users_off": 0, "users_demoted": 0, "skipped": 0,
+    res = {"users_off": 0, "users_demoted": 0, "skipped": 0, "creds_stale": 0,
            "secrets": sum(1 for r in rows if r["kind"] == "handoff_secret")}
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").fetchone():
         return res
     off: dict[str, bool] = {}
     demote: dict[str, bool] = {}
+    creds: dict[str, str] = {}
     for r in rows:
+        if r["kind"] == "user_creds" and isinstance(r.get("fp"), str):
+            creds[r["key"]] = r["fp"]
         if r["kind"] in ("user_off", "user_on"):
             off[r["key"]] = r["kind"] == "user_off"
         elif r["kind"] in ("user_demote", "user_promote"):
             demote[r["key"]] = r["kind"] == "user_demote"
+    if creds:
+        # מבקר 382 ZZZZ: פרטי-כניסה שאופסו אחרי הגיבוי (טלפון שנגנב, סיסמה שדלפה) לא חוזרים לתוקף בשחזור —
+        # טביעה שאינה תואמת לאיפוס האחרון ⇒ הסיסמה נפסלת (גם בעל העסק: השחזור עצמו דורש גישה לשרת, ומשם
+        # `python -m app.users reset` מנפיק פרטים חדשים). טביעה תואמת (גיבוי שנלקח אחרי האיפוס) ⇒ לא נוגעים.
+        for uid, email, pw, sec in conn.execute(
+                "SELECT id, email, pw_hash, totp_secret FROM users ORDER BY id").fetchall():
+            fp = creds.get(user_key(email))
+            if fp is not None and pw != CREDS_STALE and creds_fp(pw, sec) != fp:
+                conn.execute("UPDATE users SET pw_hash=? WHERE id=?", (CREDS_STALE, uid))
+                conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+                res["creds_stale"] += 1
     if not any(off.values()) and not any(demote.values()):
+        if res["creds_stale"]:
+            _rev_audit(conn, res)
         return res
 
     def last_owner(uid: int) -> bool:
@@ -231,12 +255,18 @@ def revocations_apply(conn, rows: list[dict]) -> dict:
             conn.execute("UPDATE users SET role='staff' WHERE id=?", (uid,))
             conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
             res["users_demoted"] += 1
-    if (res["users_off"] or res["users_demoted"] or res["skipped"]) and _cols(conn, "audit"):
+    if res["users_off"] or res["users_demoted"] or res["skipped"] or res["creds_stale"]:
+        _rev_audit(conn, res)
+    conn.commit()
+    return res
+
+
+def _rev_audit(conn, res: dict) -> None:
+    if _cols(conn, "audit"):
         conn.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)",
                      (datetime.now().isoformat(timespec="seconds"), "system", "restore_revocations",
                       json.dumps(res)))
     conn.commit()
-    return res
 
 
 # ---------- השהיות מגנות (מבקר 289) ----------
