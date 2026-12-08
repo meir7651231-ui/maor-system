@@ -181,3 +181,33 @@ export async function checkNoticeActions(p, card, cid, ok) {
   }
   return paused > 0;
 }
+
+/** מנהל 681: «מחכים לשקט ברשת» שבאמת מחכה. `page.waitForLoadState('networkidle')` הוא אירוע מחזור-חיים של טעינת
+ *  המסמך — אחרי ניווט hash בלבד (#/invoices?f=paused) הוא כבר התרחש וחוזר מיד, ולכן הרענון של מעבר המסך
+ *  (GET /dashboard ואחריו 7 בקשות) עוד היה באוויר כשהתחילה הספירה: CI נפל פעמיים ברצף על «הסינון שלח 7 בקשות».
+ *  trackApi מוצמד לדף עם יצירתו וסופר בקשות API פתוחות (לא נכסי /app/); quiet() חוזר רק אחרי `ms` רצופים בלי אף
+ *  בקשה פתוחה (מכסה גם את הרווח שבין /dashboard לבקשות שאחריו), ובחריגה מהזמן — זורק עם הכתובות שעוד פתוחות. */
+export function trackApi(page, base) {
+  const open = new Map();
+  let last = Date.now();
+  const mine = r => r.url().startsWith(base) && !r.url().includes('/app/');
+  page.on('request', r => { if (mine(r)) { open.set(r, r.method() + ' ' + r.url().slice(base.length)); last = Date.now(); } });
+  const done = r => { if (open.delete(r)) last = Date.now(); };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  // תשובה שהגיעה = הבקשה כבר לא «באוויר» (requestfinished לא תמיד מגיע: 401/429 בשער, בקשה שנקטעה ב-reload);
+  // טעינת מסמך חדשה מבטלת את כל מה שהיה פתוח בדף הקודם.
+  page.on('response', r => done(r.request()));
+  page.on('domcontentloaded', () => { if (open.size) { open.clear(); last = Date.now(); } });
+  return {
+    inFlight: () => [...open.values()],
+    async quiet(ms = 400, timeout = 15000) {
+      const t0 = Date.now();
+      for (;;) {
+        if (open.size === 0 && Date.now() - last >= ms) return;
+        if (Date.now() - t0 > timeout) throw new Error(`הרשת לא נרגעה תוך ${timeout}ms; פתוחות: ${[...open.values()].join(', ') || '(אין — בקשות חוזרות)'}`);
+        await new Promise(res => setTimeout(res, 25));
+      }
+    },
+  };
+}

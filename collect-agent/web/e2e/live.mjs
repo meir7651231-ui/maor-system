@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertPortFree, tempDir, makeInject, smallTargets, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, clickSave } from './lib.mjs';
+import { assertPortFree, tempDir, makeInject, smallTargets, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, clickSave, trackApi } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8141, base = `http://127.0.0.1:${PORT}`;
@@ -56,6 +56,7 @@ const b = await launchChromium(chromium);
 try {
   const ctx = await b.newContext();
   const p = await ctx.newPage();
+  const net = trackApi(p, base);   // מנהל 681: בקשות API פתוחות ⇒ net.quiet() לפני ספירת «0 בקשות»
   // הפעלה 111: settings-live מופיע לפני ש-GET /settings חזר. עד אז הטופס מראה ברירת-מחדל, וקליק בחלון הזה
   // נדרס בטעינה ⇒ «שמירה» נשארת מושבתת (נכשל לסירוגין ב-live.mjs, גם לפני). מחכים ל-data-loaded=1.
   const settingsLoaded = () => p.locator('[data-testid="settings-live"][data-loaded="1"]').waitFor();
@@ -172,7 +173,7 @@ try {
     const find = p.getByTestId('queue-find');
     // מבקר 286ℹ️: נכשל פעם אחת תחת עומס («שלח 1 בקשות») — כנראה טעינת הדשבורד שעוד לא הסתיימה, לא החיפוש.
     //   כמו בסינון (הפעלה 189): מחכים לשקט ברשת לפני הספירה, ובכישלון — הכתובות. לא מחריגים שום נתיב.
-    await p.waitForLoadState('networkidle');
+    await net.quiet();   // מנהל 681: שקט אמיתי (networkidle אחרי ניווט hash חוזר מיד) — ראו trackApi ב-lib.mjs
     let reqs = 0; const urls = [];
     const onReq = r => { if (r.url().startsWith(base) && !r.url().includes('/app/')) { reqs++; urls.push(r.method() + ' ' + r.url().slice(base.length)); } };
     p.on('request', onReq);
@@ -284,7 +285,7 @@ try {
     ok(await p.getByTestId('filter-paused').getAttribute('aria-pressed') === 'true', 'הצ׳יפ «מושהים» לא נבחר מהקישור');
     // הפעלה 189: 1 מ-4 ריצות נפל כאן («שלח 6 בקשות») — כנראה בקשות שהניווט ל-#/invoices?f=paused עצמו עוד לא סיים.
     //   מחכים לשקט ברשת לפני הספירה, סופרים רק בקשות ל-API (כמו בחיפוש, 156; לא נכסי /app/), ובכישלון — הכתובות.
-    await p.waitForLoadState('networkidle');
+    await net.quiet();   // מנהל 681: שקט אמיתי (networkidle אחרי ניווט hash חוזר מיד) — ראו trackApi ב-lib.mjs
     let req174 = 0; const urls174 = [];
     const onReq = r => { if (r.url().startsWith(base) && !r.url().includes('/app/')) { req174++; urls174.push(r.method() + ' ' + r.url().slice(base.length)); } };
     p.on('request', onReq);
