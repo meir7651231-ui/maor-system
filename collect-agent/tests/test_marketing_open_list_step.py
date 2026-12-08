@@ -8,6 +8,7 @@
 אישור שמבחין בין פתוחה לשולמה, ובדיקות ההתנהגות של השער קיימות).
 """
 import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -77,3 +78,22 @@ def test_no_claim_that_gabi_knows_what_was_paid(rel):
     t = (ROOT / rel).read_text(encoding="utf-8")
     bad = [u for u in UNPAID if u in t]
     assert not bad, f"{rel}: {bad}"
+
+
+# 8.12 (ראש הצוות): אותה טעות במשמעות גם במסמכי הצוות — team/market.md אמר שה«נודניק» של iCount «מאתר מסמכים
+# שלא שולמו» ושבלי רשימה «גבי לא יכול למצוא חשבוניות שלא שולמו». מערכת (גבי או מתחרה) רואה מסמך **פתוח**, לא
+# יודעת מה שולם. נועל את כל team/ ו-sales/: מערכת כנושא + «שלא שולמו / מה לא שולם / מי לא שילם».
+# (critic.md שטוען «פתוח ≠ לא שולם», והודעות לקוח כמו «עוד לא שולם», לא נתפסים — אין בהם מערכת כנושא.)
+SYSTEM_KNOWS_UNPAID = re.compile(
+    r"(?:גבי|המערכת|הכלי|מאתר|מזהה|מוצא|למצוא|לזהות|לאתר)[^.|\n]{0,30}"
+    r"(?:שלא שולמו|מה לא שולם|מי לא שילם|שלא שולם)")
+
+
+@pytest.mark.parametrize("p", sorted([*(ROOT / "team").glob("*.md"), *(ROOT / "sales").glob("*.md")]),
+                         ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_team_docs_do_not_say_a_system_knows_what_was_unpaid(p):
+    rel = p.relative_to(ROOT).as_posix()
+    # ציטוט «…» של הניסוח הישן (יומן תיקון: «מוצא חשבוניות שלא שולמו» ⇒ …) אינו טענה ⇒ מוסר לפני החיפוש
+    text = re.sub(r"«[^»\n]*»", "«»", p.read_text(encoding="utf-8"))
+    hits = [m.group(0) for m in SYSTEM_KNOWS_UNPAID.finditer(text)]
+    assert not hits, f"{rel}: {hits}"
