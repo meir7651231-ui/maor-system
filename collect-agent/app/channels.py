@@ -205,6 +205,7 @@ class DryRunSender:
             rec["provider"] = rep.final.provider
         if not rep.delivered:
             err = IntegrationError(f"שליחה נכשלה בכל הספקים: {_attempts_text(rep)}")
+            err.internal_detail = f"שליחה נכשלה בכל הספקים: {_attempts_text(rep, internal=True)}"   # יומן בלבד
             # מבקר 422 (גבי חיבורים): כשל **ברמת הספק** (תקלה זמנית / timeout בכל מה שנוסה), לא דחייה של נמען
             # ספציפי (מספר לא נייד / הודעה ארוכה ⇒ לא retryable). השירות סופר את אלה כדי לזהות השבתה של 019+InforU.
             # מבקר 424 HHHHHHH: גם דחייה ברמת החשבון (401/403/יתרה/שם שולח) = השבתה — לא תלויה בנמען
@@ -500,11 +501,40 @@ def _protective_tail(rest: list[str]) -> list[str]:
     return tail if text and (found & (set(_FLOOR_INTENTS) - {Intent.LEGAL}) or legal_threat) else []
 
 
-def _attempts_text(rep: Any) -> str:
+# הכרעת ראש צוות (8.12): בהודעות לבעל העסק ובממשק אין שמות ספקים — רק «ספק ה-SMS» / «ערוץ הגיבוי».
+# שמות הספקים נשארים ביומן הפנימי בלבד (audit: `internal_error`).
+SMS_PRIMARY_LABEL = "ספק ה-SMS"
+SMS_BACKUP_LABEL = "ערוץ הגיבוי"
+_PROVIDER_NAME_RX = re.compile(r"(?i)(?<![\w\d])(?:019(?:\s*sms)?|inforu(?:\s*sms)?|אינפורו)(?![\w\d])")
+
+
+def owner_safe(text: str) -> str:
+    """טקסט שיוצא לבעל העסק (כרטיס/מייל/ממשק) ⇒ בלי שמות ספקי SMS. «019: HTTP 503» ⇒ «ספק ה-SMS: HTTP 503».
+    ספרות של מספר טלפון (0191234…) לא נגעות — רק «019» כמילה עצמאית."""
+    return _PROVIDER_NAME_RX.sub(SMS_PRIMARY_LABEL, text or "")
+
+
+def internal_error(e: BaseException) -> str:
+    """הנוסח ליומן הפנימי — עם שמות הספקים (כשיש), לאבחון."""
+    return getattr(e, "internal_detail", "") or str(e)
+
+
+def _attempts_text(rep: Any, *, internal: bool = False) -> str:
     """מבקר 297ℹ️: הכרטיס לבעל העסק הציג dump גולמי של מבנה Python («[{'provider': '019', …»).
-    עכשיו: «019 (SMS): הודעה ארוכה מדי…; InforU (SMS): …» — ספק, ערוץ והסיבה בלבד."""
+    עכשיו: «ספק ה-SMS (SMS): הודעה ארוכה מדי…; ערוץ הגיבוי (SMS): …» — תפקיד, ערוץ והסיבה בלבד.
+    internal=True ⇒ עם שמות הספקים (ליומן הפנימי בלבד)."""
     parts = []
+    sms_seen = 0
     for a in rep.attempts:
         why = (a.error or "").strip() or "לא התקבל אישור מהספק"
-        parts.append(f"{a.provider} ({a.channel.upper() if a.channel == 'sms' else 'מייל'}): {why}")
+        if internal:
+            who = a.provider
+        elif a.channel == "sms":
+            who = SMS_PRIMARY_LABEL if sms_seen == 0 else SMS_BACKUP_LABEL
+            sms_seen += 1
+            why = owner_safe(re.sub(rf"^\s*{re.escape(a.provider)}\s*:\s*", "", why, flags=re.I))
+        else:
+            who = "ספק המייל"
+            why = owner_safe(re.sub(rf"^\s*{re.escape(a.provider)}\s*:\s*", "", why, flags=re.I))
+        parts.append(f"{who} ({a.channel.upper() if a.channel == 'sms' else 'מייל'}): {why}")
     return "; ".join(parts) or "לא הוגדר ספק לערוץ הזה"
