@@ -153,7 +153,7 @@ export interface PendingRef { reminderId: number; block: string | null; count?: 
   /** הפעלה 171: תזכורת מאוחדת — מזהי כל החשבוניות שבה (כולל העוגן), לחיפוש בתור לפי כל מספר */
   ids?: string[] }
 export interface PendingRow { id: number; invoice_id: number; invoice_ids?: number[]; block_reason: string | null; invoice_count?: number; total_text?: string }
-export interface Plan { id: number; customer_id: number; invoice_id: number; status: string; installments: { n: number; due: string; amount_agorot: number }[]; amount_check?: AmountCheck[]; progress?: PlanProgress | null; currency?: string; offer_queued?: boolean; queued_reason?: string; queued_since?: string | null; queued_days_left?: number | null; /** מנהל 599: installments פגום ב-DB ⇒ installments=[] ו-progress=null (השורה לא מוצגת בלוח). חסר בשרת ישן. */ corrupt?: boolean; /** מנהל 686: «הוחמץ» והתזכורות לא חזרו (opted_out / promise / paused). חסר ⇒ חזרו. */ reminders_held?: string;
+export interface Plan { id: number; customer_id: number; invoice_id: number; status: string; installments: { n: number; due: string; amount_agorot: number }[]; amount_check?: AmountCheck[]; progress?: PlanProgress | null; currency?: string; offer_queued?: boolean; queued_reason?: string; queued_since?: string | null; queued_days_left?: number | null; /** מנהל 599: installments פגום ב-DB ⇒ installments=[] ו-progress=null (השורה לא מוצגת בלוח). חסר בשרת ישן. */ corrupt?: boolean; /** מנהל 686: «הוחמץ» והתזכורות לא חזרו (opted_out / exhausted / promise / paused). חסר ⇒ חזרו. */ reminders_held?: string;
   /** מנהל 628 (מבקר 408 · AAAAAA): הצעה (proposed) ללקוח מסומן ר-6 — תיאור הסימון; השרת דוחה את האישור. חסר בשרת ישן. */
   owner_hold?: string }
 export interface Draft {

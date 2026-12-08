@@ -1220,7 +1220,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             if not c:
                 return {}
             base = (c["paused_reason"] or "").split(":", 1)[0]
-            why = ("opted_out" if c["opted_out"] else "promise" if base == "promise" and not c["disputed"] else
+            # מנהל 687 (מבקר 442 · XXXXXXX): הסולם מוצה ⇒ התזכורות לא יחזרו גם אחרי הבטחה/חידוש — גובר על
+            # promise/paused (שניהם מבטיחים חזרה), לא על הסרה.
+            why = ("opted_out" if c["opted_out"] else
+                   "exhausted" if svc._ladder_exhausted(r["customer_id"]) else
+                   "promise" if base == "promise" and not c["disputed"] else
                    "paused" if base or c["disputed"] else None)
             return {"reminders_held": why} if why else {}
         def row(r):

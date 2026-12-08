@@ -575,7 +575,8 @@ const PL_BADGE={approved:["פעיל","good","גבי לא שולח תזכורות
   PL_ORD={missed:0,approved:1,completed:2},PL_DONE=3,
   // מנהל 686: «הוחמץ» והתזכורות לא חזרו (reminders_held) — אותם נוסחים כמו MISSED_HELD_HINT ב-web/src/lib/plans.ts
   PL_HELD={opted_out:"הלקוח ביקש הסרה — לא נשלחות אליו תזכורות",promise:"הלקוח הבטיח מועד תשלום — התזכורות עצורות עד אז, ואז חוזרות לאישורכם",
-    paused:"ללקוח יש השהיה נוספת — התזכורות לא חוזרות עד שתבדקו ותחדשו אותן"};
+    paused:"ללקוח יש השהיה נוספת — התזכורות לא חוזרות עד שתבדקו ותחדשו אותן",
+    exhausted:"כל התזכורות על החוב הזה כבר נשלחו — גבי לא ישלח נוספות; אפשר להציע הסדר חדש"};
 let plItems=[],plToday="";
 // מנהל 608 (מבקר 394 · HHHHH): הסדר פגום (corrupt, progress=null) נעלם בשקט — עכשיו מוצג ראשון ומסומן
 function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&(p.progress||p.corrupt===true)),nd=p=>(p.progress&&p.progress.next&&p.progress.next.due)||"9",

@@ -97,14 +97,22 @@ def _owner_hold_tail(hold: str) -> str:
 
 def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due: str, open_agorot: int,
                      still_paused: bool = False, currency: str = "ILS", partial_agorot: int = 0,
-                     owner_hold: str | None = None) -> str:
+                     owner_hold: str | None = None, exhausted: bool = False) -> str:
     """מנהל 332: כרטיס לבעל העסק כשתשלום בהסדר לא התקבל. בלי פרטי קשר — רק שם, כמו שאר הכרטיסים.
     fuzz ב׳ (20.11): still_paused ⇒ ללקוח השהיה אחרת («שילמתי»/מחלוקת/רגיש…) — לא מבטיחים שהתזכורות חוזרות.
-    מנהל 628: owner_hold (ר-6) ⇒ אומרים את הסימון ולא מציעים הסדר חדש."""
+    מנהל 628: owner_hold (ר-6) ⇒ אומרים את הסימון ולא מציעים הסדר חדש.
+    מנהל 687 (מבקר 442 · XXXXXXX): exhausted ⇒ כל התזכורות על החוב כבר נשלחו — התכנון לא ייצור עוד אחת, אז לא
+    מבטיחים «חוזרות לאישורכם» (וגם לא «עד שתחדשו» — חידוש לא יחזיר אותן)."""
     who = name or "לקוח"
+    spent = f"{MAX_REMINDERS_PER_INVOICE} התזכורות על החוב הזה כבר נשלחו"
     tail = ("ההסדר סומן «הוחמץ». " + _owner_hold_tail(owner_hold) if owner_hold else
+            f"ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), וגם {spent} — גבי לא ישלח "
+            "תזכורות נוספות גם אחרי חידוש. בדקו את ההשהיה; אפשר להציע הסדר חדש או לפנות ללקוח ישירות."
+            if still_paused and exhausted else
             "ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד "
             "שתבדקו ותחדשו אותן — אפשר גם להציע הסדר חדש." if still_paused else
+            f"ההסדר סומן «הוחמץ». {spent}, ולכן גבי לא ישלח תזכורות נוספות — אפשר להציע הסדר חדש או לפנות "
+            "ללקוח ישירות." if exhausted else
             "ההסדר סומן «הוחמץ» והתזכורות הרגילות חוזרות לאישורכם — אפשר גם להציע הסדר חדש.")
     # מבקר 203ב: הגיע חלק מהתשלום ⇒ אומרים כמה (בעל העסק שמתקשר צריך לדעת שהגיעו 200 ₪ מתוך 400)
     got = (f"התקבלו רק {templates.fmt_amount(partial_agorot, currency)} מתוכו" if 0 < partial_agorot < amount_agorot
@@ -3262,6 +3270,10 @@ class CollectService:
                 out.append(r)
         return out
 
+    def _ladder_exhausted(self, cid: int) -> bool:
+        """מנהל 687: הסולם מוצה — אותו תנאי שבו `_plan_customer` עוצר ומתריע (`max_reminders`)."""
+        return len(self.episode_sent(cid)) >= MAX_REMINDERS_PER_INVOICE
+
     def _plan_customer(self, cid: int, now: datetime) -> int | None:
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (cid,))
         if self._customer_block(cid):
@@ -4758,7 +4770,8 @@ class CollectService:
             body = plan_missed_text(cust["name"] if cust else None, late["n"], len(items), late["amount_agorot"],
                                     late["due"], open_now, still_paused=bool(reason),
                                     currency=self.plan_currency(p), partial_agorot=max(0, paid - before_late),
-                                    owner_hold=self._owner_hold(p["customer_id"]))
+                                    owner_hold=self._owner_hold(p["customer_id"]),
+                                    exhausted=self._ladder_exhausted(p["customer_id"]))
             now = _iso(self.clock())
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                       "created_at) VALUES(?,'system','owner',?,'plan_missed',1,?,?)",

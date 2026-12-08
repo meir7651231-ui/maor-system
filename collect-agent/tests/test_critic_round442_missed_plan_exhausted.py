@@ -2,11 +2,10 @@
 «התזכורות הרגילות חוזרות לאישורכם» ושורת ההסדר ב-/plans בלי `reminders_held` (מנהל 686 בודק השהיה/הסרה/הבטחה
 בלבד) — אבל התכנון לא יוצר אף תזכורת (`max_reminders`), ולצד זה כרטיס «מוצו 3 התזכורות». שני משפטים סותרים,
 ובעל העסק מחכה לתזכורות שלא יבואו.
+תוקן במנהל 687 (ה-xfail הוסר).
 בעלים: גבייה סוכן · `app/main.py` → `/plans` → `held` + `app/service.py` → נוסח כרטיס `plan_missed`.
 """
 from datetime import timedelta
-
-import pytest
 
 from tests.test_mgr686_missed_plan_reminders_held import _card, _row, api  # noqa: F401
 
@@ -38,13 +37,11 @@ def test_control_no_reminders_after_exhausted_missed_plan(svc, api, clock):  # n
         assert svc.plan() == []
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXX: לוח ההסדרים אומר שהתזכורות חוזרות למרות שהסולם מוצה")
 def test_missed_plan_row_flags_exhausted_ladder(svc, api, clock):  # noqa: F811
     pid = _exhaust_then_miss(svc, clock)
     assert _row(api, pid)["reminders_held"]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXX: כרטיס plan_missed מבטיח תזכורות שלא יצאו (הסולם מוצה)")
 def test_missed_plan_card_not_promising_reminders(svc, api, clock):  # noqa: F811
     pid = _exhaust_then_miss(svc, clock)
     assert "חוזרות לאישורכם" not in _card(svc, pid)
