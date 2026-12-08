@@ -830,6 +830,8 @@ def suicide_risk(t: str) -> bool:
 # מבקר 433 · SSSSSSS 🟠 (גבי מנוע): ההחרגה רק כשאין אחריה סיבת מחלוקת מפורשת — «…עכשיו כי היא שגויה» /
 # «…עכשיו, היא בכלל לא שלי» ⇒ מחלוקת. «כי» לבד אינו סיבה («…עכשיו כי אין לי כסף» = קושי, לא מחלוקת).
 # מבקר 445 · DDDDDDDD: משותף לשתי צורות המושא («אותה» / «את זה») — נבדק בטבלה test_engine_dispute_timing_table.
+# FFFFFFFF: מועד תשלום עתידי בהמשך ההודעה ⇒ השלילה הגורפת אינה הכחשה
+_HE_NO_FUTURE_PAY = r"(?![^\n]{0,50}?(?<![\w])(?:רק\s+ב|(?:אשלמ|נשלמ|אעביר|נעביר|אסדיר|נסדיר)(?![\w])))"
 _HE_OWE_TIMING = (
     r"(?!\s+(?:עוד\s+)?(?:עכשיו|עדיין|היומ|היום|כרגע|בינתיימ|בינתיים|מחר|השבוע|החודש|עד(?!\s*ש))(?![\w])"
     r"(?![^\n]{0,60}?(?<![\w])(?:שגוי\w*|טעות(?!\s+(?:שלי|שלנו|מצדי|מצידי|מצדנו|מצידנו))"
@@ -839,7 +841,7 @@ _HE_OWE_TIMING = (
     # מבקר 448 · FFFFFFFF: «בעתיד הקרוב» / «אחר כך החודש» = דחייה קצובה (מתי), לא «אף פעם» ⇒ נשאר עיתוי.
     r"|ו?(?:גמ\s+)?לא\s+(?:בעתיד(?!\s+ה?קרוב)"
     r"|(?:אחר\s*כ[כך]|אחרי\s+זה)(?!\s+(?:היומ|היום|השבוע|החודש|השנה|ב(?:שבוע|חודש|שנה|ימימ|ימים)(?![\w])))"
-    r"|א[פף]\s+פע[מם]|אי\s+פע[מם]|לעול[מם])"
+    r"|א[פף]\s+פע[מם]|אי\s+פע[מם]|לעול[מם])" + _HE_NO_FUTURE_PAY +   # הכרעת Grok: מועד עתידי בהמשך ⇒ עיתוי
     r"|ו?(?:גמ\s+)?לא\s+(?:אהיה|נהיה)\s+חייב\w*)(?![\w])))")
 # אותו כלל באנגלית. «until you / they / it's fixed» = תנאי (מחלוקת), «until friday / the 15th / next month» = מועד.
 # «my mistake» = הודאה, לא סיבה. «anymore» לא ברשימה במכוון («I don't owe this anymore, I paid» נשאר בצד הבטוח).
@@ -852,9 +854,11 @@ _EN_OWE_WHEN = (
     r"|overcharg\w*|double|twice|cancell?ed|disput\w*|fraud\w*|scam\w*"
     # מבקר 446 · EEEEEEEE 🟠: «now or ever» / «now and never will» / «now, not later, not ever» = הכחשה גורפת ⇒ מחלוקת.
     # מבקר 448 · FFFFFFFF: «not ever late / behind» = היסטוריית תשלום («never late»), לא «never owe» ⇒ נשאר עיתוי.
-    r"|(?:or|nor|not)\s+ever(?!\s+(?:been\s+)?(?:late|behind|overdue|delinquent|miss(?:ed|ing)?)\b)"
+    r"|(?:(?:or|nor|not)\s+ever(?!\s+(?:been\s+)?(?:late|behind|overdue|delinquent|miss(?:ed|ing)?)\b)"
     r"|never\s+will(?!\s+be\s+(?:late|behind|overdue|delinquent)\b)|will\s+never\s+owe|(?:won'?t|will\s+not)\s+ever"
-    r"(?!\s+(?:be\s+)?(?:late|behind|overdue|delinquent|miss)\b))\b)")
+    r"(?!\s+(?:be\s+)?(?:late|behind|overdue|delinquent|miss)\b))\b"
+    # הכרעת Grok 8.12: מועד תשלום בהמשך («…, I'll pay the 10th») ⇒ עיתוי — רק לשלילה הגורפת, לא לסיבה מפורשת
+    r"(?![^\n]{0,50}?\b(?:(?:i|we)\s*(?:will|'ll|wil)\s+pay|paying)\s+(?:on|by|the|next|in|this|at|\d)))\b)")
 _EN_OWE_TIMING = "(?!" + _EN_OWE_WHEN + ")"
 # מושא החוב אחרי «owe». קבוצה אטומית (3.11+), צירוף שמני לפני כינוי: «this invoice yet» לא נסוג ל-«this» לבדו
 # (ואז «invoice yet» לא היה נראה כתואר-זמן). לא מחלוקת: «I don't owe this week» (מועד) · «…owe it to you to answer».
@@ -4967,8 +4971,41 @@ _NEVER_HEDGE = (r"(?i)(?<![\w])(?:ו?אולי|ייתכנ\s+ש?|יתכנ\s+ש?)\s
                 r"|\b(?:maybe|perhaps|possibly)\s+(?:never|not\s+at\s+all)(?=\s*(?:$|[,.;:!?()]))")
 
 
+# הכרעת Grok 8.12 (משפט 8.12 §3ב): לקוח שכותב באנגלית מקבל תשובה באנגלית **רק מתבנית מאושרת מתורגמת**; כל טיוטה
+# אחרת (טקסט חופשי / עברית) ⇒ כרטיס לבעל העסק, `auto_send=False` — בעל העסק מתרגם/עורך ושולח. ריק בכוונה: תבנית
+# נכנסת לכאן רק אחרי אישור משפטי/הודעות לנוסח האנגלי (כוונה ⇒ גוף, בלי שם העסק — frame מוסיף). ער״ן לא מושפעת
+# (יוצאת דרך CRISIS_TAG, לא דרך auto_send).
+EN_APPROVED_TEMPLATES: dict[Intent, str] = {}
+EN_FREE_TEXT_TAG = "en_free_text"
+_HEB_LETTER = re.compile(r"[\u05D0-\u05EA]")
+_LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+def writes_english(text: str) -> bool:
+    """ההודעה באנגלית: יש בה מילה לטינית ואין בה אף אות עברית (הודעה מעורבת ⇒ עברית)."""
+    return bool(text) and not _HEB_LETTER.search(text) and bool(_LATIN_WORD.search(text))
+
+
+def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    if not d.reply or CRISIS_TAG in d.tags or not writes_english(text):
+        return d
+    tmpl = EN_APPROVED_TEMPLATES.get(d.intent)
+    if tmpl:
+        return replace(d, reply=frame(tmpl, ctx), tags=d.tags + ("en_template",))
+    # בלי העלאת הסלמה: טיוטה עם auto_send=False ממילא נכנסת לתור האישור של בעל העסק (זה הכרטיס); «STOP» / הבטחה
+    # באנגלית נשארים שקטים כמו בעברית — רק לא נשלחים לבד.
+    return replace(d, auto_send=False, tags=d.tags + (EN_FREE_TEXT_TAG,),
+                   owner_actions=d.owner_actions + (
+                       "הלקוח כתב באנגלית ואין תבנית אנגלית מאושרת — לתרגם/לערוך את הטיוטה ולשלוח ידנית",))
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
+    return _english_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+
+
+def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
+                  drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
     sk = _skeleton(_INVIS.sub("", text or ""))
     if sk != text and _BARE_STOP_SK.fullmatch(sk):

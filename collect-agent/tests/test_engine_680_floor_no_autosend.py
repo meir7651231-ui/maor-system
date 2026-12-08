@@ -25,7 +25,8 @@ def test_floor_blocks_autosend(text):
     assert d.reply  # הטיוטה נשארת — רק באישור בעל העסק
 
 
-@pytest.mark.parametrize("text", ["מי זה", "who is this? i dont know you"])
+# «who is this? i dont know you» הוצא: מאז הכרעת Grok §3ב אנגלית לא יוצאת לבד בכלל (test_engine_en_approved_only)
+@pytest.mark.parametrize("text", ["מי זה", "מי זה? אפשר פרטים"])
 def test_no_floor_unchanged(text):
     d = respond(text, AUTO)
     assert "protective_floor" not in d.tags

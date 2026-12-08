@@ -50,7 +50,7 @@ def test_any_english_reply_identifies_creditor_and_is_clean(t):
     assert compliance.violations(d.reply, rules) == []
 
 
-@pytest.mark.xfail(strict=True, reason="ממצא 2 (§5): היום safe_auto שולח לבד תשובה בעברית למי שכתב באנגלית")
+# ממצא 2 (§5) נסגר — גבי מנוע 8.12 (`_english_gate`, test_engine_en_approved_only)
 @pytest.mark.parametrize("t", ["how can I pay?", "who is this?"])
 def test_no_auto_hebrew_reply_to_english_writer(t):
     d = respond(t, _ctx())
