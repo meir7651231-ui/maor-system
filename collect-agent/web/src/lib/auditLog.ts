@@ -38,6 +38,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   business_export: 'ייצוא נתוני העסק', business_export_refused: 'סירוב לייצוא נתוני העסק', data_export_refused: 'סירוב לייצוא מידע',
   settings_updated: 'הגדרות עודכנו', settings_sensitive_changed: 'הגדרה רגישה שונתה', settings_sensitive_refused: 'סירוב לשינוי הגדרה רגישה',
   team_role_changed: 'תפקיד בצוות שונה', team_deactivated: 'משתמש/ת הושבת/ה', team_reactivated: 'משתמש/ת הופעל/ה מחדש',
+  team_credentials_reset: 'פרטי כניסה של משתמש/ת אופסו',
   retention_purge: 'מחיקה לפי מדיניות שמירה',
   plan: 'תכנון תזכורות', open_list_confirmed: 'רשימת הפתוחות אושרה', owner_message_done: 'כרטיס לבעל העסק טופל',
   urgent_owner_email_sent: 'מייל דחוף נשלח לבעל העסק', settings_changed_email_sent: 'התראה על שינוי הגדרות נשלחה',
