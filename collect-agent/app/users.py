@@ -220,6 +220,38 @@ class Users:
         self._revoke("user_on", u["email"], actor, u["id"])
         return {"name": u["name"], "was_active": False}
 
+    def reset_credentials(self, email: str, password: str, actor: str = "cli") -> dict:
+        """מבקר 382 · ZZZZ: מסלול שחזור — עובד/ת (כולל בעל העסק היחיד) ששכח/ה סיסמה או איבד/ה את הטלפון עם
+        אפליקציית האימות היה/ייתה נעול/ה לתמיד (רק create/role/reactivate/deactivate; create על מייל קיים נכשל).
+        כאן, מה-CLI על השרת בלבד (מי שיש לו גישה לשרת כבר שולט ב-DB — לא נפתח ערוץ חדש מהרשת): סיסמה חדשה +
+        סוד TOTP חדש (הישן — אולי בטלפון שנגנב — מת), totp_last=0, מחיקת כל הסשנים, ניקוי נעילות-הכניסה
+        (החשבון והמייל מכל IP), audit בפסאודונים, ויומן השלילות (שחזור גיבוי ישן לא מחייה את הפרטים הישנים).
+        לא משנה תפקיד ולא מפעיל-מחדש עובד/ת מושבת/ת (פעולות נפרדות ומתועדות). מחזיר את הסוד החדש פעם אחת."""
+        email = email.strip().lower()
+        if len(password) < MIN_PW:
+            raise ValueError(f"סיסמה של {MIN_PW}+ תווים")
+        if self.box is None and os.environ.get("REQUIRE_USER_LOGIN") == "1":
+            raise ValueError(f"בטא אמיתית: אין הנפקת סוד בלי מפתח הצפנה ({ENV_VAR})")
+        u = self.db.one("SELECT id, role, active FROM users WHERE email=?", (email,))
+        if u is None:
+            raise KeyError(email)
+        sec = totp.new_secret()
+        stored = self.box.encrypt(sec, context=_totp_ctx(email)) if self.box else sec
+        pw = hash_pw(password)
+        with self.db.batch():
+            self.db.x("UPDATE users SET pw_hash=?, totp_secret=?, totp_last=0, fails=0, locked_until=NULL "
+                      "WHERE id=?", (pw, stored, u["id"]))
+            self.db.x("DELETE FROM sessions WHERE user_id=?", (u["id"],))
+            self.db.x("DELETE FROM login_locks WHERE email=?", (_lock_key(email),))
+        self._audit(actor, "team_credentials_reset", {"user": u["id"]})
+        st = restore_guard.revoke("user_creds", restore_guard.user_key(email),
+                                  at=self._now().astimezone(TZ).isoformat(timespec="seconds"),
+                                  fp=restore_guard.creds_fp(pw, stored))
+        if st == "failed":
+            self._audit(actor, "revocation_ledger_failed", {"user": u["id"], "kind": "user_creds"})
+        return {"email": email, "role": u["role"], "active": bool(u["active"]), "totp_secret": sec,
+                "otpauth": totp.otpauth_uri(sec, email)}
+
     def is_owner(self, token: str) -> bool:
         """סשן תקף של עובד פעיל בתפקיד בעלים."""
         if self.actor(token) is None:
@@ -374,6 +406,7 @@ if __name__ == "__main__":
     # python -m app.users <email> <name> [owner|staff]  (סיסמה מ-USER_PASSWORD) ⇒ מדפיס סוד TOTP פעם אחת
     # python -m app.users role <email> owner|staff       ⇒ שינוי תפקיד (critic 179)
     # python -m app.users reactivate <email>             ⇒ הפעלה-מחדש כעובד (מנהל 329)
+    # python -m app.users reset <email>                  ⇒ סיסמה חדשה (USER_PASSWORD) + TOTP חדש (מבקר 382 ZZZZ)
     import sys
     from datetime import datetime
 
@@ -385,6 +418,12 @@ if __name__ == "__main__":
     if sys.argv[1] == "role":
         _u.set_role(sys.argv[2], sys.argv[3])
         print({"email": sys.argv[2].strip().lower(), "role": sys.argv[3]})
+    elif sys.argv[1] == "reset":
+        # מבקר 382 · ZZZZ: סיסמה חדשה (USER_PASSWORD) + סוד TOTP חדש — מודפס פעם אחת
+        try:
+            print(_u.reset_credentials(sys.argv[2], os.environ["USER_PASSWORD"]))
+        except KeyError:
+            raise SystemExit("אין משתמש כזה") from None
     elif sys.argv[1] == "reactivate":
         _row = _u.db.one("SELECT id FROM users WHERE email=?", (sys.argv[2].strip().lower(),))
         if _row is None:

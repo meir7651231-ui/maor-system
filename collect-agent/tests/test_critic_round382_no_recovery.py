@@ -10,8 +10,6 @@
 """
 import inspect
 
-import pytest
-
 from app import users as users_mod
 from app.users import Users
 
@@ -28,7 +26,7 @@ def test_demoted_owner_session_loses_owner_now(svc):
     assert svc.db.one("SELECT u.role FROM sessions s JOIN users u ON u.id=s.user_id")["role"] == "staff"
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZ: אין דרך להנפיק סיסמה/TOTP חדשים למשתמש קיים")
+# ZZZZ נסגר: `Users.reset_credentials` + `python -m app.users reset` (tests/test_backend_382_reset_credentials.py)
 def test_existing_user_can_be_reenrolled(svc):
     u = Users(svc.db, svc.clock)
     u.create("a@s.example", "א", PW)
