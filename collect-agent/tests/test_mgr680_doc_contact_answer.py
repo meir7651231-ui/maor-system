@@ -180,11 +180,17 @@ def test_everything_else_bit_identical(text, policy):
 @pytest.mark.parametrize("text", [
     "מי זה דני? זה הונאה?", "מי זה דני? למי עוד נתתם את הפרטים שלי", "מי זה דני? תסירו אותי",
     "מי זה דני? אני במצוקה", "מי זה דני? אני בן 14", "מי זה דני? אפנה לעורך דין", "מי זה דני, טעות במספר",
-    "מי זה דני? לא מכיר", "מי זה דני? אין פה דני", "מי זה דני? אשלם מחר", "מי זה דני? לא חייב לכם כלום",
+    "מי זה דני? לא מכיר", "מי זה דני? אשלם מחר", "מי זה דני? לא חייב לכם כלום",
+    # «מי זה דני? אין פה דני» — הוכרע (גבי מנוע, BACKLOG מנהל 680): ⇒ מספר שגוי כמו עם שם הלקוח; עבר ל-
+    # test_engine_680_doc_contact_not_here.py (כבר לא «זהה ל-BASE»). עדיין בלי טיוטת איש הקשר — נבדק שם ולמטה.
 ])
 def test_sensitive_or_other_intent_alongside_unchanged(text):
     assert respond(text, CTX) == respond(text, BASE)
     assert "doc_contact" not in respond(text, CTX).tags
+
+
+def test_not_here_gets_no_contact_draft():
+    assert "doc_contact" not in respond("מי זה דני? אין פה דני", CTX).tags
 
 
 def test_opted_out_customer_gets_no_draft():
