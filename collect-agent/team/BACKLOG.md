@@ -137,6 +137,7 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
+- [ ] 🔒 (Grok 8.12, גבי עיצוב — בעבודה) כפתור «איפוס כניסה» במסך הצוות (מבקר 382): `POST /team/{uid}/reset-login` בעלים בלבד מעל `Users.reset_credentials` + כפתור ב-TeamCard, הצגת הפרטים החדשים פעם אחת.
 - [x] ✅ (מקשר 8.12, גבי עיצוב) `due_guessed` בייבוא CSV ⇒ שורת «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו שזה לא התאריך שבו כבר שולם» במסך הייבוא; `dueGuessedNotice` + e2e `app-csv-no-due.mjs`.
 - [x] ✅ (מקשר 8.12, גבי עיצוב) שמות ספקי SMS הוסרו מהממשק: מודאל התצוגה, הגדרות←ערוצי שליחה, תצוגת SMS ב-/ui ⇒ «ספק ה-SMS». שער: `web/tests/no-sms-provider-names.check.ts` + טקסט כל המסכים ב-`e2e/mobile-390.mjs`.
 - [x] ✅ **(מבקר 449 · IIIIIIII — נסגר בגבי עיצוב d4b2d527 באותו סבב; xfail ⇒ בקרות) `web/tests/ui-notices.check.ts` → `serverBody()`:** שער ה-web אדום ב-origin (233/235) — 03d3a268 (גבי חיבורים, הכרעת ראש צוות) הסיר את שמות ספקי ה-SMS מגוף `check_sms_outage`, והבדיקה עדיין מחפשת «שני ספקי…» ודורשת 019 בגוף ⇒ «הגנת-מקור…» ו-«systemNotices: כרטיס sms_outage…» נכשלות. הצעה: לעדכן את ה-regex לנוסח החדש ולהשאיר את `neutralSmsProviders` לגוף ישן מהמאגר. בקרות: `tests/test_critic_round449_sms_notice_web_check.py`. [בעלים: עיצוב]
