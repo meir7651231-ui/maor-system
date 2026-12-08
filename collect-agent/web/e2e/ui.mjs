@@ -3,7 +3,7 @@
 // עד הסימון, והאישור עובר. הרצה: node e2e/ui.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, makeInject, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, makeInject, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, trackApi } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8143, base = `http://127.0.0.1:${PORT}`;
@@ -221,13 +221,14 @@ try {
   // רענון של אותה תזכורת (לחיצה חוזרת, או אחרי פעולה) לא מחליף לשלד: הנוסח נשאר על המסך עד שהתשובה מגיעה
   let open152b; const gate152b = new Promise(r => { open152b = r; });
   let held152b = 0;
+  const net152b = trackApi(p, base);
   await inject(p, '**/reminders/*/preview', async route => { held152b++; await gate152b; await route.continue(); });
   await p.locator('#list .item').nth(1).click();
   for (let i = 0; i < 40 && !held152b; i++) await p.waitForTimeout(50);
   ok(held152b === 1 && await p.locator('#detail .sk').count() === 0 && await p.locator('#detail h2').count() > 0 && await p.locator('#detail').getAttribute('aria-busy') === null,
     '/ui: רענון של אותה תזכורת החליף את הנוסח בשלד');
   open152b();
-  await p.waitForLoadState('networkidle');
+  await net152b.quiet();   // מנהל 681 → QA: בלי ניווט networkidle חוזר מיד; מחכים שהבקשה שהוחזקה באמת תסתיים לפני unroute
   await p.unroute('**/reminders/*/preview');
   await p.locator('#list .item').first().click();          // חוזרים לתזכורת הראשונה, כמו לפני הבלוק הזה
   await p.locator('#detail:not([aria-busy]) h2').first().waitFor();
