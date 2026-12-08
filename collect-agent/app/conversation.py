@@ -833,7 +833,11 @@ def suicide_risk(t: str) -> bool:
 _HE_OWE_TIMING = (
     r"(?!\s+(?:עוד\s+)?(?:עכשיו|עדיין|היומ|היום|כרגע|בינתיימ|בינתיים|מחר|השבוע|החודש|עד(?!\s*ש))(?![\w])"
     r"(?![^\n]{0,60}?(?<![\w])(?:שגוי\w*|טעות(?!\s+(?:שלי|שלנו|מצדי|מצידי|מצדנו|מצידנו))"
-    r"|(?:בכלל\s+)?לא\s+(?:שלי|שלנו|נכונ\w*(?!\s+(?:לי|לנו|ל[א-ת]{2,}))|הזמנתי|הזמנו|ביקשתי))(?![\w])))")
+    r"|(?:בכלל\s+)?לא\s+(?:שלי|שלנו|נכונ\w*(?!\s+(?:לי|לנו|ל[א-ת]{2,}))|הזמנתי|הזמנו|ביקשתי)"
+    # מבקר 446 · EEEEEEEE 🟠: שלילה גורפת אחרי התואר — «…עכשיו ולא בעתיד / וגם לא אחר כך / ולא אהיה חייבת» —
+    # היא הכחשת החוב כולו (האם), לא עיתוי (מתי) ⇒ מחלוקת. «אף פעם לא איחרתי» / «לא אהיה בבית» אינם שלילת החוב.
+    r"|ו?(?:גמ\s+)?לא\s+(?:בעתיד|אחר\s*כ[כך]|אחרי\s+זה|א[פף]\s+פע[מם]|אי\s+פע[מם]|לעול[מם])"
+    r"|ו?(?:גמ\s+)?לא\s+(?:אהיה|נהיה)\s+חייב\w*)(?![\w])))")
 # אותו כלל באנגלית. «until you / they / it's fixed» = תנאי (מחלוקת), «until friday / the 15th / next month» = מועד.
 # «my mistake» = הודאה, לא סיבה. «anymore» לא ברשימה במכוון («I don't owe this anymore, I paid» נשאר בצד הבטוח).
 _EN_OWE_WHEN = (
@@ -842,7 +846,9 @@ _EN_OWE_WHEN = (
     r"|(?:until|till|til)\b(?!\s+(?:you|u|they|someone|somebody|it\s+is|it'?s|its|this\s+is|that\s+is|that'?s|the\s+\w+\s+is)\b))\b"
     r"(?![^\n]{0,60}?\b(?:wrong|incorrect|inaccurate|(?<!my )mistake|error|not\s+(?:mine|ours|right|correct|true|what)"
     r"|never\s+(?:ordered|received|got|agreed|signed|asked)|(?:didn'?t|did\s+not)\s+(?:order|receive|get|agree|sign|ask)"
-    r"|overcharg\w*|double|twice|cancell?ed|disput\w*|fraud\w*|scam\w*)\b)")
+    r"|overcharg\w*|double|twice|cancell?ed|disput\w*|fraud\w*|scam\w*"
+    # מבקר 446 · EEEEEEEE 🟠: «now or ever» / «now and never will» / «now, not later, not ever» = הכחשה גורפת ⇒ מחלוקת.
+    r"|(?:or|nor|not)\s+ever|never\s+will|will\s+never\s+owe|(?:won'?t|will\s+not)\s+ever)\b)")
 _EN_OWE_TIMING = "(?!" + _EN_OWE_WHEN + ")"
 # מושא החוב אחרי «owe». קבוצה אטומית (3.11+), צירוף שמני לפני כינוי: «this invoice yet» לא נסוג ל-«this» לבדו
 # (ואז «invoice yet» לא היה נראה כתואר-זמן). לא מחלוקת: «I don't owe this week» (מועד) · «…owe it to you to answer».

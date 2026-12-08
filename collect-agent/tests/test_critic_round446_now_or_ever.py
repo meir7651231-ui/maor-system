@@ -11,7 +11,6 @@ import pytest
 from app.conversation import Intent, detect
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEE: עיתוי + שלילה גורפת ⇒ unknown במקום מחלוקת")
 @pytest.mark.parametrize("text", ["אני לא חייבת אותה עכשיו ולא בעתיד", "אני לא חייבת את זה עכשיו וגם לא אחר כך",
                                   "אני לא חייבת את זה עכשיו ולא אהיה חייבת", "I don't owe this now or ever",
                                   "I don't owe this now and never will", "I don't owe it now, not later, not ever"])
