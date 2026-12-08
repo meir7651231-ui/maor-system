@@ -20,6 +20,8 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
 const csv = rows => Buffer.from(rows.join('\n') + '\n', 'utf8');
 const ALL = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך תשלום', '9611,בלי מועד א,050-0000611,300,2026-10-01', '9612,בלי מועד ב,050-0000612,410,2026-10-02']);
 const ONE = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון', '9621,עם מועד,050-0000621,300,2026-10-01', '9622,תא ריק,050-0000622,410,']);
+// 3a8f8b1a: «תאריך תשלום» עם מועד עתידי ⇒ השרת מפרש כמועד ומחזיר due_guessed ⇒ שורת «בדקו» במסך
+const GUESS = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך תשלום', '9641,מועד בעתיד,050-0000641,300,2027-06-30']);
 const GOOD = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון', '9631,תקין,050-0000631,300,2026-10-01']);
 
 await waitHealthy(base, srv);
@@ -64,12 +66,24 @@ try {
     const t2 = await warn.textContent();
     ok(t2.includes('חשבונית אחת נקלטה בלי מועד תשלום — לא תצא עליה תזכורת') && t2.includes('9622') && !t2.includes('9621'), 'תא ריק: ' + t2);
     ok(t2.includes('מלאו בשורות האלה') && !t2.includes('לא זוהתה'), 'הנחיה לתא ריק: ' + t2);
+    ok(!r1.due_guessed && await p.getByTestId('csv-due-guessed').count() === 0, 'מועדי עבר ⇒ אסור לפרש כמועד: ' + r1.due_guessed);
+    // 2ב) «תאריך תשלום» עתידי ⇒ פורש כמועד ⇒ שורת «בדקו שזה נכון», בלי אזהרת «בלי מועד»
+    const rg = await upload('guessed.csv', GUESS, 1);
+    ok(rg.due_guessed === 'תאריך תשלום' && rg.no_due.length === 0, 'השרת: ' + JSON.stringify({ g: rg.due_guessed, nd: rg.no_due }));
+    const dg = p.getByTestId('csv-due-guessed'); await dg.waitFor();
+    const tg = await dg.textContent();
+    ok(tg.includes('העמודה «תאריך תשלום» נקראה כמועד התשלום') && tg.includes('ולא התאריך שבו כבר שולם') && tg.includes('«תאריך לתשלום»'), 'שורת due_guessed: ' + tg);
+    ok(await warn.count() === 0, 'אזהרת «בלי מועד» כשהמועד פורש');
+    { const { fails } = await scan(p); ok(!fails.length, `ניגודיות < AA (due_guessed, ${tag}): ` + JSON.stringify(fails.slice(0, 3))); }
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `גלילה רוחבית (due_guessed): ${tag}`);
+    if (out) await res.screenshot({ path: `${out}/csv-due-guessed-${tag}.png` });
     // 3) קובץ תקין ⇒ האזהרה נעלמת
     const r3 = await upload('good.csv', GOOD, 1);
     ok(Array.isArray(r3.no_due) && r3.no_due.length === 0, 'השרת: ' + JSON.stringify(r3.no_due));
     ok(await warn.count() === 0, 'אזהרת «בלי מועד» על קובץ תקין');
+    ok(await p.getByTestId('csv-due-guessed').count() === 0, 'שורת due_guessed על קובץ תקין');
     await ctx.close();
   }
   ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
-  console.log('✓ ייבוא CSV בלי מועד: כל הקובץ ⇒ אזהרה + מספרים + «העמודה לא זוהתה» · תא ריק ⇒ «חשבונית אחת» · קובץ תקין ⇒ בלי אזהרה · 390px · AA · 0 שגיאות');
+  console.log('✓ ייבוא CSV בלי מועד: כל הקובץ ⇒ אזהרה + מספרים + «העמודה לא זוהתה» · תא ריק ⇒ «חשבונית אחת» · «תאריך תשלום» עתידי ⇒ «נקראה כמועד התשלום — בדקו» · קובץ תקין ⇒ בלי אזהרה · 390px · AA · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

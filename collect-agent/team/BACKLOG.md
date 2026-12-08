@@ -137,6 +137,7 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
+- [x] ✅ (מקשר 8.12, גבי עיצוב) `due_guessed` בייבוא CSV ⇒ שורת «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו שזה לא התאריך שבו כבר שולם» במסך הייבוא; `dueGuessedNotice` + e2e `app-csv-no-due.mjs`.
 - [x] ✅ (מקשר 8.12, גבי עיצוב) שמות ספקי SMS הוסרו מהממשק: מודאל התצוגה, הגדרות←ערוצי שליחה, תצוגת SMS ב-/ui ⇒ «ספק ה-SMS». שער: `web/tests/no-sms-provider-names.check.ts` + טקסט כל המסכים ב-`e2e/mobile-390.mjs`.
 - [x] ✅ (Grok 8.12 15:30, גבי עיצוב) סריקת 390px לכל מסכי /app, /ui ועמודי הלקוח: כ-45 יעדים <44px ⇒ 44, טקסט חתוך ביומן היוצאים/בשם הלקוח ⇒ נפתח/נשבר, 0 גלישה אופקית. שער קבוע `web/e2e/mobile-390.mjs` (עם כיול) ב-CI.
 - [x] ✅ **(מנהל 691 — רשימת-היתר לשורות child_process + execFile; xfail הוסר) (מבקר 445 · CCCCCCCC) `web/tests/e2e-procs.check.ts` → `DIRECT_SPAWN`:** המגן (אחרי 689) סורק שורה-שורה ומתיר כל שם שאינו spawn/fork/exec/execSync ⇒ (1) `execFile` **אסינכרוני** (`import { execFile } …` + `execFile('npx', ['vite', 'preview'])`) מפעיל שרת ברקע בלי spawnServer — תהליך יתום; רק execFileSync הוכרז מותר; (2) ייבוא מפוצל על כמה שורות עם כינוי (`import {\n  spawn as launch,\n} from 'node:child_process'` ואז `launch(...)`). אין הפרה בריפו כרגע; חור במגן (גם הישן החמיץ). הצעה: לסרוק את הקובץ כולו (לא שורה-שורה) לייבוא מ-child_process ולאסור כל שם מלבד execFileSync. xfail ×2: `tests/test_critic_round445_e2e_guard_bypass.py`. [בעלים: עיצוב]

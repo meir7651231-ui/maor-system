@@ -31,3 +31,17 @@ export function noDueNotice(numbers: readonly unknown[] | null | undefined, impo
   const cap = Math.max(1, Math.floor(max));
   return { count, headline, shown: all.slice(0, cap), more: Math.max(0, count - cap), hint };
 }
+
+/** גבי עיצוב 8.12 (מקשר; גבי חיבורים 3a8f8b1a): כותרת עמומה כמו «תאריך תשלום» — מועד, או היום שבו כבר שולם? השרת
+ *  מפרש אותה כמועד רק כשהנתונים מראים זאת (ערך בעתיד, אחרי תאריך המסמך, אין עמודת מועד/סטטוס/שולם) ומחזיר את שם
+ *  העמודה ב-`due_guessed`. בעל העסק צריך לראות שזו פרשנות, ולוודא לפני שמאשר תזכורות. null ⇒ אין מה להציג. */
+export interface DueGuessedNotice { column: string; headline: string; hint: string }
+export function dueGuessedNotice(column: unknown): DueGuessedNotice | null {
+  const c = typeof column === 'string' ? column.trim().replace(/\s+/g, ' ').slice(0, 60) : '';
+  if (!c) return null;
+  return {
+    column: c,
+    headline: `העמודה «${c}» נקראה כמועד התשלום — התאריך שעד אליו הלקוח צריך לשלם`,
+    hint: 'לפני שמאשרים תזכורות, בדקו שזה אכן המועד לתשלום ולא התאריך שבו כבר שולם. כדי שלא יהיה ספק, בייבוא הבא קראו לעמודה «תאריך לתשלום».',
+  };
+}

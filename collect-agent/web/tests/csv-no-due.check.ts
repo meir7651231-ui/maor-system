@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { noDueNotice, NO_DUE_MAX_SHOWN } from '../src/lib/csvNoDue.ts';
+import { dueGuessedNotice, noDueNotice, NO_DUE_MAX_SHOWN } from '../src/lib/csvNoDue.ts';
 
 test('אין מה להציג: שדה חסר (שרת ישן) / null / רשימה ריקה / לא מערך', () => {
   for (const v of [undefined, null, [], 'x' as unknown as string[], {} as unknown as string[]]) assert.equal(noDueNotice(v, 5), null);
@@ -42,4 +42,23 @@ test('מגן מקור: Settings מציג את no_due דרך noDueNotice, כאז�
   assert.match(src, /data-testid="csv-no-due"/);
   assert.match(src, /role="alert"[^>]*data-testid="csv-no-due"/);
   assert.match(src, /no_due\?: string\[\]/);   // הטיפוס של מצב המסך כולל את השדה
+});
+
+// גבי עיצוב 8.12 (מקשר; חיבורים 3a8f8b1a): due_guessed — עמודה עמומה שפורשה כמועד
+test('due_guessed: שם העמודה ⇒ שורה ברורה עם שם העמודה ומה לבדוק; ריק/חסר/לא-מחרוזת ⇒ null', () => {
+  const n = dueGuessedNotice('תאריך תשלום')!;
+  assert.equal(n.headline, 'העמודה «תאריך תשלום» נקראה כמועד התשלום — התאריך שעד אליו הלקוח צריך לשלם');
+  assert.match(n.hint, /ולא התאריך שבו כבר שולם/);
+  assert.match(n.hint, /«תאריך לתשלום»/);
+  for (const v of ['', '   ', undefined, null, 7, {}]) assert.equal(dueGuessedNotice(v), null, String(v));
+  assert.equal(dueGuessedNotice('  payment   date ')!.column, 'payment date');
+  assert.ok(dueGuessedNotice('x'.repeat(500))!.column.length <= 60, 'שם ארוך מקוצץ');
+  assert.doesNotMatch(n.headline + n.hint, /due|CSV|parse|פורש|header|כותרת/i, 'בלי ז׳רגון');
+});
+test('הגנת-מקור: מסך הייבוא מציג due_guessed (api.ts + Settings)', () => {
+  const api = readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
+  const st = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');
+  assert.match(api, /due_guessed\?: string/);
+  assert.match(st, /dueGuessedNotice\(csv\.due_guessed\)/);
+  assert.match(st, /data-testid="csv-due-guessed"/);
 });

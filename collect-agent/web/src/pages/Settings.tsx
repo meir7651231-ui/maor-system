@@ -3,7 +3,7 @@ import { useApp } from '../store.tsx';
 import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
-import { noDueNotice } from '../lib/csvNoDue.ts';
+import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
 import { RULES } from '../lib/domain.ts';
 import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
@@ -53,7 +53,7 @@ export function Settings() {
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [csvErr, setCsvErr] = useState<string | null>(null);
-  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
+  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; due_guessed?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
 
   // הפעלה 143: בחי הטופס נטען מהשרת פעם אחת בכניסה למסך. קודם האפקט היה תלוי גם ב-mockForm, שמתחלף בכל
   // רענון ברקע (שם העסק מהשרת) ⇒ GET /settings נוסף שדרס את מה שהמשתמש כבר הקליד, ו«שמירה» נשארה כבויה.
@@ -222,6 +222,11 @@ export function Settings() {
             {csv.rejected.length > 0 && <ul className="mt-1 text-xs text-critical-ink">{csv.rejected.map(r => <li key={r.row}>שורה <span className="num">{r.row}</span>: {r.reason}</li>)}</ul>}
             {csv.date_order === 'mdy' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 התאריכים בקובץ זוהו בפורמט אמריקאי (חודש/יום) ונקראו כך. אם זו טעות — ייצאו מחדש בפורמט YYYY-MM-DD.</p>}
             {csv.date_order === 'mixed' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 בקובץ יש גם יום/חודש וגם חודש/יום — שורות עם תאריך דו-משמעי נדחו.</p>}
+            {(() => { const dg = dueGuessedNotice(csv.due_guessed); return dg && (
+              // 3a8f8b1a: «תאריך תשלום» פורש כמועד — פרשנות, לא ודאות ⇒ בעל העסק מאמת לפני אישור תזכורות
+              <div role="status" className="mt-1 rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900" data-testid="csv-due-guessed">📅 <b>{dg.headline}</b>
+                <p className="mt-0.5 text-ink-700">{dg.hint}</p>
+              </div>); })()}
             {(() => { const nd = noDueNotice(csv.no_due, csv.imported); return nd && (
               <div role="alert" className="mt-1 text-xs text-critical-ink" data-testid="csv-no-due">📅 <b>{nd.headline}</b>:{' '}
                 <span className="num" dir="ltr">{nd.shown.join(', ')}</span>{nd.more > 0 && <> ועוד <span className="num">{nd.more}</span></>}
