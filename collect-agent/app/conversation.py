@@ -1454,6 +1454,13 @@ _extend(Intent.DISPUTE,
         r"^\W*(?:אבל\s+)?(?:אני\s+)?(?:כבר\s+)?(?:ביטלתי|ביטלנו)(?:\s+(?:את\s+)?(?:זה|זאת|הכל|הכול))?\W*$",
         r"(?:לא|אינני)\s+(?:מכיר|מכירה|מכירים|יודע|יודעת)\s+(?:את\s+|על\s+)?(?:ה)?(?:חוב|חיוב|חשבונית|חשבון|סכום)(?![\w])",
         r"אין\s+(?:לי|לנו)\s+(?:שום\s+)?(?:מושג|שמצ)\s+(?:על\s+|ממה\s+|מאיפה\s+)?(?:מה\s+|מאיפה\s+)?(?:ה)?(?:חוב|חיוב|חשבונית|סכום)(?![\w])")
+# מנהל 688 · גבי מנוע 8.12: «זה גם/בכלל לא שלי», «החשבונית הזו לא שלי», «החשבון/החיוב לא שלי» ⇒ היו unknown (רק «זה לא
+# שלי» / «החשבונית לא שלי» נתפסו) — וכך גם בהודעה מעורבת עם תיקון פרט («…, והחשבונית בכלל לא שלי» ⇒ ✏️ בלבד).
+_DEMO = r"(?:\s+(?:הזה|הזו|הזאת|הזאתי))?"
+_NOT_MINE = r"\s+(?:גמ\s+|בכלל\s+|ממש\s+|באמת\s+|פשוט\s+)?לא\s+(?:שלי|שלנו)(?![\w])"
+_extend(Intent.DISPUTE,
+        r"(?<![\w])ו?(?:זה|זאת|זו|ה(?:חשבונית|חשבוניות|חשבונ|חוב|חיוב|סכומ|תשלומ)" + _DEMO + ")" + _NOT_MINE)
+_extend(Intent.WRONG_PERSON, r"(?<![\w])ו?ה(?:טלפונ|מספר|פלאפונ|נייד)" + _DEMO + _NOT_MINE)
 _extend(Intent.LEGAL,
         r"\b(?:report(?:ing)?|call(?:ing)?|go(?:ing)?\s+to)\s+(?:you\s+to\s+)?the\s+police\b", r"\bi'?ll\s+call\s+the\s+police\b")
 _extend(Intent.DISTRESS,
@@ -4991,7 +4998,18 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # יוצאת דרך CRISIS_TAG (inbox._send_crisis), לא דרך auto_send.
             auto_send=False,
             tags=d.tags + ("protective_floor",),
-            owner_actions=d.owner_actions + (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",))
+            # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
+            owner_actions=d.owner_actions + (() if detail_only else
+                                             (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
+    if t and d.intent in (Intent.THANKS, Intent.PROMISE) and "detail_correction" not in d.tags \
+            and _detail_fix_only(t, ctx):
+        # מנהל 688: «הכתובת שלי אצלכם לא נכונה, תתקנו בבקשה תודה» ⇒ thanks («אישר/ה קבלה», בלי כרטיס) ו«…, אשלם מחר» ⇒
+        # הבטחה — בקשת התיקון (הגנת הפרטיות §14, עד 30 יום) נבלעה. ההבטחה/התודה נשמרות; מתווסף כרטיס ✏️, לא מחלוקת.
+        d = replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
+                    tags=d.tags + ("detail_correction",),
+                    owner_summary=f"✏️ ביקש/ה גם לתקן פרט אישי (לא מחלוקת על החוב). {d.owner_summary}",
+                    owner_actions=d.owner_actions + (
+                        "לעדכן את הפרט ברשומות (בקשת תיקון — חוק הגנת הפרטיות §14, עד 30 יום) ולאשר ללקוח",))
     if t and d.intent == Intent.PROMISE and _promise_hostile_tail(t):
         # מבקר סבב 159: «when I get paid then I'm done with you people», «…on the 10th I'm cancelling the lessons»,
         # «…I promise nothing», «כשאקבל משכורת אני מבטל את החוג» ⇒ הבטחה שקטה (טיוטת «עד איזה תאריך?» בלי כרטיס),
