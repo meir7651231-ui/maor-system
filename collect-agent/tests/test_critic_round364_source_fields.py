@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import gi_doc
+from tests.conftest import gi_doc, no_links
 
 
 def _sync(svc, fake_gi, **kw):
@@ -47,4 +47,4 @@ def test_unknown_api_currency_not_sent(svc, fake_gi):
     _sync(svc, fake_gi, currency="XYZ")
     rows = svc.db.q("SELECT id FROM reminders")
     msgs = svc.preview(rows[0]["id"])["messages"] if rows else []
-    assert not any("XYZ" in m["body"] for m in msgs)
+    assert not any("XYZ" in no_links(m["body"]) for m in msgs)   # 684: בלי הטוקן האקראי

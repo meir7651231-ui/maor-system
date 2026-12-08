@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from app import compliance
-from tests.conftest import gi_doc
+from tests.conftest import gi_doc, no_links
 
 
 def _set(svc, **kw):
@@ -49,7 +49,8 @@ def _preview(svc, fake_gi, name):
 def test_hhh_phone_in_name_dropped_and_signalled(svc, fake_gi, name):
     pv = _preview(svc, fake_gi, name)
     assert pv["block_reason"] is None and pv["messages"]
-    assert not any("555" in m["body"] or "999 9999" in m["body"] or "0501234567" in m["body"] for m in pv["messages"])
+    bodies = [no_links(m["body"]) for m in pv["messages"]]
+    assert not any("555" in b or "999 9999" in b or "0501234567" in b for b in bodies)
     assert pv.get("name_omitted") is True
 
 
@@ -58,3 +59,14 @@ def test_hhh_short_digits_keep_name(svc, fake_gi, name):
     pv = _preview(svc, fake_gi, name)
     sms = [m["body"] for m in pv["messages"] if m["channel"] == "sms"][0]
     assert ": שלום, חשבונית" not in sms
+
+
+def test_mgr684_random_code_with_555_is_not_a_leak(svc, fake_gi, monkeypatch):
+    """מנהל 684 (שחזור דטרמיניסטי של הנפילה מ-683): קוד קצר אקראי שיצא «5555555» אינו דליפת טלפון מהשם."""
+    from app import service
+    monkeypatch.setattr(service.secrets, "choice", lambda seq: "5")
+    pv = _preview(svc, fake_gi, "0501234567 דנה")
+    sms = [m["body"] for m in pv["messages"] if m["channel"] == "sms"][0]
+    assert "/p/5555555" in sms                       # התנאי שהפיל את הבדיקה הישנה באמת מתקיים
+    assert "555" not in no_links(sms) and "0501234567" not in sms
+    assert pv.get("name_omitted") is True

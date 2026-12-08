@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 
 import httpx
@@ -162,3 +163,13 @@ def _open_review_off_by_default(monkeypatch, request):
 def customer_sent(svc) -> list:
     """מה שיצא **ללקוחות** (בלי התראות לבעל העסק, audience='owner' — למשל מייל על כרטיס דחוף, מבקר סבב 99)."""
     return [m for m in svc.sender.sent if m.get("audience") != "owner"]
+
+
+_LINK_RE = re.compile(r"https?://\S+")
+
+
+def no_links(body: str) -> str:
+    """מנהל 684: גוף הודעה בלי הקישורים. הקוד הקצר (/p/…, 7 תווי base62) וטוקן ההסרה (/u/…, 22 תווים) אקראיים
+    ⇒ בדיקת «המחרוזת הקצרה X לא מופיעה בגוף» נופלת במקרה כש-X יוצא בתוך הטוקן (הפעלה 119: "300"; 683: "555").
+    בדיקות היעדר של מחרוזת קצרה (ספרות/אותיות לטיניות) בגוף הודעה — דרך הפונקציה הזו."""
+    return _LINK_RE.sub("", body)

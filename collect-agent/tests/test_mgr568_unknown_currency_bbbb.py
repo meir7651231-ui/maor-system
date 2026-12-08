@@ -12,7 +12,7 @@ from app import csv_import
 from app.integrations.base import parse_currency
 from app.integrations.ezcount import map_ezcount_doc
 from app.integrations.icount import map_icount_doc
-from tests.conftest import gi_doc
+from tests.conftest import gi_doc, no_links
 
 BAD = ["XYZ", "xyz", "XXX", "XTS", "XAU", "ABC", "FOO", "BTC", "PAY", "WIN", "SMS"]
 GOOD = ["CHF", "jpy", "CAD", "AUD", "TRY", "XAF", "XOF", "ZAR", "SEK"]
@@ -36,7 +36,7 @@ def test_api_unknown_currency_malformed_card_no_reminder(svc, fake_gi):
     svc.sync()
     svc.plan()
     assert [r["currency"] for r in svc.db.q("SELECT currency FROM invoices")] == ["ILS"]
-    bodies = [m["body"] for r in svc.db.q("SELECT id FROM reminders")
+    bodies = [no_links(m["body"]) for r in svc.db.q("SELECT id FROM reminders")   # 684: בלי הטוקן האקראי
               for m in svc.preview(r["id"])["messages"]]
     assert bodies and not any("XYZ" in b for b in bodies)
     assert svc.db.one("SELECT 1 FROM messages WHERE intent='doc_malformed'")
