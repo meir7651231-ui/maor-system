@@ -4996,8 +4996,35 @@ def writes_english(text: str) -> bool:
     return bool(text) and not _HEB_LETTER.search(text) and bool(_LATIN_WORD.search(text))
 
 
+# מנהל 699 (מבקר 452 LLLLLLLL): «מעורב ⇒ עברית» החמיץ לקוח שכותב באנגלית ורק חותם / מצטט בעברית — «how can I pay?
+# - דנה», «…invoice חשבונית 1002?», «sent from my iPhone / נשלח מה-iPhone שלי» ⇒ ב-safe_auto הטיוטה העברית יצאה לבד.
+# להודעה **הנכנסת** מכריעים לפי השפה השולטת: מורידים מה שאינו עדות לשפת הלקוח (שורות ציטוט «>», חתימת מכשיר,
+# «חשבונית <מספר>», שם הלקוח / איש הקשר / העסק) וסופרים מילים. אנגלית = לא נשארה מילה עברית (כמו הודעה לטינית
+# נקייה), או שהמילים הלטיניות לפחות פי 3 מהעבריות שנשארו. הטעות האפשרית היא לכיוון הבטוח בלבד (כרטיס «לתרגם/לערוך» במקום שליחה לבד). «ok תודה», «איך משלמים?
+# invoice 1», «שילמתי ב-PayPal» ⇒ עברית כמו קודם. `writes_english` (הכלל המחמיר) נשאר לגוף **היוצא** (inbox, 698).
+_QUOTED_LINE = re.compile(r"(?m)^\s*>.*$")
+_DEVICE_SIG = re.compile(
+    r"(?i)נשלח\s+מ(?:ה|תו[ךכ]\s+ה?)?[\s\-־–]*(?:iphone|ipad|android|galaxy|samsung|xiaomi|outlook|gmail|אייפו[ןנ]|אייפד|"
+    r"אנדרואיד|גלקסי|סמסונג|שיאומי|הנייד|הטלפו[ןנ]|המכשיר|הסלולרי)(?:\s+שלי)?")
+_DOC_QUOTE = re.compile(r"(?:חשבוני(?:ת|ות)|חשבו[ןנ]|קבלה|קבלות|מסמ[ךכ]|מספר|מס['׳]?)(?:\s+(?:מספר|מס['׳]?))?\s*#?\s*\d[\d/\-]*")
+_HEB_WORD = re.compile(r"[\u05D0-\u05EA]+")
+
+
+def customer_writes_english(text: str, ctx: Context) -> bool:
+    """ההודעה הנכנסת באנגלית — לפי השפה השולטת, אחרי הסרת חתימה / ציטוט / שמות (מנהל 699)."""
+    if not text or not _LATIN_WORD.search(text):
+        return False
+    if not _HEB_LETTER.search(text):
+        return True
+    t = _DOC_QUOTE.sub(" ", _DEVICE_SIG.sub(" ", _QUOTED_LINE.sub(" ", _INVIS.sub("", text))))
+    names = {w for n in (ctx.customer_name, ctx.business, *ctx.doc_contacts) for w in _HEB_WORD.findall(n or "")}
+    heb = sum(1 for w in _HEB_WORD.findall(t) if w not in names)
+    lat = len(_LATIN_WORD.findall(t))
+    return lat >= 1 and lat >= 3 * heb
+
+
 def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
-    if not d.reply or CRISIS_TAG in d.tags or not writes_english(text):
+    if not d.reply or CRISIS_TAG in d.tags or not customer_writes_english(text, ctx):
         return d
     tmpl = EN_APPROVED_TEMPLATES.get(d.intent)
     if tmpl:

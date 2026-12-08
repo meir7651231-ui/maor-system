@@ -20,7 +20,6 @@ AUTO = Context(today=date(2026, 12, 7), business="סטודיו נוגה", custom
                payment_link="https://pay.example/x", policy=OwnerPolicy(approval_mode="safe_auto"))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLL: אנגלית + חתימה/ציטוט עברי ⇒ טיוטה עברית יוצאת לבד")
 @pytest.mark.parametrize("text", ["how can I pay? - דנה", "Hi, how can I pay invoice חשבונית 1002?",
                                   "who is this? sent from my iPhone / נשלח מה-iPhone שלי"])
 def test_english_with_hebrew_signature_held(text):
