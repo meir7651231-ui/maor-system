@@ -10,14 +10,12 @@ import pytest
 from app.conversation import Intent, detect
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAA: «I don't owe this» לא מזוהה כמחלוקת")
 @pytest.mark.parametrize("text", ["I don't owe this", "I do not owe this", "I dont owe this money",
                                   "I don't owe this amount", "my address is wrong and I don't owe this"])
 def test_en_dont_owe_this_is_dispute(text):
     assert Intent.DISPUTE in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAA: תזכורות לא מושהות אחרי «I don't owe this»")
 def test_en_dont_owe_this_pauses(svc):
     svc.sync()
     svc.plan()

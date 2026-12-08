@@ -1409,6 +1409,17 @@ _extend(Intent.COPY_REQUEST,
 # ═══ critic סבב 121: ניסוחים יומיומיים בסיסיים (5 לכל כוונה מגינה) שלא נתפסו כלל ═══
 _extend(Intent.DISPUTE,
         r"\bi\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b", r"\bi\s+owe\s+(?:you\s+|u\s+)?nothing\b",
+        # מנהל 689 (מבקר 444 · AAAAAAAA): «I don't owe this / that / it / this money / the full amount / any of this /
+        # a penny», «we don't owe you anything», «I don't think I owe this» ⇒ UNKNOWN בלי השהיה — התזכורות המשיכו
+        # ללקוח שחולק על החוב. שאלה («do I owe this?», «don't I owe this?») לא נתפסת: נדרש «I/we don't owe».
+        # לא מחלוקת: «I don't owe this week» (מועד) · «I don't owe it to you to answer» (ביטוי).
+        r"\b(?:i|we)\s+(?:don'?t|do\s+not)\s+owe\s+(?:(?:you|u)\s+)?(?:(?:this|that|it|these|those|them)"
+        r"(?!\s+(?:(?:week|month|year|time)\b(?!'s)|to\s+(?:you|u|him|her|them|anyone|anybody)\b))"
+        r"|(?:the|this|that|any|your)\s+(?:\w+\s+)?(?:amount|money|bill|invoice|debt|sum|charge|charges|payment|fee|fees)"
+        r"|any\s+of\s+(?:this|that|it|these|those)|a\s+(?:single\s+)?(?:thing|penny|cent|dime|shekel|dollar))\b",
+        r"\bwe\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b",
+        r"\bwe\s+owe\s+(?:you\s+|u\s+)?nothing\b",
+        r"\b(?:i|we)\s+(?:don'?t|do\s+not)\s+(?:think|believe|agree)\s+(?:that\s+)?(?:i|we)\s+owe\b",
         r"\b(?:i|we)\s+(?:already\s+)?cancell?ed(?:\s+(?:it|this|that))?\W*$",
         r"^\W*(?:אבל\s+)?(?:אני\s+)?(?:כבר\s+)?(?:ביטלתי|ביטלנו)(?:\s+(?:את\s+)?(?:זה|זאת|הכל|הכול))?\W*$",
         r"(?:לא|אינני)\s+(?:מכיר|מכירה|מכירים|יודע|יודעת)\s+(?:את\s+|על\s+)?(?:ה)?(?:חוב|חיוב|חשבונית|חשבון|סכום)(?![\w])",
