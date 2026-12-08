@@ -9,7 +9,7 @@
 // דרישה: npm run build. הרצה: node e2e/app-plan-expired.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, checkNoticeActions } from './lib.mjs';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, checkNoticeActions, trackApi } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8276, base = `http://127.0.0.1:${PORT}`;
@@ -69,6 +69,7 @@ try {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
   const p = await ctx.newPage();
+  const net = trackApi(p, base);   // מנהל 681 → QA: networkidle אחרי ניווט hash חוזר מיד
   p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   p.on('response', x => { if (x.status() >= 400) errors.push(`${x.status()} ${x.url()}`); });
@@ -87,7 +88,10 @@ try {
   if (out) { await card.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-plan-expired-390.png`, fullPage: true }); }
   // ההצעה שפגה לא מוצגת כהצעה לאישור
   await p.goto(`${base}/app/#/inbox`);
-  await p.waitForLoadState('networkidle');
+  // מנהל 681 → QA: ניווט hash ⇒ networkidle חוזר מיד, ו«0 טיוטות» עבר גם לפני שהתיבה נטענה (בדיקה ריקה).
+  //   עכשיו: שקט אמיתי ב-API + התיבה מצוירת (רשימה או «אין תשובות») — רק אז סופרים.
+  await net.quiet();
+  await p.locator('[data-testid="drafts"], :text("אין תשובות שמחכות לך")').first().waitFor();
   ok(await p.getByTestId('drafts').getByText(A.name).count() === 0, 'טיוטת ההצעה שפגה מוצגת ב«תשובות לקוחות»');
 
   // ── 4: «מאשר» על הצעה שפגה ⇒ אין הסדר חי
