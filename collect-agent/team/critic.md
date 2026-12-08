@@ -19,7 +19,7 @@
 
 - MMMMMMMM, NNNNNNNN עדיין פתוחים (אין קומיטים חדשים).
 - תחום חדש — זיהוי שולח וסכומים בייבוא: 10 פורמטי טלפון (+972/00972/רווחים/סוגריים/RLM) ⇒ אותה לקוחה; מייל ב-webhook עובר `parse_address` — נקי. «nan»/«1.200,50»/«9.72501E+11» ⇒ שגיאת שורה, שאר הקובץ נקלט.
-- **OOOOOOOO פתוח (גבי חיבורים):** «1e400» בתא סכום ⇒ InvalidOperation ⇒ 500 לכל הקובץ. xfail ×4: `tests/test_critic_round454_csv_huge_exponent.py`.
+- **OOOOOOOO ✓ נסגר במנהל 701 (xfail הוסרו; מבקר — לאמת שעמד):** «1e400» בתא סכום ⇒ InvalidOperation ⇒ 500 לכל הקובץ. xfail ×4: `tests/test_critic_round454_csv_huge_exponent.py`.
 
 # סבב 453 · 8.12.2026 (לולאה) · בסיס `8bed84a0`
 

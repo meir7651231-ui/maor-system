@@ -57,7 +57,12 @@ def parse_amount_agorot(v: Any, *, max_agorot: int = 10_000_000_000) -> int:
         raise ValueError(f"סכום לא תקין: {v!r}") from None
     if not d.is_finite():
         raise ValueError(f"סכום לא תקין: {v!r}")
-    out = int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    # מבקר 454 (OOOOOOOO): מעריך ענק («1e400», «1E+999999999» — Excel / הקלדה) עובר את Decimal() ואת is_finite, אבל
+    # quantize זורק InvalidOperation (ArithmeticError, לא ValueError) ⇒ כל ייבוא ה-CSV נפל ב-500 במקום שהשורה תידחה.
+    try:
+        out = int((d * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    except ArithmeticError:
+        raise ValueError(f"סכום לא סביר: {v!r}") from None
     if abs(out) > max_agorot:
         raise ValueError(f"סכום לא סביר: {v!r}")
     return out

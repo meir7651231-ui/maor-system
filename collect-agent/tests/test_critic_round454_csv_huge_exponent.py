@@ -7,6 +7,7 @@ ValueError) ⇒ **כל** הייבוא נופל ב-500 בלי הודעה
 תופסים רק ValueError / UnicodeDecodeError). אף שורה לא נקלטת ובעל העסק לא יודע איזו שורה. סכום פגום אחר ⇒ השורה נדחית.
 בעלים: גבי חיבורים · `app/csv_import.py` → `_amount_cell` / `_agorot` (Decimal עם מעריך ענק).
 הצעה: לתפוס `decimal.InvalidOperation` (ArithmeticError) ⇒ ValueError «סכום לא סביר: '<ערך>'».
+נסגר במנהל 701 (`parse_amount_agorot` — חריגת Decimal ⇒ ValueError «סכום לא סביר»); ה-xfail הוסרו.
 """
 import pytest
 from fastapi.testclient import TestClient
@@ -23,14 +24,12 @@ def api(svc):
     return TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH, raise_server_exceptions=False)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOO: מעריך ענק ⇒ InvalidOperation מפיל את כל הקובץ")
 @pytest.mark.parametrize("amt", ["1e400", "1E+999999999"])
 def test_huge_exponent_row_error(amt):
     r = csv_import.parse(HDR + f"2002,יוסי לוי,052-1234567,{amt}\n")
     assert len(r.invoices) == 1 and [e["row"] for e in r.errors] == [3]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOO: /import/csv ⇒ 500 במקום ייבוא עם שגיאת שורה")
 @pytest.mark.parametrize("path", ["/import/csv", "/settings/source/csv"])
 def test_huge_exponent_http_row_error(svc, api, path):
     r = api.post(path, content=(HDR + "2002,יוסי לוי,052-1234567,1e400\n").encode())
