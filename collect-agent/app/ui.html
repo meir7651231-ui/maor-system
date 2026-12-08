@@ -32,7 +32,7 @@ max-width:1200px;margin:0 auto}
 .item.sel{outline:2px solid var(--brand)}
 .qf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.qf button{min-height:32px;padding:4px 10px;font-size:13px}
 .qf button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
-#qmore button,#dmore button{width:100%;margin-top:8px}.find{width:100%;min-height:36px;margin-bottom:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;box-sizing:border-box}.row{display:flex;justify-content:space-between;gap:8px}
+#qmore button,#dmore button,.lmore button{width:100%;margin-top:8px}.lmore button{min-height:40px}.find{width:100%;min-height:36px;margin-bottom:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;font:inherit;box-sizing:border-box}.row{display:flex;justify-content:space-between;gap:8px}
 .chip{background:var(--chip);border-radius:999px;padding:2px 8px;font-size:12px;color:var(--muted)}
 .chip.pending{background:var(--warn-bg);color:var(--warn)}.chip.blocked{color:var(--bad)}
 .previews{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -70,6 +70,13 @@ button.resume{margin-inline-start:6px;padding:4px 10px;min-height:32px;font-size
 .sk.w{width:60%}.sk.big{height:24px;width:50%;margin-bottom:8px}.skitem{display:grid;gap:10px}
 @keyframes sk{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}}
+#ni{border-color:var(--warn);margin-bottom:12px}#ni[hidden],#niDone[hidden]{display:none}#ni ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+#ni li{border-inline-start:4px solid var(--muted);background:var(--chip);border-radius:10px;padding:10px 12px}#ni li.warn{border-inline-start-color:var(--warn);background:var(--warn-bg)}
+#ni .t{font-weight:700;line-height:1.35}#ni .b{font-size:13px;line-height:1.65;margin-top:4px;white-space:pre-line;word-break:break-word}
+#ni .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}#ni .acts button{min-height:40px;width:auto;margin:0}
+.pill{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--warn);background:var(--card);color:var(--ink);font-size:13px;font-weight:700;text-decoration:none}
+.pill:hover{background:var(--warn-bg)}.pill:focus-visible,#ni li:focus-visible,.lmore+* li:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+li[tabindex="-1"]:focus{outline:2px solid var(--brand);outline-offset:2px}
 #ol{border-color:var(--warn);margin-bottom:12px}#ol[hidden]{display:none}#ol ul{list-style:none;margin:0;padding:0}
 #ol li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 #ol li .who{flex:1;min-width:180px}#ol li .mk{display:flex;gap:6px}#ol li .mk button{min-height:36px;padding:4px 12px;font-size:14px}
@@ -113,6 +120,12 @@ button.resume{margin-inline-start:6px;padding:4px 10px;min-height:32px;font-size
   <div class="note" id="csvWarn" role="status" hidden><span id="csvMsg"></span> <a href="/app/#/settings?s=csv" id="csvLink">ייבוא קובץ ←</a></div>
   <!-- critic סבב 151: «דורש טיפול שלך» היה רק מספר ב-/ui — הרשימה והפעולות נמצאות ב-/app/ (אותה התחברות) -->
   <div class="note" id="oiNote" role="status" hidden><span id="oiMsg"></span> <a href="/app/#/dashboard" id="oiLink">במסך הניהול ←</a></div>
+  <!-- גבי עיצוב 8.12 (Grok): כרטיסי «דורש טיפול שלך» גם ב-/ui — כמו /app/ (Dashboard · NeedsYou): אייקון, כותרת, פס טון,
+       גלולת יומן הלקוח, «✓ טופל» בשתי לחיצות. כרטיסי הכרעה (שיוך/חסימה/סגירה) ⇒ קישור להכרעה במסך הניהול -->
+  <section class="card" id="ni" hidden aria-labelledby="niH"><h2 id="niH" tabindex="-1">דורש טיפול שלך</h2>
+    <p class="slogan">גבי עצר כאן ומחכה להחלטה שלך. «✓ טופל» = לחיצה כפולה.</p>
+    <ul id="niList"></ul><div id="niMore" class="lmore"></div><div class="err" id="niErr" role="alert"></div></section>
+  <div class="note" id="niDone" role="status" hidden></div>
   <!-- critic סבב 177: עצירת שליחה אחרי שחזור מגיבוי — עד היום רק API (POST /owner/restore-hold/release); ב-/ui לא נראתה
        בכלל. כרטיס קבוע כל עוד העצירה פעילה (לא נסגר ב«טופל»), עם תיעוד ≥5 תווים ושחרור (בעל העסק בלבד — השרת אוכף) -->
   <section class="card" id="rh" hidden role="alert" aria-labelledby="rhH"><h2 id="rhH">🛑 המערכת שוחזרה מגיבוי — השליחה ללקוחות עצורה</h2>
@@ -125,23 +138,23 @@ button.resume{margin-inline-start:6px;padding:4px 10px;min-height:32px;font-size
   <div class="kpis" id="kpis"></div>
   <section class="card" id="ol" hidden aria-labelledby="olH"><h2 id="olH"></h2>
     <p class="slogan">לפני תזכורת ראשונה: מה עדיין פתוח, ומה כבר שולם בביט, במזומן או בהעברה? על מה שלא סימנתם לא תצא תזכורת.</p>
-    <ul id="olList"></ul><div class="decide"><button class="primary" id="olOk" disabled>אישור (0)</button><button id="olAll">הכול עדיין פתוח</button></div>
+    <ul id="olList"></ul><div id="olMore" class="lmore"></div><p class="slogan" id="olHid" data-testid="ui-ol-hidden-marked" hidden></p><div class="decide"><button class="primary" id="olOk" disabled>אישור (0)</button><button id="olAll">הכול עדיין פתוח</button></div>
     <div class="err" id="olErr" role="alert"></div></section>
   <div class="note" id="olDone" role="status" hidden></div>
   <section class="card" id="cm" hidden aria-labelledby="cmH"><h2 id="cmH"></h2>
     <p class="slogan">גבי קרא, סיכם והכין מענה. עד שתענו או תסגרו, לא יוצאות ללקוח הזה תזכורות. שום מענה לא נשלח בלי אישור שלכם.</p>
-    <ul id="cmList"></ul><div class="err" id="cmErr" role="alert"></div></section>
+    <ul id="cmList"></ul><div id="cmMore" class="lmore"></div><div class="err" id="cmErr" role="alert"></div></section>
   <div class="note" id="cmDone" role="status" hidden></div>
   <!-- מנהל 324: מרשם בקשות עיון/תיקון/מחיקה (חוק הגנת הפרטיות §13–14) גם ב-/ui — עד היום רק ב-/app/ (מנהל 321) -->
   <section class="card" id="ds" hidden aria-labelledby="dsH"><h2 id="dsH"></h2>
     <p class="slogan">לפי חוק הגנת הפרטיות צריך להשיב תוך 30 יום. «✓ טופל» על ההתראה סוגר רק את ההודעה; הבקשה נסגרת כאן, עם תיעוד קצר של מה נעשה.</p>
-    <ul id="dsList"></ul><div class="err" id="dsErr" role="alert"></div></section>
+    <ul id="dsList"></ul><div id="dsMore" class="lmore"></div><div class="err" id="dsErr" role="alert"></div></section>
   <div class="note" id="dsDone" role="status" hidden></div>
   <!-- מנהל 336: כרטיס «הסדרי תשלומים» גם ב-/ui (קריאה בלבד) — עד היום רק ב-/app/ (מנהל 334). הסדר שאושר נעלם מהמסך
        הפשוט, והסדר שהוחמץ (התזכורות חזרו) לא הוסבר בשום מקום -->
   <section class="card" id="pl" hidden aria-labelledby="plH"><h2 id="plH">הסדרי תשלומים</h2>
     <p class="slogan">הסדרים שאישרתם — כמה כבר שולם ומה התשלום הבא.</p>
-    <ul id="plList"></ul><div class="err" id="plErr" role="alert"></div></section>
+    <ul id="plList"></ul><div id="plMore" class="lmore"></div><div class="err" id="plErr" role="alert"></div></section>
   <section class="card"><div class="row"><h2>חובות פתוחים וסטטוס תזכורות</h2><span class="slogan" id="today"></span></div><input type="search" class="find" id="dFind" placeholder="חיפוש לפי שם לקוח, מספר חשבונית או טלפון" aria-label="חיפוש בחובות" autocomplete="off" hidden><div class="qf" id="df" role="group" aria-label="סינון החובות"></div>
     <div class="tbl"><table><thead><tr><th>לקוח</th><th>חשבונית</th><th>סכום</th><th>מועד</th><th>איחור</th>
     <th>תזכורות שנשלחו</th><th>סטטוס אחרון</th></tr></thead><tbody id="debts"></tbody></table></div><div id="dmore"></div></section>
@@ -224,6 +237,7 @@ const heldAge=r=>{const s=r.queued_since,n=r.queued_days_left;if(r.queued_reason
   return ` · בתור מאז ${+s.slice(8,10)}.${+s.slice(5,7)} · ${n===0?"תחזור לאישור בסבב הבא":n===1?"עוד יום אחד עד שתחזור לאישור":`עוד ${n} ימים עד שתחזור לאישור`}`};
 const chipOf=r=>r.amount_drift?DRIFT:r.block_reason&&!(REAPPROVE[r.block_reason]&&r.status!=="pending_approval")?why(r.block_reason):(r.status==="approved"&&HELD[r.queued_reason]&&HELD[r.queued_reason]+heldAge(r))||STATUS[r.status]||r.status;
 let sel=null,shown=null,pvHash=null;
+const LPAGE=50;let lLim={},niItems=[],niBusy=null;   // גבי עיצוב 8.12: «הצגת עוד» + כרטיסי ההתראות (ראו lpage/drawNotices)
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=a=>(a/100).toLocaleString("he-IL",{minimumFractionDigits:a%100?2:0,maximumFractionDigits:2})+" ₪";
@@ -260,7 +274,7 @@ function skel(){if(got.d&&got.q)return;
   if(!got.q)$("#list").innerHTML=Array(3).fill(`<div class="card skitem" aria-hidden="true"><span class="sk w"></span>${SK}</div>`).join("");
   $("#dash").setAttribute("aria-busy","true");$("#list").setAttribute("aria-busy","true");$("#busyMsg").textContent="טוען נתונים…"}
 function lock(had){locked=true;stale=false;clearTimeout(rt);sel=shown=null;$("#detail").removeAttribute("aria-busy");try{sessionStorage.removeItem(TOK)}catch(e){}got={d:false,q:false};busyOff();
-  for(const i of ["#kpis","#debts","#list","#df","#dmore","#qf","#qmore"])$(i).innerHTML="";$("#olList").innerHTML="";olItems=[];olMark={};$("#ol").hidden=$("#olDone").hidden=true;$("#cmList").innerHTML="";$("#cmErr").textContent="";cmItems=[];cmBody={};cmAmt={};$("#cm").hidden=$("#cmDone").hidden=true;$("#dsList").innerHTML="";$("#dsErr").textContent="";dsItems=[];dsNote={};$("#ds").hidden=$("#dsDone").hidden=true;$("#plList").innerHTML="";$("#plErr").textContent="";plItems=[];plToday="";$("#pl").hidden=true;rhHold=null;rhBusy=false;$("#rhNote").value="";$("#rhErr").textContent="";$("#rh").hidden=$("#rhDone").hidden=true;dQ=qQ="";for(const i of ["#dFind","#qFind"]){$(i).value="";$(i).hidden=true}$("#today").textContent="";
+  for(const i of ["#kpis","#debts","#list","#df","#dmore","#qf","#qmore"])$(i).innerHTML="";$("#olList").innerHTML="";olItems=[];olMark={};lLim={};for(const k of ["ol","cm","ds","pl","ni"])$("#"+k+"More").innerHTML="";$("#niList").innerHTML="";$("#niErr").textContent="";niItems=[];niBusy=null;$("#ni").hidden=$("#niDone").hidden=$("#olHid").hidden=true;$("#ol").hidden=$("#olDone").hidden=true;$("#cmList").innerHTML="";$("#cmErr").textContent="";cmItems=[];cmBody={};cmAmt={};$("#cm").hidden=$("#cmDone").hidden=true;$("#dsList").innerHTML="";$("#dsErr").textContent="";dsItems=[];dsNote={};$("#ds").hidden=$("#dsDone").hidden=true;$("#plList").innerHTML="";$("#plErr").textContent="";plItems=[];plToday="";$("#pl").hidden=true;rhHold=null;rhBusy=false;$("#rhNote").value="";$("#rhErr").textContent="";$("#rh").hidden=$("#rhDone").hidden=true;dQ=qQ="";for(const i of ["#dFind","#qFind"]){$(i).value="";$(i).hidden=true}$("#today").textContent="";
   $("#detail").innerHTML='<div class="empty">בחרו תזכורת כדי לראות תצוגה מקדימה של SMS ומייל</div>';
   $("#loaderr").hidden=$("#wunk").hidden=$("#acterr").hidden=true;hdr();
   $("#lockMsg").textContent=had?"תוקף הכניסה פג. הנתונים הוסרו מהמסך. היכנסו שוב כדי להמשיך"
@@ -319,7 +333,7 @@ async function loadDash(ask){
     ["חשבוניות פתוחות",t.open_invoices],["ממתינות לאישורך",t.pending_approval,t.pending_approval>0],
     ["SMS שנשלחו (בדיקה)",t.sent_sms],["מיילים שנשלחו (בדיקה)",t.sent_email],
     ["דורש טיפול שלך",t.owner_inbox,t.owner_inbox>0],["נסגרו (שולמו)",t.closed_invoices]];
-  {const n=+t.owner_inbox||0;$("#oiMsg").textContent=n?`יש ${n} ${n===1?"פריט שדורש":"פריטים שדורשים"} טיפול שלך. הודעות מלקוחות מופיעות כאן למטה; התראות מערכת ופניות שלא שויכו ללקוח —`:"";
+  {const n=+t.owner_inbox||0;$("#oiMsg").textContent=n?`יש ${n} ${n===1?"פריט שדורש":"פריטים שדורשים"} טיפול שלך. התראות המערכת בכרטיס «דורש טיפול שלך» למטה, והודעות מלקוחות אחריו. הכרעות (שיוך, חסימה) —`:"";
    $("#oiNote").hidden=!n}
   $("#kpis").innerHTML=k.map(([l,v,w])=>`<div class="card kpi ${w?"warn":""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
   rhHold=d.restore_hold||null;drawHold();
@@ -328,6 +342,7 @@ async function loadDash(ask){
   await loadMsgs();
   await loadDsr();
   await loadPlans(d.today);
+  await loadNotices();
 }
 // הפעלה 214: שער «אישור רשימת הפתוחות» (critic 79) — ב-/app/ יש כרטיס (OpenListCard), אבל בעל עסק שעובד רק
 // ב-/ui (הדשבורד הפשוט, גם מה ש-demo.sh פותח בלי build) לא ראה כלום: חשבונית חדשה מסנכרון/CSV ממתינה לאישור,
@@ -348,7 +363,9 @@ async function loadOpen(n){
 function drawOpen(n=0){
   const c=$("#ol"),cnt=olItems.length||n;c.hidden=!cnt;if(!cnt){$("#olList").innerHTML="";return}
   $("#olH").textContent=(cnt===1?"חשבונית אחת מחכה":`יש ${cnt} חשבוניות שמחכות`)+" לאישור שלך";
-  $("#olList").innerHTML=olItems.map(i=>{const m=olMark[i.id];return `<li data-oid="${i.id}"><div class="who"><strong>${esc(i.customer)}</strong>
+  const view=lpage("ol",olItems,()=>drawOpen()),vis=new Set(view.map(i=>String(i.id))),hid=Object.keys(olMark).filter(k=>!vis.has(k)).length;
+  $("#olHid").hidden=!hid;$("#olHid").textContent=hid?`כולל ${hid} שסומנו ולא מוצגות כרגע ברשימה`:"";
+  $("#olList").innerHTML=view.map(i=>{const m=olMark[i.id];return `<li data-oid="${i.id}"><div class="who"><strong>${esc(i.customer)}</strong>
     <div class="slogan">חשבונית ${esc(i.number)} · ${esc(fmtCur(i.amount_agorot,i.currency))}${i.due?` · לתשלום עד ${esc(i.due.split("-").reverse().join("."))}`:""}${i.source==="csv"?" · מקובץ CSV":""}</div>${i.due_estimated?`<div class="estfix">${estBadge(true)}<label>המועד הנכון: <input type="date" dir="ltr" data-due-id="${i.id}" value="${esc(olDue[i.id]??i.due??"")}" aria-label="מועד התשלום של חשבונית ${esc(i.number)}"></label></div>`:""}</div>
     <div class="mk" role="group" aria-label="חשבונית ${esc(i.number)}"><button type="button" data-m="open" aria-pressed="${m==="open"}"${olBusy?" disabled":""}>עדיין פתוח</button><button type="button" class="paid" data-m="paid" aria-pressed="${m==="paid"}"${olBusy?" disabled":""}>כבר שולם</button></div></li>`}).join("");
   const k=Object.keys(olMark).length;$("#olOk").textContent=`אישור (${k})`;$("#olOk").disabled=olBusy||!k||locked;
@@ -391,10 +408,10 @@ async function loadMsgs(){
 function drawMsgs(){
   const c=$("#cm"),n=cmItems.length;c.hidden=!n&&!$("#cmErr").textContent;
   // מקלידים עכשיו באחת הטיוטות ואותן טיוטות בתור ⇒ לא מציירים מחדש (אחרת הפוקוס והסמן אובדים)
-  const a=document.activeElement,ids=[...$("#cmList").children].map(li=>li.dataset.did).join();
-  if(a&&a.matches("#cmList textarea")&&ids===cmItems.map(d=>d.id).join()){btnsMsgs();return}
+  const view=lpage("cm",cmItems,drawMsgs),a=document.activeElement,ids=[...$("#cmList").children].map(li=>li.dataset.did).join();
+  if(a&&a.matches("#cmList textarea")&&ids===view.map(d=>d.id).join()){btnsMsgs();return}
   $("#cmH").textContent=n===1?"לקוח אחד כתב לכם":`${n} הודעות מלקוחות מחכות לכם`;
-  $("#cmList").innerHTML=cmItems.map(d=>{const odd=d.amount_check||[],body=cmBody[d.id]??(d.body||""),w=d.status==="needs_owner";
+  $("#cmList").innerHTML=view.map(d=>{const odd=d.amount_check||[],body=cmBody[d.id]??(d.body||""),w=d.status==="needs_owner";
     return `<li data-did="${d.id}"><div class="hd">${ESCL[d.escalate]?`<span class="chip ${d.escalate==="urgent"?"urgent":"pending"}">${ESCL[d.escalate]}</span>`:""}<strong>${esc(d.customer)}</strong>
       <span class="slogan">${esc(INTENT[d.intent]||d.intent)} · ${d.channel==="sms"?"SMS":"מייל"}${d.created_at?" · "+esc(whenIL(d.created_at)):""}</span></div>
       <p class="sum">${esc(d.owner_summary||"")}</p>
@@ -471,10 +488,10 @@ async function loadDsr(){
   drawDsr()}
 function drawDsr(){
   const n=dsItems.length;$("#ds").hidden=!n&&!$("#dsErr").textContent;
-  const a=document.activeElement,ids=[...$("#dsList").children].map(li=>li.dataset.sid).join();
-  if(a&&a.matches("#dsList textarea")&&ids===dsItems.map(r=>r.id).join()){btnsDsr();return}
+  const view=lpage("ds",dsItems,drawDsr),a=document.activeElement,ids=[...$("#dsList").children].map(li=>li.dataset.sid).join();
+  if(a&&a.matches("#dsList textarea")&&ids===view.map(r=>r.id).join()){btnsDsr();return}
   $("#dsH").textContent=n===1?"בקשת פרטיות אחת פתוחה":`${n} בקשות פרטיות פתוחות`;
-  $("#dsList").innerHTML=dsItems.map(r=>{const [st,tone]=dsrState(r),k=DSR_KIND[r.kind]||r.kind;
+  $("#dsList").innerHTML=view.map(r=>{const [st,tone]=dsrState(r),k=DSR_KIND[r.kind]||r.kind;
     return `<li data-sid="${r.id}"><div class="hd"><span class="chip ${tone}">${esc(st)}</span> <strong>${esc(dsrWho(r))}</strong>
       <span class="slogan">בקשת ${esc(k)} · התקבלה ${esc(ddmm(r.received_at))} · להשיב עד ${esc(ddmm(r.due_at))}</span></div>
       ${r.note?`<p class="slogan">${esc(r.note)}</p>`:""}
@@ -595,13 +612,57 @@ async function loadPlans(today){if(today)plToday=today;
   catch(e){if(e.auth)return;$("#plErr").textContent="ההסדרים לא נטענו: "+e.message}
   drawPlans()}
 function drawPlans(){$("#pl").hidden=!plItems.length&&!$("#plErr").textContent;
-  $("#plList").innerHTML=plItems.map(p=>{if(!p.progress){const [l,tone,hint]=PL_CORRUPT;
+  $("#plList").innerHTML=lpage("pl",plItems,drawPlans).map(p=>{if(!p.progress){const [l,tone,hint]=PL_CORRUPT;
       return `<li data-pid="${p.id}" data-status="${esc(p.status)}" data-corrupt="1"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div><div class="nx late">${esc(hint)}</div></li>`}
     const [l,tone,h0]=PL_BADGE[p.status],hint=p.status==="missed"&&p.reminders_held?(PL_HELD[p.reminders_held]||PL_HELD.paused):h0,pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
     return `<li data-pid="${p.id}" data-status="${esc(p.status)}"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="שולם ${pct}% מההסדר"><span style="width:${pct}%"></span></div>
       <div class="slogan">${esc(fmtCur(pr.paid_agorot,c))} מתוך ${esc(fmtCur(pr.total_agorot,c))} · ${pr.done}/${pr.count} תשלומים</div>
       <div class="nx${p.status==="missed"?" late":""}" data-next>${esc(plNext(pr,plToday,c))}</div>${p.status==="completed"?"":`<div class="slogan" data-hint>${esc(hint)}</div>`}</li>`}).join("")}
+// גבי עיצוב 8.12 (Grok: «ב-/ui רשימות — הצג עוד במקום להציג את כל השורות»): הממתינות לאישור, הודעות הלקוחות,
+// בקשות הפרטיות, ההסדרים וכרטיסי ההתראות הציגו את כל השורות (על 2,000 ממתינות: עמוד אינסופי). עכשיו עד LPAGE לכל
+// רשימה, וכפתור «הצגת עוד N (נותרו M)» — אותו נוסח כמו בחובות ובתור. הפוקוס עובר לשורה הראשונה שנוספה.
+function lpage(k,arr,redraw){const lim=lLim[k]||LPAGE,view=arr.slice(0,lim),left=arr.length-view.length,m=$("#"+k+"More");
+  m.innerHTML=left?`<button type="button" data-testid="ui-more-${k}">הצגת עוד ${Math.min(LPAGE,left)} (נותרו ${left})</button>`:"";
+  if(left)m.firstChild.onclick=()=>{lLim[k]=lim+LPAGE;redraw();const li=$("#"+k+"List").children[lim];if(li){li.tabIndex=-1;li.focus()}};
+  return view}
+// גבי עיצוב 8.12 (Grok): כרטיסי «דורש טיפול שלך» ב-/ui. הטבלה (אייקון/כותרת/טון, מה הכרעה, מה של בעל העסק בלבד, ניקוי
+// שמות ספקי ה-SMS) נוצרת מ-web/src/lib/notices.ts — מקור יחיד; בדיקת סנכרון ב-web/tests/ui-notices.check.ts.
+/*NOTICES:BEGIN*/
+// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית
+const NT={"kind":{"trial_ending":{"icon":"⏳","title":"תקופת הניסיון מסתיימת בקרוב","tone":"warn"},"dsr":{"icon":"📄","title":"בקשת עיון/תיקון/מחיקה — יש מועד להשיב","tone":"warn"},"max_reminders":{"icon":"✋","title":"נשלחו 3 תזכורות — מומלץ קשר אישי","tone":"warn"},"manual_only_old":{"icon":"🗂️","title":"חשבונית ישנה — טיפול ידני בלבד","tone":"info"},"no_due_date":{"icon":"📅","title":"חשבונית בלי תאריך — אין תזכורות עליה","tone":"warn"},"shared_contact":{"icon":"👥","title":"אותו טלפון/מייל, שמות שונים — נשמרו כלקוחות נפרדים","tone":"info"},"stale_draft":{"icon":"⏳","title":"הצעה שחיכתה יותר מדי — לא נשלחה","tone":"warn"},"plan_offer_after_decision":{"icon":"🔀","title":"הצעת פריסה יצאה על הסדר שכבר לא בתוקף","tone":"warn"},"landing_moved":{"icon":"🔗","title":"לחיצה בקישור ישן — החשבונית עברה ללקוח אחר","tone":"warn"},"send_unknown":{"icon":"⚠️","title":"שליחה נקטעה באמצע — לבדוק ביומן היוצאים","tone":"warn"},"send_error":{"icon":"⚠️","title":"תשובה ללקוח לא נשלחה — שגיאת שליחה","tone":"warn"},"settings_changed":{"icon":"🔐","title":"הגדרות רגישות שונו — ודאו שזה אתם","tone":"warn"},"draft_not_sent":{"icon":"🚫","title":"תשובה שאישרתם לא נשלחה — לבדיקתכם","tone":"warn"},"draft_stopped_opt_out":{"icon":"🚫","title":"תשובה ללקוח לא נשלחה — הלקוח ביקש הסרה","tone":"warn"},"csv_contact_plan":{"icon":"📇","title":"פרטי קשר השתנו בקובץ לחשבונית בהסדר — הלקוח הושהה, לעדכן","tone":"warn"},"wrong_number_new_contact":{"icon":"📱","title":"פרטים חדשים מהמקור אחרי «מספר שגוי» — התזכורות עצורות עד שתכריעו","tone":"warn"},"email_no_text":{"icon":"📎","title":"התקבל מייל בלי טקסט (כנראה קובץ מצורף) — בדקו בתיבת הדואר","tone":"info"},"inherited_optout":{"icon":"📇","title":"חשבונית עברה מפרטי קשר שביקשו הסרה — הלקוח לא ביקש, תזכורות מוחזקות עד שתכריעו","tone":"warn"},"csv_reopened":{"icon":"📂","title":"חשבונית שנסגרה לפי קובץ חזרה כפתוחה — לבדוק","tone":"warn"},"api_reopened":{"icon":"🧾","title":"חשבונית שנסגרה במערכת החשבוניות חזרה כפתוחה — לבדוק","tone":"warn"},"currency_changed":{"icon":"💱","title":"מטבע של חשבונית השתנה במקור — הלקוח הושהה, לבדוק","tone":"warn"},"csv_balance_rose":{"icon":"📂","title":"יתרה של חשבונית עלתה בקובץ — אולי קובץ ישן, לבדוק","tone":"warn"},"csv_not_in_source":{"icon":"📂","title":"חשבונית מהקובץ לא נמצאה במערכת החשבוניות — לא סומנה כשולמה, לבדוק","tone":"warn"},"api_from_previous_source":{"icon":"🧾","title":"חשבונית ממערכת החשבוניות הקודמת לא נמצאה בחדשה — לא סומנה כשולמה, לבדוק","tone":"warn"},"doc_without_id":{"icon":"🧾","title":"מסמכים בלי מזהה ממערכת החשבוניות — לא נשלחות עליהם תזכורות","tone":"warn"},"amount_check":{"icon":"🔢","title":"סכום חריג מאוד מהרגיל ללקוח — לבדוק לפני אישור","tone":"warn"},"api_mass_vanish":{"icon":"🧾","title":"מערכת החשבוניות החזירה הרבה פחות חשבוניות פתוחות — לא סגרנו, לבדוק","tone":"warn"},"sync_page_cap":{"icon":"🧾","title":"הסנכרון נעצר: יותר מדי חשבוניות פתוחות במקור — לא נסגר אף חוב","tone":"warn"},"doc_malformed":{"icon":"🧾","title":"מסמכים עם נתון לא תקין — דולגו, ולא נסגרה אף חשבונית","tone":"warn"},"restore_hold":{"icon":"🛑","title":"המערכת שוחזרה מגיבוי — השליחה ללקוחות עצורה","tone":"warn"},"restored_hold_review":{"icon":"🛟","title":"השהיה הוחזרה אחרי שחזור — הפנייה המקורית אבדה, לבדוק עם הלקוח/ה","tone":"warn"},"refresh_stuck":{"icon":"⏳","title":"תזכורות מאושרות לא יוצאות — הבדיקה מול מערכת החשבוניות נכשלת","tone":"warn"},"plan_missed":{"icon":"📅","title":"תשלום בהסדר לא התקבל — ההסדר סומן «הוחמץ»","tone":"warn"},"plan_corrupt":{"icon":"🧩","title":"נתוני הסדר תשלומים נפגמו — ההסדר בוטל","tone":"warn"},"plan_proposal_expired":{"icon":"⌛","title":"בקשת פריסה לא אושרה בזמן — ההצעה בוטלה, הלקוח עדיין מושהה","tone":"warn"},"plan_outside_invoice":{"icon":"🧾","title":"חשבונית מחוץ להסדר הפעיל — אין עליה תזכורות עד סוף ההסדר","tone":"warn"},"plan_amount_changed":{"icon":"📈","title":"סכום החשבונית עלה בזמן הסדר פעיל — התוספת לא כלולה בהסדר","tone":"warn"},"optout_ledger_failed":{"icon":"📒","title":"הסרה לא נרשמה ביומן הגיבוי — לטיפול טכני","tone":"warn"},"sms_undelivered":{"icon":"📵","title":"SMS לא נמסר","tone":"warn"},"sms_outage":{"icon":"📵","title":"שליחת SMS לא זמינה כרגע — התזכורות ממתינות","tone":"warn"},"carrier_blacklist_old_phone":{"icon":"📵","title":"המספר הקודם של לקוח חסם הודעות — נחסם רק הוא, המספר הנוכחי ממשיך","tone":"info"},"optout_old_address":{"icon":"🔕","title":"הסרה מקישור שנשלח לטלפון/מייל הקודם — נחסם רק הקודם, הנוכחי ממשיך","tone":"info"},"email_bounce_review":{"icon":"📭","title":"ייתכן שהמייל של לקוח לא תקין — המיילים אליו מושהים, הכריעו","tone":"warn"},"credit_review":{"icon":"🧾","title":"זיכוי שלא שויך לחשבונית — לבדיקתך","tone":"warn"},"orbit_billing":{"icon":"💳","title":"המנוי לגבי — נדרשת פעולה באורביט","tone":"warn"},"unknown_sender":{"icon":"❔","title":"הודעה ממספר/כתובת לא מוכרים","tone":"warn"},"unknown_sender_urgent":{"icon":"🚨","title":"פנייה דחופה ממספר/כתובת לא מוכרים — לבדיקתך עכשיו","tone":"warn"},"shared_contact_urgent":{"icon":"🚨","title":"פנייה דחופה ממספר/כתובת של כמה לקוחות — לא שויכה, בחרו למי היא שייכת","tone":"warn"},"shared_contact_promise":{"icon":"👥","title":"הבטחת תשלום ממספר/כתובת של כמה לקוחות — התזכורות לכולם נעצרו, בחרו מי הבטיח","tone":"warn"},"shared_contact_plan_request":{"icon":"👥","title":"בקשת הסדר תשלומים ממספר/כתובת של כמה לקוחות — התזכורות לכולם נעצרו, בחרו מי ביקש","tone":"warn"},"shared_contact_paid_claim":{"icon":"👥","title":"«שילמתי» ממספר/כתובת של כמה לקוחות — התזכורות לכולם נעצרו, בחרו מי שילם","tone":"warn"},"shared_contact_ambiguous":{"icon":"👥","title":"הודעה ממספר/כתובת של כמה לקוחות — לא שויכה, לבדיקתך","tone":"warn"}},"act":["plan_corrupt","plan_proposal_expired","plan_missed","restored_hold_review"],"orphans":["unknown_sender","unknown_sender_urgent","shared_contact_ambiguous","shared_contact_urgent","shared_contact_paid_claim","shared_contact_promise","shared_contact_plan_request"],"urgent":["unknown_sender_urgent","shared_contact_urgent"],"decide":["email_bounce_review","api_mass_vanish","inherited_optout","wrong_number_new_contact","send_error","shared_contact_urgent","shared_contact_paid_claim","shared_contact_promise","shared_contact_plan_request"],"ownerOnly":["settings_changed","api_mass_vanish","inherited_optout","wrong_number_new_contact"],"unverified":"⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח. לפני שיוך או «שולם» כדאי לוודא מולו.","smsRewrites":[["שני ספקי ה-SMS\\s*\\([^)]*\\)\\s*נכשלים","ספק ה-SMS נכשל"],["כשהספקים\\s+יחזרו","כשספק ה-SMS יחזור"],["\\s*\\([^)]*(?:019|InforU)[^)]*\\)",""],["ספקי ה-SMS","ספק ה-SMS"],["(?:InforU|\\b019\\b)","ספק ה-SMS"]]};
+/*NOTICES:END*/
+const niUnverified=p=>{try{return JSON.parse(p||"{}").email_verified===false}catch{return false}};
+function niOf(rows){const O=new Set(NT.orphans),U=new Set(NT.urgent);
+  return (Array.isArray(rows)?rows:[]).filter(r=>r.direction==="system"||(r.direction==="in"&&r.customer_id==null&&O.has(r.intent||""))).map(r=>{
+    const i=r.intent||"",k=NT.kind[i]||{icon:"ℹ️",title:"הודעה מגבי",tone:"info"};
+    let b=String(r.body??"");if(i==="sms_outage")b=NT.smsRewrites.reduce((s,[re,to])=>s.replace(new RegExp(re,"gi"),to),b);
+    if(r.direction==="in"&&niUnverified(r.payload))b=NT.unverified+"\n\n"+b;
+    return {id:r.id,intent:i,cid:r.customer_id,k,body:b}})
+    .sort((a,b)=>U.has(b.intent)-U.has(a.intent)||(b.intent==="trial_ending")-(a.intent==="trial_ending")||b.id-a.id)}
+async function loadNotices(){
+  try{niItems=niOf(await api("/owner/inbox",{},false));$("#niErr").textContent=""}
+  catch(e){if(e.auth)return;$("#niErr").textContent="ההתראות לא נטענו: "+e.message}
+  drawNotices()}
+function drawNotices(){const n=niItems.length;$("#ni").hidden=!n&&!$("#niErr").textContent;
+  $("#niH").textContent=n>1?`דורש טיפול שלך (${n})`:"דורש טיפול שלך";
+  $("#niList").innerHTML=lpage("ni",niItems,drawNotices).map(r=>{const i=r.intent,acts=[];let ctl;
+    if(NT.act.includes(i)&&r.cid!=null)acts.push(`<a class="pill" data-testid="ui-notice-audit" href="/app/#/audit?c=${encodeURIComponent(r.cid)}"><span aria-hidden="true">📜</span> יומן הלקוח/ה ←</a>`);
+    if(i==="dsr"&&!$("#ds").hidden)acts.push(`<a class="pill" href="#ds" data-go="dsH" data-testid="ui-notice-dsr">למרשם הבקשות ↓</a>`);
+    if(i==="restore_hold")ctl=`<a class="pill" href="#rh" data-go="rhH" data-testid="ui-notice-restore">לחידוש השליחה עם תיעוד ↑</a>`;
+    else if(isStaff()&&NT.ownerOnly.includes(i))ctl=`<button type="button" disabled title="רק בעל העסק סוגר את ההתראה הזו">✓ טופל</button>${OWNER_BADGE}`;
+    else if(NT.decide.includes(i))ctl=`<a class="pill" href="/app/#/dashboard" data-testid="ui-notice-decide">להכרעה במסך הניהול ←</a>`;
+    else ctl=`<button type="button" data-done="${r.id}" data-testid="ui-notice-done"${niBusy!==null?" disabled":""}>✓ טופל</button>`;
+    return `<li data-nid="${r.id}" data-intent="${esc(i)}" data-testid="ui-notice"${r.k.tone==="warn"?' class="warn"':""}><div class="t"><span aria-hidden="true">${esc(r.k.icon)}</span> ${esc(r.k.title)}</div>
+      <div class="b">${esc(r.body)}</div><div class="acts">${acts.join("")}${ctl}</div></li>`}).join("")}
+$("#niList").addEventListener("click",async e=>{const g=e.target.closest("a[data-go]");
+  if(g){e.preventDefault();const t=$("#"+g.dataset.go);if(!t)return;t.scrollIntoView({block:"start"});if(!t.hasAttribute("tabindex"))t.tabIndex=-1;t.focus({preventScroll:true});return}
+  const b=e.target.closest("button[data-done]");if(!b||niBusy!==null||locked)return;
+  if(!b.dataset.armed){b.dataset.armed="1";b.textContent="בטוח? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="✓ טופל"}},4000);return}
+  const id=b.dataset.done;niBusy=id;drawNotices();$("#niErr").textContent="";$("#niDone").hidden=true;
+  try{await api(`/owner/inbox/${encodeURIComponent(id)}/done`,{method:"POST"});niItems=niItems.filter(x=>String(x.id)!==id);
+    $("#niDone").textContent="סומן כטופל";$("#niDone").hidden=false;niBusy=null;drawNotices();$("#niH").focus();load(false)}
+  catch(e){niBusy=null;drawNotices();failed(e,m=>{$("#ni").hidden=false;$("#niErr").textContent="לא בוצע: "+m})}});
 async function load(ask=true){
   if(ask&&!locked)skel();
   if(!ME)try{ME=await api("/auth/me",{},false)}catch{ME=null}
