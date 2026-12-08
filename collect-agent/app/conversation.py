@@ -825,6 +825,34 @@ def suicide_risk(t: str) -> bool:
     return any(_s(p, t) for p in _SUICIDE_RISK)
 
 
+# «לא חייב/ת אותה / את זה» + תואר-זמן בלי סיבת מחלוקת = עיתוי («מתי אשלם»), לא מחלוקת («האם אני חייב/ת»).
+# מבקר 430 · PPPPPPP 🟡: «לא חייבת אותה עכשיו/עדיין/היום/עד…» — ההבטחה נרשמת כהבטחה; «…עד שתתקנו» (תנאי) נשאר מחלוקת.
+# מבקר 433 · SSSSSSS 🟠 (גבי מנוע): ההחרגה רק כשאין אחריה סיבת מחלוקת מפורשת — «…עכשיו כי היא שגויה» /
+# «…עכשיו, היא בכלל לא שלי» ⇒ מחלוקת. «כי» לבד אינו סיבה («…עכשיו כי אין לי כסף» = קושי, לא מחלוקת).
+# מבקר 445 · DDDDDDDD: משותף לשתי צורות המושא («אותה» / «את זה») — נבדק בטבלה test_engine_dispute_timing_table.
+_HE_OWE_TIMING = (
+    r"(?!\s+(?:עוד\s+)?(?:עכשיו|עדיין|היומ|היום|כרגע|בינתיימ|בינתיים|מחר|השבוע|החודש|עד(?!\s*ש))(?![\w])"
+    r"(?![^\n]{0,60}?(?<![\w])(?:שגוי\w*|טעות(?!\s+(?:שלי|שלנו|מצדי|מצידי|מצדנו|מצידנו))"
+    r"|(?:בכלל\s+)?לא\s+(?:שלי|שלנו|נכונ\w*(?!\s+(?:לי|לנו|ל[א-ת]{2,}))|הזמנתי|הזמנו|ביקשתי))(?![\w])))")
+# אותו כלל באנגלית. «until you / they / it's fixed» = תנאי (מחלוקת), «until friday / the 15th / next month» = מועד.
+# «my mistake» = הודאה, לא סיבה. «anymore» לא ברשימה במכוון («I don't owe this anymore, I paid» נשאר בצד הבטוח).
+_EN_OWE_WHEN = (
+    r"\s+(?:just\s+|quite\s+)?(?:yet|(?:right\s+)?now|today|tonight|currently|at\s+the\s+moment|at\s+this\s+(?:time|point|stage)"
+    r"|for\s+now|so\s+soon|before\b(?!\s+(?:you|u|they)\b)"
+    r"|(?:until|till|til)\b(?!\s+(?:you|u|they|someone|somebody|it\s+is|it'?s|its|this\s+is|that\s+is|that'?s|the\s+\w+\s+is)\b))\b"
+    r"(?![^\n]{0,60}?\b(?:wrong|incorrect|inaccurate|(?<!my )mistake|error|not\s+(?:mine|ours|right|correct|true|what)"
+    r"|never\s+(?:ordered|received|got|agreed|signed|asked)|(?:didn'?t|did\s+not)\s+(?:order|receive|get|agree|sign|ask)"
+    r"|overcharg\w*|double|twice|cancell?ed|disput\w*|fraud\w*|scam\w*)\b)")
+_EN_OWE_TIMING = "(?!" + _EN_OWE_WHEN + ")"
+# מושא החוב אחרי «owe». קבוצה אטומית (3.11+), צירוף שמני לפני כינוי: «this invoice yet» לא נסוג ל-«this» לבדו
+# (ואז «invoice yet» לא היה נראה כתואר-זמן). לא מחלוקת: «I don't owe this week» (מועד) · «…owe it to you to answer».
+_EN_OWE_OBJ = (
+    r"(?>(?:the|this|that|any|your)\s+(?:\w+\s+)?(?:amount|money|bill|invoice|debt|sum|charge|charges|payment|fee|fees)\b"
+    r"|any\s+of\s+(?:this|that|it|these|those)\b|a\s+(?:single\s+)?(?:thing|penny|cent|dime|shekel|dollar)\b"
+    r"|(?:this|that|it|these|those|them)\b"
+    r"(?!\s+(?:(?:week|month|year|time)\b(?!'s)|to\s+(?:you|u|him|her|them|anyone|anybody)\b)))")
+# «I don't owe you (anything / this) yet» — אותו כלל גם אחרי הדפוס הוותיק (מבקר 121) «owe you / anything / nothing».
+_EN_OWE_YOU_TIMING = r"(?!(?:\s+(?:" + _EN_OWE_OBJ + r"|anything\b|nothing\b|any\s+money\b))?+" + _EN_OWE_WHEN + ")"
 RX: dict[Intent, re.Pattern[str]] = {
     Intent.DISTRESS: _rx(
         # critic סבב 115: «לא יכול לחיות ככה» (לא «לחיות בלי הקפה»)
@@ -1040,7 +1068,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל הפעלה 239: «טעות קטנה בסכום/במחיר אבל אשלם» ⇒ עדיין מחלוקת על הסכום (לא הבטחה שקטה)
         r"טעות\s+(?:קטנה|קלה|קטנטנה|פצפונת)\s+ב(?:ה)?(?:סכום|מחיר|חיוב|חשבון(?!\w))", r"(?:זה|החשבונית|החוב) לא שלי", r"לא חייב(?:ת|ים)? (?:לכם|לך|כלום|שקל)",
         # מנהל 269 (qa15 q15-17 🔴): «אני לא חייבת 1200, הבת שלי הפסיקה את החוג» / «אני לא חייבת.» ⇒ היה «לא ברור»
-        r"(?:^|[\s,.;!?(])(?:אני|אנחנו|אבל|ו?הרי)\s+לא\s+(?:חייב|חייבת|חייבימ|חייבים)(?=\s*(?:$|[,.!?;]|₪?\s*\d|את\s+(?:ה)?(?:סכומ|כספ|זה)))",
+        r"(?:^|[\s,.;!?(])(?:אני|אנחנו|אבל|ו?הרי)\s+לא\s+(?:חייב|חייבת|חייבימ|חייבים)(?=\s*(?:$|[,.!?;]|₪?\s*\d|את\s+(?:ה)?(?:סכומ|כספ|זה)(?![\w])(?:\s+(?:הזה|הזאת|הזו)(?![\w]))?+"   # רכושני (3.11+): בלי נסיגה שמדלגת על «הזה»
+        # מבקר 445 · DDDDDDDD 🟠: אותה החרגת עיתוי גם כשהמושא «את זה / את הסכום (הזה)» ולא «אותה» —
+        # «אני לא חייבת את זה עכשיו, אשלם בסוף החודש» / «…את זה עדיין» = מתי, לא האם.
+        + _HE_OWE_TIMING + r"))",
         # מבקר 429 · NNNNNNN 🟠: «אני לא חייבת אותה/אותו» (כינוי מושא = החשבונית) ו«1003 לא נכונה» (מספר מסמך בלי
         # «חשבונית») ⇒ מחלוקת. לא «אתם לא חייבים אותה» (פנייה לעסק) ולא «לא חייב אותו לשלם» (שם-פועל אחריו).
         r"(?<!אתמ )(?<!אתנ )(?<!אתה )(?<![\w])לא\s+(?:חייב|חייבת|חייבימ|חייבים)\s+(?:אותה|אותו|אותנ|אותמ|אותן|אותם)(?![\w])(?!\s+ל[א-ת]{2,})"
@@ -1048,10 +1079,8 @@ RX: dict[Intent, re.Pattern[str]] = {
         # «…עד שתתקנו» (תנאי) נשאר מחלוקת.
         # מבקר 433 · SSSSSSS 🟠 (גבי מנוע): ההחרגה רק כשאין אחריה סיבת מחלוקת מפורשת — «…עכשיו כי היא שגויה» /
         # «…עכשיו, היא בכלל לא שלי» ⇒ מחלוקת. «כי» לבד אינו סיבה («…עכשיו כי אין לי כסף» = קושי, לא מחלוקת).
-        r"(?!\s+(?:עוד\s+)?(?:עכשיו|עדיין|היומ|היום|כרגע|בינתיימ|בינתיים|מחר|השבוע|החודש|עד(?!\s*ש))(?![\w])"
         # מבקר 435 · TTTTTTT 🟡: «טעות שלי / מצדי» = הודאה (לא סיבת מחלוקת); «לא נכון לשלם / לי» = עיתוי/נוחות.
-        r"(?![^\n]{0,60}?(?<![\w])(?:שגוי\w*|טעות(?!\s+(?:שלי|שלנו|מצדי|מצידי|מצדנו|מצידנו))"
-        r"|(?:בכלל\s+)?לא\s+(?:שלי|שלנו|נכונ\w*(?!\s+(?:לי|לנו|ל[א-ת]{2,}))|הזמנתי|הזמנו|ביקשתי))(?![\w])))",
+        + _HE_OWE_TIMING,
         # PPPPPPP: «הקוד 123456 לא נכון» = קוד אימות/סיסמה, לא מספר מסמך.
         r"(?<!קוד )(?<!אימות )(?<!סיסמה )(?<!סיסמא )(?<![\w\d])[1-9]\d{2,7}\s+(?:היא\s+|הוא\s+)?(?:בכלל\s+|ממש\s+)?(?:לא\s+נכונ\w*|שגוי\w*)(?!\s*ש)",
         r"(?:אני |אנחנו )?(?:חולק|חולקת|חולקים|מערער|מערערת) על", r"ביטלתי (?:את )?(?:ה?הזמנה|ה?עסקה|ה?שירות|ה?מנוי|ה?מינוי|ה?חוזה|ה?הסכם|ה?התקשרות)",
@@ -1408,16 +1437,17 @@ _extend(Intent.COPY_REQUEST,
 
 # ═══ critic סבב 121: ניסוחים יומיומיים בסיסיים (5 לכל כוונה מגינה) שלא נתפסו כלל ═══
 _extend(Intent.DISPUTE,
-        r"\bi\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b", r"\bi\s+owe\s+(?:you\s+|u\s+)?nothing\b",
+        r"\bi\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b" + _EN_OWE_YOU_TIMING,
+        r"\bi\s+owe\s+(?:you\s+|u\s+)?nothing\b",
         # מנהל 689 (מבקר 444 · AAAAAAAA): «I don't owe this / that / it / this money / the full amount / any of this /
         # a penny», «we don't owe you anything», «I don't think I owe this» ⇒ UNKNOWN בלי השהיה — התזכורות המשיכו
         # ללקוח שחולק על החוב. שאלה («do I owe this?», «don't I owe this?») לא נתפסת: נדרש «I/we don't owe».
         # לא מחלוקת: «I don't owe this week» (מועד) · «I don't owe it to you to answer» (ביטוי).
-        r"\b(?:i|we)\s+(?:don'?t|do\s+not)\s+owe\s+(?:(?:you|u)\s+)?(?:(?:this|that|it|these|those|them)"
-        r"(?!\s+(?:(?:week|month|year|time)\b(?!'s)|to\s+(?:you|u|him|her|them|anyone|anybody)\b))"
-        r"|(?:the|this|that|any|your)\s+(?:\w+\s+)?(?:amount|money|bill|invoice|debt|sum|charge|charges|payment|fee|fees)"
-        r"|any\s+of\s+(?:this|that|it|these|those)|a\s+(?:single\s+)?(?:thing|penny|cent|dime|shekel|dollar))\b",
-        r"\bwe\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b",
+        # מבקר 445 · DDDDDDDD 🟠 (רגרסיה של 689): «I don't owe this yet, it's due next week» / «…now, I'll pay on the
+        # 10th» / «…until the 15th» = עיתוי (מתי), לא מחלוקת — כמו «לא חייבת אותה עכשיו» בעברית. עם סיבה אחריה
+        # («…yet, the amount is wrong») או תנאי («…until you fix it») ⇒ נשארת מחלוקת.
+        r"\b(?:i|we)\s+(?:don'?t|do\s+not)\s+owe\s+(?:(?:you|u)\s+)?" + _EN_OWE_OBJ + _EN_OWE_TIMING,
+        r"\bwe\s+(?:don'?t|do\s+not)\s+owe\s+(?:you|u|anything|any\s+money|nothing)\b" + _EN_OWE_YOU_TIMING,
         r"\bwe\s+owe\s+(?:you\s+|u\s+)?nothing\b",
         r"\b(?:i|we)\s+(?:don'?t|do\s+not)\s+(?:think|believe|agree)\s+(?:that\s+)?(?:i|we)\s+owe\b",
         r"\b(?:i|we)\s+(?:already\s+)?cancell?ed(?:\s+(?:it|this|that))?\W*$",

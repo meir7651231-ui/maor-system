@@ -11,7 +11,6 @@ import pytest
 from app.conversation import Intent, detect
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDD: עיתוי באנגלית / «את זה» מזוהה כמחלוקת")
 @pytest.mark.parametrize("text", ["I don't owe this yet, it's due next week",
                                   "I don't owe this now, I'll pay on the 10th",
                                   "I don't owe it until next month", "I don't owe this until the 15th",
