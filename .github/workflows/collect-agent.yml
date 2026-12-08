@@ -332,6 +332,9 @@ jobs:
         run: |
           shopt -s nullglob
           for f in "$E2E_LOG_DIR"/*.log; do echo "=== $f"; tail -n 200 "$f"; done
+      - name: "שגיאות-שרת בבדיקות הדפדפן (רק בכישלון): כל 5xx וכל traceback במלואו — לא נחתך ב-200 שורות (מנהל 363)"
+        if: failure()
+        run: python3 -I ../scripts/e2e_tracebacks.py "$E2E_LOG_DIR"
       - name: צילומים + לוג השרתים (רק בכישלון)
         if: failure()
         uses: actions/upload-artifact@v4
