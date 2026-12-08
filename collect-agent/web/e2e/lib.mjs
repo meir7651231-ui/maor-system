@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scan as contrastScan } from './contrast-lib.mjs';
+import { assertFreshDist } from './fresh.mjs';
 /** הפעלה 222 (QA, «הבא» 3 מ-221): live.mjs השאיר ב-TMPDIR תיקייה עם סוד ה-TOTP של עובד הדמו, ו-beta.mjs ארבע
  *  תיקיות עם sqlite של נתוני הענף — בכל ריצה, גם בהצלחה. tempDir יוצר תיקייה זמנית ומוחק אותה ביציאה (רגילה,
  *  חריגה שלא נתפסה, SIGINT⇒130, SIGTERM⇒143). שרתים שנרשמו ב-trackProc נהרגים (SIGKILL) *לפני* המחיקה — אחרת
@@ -42,6 +43,9 @@ const GROUP = Symbol('gabi-proc-group');
  *  הורג אותה (SIGKILL) ביציאה רגילה, בחריגה, ב-SIGINT⇒130 וב-SIGTERM⇒143. כל spawn ב-e2e/ עובר דרכו (מגן-מקור
  *  ב-tests/e2e-procs.check.ts). */
 export function spawnServer(cmd, args, opts = {}) {
+  // מבקר 261 (גבי בדיקות 8.12): כל שרת שמגיש את הממשק ⇒ web/dist חייב להיות עדכני (fresh.mjs). ה-mock של חשבונית
+  // ירוקה לא מגיש ממשק ⇒ פטור. נבדק פעם אחת לתהליך; ב-CI ה-dist טרי תמיד ⇒ עובר.
+  if (!args.includes('app.gi_mock')) assertFreshDist();
   const p = trackProc(spawn(cmd, args, { ...opts, detached: true }));
   p[GROUP] = true;
   p.kill = (sig = 'SIGTERM') => { try { process.kill(-p.pid, sig); return true; } catch { return false; } };

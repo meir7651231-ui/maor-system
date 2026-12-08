@@ -170,6 +170,8 @@ ruff check . && bandit -q -r app scripts && python3 -m pytest -q
 bash scripts/smoke_server.sh   # רץ גם ב-macOS (bash 3.2, בלי timeout/stat -c) — הפעלה 195
 ```
 
+**מוסכמה (מבקר 261, 8.12):** כל דיווח «e2e ✓» מצטט את שורת `🧱 e2e dist=<id> src=<id>` מההרצה (שני ה-id שווים). e2e על dist ישן נכשל מיד (`web/e2e/fresh.mjs`); `E2E_ALLOW_STALE=1` = עקיפה מודעת בלבד, ואז אין לדווח ✓.
+
 ## קבצים
 **חדשים:**
 - `app/secretbox.py`, `app/security.py`
