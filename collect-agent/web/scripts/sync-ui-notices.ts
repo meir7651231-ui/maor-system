@@ -1,0 +1,23 @@
+// גבי עיצוב 8.12: /ui (app/ui.html — קובץ סטטי בלי build) מציג את כרטיסי «דורש טיפול שלך» כמו /app/. כדי שלא יהיו
+// שתי טבלאות שנפרדות זו מזו — הטבלה נוצרת מכאן ומוזרקת בין הסמנים. בדיקת סנכרון: tests/ui-notices.check.ts.
+// הרצה: node --experimental-strip-types scripts/sync-ui-notices.ts   (מתוך web/)
+import { readFileSync, writeFileSync } from 'node:fs';
+import { ACT_CARDS, INBOUND_ORPHANS, KIND, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
+import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
+import { SMS_PROVIDER_REWRITES } from '../src/lib/smsOutage.ts';
+
+export const BEGIN = '/*NOTICES:BEGIN*/';
+export const END = '/*NOTICES:END*/';
+export function noticesData() {
+  return { kind: KIND, act: [...ACT_CARDS], orphans: [...INBOUND_ORPHANS], urgent: [...URGENT_ORPHANS],
+    decide: [...UI_DECIDE_IN_APP], ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE, smsRewrites: SMS_PROVIDER_REWRITES };
+}
+export const block = () => `${BEGIN}\n// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית\nconst NT=${JSON.stringify(noticesData())};\n${END}`;
+
+if (process.argv[1]?.endsWith('sync-ui-notices.ts')) {
+  const p = new URL('../../app/ui.html', import.meta.url);
+  const ui = readFileSync(p, 'utf8'), a = ui.indexOf(BEGIN), b = ui.indexOf(END);
+  if (a < 0 || b < a) throw new Error('הסמנים NOTICES:BEGIN/END לא נמצאו ב-app/ui.html');
+  writeFileSync(p, ui.slice(0, a) + block() + ui.slice(b + END.length));
+  console.log('app/ui.html: טבלת הכרטיסים עודכנה');
+}

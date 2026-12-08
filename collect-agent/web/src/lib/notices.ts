@@ -2,8 +2,9 @@
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
 export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; draftId?: number; resendBlocked?: string }
+import { neutralSmsProviders } from './smsOutage.ts';
 
-const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
+export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
   dsr: { icon: '📄', title: 'בקשת עיון/תיקון/מחיקה — יש מועד להשיב', tone: 'warn' },
   max_reminders: { icon: '✋', title: 'נשלחו 3 תזכורות — מומלץ קשר אישי', tone: 'warn' },
@@ -62,6 +63,8 @@ const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }
   // critic 176: כשל כתיבה ליומן ההסרות — אחרי שחזור גיבוי ההסרה לא תוחזר
   optout_ledger_failed: { icon: '📒', title: 'הסרה לא נרשמה ביומן הגיבוי — לטיפול טכני', tone: 'warn' },
   sms_undelivered: { icon: '📵', title: 'SMS לא נמסר', tone: 'warn' },
+  // גבי עיצוב 8.12: השבתת SMS (שרת: check_sms_outage) הוצגה ככותרת כללית «הודעה מגבי». הגוף מנוקה משמות ספקים.
+  sms_outage: { icon: '📵', title: 'שליחת SMS לא זמינה כרגע — התזכורות ממתינות', tone: 'warn' },
   // מנהל 437 (מבקר 265🟠): DLR 201 על מספר שהלקוח כבר לא משתמש בו — המספר הישן נחסם, החדש ממשיך
   carrier_blacklist_old_phone: { icon: '📵', title: 'המספר הקודם של לקוח חסם הודעות — נחסם רק הוא, המספר הנוכחי ממשיך', tone: 'info' },
   optout_old_address: { icon: '🔕', title: 'הסרה מקישור שנשלח לטלפון/מייל הקודם — נחסם רק הקודם, הנוכחי ממשיך', tone: 'info' },
@@ -85,7 +88,7 @@ const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }
   shared_contact_ambiguous: { icon: '👥', title: 'הודעה ממספר/כתובת של כמה לקוחות — לא שויכה, לבדיקתך', tone: 'warn' },
 };
 /** נכנסות שמוצגות כאן: רק בלי לקוח מזוהה (ללקוח מזוהה יש טיוטה/כרטיס ב«תשובות לקוחות»). */
-const INBOUND_ORPHANS = new Set(['unknown_sender', 'unknown_sender_urgent', 'shared_contact_ambiguous', 'shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
+export const INBOUND_ORPHANS = new Set(['unknown_sender', 'unknown_sender_urgent', 'shared_contact_ambiguous', 'shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
 /** כרטיסי כתובת משותפת עם בחירת לקוח (POST /owner/shared-cards/{id}/assign). */
 const SHARED_CARDS = new Set(['shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
 /** critic סבב 192: כרטיס «בדוק ואשר» — נסגר רק בהכרעה (חסום / החזר מיילים), לא ב«טופל». */
@@ -96,7 +99,11 @@ export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_numb
  *  עד עכשיו בלי שום דרך להגיע לשם מהכרטיס (רק «✓ טופל»). נושאים `actCustomerId` ⇒ שורת פעולות: יומן הלקוח, וחידוש
  *  התזכורות כשהלקוח/ה מושהה. נפרד מ-customerId (שורת «לקוח/ה») — שם כבר בגוף ⇒ לא כופלים אותו. */
 export const ACT_CARDS = new Set(['plan_corrupt', 'plan_proposal_expired', 'plan_missed', 'restored_hold_review']);
-const URGENT_ORPHANS = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
+/** גבי עיצוב 8.12 (/ui — כרטיסי תשומת לב): כרטיסים שנסגרים בהכרעה ולא ב«✓ טופל» (שיוך / חסימה / סגירת חשבוניות /
+ *  שליחה חוזרת). /ui הפשוט לא משכפל את ההכרעות — מפנה אליהן במסך הניהול. מוזרק ל-app/ui.html (scripts/sync-ui-notices.ts). */
+export const UI_DECIDE_IN_APP = new Set([BOUNCE_REVIEW, 'api_mass_vanish', 'inherited_optout', 'wrong_number_new_contact', 'send_error',
+  'shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
+export const URGENT_ORPHANS = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
 
 /** החלטה 5: הלקוחות המקושרים מה-payload (id+שם; בעל העסק בוחר — critic סבב 149) — בלי לזרוק על JSON פגום. */
 function linkedCustomers(payload?: string | null): { id: number; name: string }[] {
@@ -182,7 +189,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       const k = KIND[r.intent ?? ''] ?? { icon: 'ℹ️', title: 'הודעה מגבי', tone: 'info' as const };
       const linked = SHARED_CARDS.has(r.intent ?? '') ? withHolds(linkedCustomers(r.payload), r.linked_holds) : [];
       const unverified = r.direction === 'in' && unverifiedEmail(r.payload);
-      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : r.body;
+      const raw = r.intent === 'sms_outage' ? neutralSmsProviders(r.body) : r.body;
+      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : raw;
       const stopped = linked.length ? stoppedApprovedLine(r.payload) : '';
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
