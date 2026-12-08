@@ -715,7 +715,12 @@ class ConversationInbox:
         plan_id = self._apply_effects(cust, d, prior=ctx.state)
         if not third:   # בקשה לפי חוק הגנת הפרטיות §13–14 ⇒ מרשם + מועד 30 יום (app/dsr.py). זר — לא
             from . import dsr
-            for kind in dsr.detect(text):
+            kinds = dsr.detect(text)
+            # מנהל 688 (מבקר 443 · ZZZZZZZ): כרטיס «✏️ לתקן פרט אישי» של המנוע מבטיח לבעל העסק «§14, עד 30 יום» ⇒
+            # הבקשה חייבת להיות במרשם גם כשהניסוח נתפס רק במנוע (אחרת הכרטיס מבטיח מועד שאף אחד לא סופר).
+            if "detail_correction" in d.tags and "correction" not in kinds:
+                kinds.append("correction")
+            for kind in kinds:
                 dsr.open_request(self.svc, cust["id"], kind, channel, received_at=received_at)
         stopped = self._stop_approved_on_protective(cust["id"], d)
         if stopped:

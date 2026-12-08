@@ -5,6 +5,7 @@ YYYYYYY — «הכתובת שלי אצלכם לא נכונה, תתקנו» / «�
 ZZZZZZZ — בקשת תיקון של פרט מסוים (כתובת / טלפון / שם / מייל, עברית ואנגלית) לא נרשמת כבקשת תיקון לפי חוק הגנת
 הפרטיות (סעיף 14) ⇒ אין מועד 30 יום ואין התראה; רק «תעדכנו את הפרטים שלי» הכללי נרשם.
 בעלים: גבייה סוכן · `app/dsr.py` → `_CORRECT` / `detect`.
+ZZZZZZZ תוקן במנהל 688 (ה-xfail הוסר).
 בקרות: «תעדכנו את הפרטים שלי» ⇒ correction; «הסכום לא נכון» ⇒ מחלוקת (לא תיקון פרטים).
 """
 import pytest
@@ -28,7 +29,6 @@ def test_detail_correction_customer_not_disputed(svc):
     assert svc.db.one("SELECT disputed FROM customers WHERE id=1")["disputed"] == 0
 
 
-# ZZZZZZZ נסגר (backend 8.12, הכרעת ראש צוות): פרט מסוים + שלי/my + תיקון/«לא נכון» ⇒ correction
 @pytest.mark.parametrize("text", [ADDR, NAME, "המספר טלפון שלי אצלכם שגוי, תעדכנו", "תתקנו את המייל שלי במערכת",
                                   "your records have my address wrong, please fix it",
                                   "please update my email address in your system"])
