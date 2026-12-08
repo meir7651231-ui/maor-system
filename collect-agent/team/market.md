@@ -246,6 +246,23 @@
 3. **הסדר המעודכן:** morning (API, Best ומעלה) ⇒ **EZcount וריווחית, שתיהן דרך CSV** (EZcount קודם: חבילה זולה יותר ובלי תוספת API, ריווחית: API בתוסף של ₪199) ⇒ iCount (יש להם «נודניק»). **כלומר בשוק המשני כרגע CSV בלבד, בלי מקור API (§1.5).**
 4. **לחיבורים:** בממשק הקליטה של ריווחית כדאי להציג את העלות (₪199 לחודש ל-API אצל ריווחית) **ולהציע CSV כברירת מחדל**.
 
+### 2.7 בדיקה סופית: האם ה-API הציבורי מחזיר רשימת חשבוניות פתוחות? (8.12.2026, תיעוד רשמי בלבד)
+> השאלה היחידה: האם ה-API מחזיר רשימה של מסמכים **שמסומנים כפתוחים** במערכת הנהלת החשבונות (פתוח לא אומר בהכרח שלא שולם), בלי לדעת מראש מספרי מסמכים. כל שורה נקראה ישירות מהתיעוד הרשמי של הספק ב-8.12.2026, בלי חשבון ובלי פנייה. **"קיים בתיעוד" לא אומר "נבדק מול חשבון אמיתי"** (שלב 1: רק `MockTransport`).
+
+| מערכת | פסיקה | מה מתועד (שם ה-endpoint) | הסתייגות | מקור רשמי |
+|---|---|---|---|---|
+| **iCount** | ✅ **קיים** | `doc/search` ("Search documents") עם הפרמטר `status`: *"Document status. 0=open, 1=closed, 2=partially closed. Note that querying for open documents will also include results that are partially closed"*. יש סינון לפי `doctype`, תאריכים ולקוח, ועימוד (`limit`) | זמינות ה-API לפי מסלול iCount **לא נבדקה**. ל-iCount יש «נודניק» משלה (§1.6) | 🟢 [iCount API v3 · doc methods (JSON)](https://apiv3.icount.co.il/api/v3.php/help/methods/doc?format=json&no_auth=1) |
+| **ריווחית אונליין** | ✅ **קיים** | `Customer.OpenDocuments` (*"Get the customer open documents report"*). כל שורה מחזירה `balance`, `customer_id`, `customer_name`, `document_number`, `due_date`. גם `Document.List` (*"by default returns last 6 months"*) ו-`GetCustomerListByType` (*"Get a list of customers"*) | בסכמה `customer_id` לא מסומן כחובה, אבל **לא כתוב** שבלעדיו חוזרים כל הלקוחות. אם לא, יש דרך עקיפה מתועדת: רשימת לקוחות ואז קריאה לכל לקוח. אין עימוד מתועד. **ה-API הוא תוסף בתשלום, ₪199 + מע"מ לחודש (מחיר הספק, §2.6)** | 🟢 [Customer.OpenDocuments](https://api.rivhit.co.il/online/RivhitOnlineAPI.svc/help/operations/GetCustomerOpenDocuments) · [רשימת הפעולות](https://api.rivhit.co.il/online/RivhitOnlineAPI.svc/help) |
+| **חשבשבת ענן (WizCloud)** | 🟡 **אין endpoint ייעודי, אפשר רק דרך דוח** | ב-Swagger הרשמי (1.0.0) יש 21 endpoints. רובם ייבוא. מה שקורא נתונים: `invApi/getDoc` (*"Show document data"*, מסמך **אחד** לפי `stockID`) ו-`ExportDataApi/exportData` (*"Export data according to the selected report"*, לפי שם קובץ דוח `datafile`) | **אין "תן לי חשבוניות פתוחות".** אפשר לקרוא רק דוח שבעל העסק (או רו״ח) **בנה בעצמו במחולל הדוחות**. ⇒ שלב הקמה ידני לכל לקוח. דף התיעוד מציין גרסה 2.0.0, וה-Swagger הציבורי הוא 1.0.0 | 🟢 [docs.wizcloud.co.il](https://docs.wizcloud.co.il/) · [Swagger (SwaggerHub)](https://app.swaggerhub.com/apis-docs/Wizcloud/Api/1.0.0) |
+| **חשבשבת Windows (H-ERP, H-Connect)** | ❌ **לא נגיש מהענן** | ייצוא דרך דוח: *"לצורך משיכת נתונים מהחשבשבת המקומית, ניתן ליצור דוח במחולל הדוחות ולקרוא לדוח דרך מערכת ה- API, ע"י הפעלת הCommand prompt"* | זה כלי שרץ **על המחשב המקומי** של העסק, לא API ברשת. שירות ענן כמו גבי לא יכול לקרוא לו | 🟢 [H-Connect · מבוא ליצוא נתונים](https://api.h-erp.co.il/docs/exportintro) |
+| **EZcount** | ❌ **נשלל סופית** | רק הפקה ופעולות רשות המסים (§2.6) | | §2.6 |
+
+**מה זה אומר:**
+1. **מבחינת יכולת טכנית, רק ל-iCount ולריווחית יש רשימה של חשבוניות פתוחות ב-API.** בריווחית זה עולה ללקוח ₪199 לחודש (§2.6), ולכן ההמלצה שם נשארת **CSV**.
+2. **חשבשבת: CSV.** בענן אפשר רק דרך דוח שהלקוח בונה, ובגרסת Windows אין API ברשת. ממילא הקוד כבר קולט ייצוא של חשבשבת ב-CSV (`app/csv_import.py`). חשבשבת **לא** מוגדרת כמקור API בקוד, ולא מומלץ להוסיף אותה.
+3. **הסדר בשוק המשני לא משתנה** (§2.6): morning (API) ⇒ EZcount וריווחית (CSV) ⇒ iCount, שיש לה API מלא אבל גם «נודניק» מתחרה ⇒ חשבשבת (CSV). **מבחינה טכנית iCount היא המקור המשני היחיד עם API מלא וזמין בלי תוסף ידוע**, אבל הלקוח שם פחות זקוק לגבי (§1.6).
+4. **מה לא נבדק (נשאר פתוח, בירור מול ספק = מאיר):** זמינות ה-API לפי מסלול ב-iCount, ההתנהגות של `Customer.OpenDocuments` בלי `customer_id`, ו-Swagger של WizCloud בגרסה 2.0.0.
+
 ## 3. פרסונות
 
 ### פ1 · "נועה הפרילנסרית" (גרפיקאית, מפתחת, קופירייטרית) — **פרסונת כניסה**

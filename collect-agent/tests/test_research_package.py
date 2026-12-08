@@ -197,3 +197,28 @@ def test_secondary_market_sourced_and_caveated():
     assert "לא נשלל" not in sec, "נשארה הסתייגות ישנה שהאוסף לא נקרא"
     assert "EZcount וריווחית, שתיהן דרך CSV" in sec
     assert "אם הקריאה נתמכת" not in sec, "נשארה המלצה ישנה ש-EZcount הוא מקור API"
+
+
+def test_open_invoice_list_api_final_check():
+    """market.md §2.7 (8.12): פסיקה לכל מערכת משנית: האם ה-API מחזיר רשימת חשבוניות פתוחות, עם מקור רשמי."""
+    sec = MARKET.split("### 2.7")[1].split("## 3.")[0]
+    # כל פסיקה נשענת על קישור לתיעוד הרשמי
+    for url in ("apiv3.icount.co.il/api/v3.php/help/methods/doc",
+                "api.rivhit.co.il/online/RivhitOnlineAPI.svc/help/operations/GetCustomerOpenDocuments",
+                "docs.wizcloud.co.il", "app.swaggerhub.com/apis-docs/Wizcloud/Api",
+                "api.h-erp.co.il/docs/exportintro"):
+        assert url in sec, url
+    # שמות ה-endpoints המדויקים (לא «יש API»)
+    for ep in ("doc/search", "status", "Customer.OpenDocuments", "exportData", "getDoc"):
+        assert ep in sec, ep
+    # הפסיקות
+    assert "iCount** | ✅" in sec and "ריווחית אונליין** | ✅" in sec
+    assert "(H-ERP, H-Connect)** | ❌" in sec and "EZcount** | ❌ **נשלל סופית" in sec
+    assert "חשבשבת ענן (WizCloud)** | 🟡" in sec
+    # הסתייגויות חובה: קיים בתיעוד ≠ נבדק; ריווחית בלי customer_id; עלות ה-API בריווחית
+    assert "לא אומר \"נבדק מול חשבון אמיתי\"" in sec
+    assert "customer_id" in sec and "199" in sec
+    # הקוד: חשבשבת לא מקור API (רק CSV), ו-iCount/ריווחית כן
+    import app.integrations.sources as S
+    assert "icount" in S.SOURCE_SYSTEMS and "rivhit" in S.SOURCE_SYSTEMS
+    assert not any("hashav" in k or "wiz" in k for k in S.SOURCE_SYSTEMS)
