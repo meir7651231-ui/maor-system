@@ -1531,6 +1531,27 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 "והאימות הדו-שלבי שלו. אם לא אתם הפעלתם — בדקו מיד.", actor)
         return {"users": users.listing(), "me": _me_id(request)}
 
+    @app.post("/team/{uid}/reset-login", dependencies=auth)
+    def team_reset_login(uid: int, request: Request):
+        """גבי עיצוב (Grok 8.12, המשך מבקר 382): «איפוס כניסה» לעובד/ת אחר/ת — עד היום רק CLI על השרת.
+        בעל העסק בלבד; סיסמה זמנית + סוד אימות חדשים מוחזרים **פעם אחת** (no-store), הישנים מתים, כל הכניסות
+        נותקו; audit + יומן שלילות (Users.reset_credentials) והתראה רגישה שהמאפס לא סוגר בעצמו."""
+        _owner_only(request, "מאפס כניסה של עובדים")
+        actor = request.state.actor
+        try:
+            r = users.reset_credentials_id(uid, actor=actor)
+        except KeyError:
+            raise HTTPException(404, "אין עובד כזה") from None
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        who = svc.alert_actor_he(actor)
+        svc.notify_owner_sensitive(
+            f"פרטי הכניסה של {r['name']} אופסו על ידי {who} — סיסמה ואימות דו-שלבי חדשים, כל הכניסות הפתוחות "
+            "נותקו והקודמים כבר לא עובדים. אם לא אתם איפסתם — בדקו מיד.", actor)
+        reset = {k: r[k] for k in ("name", "email", "password", "totp_secret", "otpauth")}
+        return JSONResponse({"users": users.listing(), "me": _me_id(request), "reset": reset},
+                            headers={"Cache-Control": "no-store"})
+
     @app.post("/conversation/drafts/{did}/reject", dependencies=auth)
     def conversation_reject(did: int, request: Request):
         return guard(lambda: inbox.reject_draft(did, actor=request.state.actor))

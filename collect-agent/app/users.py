@@ -66,6 +66,14 @@ def _totp_ctx(email: str) -> str:
     return f"user:{email}:totp"
 
 
+_PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"   # בלי l/1/o/0/i — מוקרא בטלפון או מועתק מהמסך
+
+
+def temp_password() -> str:
+    """סיסמה זמנית לאיפוס כניסה: 15 תווים בשלוש קבוצות (≈73 ביט), קריאה בלי בלבול אותיות."""
+    return "-".join("".join(secrets.choice(_PW_ALPHABET) for _ in range(5)) for _ in range(3))
+
+
 class Users:
     def __init__(self, db: DB, clock, box: SecretBox | None = None):
         self.db, self.clock = db, clock
@@ -251,6 +259,20 @@ class Users:
             self._audit(actor, "revocation_ledger_failed", {"user": u["id"], "kind": "user_creds"})
         return {"email": email, "role": u["role"], "active": bool(u["active"]), "totp_secret": sec,
                 "otpauth": totp.otpauth_uri(sec, email)}
+
+    def reset_credentials_id(self, uid: int, actor: str) -> dict:
+        """גבי עיצוב (Grok 8.12, המשך מבקר 382): «איפוס כניסה» ממסך הצוות — בעל העסק לעובד/ת **אחר/ת** פעיל/ה.
+        סיסמה זמנית אקראית (לא הקלדה של בעל העסק — שלא תהיה «123456789a» משותפת) + סוד TOTP חדש, דרך
+        reset_credentials (אותם סשנים/נעילות/audit/יומן שלילות). לא את עצמכם (מי שמחובר לא צריך שחזור — וסשן גנוב
+        של בעלים לא «מאפס» אותו לעצמו בלי עד), ולא מושבת/ת (קודם הפעלה מחדש — פעולה נפרדת ומתועדת)."""
+        u = self._by_id(uid)
+        if actor == f"user:{u['id']}":
+            raise ValueError("לא מאפסים את עצמכם מכאן — בקשו מבעלים אחר, או דרך התמיכה הטכנית")
+        if not u["active"]:
+            raise ValueError("העובד מושבת — קודם הפעלה מחדש, ואז איפוס כניסה")
+        pw = temp_password()
+        out = self.reset_credentials(u["email"], pw, actor=actor)
+        return {**out, "name": u["name"], "password": pw}
 
     def is_owner(self, token: str) -> bool:
         """סשן תקף של עובד פעיל בתפקיד בעלים."""

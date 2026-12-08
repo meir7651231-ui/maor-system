@@ -1483,7 +1483,7 @@ test('critic 177: עצירת שחזור — סף תיעוד, בעל העסק ב�
   assert.doesNotMatch(holdText({ restored_at: '2026-11-19T10:00:00+00:00', ledger_applied: 0 }), /הסרות שנוספו/);
 });
 
-import { confirmText, rowActions, teamVisible, type Team } from '../src/lib/team.ts';
+import { confirmText, groupSecret, rowActions, teamVisible, type Team } from '../src/lib/team.ts';
 
 test('מנהל 328 · צוות ותפקידים: נראות לבעלים בלבד', () => {
   assert.equal(teamVisible(null), false);
@@ -1497,12 +1497,12 @@ test('מנהל 328 · פעולות לשורה: הבעלים האחרון מוג�
     { id: 1, name: 'א', email: 'a@x', role: 'owner', active: true, created_at: '' },
     { id: 2, name: 'דנה', email: 'b@x', role: 'staff', active: true, created_at: '' },
     { id: 3, name: 'ישן', email: 'c@x', role: 'staff', active: false, created_at: '' }] };
-  assert.deepEqual(rowActions(t, t.users[0]), { toggleRole: null, deactivate: false, reactivate: false, why: 'בעל העסק הפעיל היחיד — קודם מנו בעלים נוסף' });
-  assert.deepEqual(rowActions(t, t.users[1]), { toggleRole: 'owner', deactivate: true, reactivate: false, why: null });
-  assert.deepEqual(rowActions(t, t.users[2]), { toggleRole: null, deactivate: false, reactivate: true, why: 'מושבת — חוזר כעובד' });
+  assert.deepEqual(rowActions(t, t.users[0]), { toggleRole: null, deactivate: false, reactivate: false, reset: false, why: 'בעל העסק הפעיל היחיד — קודם מנו בעלים נוסף' });
+  assert.deepEqual(rowActions(t, t.users[1]), { toggleRole: 'owner', deactivate: true, reactivate: false, reset: true, why: null });
+  assert.deepEqual(rowActions(t, t.users[2]), { toggleRole: null, deactivate: false, reactivate: true, reset: false, why: 'מושבת — חוזר כעובד' });
   const two: Team = { ...t, users: t.users.map(u => u.id === 2 ? { ...u, role: 'owner' as const } : u) };
-  assert.deepEqual(rowActions(two, two.users[0]), { toggleRole: 'staff', deactivate: false, reactivate: false, why: 'זה אתם' });
-  assert.deepEqual(rowActions(two, two.users[1]), { toggleRole: 'staff', deactivate: true, reactivate: false, why: null });
+  assert.deepEqual(rowActions(two, two.users[0]), { toggleRole: 'staff', deactivate: false, reactivate: false, reset: false, why: 'זה אתם' });
+  assert.deepEqual(rowActions(two, two.users[1]), { toggleRole: 'staff', deactivate: true, reactivate: false, reset: true, why: null });
   assert.match(confirmText(t.users[1], 'deactivate'), /דנה.*ינותקו/);
 });
 
@@ -1514,6 +1514,19 @@ test('מנהל 329 · הפעלה מחדש: רק לשורה מושבתת, גם ב
   assert.equal(a.reactivate, true); assert.equal(a.toggleRole, null); assert.equal(a.deactivate, false);
   assert.equal(rowActions(t, t.users[0]).reactivate, false);
   assert.match(confirmText(t.users[1], 'reactivate'), /שותף.*כעובד/);
+});
+
+test('Grok 8.12 (מבקר 382) · איפוס כניסה: לכל אחר/ת פעיל/ה (גם בעלים נוסף), לא לעצמכם ולא למושבת/ת; נוסח + מפתח בקבוצות', () => {
+  const t: Team = { me: 1, users: [
+    { id: 1, name: 'א', email: 'a@x', role: 'owner', active: true, created_at: '' },
+    { id: 2, name: 'דנה', email: 'b@x', role: 'staff', active: true, created_at: '' },
+    { id: 4, name: 'שותף', email: 'd@x', role: 'owner', active: true, created_at: '' },
+    { id: 3, name: 'ישן', email: 'c@x', role: 'staff', active: false, created_at: '' }] };
+  assert.deepEqual(t.users.map(u => rowActions(t, u).reset), [false, true, true, false]);
+  assert.equal(rowActions({ ...t, me: null }, t.users[0]).reset, true);   // טוקן משותף (me=null) — אין «עצמכם»
+  assert.match(confirmText(t.users[1], 'reset'), /דנה.*יפסיקו לעבוד.*ינותקו.*חדשים/);
+  assert.equal(groupSecret('JBSWY3DPEHPK3PXPJBSW'), 'JBSW Y3DP EHPK 3PXP JBSW');
+  assert.equal(groupSecret('ABCDE'), 'ABCD E');
 });
 
 // מנהל 334: כרטיס «הסדרי תשלומים» — תגי מצב, סדר, אחוז ושורת «הבא»

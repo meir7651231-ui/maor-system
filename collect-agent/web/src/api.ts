@@ -10,7 +10,7 @@ import type { WeekPoint } from './lib/series.ts';
 import type { OwnerMsg } from './lib/notices.ts';
 import type { DsrRow } from './lib/dsr.ts';
 import type { AuditRow } from './lib/auditLog.ts';
-import type { Role, Team } from './lib/team.ts';
+import type { Role, Team, TeamReset } from './lib/team.ts';
 import type { PromiseDecision } from './lib/promiseRequest.ts';
 import { reminderHeldNote } from './lib/draftQueue.ts';
 
@@ -223,6 +223,8 @@ export const api = {
   setRole: (uid: number, role: Role) => j<Team>(`/team/${uid}/role`, { method: 'POST', body: JSON.stringify({ role }) }),
   deactivate: (uid: number) => j<Team>(`/team/${uid}/deactivate`, { method: 'POST' }),
   reactivate: (uid: number) => j<Team>(`/team/${uid}/reactivate`, { method: 'POST' }),
+  /** Grok 8.12 (מבקר 382): איפוס כניסה לעובד/ת אחר/ת — בעל העסק בלבד; 422 לעצמכם / למושבת/ת */
+  resetLogin: (uid: number) => j<TeamReset>(`/team/${uid}/reset-login`, { method: 'POST' }),
   ownerDone: (id: number) => j<unknown>(`/owner/inbox/${id}/done`, { method: 'POST' }),
   /** critic סבב 192 (q22-04): הכרעה על DSN שלא אומת — confirm=true ⇒ הכתובת נחסמת למייל · false ⇒ המיילים חוזרים */
   /** הכרעת ראש צוות q21-19: approve=true ⇒ ההשהיה עד המועד המבוקש · false ⇒ נשאר 14 יום, ואז התזכורות חוזרות */
