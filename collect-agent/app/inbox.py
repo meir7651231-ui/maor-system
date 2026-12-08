@@ -244,7 +244,11 @@ def _alert_kind(d: Decision) -> str:
 # כפתור «✓ שולם · 1,200 ₪» על «שילמתי 300 דולר» הזמין סגירת כל החשבונית בלי המרה.
 # מנהל 623 (STATUS «הבא» 3 של 621–622): גם ⛔ «מסומן — תשובת גבייה לא נוסחה» (ר-6) ו-⚠ «בהשהיה — הטיוטה כוללת
 # גבייה» (מצוקה/עו״ד/מחלוקת) — עד כה רק בתוך שורת הסיכום; בתור עמוס הכרטיס נראה כמו כל בקשת תשלום.
-_CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money")
+# מנהל 691 (STATUS «הבא» 2 של 690): ✏️ `detail_correction` (בקשת תיקון פרט אישי, 688) · `doc_contact` («מי זה דני?»
+# — איש הקשר שבמסמך, 673/680) · `stop_after_pay_q` («אם אשלם, תפסיקו?», 679) — הכרטיס זוהה רק לפי הטקסט שבסיכום,
+# ו-/conversation/drafts החזיר `tags: []` ⇒ הממשק לא יכול היה לבנות תג. ממשק ישן משמיט תג לא מוכר (cardTags.ts).
+_CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
+              "detail_correction", "doc_contact", "stop_after_pay_q")
 
 
 def _card_tags(r) -> list[str]:

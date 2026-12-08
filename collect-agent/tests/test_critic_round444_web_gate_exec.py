@@ -10,14 +10,11 @@ from pathlib import Path
 E2E = Path(__file__).resolve().parents[1] / "web" / "e2e"
 OLD_GUARD = re.compile(r"(^|[^\w.])spawn\(|\bfork\(|\bexec\(|trackProc\(|from 'node:child_process'.*\bspawn\b")
 # מנהל 689 (תוקן): המגן דויק — קריאה חשופה / ייבוא מ-child_process בלבד; מתודת exec של ביטוי רגולרי אינה spawn.
-# הביטוי כאן הוא המראה של DIRECT_SPAWN ב-web/tests/e2e-procs.check.ts.
-GUARD = re.compile("|".join([
-    r"(^|[^\w.])(spawn|fork|exec)\(",
-    r"trackProc\(",
-    r"""\{[^}]*\b(spawn|fork|exec|execSync)\b[^}]*\}\s*from\s*['"](node:)?child_process['"]""",
-    r"""import\s+(\*\s+as\s+)?\w+\s+from\s*['"](node:)?child_process['"]""",
-    r"""(require|import)\(\s*['"](node:)?child_process['"]""",
-]))
+# מנהל 691: המראה נשלפת מהמקור (ביטויי `String.raw` של DIRECT_SPAWN ב-web/tests/e2e-procs.check.ts) — לא מועתקת,
+# כדי שלא תיסחף כשהמגן מוקשח (CCCCCCCC הוסיף execFile + רשימת-היתר לשורות child_process).
+_SRC = (E2E.parent / "tests" / "e2e-procs.check.ts").read_text(encoding="utf-8")
+_BLOCK = _SRC[_SRC.index("const DIRECT_SPAWN"):_SRC.index("].join('|')")]
+GUARD = re.compile("|".join(re.findall(r"String\.raw`([^`]*)`", _BLOCK)))
 
 
 def _hits(rx=GUARD):
@@ -30,8 +27,10 @@ def test_e2e_source_guard_clean():
 
 
 def test_guard_mirror_matches_web_check():
-    src = (E2E.parent / "tests" / "e2e-procs.check.ts").read_text(encoding="utf-8")
-    assert "(^|[^\\w.])(spawn|fork|exec)\\(" in src and "DIRECT_SPAWN.test(l)" in src
+    assert "(^|[^\\w.])(spawn|fork|exec|execFile)\\(" in _SRC and "DIRECT_SPAWN.test(l)" in _SRC
+    assert GUARD.search("const srv = spawn('python3', []);") and GUARD.search("} from 'node:child_process';")
+    assert not GUARD.search("const m = RX.exec(text);")
+    assert not GUARD.search("import { execFileSync } from 'node:child_process';")
 
 
 def _line(hit):

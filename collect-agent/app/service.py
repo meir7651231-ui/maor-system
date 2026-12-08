@@ -122,13 +122,22 @@ def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due:
 
 
 def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False,
-                      owner_hold: str | None = None) -> str:
-    """מנהל 610 (מבקר 395 IIIII): כרטיס לבעל העסק כשנתוני הסדר נפגמו. בלי פרטי קשר — רק שם."""
+                      owner_hold: str | None = None, exhausted: bool = False) -> str:
+    """מנהל 610 (מבקר 395 IIIII): כרטיס לבעל העסק כשנתוני הסדר נפגמו. בלי פרטי קשר — רק שם.
+    מנהל 691 («הבא» 6 של 687–690): exhausted ⇒ כל התזכורות על החוב כבר נשלחו — התכנון לא ייצור עוד אחת, אז לא
+    מבטיחים «חוזרות לאישורכם» / «עד שתחדשו» (אותו דפוס כמו `plan_missed_text`, 687)."""
     who = name or "לקוח"
     what = "הסדר התשלומים" if status == "approved" else "הצעת הסדר התשלומים"
     if owner_hold:   # מנהל 628: ר-6 ⇒ בלי «אפשר להציע הסדר חדש»
         return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל. " + _owner_hold_tail(owner_hold) +
                 " אם זה חוזר — פנו לתמיכה.")
+    if exhausted:
+        spent = f"{MAX_REMINDERS_PER_INVOICE} התזכורות על החוב הזה כבר נשלחו"
+        tail = (f"ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), וגם {spent} — גבי לא ישלח תזכורות נוספות גם "
+                "אחרי חידוש. בדקו את ההשהיה;" if still_paused else
+                f"{spent}, ולכן גבי לא ישלח תזכורות נוספות — החוב נשאר פתוח בלי מעקב אוטומטי.")
+        return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל. " + tail +
+                " אפשר להציע הסדר חדש או לפנות ללקוח ישירות; אם זה חוזר — פנו לתמיכה.")
     tail = ("ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד שתבדקו ותחדשו אותן."
             if still_paused else "התזכורות הרגילות על החשבוניות שלו חוזרות לאישורכם.")
     return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל כדי שהחוב לא ייתקע בלי מעקב, ו" + tail +
@@ -4800,7 +4809,8 @@ class CollectService:
             still = self._release_plan_pause(p, today, "plan_corrupt_pause_released",
                                              (cust["paused_reason"] or "") if cust else "")
         body = plan_corrupt_text(cust["name"] if cust else None, p["status"], still_paused=bool(still),
-                                 owner_hold=self._owner_hold(p["customer_id"]))
+                                 owner_hold=self._owner_hold(p["customer_id"]),
+                                 exhausted=self._ladder_exhausted(p["customer_id"]))
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
                   (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))

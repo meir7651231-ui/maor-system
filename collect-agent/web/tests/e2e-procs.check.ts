@@ -57,11 +57,15 @@ for (const [mode, code] of [['kill', 0], ['ok', 0], ['throw', 1], ['sigint', 130
 // עכשיו: קריאה חשופה ל-spawn/fork/exec (לא מתודה של אובייקט אחר), trackProc ישיר, ייבוא spawn/fork/exec/execSync
 // מ-child_process, או ייבוא של המודול כולו (cp.exec — אחרת המתודה הייתה עוקפת את המגן). execFileSync מותר (סינכרוני, לא שרת).
 const DIRECT_SPAWN = new RegExp([
-  String.raw`(^|[^\w.])(spawn|fork|exec)\(`,
+  String.raw`(^|[^\w.])(spawn|fork|exec|execFile)\(`,
   String.raw`trackProc\(`,
   String.raw`\{[^}]*\b(spawn|fork|exec|execSync)\b[^}]*\}\s*from\s*['"](node:)?child_process['"]`,
   String.raw`import\s+(\*\s+as\s+)?\w+\s+from\s*['"](node:)?child_process['"]`,
   String.raw`(require|import)\(\s*['"](node:)?child_process['"]`,
+  // מנהל 691 (מבקר 445 · CCCCCCCC): רשימת-היתר במקום רשימת-איסור — כל שורה שמזכירה child_process ואינה *בדיוק*
+  // הייבוא החד-שורתי של execFileSync נתפסת: execFile אסינכרוני, ייבוא מפוצל עם כינוי (שורת הסגירה «} from …»),
+  // createRequire(...)('child_process'), וכל שם שיתווסף ל-API בעתיד.
+  String.raw`^(?!import \{ execFileSync \} from '(node:)?child_process';\s*$).*child_process`,
 ].join('|'));
 
 test('מגן-מקור (מנהל 689): מתודת exec של ביטוי רגולרי אינה spawn; ייבוא/קריאה ישירים עדיין נתפסים', () => {
@@ -83,6 +87,14 @@ test('מגן-מקור (מנהל 689): מתודת exec של ביטוי רגולר
     "import cp from 'node:child_process';",
     "const cp = await import('node:child_process');",
     "const { spawn: s } = require('child_process');",
+    // מנהל 691 (CCCCCCCC)
+    "import { execFile } from 'node:child_process';",
+    "const p = execFile('npx', ['vite', 'preview']);",
+    "} from 'node:child_process';",
+    "import { execFileSync as run, spawn as launch } from 'node:child_process';",
+    "import { execFileSync, execFile } from 'node:child_process';",
+    "const cp = createRequire(import.meta.url)('child_process');",
+    "import {execFileSync} from 'node:child_process'; import('node:child_process').then(m => m.spawn('x'));",
   ]) assert.ok(DIRECT_SPAWN.test(l), `לא נתפס: ${l}`);
 });
 
