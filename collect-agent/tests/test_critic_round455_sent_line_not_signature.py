@@ -19,13 +19,11 @@ CASES = ["Sent from abroad: how can I pay? - דנה", "Sent via WhatsApp: how ca
          "Sent from my phone - how can I pay? דנה"]
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPP: שורה יחידה «Sent from…» נמחקת כחתימה ⇒ עברית")
 @pytest.mark.parametrize("text", CASES)
 def test_single_sent_line_is_english(text):
     assert customer_writes_english(text, AUTO)
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPP: הטיוטה העברית יוצאת לבד")
 @pytest.mark.parametrize("text", CASES)
 def test_single_sent_line_held(text):
     d = respond(text, AUTO)

@@ -5012,6 +5012,31 @@ _DEVICE_SIG = re.compile(
 _DEVICE_SIG_EN = re.compile(
     r"(?im)^[ \t>*_\-–—]*(?:sent\s+(?:from|via|using|with)|get\s+outlook\s+for|get\s+bluemail\s+for|"
     r"composed\s+(?:on|with)|typed\s+(?:on|with))\b[^\n]{0,70}$")
+# מנהל 702 (מבקר 455 PPPPPPPP, רגרסיה של 700): «Sent from abroad: how can I pay? - דנה» (שורה יחידה) נמחקה כולה
+# כחתימה ⇒ «עברית» ⇒ הטיוטה העברית יצאה לבד ללקוח שכתב באנגלית. שורה היא חתימת מכשיר רק אם היא **רק** חתימה: בלי אות
+# עברית, בלי פיסוק של משפט (? ! : , ;), בלי מילת תוכן (how / pay / I…), ויש בהודעה תוכן נוסף מלבד חתימות.
+# הטעות האפשרית לכיוון הבטוח בלבד: חתימה שלא זוהתה ⇒ כרטיס «לתרגם» במקום שליחה לבד.
+_SIG_URL = re.compile(r"<?https?://\S+>?")
+_SIG_CONTENT = re.compile(
+    r"(?i)[?!:,;]|\b(?:i|you|we|how|what|when|where|why|who|can|could|would|please|pay|paid|payment|invoice|bill|money|"
+    r"link|need|help|thanks?|is|are|was|do|did|does|will|have|has)\b")
+_ANY_LETTER = re.compile(r"[A-Za-z\u05D0-\u05EA]")
+
+
+def _is_device_sig_en(line: str) -> bool:
+    if not _DEVICE_SIG_EN.match(line) or _HEB_LETTER.search(line):
+        return False
+    return not _SIG_CONTENT.search(_SIG_URL.sub(" ", line))
+
+
+def _drop_device_sig_en(text: str) -> str:
+    lines = text.split("\n")
+    sig = [_is_device_sig_en(ln) for ln in lines]
+    if not any(sig) or not any(not s and _ANY_LETTER.search(ln) for s, ln in zip(sig, lines, strict=True)):
+        return text                        # אין חתימה, או שההודעה כולה «חתימה» ⇒ זה התוכן
+    return "\n".join(" " if s else ln for s, ln in zip(sig, lines, strict=True))
+
+
 _DOC_QUOTE = re.compile(r"(?:חשבוני(?:ת|ות)|חשבו[ןנ]|קבלה|קבלות|מסמ[ךכ]|מספר|מס['׳]?)(?:\s+(?:מספר|מס['׳]?))?\s*#?\s*\d[\d/\-]*")
 _HEB_WORD = re.compile(r"[\u05D0-\u05EA]+")
 
@@ -5022,7 +5047,7 @@ def customer_writes_english(text: str, ctx: Context) -> bool:
         return False
     if not _HEB_LETTER.search(text):
         return True
-    t = _DOC_QUOTE.sub(" ", _DEVICE_SIG_EN.sub(" ", _DEVICE_SIG.sub(" ", _QUOTED_LINE.sub(" ", _INVIS.sub("", text)))))
+    t = _DOC_QUOTE.sub(" ", _drop_device_sig_en(_DEVICE_SIG.sub(" ", _QUOTED_LINE.sub(" ", _INVIS.sub("", text)))))
     if not _LATIN_WORD.search(t):          # מנהל 700: הלטיניות היו רק חתימת מכשיר ⇒ עברית
         return False
     names = {w for n in (ctx.customer_name, ctx.business, *ctx.doc_contacts) for w in _HEB_WORD.findall(n or "")}
