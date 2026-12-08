@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import asdict, replace
@@ -21,7 +22,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from . import compliance, jsonsafe
-from .channels import Message, is_il_mobile, normalize_il_phone, valid_email
+from .channels import Message, internal_error, is_il_mobile, normalize_il_phone, owner_safe, valid_email
 from .conversation import (
     CRISIS_TAG,
     Context,
@@ -1667,10 +1668,13 @@ class ConversationInbox:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
-            self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {str(e)[:160]}",
+            # הכרעת ראש צוות 8.12: לבעל העסק (כרטיס + audit) בלי שמות ספקים; השמות — ביומן השרת בלבד
+            safe = owner_safe(str(e))
+            self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {safe[:160]}",
                                 intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
-                                body=f"הטיוטה לא נשלחה: {str(e)[:160]}{RESEND_HINT}")
-            self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": str(e)[:200]})
+                                body=f"הטיוטה לא נשלחה: {safe[:160]}{RESEND_HINT}")
+            logging.getLogger("gabi.sms").warning("draft_send_error %s: %s", draft_id, internal_error(e)[:500])
+            self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": safe[:200]})
             return False
         self.svc._log_out(cust["id"], msg, mid, now)
         # מנהל 469: השליחה נתקעה מעל CLAIM_STALE ⇒ _recover_stuck_drafts כבר סימן send_unknown ופתח לבעל העסק

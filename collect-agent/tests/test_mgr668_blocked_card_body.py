@@ -27,7 +27,9 @@ def test_blocked_card_body_has_no_resend_promise(api, svc, clock):  # noqa: F811
     assert card["resend_blocked"]
     assert "🔁" not in card["body"] and "כשהתקלה תיפתר" not in card["body"]
     # סיבת הכשל עצמה נשארת
-    assert card["body"].startswith("הטיוטה לא נשלחה: ") and "019 down" in card["body"]
+    # הכרעת ראש צוות 8.12: הסיבה נשארת («down»), שם הספק לא (owner_safe)
+    assert card["body"].startswith("הטיוטה לא נשלחה: ") and "ספק ה-SMS down" in card["body"]
+    assert "019" not in card["body"]
 
 
 def test_stale_block_also_strips(api, svc, clock):  # noqa: F811
