@@ -9,7 +9,6 @@ import pytest
 from app.conversation import Intent, detect
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHH: «ולא בכלל» אחרי התואר לא נספר כשלילה גורפת")
 @pytest.mark.parametrize("text", ["אני לא חייבת את זה עכשיו ולא בכלל",
                                   "אני לא חייבת את זה עכשיו ולא בעתיד הקרוב ולא בכלל"])
 def test_now_and_not_at_all_is_dispute(text):

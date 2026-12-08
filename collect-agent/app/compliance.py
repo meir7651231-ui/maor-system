@@ -50,13 +50,20 @@ EN_LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     # מנהל 695: «sue» רק כפועל («will sue», «sue you») — «Sue Cohen» הוא שם לקוחה, ותזכורת עברית אליה
     # («שלום Sue, …») נחסמה כולה (אין תזכורת בכלל). «SUE YOU» / «we'll sue» עדיין חוסמים.
     ("court", r"(?i:\b(?:(?:sue|suing)\s+(?:you|u|him|her|them|your)|(?:will|shall|to|can|may|could|might|gonna|"
-              r"we'?ll|i'?ll)\s+sue|suing|sued|lawsuits?|courts?|tribunal"
+              r"we'?ll|i'?ll)\s+sue|suing|sued|lawsuits?|tribunal"
+              # מנהל 696 · מבקר 450 JJJJJJJJ: «court» רק בהקשר — «שלום Court, …» הוא שם לקוח (כמו Sue)
+              r"|(?:in|to|at|the|a|by|before|small\s+claims|magistrates?'?|district|supreme|civil)\s+courts?"
+              r"|courts?\s+(?:orders?|cases?|dates?|actions?|proceedings?|hearings?|summons|rulings?|fees?|costs?"
+              r"|judg(?:e)?ments?|claims?|filings?|papers|documents|will|may|can|could|shall|has|is)"
               r"|legal\s+(?:action|actions|proceedings|steps|measures|recourse)"
               r"|litigation|small\s+claims|(?:file|filing)\s+(?:a\s+)?(?:claim|suit))\b)"),
     ("warning_letter", r"(?i:\b(?:final|last)\s+(?:warning|notice|demand|reminder)\b|\bdemand\s+letter\b"
                        r"|\b(?:formal|legal)\s+(?:warning|notice|demand)\b|\bletter\s+before\s+(?:action|claim)\b"
                        r"|\bnotice\s+of\s+default\b)"),
-    ("seizure", r"(?i:\b(?:seiz\w*|garnish\w*|repossess\w*|liens?)\b)"),
+    ("seizure", r"(?i:\b(?:seiz\w*|garnish\w*|repossess\w*"
+                # מנהל 696 · JJJJJJJJ: «lien» רק בהקשר — «Lien Nguyen» הוא שם פרטי נפוץ
+                r"|(?:a|the|any|tax|property|place|placing|file|filing|put|putting|register|registering)\s+liens?"
+                r"|liens?\s+(?:on|against|upon|over|will|shall|may|can|could|is|was|has|holder)|liens)\b)"),
     ("police", r"(?i:\bpolice\b|\bcriminal\s+(?:charges?|complaint|proceedings?|offen[cs]e)\b)"),
     ("credit", r"(?i:\b(?:credit\s+(?:score|rating|report|record|bureau)s?|blacklist\w*)\b)"),
     ("third_party", r"(?i:\b(?:employers?|your\s+(?:boss|manager|workplace|family|relatives|spouse|wife|husband|"

@@ -22,7 +22,6 @@ def _hello(name: str) -> str:
     return f'שלום {name}, חשבונית 1002 ע"ס 1,200 ₪ טרם סומנה כשולמה. לתשלום: {LINK} להפסקה: בקישור'
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJ: שם לטיני תמים נתפס במסנן האנגלי")
 @pytest.mark.parametrize("name", ["Lien", "Court"])
 def test_latin_first_name_not_flagged(name):
     assert _v(_hello(name)) == []
@@ -40,6 +39,14 @@ def test_control_threats_still_blocked(text, kind):
 
 def test_control_name_omitted_not_blocked(svc):
     svc.sync()
-    svc.db.update("UPDATE customers SET name=? WHERE id=1", ("Lien Nguyen",))
+    # מנהל 696: «Lien» כבר לא נתפס (JJJJJJJJ נסגר) — הבקרה עוברת לשם שעדיין נתפס («Tribunal»)
+    svc.db.update("UPDATE customers SET name=? WHERE id=1", ("Tribunal Levi",))
     bodies = [svc.db.one("SELECT body FROM reminders WHERE id=?", (i,))["body"] for i in svc.plan()]
     assert any(b.startswith(f"{svc.s.business_name}: שלום,") for b in bodies)
+
+
+def test_lien_customer_keeps_her_name(svc):
+    svc.sync()
+    svc.db.update("UPDATE customers SET name=? WHERE id=1", ("Lien Nguyen",))
+    bodies = [svc.db.one("SELECT body FROM reminders WHERE id=?", (i,))["body"] for i in svc.plan()]
+    assert any(b.startswith(f"{svc.s.business_name}: שלום Lien") for b in bodies)

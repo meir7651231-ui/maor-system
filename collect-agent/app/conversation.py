@@ -841,7 +841,7 @@ _HE_OWE_TIMING = (
     # מבקר 448 · FFFFFFFF: «בעתיד הקרוב» / «אחר כך החודש» = דחייה קצובה (מתי), לא «אף פעם» ⇒ נשאר עיתוי.
     r"|ו?(?:גמ\s+)?לא\s+(?:בעתיד(?!\s+ה?קרוב)"
     r"|(?:אחר\s*כ[כך]|אחרי\s+זה)(?!\s+(?:היומ|היום|השבוע|החודש|השנה|ב(?:שבוע|חודש|שנה|ימימ|ימים)(?![\w])))"
-    r"|א[פף]\s+פע[מם]|אי\s+פע[מם]|לעול[מם])" + _HE_NO_FUTURE_PAY +   # הכרעת Grok: מועד עתידי בהמשך ⇒ עיתוי
+    r"|א[פף]\s+פע[מם]|אי\s+פע[מם]|לעול[מם]|בכלל)" + _HE_NO_FUTURE_PAY +   # הכרעת Grok: מועד עתידי בהמשך ⇒ עיתוי
     r"|ו?(?:גמ\s+)?לא\s+(?:אהיה|נהיה)\s+חייב\w*)(?![\w])))")
 # אותו כלל באנגלית. «until you / they / it's fixed» = תנאי (מחלוקת), «until friday / the 15th / next month» = מועד.
 # «my mistake» = הודאה, לא סיבה. «anymore» לא ברשימה במכוון («I don't owe this anymore, I paid» נשאר בצד הבטוח).
@@ -2067,11 +2067,16 @@ _DOC_NOUN = r"(?:חשבונית|חשבון|מסמך|קבלה|חתימה|הודע
 # = בקשת **תיקון פרט אישי** (חוק הגנת הפרטיות §14), לא מחלוקת על החוב ⇒ לא מסמנים disputed ולא עוצרים את הגבייה.
 # רק פרט אישי של הלקוח (שלי/שלנו/אצלכם/במערכת/ברשומות) ובלי שום אזכור של החוב עצמו (סכום/חשבונית/חוב/חיוב/מחיר/ספרות).
 _DETAIL_NOUN = r"(?:כתובת|כתובת המייל|שמ|שם|שמ המשפחה|שם המשפחה|טלפונ|טלפון|מספר(?:\s+ה?טלפונ|\s+ה?טלפון)?|נייד|מייל|אימייל|דוא\"?ל|מיקוד|ת\"?ז|תעודת זהות|פרטימ|פרטים)"
+# מנהל 696 · מבקר 449 GGGGGGGG: «תמחקו את הכתובת **הישנה** שלי» / «תמחקו את המייל הישן שלי, יש לי חדש» = בקשת תיקון
+# פרט (הפרט הישן מוחלף), לא הסרה מרשימת התפוצה — היה OPT_OUT קבוע ללקוח שממשיך בהסדר. רק עם «הישן / הקודם» צמוד לפרט.
+_OLD_DETAIL_DEL = (r"(?<![\w])(?:תמחקו|מחקו|למחוק|תמחק|תמחקי|תסירו|תסיר|להסיר|הסירו|תורידו|להוריד|הורידו)\s+(?:לי\s+|לנו\s+)?"
+                   r"(?:את\s+)?(?:ה)?" + _DETAIL_NOUN + r"\s+ה?(?:ישנ|קודמ)\w*(?![\w])")
 _DETAIL_FIX = (r"(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"(?:\s+\S+){0,5}?\s+(?:(?:מאוית\w*|רשומ\w*|כתוב\w*)\s+)?"
                r"(?:לא\s+נכונ\w*|שגוי\w*|לא\s+מעודכנ\w*|לא\s+תקינ\w*|לא\s+מדויק\w*)(?![\w])"
                r"|\b(?:my|the)\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details|surname|last\s+name)\s+"
                r"(?:is|are)\s+(?:wrong|incorrect|misspelled|out\s+of\s+date|outdated)\b"
-               r"|\b(?:have|has|got)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\s+wrong\b")
+               r"|\b(?:have|has|got)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\s+wrong\b"
+               r"|" + _OLD_DETAIL_DEL)
 _DETAIL_OWNER = r"שלי|שלנו|אצלכמ|אצלכם|במערכת|ברשומות|אצלך|\bmy\b|your\s+(?:records|system)"
 _DEBT_WORDS = (r"סכומ|סכום|חשבונית|חשבון|חוב|חיוב|מחיר|תשלומ|תשלום|מע\"?מ|שקל|₪|\d|\b(?:amount|invoice|bill|charge|price"
                r"|debt|payment|total)\b")
@@ -4162,6 +4167,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_nc = _strip_paycond_stop(t)
         if t_nc != t and not (t_nc.strip() and Intent.OPT_OUT in _detect(t_nc, ctx, _split)):
             found.discard(Intent.OPT_OUT)
+    # מנהל 696 · GGGGGGGG: «תמחקו את הכתובת הישנה שלי» = תיקון פרט, לא הסרה — רק אם בלי הפסוקית לא נשארת הסרה
+    if Intent.OPT_OUT in found and _s(_OLD_DETAIL_DEL, t):
+        t_od = _c(_OLD_DETAIL_DEL).sub(" ", t)
+        if not (t_od.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_od, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):
         t_nf = _strip_en_future(t)
@@ -5039,7 +5049,10 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         # הסרה/מספר שגוי/קטין/מצוקה שנפלו ⇒ תמיד השהיה.
         payer_only = d.intent in (Intent.HOW_TO_PAY, Intent.PROMISE) and dropped <= {Intent.LEGAL, Intent.DISPUTE}
         # מבקר 443 YYYYYYY (הכרעת Grok): תיקון פרט אישי — נפלה רק «מחלוקת» ⇒ כרטיס, בלי לעצור את הגבייה
-        detail_only = dropped <= {Intent.DISPUTE} and "detail_correction" in d.tags
+        detail_only = "detail_correction" in d.tags and (
+            dropped <= {Intent.DISPUTE}
+            # מנהל 696 · GGGGGGGG: «תמחקו את הכתובת הישנה שלי» — נפלה «הסרה» רק בגלל הפרט הישן ⇒ כרטיס ✏️ בלי השהיה
+            or dropped <= {Intent.DISPUTE, Intent.OPT_OUT} and _s(_OLD_DETAIL_DEL, t))
         d = replace(
             d, stop=d.stop if (d.stop != Stop.NONE or payer_only or detail_only) else Stop.PAUSE,
             escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),

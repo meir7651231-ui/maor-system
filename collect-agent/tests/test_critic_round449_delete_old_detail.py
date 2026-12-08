@@ -14,13 +14,11 @@ _DETAIL_DEL = ["תמשיכו עם הפריסה, אבל תמחקו את הכתו�
                "תמחקו את המייל הישן שלי, יש לי חדש"]
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGG: מחיקת פרט ישן = הסרה קבועה")
 @pytest.mark.parametrize("text", _DETAIL_DEL)
 def test_delete_old_detail_not_opt_out(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGG: הלקוח בהסדר מוסר לצמיתות")
 def test_inbound_delete_old_address_keeps_customer(svc):
     svc.sync()
     phone = svc.db.one("SELECT phone FROM customers WHERE id=1")["phone"]
