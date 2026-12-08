@@ -53,13 +53,46 @@ for (const [mode, code] of [['kill', 0], ['ok', 0], ['throw', 1], ['sigint', 130
   });
 }
 
+// מנהל 689: `\bexec\(` תפס גם `/regex/.exec(url)` (ui-notices-lists.mjs:44) ⇒ job ה-web נפל ב-CI על קוד תקין.
+// עכשיו: קריאה חשופה ל-spawn/fork/exec (לא מתודה של אובייקט אחר), trackProc ישיר, ייבוא spawn/fork/exec/execSync
+// מ-child_process, או ייבוא של המודול כולו (cp.exec — אחרת המתודה הייתה עוקפת את המגן). execFileSync מותר (סינכרוני, לא שרת).
+const DIRECT_SPAWN = new RegExp([
+  String.raw`(^|[^\w.])(spawn|fork|exec)\(`,
+  String.raw`trackProc\(`,
+  String.raw`\{[^}]*\b(spawn|fork|exec|execSync)\b[^}]*\}\s*from\s*['"](node:)?child_process['"]`,
+  String.raw`import\s+(\*\s+as\s+)?\w+\s+from\s*['"](node:)?child_process['"]`,
+  String.raw`(require|import)\(\s*['"](node:)?child_process['"]`,
+].join('|'));
+
+test('מגן-מקור (מנהל 689): מתודת exec של ביטוי רגולרי אינה spawn; ייבוא/קריאה ישירים עדיין נתפסים', () => {
+  for (const l of [
+    "const id = +/inbox\\/(\\d+)\\/done/.exec(route.request().url())[1];",
+    "const m = RX.exec(text);",
+    "import { execFileSync } from 'node:child_process';",
+    "const srv = spawnServer('python3', []);",
+  ]) assert.ok(!DIRECT_SPAWN.test(l), `חיובי-שגוי: ${l}`);
+  for (const l of [
+    "const srv = spawn('python3', []);",
+    "  exec('npx vite preview');",
+    "fork('./x.mjs');",
+    "trackProc(p);",
+    "import { spawn } from 'node:child_process';",
+    "import { execFileSync, exec } from 'node:child_process';",
+    "import { execSync } from 'child_process';",
+    "import * as cp from 'node:child_process';",
+    "import cp from 'node:child_process';",
+    "const cp = await import('node:child_process');",
+    "const { spawn: s } = require('child_process');",
+  ]) assert.ok(DIRECT_SPAWN.test(l), `לא נתפס: ${l}`);
+});
+
 test('מגן-מקור: כל spawn ב-e2e/ עובר דרך spawnServer (לא spawn/trackProc ישיר)', () => {
   const dir = new URL('../e2e/', import.meta.url);
   const bad: string[] = [];
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.mjs') || f === 'lib.mjs') continue;
     readFileSync(new URL(f, dir), 'utf8').split('\n').forEach((l, i) => {
-      if (/(^|[^\w.])spawn\(|\bfork\(|\bexec\(|trackProc\(|from 'node:child_process'.*\bspawn\b/.test(l)) bad.push(`${f}:${i + 1}`);
+      if (DIRECT_SPAWN.test(l)) bad.push(`${f}:${i + 1}`);
     });
   }
   assert.deepEqual(bad, []);
