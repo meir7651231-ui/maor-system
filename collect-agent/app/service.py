@@ -2141,6 +2141,9 @@ class CollectService:
                                              "credits": len(res.credits), "closed": closed})
         return {"imported": counts["open"], "errors": res.errors, "credits": len(res.credits),
                 "closed": closed, "date_order": res.date_order,
+                # מנהל 681 (VVVVVVV): חשבוניות שנקלטו **בלי מועד** (אין עמודת מועד/תאריך מזוהה, או תא ריק) ⇒ לא
+                # תצא עליהן תזכורת. קודם הייבוא דיווח הצלחה ובעל העסק גילה רק מהתראה פר-חשבונית אחרי התכנון.
+                "no_due": [i.number for i in res.invoices if i.due is None],
                 "amount_check": self._csv_amount_check(res.invoices)}
 
     def _resolve_paid_claims_closed_at_source(self, customer_id: int | None = None,

@@ -19,14 +19,19 @@ def _dues(svc):
     return {r["number"]: r["due"] for r in svc.db.q("SELECT number, due FROM invoices")}
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVV: «תאריך פירעון» לא ממופה ל-due")
-@pytest.mark.parametrize("head", ["תאריך פירעון", "מועד פירעון"])
+# מנהל 681: תוקן (COLUMNS["due"]) ⇒ ה-xfail של המבקר הוסר; הורחב לכתיב חסר ולשמות נוספים.
+@pytest.mark.parametrize("head", ["תאריך פירעון", "מועד פירעון", "תאריך פרעון", "מועד פרעון", "מועד לתשלום",
+                                  "לתשלום עד", "תאריך אחרון לתשלום", "Payment Due", "Payment Due Date", "Pay By",
+                                  " תאריך פירעון "])
 def test_due_header_pirayon_recognized(svc, head):
     _setup(svc)
     csv_ = f"מספר חשבונית,שם לקוח,טלפון,סכום,{head}\n5001,דנה כהן,050-1234567,1200,01/10/2026\n"
     r = svc.import_csv(csv_.encode())
     assert r["imported"] == 1
     assert _dues(svc)["5001"] == "2026-10-01"
+    assert r["no_due"] == []
+    assert svc.plan()                      # יוצאת תזכורת
+    assert not svc.db.q("SELECT 1 FROM messages WHERE intent='no_due_date'")
 
 
 def test_control_due_header_known(svc):
@@ -47,3 +52,45 @@ def test_control_two_currencies_one_reminder(svc):
     assert len(rids) == 1
     inv = {r["id"]: r["currency"] for r in svc.db.q("SELECT id, currency FROM invoices")}
     assert {inv[i] for i in svc.reminder_invoice_ids(rids[0])} == {"ILS"}
+
+
+# ── מנהל 681: מה שנשאר בלי מועד — מדווח בתוצאת הייבוא (no_due), לא רק בהתראה אחרי התכנון ──
+@pytest.mark.parametrize("head", ["תאריך תשלום", "תאריך משלוח", "הערות"])
+def test_ambiguous_or_unknown_header_stays_unmapped_and_is_reported(svc, head):
+    """«תאריך תשלום» עמום (היום שבו שולם?) ⇒ לא מנחשים מועד; הייבוא אומר אילו חשבוניות נשארו בלי מועד."""
+    _setup(svc)
+    csv_ = f"מספר חשבונית,שם לקוח,טלפון,סכום,{head}\n5001,דנה כהן,050-1234567,1200,01/10/2026\n"
+    r = svc.import_csv(csv_.encode())
+    assert r["imported"] == 1
+    assert _dues(svc)["5001"] is None
+    assert r["no_due"] == ["5001"]
+
+
+def test_no_due_lists_only_rows_without_due(svc):
+    _setup(svc)
+    csv_ = ("מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון\n"
+            "5001,דנה כהן,050-1234567,1200,01/10/2026\n"
+            "5002,רון לוי,050-7654321,300,\n")
+    r = svc.import_csv(csv_.encode())
+    assert r["imported"] == 2
+    assert r["no_due"] == ["5002"]
+
+
+def test_issued_only_is_estimated_not_no_due(svc):
+    """יש תאריך מסמך ואין מועד ⇒ הנפקה+30 (due_estimated) — זה לא «בלי מועד»."""
+    _setup(svc)
+    csv_ = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך\n5001,דנה כהן,050-1234567,1200,01/09/2026\n"
+    r = svc.import_csv(csv_.encode())
+    assert r["no_due"] == []
+    assert _dues(svc)["5001"] == "2026-10-01"
+    assert svc.db.one("SELECT due_estimated FROM invoices WHERE number='5001'")["due_estimated"] == 1
+
+
+def test_due_wins_over_issued_when_both_present(svc):
+    """«תאריך» + «תאריך פירעון» באותו קובץ ⇒ המועד מהעמודה, לא הנפקה+30 (קודם: מוערך בשקט)."""
+    _setup(svc)
+    csv_ = ("מספר חשבונית,שם לקוח,טלפון,סכום,תאריך,תאריך פירעון\n"
+            "5001,דנה כהן,050-1234567,1200,01/09/2026,15/09/2026\n")
+    svc.import_csv(csv_.encode())
+    row = svc.db.one("SELECT due, due_estimated FROM invoices WHERE number='5001'")
+    assert (row["due"], row["due_estimated"]) == ("2026-09-15", 0)
