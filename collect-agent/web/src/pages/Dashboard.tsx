@@ -125,13 +125,13 @@ export function Dashboard() {
                     <span className="font-bold">{customerOf(i.customerId).name}</span>
                     <span>חשבונית <span className="num">{i.number}</span>:{i.amountDrift!.was && <> <span className="num">{i.amountDrift!.was}</span> ⇐</>} <b className="num">{i.amountDrift!.now}</b></span>
                     {i.amountDrift!.reminderId && <button type="button" data-testid="drift-open" onClick={() => setOpen(i)}
-                      className="ms-auto min-h-9 rounded-lg bg-white ring-1 ring-inset ring-amber-300 px-3 py-1 text-xs font-bold hover:bg-amber-100 cursor-pointer">הנוסח שאושר</button>}
+                      className="ms-auto min-h-11 sm:min-h-9 rounded-lg bg-white ring-1 ring-inset ring-amber-300 px-3 py-1 text-xs font-bold hover:bg-amber-100 cursor-pointer">הנוסח שאושר</button>}
                   </li>
                 ))}
               </ul>
               {/* הפעלה 164: תקרה ⇒ השאר בטבלת החשבוניות, מסוננת לפער */}
               {drift.more > 0 && <a href="#/invoices?f=drift" data-testid="drift-more"
-                className="mt-2 inline-flex min-h-9 items-center text-sm font-bold text-amber-900 underline">ועוד <span className="num mx-1">{drift.more}</span> בטבלת החשבוניות ←</a>}
+                className="mt-2 inline-flex min-h-11 sm:min-h-9 items-center text-sm font-bold text-amber-900 underline">ועוד <span className="num mx-1">{drift.more}</span> בטבלת החשבוניות ←</a>}
             </div>
           )}
           {queue.length > 0 && <input type="search" value={qq} onChange={e => { setQq(e.target.value); setQShown(PAGE_SIZE); }} data-testid="queue-find" autoComplete="off"
@@ -145,7 +145,7 @@ export function Dashboard() {
                 <li key={i.id} className="flex items-center gap-3 py-3">
                   <div className="h-10 w-10 shrink-0 rounded-full bg-brand-50 text-brand-700 grid place-items-center font-bold">{customerOf(i.customerId).name.slice(0, 1)}</div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-bold truncate">{customerOf(i.customerId).name}</div>
+                    <div className="font-bold break-words">{customerOf(i.customerId).name}</div>
                     <div className="text-sm text-ink-500">{live && pendingOf(i.id)?.count
                       ? <span data-testid="queue-merged"><span className="num">{pendingOf(i.id)!.count}</span> חשבוניות · <b className="text-ink-900">{pendingOf(i.id)!.totalText}</b></span>
                       : <b className="text-ink-900">{fmtMoney(i.amount, i.currency)}</b>} · <LateBadge days={daysOverdue(i.dueAt, today)} />{i.dueEstimated && <DueEstimatedBadge />} · {STEP_LABEL[nextStep(i)]}
@@ -287,6 +287,8 @@ function PlansCard() {
 function Outbox() {
   const { outbox } = useApp();
   const last = [...outbox].reverse().slice(0, 6);
+  // גבי עיצוב 8.12 (Grok, 390px): line-clamp-2 חתך את ההודעה בלי דרך לקרוא את ההמשך ⇒ «הצגת ההודעה המלאה»
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   return (
     <Card className="p-5" >
       <h2 className="text-lg font-extrabold mb-1">יומן יוצאים <span className="text-xs font-bold bg-ink-100 rounded-full px-2 py-0.5 align-middle">dry-run</span></h2>
@@ -296,7 +298,11 @@ function Outbox() {
           {last.map(m => (
             <li key={m.id} className="rounded-lg bg-ink-50 p-2.5 text-xs">
               <div className="flex justify-between font-bold mb-1"><span>{m.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span><span className="num text-ink-500">{m.to}</span></div>
-              <div className="text-ink-700 line-clamp-2">{m.body}</div>
+              <div className={`text-ink-700 whitespace-pre-line break-words ${open.has(m.id) ? '' : 'line-clamp-2'}`} data-testid="outbox-body">{m.body}</div>
+              {m.body.length > 90 && <button type="button" data-testid="outbox-more" aria-expanded={open.has(m.id)}
+                onClick={() => setOpen(s => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n; })}
+                className="mt-1 inline-flex min-h-11 sm:min-h-9 items-center text-xs font-bold text-ink-700 underline cursor-pointer">
+                {open.has(m.id) ? 'הצגה מקוצרת' : 'הצגת ההודעה המלאה'}</button>}
             </li>
           ))}
         </ul>
@@ -323,15 +329,15 @@ function ReplySim() {
       <h2 className="text-lg font-extrabold mb-1">סימולציה: לקוח עונה</h2>
       <p className="text-xs text-ink-500 mb-3">נכנס לשרת כמו SMS נכנס (dry-run).</p>
       <div className="space-y-2">
-        <select className="w-full h-10 rounded-lg border border-ink-200 px-2 bg-white" value={cid} onChange={e => setCid(e.target.value)} aria-label="לקוח">
+        <select className="w-full h-11 rounded-lg border border-ink-200 px-2 bg-white" value={cid} onChange={e => setCid(e.target.value)} aria-label="לקוח">
           {withPhone.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
         </select>
         <div className="flex flex-wrap gap-1.5">
           {['איך אפשר לשלם?', 'שילמתי כבר', 'אפשר ב-3 תשלומים?', 'הסר'].map(t => (
-            <button key={t} onClick={() => setText(t)} className={`rounded-full px-2.5 py-1 text-xs border cursor-pointer ${text === t ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200'}`}>{t}</button>
+            <button key={t} onClick={() => setText(t)} className={`inline-flex items-center min-h-11 sm:min-h-9 min-w-11 justify-center rounded-full px-3 py-1 text-xs border cursor-pointer ${text === t ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200'}`}>{t}</button>
           ))}
         </div>
-        <input className="w-full h-10 rounded-lg border border-ink-200 px-3" value={text} onChange={e => setText(e.target.value)} aria-label="תוכן התשובה" />
+        <input className="w-full h-11 rounded-lg border border-ink-200 px-3" value={text} onChange={e => setText(e.target.value)} aria-label="תוכן התשובה" />
         <Button size="sm" className="w-full" disabled={!c?.phone || !text.trim()} onClick={async () => {
           try {
             const r = await api.inbound('sms', c!.phone!, text);
@@ -427,7 +433,7 @@ function NeedsYou() {
             {n.actCustomerId != null && (() => {
               const bid = n.actCustomerId, pz = paused.find(c => c.backendId === bid);
               // גלולות קומפקטיות בשורה אחת (390px): יעד 40px, ניגודיות ink-900 על לבן
-              const linkCls = 'inline-flex items-center gap-1 min-h-10 rounded-full border border-amber-300 bg-white px-3 text-xs font-bold text-ink-900 hover:bg-amber-100';
+              const linkCls = 'inline-flex items-center gap-1 min-h-11 rounded-full border border-amber-300 bg-white px-3 text-xs font-bold text-ink-900 hover:bg-amber-100';
               return <div className="mt-2 flex flex-wrap gap-2" data-testid="notice-actions">
                 {pz && <a href={`#paused-${bid}`} data-testid="notice-act-resume" className={linkCls}
                   onClick={e => { e.preventDefault(); const t = document.getElementById(`paused-${bid}`); t?.scrollIntoView({ block: 'center' }); t?.focus({ preventScroll: true }); }}>
@@ -437,11 +443,11 @@ function NeedsYou() {
             })()}
             {/* critic סבב 172ב: «✓ טופל» סוגר רק את ההתראה; הבקשה עצמה נסגרת במרשם עם תיעוד */}
             {n.intent === 'dsr' && <a href="#/inbox?dsr=1" data-testid="notice-dsr-link"
-              className="mt-1 inline-flex items-center min-h-10 text-xs font-bold text-ink-700 underline">למרשם הבקשות — סגירה עם תיעוד ←</a>}
+              className="mt-1 inline-flex items-center min-h-11 text-xs font-bold text-ink-700 underline">למרשם הבקשות — סגירה עם תיעוד ←</a>}
             {/* critic סבב 177א: הכרטיס לא נסגר ב«טופל» — יורד רק בחידוש המתועד בבאנר שלמעלה */}
             {n.intent === 'restore_hold' ? (
               <a href="#/dashboard" data-testid="notice-restore-link" onClick={e => { e.preventDefault(); document.getElementById('restore-hold')?.scrollIntoView({ block: 'center' }); }}
-                className="mt-1 inline-flex items-center min-h-10 text-xs font-bold text-ink-700 underline">לחידוש השליחה עם תיעוד — בבאנר האדום למעלה ↑</a>
+                className="mt-1 inline-flex items-center min-h-11 text-xs font-bold text-ink-700 underline">לחידוש השליחה עם תיעוד — בבאנר האדום למעלה ↑</a>
             ) : n.intent === BOUNCE_REVIEW && n.customerId != null ? (
               // critic סבב 192: «טופל» השאיר את ההשהיה בשקט — כאן רק הכרעה (השרת מסרב ל«טופל» כל עוד ההשהיה פעילה)
               <div className="flex flex-wrap gap-2 mt-2">
@@ -594,7 +600,7 @@ function NeedsYou() {
       </ul>
       {/* הפעלה 174: מכאן לטבלת החשבוניות מסוננת למושהים (סכום, איחור, הערה) */}
       {paused.length > 0 && <a href="#/invoices?f=paused" data-testid="paused-table"
-        className="mt-3 inline-block text-sm font-bold text-ink-700 underline">החשבוניות של הלקוחות המושהים בטבלה ←</a>}
+        className="mt-3 inline-flex items-center min-h-11 text-sm font-bold text-ink-700 underline">החשבוניות של הלקוחות המושהים בטבלה ←</a>}
     </Card>
   );
 }
