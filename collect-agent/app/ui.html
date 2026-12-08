@@ -741,7 +741,7 @@ async function show(id,info,stale){
   if(sel!==id)return;
   shown=id;d.removeAttribute("aria-busy");pvHash=p.body_hash;
   const sms=p.messages.find(m=>m.channel==="sms"),mail=p.messages.find(m=>m.channel==="email");
-  const smsHtml=sms?`<div class="phone"><div class="sender">SMS · ${esc(sms.to.replace(/^972/,"0"))} · ${esc(sms.provider)}</div>
+  const smsHtml=sms?`<div class="phone"><div class="sender">SMS · ${esc(sms.to.replace(/^972/,"0"))}</div>
      <div class="bubble">${esc(sms.body)}</div>
      <div class="meta">${sms.length.chars} תווים · ${sms.length.encoding} · ${sms.length.segments} חלקי SMS</div></div>`
     :'<div class="empty">אין מספר נייד — SMS לא יישלח</div>';

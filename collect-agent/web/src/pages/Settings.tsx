@@ -237,7 +237,8 @@ export function Settings() {
       <Card className="p-5 space-y-4">
         <h2 className="text-lg font-extrabold">ערוצי שליחה{ownerOnly && <OwnerBadge />}</h2>
         <div className="rounded-xl bg-ink-50 p-3 text-sm">
-          📱 <b>SMS:</b> ספק ראשי <b>019</b>, גיבוי <b>InforU</b> (קבוע; כרגע מצב בדיקה בלבד).<br />
+          {/* גבי עיצוב 8.12 (הכרעת ראש צוות): בלי שמות ספקי SMS מול בעל העסק */}
+          📱 <b>SMS:</b> דרך ספק ה-SMS של גבי, עם ספק גיבוי (קבוע; כרגע מצב בדיקה בלבד).<br />
           ✉️ <b>מייל:</b> נוסח מלא עם קישור לתשלום וקישור הסרה.
         </div>
         <Field label="שם השולח ב-SMS" hint={err('sender') ?? 'עד 11 אותיות לועזיות/ספרות, בלי רווחים. נרשם אצל הספק לפני שליחה ראשונה.'}>
