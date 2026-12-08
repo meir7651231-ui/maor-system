@@ -1560,6 +1560,14 @@ _extend(Intent.OPT_OUT,
         r"(?:תפסיקו|תפסיק|תפסיקי|הפסיקו|די)\s?ל\s?(?:שלוח|הטריד|פנות|כתוב)(?:\s?(?:לי|לנו|אלי|אליי))?(?![\w])",
         r"(?:אל|לא)\s?(?:תשלחו|תשלח)\s?(?:לי|לנו)\s?(?:עוד|יותר|הודעות)(?![\w])",
         r"\bpl[sz]e?\s+stop\b")
+# מנהל 685 (§30א — הסרה-בחסר): «opt out» / «opt me out» / «opting out» ו«quit texting (me)» ⇒ היו `unknown`: הלקוח ביקש
+# הסרה בניסוח הכי מקובל באנגלית ולא הוסר. לא הסרה: שלילה צמודה («don't opt out» / «not opting out» / «i never opted out» —
+# עבר, לא נתפס ממילא), «opt out of the plan / arrangement» (יציאה מהסדר, לא מהרשימה), «i quit texting» (על עצמו).
+_extend(Intent.OPT_OUT,
+        r"(?<!n't )(?<!nt )(?<!not )(?<!never )(?<!n't want to )(?<!not want to )(?<!nt want to )\bopt(?:ing)?[\s-]?(?:(?:me|us)\s+)?out\b"
+        r"(?!\s+of\s+(?:(?:the|my|our|this|that|a)\s+)?(?:payment\s+)?(?:plan|arrangement|installments?|deal|agreement|payments?)\b)",
+        r"(?<!n't )(?<!nt )(?<!not )(?<!never )(?<!\bi )(?<!\bwe )\bquit\s+(?:texting|messaging|calling|sending|contacting|emailing|"
+        r"bothering|harassing|spamming|writing)\b")
 # q13-13: «אני משלמת ב-20» (הווה + יום) = הבטחה; «אני משלמת כל חודש ב-10» ⇒ לא.
 _extend(Intent.PROMISE,
         r"(?:אני|אנחנו) (?:משלמ|משלמת|משלמימ|מעביר|מעבירה|מעבירימ) (?:(?:לכמ|את זה|את הכל|את הכול|את החוב) )?(?:ב|עד)\s*-?\s*(?:ה)?\d")
@@ -2162,9 +2170,22 @@ _OPTOUT_CLAUSE = _c(
 _OPTOUT_CL_COND = _c(r"(?<![\w])(?:אמ|כש\w+|ברגע ש\w*|אחרי ש\w*|עד ש\w*|רק אמ|if|when|once|after|until|unless)(?![\w])")
 
 
+# מנהל 685: אותו כלל באנגלית. «stop» כפסוקית נתפס רק בתחילת משפט או בסופו (חוקי 88 / qa3) ⇒ מילת מילוי לפניו באמצע
+# הודעה מעורבת שברה אותו: «ok stop, i'll pay next week» / «fine, stop. i'll pay friday» / «well stop, i paid» ⇒ הבטחה /
+# «שילמתי» בלבד, והתזכורות חזרו. צר כמו בעברית: המילה (עם מילוי/נימוס בלבד) היא **כל** הפסוקית — «don't stop» / «bus
+# stop» / «non-stop» / «stop the late fee» / «…, stop?» / תנאי באותו משפט — לא נתפסים.
+_OPTOUT_CL_WORD_EN = (r"(?:(?:ok|okay|k|kk|fine|well|alright|all right|right|yes|yeah|yep|yea|so|now|just|then|and|but|please|pls|plz|"
+                      r"no|nope|enough|seriously|honestly|look|listen|hey|guys|ugh)[\s,]+)*"
+                      r"(?:stop|unsubscribe|opt out|opt me out)"
+                      r"(?:\s+(?:please|pls|plz|now|already|it|this|thanks|thank you|thx|ok|okay|guys|man|bro))*")
+_OPTOUT_CLAUSE_EN = _c(
+    r"(?:^|[,.;!?\n:()\[\]" + _EMOJI_CH + r"]|\s[-–—])\s*(?P<w>" + _OPTOUT_CL_WORD_EN + r")"
+    r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:but|because|cause|cuz|and\s+(?:i|we))\s)")
+
+
 def _optout_clause(t: str) -> bool:
     """מילת הסרה ערומה שהיא פסוקית שלמה, בלי תנאי לפניה באותו משפט."""
-    for m in _OPTOUT_CLAUSE.finditer(t):
+    for m in (*_OPTOUT_CLAUSE.finditer(t), *_OPTOUT_CLAUSE_EN.finditer(t)):
         head = re.split(r"[.!?\n]", t[:m.start("w")])[-1]
         if not _OPTOUT_CL_COND.search(head):
             return True
