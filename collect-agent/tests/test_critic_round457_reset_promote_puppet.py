@@ -8,8 +8,6 @@ RRRRRRRR — סשן גנוב של בעלים A בעסק עם בעלים שני B
 הצעה: קידום לבעלים של מי שאופס ב-N הימים האחרונים חסום (או להפך); וההתראה של A נסגרת רק בידי בעלים שלא A קידם/איפס.
 בקרות: B (בעלים אמיתי) סוגר את ההתראות של A; A לא סוגר את שלו.
 """
-import pytest
-
 from tests.test_design_382_team_reset_login import PW, _login, team  # noqa: F401
 
 
@@ -27,7 +25,6 @@ def _puppet(api, ho, ids, u, clock):
     return o2, promoted, hp
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRR: בעלים-בובה (אופס+קודם בידי A) סוגר את ההתראות של A")
 def test_puppet_owner_cannot_close_resetters_alerts(team, svc, clock):  # noqa: F811
     api, ho, hs, ids, u, stf = team
     _, promoted, hp = _puppet(api, ho, ids, u, clock)

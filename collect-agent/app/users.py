@@ -45,6 +45,49 @@ _OWNER_RESET = ("לא מאפסים מכאן כניסה של בעל עסק (גם 
                 "רק דרך התמיכה הטכנית")
 
 
+# מנהל 704 (מבקר 457 🔴 RRRRRRRR): הכיוון ההפוך של 703 — איפוס עובד/ת ⇒ קידום לבעלים = «בעלים-בובה» שהמאפס
+# מחזיק את הסיסמה + ה-TOTP שלו. מהמסך לא מקדמים לבעלים מי שהכניסה שלו/ה אופסה ב-OWNER_RESET_DAYS הימים האחרונים.
+_RESET_PROMOTE = ("הכניסה של העובד/ת אופסה בשבוע האחרון — קידום לבעל עסק רק אחרי שבוע מהאיפוס, "
+                  "או דרך התמיכה הטכנית")
+
+
+def _audit_rows(db: DB, actions: tuple[str, ...], since: datetime) -> list[tuple[str, str, dict]]:
+    """שורות audit של פעולות צוות מאז `since`, מהישנה לחדשה: (actor, action, detail). שורה פגומה (תאריך / JSON /
+    בלי `user` מספרי) מדולגת — רק השרת כותב ל-audit, ושורה כזו לא מזהה אף עובד/ת."""
+    if db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'") is None:
+        return []
+    out = []
+    for r in db.conn.execute("SELECT at, actor, action, detail FROM audit WHERE action IN "
+                             "('team_credentials_reset','team_role_changed') ORDER BY id").fetchall():
+        if r["action"] not in actions:
+            continue
+        try:
+            at = datetime.fromisoformat(r["at"])
+            d = json.loads(r["detail"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if at < since or not isinstance(d, dict) or not isinstance(d.get("user"), int):
+            continue
+        out.append((r["actor"] or "", r["action"], d))
+    return out
+
+
+def team_made(db: DB, uid: int, since: datetime) -> set[int]:
+    """מנהל 704 (RRRRRRRR): מי «נעשה» בידי uid מאז `since` — uid איפס לו/ה את הכניסה (מחזיק סיסמה + TOTP) או
+    קידם אותו/ה לבעלים — **וכל מי שהם עשו בתורם** (שרשרת: A מאפס+מקדם את X, X מאפס+מקדם את Y). לפי ה-audit.
+    נקודת שבת, לא מעבר יחיד: סדר השורות לא מציל שרשרת (הטעות לכיוון הבטוח — יותר «תלויים», לא פחות)."""
+    rows = [(a, d["user"]) for a, act, d in _audit_rows(db, ("team_credentials_reset", "team_role_changed"), since)
+            if act == "team_credentials_reset" or d.get("to") == "owner"]
+    made: set[int] = set()
+    frontier = {uid}
+    while frontier:
+        nxt = {t for a, t in rows if t != uid and t not in made
+               and any(a == f"user:{f}" for f in frontier)}
+        made |= nxt
+        frontier = nxt
+    return made
+
+
 def hash_pw(pw: str, salt: bytes | None = None) -> str:
     salt = salt or os.urandom(16)
     h = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
@@ -205,8 +248,17 @@ class Users:
         u = self._by_id(uid)
         if role == "owner" and not u["active"]:
             raise ValueError(_INACTIVE_OWNER)
+        # מנהל 704 (מבקר 457 🔴 RRRRRRRR): איפוס עובד/ת ⇒ קידום לבעלים ⇒ כניסה בשמו/ה = בעלים-בובה. מהמסך (כל שחקן
+        # שאינו ה-CLI על השרת) לא מקדמים מי שאופס/ה לאחרונה. ה-CLI (set_role) לא שונה — מסלול התמיכה.
+        if role == "owner" and u["role"] != "owner" and actor != "cli" and self._creds_reset_recently(u["id"]):
+            raise ValueError(_RESET_PROMOTE)
         self.set_role(u["email"], role, actor=actor)
         return {"name": u["name"], "from": u["role"], "to": role}
+
+    def _creds_reset_recently(self, uid: int) -> bool:
+        """איפוס כניסה (מהמסך או מה-CLI) ב-OWNER_RESET_DAYS הימים האחרונים — לפי ה-audit."""
+        since = self._now() - timedelta(days=OWNER_RESET_DAYS)
+        return any(d["user"] == uid for _, _, d in _audit_rows(self.db, ("team_credentials_reset",), since))
 
     def deactivate_id(self, uid: int, actor: str | None = None) -> dict:
         """השבתה מהמסך: לא את עצמכם (נעילה עצמית), ולא את בעל העסק הפעיל האחרון (אף אחד לא ישחרר עצירה)."""

@@ -3444,10 +3444,10 @@ class CollectService:
             # כרטיס api_mass_vanish (מבקר 253🟡). מנהל 423: גם inherited_optout (מבקר 254🟡)
             self.audit(actor, "owner_message_done_refused", {"message": mid, "reason": "owner_only"})
             raise OwnerOnly(_OWNER_ONLY_NOTICES[row["intent"]])
-        if self._self_dismiss_blocked(row, actor):
+        if self._self_dismiss_blocked(row, actor, mid):
             self.audit(actor, "owner_message_done_refused", {"message": mid, "reason": "self_dismiss"})
             raise ValueError("את ההתראה על שינוי ההגדרות הרגישות צריך לסמן «טופל» בעל עסק אחר — "
-                             "לא מי שביצע את השינוי.")
+                             "לא מי שביצע את השינוי, ולא מי שהוא איפס או קידם לאחרונה.")
         # מנהל 459 (check-then-update): «טופל» במקביל להכרעה אחרת על אותו כרטיס (למשל «כולן שולמו» על api_mass_vanish)
         # ⇒ רק מי שבאמת הוריד את הכרטיס נרשם ביומן; המאוחר מקבל «כבר טופל» (לא «בוצע» על החלטה שלא קרתה).
         if not self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (mid,)):
@@ -3462,7 +3462,7 @@ class CollectService:
         c = self.db.one("SELECT c.email FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=?", (mid,))
         return bool(c) and self.email_bounce_pending(c["email"] or "")
 
-    def _self_dismiss_blocked(self, row, actor: str) -> bool:
+    def _self_dismiss_blocked(self, row, actor: str, mid: int | None = None) -> bool:
         """הפעלה 199 (critic סבב 72, המגבלה שנשארה): ההתראה settings_changed נכנסת לתיבה המשותפת, ומי שהחליף את
         קישור התשלום יכול היה לסמן אותה «טופל» מיד — ובעל העסק לא רואה כלום. עכשיו: עובד (user:N) שביצע את השינוי
         לא סוגר את ההתראה בעצמו, **כל עוד יש עובד פעיל אחר** שיכול (עסק עם עובד יחיד לא ננעל לנצח). הטוקן המשותף
@@ -3472,13 +3472,46 @@ class CollectService:
         if row["intent"] != "settings_changed" or not actor.startswith("user:"):
             return False
         if row["message_id"] != f"settings_changed:{actor}":
-            return False
+            return self._puppet_dismiss_blocked(row, actor, mid)
         try:
             others = self.db.one("SELECT COUNT(*) AS n FROM users WHERE active=1 AND role='owner' AND id<>?",
                                  (int(actor.split(":", 1)[1]),))
         except Exception:  # noqa: BLE001 — בלי טבלת users (דמו) אין עובד אחר
             return False
         return bool(others and others["n"])
+
+    def _puppet_dismiss_blocked(self, row, actor: str, mid: int | None) -> bool:
+        """מנהל 704 (מבקר 457 🔴 RRRRRRRR): «בעל עסק אחר» חייב להיות **בלתי תלוי** במי שיצר את ההתראה. סשן גנוב של
+        בעלים A איפס עובדת (קיבל סיסמה + TOTP), קידם אותה לבעלים, נכנס בשמה וסגר את ההתראות של עצמו — והבעלים
+        האמיתי B לא ראה כלום. עכשיו: מי ש-A «עשה» (איפס לו/ה כניסה או קידם לבעלים — כולל שרשרת), ולהפך (מי שעשה
+        את A), לא סוגר את ההתראה של A **כל עוד יש בעל עסק פעיל בלתי תלוי** שיכול (עסק שכל הבעלים שלו קשורים לא
+        ננעל לנצח). החלון: מ-OWNER_RESET_DAYS ימים לפני ההתראה ועד עכשיו — הבובה לא «מתיישנת» מול התראה פתוחה.
+        fail-closed: מזהה / תאריך פגום ⇒ חסום (אם יש בלתי תלוי) — לא «מותר»."""
+        from .users import OWNER_RESET_DAYS, team_made
+
+        try:
+            cid = int(row["message_id"].split("settings_changed:user:", 1)[1])
+            aid = int(actor.split(":", 1)[1])
+        except (IndexError, ValueError):
+            return False   # ההתראה של הטוקן המשותף / מערכת — אין «יוצר» לקשר אליו
+        if not self._table_exists("users"):
+            return False
+        try:
+            # שאילתה נפרדת (לא ב-SELECT של owner_message_done — בדיקות המרוץ של 459 נעולות על הנוסח שלו)
+            at = self.db.one("SELECT created_at FROM messages WHERE id=?", (mid,)) if mid is not None else None
+            since = datetime.fromisoformat(at["created_at"]) - timedelta(days=OWNER_RESET_DAYS)
+        except (TypeError, ValueError):
+            since = datetime(1970, 1, 1, tzinfo=TZ)
+        made = team_made(self.db, cid, since)
+
+        def linked(uid: int) -> bool:
+            return uid in made or cid in team_made(self.db, uid, since)
+
+        if not linked(aid):
+            return False
+        owners = [r["id"] for r in self.db.q("SELECT id FROM users WHERE active=1 AND role='owner' AND id<>?",
+                                              (cid,))]
+        return any(not linked(o) for o in owners)
 
     def _notify_no_due(self, inv_row, cust) -> None:
         key = f"nodue:{inv_row['id']}"
