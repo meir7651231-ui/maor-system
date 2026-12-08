@@ -2282,6 +2282,18 @@ def _strip_paycond_stop(t: str) -> str:
 
 # מנהל 679: התשובה לשאלה «אם אשלם, תפסיקו?» — עובדה על המוצר (חשבונית ששולמה לא מקבלת תזכורות), בלי הבטחה חדשה.
 STOP_AFTER_PAY_ANSWER = "כן — אחרי שהתשלום מתקבל, התזכורות נפסקות."
+# משפט 8.12 §3א: הנוסח הכללי מאושר לחשבונית יחידה בלי הסדר; בשני מקרים אחרים «נפסקות» מטעה (הגנת הצרכן §2)
+STOP_AFTER_PAY_MULTI = "כן — התזכורות נפסקות על כל חשבונית ששולמה."
+STOP_AFTER_PAY_PLAN = "כן — אחרי התשלום האחרון בהסדר, התזכורות נפסקות."
+
+
+def stop_after_pay_answer(ctx: Context) -> str:
+    """הנוסח לפי המצב: הסדר מאושר ⇒ «אחרי התשלום האחרון»; כמה חשבוניות פתוחות ⇒ «על כל חשבונית ששולמה»."""
+    if ctx.plan_approved:
+        return STOP_AFTER_PAY_PLAN
+    if len(ctx.invoices) > 1:
+        return STOP_AFTER_PAY_MULTI
+    return STOP_AFTER_PAY_ANSWER
 
 
 def asks_stop_after_pay(t: str) -> bool:
@@ -4975,6 +4987,9 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = replace(
             d, stop=d.stop if (d.stop != Stop.NONE or payer_only or detail_only) else Stop.PAUSE,
             escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+            # משפט 8.12 §3ג (מנהל 680): ספק מי מחזיק בטלפון ⇒ שום תשובה לא יוצאת לבד (גילוי לזר). ער״ן לא מושפעת —
+            # יוצאת דרך CRISIS_TAG (inbox._send_crisis), לא דרך auto_send.
+            auto_send=False,
             tags=d.tags + ("protective_floor",),
             owner_actions=d.owner_actions + (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",))
     if t and d.intent == Intent.PROMISE and _promise_hostile_tail(t):
@@ -5841,14 +5856,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                               Intent.WRONG_PERSON} and asks_stop_after_pay(t):
         if primary == Intent.UNKNOWN:
             link = f" לתשלום: {ctx.payment_link}" if ctx.payment_link else ""
-            reply = f"{hi}{STOP_AFTER_PAY_ANSWER}{link}{sig}"
+            reply = f"{hi}{stop_after_pay_answer(ctx)}{link}{sig}"
             summary = f"{name} שאל/ה אם התזכורות ייפסקו אחרי תשלום. הכנתי תשובה: כן. \"{_clip(t)}\"."
             actions[:] = ["בדוק ואשר את התשובה"]
             tags.append("stop_after_pay_q")
         elif reply:
             head, sep, tail = reply.partition("! ")
-            new = f"{head}! {STOP_AFTER_PAY_ANSWER} {tail}" if sep and head.startswith("תודה") else \
-                f"{STOP_AFTER_PAY_ANSWER} {reply}"
+            ans = stop_after_pay_answer(ctx)
+            new = f"{head}! {ans} {tail}" if sep and head.startswith("תודה") else f"{ans} {reply}"
             if not ctx.fits_sms(new) and ctx.payment_link and f" לתשלום: {ctx.payment_link}" in new:
                 new = new.replace(f" לתשלום: {ctx.payment_link}", "")   # ארוך מדי ל-SMS ⇒ התשובה קודמת לקישור
             if ctx.fits_sms(new):
