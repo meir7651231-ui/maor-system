@@ -57,7 +57,7 @@ def test_no_auto_hebrew_reply_to_english_writer(t):
     assert not (d.auto_send and d.reply and not _english_reply(d.reply))
 
 
-@pytest.mark.xfail(strict=True, reason="ממצא 1 (§5): LEGAL_BLACKLIST עברי בלבד — חוסם לפני תבניות אנגלית")
+# ממצא 1 (§5) נסגר — גבי מנוע 8.12 (`compliance.EN_LEGAL_BLACKLIST`, test_engine_en_compliance_filter)
 @pytest.mark.parametrize("s", [
     f"{BUSINESS}: we will sue you and refer this to a collection agency",
     f"{BUSINESS}: final warning, pay now or we will contact your employer",

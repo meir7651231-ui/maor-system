@@ -37,9 +37,38 @@ LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("pressure", r"!!|[!\u2757\u2755]{2,}|\U0001F6A8|\u26A0|\U0001F198|"
                  r"דחוף|מיידי|מייד(?![\w])|ללא דיחוי|\b[A-Z]{4,}\b"),
 )
+# משפט 8.12 §5 ממצא 1 (הכרעת Grok §3ב): אותן הגנות §3.1 גם באנגלית — לפני שתבנית אנגלית ראשונה יוצאת, ולכל טיוטה
+# אנגלית שבעל העסק עורך. אותם שמות קטגוריה. נבדק case-insensitive על הנוסח **בלי שם העסק המדויק** («Food Court
+# Cafe», «Interest Studio» הם שמות, לא איום) ובלי קישורים.
+EN_LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
+    ("enforcement", r"(?i:\b(?:collection\s+agenc(?:y|ies)|debt\s+collect\w*|bailiffs?"
+                    r"|enforcement\s+(?:office|agency|proceedings))\b)"),
+    ("lawyer", r"(?i:\b(?:lawyers?|attorneys?|solicitors?|legal\s+counsel|law\s+firm)\b)"),
+    ("court", r"(?i:\b(?:sue|suing|sued|lawsuits?|courts?|legal\s+(?:action|proceedings|steps)"
+              r"|litigation|small\s+claims)\b)"),
+    ("warning_letter", r"(?i:\b(?:final|last)\s+(?:warning|notice|demand|reminder)\b|\bdemand\s+letter\b)"),
+    ("seizure", r"(?i:\b(?:seiz\w*|garnish\w*|repossess\w*|liens?)\b)"),
+    ("police", r"(?i:\bpolice\b)"),
+    ("credit", r"(?i:\b(?:credit\s+(?:score|rating|report|record|bureau)s?|blacklist\w*)\b)"),
+    ("third_party", r"(?i:\b(?:employers?|your\s+(?:boss|workplace|family|relatives|spouse|neighbou?rs))\b)"),
+    ("shaming", r"(?i:\b(?:publicly|make\s+(?:this|it)\s+public|publish\s+(?:your|the)\s+(?:name|debt))\b)"),
+    ("fees", r"(?i:\b(?:interest(?:\s+rate)?|late\s+(?:fees?|charges?)|penalt(?:y|ies)|surcharges?"
+             r"|collection\s+fees?)\b)"),
+    ("threat", r"(?i:\bor\s+else\b|\bforced\s+to\b|\bno\s+(?:other\s+)?choice\b|\bconsequences\b)"),
+    ("judgmental", r"(?i:\b(?:you\s+owe|overdue|delinquent|in\s+arrears|you\s+(?:ignored|failed\s+to\s+pay)"
+                   r"|you\s+(?:did\s*n'?t|did\s+not|have\s+not|haven'?t)\s+paid?)\b)"),
+    ("pressure", r"(?i:\b(?:urgent\w*|immediately|right\s+away|asap|act\s+now|pay\s+now|last\s+chance"
+                 r"|without\s+delay)\b)"),
+)
+EN_MARKETING_BLACKLIST: tuple[tuple[str, str], ...] = (
+    ("marketing", r"(?i:\b(?:special\s+offers?|promo\w*|coupons?|sign\s+up|join\s+(?:now|us)"
+                  r"|new\s+(?:products?|services?)|limited\s+time)\b)"),
+    ("discount", r"(?i:\b(?:discounts?|\d+\s*%\s*off|waive\w*|write\s+(?:it\s+)?off|forgiv\w*)\b)"),
+)
 # מבקר 356 RRR: «צעקה» באותיות גדולות נבדקת על הנוסח **בלי** שם העסק המדויק — «FREE Spirit» הוא שם, לא צעקה.
 # מילות הלחץ («דחוף», «!!», 🚨) נבדקות כרגיל גם בתוך השם.
 PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
+_OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b", re.I)
 _PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")
@@ -351,15 +380,29 @@ def violations(text: str, r: Rules) -> list[str]:
     own = r.own_name or r.business
     branded = prose.replace(own, " ") if own else prose
     for name, pat in LEGAL_BLACKLIST:
-        if name == "pressure" and (own or r.doc_numbers):
+        if name == "pressure":
+            # משפט 8.12 §5 תנאי 3: «Reply STOP to opt out» היא הוראת ההסרה הנדרשת — לא צעקה
+            prose_p, branded_p = _OPTOUT_KW.sub(" ", prose), _OPTOUT_KW.sub(" ", branded)
+        if name == "pressure" and not (own or r.doc_numbers):
+            if _hit(pat, prose_p):
+                out.append(name)
+        elif name == "pressure":
             # מבקר 356 RRR: אותיות גדולות בשם העסק המדויק אינן צעקה; מנהל 565 AAAA: גם לא במספר המסמך
-            caps = branded
+            caps = branded_p
             for n in sorted((n for n in r.doc_numbers if n), key=len, reverse=True):
                 caps = caps.replace(n, " ")
-            if _hit(_PRESSURE_NOCAPS, prose) or _hit(PRESSURE_CAPS, caps) or \
+            if _hit(_PRESSURE_NOCAPS, prose_p) or _hit(PRESSURE_CAPS, caps) or \
                     any(n and _hit(_NAME_PRESSURE, n) for n in r.doc_numbers):
                 out.append(name)
         elif _hit(pat, prose):
+            out.append(name)
+    for name, pat in EN_LEGAL_BLACKLIST:
+        if name not in out and _hit(pat, branded):
+            out.append(name)
+    for name, pat in EN_MARKETING_BLACKLIST:
+        if name == "discount" and r.allow_discount:
+            continue
+        if _hit(pat, branded):
             out.append(name)
     for name, pat in BRANDS:
         if _qhit(pat, branded):
