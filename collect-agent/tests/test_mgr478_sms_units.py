@@ -44,5 +44,8 @@ def test_attempts_text_is_readable():
     rep = DeliveryReport(False, [SendResult(False, "019", "sms", True, error="הודעה ארוכה מדי: 5 חלקים (מקס׳ 4)"),
                                  SendResult(False, "inforu", "sms", True)])
     t = _attempts_text(rep)
-    assert "{'provider'" not in t and "019 (SMS): הודעה ארוכה מדי" in t and "inforu (SMS): לא התקבל" in t
+    # הכרעת ראש צוות 8.12: תפקיד הספק, לא שמו (השם — ב-internal=True, ליומן השרת)
+    assert "{'provider'" not in t and "ספק ה-SMS (SMS): הודעה ארוכה מדי" in t and "ערוץ הגיבוי (SMS): לא התקבל" in t
+    assert "019" not in t and "inforu" not in t
+    assert "019 (SMS): הודעה ארוכה מדי" in _attempts_text(rep, internal=True)
     assert _attempts_text(DeliveryReport(False, [])) == "לא הוגדר ספק לערוץ הזה"

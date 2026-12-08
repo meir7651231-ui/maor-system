@@ -86,7 +86,9 @@ def test_over_an_hour_card_email_and_banner_once(down):
     svc.dispatch()
     cards = _cards(svc)
     assert len(cards) == 1 and cards[0]["needs_owner"] == 1 and cards[0]["channel"] == "owner"
-    assert "019" in cards[0]["body"] and "InforU" in cards[0]["body"]
+    # הכרעת ראש צוות 8.12: בלי שמות ספקים לבעל העסק — «ספק ה-SMS» + «ערוץ הגיבוי»
+    assert "ספק ה-SMS" in cards[0]["body"] and "ערוץ הגיבוי" in cards[0]["body"]
+    assert "019" not in cards[0]["body"] and "inforu" not in cards[0]["body"].lower()
     mails = _owner_mails(svc)
     assert len(mails) == 1 and mails[0]["to"] == svc.s.email_reply_to   # ערוץ שאינו SMS
     o = svc.dashboard()["sms_outage"]

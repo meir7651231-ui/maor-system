@@ -221,6 +221,8 @@ class IntegrationError(RuntimeError):
     sms_provider_outage: bool = False
     # מבקר 424 HHHHHHH: True ⇒ לפחות ספק אחד דחה ברמת **החשבון** (הרשאה/יתרה/שם שולח) — לא תלוי בנמען
     sms_account_blocked: bool = False
+    # הכרעת ראש צוות 8.12: str(e) יוצא לבעל העסק בלי שמות ספקים; הנוסח עם השמות — ליומן הפנימי בלבד
+    internal_detail: str = ""
 
 
 class ProviderError(IntegrationError):

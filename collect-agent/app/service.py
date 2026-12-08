@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import re
 import secrets
 import sqlite3
@@ -14,14 +15,18 @@ from typing import Any
 
 from . import compliance, jsonsafe, orbit_entitlement, paylinks, plans, restore_guard, templates
 from .channels import (
+    SMS_BACKUP_LABEL,
+    SMS_PRIMARY_LABEL,
     DryRunSender,
     Message,
     build_adapters,
     clean_email,
+    internal_error,
     is_il_mobile,
     message_from_json,
     message_to_json,
     normalize_il_phone,
+    owner_safe,
     valid_email,
 )
 from .config import SafetyError, Settings
@@ -54,6 +59,8 @@ from .security import clean_client_name, customer_doc_number
 from .sms_push import inforu_dlr_url
 
 # ימים אחרי מועד-התשלום לכל שלב
+# הכרעת ראש צוות 8.12: שמות ספקי ה-SMS רק כאן (יומן השרת). audit גלוי לבעל העסק (מסך «יומן פעולות»).
+log_sms = logging.getLogger("gabi.sms")
 STEP_OFFSETS_DAYS = (1, 7, 14)   # 3 תזכורות לכל היותר (הכרעת מאיר) ⇒ עצירה + התראה לבעל העסק
 ACTIVE = ("pending_approval", "approved")
 ORBIT_FIRST_LINK = "orbit_first_linked_at"   # critic סבב 68: סימון «היה מקושר לאורביט» (לא ניתן לעריכה ב-API)
@@ -4375,7 +4382,7 @@ class CollectService:
                         self.note_sms_failure(e)
                         self.audit("system", "send_failed", {"reminder": r["id"],
                                                              "channel": msg.channel,
-                                                             "error": str(e)[:300]})
+                                                             "error": owner_safe(str(e))[:300]})
                         failed = True
                         continue
                     ids.append(mid)
@@ -4436,7 +4443,8 @@ class CollectService:
 
     def note_sms_failure(self, e: Exception) -> None:
         if getattr(e, "sms_provider_outage", False):
-            d = {"error": str(e)[:300]}
+            d = {"error": owner_safe(str(e))[:300]}
+            log_sms.warning("sms_providers_failed: %s", internal_error(e)[:500])
             if getattr(e, "sms_account_blocked", False):
                 d["account"] = True   # מבקר 424 HHHHHHH ⇒ התראה מהכשל הראשון (sms_outage)
             self.audit("system", "sms_providers_failed", d)
@@ -4477,9 +4485,10 @@ class CollectService:
                     "חשבון ה-SMS או פנו לספק. התזכורות שאישרתם ממתינות ויֵצאו כשהחשבון יחזור לפעול. מיילים "
                     "ממשיכים לצאת כרגיל.")
         else:
-            body = (f"ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז {since:%d.%m %H:%M} "
-                    f"({o['failures']} ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים "
-                    "יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.")
+            # הכרעת ראש צוות 8.12: בלי שמות ספקים בהודעות לבעל העסק — «ספק ה-SMS» / «ערוץ הגיבוי»
+            body = (f"ה-SMS לא יוצאים: ספק ה-SMS וגם ערוץ הגיבוי נכשלים מאז {since:%d.%m %H:%M} "
+                    f"({o['failures']} ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהשירות "
+                    "יחזור. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.")
         mid = f"{self.SMS_OUTAGE_INTENT}:{o['since']}"
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
@@ -4494,7 +4503,7 @@ class CollectService:
                 mail = "sent"
             except IntegrationError as e:
                 mail = "failed"
-                self.audit("system", "sms_outage_email_failed", {"error": str(e)[:300]})
+                self.audit("system", "sms_outage_email_failed", {"error": owner_safe(str(e))[:300]})
         self.audit("system", "sms_outage_alert", {"since": o["since"], "failures": o["failures"], "email": mail,
                                                   "account": bool(o.get("account"))})
         return "alerted"
@@ -6588,7 +6597,8 @@ class CollectService:
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                       "payload,created_at) VALUES(?,'system','sms',?, ?, 1, ?, ?)",
                       (row["customer_id"], text, intent, card, now))
-            self.audit("system", intent, {"message": row["id"], "provider": provider,
+            log_sms.info("dlr %s via %s (message %s)", intent, provider, row["id"])
+            self.audit("system", intent, {"message": row["id"], "provider": self._sms_role(provider),
                                           "category": category or "recipient"})
         return {"matched": True, "status": status}
 
@@ -6606,7 +6616,7 @@ class CollectService:
                 continue
             if isinstance(p, dict) and p.get("dlr_message") == row["id"] and p.get("category") != "blocked":
                 closed += self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1", (c["id"],))
-        self.audit("system", "sms_late_delivered", {"message": row["id"], "provider": provider,
+        self.audit("system", "sms_late_delivered", {"message": row["id"], "provider": self._sms_role(provider),
                                                     "cards_closed": closed})
         return {"matched": True, "status": "delivered", "late": True, "cards_closed": closed}
 
@@ -6636,7 +6646,11 @@ class CollectService:
         res = self.delivery_report(provider, provider_id, p["status"], category=p["category"])
         if p["blacklist"] and provider == "019" and res.get("matched"):
             self._dlr_019_blacklist(provider_id)
-        self.audit("system", "dlr_pending_applied", {"provider": provider, "status": p["status"]})
+        self.audit("system", "dlr_pending_applied", {"provider": self._sms_role(provider), "status": p["status"]})
+
+    def _sms_role(self, provider: str) -> str:
+        """הכרעת ראש צוות 8.12: ב-audit (גלוי לבעל העסק) — תפקיד הספק, לא שמו. השם — ב-log_sms בלבד."""
+        return SMS_PRIMARY_LABEL if provider == self.s.sms_provider else SMS_BACKUP_LABEL
 
     def _actor_is_owner(self, actor: str) -> bool:
         """מבקר 195 + מנהל 586: «user:N» ⇒ התפקיד הנוכחי בטבלת users (עובד/ת פעיל/ה בתפקיד owner); כל שחקן אחר
