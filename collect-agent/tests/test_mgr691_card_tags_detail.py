@@ -18,7 +18,7 @@ def _draft(svc, fake_gi, text):
 
 def test_allowlist_has_the_three_tags_and_keeps_old():
     assert {"detail_correction", "doc_contact", "stop_after_pay_q",
-            "paid_foreign_currency", "owner_hold_money", "hard_pause_money"} == set(_CARD_TAGS)
+            "paid_foreign_currency", "owner_hold_money", "hard_pause_money"} == set(_CARD_TAGS) - {"en_free_text"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):

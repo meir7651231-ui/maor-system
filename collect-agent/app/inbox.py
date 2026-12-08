@@ -248,8 +248,10 @@ def _alert_kind(d: Decision) -> str:
 # מנהל 691 (STATUS «הבא» 2 של 690): ✏️ `detail_correction` (בקשת תיקון פרט אישי, 688) · `doc_contact` («מי זה דני?»
 # — איש הקשר שבמסמך, 673/680) · `stop_after_pay_q` («אם אשלם, תפסיקו?», 679) — הכרטיס זוהה רק לפי הטקסט שבסיכום,
 # ו-/conversation/drafts החזיר `tags: []` ⇒ הממשק לא יכול היה לבנות תג. ממשק ישן משמיט תג לא מוכר (cardTags.ts).
+# מנהל 697: 🌐 `en_free_text` (הכרעת Grok §3ב — לקוח כתב באנגלית, אין תבנית אנגלית מאושרת ⇒ הטיוטה לא יוצאת לבד):
+# בלי התג בכרטיס בעל העסק רואה טיוטה עברית רגילה ומאשר אותה כמו שהיא ללקוח שכותב אנגלית.
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
-              "detail_correction", "doc_contact", "stop_after_pay_q")
+              "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text")
 
 
 def _card_tags(r) -> list[str]:

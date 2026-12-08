@@ -29,3 +29,25 @@ test('הגנת-מקור: הכרטיס מרנדר צ׳יפ לכל תג; התגי�
   assert.ok(m, '_CARD_TAGS');
   for (const t of [HOLD_TAG, PAUSE_TAG]) assert.ok(m![1].includes(`"${t}"`), t);
 });
+
+// מנהל 697: ארבעה תגים שהשרת מחזיר (691/697) ולא היה להם צ׳יפ — הכרטיס נראה «לא ברור» רגיל.
+test('697: 🌐 אנגלית = warn; ✏️ / 👤 / ❓ = info; אחרי ⛔/⚠; כל תג מותר בשרת', async () => {
+  const { EN_TAG, DETAIL_TAG, CONTACT_TAG, STOP_Q_TAG } = await import('../src/lib/cardTags.ts');
+  const [en] = cardBadges({ tags: [EN_TAG] });
+  assert.equal(en.tone, 'warn'); assert.match(en.label, /^🌐/); assert.match(en.title, /תרגמו/);
+  const [fix] = cardBadges({ tags: [DETAIL_TAG] });
+  assert.equal(fix.tone, 'info'); assert.match(fix.label, /^✏️/); assert.match(fix.title, /לא מחלוקת/);
+  assert.match(cardBadges({ tags: [CONTACT_TAG] })[0].label, /^👤/);
+  const [q] = cardBadges({ tags: [STOP_Q_TAG] });
+  assert.match(q.label, /^❓/); assert.match(q.title, /לא בקשת הסרה/);
+  assert.deepEqual(cardBadges({ tags: [STOP_Q_TAG, EN_TAG, PAUSE_TAG, HOLD_TAG] }).map(b => b.tag),
+    [HOLD_TAG, PAUSE_TAG, EN_TAG, STOP_Q_TAG]);
+  assert.match(BADGE_CLASS.info, /sky/);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  const allowed = py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1];
+  for (const t of [EN_TAG, DETAIL_TAG, CONTACT_TAG, STOP_Q_TAG]) assert.ok(allowed.includes(`"${t}"`), t);
+  // שם התג במנוע ≡ שם התג במסך (שינוי שם בצד אחד ⇒ הצ׳יפ נעלם בשקט)
+  const conv = readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8');
+  assert.match(conv, new RegExp(`EN_FREE_TEXT_TAG = "${EN_TAG}"`));
+  for (const t of [DETAIL_TAG, CONTACT_TAG, STOP_Q_TAG]) assert.ok(conv.includes(`"${t}"`), t);
+});

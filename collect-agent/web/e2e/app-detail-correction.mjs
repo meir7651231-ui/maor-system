@@ -72,6 +72,11 @@ try {
   ok(actA.includes('§14') && actA.includes('30 יום'), 'הפעולה בכרטיס של A: ' + actA);
   ok(await cardA.getAttribute('data-intent') !== 'dispute', 'הכרטיס של A מסומן כמחלוקת');
   ok(await cardB.getAttribute('data-intent') === 'dispute' && !tB.includes(NOT_DISPUTE), 'בקרה — כרטיס המחלוקת של B אומר «זו לא מחלוקת»: ' + tB);
+  // מנהל 697: צ׳יפ ✏️ בראש הכרטיס (cardTags.DETAIL_TAG) — עד עכשיו הכרטיס זוהה רק לפי הטקסט שבסיכום
+  const chipA = cardA.getByTestId('draft-tag-detail_correction');
+  ok(await chipA.count() === 1 && (await chipA.textContent()).startsWith('✏️'), 'אין צ׳יפ ✏️ «תיקון פרט» בכרטיס של A');
+  ok((await chipA.getAttribute('title')).includes('לא מחלוקת'), 'הסבר הצ׳יפ ✏️: ' + await chipA.getAttribute('title'));
+  ok(await cardB.getByTestId('draft-tag-detail_correction').count() === 0, 'בקרה — צ׳יפ ✏️ על כרטיס המחלוקת של B');
   await noScroll('הודעות');
   if (out) { await cardA.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-detail-correction-inbox-390.png`, fullPage: true }); }
 

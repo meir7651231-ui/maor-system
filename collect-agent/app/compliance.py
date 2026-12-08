@@ -53,8 +53,12 @@ EN_LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
               r"we'?ll|i'?ll)\s+sue|suing|sued|lawsuits?|tribunal"
               # מנהל 696 · מבקר 450 JJJJJJJJ: «court» רק בהקשר — «שלום Court, …» הוא שם לקוח (כמו Sue)
               r"|(?:in|to|at|the|a|by|before|small\s+claims|magistrates?'?|district|supreme|civil)\s+courts?"
-              r"|courts?\s+(?:orders?|cases?|dates?|actions?|proceedings?|hearings?|summons|rulings?|fees?|costs?"
+              # מנהל 697 · מבקר 451 KKKKKKKK (רגרסיה של 696): «court-ordered» / «Court ordered payment» — הסיומת גם אחרי
+              # מקף, וגם «ordered / appointed / mandated…»; «courtroom» / «courthouse» הן מילים, לא שמות
+              r"|courts?[\s\-]+(?:orders?|ordered|ordering|appointed|mandated|imposed|enforced|supervised|approved"
+              r"|cases?|dates?|actions?|proceedings?|hearings?|summons|rulings?|fees?|costs?"
               r"|judg(?:e)?ments?|claims?|filings?|papers|documents|will|may|can|could|shall|has|is)"
+              r"|courtrooms?|courthouses?"
               r"|legal\s+(?:action|actions|proceedings|steps|measures|recourse)"
               r"|litigation|small\s+claims|(?:file|filing)\s+(?:a\s+)?(?:claim|suit))\b)"),
     ("warning_letter", r"(?i:\b(?:final|last)\s+(?:warning|notice|demand|reminder)\b|\bdemand\s+letter\b"
@@ -63,7 +67,7 @@ EN_LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("seizure", r"(?i:\b(?:seiz\w*|garnish\w*|repossess\w*"
                 # מנהל 696 · JJJJJJJJ: «lien» רק בהקשר — «Lien Nguyen» הוא שם פרטי נפוץ
                 r"|(?:a|the|any|tax|property|place|placing|file|filing|put|putting|register|registering)\s+liens?"
-                r"|liens?\s+(?:on|against|upon|over|will|shall|may|can|could|is|was|has|holder)|liens)\b)"),
+                r"|liens?\s+(?:on|against|upon|over|will|shall|may|can|could|is|was|has|holder)|liens|liened)\b)"),
     ("police", r"(?i:\bpolice\b|\bcriminal\s+(?:charges?|complaint|proceedings?|offen[cs]e)\b)"),
     ("credit", r"(?i:\b(?:credit\s+(?:score|rating|report|record|bureau)s?|blacklist\w*)\b)"),
     ("third_party", r"(?i:\b(?:employers?|your\s+(?:boss|manager|workplace|family|relatives|spouse|wife|husband|"

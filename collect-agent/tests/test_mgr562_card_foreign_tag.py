@@ -69,4 +69,4 @@ def test_api_returns_tags(svc, fake_gi):
     c = TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH)
     rows = c.get("/conversation/drafts").json()
     row = next(x for x in rows if x["id"] == r["draft_id"])
-    assert row["tags"] == ["paid_foreign_currency"]
+    assert row["tags"] == ["paid_foreign_currency", "en_free_text"]   # מנהל 697: ההודעה באנגלית ⇒ גם 🌐

@@ -21,13 +21,11 @@ def _v(text: str) -> list[str]:
     return compliance.violations(f"{B}: {text}", compliance.Rules(business=B, payment_link=LINK))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKK: רגרסיה של 696 — court-ordered / Court ordered לא נחסמים")
 @pytest.mark.parametrize("text", ["this may become court-ordered", "Court ordered payment will follow"])
 def test_court_ordered_blocked(text):
     assert "court" in _v(text)
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKK: courtroom/courthouse/liened לא נחסמים")
 @pytest.mark.parametrize("text", ["we will see you in the courtroom", "the courthouse will contact you",
                                   "your property may be liened"])
 def test_court_lien_word_forms_blocked(text):
