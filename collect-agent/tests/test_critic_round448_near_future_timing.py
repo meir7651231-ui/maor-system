@@ -11,7 +11,6 @@ import pytest
 from app.conversation import Intent, detect
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFF: עיתוי קרוב אחרי התואר נספר כשלילה גורפת")
 @pytest.mark.parametrize("text", ["אני לא חייבת את זה עכשיו ולא בעתיד הקרוב, רק בחודש הבא",
                                   "אני לא חייבת את זה עכשיו ולא בעתיד הקרוב",
                                   "אני לא חייבת את זה עכשיו וגם לא אחר כך החודש, רק בחודש הבא",
