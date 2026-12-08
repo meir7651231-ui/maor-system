@@ -29,7 +29,10 @@ srv.stdout.once('data', async b => {
 });`;
   return new Promise((res, rej) => {
     let gc = 0;
-    const c = spawn(process.execPath, ['--input-type=module', '-e', body], { stdio: ['ignore', 'pipe', 'ignore'] });
+    // מנהל 701: שער ה-dist הטרי של spawnServer (fresh.mjs, מבקר 261) אינו הנושא כאן — «השרת» הוא sh, לא הממשק, ובדיקות
+    // היחידה רצות ב-CI *לפני* ה-build (אין web/dist) ⇒ בלי הדגל spawnServer זרק והנכד לא עלה (ריצה אדומה על 2cc74fc8).
+    const c = spawn(process.execPath, ['--input-type=module', '-e', body],
+      { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, E2E_ALLOW_STALE: '1' } });
     c.stdout.on('data', b => {
       const m = /gc=(\d+)/.exec(String(b));
       if (!m) return;
