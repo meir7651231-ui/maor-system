@@ -140,7 +140,7 @@ def test_source_key_is_write_only_and_not_stored_in_phase1(api, svc):
 def test_source_csv_contract(api):
     csv_body = "number,client,phone,amount\n5,A,0501234567,10\n6,B,,20\n"
     r = api.post("/settings/source/csv", content=csv_body.encode()).json()
-    # critic 35 · הפעלה 124
+    # critic 35 · הפעלה 124 · מנהל 682: no_due (אין בקובץ עמודת מועד ⇒ חשבונית 5 נקלטה בלי מועד)
     assert r == {"imported": 1, "credits": 0, "closed": 0, "date_order": "dmy",
-                 "amount_check": [],
+                 "amount_check": [], "no_due": ["5"],
                  "rejected": [{"row": 3, "reason": "אין טלפון ואין מייל"}]}

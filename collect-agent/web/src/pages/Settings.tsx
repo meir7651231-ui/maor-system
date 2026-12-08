@@ -3,6 +3,7 @@ import { useApp } from '../store.tsx';
 import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
+import { noDueNotice } from '../lib/csvNoDue.ts';
 import { RULES } from '../lib/domain.ts';
 import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
@@ -52,7 +53,7 @@ export function Settings() {
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [csvErr, setCsvErr] = useState<string | null>(null);
-  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
+  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
 
   // הפעלה 143: בחי הטופס נטען מהשרת פעם אחת בכניסה למסך. קודם האפקט היה תלוי גם ב-mockForm, שמתחלף בכל
   // רענון ברקע (שם העסק מהשרת) ⇒ GET /settings נוסף שדרס את מה שהמשתמש כבר הקליד, ו«שמירה» נשארה כבויה.
@@ -221,6 +222,11 @@ export function Settings() {
             {csv.rejected.length > 0 && <ul className="mt-1 text-xs text-critical-ink">{csv.rejected.map(r => <li key={r.row}>שורה <span className="num">{r.row}</span>: {r.reason}</li>)}</ul>}
             {csv.date_order === 'mdy' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 התאריכים בקובץ זוהו בפורמט אמריקאי (חודש/יום) ונקראו כך. אם זו טעות — ייצאו מחדש בפורמט YYYY-MM-DD.</p>}
             {csv.date_order === 'mixed' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 בקובץ יש גם יום/חודש וגם חודש/יום — שורות עם תאריך דו-משמעי נדחו.</p>}
+            {(() => { const nd = noDueNotice(csv.no_due, csv.imported); return nd && (
+              <div role="alert" className="mt-1 text-xs text-critical-ink" data-testid="csv-no-due">📅 <b>{nd.headline}</b>:{' '}
+                <span className="num" dir="ltr">{nd.shown.join(', ')}</span>{nd.more > 0 && <> ועוד <span className="num">{nd.more}</span></>}
+                <p className="mt-0.5 text-ink-700">{nd.hint}</p>
+              </div>); })()}
             {(csv.amount_check?.length ?? 0) > 0 && <div role="alert" className="mt-1 text-xs text-critical-ink" data-testid="csv-amount-check">⚠️ סכום חריג מאוד מהרגיל ללקוח — אולי הנקודה העשרונית במקום הלא נכון? גבי לא תשלח תזכורת עליו עד שתאשרו במפורש:
               <ul className="mt-1">{csv.amount_check!.map(o => <li key={o.number}>חשבונית <span className="num">{o.number || '(ללא מספר)'}</span>: <span className="num">{fmtMoney(o.amount_agorot / 100, o.currency)}</span> (בדרך כלל <span className="num">{fmtMoney(o.usual_agorot / 100, o.currency)}</span>)</li>)}</ul></div>}
             {!!csv.credits && <p className="mt-1 text-xs text-amber-700" data-testid="csv-credits">⏸️ <span className="num">{csv.credits}</span> שורות ביתרה שלילית (זיכוי) — הלקוחות שלהן הושהו לבדיקתך, בלי תזכורת עד שתאשר/י</p>}

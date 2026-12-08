@@ -1,0 +1,75 @@
+// מנהל 682 (BACKLOG 681 → מעצב): ייבוא CSV מהמסך (/app/ ← הגדרות) שבו חשבוניות נקלטות **בלי מועד תשלום** — מול שרת
+// DEMO=1 אמיתי, בלי יירוט. קודם: «✓ יובאו N חשבוניות» ותו לא ⇒ אף תזכורת לא יצאה ובעל העסק לא ידע.
+//  • עמודת מועד בשם לא מזוהה («תאריך תשלום» — עמום בכוונה, 681) ⇒ כל השורות ב-no_due ⇒ אזהרה + המספרים + «העמודה לא זוהתה».
+//  • קובץ שבו רק תא אחד ריק ⇒ «חשבונית אחת…» + רק המספר שלה + «מלאו בשורות האלה».
+//  • קובץ תקין («תאריך פירעון») ⇒ אין אזהרה. דסקטופ + 390px בלי גלילה רוחבית, AA, 0 שגיאות.
+// הרצה: node e2e/app-csv-no-due.mjs [תיקיית-צילומים]
+import { createRequire } from 'node:module';
+import { randomBytes } from 'node:crypto';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { scan } from './contrast-lib.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const out = process.argv[2];
+const PORT = 8407, base = `http://127.0.0.1:${PORT}`;
+const TOKEN = randomBytes(32).toString('base64url');
+const ROOT = new URL('../..', import.meta.url).pathname;
+await assertPortFree(PORT);
+const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel()],
+  { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN }, stdio: srvStdio('server-app-csv-no-due') });
+const ok = (c, m) => { if (!c) throw new Error(m); };
+const csv = rows => Buffer.from(rows.join('\n') + '\n', 'utf8');
+const ALL = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך תשלום', '9611,בלי מועד א,050-0000611,300,2026-10-01', '9612,בלי מועד ב,050-0000612,410,2026-10-02']);
+const ONE = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון', '9621,עם מועד,050-0000621,300,2026-10-01', '9622,תא ריק,050-0000622,410,']);
+const GOOD = csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון', '9631,תקין,050-0000631,300,2026-10-01']);
+
+await waitHealthy(base, srv);
+const errors = [];
+const b = await launchChromium(chromium);
+try {
+  for (const [w, h, tag] of [[1366, 900, 'desktop'], [390, 844, 'mobile']]) {
+    const ctx = await b.newContext({ viewport: { width: w, height: h } });
+    await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+    p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    p.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+    await p.goto(`${base}/app/#/settings`);
+    const input = p.getByLabel('קובץ CSV');
+    await input.waitFor({ state: 'attached' });
+    const res = p.getByTestId('csv-result'), warn = p.getByTestId('csv-no-due');
+    const upload = async (name, buffer, n) => {
+      const done = p.waitForResponse(r => r.url().endsWith('/settings/source/csv') && r.request().method() === 'POST');
+      await input.setInputFiles({ name, mimeType: 'text/csv', buffer });
+      const body = await (await done).json();
+      await p.waitForFunction(k => new RegExp(`יובאו\\s*${k}\\s*חשבוניות`).test(document.querySelector('[data-testid=csv-result]')?.textContent || ''), n);
+      return body;
+    };
+    // 1) כל הקובץ בלי מועד (שם עמודה לא מזוהה)
+    const r1 = await upload('no-due-all.csv', ALL, 2);
+    ok(JSON.stringify(r1.no_due) === JSON.stringify(['9611', '9612']), 'השרת: ' + JSON.stringify(r1.no_due));
+    await warn.waitFor();
+    const t1 = await warn.textContent();
+    ok(t1.includes('2 חשבוניות נקלטו בלי מועד תשלום — לא תצא עליהן תזכורת'), 'כותרת: ' + t1);
+    ok(t1.includes('9611') && t1.includes('9612'), 'המספרים: ' + t1);
+    ok(t1.includes('נראה שעמודת המועד בקובץ לא זוהתה') && t1.includes('«תאריך לתשלום»'), 'הנחיה: ' + t1);
+    ok(await warn.getAttribute('role') === 'alert', 'האזהרה אינה role=alert');
+    await res.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    const { fails } = await scan(p); ok(!fails.length, `ניגודיות < AA (${tag}): ` + JSON.stringify(fails.slice(0, 3)));
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `גלילה רוחבית: ${tag}`);
+    if (out) await res.screenshot({ path: `${out}/csv-no-due-${tag}.png` });
+    // 2) רק תא אחד ריק
+    const r2 = await upload('no-due-one.csv', ONE, 2);
+    ok(JSON.stringify(r2.no_due) === JSON.stringify(['9622']), 'השרת: ' + JSON.stringify(r2.no_due));
+    await p.waitForFunction(() => /חשבונית אחת/.test(document.querySelector('[data-testid=csv-no-due]')?.textContent || ''));
+    const t2 = await warn.textContent();
+    ok(t2.includes('חשבונית אחת נקלטה בלי מועד תשלום — לא תצא עליה תזכורת') && t2.includes('9622') && !t2.includes('9621'), 'תא ריק: ' + t2);
+    ok(t2.includes('מלאו בשורות האלה') && !t2.includes('לא זוהתה'), 'הנחיה לתא ריק: ' + t2);
+    // 3) קובץ תקין ⇒ האזהרה נעלמת
+    const r3 = await upload('good.csv', GOOD, 1);
+    ok(Array.isArray(r3.no_due) && r3.no_due.length === 0, 'השרת: ' + JSON.stringify(r3.no_due));
+    ok(await warn.count() === 0, 'אזהרת «בלי מועד» על קובץ תקין');
+    await ctx.close();
+  }
+  ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
+  console.log('✓ ייבוא CSV בלי מועד: כל הקובץ ⇒ אזהרה + מספרים + «העמודה לא זוהתה» · תא ריק ⇒ «חשבונית אחת» · קובץ תקין ⇒ בלי אזהרה · 390px · AA · 0 שגיאות');
+} finally { await b.close(); srv.kill(); }

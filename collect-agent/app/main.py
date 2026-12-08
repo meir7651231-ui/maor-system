@@ -1136,6 +1136,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 "closed": r.get("closed", 0),                                # מנהל 374: «שולם» סגר קיימת
                 "date_order": r.get("date_order", "dmy"),                    # הפעלה 112
                 "amount_check": r.get("amount_check", []),                   # הפעלה 124
+                # מנהל 682: `no_due` (681) נבנה בשירות אבל נשמט כאן ⇒ המסך לא קיבל אותו לעולם
+                "no_due": r.get("no_due", []),
                 "rejected": [{"row": e["row"], "reason": e["error"]} for e in r["errors"]]}
 
     @app.post("/import/csv", dependencies=auth)

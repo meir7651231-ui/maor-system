@@ -94,3 +94,33 @@ def test_due_wins_over_issued_when_both_present(svc):
     svc.import_csv(csv_.encode())
     row = svc.db.one("SELECT due, due_estimated FROM invoices WHERE number='5001'")
     assert (row["due"], row["due_estimated"]) == ("2026-09-15", 0)
+
+
+# ── מנהל 682: `no_due` חייב להגיע גם דרך ה-HTTP. ב-681 הוא נבנה ב-`service.import_csv` ונבדק שם, אבל
+# `POST /settings/source/csv` בונה את התשובה שדה-שדה ולא העביר אותו ⇒ `api.ts` הכריז על שדה שהשרת לא שולח,
+# והמסך לא היה מציג אזהרה לעולם. נתפס ב-e2e `web/e2e/app-csv-no-due.mjs`.
+def _http(svc):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.conftest import AUTH, OWNER_TOKEN
+    return TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH)
+
+
+def test_http_import_returns_no_due(svc):
+    _setup(svc)
+    csv_ = ("מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון\n"
+            "5001,דנה כהן,050-1234567,1200,01/10/2026\n"
+            "5002,יוסי לוי,050-7654321,300,\n")
+    r = _http(svc).post("/settings/source/csv", content=csv_.encode())
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 2
+    assert r.json()["no_due"] == ["5002"]
+
+
+def test_http_import_no_due_empty_list_when_all_have_due(svc):
+    _setup(svc)
+    csv_ = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון\n5001,דנה כהן,050-1234567,1200,01/10/2026\n"
+    r = _http(svc).post("/settings/source/csv", content=csv_.encode())
+    assert r.status_code == 200, r.text
+    assert r.json()["no_due"] == []
