@@ -30,7 +30,7 @@ def test_detail_correction_customer_not_disputed(svc):
     assert svc.db.one("SELECT disputed FROM customers WHERE id=1")["disputed"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZ: תיקון פרט מסוים לא נרשם כבקשת תיקון (סעיף 14)")
+# ZZZZZZZ נסגר (backend 8.12, הכרעת ראש צוות): פרט מסוים + שלי/my + תיקון/«לא נכון» ⇒ correction
 @pytest.mark.parametrize("text", [ADDR, NAME, "המספר טלפון שלי אצלכם שגוי, תעדכנו", "תתקנו את המייל שלי במערכת",
                                   "your records have my address wrong, please fix it",
                                   "please update my email address in your system"])

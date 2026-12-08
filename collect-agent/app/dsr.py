@@ -62,12 +62,32 @@ _ACCESS = re.compile(r"(לעיין|עיון)\s+(ב|על\s+)?(כל\s+)?(ה)?(מי
                      r"(?:תראו|תראי|הראו|שלחו|תשלחו|תשלחי)\s+" + _FILL_REQ_HE +
                      r"(?:את\s+)?(?:כל\s+)?(?:ה)?(?:מידע|נתונים)\s+"
                      r"(?:שלי|" + _ABOUT_ME_HE + r")", re.I)
+# מבקר 443 · ZZZZZZZ: פרטים אישיים מסוימים שבקשה לתקן אותם = תיקון לפי סעיף 14
+_DETAIL_HE = (r"(?:מספר\s+(?:ה)?(?:טלפון|נייד|פלאפון)|מספר|טלפון|נייד|פלאפון|"
+              r"כתובת(?:\s+(?:ה)?(?:מייל|אימייל|דוא\"?ל|מגורים|למשלוח))?|מייל|אימייל|דוא\"?ל|"
+              r"שם(?:\s+(?:ה)?(?:משפחה|פרטי))?|ת\"?ז|תעודת\s+(?:ה)?זהות)")
+_WRONG_HE = (r"(?:לא\s+(?:נכון|נכונה|נכונים|מדויק|מדויקת|מעודכן|מעודכנת)|שגוי|שגויה|שגויים|"
+             r"השתנה|השתנתה|התחלף|התחלפה|ישן|ישנה)")
+_DETAIL_EN = (r"(?:(?:home|mailing|postal|email|e-mail)\s+)?(?:address|email|e-mail|phone(?:\s+number)?|"
+              r"mobile(?:\s+number)?|number|(?:first\s+|last\s+|sur)?name|surname|id(?:\s+number)?)")
+_WRONG_EN = r"(?:wrong|incorrect|misspelled|mis-spelled|out\s+of\s+date|outdated|not\s+(?:right|correct))\b"
 _CORRECT = re.compile(r"(לתקן|תיקון)\s+(את\s+)?(ה)?(מידע|פרטים|נתונים)|סעיף\s*14|"
                       r"(תקנו|תתקנו|תקני|תתקני|עדכנו|תעדכנו)\s+" + _FILL_REQ_HE + r"(את\s+)?(ה)?(מידע|פרטים|נתונים)"
                       r"(\s+שלי|\s+" + _ABOUT_ME_HE + r")?|"
                       r"\b(correct|rectify)\s+(my|the)\s+(personal\s+)?(data|details)\b|"
                       r"\b(correct|rectify)\s+my\s+(personal\s+)?(data|details|information|info|records?|"
-                      r"address(\s+details)?|name)\b", re.I)
+                      r"address(\s+details)?|name)\b|"
+                      # מבקר 443 · ZZZZZZZ (הכרעת ראש צוות 8.12): תיקון פרט **מסוים** (כתובת/טלפון/שם/מייל/ת״ז) =
+                      # בקשת תיקון לפי סעיף 14 ⇒ מרשם + מועד 30 יום. עוגן חובה: «שלי»/«my» (לא «הכתובת שלכם»),
+                      # ופועל תיקון/עדכון או «לא נכון/שגוי/השתנה» באותו משפט (בלי פסיק/נקודה ביניהם).
+                      r"(?:תקנו|תתקנו|תקני|תתקני|עדכנו|תעדכנו|תעדכני|לתקן|לעדכן)\s+" + _FILL_REQ_HE +
+                      r"(?:את\s+)?(?:ה)?" + _DETAIL_HE + r"\s+שלי|"
+                      r"(?:ה)?" + _DETAIL_HE + r"\s+שלי(?:\s+[^\s.,!?;:]+){0,4}?\s+" + _WRONG_HE + r"|"
+                      r"\bmy\s+" + _DETAIL_EN + r"(?:\s+[^\s.,!?;:]+){0,4}?\s+" + _WRONG_EN + r"|"
+                      r"\b(?:your\s+)?(?:records?|system|file)\s+(?:has|have|shows?|lists?)\s+my\s+" + _DETAIL_EN
+                      + r"\s+(?:as\s+)?" + _WRONG_EN + r"|"
+                      r"(?:^|\b(?:please|pls|plz|kindly)\s+|\b(?:can|could|would)\s+(?:you|u)\s+(?:please\s+)?)"
+                      r"(?:fix|update|correct|change)\s+my\s+" + _DETAIL_EN + r"\b", re.I)
 _DELETE = re.compile(r"(למחוק|מחיקת|מחיקה\s+של|תמחקו|מחקו|תמחקי|תמחק)\s+" + _FILL_REQ_HE +
                      r"(את\s+)?(כל\s+)?(ה)?(מידע|פרטים|נתונים)"
                      r"(\s+שלי)?(\s+מה?מאגר)?|"
