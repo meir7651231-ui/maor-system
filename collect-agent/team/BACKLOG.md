@@ -432,7 +432,7 @@
 
 ## גבי בדיקות
 - [x] ✅ (מנהל 690 — e2e `app-plan-missed-exhausted.mjs` + `app-detail-correction.mjs` ב-CI; מוטציה על `_ladder_exhausted`; התראת `dsr` נושאת שורת «לקוח/ה» — `WHO_CARDS`) **e2e דפדפן ל-`exhausted` (687) ולכרטיס ✏️ `detail_correction` עם התראת המרשם לצידו (688)**
-- [ ] ℹ️ **(מנהל 690 → backend ⇒ מעצב)** `detail_correction` לא ב-`_CARD_TAGS` (`app/inbox.py`) ⇒ `/conversation/drafts` מחזיר `tags: []` לכרטיס ✏️; בלי זה אין ממה לבנות תג ✏️ במסך (התג היום «לא ברור»). צילום: `app-detail-correction-inbox-390.png` (artifact).
+- [ ] 🔒 (מנהל 697) ℹ️ **(מנהל 690 → backend ⇒ מעצב)** `detail_correction` לא ב-`_CARD_TAGS` (`app/inbox.py`) ⇒ `/conversation/drafts` מחזיר `tags: []` לכרטיס ✏️; בלי זה אין ממה לבנות תג ✏️ במסך (התג היום «לא ברור»). צילום: `app-detail-correction-inbox-390.png` (artifact).
 - [ ] ℹ️ **(מנהל 690 → מנוע)** «תתקנו את המייל שלי במערכת» ⇒ כרטיס ❓ «הודעה שלא זיהיתי» בלי ✏️ — הניסוח מוכר ל-`dsr._DETAIL_FIX` (688) אבל לא ל-`conversation.py`.
 - [x] ✅ (מנהל 686 — e2e `app-restored-hold-promise.mjs` + `app-plan-missed-held.mjs` ב-CI; `/plans` מחזיר `reminders_held` (opted_out / promise / paused) ושורת «הוחמץ» ב-/app/ וב-/ui מחליפה את הרמז; `tests/test_mgr686_missed_plan_reminders_held.py` 7 — 4 נכשלו לפני) e2e לכרטיס 🛟 של הבטחה + `plan_missed` ללקוח במחלוקת; בדרך: שורת ההסדר «הוחמץ» אמרה «התזכורות הרגילות חזרו» גם כשהכרטיס של אותו הסדר אמר «לא חוזרות».
 - [ ] 🟡 **(מנהל 686 → מוצר/מנוע)** לקוח הדמו «דנה» (וכל לקוח שכתב משהו מגן **לפני** ההסדר ולא חודש): הסדר שהוחמץ לא משחרר את `plan_request` (`_protective_since_resume`) ⇒ כרטיס «ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת)» כשההשהיה היחידה היא של ההסדר עצמו. להכריע: לנסח את הכרטיס/הרמז לפי הסיבה האמיתית, או לשחרר כשהאירוע המגן קדם להסדר. [בעלים: מנוע + מוצר]
