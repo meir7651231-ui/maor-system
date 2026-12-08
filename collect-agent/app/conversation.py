@@ -4016,6 +4016,25 @@ def _bare_next_unit(t: str, t2: str) -> str:
     return t2
 
 
+# מנהל 688 (המשך מבקר 443 · YYYYYYY): הווטו של תיקון-פרט בדק רק «אין מילת חוב» ⇒ מחלוקת אמיתית **לצד** הבקשה נפלה בלי
+# השהיה ועם כרטיס «זו לא מחלוקת על החוב»: «הכתובת שלי לא נכונה, אני לא חייבת כלום» / «…ולא הזמנתי כלום» / «…העבודה לא
+# בוצעה» / «…לא אשלם עד שתתקנו» / «my address is wrong and i never ordered this». עכשיו: מורידים את פסוקית הפרט ואת
+# פועל התיקון ה**סוגר** שנשען עליה («…, תתקנו בבקשה») ומסווגים שוב — נשארה מחלוקת ⇒ נשארת מחלוקת (הצד הבטוח).
+_DETAIL_FIX_TAIL = _c(r"(?:^|(?<=[\s,.;!?\-]))(?:ו)?(?:אז\s+)?(?:אנא\s+|נא\s+|בבקשה\s+)?"
+                      r"(?:תתקנו|תקנו|תסדרו|תעדכנו|עדכנו|תתקני|תקני)(?!ת)\w*"
+                      r"(?:\s+(?:את\s+זה|זאת|אותו|אותה|אותמ|לי))*(?:\s+(?:בבקשה|תודה|תודה\s+רבה))*\W*$"
+                      r"|\b(?:and\s+)?(?:please\s+|pls\s+)?(?:fix|correct|update|change)\s+(?:it|that|this)"
+                      r"(?:\s+(?:please|pls|thanks|thank\s+you))*\W*$")
+
+
+def _detail_fix_only(t: str, ctx: Context | None) -> bool:
+    """ההודעה (מנורמלת) מבקשת לתקן פרט אישי, ובלי הפסוקית הזו אין בה מחלוקת."""
+    if not (_s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t)) or _s(_DEBT_WORDS, t):
+        return False
+    rest = _DETAIL_FIX_TAIL.sub(" ", _c(_DETAIL_FIX).sub(" ", t)).strip(" ,.;!?-")
+    return not rest or Intent.DISPUTE not in detect(rest, ctx)
+
+
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
     return _detect(text, ctx, True)
@@ -4484,7 +4503,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         found.discard(Intent.OPT_OUT)
     # "טעות בשם/בכתובת… אבל לא נורא/זה בסדר, אשלם" ⇒ לא מחלוקת (self4)
     # מבקר 443 YYYYYYY: תיקון פרט אישי בלי אזכור של החוב ⇒ לא מחלוקת (ראו _DETAIL_FIX; נתיב תיקון פרטים ב-respond)
-    if Intent.DISPUTE in found and _s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t) and not _s(_DEBT_WORDS, t):
+    if Intent.DISPUTE in found and _detail_fix_only(t, ctx):
         found.discard(Intent.DISPUTE)
     if Intent.DISPUTE in found and _s(r"טעות (?:קטנה )?ב(?:שם|כתובת|איות|תאריך)", t) \
             and _s(r"(?:אבל|אך)\s+(?:זה |לא )?(?:בסדר|נורא|משנה|חשוב)|אשלם|אעביר|נשלם", t) and not _s(_KEEPS_DISPUTE, t):
@@ -5767,7 +5786,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"❓ הודעה מ-{name} שלא זיהיתי: \"{_clip(t)}\"."
         actions.append("לקרוא ולהשיב אישית")
         state = State.AWAITING_OWNER
-        if _s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t) and not _s(_DEBT_WORDS, t):
+        if _detail_fix_only(t, ctx):
             # מבקר 443 YYYYYYY: נתיב תיקון פרטים — כרטיס לבעל העסק, בלי השהיית הגבייה ובלי «מחלוקת»
             tags.append("detail_correction")
             summary = f"✏️ {name} מבקש/ת לתקן פרט אישי: \"{_clip(t)}\". זו לא מחלוקת על החוב."

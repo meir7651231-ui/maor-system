@@ -62,12 +62,47 @@ _ACCESS = re.compile(r"(לעיין|עיון)\s+(ב|על\s+)?(כל\s+)?(ה)?(מי
                      r"(?:תראו|תראי|הראו|שלחו|תשלחו|תשלחי)\s+" + _FILL_REQ_HE +
                      r"(?:את\s+)?(?:כל\s+)?(?:ה)?(?:מידע|נתונים)\s+"
                      r"(?:שלי|" + _ABOUT_ME_HE + r")", re.I)
+# מנהל 688 (מבקר 443 · ZZZZZZZ 🟡): בקשת תיקון של פרט **מסוים** — «הכתובת שלי אצלכם לא נכונה, תתקנו», «המספר טלפון
+# שלי אצלכם שגוי», «תתקנו את המייל שלי במערכת», «your records have my address wrong», «please update my email address
+# in your system» — לא נרשמה (רק «הפרטים/המידע» הכלליים) ⇒ מועד 30 הימים (§14) לא רץ ובעל העסק לא קיבל התראה.
+# עוגן חובה: הפרט **של הפונה** («שלי/שלנו/my/our») או **אצלכם** («אצלכם/במערכת/in your records») — «הכתובת בחשבונית
+# לא נכונה» (תיקון חשבונית, מסלול invoice_fix) ו«המספר לא נכון» (מספר שגוי) לא נרשמים. «הסכום/החשבונית לא נכונים»
+# אינם פרט אישי ⇒ לא נרשמים (מחלוקת). השלילה הקיימת (_negated) חלה: «אין צורך לתקן את הכתובת שלי».
+_DET_HE = (r"(?:ה)?(?:כתובת(?:\s+ה?(?:מייל|אימייל|מגורים|דוא\"ל))?|שם(?:\s+ה?(?:משפחה|פרטי))?|"
+           r"(?:מספר\s+|מס'?\s+)?(?:ה)?(?:טלפון|נייד|פלאפון|סלולרי)|מספר|מייל|אימייל|דוא\"ל|מיקוד|ת\.?ז\.?|פרטים)")
+_OWN_HE = r"(?:שלי|שלנו)"
+_AT_HE = r"(?:אצלכם|אצלכן|אצלך|ב(?:מערכת|רשומות|מאגר|רישומים)(?:\s+שלכם)?)"
+_ANCH_HE = r"(?:\s+" + _OWN_HE + r"(?:\s+" + _AT_HE + r")?|\s+" + _AT_HE + r")"
+_BAD_HE = (r"(?:(?:מאוית\w*|כתוב\w*|רשו(?:ם|מה|מים)|מופיע\w*|שמור\w*)\s+)?(?:לא\s+נכו[נן]\w*|שגוי\w*|"
+           r"לא\s+מעודכ[נן]\w*|לא\s+תקי[נן]\w*|לא\s+מדויק\w*|"
+           r"עם\s+(?:טעות|שגיאה)|בטעות|יש(?:ן|נה|נים)|השת(?:נה|נתה|נו))")
+# פרט **בחשבונית** («השם שלי בחשבונית שגוי» / «בחשבונית השם שלי שגוי») = תיקון חשבונית (invoice_fix), לא המאגר
+_NOT_INV_HE = r"(?!\s+(?:ש)?(?:ב|על\s+)(?:ה)?(?:חשבונית|קבלה))"
+_NOT_INV_BEFORE_HE = r"(?<!חשבונית\s)(?<!קבלה\s)(?<![\w])"
+_FIXV_HE = r"(?:לתקן|לעדכן|לשנות|תקנו|תתקנו|תקני|תתקני|עדכנו|תעדכנו|עדכני|תעדכני|שנו|תשנו)"
+_DET_EN = (r"(?:(?:home\s+|mailing\s+|postal\s+|e-?mail\s+)?address|(?:phone|mobile|cell)(?:\s+number)?|number|"
+           r"(?:first\s+|last\s+|sur)?name|e-?mail)")
+_AT_EN = r"(?:in|on)\s+(?:your|ur)\s+(?:system|records?|files?|database)"
+_BAD_EN = r"(?:wrong|incorrect|misspell?ed|mis-?spelt|out\s*of\s*date|outdated|not\s+(?:correct|right|up\s*to\s*date))"
+_DETAIL_FIX = (
+    # «הכתובת שלי אצלכם לא נכונה» · «השם שלי מאוית לא נכון במערכת שלכם» · «הטלפון אצלכם שגוי»
+    _NOT_INV_BEFORE_HE + _DET_HE + _ANCH_HE + _NOT_INV_HE + r"\s+" + _BAD_HE + r"(?![\w])" + _NOT_INV_HE + r"|"
+    # «תתקנו את המייל שלי במערכת» · «לעדכן את הכתובת אצלכם»
+    + _FIXV_HE + r"\s+" + _FILL_REQ_HE + r"(?:את\s+)?" + _DET_HE + _ANCH_HE + r"(?![\w])" + _NOT_INV_HE + r"|"
+    # «your records have my address wrong» · «you have my name misspelled»
+    r"\b(?:you|u|your\s+(?:records?|system|files?))\s+(?:have|has|got)\s+(?:my|our)\s+" + _DET_EN
+    + r"\s+(?:down\s+)?" + _BAD_EN + r"\b|"
+    # «my address is wrong» · «my name is misspelled in your records»
+    r"\b(?:my|our)\s+" + _DET_EN + r"\s+(?:is|are|'s)\s+" + _BAD_EN + r"\b|"
+    # «please update my email address in your system» · «fix my address in your records»
+    r"\b(?:update|fix|change|amend|correct)\s+(?:my|our)\s+" + _DET_EN + r"\s+" + _AT_EN + r"\b")
 _CORRECT = re.compile(r"(לתקן|תיקון)\s+(את\s+)?(ה)?(מידע|פרטים|נתונים)|סעיף\s*14|"
                       r"(תקנו|תתקנו|תקני|תתקני|עדכנו|תעדכנו)\s+" + _FILL_REQ_HE + r"(את\s+)?(ה)?(מידע|פרטים|נתונים)"
                       r"(\s+שלי|\s+" + _ABOUT_ME_HE + r")?|"
                       r"\b(correct|rectify)\s+(my|the)\s+(personal\s+)?(data|details)\b|"
                       r"\b(correct|rectify)\s+my\s+(personal\s+)?(data|details|information|info|records?|"
-                      r"address(\s+details)?|name)\b", re.I)
+                      r"address(\s+details)?|name)\b|"
+                      + _DETAIL_FIX, re.I)
 _DELETE = re.compile(r"(למחוק|מחיקת|מחיקה\s+של|תמחקו|מחקו|תמחקי|תמחק)\s+" + _FILL_REQ_HE +
                      r"(את\s+)?(כל\s+)?(ה)?(מידע|פרטים|נתונים)"
                      r"(\s+שלי)?(\s+מה?מאגר)?|"
