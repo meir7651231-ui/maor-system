@@ -16,13 +16,11 @@ ADDR = "הכתובת שלי אצלכם לא נכונה, תתקנו"
 NAME = "השם שלי מאוית לא נכון במערכת שלכם, תתקנו בבקשה"
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYY: תיקון פרט אישי מזוהה כמחלוקת על החוב")
 @pytest.mark.parametrize("text", [ADDR, NAME])
 def test_detail_correction_not_dispute(text):
     assert Intent.DISPUTE not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYY: הלקוח מסומן במחלוקת על בקשת תיקון כתובת")
 def test_detail_correction_customer_not_disputed(svc):
     svc.sync()
     svc.plan()

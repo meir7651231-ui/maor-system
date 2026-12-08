@@ -191,6 +191,9 @@ def test_secondary_market_sourced_and_caveated():
     assert "הפקת מסמכים" in sec and "קריאה" in sec
     # 7.12 (המשך): בתיעוד Hyp אין רשימת מסמכים ⇒ EZcount דרך CSV; קישור לתיעוד + הסתייגות Postman
     assert "inquireInvoice" in sec and "developers.hyp.co.il" in sec
-    assert "לא נשלל" in sec, "חסרה הסתייגות: אוסף ה-Postman לא נקרא"
+    # 8.12: אוסף ה-Postman נקרא במלואו (9 endpoints, כולם הפקה/רשות המסים) ⇒ נשלל סופית
+    assert "נשלל סופית" in sec and "1.4.5" in sec and "9 endpoints" in sec
+    assert "documenter.getpostman.com/view/16363118/TzkyNLWB" in sec
+    assert "לא נשלל" not in sec, "נשארה הסתייגות ישנה שהאוסף לא נקרא"
     assert "EZcount וריווחית, שתיהן דרך CSV" in sec
     assert "אם הקריאה נתמכת" not in sec, "נשארה המלצה ישנה ש-EZcount הוא מקור API"
