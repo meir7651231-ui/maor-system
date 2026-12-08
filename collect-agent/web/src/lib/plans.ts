@@ -15,6 +15,8 @@ export type PlanRow = {
   queued_since?: string | null; queued_days_left?: number | null;
   /** מנהל 608 (מבקר 394 · HHHHH): installments פגום ב-DB (599) ⇒ progress=null. חסר בשרת ישן. */
   corrupt?: boolean;
+  /** מנהל 686: הסדר שהוחמץ והתזכורות **לא** חזרו — הלקוח הוסר / מושהה (או במחלוקת) / הבטיח מועד. חסר ⇒ חזרו. */
+  reminders_held?: string;
 };
 
 export type PlanTone = 'good' | 'warn' | 'done';
@@ -25,15 +27,25 @@ export const PLAN_BADGE: Record<string, { label: string; tone: PlanTone; hint: s
   completed: { label: 'הושלם', tone: 'done', hint: 'כל התשלומים בהסדר התקבלו' },
 };
 export const planBadge = (status: string) => PLAN_BADGE[status] ?? null;
+/** מנהל 686: הרמז של «הוחמץ» הבטיח «התזכורות הרגילות חזרו» גם כשכרטיס plan_missed של אותו לקוח אמר «לא חוזרות»
+ *  (מחלוקת / «שילמתי» / סימון רגיש / הסרה). ערך לא מוכר משרת חדש ⇒ הנוסח הזהיר («paused»). */
+export const MISSED_HELD_HINT: Record<string, string> = {
+  opted_out: 'הלקוח ביקש הסרה — לא נשלחות אליו תזכורות',
+  promise: 'הלקוח הבטיח מועד תשלום — התזכורות עצורות עד אז, ואז חוזרות לאישורכם',
+  paused: 'ללקוח יש השהיה נוספת — התזכורות לא חוזרות עד שתבדקו ותחדשו אותן',
+};
 
 /** מנהל 447 (מבקר 273🟡): הסדר שההצעה שלו בתור — לא «פעיל»: ללקוח עוד לא נשלח דבר, ואם תחכה יותר מ-4 ימים
  *  היא תבוטל (inbox._withdraw_if_stale) וההסדר ייעלם מהלוח. */
-export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queued_reason' | 'queued_since' | 'queued_days_left' | 'corrupt'>) {
+export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queued_reason' | 'queued_since' | 'queued_days_left' | 'corrupt' | 'reminders_held'>) {
   if (p.corrupt) return PLAN_CORRUPT_BADGE;
   if (p.status === 'approved' && p.offer_queued) {
     return { label: '⏳ ההצעה טרם נשלחה', tone: 'warn' as PlanTone,
       hint: `ללקוח עוד לא נשלח דבר. ההצעה ${queueReasonText(p.queued_reason)}. `
         + (draftQueuedAge(p, 'plan') ?? 'אם תחכה יותר מ-4 ימים, היא תבוטל ותצטרכו לאשר הצעה חדשה.') };
+  }
+  if (p.status === 'missed' && p.reminders_held) {
+    return { ...PLAN_BADGE.missed, hint: MISSED_HELD_HINT[p.reminders_held] ?? MISSED_HELD_HINT.paused };
   }
   return planBadge(p.status);
 }

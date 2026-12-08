@@ -1,7 +1,7 @@
 // מנהל 337: «תשלום לא התקבל» בדפדפן. עד היום מצב «הוחמץ» כוסה רק ב-pytest — שרת DEMO=1 עם שעון קבוע לא יכול להגיע
 // אליו. עכשיו DEMO_CLOCK=1 מוסיף POST /demo/advance (רק בשירות הדמו). כאן: שני הסדרים מאושרים ⇒ של B שולם מחוץ למערכת ⇒
 // השעון זז יום אחד לפני סוף ימי החסד ⇒ סבב ⇒ A עדיין «פעיל» (בקרה) ⇒ עוד יום ⇒ סבב ⇒ A «תשלום לא התקבל», ראשון בכרטיס,
-// שורת «הבא» אדומה עם «באיחור של N ימים» לפי התאריך של השרת, הסבר «התזכורות חזרו», והתראת plan_missed לבעל העסק.
+// שורת «הבא» אדומה עם «באיחור של N ימים» לפי התאריך של השרת, הסבר שמסכים עם כרטיס plan_missed (מנהל 686), והתראת plan_missed לבעל העסק.
 // הרצה: node e2e/ui-plans-missed.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -77,7 +77,11 @@ try {
   ok(await nx.evaluate(e => e.classList.contains('late')), '«הבא» של הוחמץ לא מסומן late');
   const nxt = await nx.textContent();
   ok(nxt.includes(`תשלום 1 מתוך ${pA.installments.length}`) && nxt.includes(`באיחור של ${late} ימים`) && nxt.includes(due1.split('-').reverse().join('.')), '«הבא»: ' + nxt);
-  ok((await rowA.textContent()).includes('התזכורות הרגילות חזרו'), 'אין הסבר מה קורה אחרי החמצה');
+  // מנהל 686: הרמז חייב להסכים עם כרטיס plan_missed של אותו הסדר. לקוח הדמו הזה כתב משהו מגן לפני ההסדר ⇒ השהיית
+  // ההסדר לא משתחררת (_protective_since_resume) והכרטיס אומר «לא חוזרות» — עד 686 הלוח אמר לידו «חזרו», וזה מה שנבדק כאן.
+  const cardA = (await api('/owner/inbox')).find(m => m.intent === 'plan_missed' && m.customer_id === A.id);
+  ok(cardA && !!sA.reminders_held === cardA.body.includes('לא חוזרות'), 'reminders_held סותר את כרטיס plan_missed: ' + sA.reminders_held + ' · ' + (cardA && cardA.body));
+  ok((await rowA.textContent()).includes(sA.reminders_held ? 'התזכורות לא חוזרות עד שתבדקו' : 'התזכורות הרגילות חזרו'), 'הרמז בשורת ההסדר סותר את הכרטיס / חסר');
   ok(await rowA.getByRole('progressbar').getAttribute('aria-valuenow') === '0', 'פס התקדמות ≠ 0');
   ok(JSON.stringify(await api('/owner/inbox')).includes(`תשלום 1 מתוך ${pA.installments.length}`), 'אין התראת «הוחמץ» בתיבת בעל העסק');
   if (out) { await card.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/ui-21-plan-missed.png` }); }

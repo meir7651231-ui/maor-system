@@ -572,7 +572,10 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeou
 // מועד התשלום הבא, עד 3 שהושלמו (החדשים). סכומים במטבע ההסדר (מבקר 185) דרך fmtCur. קריאה בלבד; כשל ⇒ שגיאה בכרטיס.
 const PL_BADGE={approved:["פעיל","good","גבי לא שולח תזכורות על החוב הזה כל עוד משלמים לפי הלוח"],
   missed:["תשלום לא התקבל","pending","התזכורות הרגילות חזרו — ממתינות לאישורכם"],completed:["הושלם","","כל התשלומים בהסדר התקבלו"]},
-  PL_ORD={missed:0,approved:1,completed:2},PL_DONE=3;
+  PL_ORD={missed:0,approved:1,completed:2},PL_DONE=3,
+  // מנהל 686: «הוחמץ» והתזכורות לא חזרו (reminders_held) — אותם נוסחים כמו MISSED_HELD_HINT ב-web/src/lib/plans.ts
+  PL_HELD={opted_out:"הלקוח ביקש הסרה — לא נשלחות אליו תזכורות",promise:"הלקוח הבטיח מועד תשלום — התזכורות עצורות עד אז, ואז חוזרות לאישורכם",
+    paused:"ללקוח יש השהיה נוספת — התזכורות לא חוזרות עד שתבדקו ותחדשו אותן"};
 let plItems=[],plToday="";
 // מנהל 608 (מבקר 394 · HHHHH): הסדר פגום (corrupt, progress=null) נעלם בשקט — עכשיו מוצג ראשון ומסומן
 function plVisible(a){const s=a.filter(p=>p.status in PL_ORD&&(p.progress||p.corrupt===true)),nd=p=>(p.progress&&p.progress.next&&p.progress.next.due)||"9",
@@ -593,11 +596,11 @@ async function loadPlans(today){if(today)plToday=today;
 function drawPlans(){$("#pl").hidden=!plItems.length&&!$("#plErr").textContent;
   $("#plList").innerHTML=plItems.map(p=>{if(!p.progress){const [l,tone,hint]=PL_CORRUPT;
       return `<li data-pid="${p.id}" data-status="${esc(p.status)}" data-corrupt="1"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div><div class="nx late">${esc(hint)}</div></li>`}
-    const [l,tone,hint]=PL_BADGE[p.status],pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
+    const [l,tone,h0]=PL_BADGE[p.status],hint=p.status==="missed"&&p.reminders_held?(PL_HELD[p.reminders_held]||PL_HELD.paused):h0,pr=p.progress,c=p.currency||pr.currency||"ILS",pct=plPct(pr);
     return `<li data-pid="${p.id}" data-status="${esc(p.status)}"><div class="hd"><strong>${esc(plWho(p))}</strong><span class="chip ${tone}">${esc(l)}</span></div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="שולם ${pct}% מההסדר"><span style="width:${pct}%"></span></div>
       <div class="slogan">${esc(fmtCur(pr.paid_agorot,c))} מתוך ${esc(fmtCur(pr.total_agorot,c))} · ${pr.done}/${pr.count} תשלומים</div>
-      <div class="nx${p.status==="missed"?" late":""}" data-next>${esc(plNext(pr,plToday,c))}</div>${p.status==="completed"?"":`<div class="slogan">${esc(hint)}</div>`}</li>`}).join("")}
+      <div class="nx${p.status==="missed"?" late":""}" data-next>${esc(plNext(pr,plToday,c))}</div>${p.status==="completed"?"":`<div class="slogan" data-hint>${esc(hint)}</div>`}</li>`}).join("")}
 async function load(ask=true){
   if(ask&&!locked)skel();
   if(!ME)try{ME=await api("/auth/me",{},false)}catch{ME=null}

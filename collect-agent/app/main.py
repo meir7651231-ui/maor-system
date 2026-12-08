@@ -1213,6 +1213,16 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 return {}
             h = svc._owner_hold(r["customer_id"])
             return {"owner_hold": HOLD_HE[h]} if h else {}
+        def held(r):   # מנהל 686: הסדר שהוחמץ — האם התזכורות באמת חזרו? הלוח אמר «חזרו» גם ללקוח מושהה/שהוסר
+            if r["status"] != "missed":
+                return {}
+            c = svc.db.one("SELECT opted_out, disputed, paused_reason FROM customers WHERE id=?", (r["customer_id"],))
+            if not c:
+                return {}
+            base = (c["paused_reason"] or "").split(":", 1)[0]
+            why = ("opted_out" if c["opted_out"] else "promise" if base == "promise" and not c["disputed"] else
+                   "paused" if base or c["disputed"] else None)
+            return {"reminders_held": why} if why else {}
         def row(r):
             # מנהל 599: installments פגום (JSON שבור / מקונן / פריט בלי amount_agorot) הפיל את כל לוח ההסדרים ל-500.
             # שורה פגומה ⇒ installments=[] + corrupt, בלי progress/check (שניהם מפענחים שוב); השאר ללא שינוי.
@@ -1222,7 +1232,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                     raise ValueError("installments")
                 return {**dict(r), "installments": items, "amount_check": check(r),
                         "progress": progress(r), "currency": svc.plan_currency(r),
-                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r), **hold(r)}
+                        "customer": names.get(r["customer_id"], ""), "corrupt": False, **queued(r), **hold(r),
+                        **held(r)}
             except (*_BAD_JSON, TypeError, KeyError, AttributeError):
                 return {**dict(r), "installments": [], "amount_check": [], "progress": None,
                         "currency": svc.plan_currency(r), "customer": names.get(r["customer_id"], ""),

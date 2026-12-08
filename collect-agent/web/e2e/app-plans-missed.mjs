@@ -2,7 +2,7 @@
 // «הסדרי תשלומים» של /app/ (PlansCard, מנהל 334) נבדק רק ביחידה (plansVisible/nextLine) — לא מול שרת שבאמת מחמיץ.
 // כאן: DEMO=1 + DEMO_CLOCK=1 ⇒ שני הסדרים מאושרים ⇒ של B שולם מחוץ למערכת ⇒ השעון זז ליום האחרון של החסד ⇒ סבב ⇒
 // בדפדפן A עדיין «פעיל» (בקרה) ⇒ עוד יום ⇒ סבב ⇒ רענון ⇒ A «תשלום לא התקבל» ראשון בכרטיס, שורת «הבא» מודגשת עם
-// «באיחור של N ימים» לפי התאריך של השרת (לא DEMO_TODAY של הלקוח), הסבר «התזכורות חזרו», 0%, והתראת plan_missed
+// «באיחור של N ימים» לפי התאריך של השרת (לא DEMO_TODAY של הלקוח), הסבר שמסכים עם כרטיס plan_missed (מנהל 686), 0%, והתראת plan_missed
 // ב«דורש טיפול שלך». דסקטופ + 390px, אפס שגיאות.
 // דרישה: npm run build. הרצה: node e2e/app-plans-missed.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
@@ -85,7 +85,11 @@ try {
   ok(await nx.evaluate(e => e.classList.contains('font-bold')), '«הבא» של הוחמץ לא מודגש');
   const nxt = await nx.textContent();
   ok(nxt.includes(`תשלום 1 מתוך ${N}`) && nxt.includes(`באיחור של ${late} ימים`) && nxt.includes(dmy(due1)), '«הבא»: ' + nxt);
-  ok((await rowA.textContent()).includes('התזכורות הרגילות חזרו'), 'אין הסבר מה קורה אחרי החמצה');
+  // מנהל 686: הרמז חייב להסכים עם כרטיס plan_missed של אותו הסדר. לקוח הדמו הזה כתב משהו מגן לפני ההסדר ⇒ השהיית
+  // ההסדר לא משתחררת (_protective_since_resume) והכרטיס אומר «לא חוזרות» — עד 686 הלוח אמר לידו «חזרו», וזה מה שנבדק כאן.
+  const cardA = (await api('/owner/inbox')).find(m => m.intent === 'plan_missed' && m.customer_id === A.id);
+  ok(cardA && !!sA.reminders_held === cardA.body.includes('לא חוזרות'), 'reminders_held סותר את כרטיס plan_missed: ' + sA.reminders_held + ' · ' + (cardA && cardA.body));
+  ok((await rowA.textContent()).includes(sA.reminders_held ? 'התזכורות לא חוזרות עד שתבדקו' : 'התזכורות הרגילות חזרו'), 'הרמז בשורת ההסדר סותר את הכרטיס / חסר');
   ok(await rowA.getByRole('progressbar').getAttribute('aria-valuenow') === '0', 'פס התקדמות ≠ 0');
   const rowB = rowOf(B.name);
   ok(await rowB.getAttribute('data-status') === 'completed' && (await rowB.getByTestId('plan-next').textContent()).includes('כל התשלומים התקבלו'), 'B לא «הושלם»');

@@ -263,7 +263,7 @@ function PlansCard() {
           );
           const pct = paidPct(pr);
           return (
-            <li key={p.id} className="rounded-lg bg-ink-50 p-3 text-sm" data-testid="plan" data-status={p.status} data-queued={p.offer_queued ? '1' : undefined}>
+            <li key={p.id} className="rounded-lg bg-ink-50 p-3 text-sm" data-testid="plan" data-status={p.status} data-queued={p.offer_queued ? '1' : undefined} data-held={p.status === 'missed' ? p.reminders_held : undefined}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold">{nameOf(p.customer_id)}</span>
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ${PLAN_TONE[b.tone]}`} data-testid="plan-badge">{b.label}</span>
@@ -274,7 +274,7 @@ function PlansCard() {
               </div>
               <div className="text-xs text-ink-700 mt-1"><span className="num">{fmtMoney(pr.paid_agorot / 100, p.currency)}</span> מתוך <span className="num">{fmtMoney(pr.total_agorot / 100, p.currency)}</span> · <span className="num">{pr.done}/{pr.count}</span> תשלומים</div>
               <div className={`text-xs mt-0.5 ${p.status === 'missed' ? 'text-amber-900 font-bold' : 'text-ink-500'}`} data-testid="plan-next">{nextLine(pr, today, n => fmtMoney(n, p.currency))}</div>
-              <div className="text-xs text-ink-500 mt-0.5">{b.hint}</div>
+              <div className="text-xs text-ink-500 mt-0.5" data-testid="plan-hint">{b.hint}</div>
             </li>
           );
         })}

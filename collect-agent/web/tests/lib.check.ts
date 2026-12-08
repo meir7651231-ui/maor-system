@@ -1551,6 +1551,23 @@ test('הסדרים: פגום (מנהל 608 · מבקר 394 HHHHH) — לא נע�
   assert.equal(planBadgeFor({ status: 'approved', corrupt: true, offer_queued: true }).tone, 'warn');
   assert.equal(planBadgeFor({ status: 'approved', corrupt: false })?.label, 'פעיל');
 });
+test('הסדרים: «הוחמץ» כשהתזכורות לא חזרו (מנהל 686) — הרמז לא מבטיח «חזרו» ללקוח מושהה/שהוסר/שהבטיח', async () => {
+  const { planBadgeFor, PLAN_BADGE, MISSED_HELD_HINT } = await import('../src/lib/plans.ts');
+  assert.match(planBadgeFor({ status: 'missed' })!.hint, /חזרו/);
+  for (const k of ['paused', 'opted_out', 'promise']) {
+    const b = planBadgeFor({ status: 'missed', reminders_held: k })!;
+    assert.equal(b.label, PLAN_BADGE.missed.label);
+    assert.equal(b.tone, 'warn');
+    assert.equal(b.hint, MISSED_HELD_HINT[k]);
+    assert.doesNotMatch(b.hint, /הרגילות חזרו/);
+  }
+  assert.match(MISSED_HELD_HINT.paused, /לא חוזרות/);
+  assert.match(MISSED_HELD_HINT.opted_out, /הסרה/);
+  assert.match(MISSED_HELD_HINT.promise, /עד אז/);
+  assert.equal(planBadgeFor({ status: 'missed', reminders_held: 'סיבה-חדשה' })!.hint, MISSED_HELD_HINT.paused, 'ערך לא מוכר ⇒ הנוסח הזהיר');
+  assert.equal(planBadgeFor({ status: 'approved', reminders_held: 'paused' })!.hint, PLAN_BADGE.approved.hint, 'רק ל«הוחמץ»');
+  assert.equal(planBadgeFor({ status: 'missed', corrupt: true, reminders_held: 'paused' })!.label, '⚠ נתונים פגומים');
+});
 test('הסדרים: אחוז ושורת «הבא»', () => {
   const fmt = (n: number) => `${n}₪`;
   const p: PlanProgress = { total_agorot: 120000, paid_agorot: 39999, open_agorot: 80001, done: 0, count: 3, next: { n: 1, due: '2026-11-10', amount_agorot: 40000 } };
