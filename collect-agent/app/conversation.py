@@ -4971,8 +4971,41 @@ _NEVER_HEDGE = (r"(?i)(?<![\w])(?:ו?אולי|ייתכנ\s+ש?|יתכנ\s+ש?)\s
                 r"|\b(?:maybe|perhaps|possibly)\s+(?:never|not\s+at\s+all)(?=\s*(?:$|[,.;:!?()]))")
 
 
+# הכרעת Grok 8.12 (משפט 8.12 §3ב): לקוח שכותב באנגלית מקבל תשובה באנגלית **רק מתבנית מאושרת מתורגמת**; כל טיוטה
+# אחרת (טקסט חופשי / עברית) ⇒ כרטיס לבעל העסק, `auto_send=False` — בעל העסק מתרגם/עורך ושולח. ריק בכוונה: תבנית
+# נכנסת לכאן רק אחרי אישור משפטי/הודעות לנוסח האנגלי (כוונה ⇒ גוף, בלי שם העסק — frame מוסיף). ער״ן לא מושפעת
+# (יוצאת דרך CRISIS_TAG, לא דרך auto_send).
+EN_APPROVED_TEMPLATES: dict[Intent, str] = {}
+EN_FREE_TEXT_TAG = "en_free_text"
+_HEB_LETTER = re.compile(r"[\u05D0-\u05EA]")
+_LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+def writes_english(text: str) -> bool:
+    """ההודעה באנגלית: יש בה מילה לטינית ואין בה אף אות עברית (הודעה מעורבת ⇒ עברית)."""
+    return bool(text) and not _HEB_LETTER.search(text) and bool(_LATIN_WORD.search(text))
+
+
+def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    if not d.reply or CRISIS_TAG in d.tags or not writes_english(text):
+        return d
+    tmpl = EN_APPROVED_TEMPLATES.get(d.intent)
+    if tmpl:
+        return replace(d, reply=frame(tmpl, ctx), tags=d.tags + ("en_template",))
+    # בלי העלאת הסלמה: טיוטה עם auto_send=False ממילא נכנסת לתור האישור של בעל העסק (זה הכרטיס); «STOP» / הבטחה
+    # באנגלית נשארים שקטים כמו בעברית — רק לא נשלחים לבד.
+    return replace(d, auto_send=False, tags=d.tags + (EN_FREE_TEXT_TAG,),
+                   owner_actions=d.owner_actions + (
+                       "הלקוח כתב באנגלית ואין תבנית אנגלית מאושרת — לתרגם/לערוך את הטיוטה ולשלוח ידנית",))
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
+    return _english_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+
+
+def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
+                  drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
     sk = _skeleton(_INVIS.sub("", text or ""))
     if sk != text and _BARE_STOP_SK.fullmatch(sk):
