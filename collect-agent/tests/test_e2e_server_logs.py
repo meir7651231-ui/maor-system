@@ -65,7 +65,7 @@ def test_access_log_is_on_only_when_the_log_is_kept():
 def test_every_browser_script_runs_in_ci():
     """הפעלה 158: בדיקת דפדפן שלא רשומה ב-workflow לא רצה אף פעם (rebuild.mjs נוסף ל-CI רק ב-155)."""
     wf = (ROOT.parent / ".github" / "workflows" / "collect-agent.yml").read_text(encoding="utf-8")
-    libs = {"lib.mjs", "contrast-lib.mjs"}   # ספריות משותפות (רק export) — לא תסריט
+    libs = {"lib.mjs", "contrast-lib.mjs", "mobile390-lib.mjs"}   # ספריות משותפות (רק export) — לא תסריט
     scripts = sorted(f.name for f in E2E.glob("*.mjs") if f.name not in libs)
     assert "preview.mjs" in scripts
     for name in scripts:

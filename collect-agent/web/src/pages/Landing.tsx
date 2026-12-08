@@ -194,7 +194,7 @@ export function Landing() {
       <footer className="bg-ink-900 border-t border-white/10 text-ink-400 text-sm">
         <div className="max-w-6xl mx-auto px-4 py-6 flex flex-col gap-2">
           <div className="flex flex-wrap gap-4 justify-between"><span>© 2026 גבי – תזכורות תשלום</span><span>אב-טיפוס · נתוני דמו בלבד</span></div>
-          <span><a href="terms.html" className="underline inline-flex items-center min-h-10">תנאי שימוש</a> · <a href="privacy.html" className="underline inline-flex items-center min-h-10">מדיניות פרטיות</a> · <a href="accessibility.html" className="underline inline-flex items-center min-h-10">הצהרת נגישות</a> (טיוטה – לבדיקת עו״ד) · [שם החברה, ח.פ., כתובת: ימולאו לפני השקה]</span>
+          <span><a href="terms.html" className="underline inline-flex items-center min-h-11">תנאי שימוש</a> · <a href="privacy.html" className="underline inline-flex items-center min-h-11">מדיניות פרטיות</a> · <a href="accessibility.html" className="underline inline-flex items-center min-h-11">הצהרת נגישות</a> (טיוטה – לבדיקת עו״ד) · [שם החברה, ח.פ., כתובת: ימולאו לפני השקה]</span>
           <span>חשבונית ירוקה ו-morning הם סימנים מסחריים של בעליהם. גבי הוא מוצר עצמאי ואינו קשור אליהם.</span>
         </div>
       </footer>
@@ -247,7 +247,7 @@ function TimeCalculator() {
   const [hours, setHours] = useState(4);
   const [hourly, setHourly] = useState(DEFAULT_HOURLY);
   const r = timeValue({ hoursPerMonth: hours, hourlyValue: hourly });
-  const slider = 'w-full accent-[#10B981] h-10 cursor-pointer'; // הפעלה 187: 40px יעד-לחיצה במובייל (היה h-2 = 8px)
+  const slider = 'w-full accent-[#10B981] h-11 cursor-pointer'; // גבי עיצוב 8.12: 44px (הפעלה 187: 40px יעד-לחיצה במובייל (היה h-2 = 8px)
   return (
     <section id="time" className="bg-ink-900 text-white" aria-labelledby="time-title">
       <div className="max-w-6xl mx-auto px-4 py-20 grid md:grid-cols-2 gap-10 items-center">

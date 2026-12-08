@@ -121,7 +121,7 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
               {/* d018a41: מועד מוערך באחת החשבוניות שבתזכורת (השרת) או בחשבונית עצמה (הדשבורד) */}
               {(pv?.due_estimated?.length || invoice.dueEstimated) ? <> <DueEstimatedBadge withHelp />{merged && pv?.due_estimated?.length ? <span className="text-xs text-ink-700"> · <span className="num">{pv.due_estimated.join(', ')}</span></span> : null}</> : null}</p>
           </div>
-          <button onClick={onClose} aria-label="סגירה" className="h-9 w-9 rounded-lg hover:bg-ink-100 text-xl cursor-pointer">✕</button>
+          <button onClick={onClose} aria-label="סגירה" className="h-11 w-11 rounded-lg hover:bg-ink-100 text-xl cursor-pointer">✕</button>
         </header>
 
         {drift && <div role="status" data-testid="mp-drift" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
@@ -149,7 +149,7 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
               <div className="grid grid-cols-2 gap-2">
                 {STEP_ORDER.map(s => (
                   <button key={s} onClick={() => setStep(s)} aria-pressed={step === s} disabled={live && step !== s}
-                    className={`rounded-xl border px-3 py-2 text-sm font-medium text-right cursor-pointer ${step === s ? 'border-brand bg-brand-50 text-brand-700 ring-1 ring-brand' : 'border-ink-200 hover:bg-ink-50'}`}>
+                    className={`min-h-11 sm:min-h-0 rounded-xl border px-3 py-2 text-sm font-medium text-right cursor-pointer ${step === s ? 'border-brand bg-brand-50 text-brand-700 ring-1 ring-brand' : 'border-ink-200 hover:bg-ink-50'}`}>
                     {STEP_LABEL[s]}
                   </button>
                 ))}
@@ -186,7 +186,7 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
             <div role="tablist" className="flex gap-1 bg-ink-100 rounded-xl p-1 mb-3">
               {(['sms', 'email'] as Channel[]).map(ch => (
                 <button key={ch} role="tab" aria-selected={tab === ch} onClick={() => setTab(ch)}
-                  className={`flex-1 rounded-lg py-2 text-sm font-bold cursor-pointer ${tab === ch ? 'bg-white shadow-sm' : 'text-ink-500'}`}>
+                  className={`flex-1 min-h-11 sm:min-h-0 rounded-lg py-2 text-sm font-bold cursor-pointer ${tab === ch ? 'bg-white shadow-sm' : 'text-ink-500'}`}>
                   {ch === 'sms' ? '📱 SMS' : '✉️ מייל'}
                 </button>
               ))}

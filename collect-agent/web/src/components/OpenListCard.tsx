@@ -65,8 +65,9 @@ export function OpenListCard({ count }: { count: number }) {
         <ul className="divide-y divide-ink-100">
           {page.visible.map(i => (
             <li key={i.id} className="py-3 flex flex-wrap items-center gap-2" data-testid={`open-item-${i.number}`}>
-              <div className="flex-1 min-w-0">
-                <div className="font-bold truncate">{i.customer}</div>
+              {/* גבי עיצוב 8.12 (390px): min-w-[13rem] ⇒ במובייל הכפתורים יורדים לשורה משלהם במקום לדחוס את השם לעמודה צרה */}
+              <div className="flex-1 min-w-[13rem]">
+                <div className="font-bold break-words">{i.customer}</div>
                 <div className="text-sm text-ink-500"><span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount_agorot / 100, i.currency)}</span>{i.due ? <> <span className="whitespace-nowrap">· לתשלום עד <span className="num">{fmtDate(i.due)}</span></span></> : null}{i.source === 'csv' ? ' · מקובץ CSV' : ''}</div>
               </div>
               <div className="flex gap-2" role="group" aria-label={`חשבונית ${i.number}`}>
@@ -79,7 +80,7 @@ export function OpenListCard({ count }: { count: number }) {
                   <DueEstimatedBadge withHelp />
                   <label className="mt-1.5 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-ink-900">המועד הנכון:</span>
-                    <input type="date" dir="ltr" className={`${inputCls} !w-44 !h-10`} data-testid={`due-input-${i.number}`}
+                    <input type="date" dir="ltr" className={`${inputCls} !w-44 !h-11`} data-testid={`due-input-${i.number}`}
                       value={dueEdit[i.id] ?? i.due ?? ''} aria-label={`מועד התשלום של חשבונית ${i.number}`}
                       onChange={e => setDueEdit(x => ({ ...x, [i.id]: e.target.value }))} />
                     {mark[i.id] !== 'open' && (dueEdit[i.id] ?? i.due) !== i.due && <span className="text-xs text-ink-700">יישמר רק עם «עדיין פתוח»</span>}

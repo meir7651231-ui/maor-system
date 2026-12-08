@@ -92,6 +92,10 @@ li[tabindex="-1"]:focus{outline:2px solid var(--brand);outline-offset:2px}
 #pl{margin-bottom:12px}#pl[hidden]{display:none}#pl ul{list-style:none;margin:0;padding:0}#pl li{padding:10px 0;border-bottom:1px solid var(--line)}#pl li:last-child{border-bottom:0}#pl .hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 #pl .bar{height:8px;border-radius:999px;background:var(--chip);overflow:hidden;margin:8px 0 4px}#pl .bar span{display:block;height:100%;background:var(--brand)}#pl .chip.good{background:var(--sms);color:var(--ink)}#pl .nx{font-size:13px;margin-top:2px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* גבי עיצוב 8.12 (Grok, סריקת 390px): במובייל כל יעד-לחיצה ≥44px (היו 32–41: מסנני החובות/התור, «↻ חידוש», «✓ שולם
+   מחוץ למערכת», שדות החיפוש, כפתורי הפעולה). בדסקטופ (עכבר) נשאר הקומפקטי. נבדק ב-web/e2e/mobile-390.mjs */
+@media (max-width:760px),(pointer:coarse){button,.pill,#oiLink,.find,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden]){min-height:44px!important}
+button{min-width:44px}.pill,#oiLink{display:inline-flex;align-items:center}}
 </style>
 </head>
 <body>
