@@ -282,6 +282,8 @@ jobs:
         run: TZ=UTC node e2e/app-long-lists.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — השבתת SMS (2902654a): באנר «שליחת SMS לא זמינה כרגע» ב-/app/ וב-/ui בלי שמות ספקים, יורד כשהשדה מתרוקן; 390px, בהיר+כהה, AA"
         run: TZ=UTC node e2e/app-sms-outage.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e — /ui: «הצגת עוד» ברשימות + כרטיסי «דורש טיפול שלך» (📵 בלי שמות ספקים, 🔒 לעובד/ת, ✓ טופל בשתי לחיצות); 390px, בהיר+כהה, AA"
+        run: TZ=UTC node e2e/ui-notices-lists.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — שינוי שם בקובץ CSV (מנהל 382/383) מהמסך ⇒ אותו לקוח ברשימת /app/, השם הישן נעלם, אדם אחר באותו טלפון נפרד, תזכורת ממתינה לא בוטלה; 390px"
         run: TZ=UTC node e2e/app-csv-rename.mjs "$RUNNER_TEMP/shots"
       - name: "e2e — כרטיס «יתרה עלתה בקובץ» (csv_balance_rose): קובץ ישן מהמסך ⇒ כרטיס אחד ב«דורש טיפול», בלי PII, 390px; קובץ עדכני ⇒ הכרטיס יורד"
