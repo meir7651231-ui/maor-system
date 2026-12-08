@@ -13,7 +13,6 @@ from tests.test_mgr698_english_reply_footer import _card, _send
 EN_A = "You can pay with the link we sent you. Thank you!"
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMM: חתימה עברית / שם לקוח עברי ⇒ שורת הסרה עברית לתשובה אנגלית")
 @pytest.mark.parametrize("body", [EN_A + " סטודיו מאיר", EN_A + "\n- סטודיו מאיר",
                                   "Hi דנה, you can pay with the link we sent you. Thanks!"])
 def test_english_reply_with_hebrew_signoff_gets_english_optout(svc, fake_gi, body):
