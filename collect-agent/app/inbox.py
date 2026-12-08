@@ -37,6 +37,7 @@ from .conversation import (
     detect,
     frame,
     respond,
+    writes_english,
 )
 from .llm import load_classifier
 from .policy import HOLD_HE, OWNER_HOLDS, TZ, invoice_too_old
@@ -240,6 +241,12 @@ def _alert_kind(d: Decision) -> str:
         return "sensitive"
     return d.intent.value
 
+
+# מנהל 698: שורות ההסרה העבריות ש-`_with_footer` מוסיף (SMS / מייל · עם קישור / דו-כיווני) — בסוף הטקסט בלבד.
+_HE_FOOTER = re.compile(r"\s*(?:להפסקה|להפסקת הודעות):\s*(?P<url>\S+)\s*$"
+                        r"|\s*להפסקה השיבו הסר\s*$|\s*להפסקת הודעות השיבו \"הסר\"\.?\s*$")
+# בעל העסק כבר כתב בעצמו את הוראת ההסרה האנגלית ⇒ לא מוסיפים שנייה
+_EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"«]?stop\b")
 
 # מנהל 562: תגים שהכרטיס מציג (allowlist — לא חושפים את כל תגי המנוע לממשק). 💱 = «שילם/ה במטבע זר»:
 # כפתור «✓ שולם · 1,200 ₪» על «שילמתי 300 דולר» הזמין סגירת כל החשבונית בלי המרה.
@@ -1269,9 +1276,31 @@ class ConversationInbox:
         if intent in (Intent.OPT_OUT.value, Intent.WRONG_PERSON.value):
             return body
         url = url if url is not None else self._footer_url(cust, channel)
+        if self._english_reply(body):
+            # מנהל 698 (משפט 8.12 §5 תנאי 3): תשובה אנגלית ⇒ דרך להסרה שהלקוח מבין — «Reply STOP to opt out»
+            # (הנוסח שבהכרעה) או קישור ההסרה עם תווית אנגלית. «הסר» היא מילה שמי שכותב אנגלית לא יקליד.
+            if channel == "email":
+                return body + (f"\n\nTo opt out: {url}" if url else "\n\nReply STOP to opt out.")
+            return body + (f"\nTo opt out: {url}" if url else " Reply STOP to opt out")
         if channel == "email":
             return body + (f"\n\nלהפסקת הודעות: {url}" if url else "\n\nלהפסקת הודעות השיבו \"הסר\".")
         return body + (f"\nלהפסקה: {url}" if url else " להפסקה השיבו הסר")
+
+    def _english_reply(self, body: str) -> bool:
+        """גוף התשובה באנגלית. שם העסק שבראש לא נספר — הוא יוצא כפי שהוגדר, גם בעברית (משפט §5 תנאי 1).
+        מעורב (אות עברית אחת בגוף) ⇒ עברית, כמו `writes_english` להודעה הנכנסת."""
+        biz = self.svc.s.business_name
+        return writes_english(body[len(biz):] if biz and body.startswith(biz) else body)
+
+    def _drop_hebrew_footer(self, text: str, kept: str | None = None) -> str:
+        """מנהל 698: המסך מציג את הטיוטה עם שורת ההסרה של המערכת ⇒ בעל העסק מתרגם את הגוף ומשאיר אותה. גוף
+        אנגלי + שורת הסרה עברית בסוף ⇒ השורה יורדת (ו-`approve_draft` מוסיף את האנגלית). רק הנוסחים של
+        `_with_footer`, רק בסוף, ורק כשמה שלפניהם אנגלית — כל טקסט אחר לא נוגעים. קישור שאינו קישור ההסרה
+        התקף של הלקוח (`kept`) נשאר במקומו ⇒ נחסם במסנן כקישור זר, כמו בעברית."""
+        m = _HE_FOOTER.search(text)
+        if not m or (m["url"] and m["url"] != kept) or not self._english_reply(text[:m.start()]):
+            return text
+        return text[:m.start()].rstrip()
 
     def _save_state(self, cid: int, d: Decision, *, bump_turn: bool) -> None:
         offered = _plan_json(d.plan) if d.next_state == State.AWAITING_PLAN_REPLY and d.plan else None
@@ -1391,11 +1420,14 @@ class ConversationInbox:
         edited = 0
         if body is not None and body.strip() != dr["body"]:
             text = body.strip()
+            # מנהל 698: קישור ההסרה התקף שבשורה העברית נשמר (אותו טוקן) — רק התווית מתחלפת
+            kept = self._existing_unsub_url(cust, text)
+            text = self._drop_hebrew_footer(text, kept)
             if not text.startswith(self.svc.s.business_name):
                 text = frame(text, replace(self._context(cust, dr["channel"]), channel=dr["channel"]))
             ctx = self._context(cust, dr["channel"])
-            url = self._existing_unsub_url(cust, text) or self._footer_url(cust, dr["channel"])
-            if (url and url not in text) or (not url and "הסר" not in text):
+            url = self._existing_unsub_url(cust, text) or kept or self._footer_url(cust, dr["channel"])
+            if (url and url not in text) or (not url and "הסר" not in text and not _EN_STOP_SAID.search(text)):
                 text = self._with_footer(cust, dr["channel"], text, dr["intent"],
                                          url=url)  # הסרה בכל הודעה
             bad = compliance.violations(text, compliance.Rules(

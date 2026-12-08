@@ -236,6 +236,8 @@ jobs:
         run: TZ=UTC node e2e/app-plan-missed-exhausted.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — בקשת תיקון פרט אישי: כרטיס ✏️ «זו לא מחלוקת» + «§14, עד 30 יום», התראת המרשם לצידו עם שורת «לקוח/ה» ⇒ המרשם, הגבייה לא נעצרת (בקרה: מחלוקת לצד בקשה), סגירה עם תיעוד; 390px (מנהל 690)"
         run: TZ=UTC node e2e/app-detail-correction.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — לקוח שכותב באנגלית: צ׳יפ 🌐 (גם על אישור «STOP», שמסיר מיד), בקרה עברית בלי צ׳יפ, איום באנגלית ⇒ «לא נשלח», תרגום נקי ⇒ «To opt out: <קישור>» בלי «להפסקה»; 390px (מנהל 698)"
+        run: TZ=UTC node e2e/app-english-reply.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — הצעת פריסה מהדשבורד ⇒ «מאשר» (202🟠/356): חימוש, plan_request יוצא מהתור, plan_accept על אותו הסדר, «ההסדר בתוקף» ⇒ אשר ושלח; 390px (מנהל 363)"
         run: TZ=UTC node e2e/app-plan-offer-accept.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — הסדר פגום (corrupt): הצעה עם הסבר ואישור כבוי, הסדר «⚠ נתונים פגומים» ראשון בכרטיס, לא נעלם; 390px (מנהל 608, מבקר 394 HHHHH)"
