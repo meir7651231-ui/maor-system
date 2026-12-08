@@ -2168,6 +2168,8 @@ class CollectService:
                 # מנהל 681 (VVVVVVV): חשבוניות שנקלטו **בלי מועד** (אין עמודת מועד/תאריך מזוהה, או תא ריק) ⇒ לא
                 # תצא עליהן תזכורת. קודם הייבוא דיווח הצלחה ובעל העסק גילה רק מהתראה פר-חשבונית אחרי התכנון.
                 "no_due": [i.number for i in res.invoices if i.due is None],
+                # מנהל 681 → חיבורים: «תאריך תשלום» פורש כמועד (היו ערכים בעתיד) ⇒ שם העמודה, אחרת ""
+                "due_guessed": res.due_guessed,
                 "amount_check": self._csv_amount_check(res.invoices)}
 
     def _resolve_paid_claims_closed_at_source(self, customer_id: int | None = None,

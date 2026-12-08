@@ -142,5 +142,5 @@ def test_source_csv_contract(api):
     r = api.post("/settings/source/csv", content=csv_body.encode()).json()
     # critic 35 · הפעלה 124 · מנהל 682: no_due (אין בקובץ עמודת מועד ⇒ חשבונית 5 נקלטה בלי מועד)
     assert r == {"imported": 1, "credits": 0, "closed": 0, "date_order": "dmy",
-                 "amount_check": [], "no_due": ["5"],
+                 "amount_check": [], "no_due": ["5"], "due_guessed": "",   # מנהל 681 → חיבורים
                  "rejected": [{"row": 3, "reason": "אין טלפון ואין מייל"}]}

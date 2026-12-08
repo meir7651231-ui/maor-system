@@ -31,7 +31,7 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "issued": ("תאריך", "תאריך מסמך", "date", "issued"),
     # מנהל 681 (מבקר 437 · VVVVVVV): «תאריך פירעון» / «מועד פירעון» — השם המקובל בייצוא הנהלת חשבונות בישראל —
     # לא זוהה ⇒ ייבוא «מוצלח» בלי מועד ובלי תזכורות. גם בכתיב חסר («פרעון») ו«לתשלום עד». לא «תאריך תשלום»:
-    # עמום (יכול להיות היום שבו שולם) ⇒ נשאר לא ממופה, והייבוא מדווח `no_due`.
+    # עמום (יכול להיות היום שבו שולם) ⇒ לא ברשימה הזו; מפורש כמועד רק לפי הנתונים (`_guess_due_column`), אחרת `no_due`.
     "due": ("תאריך לתשלום", "מועד תשלום", "due", "due date",
             "תאריך פירעון", "מועד פירעון", "תאריך פרעון", "מועד פרעון", "מועד לתשלום", "לתשלום עד",
             "תאריך אחרון לתשלום", "payment due", "payment due date", "pay by"),
@@ -65,6 +65,8 @@ class CsvResult:
     date_order: str = "dmy"                                # הפעלה 112: dmy / mdy / mixed (זוהה מהקובץ)
     # מנהל 374 (מבקר 217): מספרי מסמך שהקובץ מסמן סגורים («שולם»/«מבוטל») או ביתרה 0 ⇒ הייבוא סוגר את הקיימת
     closed: list[str] = field(default_factory=list)
+    # מנהל 681 → חיבורים (הכרעה 8.12): שם העמודה העמומה שפורשה כמועד («תאריך תשלום»), או "" ⇒ גלוי לבעל העסק
+    due_guessed: str = ""
 
 
 _DMY = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})$")
@@ -493,6 +495,38 @@ def _is_summary_number(label: str) -> bool:
     return _is_summary(label) or bool(_SUMMARY_PREFIX.match(label.strip(_DECOR)))
 
 
+# מנהל 681 → חיבורים (הכרעה 8.12): «תאריך תשלום» עמום — מועד, או היום שבו שולם? מכריעים מהנתונים, בשמרנות:
+# מועד רק כשאין בקובץ עמודת מועד/סטטוס/שולם, כל ערך ≥ תאריך המסמך, ולפחות ערך אחד **בעתיד** (תשלום שכבר קרה
+# לא יכול להיות מחר). אחרת — לא ממופה, כמו קודם (`no_due`). מפורש בתוצאה (`due_guessed`) כדי שבעל העסק יראה.
+AMBIGUOUS_DUE = ("תאריך תשלום", "payment date")
+
+
+def _guess_due_column(rows: list[list[str]], idx: dict[str, int], today: date | None) -> int | None:
+    if today is None or {"due", "status", "paid"} & idx.keys():
+        return None
+    head = [h.strip().lower() for h in rows[0]]
+    col = next((head.index(n) for n in AMBIGUOUS_DUE if n in head and head.index(n) not in idx.values()), None)
+    if col is None:
+        return None
+    cells = [(r[col], r[idx["issued"]] if "issued" in idx and idx["issued"] < len(r) else "")
+             for r in rows[1:] if col < len(r) and r[col].strip()]
+    if not cells:
+        return None
+    order = detect_date_order([v for pair in cells for v in pair if v.strip()])
+    future = False
+    for v, iss in cells:
+        try:
+            d, i = _parse_date(v, order), _parse_date(iss, order)
+        except ValueError:   # ערך שאינו תאריך ⇒ לא מנחשים (הייבוא עצמו ממשיך כרגיל, בלי מועד)
+            return None
+        if d is None:
+            return None
+        if i is not None and d < i:
+            return None
+        future = future or d > today
+    return col if future else None
+
+
 def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     if isinstance(raw, bytes):
         if len(raw) > MAX_BYTES:
@@ -506,6 +540,9 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     if not rows:
         raise ValueError("קובץ ריק")
     idx = _columns(rows[0])
+    guessed = _guess_due_column(rows, idx, today)
+    if guessed is not None:
+        idx["due"] = guessed
     missing = [k for k in REQUIRED if k not in idx]
     if missing:
         head = {h.strip().lower() for h in rows[0]}
@@ -521,6 +558,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     if sum(1 for r in rows[1:] if any(c.strip() for c in r)) > MAX_ROWS:
         raise ValueError(f"יותר מדי שורות (מקס׳ {MAX_ROWS})")
     out = CsvResult()
+    if guessed is not None:
+        out.due_guessed = rows[0][guessed].strip()
     seen: set[str] = set()
     date_cells = [r[idx[k]] for r in rows[1:] for k in ("issued", "due")
                   if k in idx and idx[k] < len(r)]
