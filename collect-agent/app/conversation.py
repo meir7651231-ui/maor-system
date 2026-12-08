@@ -4205,6 +4205,17 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
                                   r"\W+(?:\w+\W+){0,2}" + re.escape(fn) + r"(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
         _name_stranger = True
+    # גבי מנוע · מנהל 680 🟡: אותו סימן כשהשם הוא איש הקשר שבמסמך (`doc_contacts`) — «מי זה דני? אין פה דני» /
+    # «זה לא דני» / «לא מכיר שום דני» ⇒ מספר שגוי (היה who_is_this בלבד, בלי השהיה). **בלי** «מי זה <שם>» — זו שאלת 673.
+    _dc_first = {normalize(c).split()[0] for c in (getattr(ctx, "doc_contacts", ()) if ctx is not None else ())
+                 if c and normalize(c).split() and len(normalize(c).split()[0]) >= 2} - {fn}
+    for _dn in sorted(_dc_first):
+        if _s(r"(?:אין (?:פה|כאן|בבית|בטלפון הזה)|לא מכיר\w*|אני לא|זה לא|אין לי)\W+(?:\w+\W+){0,2}"
+              + re.escape(_dn) + r"(?![\w])", t) \
+                or _s(r"(?<![\w])" + re.escape(_dn) + r"\W+(?:כבר\W+)?לא\W+(?:גר|גרה|גרים|נמצא\w*)\W+(?:פה|כאן|בבית)(?![\w])", t):
+            found.add(Intent.WRONG_PERSON)
+            _name_stranger = True
+            break
     if fn and len(fn) >= 2 and _s(r"(?<![\w])לא\W+" + re.escape(fn) + r"\W+(?:פה|כאן|בבית|גר|גרה)(?![\w])", t):
         found.add(Intent.WRONG_PERSON)
     # גבי מנוע 21.11: «דנה לא גרה פה» / «דנה כבר לא גרה כאן» (השם לפני השלילה)
