@@ -243,6 +243,7 @@ def _alert_kind(d: Decision) -> str:
 
 
 # מנהל 698: שורות ההסרה העבריות ש-`_with_footer` מוסיף (SMS / מייל · עם קישור / דו-כיווני) — בסוף הטקסט בלבד.
+_HEB_WORD = re.compile(r"[\u05D0-\u05EA]+")
 _HE_FOOTER = re.compile(r"\s*(?:להפסקה|להפסקת הודעות):\s*(?P<url>\S+)\s*$"
                         r"|\s*להפסקה השיבו הסר\s*$|\s*להפסקת הודעות השיבו \"הסר\"\.?\s*$")
 # בעל העסק כבר כתב בעצמו את הוראת ההסרה האנגלית ⇒ לא מוסיפים שנייה
@@ -1276,7 +1277,7 @@ class ConversationInbox:
         if intent in (Intent.OPT_OUT.value, Intent.WRONG_PERSON.value):
             return body
         url = url if url is not None else self._footer_url(cust, channel)
-        if self._english_reply(body):
+        if self._english_reply(body, cust):
             # מנהל 698 (משפט 8.12 §5 תנאי 3): תשובה אנגלית ⇒ דרך להסרה שהלקוח מבין — «Reply STOP to opt out»
             # (הנוסח שבהכרעה) או קישור ההסרה עם תווית אנגלית. «הסר» היא מילה שמי שכותב אנגלית לא יקליד.
             if channel == "email":
@@ -1286,19 +1287,25 @@ class ConversationInbox:
             return body + (f"\n\nלהפסקת הודעות: {url}" if url else "\n\nלהפסקת הודעות השיבו \"הסר\".")
         return body + (f"\nלהפסקה: {url}" if url else " להפסקה השיבו הסר")
 
-    def _english_reply(self, body: str) -> bool:
-        """גוף התשובה באנגלית. שם העסק שבראש לא נספר — הוא יוצא כפי שהוגדר, גם בעברית (משפט §5 תנאי 1).
-        מעורב (אות עברית אחת בגוף) ⇒ עברית, כמו `writes_english` להודעה הנכנסת."""
+    def _english_reply(self, body: str, cust=None) -> bool:
+        """גוף התשובה באנגלית. שם העסק לא נספר — הוא יוצא כפי שהוגדר, גם בעברית (משפט §5 תנאי 1).
+        מנהל 700 (מבקר 453 MMMMMMMM): שם העסק מוסר **בכל מקום** (גם כחתימה בסוף: «…Thank you! סטודיו מאיר»,
+        «- סטודיו מאיר») וגם מילים שלמות משם הלקוח («Hi דנה, you can pay…») — שם אינו עדות לשפת התשובה, ובלי זה
+        תשובה אנגלית יצאה עם «להפסקה:» ללקוח שכתב באנגלית. כל מילה עברית אחרת ⇒ מעורב ⇒ עברית, כמו קודם."""
         biz = self.svc.s.business_name
-        return writes_english(body[len(biz):] if biz and body.startswith(biz) else body)
+        t = body.replace(biz, " ") if biz else body
+        names = set(_HEB_WORD.findall((cust["name"] if cust is not None else "") or ""))
+        if names:
+            t = _HEB_WORD.sub(lambda m: " " if m.group(0) in names else m.group(0), t)
+        return writes_english(t)
 
-    def _drop_hebrew_footer(self, text: str, kept: str | None = None) -> str:
+    def _drop_hebrew_footer(self, text: str, kept: str | None = None, cust=None) -> str:
         """מנהל 698: המסך מציג את הטיוטה עם שורת ההסרה של המערכת ⇒ בעל העסק מתרגם את הגוף ומשאיר אותה. גוף
         אנגלי + שורת הסרה עברית בסוף ⇒ השורה יורדת (ו-`approve_draft` מוסיף את האנגלית). רק הנוסחים של
         `_with_footer`, רק בסוף, ורק כשמה שלפניהם אנגלית — כל טקסט אחר לא נוגעים. קישור שאינו קישור ההסרה
         התקף של הלקוח (`kept`) נשאר במקומו ⇒ נחסם במסנן כקישור זר, כמו בעברית."""
         m = _HE_FOOTER.search(text)
-        if not m or (m["url"] and m["url"] != kept) or not self._english_reply(text[:m.start()]):
+        if not m or (m["url"] and m["url"] != kept) or not self._english_reply(text[:m.start()], cust):
             return text
         return text[:m.start()].rstrip()
 
@@ -1422,7 +1429,7 @@ class ConversationInbox:
             text = body.strip()
             # מנהל 698: קישור ההסרה התקף שבשורה העברית נשמר (אותו טוקן) — רק התווית מתחלפת
             kept = self._existing_unsub_url(cust, text)
-            text = self._drop_hebrew_footer(text, kept)
+            text = self._drop_hebrew_footer(text, kept, cust)
             if not text.startswith(self.svc.s.business_name):
                 text = frame(text, replace(self._context(cust, dr["channel"]), channel=dr["channel"]))
             ctx = self._context(cust, dr["channel"])

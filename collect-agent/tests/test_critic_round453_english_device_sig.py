@@ -16,7 +16,6 @@ from app.conversation import Context, customer_writes_english
 C = Context(today=date(2026, 12, 7), business="סטודיו נוגה", customer_name="דנה לוי")
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNN: חתימת מכשיר אנגלית הופכת הודעה עברית לאנגלית")
 @pytest.mark.parametrize("text", ["איך משלמים?\nSent from Yahoo Mail on Android",
                                   "שילמתי, תודה\nSent from my Samsung Galaxy smartphone."])
 def test_hebrew_with_english_device_sig_is_hebrew(text):

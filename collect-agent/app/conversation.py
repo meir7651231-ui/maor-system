@@ -5006,6 +5006,12 @@ _QUOTED_LINE = re.compile(r"(?m)^\s*>.*$")
 _DEVICE_SIG = re.compile(
     r"(?i)נשלח\s+מ(?:ה|תו[ךכ]\s+ה?)?[\s\-־–]*(?:iphone|ipad|android|galaxy|samsung|xiaomi|outlook|gmail|אייפו[ןנ]|אייפד|"
     r"אנדרואיד|גלקסי|סמסונג|שיאומי|הנייד|הטלפו[ןנ]|המכשיר|הסלולרי)(?:\s+שלי)?")
+# מנהל 700 (מבקר 453 NNNNNNNN): גם חתימת מכשיר / תוכנת דואר **אנגלית** אינה עדות לשפת הלקוח — «איך משלמים?\nSent from
+# Yahoo Mail on Android» נספר 6 לטיניות מול 2 עבריות ⇒ «אנגלית» ⇒ בלי מענה אוטומטי + כרטיס «לתרגם» ללקוחה שכתבה
+# בעברית. רק שורה שלמה וקצרה שמתחילה בנוסח חתימה מוכר; «Sent from my account yesterday…» באמצע משפט לא נוגעים.
+_DEVICE_SIG_EN = re.compile(
+    r"(?im)^[ \t>*_\-–—]*(?:sent\s+(?:from|via|using|with)|get\s+outlook\s+for|get\s+bluemail\s+for|"
+    r"composed\s+(?:on|with)|typed\s+(?:on|with))\b[^\n]{0,70}$")
 _DOC_QUOTE = re.compile(r"(?:חשבוני(?:ת|ות)|חשבו[ןנ]|קבלה|קבלות|מסמ[ךכ]|מספר|מס['׳]?)(?:\s+(?:מספר|מס['׳]?))?\s*#?\s*\d[\d/\-]*")
 _HEB_WORD = re.compile(r"[\u05D0-\u05EA]+")
 
@@ -5016,7 +5022,9 @@ def customer_writes_english(text: str, ctx: Context) -> bool:
         return False
     if not _HEB_LETTER.search(text):
         return True
-    t = _DOC_QUOTE.sub(" ", _DEVICE_SIG.sub(" ", _QUOTED_LINE.sub(" ", _INVIS.sub("", text))))
+    t = _DOC_QUOTE.sub(" ", _DEVICE_SIG_EN.sub(" ", _DEVICE_SIG.sub(" ", _QUOTED_LINE.sub(" ", _INVIS.sub("", text)))))
+    if not _LATIN_WORD.search(t):          # מנהל 700: הלטיניות היו רק חתימת מכשיר ⇒ עברית
+        return False
     names = {w for n in (ctx.customer_name, ctx.business, *ctx.doc_contacts) for w in _HEB_WORD.findall(n or "")}
     heb = sum(1 for w in _HEB_WORD.findall(t) if w not in names)
     lat = len(_LATIN_WORD.findall(t))
