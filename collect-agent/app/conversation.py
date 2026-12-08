@@ -1999,6 +1999,18 @@ _COURTESY_WIDE_INTENTS: tuple[Intent, ...] = (Intent.WHO_IS_THIS, Intent.CANT_PA
 _DOC_VERB = (r"(?:חתום|חתומה|חתם|חתמה|כתוב|כתובה|מופיע|מופיעה|רשום|רשומה|מצוין|מצוינת|מצויין|מצויינת|מוזכר|מוזכרת"
              r"|הופיע|הופיעה)")
 _DOC_NOUN = r"(?:חשבונית|חשבון|מסמך|קבלה|חתימה|הודעה|מייל|סמס|דרישה|דרישת התשלום)"
+# גבי מנוע · מבקר 443 YYYYYYY 🟠 (הכרעת Grok 8.12): «הכתובת שלי אצלכם לא נכונה, תתקנו» / «השם שלי מאוית לא נכון במערכת»
+# = בקשת **תיקון פרט אישי** (חוק הגנת הפרטיות §14), לא מחלוקת על החוב ⇒ לא מסמנים disputed ולא עוצרים את הגבייה.
+# רק פרט אישי של הלקוח (שלי/שלנו/אצלכם/במערכת/ברשומות) ובלי שום אזכור של החוב עצמו (סכום/חשבונית/חוב/חיוב/מחיר/ספרות).
+_DETAIL_NOUN = r"(?:כתובת|כתובת המייל|שמ|שם|שמ המשפחה|שם המשפחה|טלפונ|טלפון|מספר(?:\s+ה?טלפונ|\s+ה?טלפון)?|נייד|מייל|אימייל|דוא\"?ל|מיקוד|ת\"?ז|תעודת זהות|פרטימ|פרטים)"
+_DETAIL_FIX = (r"(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"(?:\s+\S+){0,5}?\s+(?:(?:מאוית\w*|רשומ\w*|כתוב\w*)\s+)?"
+               r"(?:לא\s+נכונ\w*|שגוי\w*|לא\s+מעודכנ\w*|לא\s+תקינ\w*|לא\s+מדויק\w*)(?![\w])"
+               r"|\b(?:my|the)\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details|surname|last\s+name)\s+"
+               r"(?:is|are)\s+(?:wrong|incorrect|misspelled|out\s+of\s+date|outdated)\b"
+               r"|\b(?:have|has|got)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\s+wrong\b")
+_DETAIL_OWNER = r"שלי|שלנו|אצלכמ|אצלכם|במערכת|ברשומות|אצלך|\bmy\b|your\s+(?:records|system)"
+_DEBT_WORDS = (r"סכומ|סכום|חשבונית|חשבון|חוב|חיוב|מחיר|תשלומ|תשלום|מע\"?מ|שקל|₪|\d|\b(?:amount|invoice|bill|charge|price"
+               r"|debt|payment|total)\b")
 _WHO_NAMED_ON_DOC = (
     r"מי (?:זה|זאת|זו|הוא|היא)(?: [\w\"'׳״-]+){0,3} (?:ש|ה)" + _DOC_VERB + r"(?![\w])"
     r"|מי (?:זה|זאת|זו|הוא|היא)(?: (?!שולח|כותב|שלח|כתב|ש(?:שולח|כותב|שלח|כתב))[\w\"'׳״-]+){1,3} (?:ב|על ה?|מה|שב|שעל ה?)"
@@ -4471,6 +4483,9 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
                        r"|סטופ|עצור|עצרו|תעצרו", t):  # critic סבב 91: מילת הסרה מפורשת ⇒ נשאר הסרה
         found.discard(Intent.OPT_OUT)
     # "טעות בשם/בכתובת… אבל לא נורא/זה בסדר, אשלם" ⇒ לא מחלוקת (self4)
+    # מבקר 443 YYYYYYY: תיקון פרט אישי בלי אזכור של החוב ⇒ לא מחלוקת (ראו _DETAIL_FIX; נתיב תיקון פרטים ב-respond)
+    if Intent.DISPUTE in found and _s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t) and not _s(_DEBT_WORDS, t):
+        found.discard(Intent.DISPUTE)
     if Intent.DISPUTE in found and _s(r"טעות (?:קטנה )?ב(?:שם|כתובת|איות|תאריך)", t) \
             and _s(r"(?:אבל|אך)\s+(?:זה |לא )?(?:בסדר|נורא|משנה|חשוב)|אשלם|אעביר|נשלם", t) and not _s(_KEEPS_DISPUTE, t):
         found.discard(Intent.DISPUTE)
@@ -4895,8 +4910,10 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         # critic סבב 93 🟡: לקוח שרוצה לשלם (קישור/הבטחה) ושנפל אצלו רק אזכור עו"ד/מחלוקת ⇒ כרטיס בלי השהיה.
         # הסרה/מספר שגוי/קטין/מצוקה שנפלו ⇒ תמיד השהיה.
         payer_only = d.intent in (Intent.HOW_TO_PAY, Intent.PROMISE) and dropped <= {Intent.LEGAL, Intent.DISPUTE}
+        # מבקר 443 YYYYYYY (הכרעת Grok): תיקון פרט אישי — נפלה רק «מחלוקת» ⇒ כרטיס, בלי לעצור את הגבייה
+        detail_only = dropped <= {Intent.DISPUTE} and "detail_correction" in d.tags
         d = replace(
-            d, stop=d.stop if (d.stop != Stop.NONE or payer_only) else Stop.PAUSE,
+            d, stop=d.stop if (d.stop != Stop.NONE or payer_only or detail_only) else Stop.PAUSE,
             escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
             tags=d.tags + ("protective_floor",),
             owner_actions=d.owner_actions + (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",))
@@ -5750,6 +5767,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"❓ הודעה מ-{name} שלא זיהיתי: \"{_clip(t)}\"."
         actions.append("לקרוא ולהשיב אישית")
         state = State.AWAITING_OWNER
+        if _s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t) and not _s(_DEBT_WORDS, t):
+            # מבקר 443 YYYYYYY: נתיב תיקון פרטים — כרטיס לבעל העסק, בלי השהיית הגבייה ובלי «מחלוקת»
+            tags.append("detail_correction")
+            summary = f"✏️ {name} מבקש/ת לתקן פרט אישי: \"{_clip(t)}\". זו לא מחלוקת על החוב."
+            actions[-1] = "לעדכן את הפרט ברשומות (בקשת תיקון — חוק הגנת הפרטיות §14, עד 30 יום) ולאשר ללקוח"
 
     # מנהל 679: «אם אשלם מחר, תפסיקו?» — אחרי 678 הלקוח לא מוסר, אבל אף אחד לא ענה לו על השאלה (הבטחה ⇒ «רשמנו…»;
     # אנגלית ⇒ «לא זיהיתי», בלי טיוטה). עכשיו התשובה בתוך הטיוטה. רק כשהכוונה העיקרית הבטחה / לא-זוהה, בלי
