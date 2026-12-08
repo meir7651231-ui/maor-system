@@ -1502,7 +1502,7 @@ test('מנהל 328 · פעולות לשורה: הבעלים האחרון מוג�
   assert.deepEqual(rowActions(t, t.users[2]), { toggleRole: null, deactivate: false, reactivate: true, reset: false, why: 'מושבת — חוזר כעובד' });
   const two: Team = { ...t, users: t.users.map(u => u.id === 2 ? { ...u, role: 'owner' as const } : u) };
   assert.deepEqual(rowActions(two, two.users[0]), { toggleRole: 'staff', deactivate: false, reactivate: false, reset: false, why: 'זה אתם' });
-  assert.deepEqual(rowActions(two, two.users[1]), { toggleRole: 'staff', deactivate: true, reactivate: false, reset: true, why: null });
+  assert.deepEqual(rowActions(two, two.users[1]), { toggleRole: 'staff', deactivate: true, reactivate: false, reset: false, why: 'איפוס כניסה לבעל עסק — רק דרך התמיכה הטכנית' });   // מנהל 703 (QQQQQQQQ)
   assert.match(confirmText(t.users[1], 'deactivate'), /דנה.*ינותקו/);
 });
 
@@ -1516,14 +1516,17 @@ test('מנהל 329 · הפעלה מחדש: רק לשורה מושבתת, גם ב
   assert.match(confirmText(t.users[1], 'reactivate'), /שותף.*כעובד/);
 });
 
-test('Grok 8.12 (מבקר 382) · איפוס כניסה: לכל אחר/ת פעיל/ה (גם בעלים נוסף), לא לעצמכם ולא למושבת/ת; נוסח + מפתח בקבוצות', () => {
+test('Grok 8.12 (מבקר 382) · איפוס כניסה: לעובד/ת אחר/ת פעיל/ה (לא בעלים נוסף — מנהל 703), לא לעצמכם ולא למושבת/ת; נוסח + מפתח בקבוצות', () => {
   const t: Team = { me: 1, users: [
     { id: 1, name: 'א', email: 'a@x', role: 'owner', active: true, created_at: '' },
     { id: 2, name: 'דנה', email: 'b@x', role: 'staff', active: true, created_at: '' },
     { id: 4, name: 'שותף', email: 'd@x', role: 'owner', active: true, created_at: '' },
     { id: 3, name: 'ישן', email: 'c@x', role: 'staff', active: false, created_at: '' }] };
-  assert.deepEqual(t.users.map(u => rowActions(t, u).reset), [false, true, true, false]);
-  assert.equal(rowActions({ ...t, me: null }, t.users[0]).reset, true);   // טוקן משותף (me=null) — אין «עצמכם»
+  // מנהל 703 (מבקר 456 QQQQQQQQ): בעלים נוסף — בלי כפתור (המאפס היה מקבל את הסיסמה והאימות שלו), עם הסבר
+  assert.deepEqual(t.users.map(u => rowActions(t, u).reset), [false, true, false, false]);
+  assert.match(rowActions(t, t.users[2]).why ?? '', /בעל עסק.*תמיכה/);
+  assert.equal(rowActions({ ...t, me: null }, t.users[0]).reset, false);   // טוקן משותף (me=null) — גם הוא לא מאפס בעל עסק
+  assert.equal(rowActions({ ...t, me: null }, t.users[1]).reset, true);
   assert.match(confirmText(t.users[1], 'reset'), /דנה.*יפסיקו לעבוד.*ינותקו.*חדשים/);
   assert.equal(groupSecret('JBSWY3DPEHPK3PXPJBSW'), 'JBSW Y3DP EHPK 3PXP JBSW');
   assert.equal(groupSecret('ABCDE'), 'ABCD E');

@@ -14,6 +14,8 @@ export const ROLE_LABEL: Record<Role, string> = { owner: 'בעל העסק', staf
 /** רק בעל העסק רואה את המסך: הטוקן המשותף, או עובד מחובר בתפקיד בעלים. me=null ⇒ לא מציגים (השרת יחזיר 403). */
 export const teamVisible = (me: Me | null) => me != null && (me.kind === 'owner' || me.owner === true);
 
+export const OWNER_RESET_WHY = 'איפוס כניסה לבעל עסק — רק דרך התמיכה הטכנית';
+
 const activeOwners = (t: Team) => t.users.filter(u => u.active && u.role === 'owner').length;
 
 export interface RowActions { toggleRole: Role | null; deactivate: boolean; reactivate: boolean; reset: boolean; why: string | null }
@@ -28,9 +30,11 @@ export function rowActions(t: Team, u: TeamUser): RowActions {
     toggleRole: u.role === 'owner' ? (lastOwner ? null : 'staff') : 'owner',
     deactivate: !self && !lastOwner,
     reactivate: false,
-    // Grok 8.12: «איפוס כניסה» לכל אחר/ת פעיל/ה (גם בעלים נוסף) — לא לעצמכם (מראה של Users.reset_credentials_id)
-    reset: !self,
-    why: lastOwner ? 'בעל העסק הפעיל היחיד — קודם מנו בעלים נוסף' : self ? 'זה אתם' : null,
+    // Grok 8.12: «איפוס כניסה» לעובד/ת אחר/ת פעיל/ה — לא לעצמכם (מראה של Users.reset_credentials_id).
+    // מנהל 703 (מבקר 456 QQQQQQQQ): ולא לבעל עסק אחר — מי שמאפס מקבל את הסיסמה והאימות שלו (השתלטות); השרת מחזיר 422.
+    reset: !self && u.role !== 'owner',
+    why: lastOwner ? 'בעל העסק הפעיל היחיד — קודם מנו בעלים נוסף' : self ? 'זה אתם'
+      : u.role === 'owner' ? OWNER_RESET_WHY : null,
   };
 }
 

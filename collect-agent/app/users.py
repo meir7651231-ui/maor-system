@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 
 _INACTIVE_OWNER = "עובד מושבת לא יכול להיות בעל העסק — קודם הפעילו אותו מחדש"
+# מנהל 703 (מבקר 456 QQQQQQQQ): מהמסך מאפסים רק עובד/ת — לא בעל עסק, ולא מי שהיה בעל עסק בימים האחרונים
+OWNER_RESET_DAYS = 7
+_OWNER_RESET = ("לא מאפסים מכאן כניסה של בעל עסק (גם לא של מי שהיה בעל עסק בשבוע האחרון) — "
+                "רק דרך התמיכה הטכנית")
 
 
 def hash_pw(pw: str, salt: bytes | None = None) -> str:
@@ -228,7 +232,8 @@ class Users:
         self._revoke("user_on", u["email"], actor, u["id"])
         return {"name": u["name"], "was_active": False}
 
-    def reset_credentials(self, email: str, password: str, actor: str = "cli") -> dict:
+    def reset_credentials(self, email: str, password: str, actor: str = "cli",
+                          only_role: str | None = None) -> dict:
         """מבקר 382 · ZZZZ: מסלול שחזור — עובד/ת (כולל בעל העסק היחיד) ששכח/ה סיסמה או איבד/ה את הטלפון עם
         אפליקציית האימות היה/ייתה נעול/ה לתמיד (רק create/role/reactivate/deactivate; create על מייל קיים נכשל).
         כאן, מה-CLI על השרת בלבד (מי שיש לו גישה לשרת כבר שולט ב-DB — לא נפתח ערוץ חדש מהרשת): סיסמה חדשה +
@@ -247,8 +252,12 @@ class Users:
         stored = self.box.encrypt(sec, context=_totp_ctx(email)) if self.box else sec
         pw = hash_pw(password)
         with self.db.batch():
-            self.db.x("UPDATE users SET pw_hash=?, totp_secret=?, totp_last=0, fails=0, locked_until=NULL "
-                      "WHERE id=?", (pw, stored, u["id"]))
+            # מנהל 703 (QQQQQQQQ): only_role — התנאי בתוך ה-UPDATE (אטומי): קידום לבעלים בין הבדיקה ב-
+            # reset_credentials_id לכתיבה לא מאפס בעל עסק מהרשת.
+            if not self.db.update(
+                    "UPDATE users SET pw_hash=?, totp_secret=?, totp_last=0, fails=0, locked_until=NULL "
+                    "WHERE id=? AND (? IS NULL OR role=?)", (pw, stored, u["id"], only_role, only_role)):
+                raise ValueError(_OWNER_RESET)
             self.db.x("DELETE FROM sessions WHERE user_id=?", (u["id"],))
             self.db.x("DELETE FROM login_locks WHERE email=?", (_lock_key(email),))
         self._audit(actor, "team_credentials_reset", {"user": u["id"]})
@@ -270,9 +279,41 @@ class Users:
             raise ValueError("לא מאפסים את עצמכם מכאן — בקשו מבעלים אחר, או דרך התמיכה הטכנית")
         if not u["active"]:
             raise ValueError("העובד מושבת — קודם הפעלה מחדש, ואז איפוס כניסה")
+        # מנהל 703 (מבקר 456 🔴 QQQQQQQQ): בעלים ⇒ בעלים מהרשת = השתלטות. סשן גנוב של בעלים איפס את **העד**
+        # (הבעלים השני), קיבל את הסיסמה + ה-TOTP שלו, נעל אותו בחוץ וסגר בשמו את ההתראה הרגישה. מהמסך מאפסים
+        # רק עובד/ת; בעל עסק — דרך ה-CLI על השרת (reset_credentials), כמו לפני «איפוס כניסה». והעקיפה: הורדה
+        # לעובד (או השבתה + הפעלה מחדש, שמחזירה כעובד) ⇒ איפוס ⇒ קידום חזרה — מי שהיה בעלים ב-OWNER_RESET_DAYS
+        # הימים האחרונים חסום גם הוא (עד אז הבעלים האמיתיים כבר ראו את ההתראה על ההורדה, שהמוריד לא סוגר).
+        if u["role"] == "owner" or self._was_owner_recently(u["id"]):
+            raise ValueError(_OWNER_RESET)
         pw = temp_password()
-        out = self.reset_credentials(u["email"], pw, actor=actor)
+        out = self.reset_credentials(u["email"], pw, actor=actor, only_role="staff")
         return {**out, "name": u["name"], "password": pw}
+
+    def _was_owner_recently(self, uid: int) -> bool:
+        """הורדה מבעלים, או השבתה של בעלים (חוזר כעובד), ב-OWNER_RESET_DAYS הימים האחרונים — לפי ה-audit.
+        שורת השבתה ישנה בלי תפקיד ⇒ נחשבת בעלים (הטעות לכיוון הבטוח: איפוס דרך ה-CLI)."""
+        if self.db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'") is None:
+            return False
+        since = self._now() - timedelta(days=OWNER_RESET_DAYS)
+        rows = self.db.conn.execute(
+            "SELECT at, action, detail FROM audit WHERE action IN ('team_role_changed','team_deactivated') "
+            "ORDER BY id DESC").fetchall()
+        for r in rows:
+            try:
+                at = datetime.fromisoformat(r["at"])
+                d = json.loads(r["detail"] or "{}")
+            except (TypeError, ValueError):
+                continue
+            if at < since:
+                break
+            if not isinstance(d, dict) or d.get("user") != uid:
+                continue
+            if r["action"] == "team_role_changed" and d.get("from") == "owner":
+                return True
+            if r["action"] == "team_deactivated" and d.get("role", "owner") == "owner":
+                return True
+        return False
 
     def is_owner(self, token: str) -> bool:
         """סשן תקף של עובד פעיל בתפקיד בעלים."""
@@ -417,7 +458,7 @@ class Users:
                 "(SELECT 1 FROM users o WHERE o.role='owner' AND o.active=1 AND o.id<>users.id))", (u["id"],)):
             raise ValueError("זה בעל העסק הפעיל היחיד — קודם מנו בעלים אחר")
         if u is not None and u["active"]:
-            self._audit(actor, "team_deactivated", {"user": u["id"]})
+            self._audit(actor, "team_deactivated", {"user": u["id"], "role": u["role"]})
         self.db.x("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email=?)",
                   (email.strip().lower(),))
         if u is not None:

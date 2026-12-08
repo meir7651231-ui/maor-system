@@ -8,8 +8,6 @@ QQQQQQQQ — בעל עסק יכול לאפס את הכניסה של **בעל ע�
 הצעה: בעלים ⇒ בעלים חסום מהרשת (CLI/תמיכה בלבד), או לפחות אישור-מחדש (סיסמה + קוד) של המאפס.
 בקרות: בעלים ⇒ עובד/ת עובד; עובד/ת ⇒ 403; איפוס-עצמי ⇒ 422.
 """
-import pytest
-
 from tests.test_design_382_team_reset_login import PW, _login, team  # noqa: F401
 
 
@@ -18,14 +16,12 @@ def _owner2(u):
     return o2, next(r["id"] for r in u.listing() if r["email"] == "owner2@biz.example")
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQ: בעלים מאפס בעלים אחר ומקבל את פרטי הכניסה שלו")
 def test_owner_cannot_reset_other_owner(team, svc, clock):  # noqa: F811
     api, ho, hs, ids, u, stf = team
     _, oid2 = _owner2(u)
     assert api.post(f"/team/{oid2}/reset-login", headers=ho).status_code in (403, 422)
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQ: הבעלים השני ננעל והמאפס נכנס בשמו")
 def test_other_owner_keeps_access(team, svc, clock):  # noqa: F811
     api, ho, hs, ids, u, stf = team
     o2, oid2 = _owner2(u)
