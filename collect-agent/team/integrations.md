@@ -387,3 +387,10 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
 - **ניקוי (`clean_contact_name`):** רווחים ושורות ⇒ רווח אחד; תווי כיווניות מוסרים; טלפון, מייל, קישור, 3+ ספרות, בלי אותיות או ארוך מ-60 ⇒ לא שם.
 - **אחסון ופרטיות:** `invoices.contact_name` (המקור קובע: נמחק במקור ⇒ NULL). מתרוקן בהתממת החשבונית (90 יום). DATABASE-DEFINITION + החבילה המשפטית עודכנו.
 - **הוכחה:** `tests/test_mgr673_doc_contact_name.py` (26). מוטציות 4/4 (GI · inbox · upsert · purge). נתפס בדרך: שורה חדשה בתוך שם הדביקה «דנילוי».
+
+## 29. בלי שמות ספקי SMS לבעל העסק (הכרעת ראש צוות 8.12, ממצא עיצוב) — `03d3a268`
+- **הכלל:** בכל מה שבעל העסק רואה — כרטיסים, מייל לבעלים, ממשק, **וגם `/audit`** (מוצג במסך «יומן פעולות», לא פנימי) — אין «019» או «InforU». במקומם «ספק ה-SMS» (הראשי) ו«ערוץ הגיבוי». השמות נשארים רק ביומן השרת: `logging` ‏`gabi.sms` + `IntegrationError.internal_detail`.
+- **מה תוקן:** גוף כרטיס ומייל ההשבתה · `_attempts_text` (טקסט השגיאה לפי תפקיד, ותחילית «019:» מוסרת מהסיבה) · `owner_safe()` לכל טקסט שגיאה שיוצא לבעלים (כרטיס «הטיוטה לא נשלחה», audit של send_failed, sms_providers_failed, draft_send_error, sms_outage_email_failed) · `_sms_role()` ב-audit של DLR (sms_account_issue, sms_undelivered, sms_late_delivered, dlr_pending_applied).
+- **`owner_safe`:** מחליף «019» רק כשהוא מילה בפני עצמה. ספרות בתוך מספר טלפון (0191234567) לא נוגעות.
+- **שמירה:** `tests/test_owner_no_sms_provider_names.py` מריץ תרחיש תקלה מלא (send_failed, טיוטה שנכשלה, השבתה מעל שעה). אחר כך סורק את הכרטיסים, המיילים לבעלים, `/dashboard` (מלא + רשימה), `/owner/inbox` ו-`/audit`, ובודק שהשמות כן נמצאים ביומן השרת. מוטציות 5/5. מנהל 478/668 עודכנו לנוסח החדש.
+- **לעיצוב (ממשק, לא שלי):** בממשק עדיין מוצג שדה `provider`: תצוגת ההודעה ב-/app (`MessagePreview.tsx` — «ספק {provider}» במצב dry-run) ותצוגת ה-SMS ב-/ui (`ui.html` — `sms.provider`). `/health.sms_provider` הוא נתון הגדרה.
