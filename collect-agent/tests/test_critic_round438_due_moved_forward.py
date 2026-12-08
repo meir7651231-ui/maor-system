@@ -7,8 +7,6 @@
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
-
 H = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון\n"
 
 
@@ -21,7 +19,6 @@ def _row(amount="1200", due="01/10/2026"):
     return (H + f"5001,דנה,050-1234567,{amount},{due}\n").encode()
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWW: מועד שנדחה קדימה לא עוצר תזכורת קיימת (CSV)")
 def test_csv_due_moved_forward_after_approval_not_sent(svc, clock):
     _csv(svc)
     svc.import_csv(_row())
@@ -31,7 +28,6 @@ def test_csv_due_moved_forward_after_approval_not_sent(svc, clock):
     assert svc.dispatch() == []
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWW: מועד שנדחה קדימה לא עוצר תזכורת קיימת (API)")
 def test_api_due_moved_forward_not_sent(svc, fake_gi, clock):
     svc.sync()
     rid = svc.plan()[0]

@@ -3291,6 +3291,9 @@ class CollectService:
         def due_at(r) -> datetime:
             return datetime.combine(date.fromisoformat(r["due"]), time(10), TZ)
 
+        if not self._customer_reminders(cid, ("sending",)):
+            for a in self._customer_reminders(cid, ACTIVE):
+                self._due_moved(a)   # מנהל 683: טיוטה/מאושרת על מועד שנדחה קדימה לא מחכה ל-dispatch
         ready = [r for r in cands if now >= due_at(r) + timedelta(days=STEP_OFFSETS_DAYS[0])]
         if not ready:
             return None
@@ -4964,6 +4967,9 @@ class CollectService:
                                   "WHERE id=? AND status=?", (r["id"], r["status"])):
                 self._state_moved(r, "invoice_closed")   # מנהל 477
             return "closed"
+        moved = self._due_moved(r, still)
+        if moved:
+            return moved
         total = sum(i["amount_agorot"] for i in still)
         sent_amount = r["amount_agorot"] if r["amount_agorot"] is not None else total
         # מבקר סבב 3 (🔴): משווים לסכום **שבהודעה שאושרה**, לא ל-invoices — אחרת sync() בין האישור
@@ -4973,6 +4979,42 @@ class CollectService:
         if r["block_reason"] in ("refresh_failed", REFRESH_PAGE_CAP, "csv_stale"):
             self.db.x("UPDATE reminders SET block_reason=NULL WHERE id=?", (r["id"],))
         return "ok"
+
+    def _due_moved(self, r, invs: list | None = None) -> str | None:
+        """מנהל 683 (מבקר 438🟠 WWWWWWW): מועד התשלום נדחה קדימה אחרי שהתזכורת נבנתה (ייבוא CSV חוזר, סנכרון API,
+        תיקון מועד של בעל העסק) ⇒ «טרם סומנה כשולמה» יצאה שבועות **לפני** המועד החדש. הרענון בדק סטטוס וסכום בלבד.
+          • העוגן כבר לא בפיגור לשלב הזה (או נשאר בלי מועד) ⇒ התזכורת מבוטלת (`due_moved`); התכנון יבנה חדשה
+            כשהמועד החדש יגיע. מחזיר 'closed'.
+          • חשבונית נוספת בהודעה שעוד לא הגיע מועדה ⇒ ההודעה נבנית מחדש בלעדיה וחוזרת לאישור. מחזיר 'changed'.
+          • הכול עדיין בפיגור ⇒ None."""
+        now = self.clock()
+        if invs is None:
+            invs = [i for i in (self._invoice(x) for x in self.reminder_invoice_ids(r["id"]) or [r["invoice_id"]])
+                    if i is not None and i["status"] == "open"]
+        if not invs or invs[0]["id"] != r["invoice_id"]:
+            return None   # העוגן נסגר — מסלול invoice_closed מטפל
+
+        def ripe(inv, step: int) -> bool:
+            try:
+                due = date.fromisoformat(inv["due"] or "")
+            except ValueError:
+                return False
+            return now >= datetime.combine(due, time(10), TZ) + timedelta(days=STEP_OFFSETS_DAYS[step])
+
+        step = min(max(int(r["step"] or 0), 0), len(STEP_OFFSETS_DAYS) - 1)
+        if not ripe(invs[0], step):
+            if self.db.update("UPDATE reminders SET status='cancelled', block_reason='due_moved' "
+                              "WHERE id=? AND status=?", (r["id"], r["status"])):
+                self.audit("system", "due_moved", {"reminder": r["id"], "invoice": invs[0]["id"],
+                                                   "due": invs[0]["due"]})
+            else:
+                self._state_moved(r, "due_moved")
+            return "closed"
+        keep = [i for i in invs if ripe(i, 0)]
+        if len(keep) != len(invs):
+            self._rebuild_for_amount(r, keep, why="due_moved")
+            return "changed"
+        return None
 
     def _refresh_invoice(self, r, inv) -> str:
         """חשבונית אחת מתוך התזכורת ⇒ 'open' (הסכום ב-invoices מעודכן) · 'closed' · 'failed'."""
@@ -5037,6 +5079,11 @@ class CollectService:
                 self.audit("system", "refresh_closed", {"invoice": inv["id"], **({"reason": why} if why else {})})
             return "closed"
         self.db.x("UPDATE invoices SET synced_at=? WHERE id=?", (_iso(self.clock()), inv["id"]))
+        if doc.due and not inv["due_owner_at"] and doc.due.isoformat() != (inv["due"] or ""):
+            # מנהל 683: המועד השתנה במקור מאז הסנכרון האחרון ⇒ מתעדכן כאן (כמו ב-sync; מועד שבעל העסק תיקן לא
+            # נדרס), ו-`_due_moved` מכריע אם התזכורת עדיין במקומה.
+            self.db.x("UPDATE invoices SET due=?, due_estimated=? WHERE id=? AND due_owner_at IS NULL",
+                      (doc.due.isoformat(), int(bool(getattr(doc, "due_estimated", False))), inv["id"]))
         if (doc.currency or "") and (doc.currency or "").upper() != (inv["currency"] or "ILS").upper():
             # מבקר 244🟠: המטבע השתנה במקור ⇒ לא שולחים; כרטיס + השהיה
             self.db.x("UPDATE invoices SET amount_agorot=?, currency=?, payment_url=NULL WHERE id=?",
