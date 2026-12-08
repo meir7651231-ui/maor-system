@@ -42,33 +42,50 @@ LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
 # Cafe», «Interest Studio» הם שמות, לא איום) ובלי קישורים.
 EN_LEGAL_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("enforcement", r"(?i:\b(?:collection\s+agenc(?:y|ies)|debt\s+collect\w*|bailiffs?"
-                    r"|enforcement\s+(?:office|agency|proceedings))\b)"),
-    ("lawyer", r"(?i:\b(?:lawyers?|attorneys?|solicitors?|legal\s+counsel|law\s+firm)\b)"),
-    ("court", r"(?i:\b(?:sue|suing|sued|lawsuits?|courts?|legal\s+(?:action|proceedings|steps)"
-              r"|litigation|small\s+claims)\b)"),
-    ("warning_letter", r"(?i:\b(?:final|last)\s+(?:warning|notice|demand|reminder)\b|\bdemand\s+letter\b)"),
+                    r"|enforcement\s+(?:office|agency|proceedings)"
+                    # מנהל 695: «sent to collections», «goes into collections», «collection department/company»
+                    r"|(?:to|in|into)\s+collections|collections?\s+(?:department|compan(?:y|ies)|firm|proceedings))\b)"),
+    ("lawyer", r"(?i:\b(?:lawyers?|attorneys?|solicitors?|legal\s+counsel|law\s+firm|law\s+offices?"
+               r"|legal\s+(?:team|department)|our\s+legal)\b)"),
+    # מנהל 695: «sue» רק כפועל («will sue», «sue you») — «Sue Cohen» הוא שם לקוחה, ותזכורת עברית אליה
+    # («שלום Sue, …») נחסמה כולה (אין תזכורת בכלל). «SUE YOU» / «we'll sue» עדיין חוסמים.
+    ("court", r"(?i:\b(?:(?:sue|suing)\s+(?:you|u|him|her|them|your)|(?:will|shall|to|can|may|could|might|gonna|"
+              r"we'?ll|i'?ll)\s+sue|suing|sued|lawsuits?|courts?|tribunal"
+              r"|legal\s+(?:action|actions|proceedings|steps|measures|recourse)"
+              r"|litigation|small\s+claims|(?:file|filing)\s+(?:a\s+)?(?:claim|suit))\b)"),
+    ("warning_letter", r"(?i:\b(?:final|last)\s+(?:warning|notice|demand|reminder)\b|\bdemand\s+letter\b"
+                       r"|\b(?:formal|legal)\s+(?:warning|notice|demand)\b|\bletter\s+before\s+(?:action|claim)\b"
+                       r"|\bnotice\s+of\s+default\b)"),
     ("seizure", r"(?i:\b(?:seiz\w*|garnish\w*|repossess\w*|liens?)\b)"),
-    ("police", r"(?i:\bpolice\b)"),
+    ("police", r"(?i:\bpolice\b|\bcriminal\s+(?:charges?|complaint|proceedings?|offen[cs]e)\b)"),
     ("credit", r"(?i:\b(?:credit\s+(?:score|rating|report|record|bureau)s?|blacklist\w*)\b)"),
-    ("third_party", r"(?i:\b(?:employers?|your\s+(?:boss|workplace|family|relatives|spouse|neighbou?rs))\b)"),
+    ("third_party", r"(?i:\b(?:employers?|your\s+(?:boss|manager|workplace|family|relatives|spouse|wife|husband|"
+                    r"partner|parents|mother|father|neighbou?rs|landlord|colleagues|co-?workers|friends|customers|clients))\b)"),
     ("shaming", r"(?i:\b(?:publicly|make\s+(?:this|it)\s+public|publish\s+(?:your|the)\s+(?:name|debt))\b)"),
     ("fees", r"(?i:\b(?:interest(?:\s+rate)?|late\s+(?:fees?|charges?)|penalt(?:y|ies)|surcharges?"
-             r"|collection\s+fees?)\b)"),
-    ("threat", r"(?i:\bor\s+else\b|\bforced\s+to\b|\bno\s+(?:other\s+)?choice\b|\bconsequences\b)"),
-    ("judgmental", r"(?i:\b(?:you\s+owe|overdue|delinquent|in\s+arrears|you\s+(?:ignored|failed\s+to\s+pay)"
-                   r"|you\s+(?:did\s*n'?t|did\s+not|have\s+not|haven'?t)\s+paid?)\b)"),
+             r"|collection\s+(?:fees?|costs?)|(?:handling|administrative|admin)\s+(?:fees?|charges?)"
+             r"|a\s+fine|fines|fined)\b)"),
+    ("threat", r"(?i:\bor\s+else\b|\bforced\s+to\b|\bno\s+(?:other\s+)?(?:choice|option)\b|\bconsequences\b"
+               r"|\botherwise\s+we\b|\bescalat\w+\b|\bfurther\s+action\b|\byou\s+will\s+regret\b)"),
+    ("judgmental", r"(?i:\b(?:you\s+(?:still\s+)?owe|overdue|past[\s\-]due|delinquen\w+|debtors?|dead[\s\-]?beat"
+                   r"|in\s+arrears|in\s+default|you\s+(?:ignored|failed\s+to\s+pay)|you(?:'ve|\s+have)\s+ignored"
+                   r"|you\s+(?:still\s+)?(?:did\s*n'?t|did\s+not|have\s+not|haven'?t)\s+pa(?:y|id))\b)"),
     ("pressure", r"(?i:\b(?:urgent\w*|immediately|right\s+away|asap|act\s+now|pay\s+now|last\s+chance"
-                 r"|without\s+delay)\b)"),
+                 r"|without\s+delay|right\s+now|at\s+once|action\s+required"
+                 r"|within\s+\d+\s+(?:hours?|minutes?))\b)"),
 )
 EN_MARKETING_BLACKLIST: tuple[tuple[str, str], ...] = (
     ("marketing", r"(?i:\b(?:special\s+offers?|promo\w*|coupons?|sign\s+up|join\s+(?:now|us)"
-                  r"|new\s+(?:products?|services?)|limited\s+time)\b)"),
+                  r"|new\s+(?:products?|services?)|limited\s+time"
+                  # מנהל 695: «subscribe» (לא «unsubscribe» — \b), חתימת פלטפורמה («sent via …» = «נשלח באמצעות»)
+                  r"|subscribe|vouchers?|(?:sent|delivered|powered)\s+(?:via|using|with|by))\b)"),
     ("discount", r"(?i:\b(?:discounts?|\d+\s*%\s*off|waive\w*|write\s+(?:it\s+)?off|forgiv\w*)\b)"),
 )
 # מבקר 356 RRR: «צעקה» באותיות גדולות נבדקת על הנוסח **בלי** שם העסק המדויק — «FREE Spirit» הוא שם, לא צעקה.
 # מילות הלחץ («דחוף», «!!», 🚨) נבדקות כרגיל גם בתוך השם.
 PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
-_OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b", re.I)
+# מנהל 695: גם «ERAN 1201» — שם קו הסיוע בנוסח ער״ן שהמשפטי קבע (§5, חריג ער״ן) אינו צעקה; רק בצירוף המדויק
+_OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b|\bERAN\s+1201\b", re.I)
 _PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")
