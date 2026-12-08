@@ -93,8 +93,10 @@ export const INBOUND_ORPHANS = new Set(['unknown_sender', 'unknown_sender_urgent
 const SHARED_CARDS = new Set(['shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
 /** critic סבב 192: כרטיס «בדוק ואשר» — נסגר רק בהכרעה (חסום / החזר מיילים), לא ב«טופל». */
 export const BOUNCE_REVIEW = 'email_bounce_review';
-/** כרטיסים שהגוף שלהם לא נוקב בשם הלקוח ⇒ הדשבורד מוסיף שורת «לקוח/ה: שם · טלפון/מייל» (מנהל 416 · 669). */
-export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_number_new_contact', 'restored_hold_review']);
+/** כרטיסים שהגוף שלהם לא נוקב בשם הלקוח ⇒ הדשבורד מוסיף שורת «לקוח/ה: שם · טלפון/מייל» (מנהל 416 · 669).
+ *  מנהל 690: גם 📄 `dsr` — «התקבלה בקשת תיקון מידע… יש להשיב עד…» בלי שם; שתי בקשות ⇒ שני כרטיסים זהים, וליד
+ *  כרטיס ✏️ «בקשת תיקון פרט אישי» (688) בעל העסק לא ידע שזו אותה בקשה של אותו לקוח (נמצא בכתיבת ה-e2e). */
+export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_number_new_contact', 'restored_hold_review', 'dsr']);
 /** גבי עיצוב 7.12 (ביקורת 390px של 🧩/⌛/🛟): כרטיסים שהגוף שלהם אומר «פנו ללקוח/ה» / «חדשו תזכורות» / «בדקו ביומן» —
  *  עד עכשיו בלי שום דרך להגיע לשם מהכרטיס (רק «✓ טופל»). נושאים `actCustomerId` ⇒ שורת פעולות: יומן הלקוח, וחידוש
  *  התזכורות כשהלקוח/ה מושהה. נפרד מ-customerId (שורת «לקוח/ה») — שם כבר בגוף ⇒ לא כופלים אותו. */

@@ -2109,7 +2109,20 @@ test('מנהל 669: כרטיס 🛟 restored_hold_review נושא customerId —
   // בלי לקוח (נמחק) ⇒ בלי שורה; כרטיס שהגוף שלו כבר נוקב בשם ⇒ בלי שורה כפולה
   assert.equal(systemNotices([{ ...row, customer_id: null, intent: 'restored_hold_review' }])[0].customerId, undefined);
   assert.equal(systemNotices([{ ...row, intent: 'plan_proposal_expired' }])[0].customerId, undefined);
-  assert.deepEqual([...WHO_CARDS].sort(), ['email_bounce_review', 'inherited_optout', 'restored_hold_review', 'wrong_number_new_contact']);
+  assert.deepEqual([...WHO_CARDS].sort(), ['dsr', 'email_bounce_review', 'inherited_optout', 'restored_hold_review', 'wrong_number_new_contact']);
+});
+
+test('מנהל 690: התראת המרשם 📄 dsr נושאת customerId — הגוף «התקבלה בקשת תיקון מידע…» לא אומר של מי', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const row = { id: 20, direction: 'system', channel: 'owner', intent: 'dsr', created_at: '2026-12-08T10:00:00+02:00',
+    body: 'התקבלה בקשת תיקון מידע לפי חוק הגנת הפרטיות. יש להשיב עד 2026-12-29 (30 יום — לבדיקת עו״ד).' };
+  assert.equal(systemNotices([{ ...row, customer_id: 2 }])[0].customerId, 2);
+  // שתי בקשות של שני לקוחות — הגוף זהה, רק שורת «לקוח/ה» מבדילה
+  const two = systemNotices([{ ...row, customer_id: 2 }, { ...row, id: 21, customer_id: 7 }]);
+  assert.equal(two[0].body, two[1].body);
+  assert.notEqual(two[0].customerId, two[1].customerId);
+  // בקשה מכתובת שלא שויכה ללקוח ⇒ בלי שורה
+  assert.equal(systemNotices([{ ...row, customer_id: null }])[0].customerId, undefined);
 });
 
 test('גבי עיצוב 7.12: 🧩/⌛/📅/🛟 נושאים actCustomerId (שורת פעולות) — בלי שורת «לקוח/ה» כפולה כשהשם בגוף', async () => {
