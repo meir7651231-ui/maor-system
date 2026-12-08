@@ -109,3 +109,59 @@ test('מגן-מקור: כל spawn ב-e2e/ עובר דרך spawnServer (לא spaw
   }
   assert.deepEqual(bad, []);
 });
+
+// מנהל 693: הרעידה של 691 (`fetch failed · other side closed` על POST /auth/login). קריאה חוסמת לתהליך-בן
+// (execFileSync של python3, שניות ב-CI עמוס) עוצרת את לולאת האירועים ⇒ השרת סוגר את חיבור ה-keep-alive הרדום
+// ו-fetch הבא נכתב על חיבור מת. ב-e2e/ מריצים פייתון רק דרך runPy (lib.mjs, לא חוסם).
+const SYNC_CHILD = /\b(execFileSync|execSync|spawnSync)\s*\(/;
+test('מגן-מקור (מנהל 693): אין קריאה חוסמת לתהליך-בן ב-e2e/ — פייתון רץ דרך runPy', () => {
+  for (const l of ["const c = execFileSync('python3', ['-c', 'x']);", "  execSync('sleep 6');", "spawnSync ('x');"]) assert.ok(SYNC_CHILD.test(l), `לא נתפס: ${l}`);
+  for (const l of ["const c = await runPy('print(1)');", "// בעבר: execFileSync — חוסם", "import { execFileSync } from 'node:child_process';"]) assert.ok(!SYNC_CHILD.test(l.replace(/\/\/.*$/, '')), `חיובי-שגוי: ${l}`);
+  const dir = new URL('../e2e/', import.meta.url);
+  const bad: string[] = [];
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.mjs')) continue;
+    readFileSync(new URL(f, dir), 'utf8').split('\n').forEach((l, i) => {
+      if (SYNC_CHILD.test(l.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, ''))) bad.push(`${f}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('runPy (מנהל 693): לא חוסם את לולאת האירועים, מחזיר stdout קצוץ, וכשל של פייתון עולה כחריגה', async () => {
+  const { runPy } = await import(LIB);
+  let ticks = 0;
+  const iv = setInterval(() => { ticks++; }, 20);
+  try {
+    const out = await runPy('import sys, time; time.sleep(0.4); print("  " + sys.argv[1] + "  ")', ['שלום']);
+    assert.equal(out, 'שלום');
+    assert.ok(ticks >= 5, `הלולאה נחסמה בזמן הריצה (${ticks} טיקים ב-400ms)`);
+    await assert.rejects(runPy('raise SystemExit(3)'));
+  } finally { clearInterval(iv); }
+});
+
+test('retryingFetch (מנהל 693): GET שנפל על חיבור שנסגר חוזר פעם אחת; POST ו-ECONNREFUSED לא חוזרים', async () => {
+  const { retryingFetch } = await import(LIB);
+  const closed = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
+  const refused = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) });
+  const mk = (errs: Error[]) => { let n = 0; const f = async () => { n++; const e = errs.shift(); if (e) throw e; return 'ok'; }; return { f, calls: () => n }; };
+  let a = mk([closed()]); const retried: string[] = [];
+  assert.equal(await retryingFetch(a.f, (w: string) => retried.push(w))('http://x/'), 'ok');
+  assert.equal(a.calls(), 2); assert.equal(retried.length, 1);
+  a = mk([closed()]);
+  assert.equal(await retryingFetch(a.f)('http://x/', { method: 'head' }), 'ok');
+  a = mk([closed(), closed()]);
+  await assert.rejects(retryingFetch(a.f)('http://x/'), /fetch failed/);   // ניסיון חוזר *אחד*
+  assert.equal(a.calls(), 2);
+  for (const init of [{ method: 'POST' }, { method: 'put' }, { method: 'DELETE' }]) {
+    a = mk([closed()]);
+    await assert.rejects(retryingFetch(a.f)('http://x/', init), /fetch failed/);
+    assert.equal(a.calls(), 1, `${init.method} חזר — עלול לרשום פעולה פעמיים`);
+  }
+  a = mk([closed()]);
+  await assert.rejects(retryingFetch(a.f)({ method: 'POST', url: 'http://x/' } as unknown as string), /fetch failed/);   // Request עם method
+  assert.equal(a.calls(), 1);
+  a = mk([refused()]);
+  await assert.rejects(retryingFetch(a.f)('http://x/'), /fetch failed/);
+  assert.equal(a.calls(), 1, 'ECONNREFUSED חזר — שרת שלא עלה צריך להיכשל מיד');
+});

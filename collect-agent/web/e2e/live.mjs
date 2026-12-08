@@ -1,11 +1,10 @@
 // דמו מקצה לקצה בדפדפן: שרת גבי אמיתי (DEMO=1, dry-run) + הממשק המעוצב מ-/app/.
 // דרישה: npm run build. הרצה: node e2e/live.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertPortFree, tempDir, makeInject, smallTargets, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, clickSave, trackApi } from './lib.mjs';
+import { assertPortFree, tempDir, makeInject, smallTargets, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, clickSave, trackApi, runPy } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8141, base = `http://127.0.0.1:${PORT}`;
@@ -18,9 +17,9 @@ const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--fa
   { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN,
     DEMO_USER_EMAIL: STAFF.email, DEMO_USER_PASSWORD: STAFF.password, DEMO_USER_SECRET_FILE: STAFF.secretFile }, stdio: srvStdio('server-live') });
 // קוד ה-TOTP נגזר משעון הדמו הקבוע (app/demo.py DEMO_NOW) ומאותו מימוש בשרת (app/totp.py)
-const totpCode = () => execFileSync('python3', ['-c',
+const totpCode = () => runPy(
   'import sys; from app import totp; from app.demo import DEMO_NOW; print(totp.code_at(open(sys.argv[1]).read().strip(), DEMO_NOW.timestamp()))',
-  STAFF.secretFile], { cwd: ROOT }).toString().trim();
+  [STAFF.secretFile], { cwd: ROOT });
 const ok = (c, m) => { if (!c) throw new Error(m); };
 // כל שגיאה בתוך יירוט נרשמת כאן ומכשילה את הריצה בסוף (e2e/lib.mjs)
 const routeErrors = [];
@@ -103,7 +102,7 @@ try {
     await Promise.all([p.waitForResponse(r => r.url() === base + '/auth/login'), loginForm.getByRole('button', { name: 'כניסה' }).click()]);
   };
   // 1א) סיסמה שגויה (עם קוד נכון) ⇒ הודעה כללית שלא מגלה מה שגוי
-  await tryLogin(STAFF.email, 'wrong-password-1', totpCode());
+  await tryLogin(STAFF.email, 'wrong-password-1', await totpCode());
   await p.getByTestId('login-error').filter({ hasText: 'הסיסמה או קוד האימות שגויים' }).waitFor();
   // 1ב) קוד שגוי (סיסמה נכונה) ⇒ אותה הודעה; השדה נוקה (קוד חד-פעמי)
   await tryLogin(STAFF.email, STAFF.password, '000000');
@@ -111,7 +110,7 @@ try {
   ok(await p.getByLabel('קוד אימות').inputValue() === '', 'הקוד לא נוקה אחרי כשל');
   if (out) await p.screenshot({ path: `${out}/web-login-desktop.png` });
   // 1ג) מייל+סיסמה+קוד נכונים ⇒ חי, שם העובד מוצג, הכתובת המבוקשת נשמרה, אין טוקן בכתובת
-  await tryLogin(STAFF.email, STAFF.password, totpCode());
+  await tryLogin(STAFF.email, STAFF.password, await totpCode());
   await p.getByTestId('mode').filter({ hasText: 'מחובר לשרת גבי' }).waitFor();
   ok((await p.getByTestId('whoami').textContent()).includes('עובד דמו'), 'שם העובד המחובר לא מוצג');
   ok(p.url().endsWith('#/dashboard') && !/token/.test(p.url()), 'כתובת אחרי כניסה: ' + p.url());
@@ -630,12 +629,12 @@ try {
     }
     // ההדגמה לא מייצרת הודעה מאוחדת ⇒ אותה פונקציה של השרת (app.main.landing_page) על חשבוניות מומצאות,
     // עם/בלי קישור משותף — כאן נתפס «לתשלום» לכל חשבונית (17px לפני התיקון).
-    const mergedHtml = JSON.parse(execFileSync('python3', ['-c', `
+    const mergedHtml = JSON.parse(await runPy(`
 import json; from app.main import landing_page
 b = dict(business="מוסך הדגמה", number="1001", due="2026-11-20", open=True, code="ABCD1234", amount="₪450", pay_url="https://pay.example/x",
          opted_out=False, total="₪900", pay_shared=False,
          invoices=[dict(number=n, amount="₪450", due="2026-11-20", code=c, can_pay=True) for n, c in (("1001", "AAAA1111"), ("1002", "BBBB2222"))])
-print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landing_page(dict(b, opted_out=True))]))`], { cwd: ROOT }).toString());
+print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landing_page(dict(b, opted_out=True))]))`, [], { cwd: ROOT }));
     for (const [w, h] of [[390, 844], [320, 700]]) {
       await sp.setViewportSize({ width: w, height: h });
       for (const [i, html] of mergedHtml.entries()) {

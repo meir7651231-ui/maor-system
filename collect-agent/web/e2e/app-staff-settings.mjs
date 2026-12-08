@@ -6,9 +6,8 @@
 // דרישה: npm run build. הרצה: node e2e/app-staff-settings.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir } from './lib.mjs';
+import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir, runPy } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../..', import.meta.url).pathname;
 const out = process.argv[2];
@@ -22,9 +21,9 @@ const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--fa
     DEMO_USER_EMAIL: USER.email, DEMO_USER_PASSWORD: USER.password, DEMO_USER_SECRET_FILE: USER.secretFile,
     DEMO_STAFF_EMAIL: 'demo-staff2@biz.example', DEMO_STAFF_PASSWORD: 'demo-staff2-password-1' }, stdio: srvStdio('server-staff-settings') });
 const H = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
-const totpCode = () => execFileSync('python3', ['-c',
+const totpCode = () => runPy(
   'import sys; from app import totp; from app.demo import DEMO_NOW; print(totp.code_at(open(sys.argv[1]).read().strip(), DEMO_NOW.timestamp()))',
-  USER.secretFile], { cwd: root }).toString().trim();
+  [USER.secretFile], { cwd: root });
 // מבקר 261: מנהל 429 הוסיף כרטיס «ייצוא כל הנתונים» עם תג בעלים (עובד/ת לא מייצא/ת) — 5 תגים
 const LOCKED = ['פרטי העסק', 'מאיפה מגיעות החשבוניות', 'ערוצי שליחה', 'קישור לתשלום', 'ייצוא כל הנתונים'];
 const b = await launchChromium(chromium); const errors = [];
@@ -38,7 +37,7 @@ try {
     ok(r.ok, `שינוי תפקיד ${id}⇒${role}: ${r.status} ${await r.text()}`);
   }
   const lr = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: USER.email, password: USER.password, code: totpCode() }) });
+    body: JSON.stringify({ email: USER.email, password: USER.password, code: await totpCode() }) });
   ok(lr.ok, `כניסת עובד: ${lr.status} ${await lr.clone().text()}`);
   const staffTok = (await lr.json()).token;
   const before = await (await fetch(`${base}/settings`, { headers: H })).json();

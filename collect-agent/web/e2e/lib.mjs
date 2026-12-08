@@ -1,6 +1,7 @@
 // עזרים משותפים לבדיקות הדפדפן (live.mjs, ui.mjs, rebuild.mjs, notices.mjs, beta.mjs).
 import { mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scan as contrastScan } from './contrast-lib.mjs';
@@ -97,6 +98,39 @@ export function retryingRoute(route) {
       return typeof v === 'function' ? v.bind(t) : v;
     },
   });
+}
+/** מנהל 693 (QA, «הבא» 1 מ-692): הרעידה של 691 — `TypeError: fetch failed · SocketError: other side closed` על
+ *  POST /auth/login ב-app-staff-settings.mjs. השורש: קוד ה-TOTP חושב ב-`execFileSync('python3', …)` — קריאה *חוסמת*.
+ *  כשפייתון עולה לאט (CI עמוס: > 5 שניות) לולאת האירועים של node עומדת, uvicorn סוגר את חיבור ה-keep-alive הרדום
+ *  (‎timeout_keep_alive=5‎), ו-undici — שהטיימר שלו (4 שניות) וה-FIN לא טופלו בזמן החסימה — כותב את הבקשה הבאה על
+ *  חיבור מת. שוחזר מקומית: שרת עם keepAlive של 5 שניות + חסימה של 6 ⇒ 2 מ-4 POST נופלים; אותה המתנה לא-חוסמת ⇒ 0.
+ *  runPy מריץ את הפייתון בלי לחסום (execFile) ⇒ undici מפנה את החיבור בזמן. אין execFileSync/execSync ב-e2e/
+ *  (מגן-מקור ב-tests/e2e-procs.check.ts). מחזיר stdout בלי רווחים בקצוות. */
+const _execFile = promisify(execFile);
+export async function runPy(code, args = [], opts = {}) {
+  const { stdout } = await _execFile('python3', ['-c', code, ...args], { maxBuffer: 16 * 1024 * 1024, ...opts });
+  return String(stdout).trim();
+}
+/** אותה רעידה, רשת ביטחון: fetch ישיר של הסקריפט (לא route.fetch) שנפל על חיבור שנסגר — ל-GET/HEAD בלבד ניסיון
+ *  חוזר אחד, אותו כלל כמו retryingRoute (189): POST לא חוזר (עלול לרשום פעולה פעמיים). ECONNREFUSED לא חוזר —
+ *  שרת שלא עלה/נפל צריך להיכשל מיד (waitHealthy, assertPortFree). מותקן פעם אחת על globalThis.fetch בטעינת
+ *  lib.mjs — כל סקריפט ב-e2e/ מייבא אותו. */
+export const TRANSIENT_DIRECT = /other side closed|socket hang up|ECONNRESET|EPIPE|UND_ERR_SOCKET/i;
+export function retryingFetch(inner, onRetry = () => {}) {
+  return async (input, init) => {
+    try { return await inner(input, init); } catch (e) {
+      const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
+      const why = `${e} ${e?.cause?.code ?? ''} ${e?.cause?.message ?? ''}`;
+      if ((method !== 'GET' && method !== 'HEAD') || !TRANSIENT_DIRECT.test(why)) throw e;
+      onRetry(why);
+      return await inner(input, init);
+    }
+  };
+}
+const _FETCH_WRAPPED = Symbol.for('gabi-e2e-fetch-retry');
+if (!globalThis[_FETCH_WRAPPED]) {
+  globalThis[_FETCH_WRAPPED] = true;
+  globalThis.fetch = retryingFetch(globalThis.fetch, why => console.error('e2e: fetch (GET) נפל על חיבור שנסגר — ניסיון חוזר יחיד · ' + why.slice(0, 120)));
 }
 /** שרת יתום מהרצה קודמת על אותו פורט (טוקן אחר) גורם לכישלון מבלבל ⇒ עוצרים מיד עם הסבר. */
 export async function assertPortFree(port) {

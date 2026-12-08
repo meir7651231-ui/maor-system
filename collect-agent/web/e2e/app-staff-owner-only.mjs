@@ -8,9 +8,8 @@
 // דרישה: npm run build. הרצה: node e2e/app-staff-owner-only.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir } from './lib.mjs';
+import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir, runPy } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../..', import.meta.url).pathname;
 const out = process.argv[2];
@@ -26,9 +25,9 @@ const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--fa
     DEMO_USER_EMAIL: USER.email, DEMO_USER_PASSWORD: USER.password, DEMO_USER_SECRET_FILE: USER.secretFile,
     DEMO_STAFF_EMAIL: 'demo-staff2@biz.example', DEMO_STAFF_PASSWORD: 'demo-staff2-password-1' }, stdio: srvStdio('server-staff-owner-only') });
 const H = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
-const totpCode = () => execFileSync('python3', ['-c',
+const totpCode = () => runPy(
   'import sys; from app import totp; from app.demo import DEMO_NOW; print(totp.code_at(open(sys.argv[1]).read().strip(), DEMO_NOW.timestamp()))',
-  USER.secretFile], { cwd: root }).toString().trim();
+  [USER.secretFile], { cwd: root });
 const b = await launchChromium(chromium); const errors = [];
 const page = async (vp, path, tok) => {
   const p = await b.newPage({ viewport: vp });
@@ -46,7 +45,7 @@ try {
     ok(r.ok, `שינוי תפקיד ${id}⇒${role}: ${r.status}`);
   }
   const lr = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: USER.email, password: USER.password, code: totpCode() }) });
+    body: JSON.stringify({ email: USER.email, password: USER.password, code: await totpCode() }) });
   ok(lr.ok, `כניסת עובד: ${lr.status}`);
   const staffTok = (await lr.json()).token;
   const custs = await (await fetch(`${base}/customers`, { headers: H })).json();

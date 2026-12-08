@@ -12,10 +12,9 @@
 // דרישה: npm run build. הרצה: node e2e/app-business-export.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir } from './lib.mjs';
+import { srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, assertPortFree, tempDir, runPy } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = new URL('../..', import.meta.url).pathname;
 const out = process.argv[2];
@@ -34,9 +33,9 @@ const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--fa
 const H = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
 const api = async (p, h = H) => { const r = await fetch(base + p, { headers: h }); ok(r.ok, `GET ${p}: ${r.status}`); return r.json(); };
 const auditAll = async () => { const x = await api('/audit?all=1'); return Array.isArray(x) ? x : x.items || []; };
-const totpCode = () => execFileSync('python3', ['-c',
+const totpCode = () => runPy(
   'import sys; from app import totp; from app.demo import DEMO_NOW; print(totp.code_at(open(sys.argv[1]).read().strip(), DEMO_NOW.timestamp()))',
-  USER.secretFile], { cwd: root }).toString().trim();
+  [USER.secretFile], { cwd: root });
 const b = await launchChromium(chromium); const errors = [];
 const watch = (p, name) => {
   p.on('pageerror', e => errors.push(`${name} pageerror: ${e.message}`));
@@ -104,7 +103,7 @@ try {
     ok(r.ok, `שינוי תפקיד ${id}⇒${role}: ${r.status} ${await r.text()}`);
   }
   const lr = await fetch(`${base}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: USER.email, password: USER.password, code: totpCode() }) });
+    body: JSON.stringify({ email: USER.email, password: USER.password, code: await totpCode() }) });
   ok(lr.ok, `כניסת עובדת: ${lr.status} ${await lr.clone().text()}`);
   const staffTok = (await lr.json()).token;
   {
