@@ -19,7 +19,7 @@ function StaleBanner() {
     <div role="status" data-testid="stale-banner" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
       <span className="min-w-0 flex-1"><b>⚠ הנתונים לא עודכנו.</b> לא הצלחנו להתחבר לשרת, וייתכן שמה שמוצג כבר לא עדכני.</span>
       <button disabled={busy} data-testid="stale-retry" onClick={() => { setBusy(true); void reload().catch(() => { /* הפס נשאר */ }).finally(() => setBusy(false)); }}
-        className="h-10 shrink-0 rounded-lg bg-ink-900 px-4 font-bold text-white cursor-pointer disabled:opacity-60">{busy ? 'מנסה…' : 'נסו שוב'}</button>
+        className="h-11 shrink-0 rounded-lg bg-ink-900 px-4 font-bold text-white cursor-pointer disabled:opacity-60">{busy ? 'מנסה…' : 'נסו שוב'}</button>
     </div>
   );
 }
@@ -36,10 +36,10 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
         <div className="flex flex-col md:sticky md:top-0 md:h-screen md:overflow-y-auto">
         {/* מובייל: לוגו + מצב חיבור תמיד גלויים (dry-run/מוק/נעול לא מוסתר) */}
         <div className="md:hidden flex items-center justify-between gap-2 px-3 pt-3">
-          <button onClick={() => go('landing')} className="cursor-pointer flex items-center gap-2 min-h-10" aria-label="גבי – לדף הבית"><LogoMark size={28} dark /><b className="font-display">גבי</b></button>
+          <button onClick={() => go('landing')} className="cursor-pointer flex items-center gap-2 min-h-11" aria-label="גבי – לדף הבית"><LogoMark size={28} dark /><b className="font-display">גבי</b></button>
           <span className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] text-brand truncate" data-testid="mode-mobile">{modeText}</span>
-            {mode === 'live' && <button onClick={() => void logout()} className="shrink-0 min-h-10 text-[11px] font-bold rounded-lg border border-white/20 px-3 cursor-pointer" data-testid="logout-mobile">יציאה</button>}
+            {mode === 'live' && <button onClick={() => void logout()} className="shrink-0 min-h-11 min-w-11 text-[11px] font-bold rounded-lg border border-white/20 px-3 cursor-pointer" data-testid="logout-mobile">יציאה</button>}
           </span>
         </div>
         <div className="p-4 md:p-6 hidden md:block"><button onClick={() => go('landing')} className="cursor-pointer"><Logo dark /></button></div>
@@ -60,7 +60,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
             <div className="text-xs text-brand mt-1" data-testid="mode">{modeText}</div>
             {mode === 'live' && (
               <button onClick={() => void logout()} data-testid="logout"
-                className="mt-3 w-full h-9 rounded-lg border border-white/15 text-sm font-bold text-ink-100 hover:bg-white/10 cursor-pointer">יציאה</button>
+                className="mt-3 w-full h-11 rounded-lg border border-white/15 text-sm font-bold text-ink-100 hover:bg-white/10 cursor-pointer">יציאה</button>
             )}
           </div>
         </div>

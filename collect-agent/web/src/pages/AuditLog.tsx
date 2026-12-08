@@ -67,7 +67,7 @@ export function AuditLog() {
     } finally { setBusy(false); }
   };
 
-  const chip = (on: boolean) => `h-10 sm:h-9 rounded-full px-3 text-sm font-bold cursor-pointer border ${on ? 'bg-ink-900 text-white border-ink-900' : 'bg-white text-ink-700 border-ink-200 hover:bg-ink-50'}`;
+  const chip = (on: boolean) => `h-11 sm:h-9 rounded-full px-3 text-sm font-bold cursor-pointer border ${on ? 'bg-ink-900 text-white border-ink-900' : 'bg-white text-ink-700 border-ink-200 hover:bg-ink-50'}`;
   return (
     <div className="space-y-5 max-w-4xl">
       <div>
@@ -85,7 +85,7 @@ export function AuditLog() {
               <b className="text-sky-900">פעולות על לקוח <span className="num">#{customer}</span></b>
               {!full && <span className="text-sm text-ink-700">מתוך {rows.length} הפעולות האחרונות{staff ? '' : ' — לתמונה מלאה: «טעינת היומן המלא»'}</span>}
               <button type="button" data-testid="audit-customer-clear" onClick={clearCustomer}
-                className="ms-auto h-10 sm:h-9 rounded-full px-3 text-sm font-bold text-sky-900 underline cursor-pointer">✕ כל הלקוחות</button>
+                className="ms-auto h-11 sm:h-9 rounded-full px-3 text-sm font-bold text-sky-900 underline cursor-pointer">✕ כל הלקוחות</button>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="סינון לפי סוג פעולה">

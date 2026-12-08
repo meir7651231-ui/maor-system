@@ -9,7 +9,7 @@ export function EmailStateNote({ state, source }: { state?: string | null; sourc
     <div role="status" data-testid="email-state" data-state={v.state} className={`mt-1.5 rounded-lg border px-2 py-1.5 text-xs max-w-xs ${tone}`}>
       <div className="font-bold">{v.title}</div>
       <div className="text-ink-900 mt-0.5">{v.body}</div>
-      <a href={v.action.href} data-testid="email-state-fix" className="inline-flex items-center min-h-10 font-bold underline">{v.action.text}</a>
+      <a href={v.action.href} data-testid="email-state-fix" className="inline-flex items-center min-h-11 font-bold underline">{v.action.text}</a>
     </div>
   );
 }

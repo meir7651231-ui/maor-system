@@ -27,7 +27,7 @@ export function HolidayBanner({ where }: { where: 'dashboard' | 'settings' }) {
           {where === 'settings' && ' העדכון מגיע בעדכון גרסה של גבי; אין צורך להזין חגים ידנית.'}
         </p>
       </div>
-      {where === 'dashboard' && <a href="#/settings?s=holidays" className="inline-flex items-center min-h-10 font-bold underline whitespace-nowrap w-full sm:w-auto ps-9 sm:ps-0" data-testid="holiday-banner-link">לפרטים ועדכון ←</a>}
+      {where === 'dashboard' && <a href="#/settings?s=holidays" className="inline-flex items-center min-h-11 font-bold underline whitespace-nowrap w-full sm:w-auto ps-9 sm:ps-0" data-testid="holiday-banner-link">לפרטים ועדכון ←</a>}
     </div>
   );
 }

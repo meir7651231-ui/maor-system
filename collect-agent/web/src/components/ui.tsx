@@ -12,7 +12,7 @@ const VARIANT: Record<Variant, string> = {
 };
 export function Button({ variant = 'primary', size = 'md', className = '', ...p }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg' }) {
-  const sz = size === 'sm' ? 'h-10 sm:h-9 px-3 text-sm' : size === 'lg' ? 'h-13 px-7 text-lg' : 'h-11 px-5';
+  const sz = size === 'sm' ? 'h-11 sm:h-9 min-w-11 px-3 text-sm' : size === 'lg' ? 'h-13 px-7 text-lg' : 'h-11 px-5';
   return <button {...p} className={`inline-flex items-center justify-center gap-2 rounded-xl font-bold transition-colors disabled:opacity-50 cursor-pointer ${sz} ${VARIANT[variant]} ${className}`} />;
 }
 
@@ -53,8 +53,11 @@ export const inputCls = 'w-full h-11 rounded-xl border border-ink-200 bg-white p
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-7 w-12 shrink-0 rounded-full transition-colors cursor-pointer ${checked ? 'bg-brand' : 'bg-ink-200'}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'right-6' : 'right-1'}`} />
+      className="group relative inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full cursor-pointer">
+      {/* גבי עיצוב 8.12 (Grok, 390px): המתג נראה 28×48 אבל יעד הלחיצה 44×56 */}
+      <span aria-hidden className={`relative h-7 w-12 rounded-full transition-colors ${checked ? 'bg-brand' : 'bg-ink-200'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'right-6' : 'right-1'}`} />
+      </span>
     </button>
   );
 }

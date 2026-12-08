@@ -106,7 +106,7 @@ export function Invoices() {
         <div className="flex flex-wrap gap-1.5">
           {chips.map(([k, l]) => (
             <button key={k} onClick={() => setF(k)} aria-pressed={f === k} {...(k === 'drift' || k === 'paused' ? { 'data-testid': `filter-${k}` } : {})}
-              className={`inline-flex min-h-10 items-center rounded-full px-3.5 py-1.5 text-sm font-medium cursor-pointer ${f === k ? 'bg-ink-900 text-white' : 'bg-white border border-ink-200 hover:bg-ink-50'}`}>{l}</button>
+              className={`inline-flex min-h-11 items-center rounded-full px-3.5 py-1.5 text-sm font-medium cursor-pointer ${f === k ? 'bg-ink-900 text-white' : 'bg-white border border-ink-200 hover:bg-ink-50'}`}>{l}</button>
           ))}
         </div>
         <select className={`${inputCls} w-auto ms-auto`} value={sort} onChange={e => setSort(e.target.value as Sort)} aria-label="מיון">
@@ -122,7 +122,7 @@ export function Invoices() {
             {' '}פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
             <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
           </div>
-          <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-10 min-w-10 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
+          <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-11 min-w-11 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
         </div>
       </div>}
 
@@ -146,16 +146,16 @@ export function Invoices() {
                       ? <div className="text-xs font-medium text-amber-800" data-testid="inv-queued">{i.note}</div>
                       : <div className="text-xs text-ink-500">📝 {i.note}</div>)}
                       {live && c.backendId != null && exportOwnerOnly(me) && <div className="mt-1" data-testid="data-export-owner-only" title="ייצוא מידע (בקשת עיון) — בעל העסק בלבד">
-                        <button type="button" disabled className="min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-700 underline opacity-60 cursor-not-allowed">⬇ ייצוא מידע (בקשת עיון)</button>
+                        <button type="button" disabled className="min-h-11 sm:min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-700 underline opacity-60 cursor-not-allowed">⬇ ייצוא מידע (בקשת עיון)</button>
                         <OwnerBadge testId="export-owner-badge" /></div>}
                       {live && c.backendId != null && !exportOwnerOnly(me) && <button type="button" data-testid="data-export" disabled={exporting !== null}
                         onClick={() => exportData(c.backendId!, c.name)}
                         title="לבקשת עיון של הלקוח: קובץ עם כל המידע ששמור עליו בגבי (חשבוניות, תזכורות, הודעות, הסדרים)"
-                        className="mt-1 min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
+                        className="mt-1 min-h-11 sm:min-h-9 text-start whitespace-normal sm:whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700 cursor-pointer disabled:opacity-50 disabled:cursor-wait">
                         {exporting === c.backendId ? 'מכין קובץ…' : '⬇ ייצוא מידע (בקשת עיון)'}</button>}
                       {live && c.backendId != null && <a href={auditCustomerHref(c.backendId)} data-testid="customer-audit-link"
                         title="מי עשה מה מול הלקוח הזה — אישורים, סימונים, הודעות (קריאה בלבד)"
-                        className="mt-1 ms-1 inline-flex min-h-9 items-center rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700">📜 יומן פעולות</a>}
+                        className="mt-1 ms-1 inline-flex min-h-11 sm:min-h-9 items-center rounded-lg px-2 py-1 text-xs font-medium text-ink-500 underline hover:text-ink-700">📜 יומן פעולות</a>}
                       {live && i.status !== 'paid' && <EmailStateNote state={c.emailState} source={i.source} />}</td>
                     <td className="px-3 sm:px-4 py-3"><span className="num">{i.number}</span>{i.source === 'csv' && <span className="ms-1.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5" title="יובאה מקובץ CSV — לא מתעדכנת לבד">CSV</span>}</td>
                     <td className="px-3 sm:px-4 py-3 font-bold whitespace-nowrap">{fmtMoney(i.amount, i.currency)}</td>
@@ -190,7 +190,7 @@ export function Invoices() {
                       <p className="max-w-[min(42rem,calc(100vw-4rem))] leading-snug">⚠️ <b>חשבונית <span className="num">{i.number}</span>:</b> {driftText(i.amountDrift)}</p>
                       {/* הפעלה 163: פותח את הנוסח שאושר, לקריאה בלבד */}
                       {i.amountDrift.reminderId && <button type="button" data-testid="drift-open" onClick={() => setOpen(i)}
-                        className="mt-1.5 min-h-9 rounded-lg bg-white ring-1 ring-inset ring-amber-300 px-3 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer">הנוסח שאושר</button>}
+                        className="mt-1.5 min-h-11 sm:min-h-9 rounded-lg bg-white ring-1 ring-inset ring-amber-300 px-3 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer">הנוסח שאושר</button>}
                     </td>
                   </tr>}
                   </Fragment>
