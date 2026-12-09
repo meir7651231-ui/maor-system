@@ -5551,15 +5551,37 @@ def _mixed_script_stop(text: str) -> str | None:
     return "ru" if _CYRILLIC.search(w) else "ar" if _ARABIC.search(w) else "am"
 
 
+# מנהל 725: לאיזו שפה שייך ביטוי-עצירה לטיני שנמצא (על טקסט בלי סימני ניקוד) — רק לתווית בסיכום לבעלים.
+_STOP_PHRASE_LANG = (
+    ("it", re.compile(r"^non\b|smett|basta|disiscriv|cancellatemi|lasciatemi")),
+    ("pt", re.compile(r"^nao\b|^pare|chega|descadastr|cancel|deixe")),
+    ("de", re.compile(r"keine|nicht|^hor|aufhoren|abmelden|abbestellen|lassen")),
+    ("es", re.compile(r"^no\b|dejen?\s|de\s+baja")),
+)
+
+
+def _mixed_latin_stop(text: str) -> str | None:
+    """מנהל 725: 'fr' / 'es' / 'de' / 'pt' / 'it' כשההודעה **לא** זוהתה כשפה זרה (רובה עברית, או קצרה מדי לזיהוי)
+    אבל יש בה ביטוי-עצירה מוכרת באחת מהשפות האלה («arrêtez de m'écrire, אני לא מבין»); אחרת None."""
+    if foreign_language(text):
+        return None
+    lat = _deaccent(_INVIS.sub("", _fold(text or "")))
+    m = _LATIN_STOP.search(lat)
+    # הודעה לטינית ארוכה שלא זוהתה כשפה («no me llame Juan, me llamo Dana») נשארת כמו ב-721 — רק עם עברית, או עד 3 מילים.
+    if not m or not (_HEB.search(lat) or len(_LATIN_TOKEN.findall(lat)) <= 3):
+        return None
+    return _latin_foreign(text) or next((code for code, rx in _STOP_PHRASE_LANG if rx.search(m.group())), "fr")
+
+
 def _mixed_stop_gate(text: str, ctx: Context, d: Decision) -> Decision:
     """מנהל 724: מילת-עצירה זרה בהודעה שרובה עברית. המנוע לא עצר (stop=NONE) ⇒ הסרה לצמיתות, כמו הודעה
     שכולה באותה שפה. המנוע כבר השהה (מחלוקת, הבטחה…) ⇒ ההחלטה נשארת, בלי שליחה אוטומטית, עם הערה לבעלים.
     המנוע כבר הסיר ⇒ ללא שינוי."""
-    lang = _mixed_script_stop(text)
+    lang = _mixed_script_stop(text) or _mixed_latin_stop(text)
     if not lang or d.stop is Stop.PERMANENT:
         return d
     if d.stop is Stop.NONE:
-        return _foreign(lang, text, ctx)
+        return _foreign(lang, text, ctx, latin=True)
     note = f" 🌐 בהודעה יש גם בקשת עצירה ב{_FOREIGN_LABEL[lang]} — לוודא בתרגום אם להסיר לצמיתות."
     return replace(d, auto_send=False,
                    escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
@@ -5585,7 +5607,7 @@ _LATIN_STOP_PT_IT = (
     r"|non\s+(?:mi\s+)?(?:scrivete|mandate|inviate|contattate|chiamate|disturbate)(?:mi)?\b"
     r"|non\s+mi\s+(?:scriva|contatti|chiami|disturbi)\b|non\s+(?:scriver|contattar|chiamar|disturbar)mi\b"
     r"|smettet\w*|smetta\s+di|(?<!non\s)\bbasta\s+(?:con\s+)?(?:i\s+|gli\s+|questi\s+)?" + _MSG_IT +
-    r"|^\W*basta\W*$|disiscriv|cancellatemi|lasciatemi\s+(?:in\s+pace|stare)")
+    r"|^\W*basta\W*(?:$|(?=[\u05D0-\u05EA]))|disiscriv|cancellatemi|lasciatemi\s+(?:in\s+pace|stare)")
 _LATIN_STOP = re.compile(
     r"ne\s+(?:veux|souhaite|voulons|desire)\s+plus\s+(?:de\s|d'|recevoir|aucun|etre\s+contact)"
     r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?<!vous\sne\s)(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
@@ -5622,10 +5644,10 @@ _FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", 
                   "pt": "פורטוגזית", "it": "איטלקית", "am": "אמהרית", "xx": "שפה שאינה עברית / אנגלית"}
 
 
-def _foreign(lang: str, text: str, ctx: Context) -> Decision:
+def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Decision:
     name = summary_name(ctx.customer_name)
     label = _FOREIGN_LABEL[lang]
-    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS else ""
+    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS or latin else ""
     if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat):   # מנהל 283: רוחב-אפס בתוך המילה
         return Decision(
             intent=Intent.OPT_OUT, secondary=(), reply=None, auto_send=False,
