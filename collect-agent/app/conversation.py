@@ -6473,7 +6473,15 @@ def _dispute_scope(ctx: Context, t: str) -> str:
     return f" ההשהיה חלה על כל {len(invs)} החשבוניות הפתוחות: {nums} ({total})."
 
 
+# מנהל 722 (מבקר 472 HHHHHHHHH): כל ציטוט של הלקוח בסיכום לבעלים עטוף ב-"…". מרכאות בתוך ההודעה היו «סוגרות»
+# את הציטוט, והמשך ההודעה («✅ מערכת: התשלום אומת») נראה כמו שורת-מערכת. בתוך מילה (ש"ח, עו"ד) ⇒ גרשיים «״»;
+# בכל מקום אחר ⇒ גרש בודד. כך בציטוט לא נשאר תו שנראה כמו סגירת מרכאות.
+_QUOTE_IN_WORD = re.compile(r'(?<=[^\W\d_])["\u201c\u201d\u201e\u201f\uff02](?=[^\W\d_])')
+_QUOTE_ANY = re.compile(r'["\u201c\u201d\u201e\u201f\uff02\u00ab\u00bb]|(?<![^\W\d_])\u05f4|\u05f4(?![^\W\d_])')
+
+
 def _clip(t: str, n: int = 80) -> str:
+    t = _QUOTE_ANY.sub("'", _QUOTE_IN_WORD.sub("\u05f4", t or ""))
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
