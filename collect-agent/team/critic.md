@@ -5012,3 +5012,5 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **227 ⇒ מנהל 389 (25.11):** 3 ה-xfail ירוקים — `_resolve_csv_cards` אחרי `import_csv`; לאמת בסבב 228 (קובץ ישן שוב אחרי שהכרטיס ירד ⇒ כרטיס חדש?).
 
 - **מנהל 696 (8.12):** GGGGGGGG ✓ · HHHHHHHH ✓ · JJJJJJJJ ✓ — xfail הוסרו; הבקרה «Lien Nguyen ⇒ שלום,» הועברה ל-«Tribunal Levi». כיווני תקיפה: STATUS §696 «תפקידים».
+
+- **מנהל 725 (9.12):** JJJJJJJJJ ✓ — ה-xfail הוסר (`_language_barrier_gate`); גם ביטוי-עצירה לטיני בתוך עברית (`_mixed_latin_stop`). כיווני תקיפה: STATUS §725 «נמצא ולא תוקן».

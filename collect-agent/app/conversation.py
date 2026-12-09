@@ -5316,7 +5316,8 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
-    return _english_gate(text, ctx, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
+    d = _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+    return _english_gate(text, ctx, _language_barrier_gate(text, ctx, d))
 
 
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -5549,6 +5550,31 @@ def _mixed_script_stop(text: str) -> str | None:
         return None
     w = m.group()
     return "ru" if _CYRILLIC.search(w) else "ar" if _ARABIC.search(w) else "am"
+
+
+# מנהל 725 (מבקר 474 JJJJJJJJJ): מחסום שפה מוצהר — «אני לא מבינה עברית», «אפשר ברוסית?», «I don't speak Hebrew».
+_LANG_NAMES_HE = r"(?:רוסית|ערבית|אמהרית|צרפתית|ספרדית|גרמנית|פורטוגזית|איטלקית|אוקראינית|טיגרינית)"
+_LANGUAGE_BARRIER = re.compile(
+    r"(?<![\u05D0-\u05EA])(?:לא|אינני|איני|אינו|אינה)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+)?"
+    r"(?:מבינ(?:ה|י[םמ]|ות)?|מבי[ןנ]|מדבר(?:ת|י[םמ]|ות)?|קורא(?:ת|י[םמ]|ות)?|דובר(?:ת|י|ות)?|יודע(?:ת|י[םמ]|ות)?(?:\s+לקרוא|\s+לדבר)?)"
+    r"\s+(?:טוב\s+|היטב\s+|כל\s*כ[ךכ]\s+|את\s+ה)?עברית"
+    r"|(?<![\u05D0-\u05EA])(?:אפשר|תכתבו|תשלחו|תדברו|לכתוב|לשלוח|לדבר|רק|מישהו\s+ש?(?:מדבר|דובר|יודע))\s+(?:לי\s+|איתי\s+|ג[םמ]\s+)*ב" + _LANG_NAMES_HE +
+    r"|(?:do\s*n[o'’]?t|can\s*no?[t'’]+t?|cannot|not)\s+(?:speak|read|understand|know)\s+(?:any\s+|much\s+)?hebrew"
+    r"|\bno\s+hebrew\b", re.IGNORECASE)
+
+
+def _language_barrier_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    """הלקוח/ה כתב/ה (בעברית / באנגלית) שאינו/ה מבין/ה עברית, או ביקש/ה שפה אחרת, והמנוע לא עצר ⇒ השהיה והעברה
+    לבעל העסק, כמו הודעה בשפה זרה. המנוע כבר השהה / הסיר ⇒ ללא שינוי."""
+    if d.stop is not Stop.NONE or not _LANGUAGE_BARRIER.search(_INVIS.sub("", _fold(text or ""))):
+        return d
+    return Decision(
+        intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
+        escalate=Escalation.NORMAL, stop=Stop.PAUSE, pause_until=None, next_state=State.AWAITING_OWNER,
+        owner_summary=(f"🌐 {summary_name(ctx.customer_name)} כתב/ה שהעברית קשה לו/ה או ביקש/ה שפה אחרת: "
+                       f"\"{_clip(text)}\". האוטומציה נעצרה; נדרש מענה אישי."),
+        owner_actions=("להשיב אישית בשפה שהלקוח/ה מבין/ה", "לחדש תזכורות רק אחרי בירור"),
+        tags=("language_barrier",), confidence="rules")
 
 
 # מנהל 725: לאיזו שפה שייך ביטוי-עצירה לטיני שנמצא (על טקסט בלי סימני ניקוד) — רק לתווית בסיכום לבעלים.
