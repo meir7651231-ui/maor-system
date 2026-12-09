@@ -21,7 +21,6 @@ NEGATED = ["לא הוכרזתי פושט רגל, אשלם מחר", "מעולם �
            "לא קיבלתי הפטר, אשלם מחר", "אני לא בהליך פשיטת רגל, אשלם מחר", "לא פשטתי רגל, אשלם מחר"]
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVV: הכחשת חדלות פירעון מתויגת insolvency ⇒ ההבטחה אובדת")
 @pytest.mark.parametrize("text", NEGATED)
 def test_negated_insolvency_keeps_promise(text):
     d = respond(text, CTX)
