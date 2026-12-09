@@ -5586,6 +5586,21 @@ _STOP_PHRASE_LANG = (
 )
 
 
+# מנהל 726: מה מותר אחרי «no me llame(n)» כדי שזו תישאר בקשת הסרה; כל מילה לטינית אחרת נקראת כשם («…Juan»).
+_AFTER_CALL_OK = frozenset(
+    "mas nunca jamas ya por favor porfa otra vez a al aqui nadie please pls ok okay thanks thank gracias".split())
+
+
+_NAME_PAIR = re.compile(r"(?<![.!?\n])(?<=[^\W\d_][ \-־])([A-ZÀ-Þ][^\W\d_]+)[ \-]([A-ZÀ-Þ][^\W\d_]+)")
+
+
+def _stop_word_in_name(text: str, stem: str) -> bool:
+    """True כשהמילה שמתחילה ב-stem מופיעה רק בתוך צמד מילים באות גדולה באמצע משפט (שם עסק / מקום)."""
+    words = [w for w in re.findall(r"[^\W\d_]+", text) if _deaccent(w.lower()).startswith(stem)]
+    named = [w for pair in _NAME_PAIR.findall(text) for w in pair if _deaccent(w.lower()).startswith(stem)]
+    return bool(words) and len(named) == len(words)
+
+
 def _mixed_latin_stop(text: str) -> str | None:
     """מנהל 725: 'fr' / 'es' / 'de' / 'pt' / 'it' כשההודעה **לא** זוהתה כשפה זרה (רובה עברית, או קצרה מדי לזיהוי)
     אבל יש בה ביטוי-עצירה מוכרת באחת מהשפות האלה («arrêtez de m'écrire, אני לא מבין»); אחרת None."""
@@ -5593,8 +5608,16 @@ def _mixed_latin_stop(text: str) -> str | None:
         return None
     lat = _deaccent(_INVIS.sub("", _fold(text or "")))
     m = _LATIN_STOP.search(lat)
-    # הודעה לטינית ארוכה שלא זוהתה כשפה («no me llame Juan, me llamo Dana») נשארת כמו ב-721 — רק עם עברית, או עד 3 מילים.
-    if not m or not (_HEB.search(lat) or len(_LATIN_TOKEN.findall(lat)) <= 3):
+    if not m:
+        return None
+    # מנהל 726: «no me llame Juan» = «אל תקרא/י לי חואן» (תיקון שם), לא בקשת הסרה — גם עם עברית וגם בהודעה לטינית ארוכה.
+    # עד 725 השער היה «רק עם עברית או עד 3 מילים», ולכן «no mas emails please» (4+ מילים, בלי עברית) לא עצר תזכורות.
+    if "llam" in m.group():
+        nxt = _LATIN_TOKEN.search(lat, m.end())
+        if nxt and nxt.group() not in _AFTER_CALL_OK:
+            return None
+    # ביטוי של מילה אחת כחלק משם פרטי באמצע משפט («הזמנתי ב-Arrêtez Café», «at Arrêtez Café») אינו בקשת הסרה.
+    if " " not in m.group().strip() and _stop_word_in_name(text or "", m.group().strip()):
         return None
     return _latin_foreign(text) or next((code for code, rx in _STOP_PHRASE_LANG if rx.search(m.group())), "fr")
 

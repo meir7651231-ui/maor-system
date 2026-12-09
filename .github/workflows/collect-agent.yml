@@ -141,7 +141,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     # מנהל 613: 20 ⇒ 25 — ריצה רגילה ~10 דק׳; מרווח לניסיון התקנה חוזר אחד בלי לגעת בבדיקות
-    timeout-minutes: 25
+    # מנהל 726: 25 ⇒ 30 — צעד ההתקנה יכול עכשיו להגיע ל-16 דק׳ (המתנה לנעילת dpkg בין ניסיונות)
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: collect-agent/web
@@ -176,12 +177,24 @@ jobs:
       - name: Playwright (מהנעילה, chromium בלבד)
         # מנהל 613: ריצה 47277826555 — ההתקנה (רגיל 20–60 ש׳) נתקעה 18 דק׳ ובלעה את ה-timeout של הג׳וב ⇒ cancelled.
         # כל ניסיון עד 4 דק׳, עד 3 ניסיונות; הצעד כולו נכשל מהר (13 דק׳) במקום לבלוע את הג׳וב.
-        timeout-minutes: 13
+        # מנהל 726: ריצה על 4b48b5b6 — ניסיון 1 נחתך ב-240 ש׳ באמצע הורדת apt, אבל ה-apt-get (root) נשאר חי והחזיק את
+        # נעילת dpkg ⇒ ניסיונות 2–3 נפלו מיד על «Could not get lock». עכשיו: בין ניסיונות מחכים עד 90 ש׳ שה-apt היתום
+        # יסיים; אם לא — עוצרים אותו ומתקנים את dpkg לפני הניסיון הבא.
+        timeout-minutes: 16
         run: |
           for i in 1 2 3; do
             timeout 240 npx --no-install playwright install --with-deps chromium && exit 0
             echo "::warning::התקנת Playwright נכשלה/נתקעה (ניסיון $i) — מנסה שוב"
-            sleep 5
+            for _ in $(seq 18); do
+              pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null || break
+              sleep 5
+            done
+            if pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; then
+              sudo pkill -x apt-get || true
+              sudo pkill -x dpkg || true
+              sleep 3
+              sudo dpkg --configure -a || true
+            fi
           done
           exit 1
       - name: לוג השרתים של בדיקות הדפדפן ⇒ תיקיית הצילומים (עולה כ-artifact בכישלון)

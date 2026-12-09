@@ -76,7 +76,6 @@ def test_engine_already_paused_keeps_decision_and_adds_note(text, intent, label)
         "אפשר לשלם ב-3 תשלומים? plus de détails בבקשה",
         "Thanks, I will pay tomorrow",
         "no me llame Juan, me llamo Dana",
-        "no mas emails about this invoice please, I already paid it",
     ],
 )
 def test_no_stop_phrase_is_unchanged(text):
@@ -89,3 +88,10 @@ def test_hebrew_opt_out_with_latin_stop_stays_a_plain_removal():
     d = respond("תסירו אותי, arrêtez", _ctx())
     assert d.intent is Intent.OPT_OUT and d.stop is Stop.PERMANENT
     assert "foreign_stop_word" not in d.tags
+
+
+def test_mgr726_long_latin_stop_with_paid_claim_now_gets_the_owner_note():
+    # מנהל 726: עד 725 ההודעה הזאת ננעלה כ«ללא שינוי» (הודעה לטינית ארוכה לא נבדקה). עכשיו: ההשהיה נשארת + הערה לבעלים.
+    d = respond("no mas emails about this invoice please, I already paid it", _ctx())
+    assert d.stop is Stop.PAUSE and not d.auto_send, d
+    assert "foreign_stop_word" in d.tags, d
