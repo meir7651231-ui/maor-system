@@ -573,7 +573,11 @@ _INSOLVENT_ME = (r"(?<![\w])(?:פשטתי|פשטנו)\s+רגל(?![\w])|(?<![\w])
                  r"|(?<![\w])(?:ו|ש|וש|כש)?(?:(?:ה)?(?:חברה|עסק|עמותה|שותפות)\s+(?:שלי|שלנו)|אני|אנחנו)\s+(?:כבר\s+|עכשיו\s+|נמצא\w*\s+)?"
                  r"ב(?:הליך\s+|הליכי\s+)?(?:פירוק|כינוס(?:\s+נכסים)?|הקפאת\s+הליכים)(?![\w])"
                  r"(?!\s+(?:ה)?(?:נישואין|נישואים|שיתוף|בית|משפחה|תא|זוגיות|קשר|חבילה))"
-                 r"(?!.{0,40}לא\s+(?:שילמ|העביר)\w*\s+לי)")
+                 r"(?!.{0,40}לא\s+(?:שילמ|העביר)\w*\s+לי)"
+                 # גבי מנוע (#29 q29-i2): «החברה נכנסה להליך פירוק, תפנו למפרק» — כניסה **ל**הליך, והפניה למפרק / נאמן
+                 r"|(?<![\w])(?:(?:ה)?(?:חברה|עסק|עמותה|שותפות)(?:\s+(?:שלי|שלנו))?|אני|אנחנו)\s+(?:כבר\s+)?(?:נכנס\w*|עבר\w*)\s+"
+                 r"ל(?:הליכ\w*\s+)?(?:פירוק|כינוס(?:\s+נכסים)?|הקפאת\s+הליכים|חדלות\s+פירעון|פשיטת\s+רגל)(?![\w])"
+                 r"|(?<![\w])(?:תפנו|פנו|תפנה|תפני|לפנות)\s+(?:ל|אל\s+)(?:ה)?(?:מפרק|מפרקת|נאמנ|נאמנה|כונס|כונסת)(?![\w])")
 # מצב רגיש בתוך cant_pay (מחלה/אשפוז/אבל) — משותף לתגית sensitive ולסדר הכוונות מול הצעה שנשלחה
 # מנהל 299: אבל באנגלית — קרוב משפחה שנפטר («my dad passed», «my mother died», «lost my father last week»).
 _EN_KIN = (r"(?:dad|father|mom|mum|mother|husband|wife|son|daughter|brother|sister|partner|grandma|grandpa"
@@ -651,6 +655,7 @@ _DEAD_WHEN = (r"\s+(?:לפני\s|אתמול|שלשומ|השבוע|החודש|ה�
 _DECEASED_FORMS = (
     # «הוא כבר לא בחיים» / «היא איננה בחיים» / «אבא כבר לא בחיים»
     r"(?<![\w])(?:הוא|היא|" + _DEC_KIN + r")\s+(?:כבר\s+)?(?:לא|אינו|אינה|איננו|איננה)\s+(?:עוד\s+)?בחיימ(?![\w])"
+    r"(?!\s+(?:שלי|שלנו|של|שלכמ|שלה|שלו))"   # גבי מנוע: «הוא כבר לא בחיים שלי» = לא חלק מחיי
     # «האיש הזה מת», «הוא מת», «אבא שלי מת» — אדם + מת/ה, בלי המשך-סלנג
     r"|(?<![\w])(?:(?:האיש|האישה|האדמ|הבנאדמ|הבנ אדמ|הלקוח|הלקוחה|הבחור|הבחורה)(?:\s+(?:הזה|הזאת|הזו))?|הוא|היא|" + _DEC_KIN + r")"
     r"\s+(?:כבר\s+)?(?:מת|מתה)(?![\w])" + _DEAD_SLANG +
@@ -665,6 +670,14 @@ _DECEASED_FORMS = (
     r"|(?<![\w])(?:אלמנתו|אלמנה\s+שלו|האלמנה\s+שלו|אלמנ\s+שלה|האלמנ\s+שלה)(?![\w])")
 _EN_THING = (r"(?:phone|battery|card|laptop|computer|car|business|company|deal|printer|line|server|wifi|internet|project|pc|mac"
              r"|deadline|date|time|offer|period|window|exam|test|bill|payment|vote|law|motion|storm)")
+# גבי מנוע (#29 q29-d6): «סבא שלי, שהחשבון על שמו, כבר לא בחיים» — פסוקית ביניים בין הקרוב לנשוא. «כבר / עוד לא
+# בחיים» לבד (בלי «שלי / של») הוא ניסוח פטירה; «הוא כבר לא בחיים שלי» (= לא חלק מחיי) — לא.
+_DECEASED_NOT_ALIVE = (r"(?<![\w])(?:כבר|עוד|כבר\s+מזמנ)\s+(?:לא|אינו|אינה|איננו|איננה)\s+(?:עוד\s+)?בחיימ(?![\w])"
+                       r"(?!\s+(?:שלי|שלנו|של|שלכמ|שלה|שלו))")
+# גבי מנוע (#29 q29-d4): «My father passed on in October» — «passed on» + זמן / סוף, לא בגוף ראשון ולא «passed on the
+# offer / message / info / to you».
+_DECEASED_PASSED_ON = (r"(?<!\bi )(?<!\bwe )(?<!\bi've )(?<!\bwe've )\b(?:has\s+|had\s+)?passed\s+on\b"
+                       r"(?=\s*(?:$|[.,!;]|\s+(?:in|on|last|yesterday|recently|this|earlier|a\s+few|\d)))")
 _DECEASED_FORMS_EN = (
     # «Sadly David has died», «unfortunately Mr Cohen passed away» — לא «sadly my phone has died»
     r"\b(?:sadly|unfortunately|regrettably|tragically)[,\s]+(?!(?:i|we|you)\b)(?!(?:\w+\s+){0,2}" + _EN_THING + r"\b)(?:\w+\s+){1,3}?"
@@ -684,7 +697,7 @@ def _deceased_holder(t: str) -> bool:
     """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645), לשונות-אבל (646) וניסוחי «מת / נפל / אלמנתו» (708).
     משותף לזיהוי ולתיוג deceased."""
     return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN,
-                                  _DECEASED_FORMS, _DECEASED_FORMS_EN))
+                                  _DECEASED_FORMS, _DECEASED_FORMS_EN, _DECEASED_NOT_ALIVE, _DECEASED_PASSED_ON))
 
 
 # מנהל 646 (מבקר 418 · TTTTTT 🟡): «זה הטלפון של אמא, היא במצוקה / מאושפזת» ⇒ היה wrong_person (הסרה + מחיקת טלפון
@@ -2052,8 +2065,8 @@ _extend(Intent.MINOR,
 # «אני חוסם/ת אתכם» / «(I) blocked you» — הלקוח מודיע שחסם; לא «חסמתי את הכרטיס», לא «לא חסמתי», לא «בטעות».
 _extend(Intent.OPT_OUT,
         r"^[\s.!,]*(?:end|quit|cancel|stopall|revoke)[\s.!,]*$",
-        r"(?<!don't )(?<!dont )(?<!do not )(?<!not to )(?<!never )\bcancel\s+(?:(?:all|the|these|those|your|ur|my|any|all\s+the|all\s+these|"
-        r"all\s+your|further|future)\s+)?(?:reminders?|messages|texts|sms|notifications|alerts)\b(?!\s+(?:(?:i|we)\s+sent|when|once|after|if|until|unless)\b)",
+        r"(?<!don't )(?<!dont )(?<!do not )(?<!not to )(?<!never )\bcancel\s+(?:(?:all|the|these|those|your|ur|my|any|"
+        r"further|future|upcoming|remaining|of)\s+){0,4}(?:reminders?|messages|texts|sms|notifications|alerts)\b(?!\s+(?:(?:i|we)\s+sent|when|once|after|if|until|unless)\b)",
         r"בלי\s+(?:עוד\s+)?(?:הודעות|תזכורות|מסרונים|סמסים)(?:\s+(?:יותר|בבקשה|תודה|בכלל|מכם))+\W*$",
         r"(?<!לא )(?:חסמתי|חסמנו)\s+(?:אתכם|אותכם|את\s+המספר(?:\s+(?:שלכם|הזה))?)(?![\w])(?!\s+(?:בטעות|בלי\s+כוונה))",
         r"(?<!לא )(?:אני\s+)?(?:חוסם|חוסמת)\s+(?:אתכם|אותכם)(?![\w])",
@@ -2386,7 +2399,9 @@ _MINOR_CLAUSE_3RD = _c(r"(?<![\w])(?:(?:ה)?(?:בנ|בת|ילד|ילדה|נכד|
 # צר בכוונה: «הסר את החיוב» (יש מושא) · «אל תפסיקו» / «לא להסיר» (אין גבול פסוקית לפני המילה) · «…, הסר?» (שאלה) ·
 # תנאי באותו משפט («אם אשלם מחר, תפסיקו») — לא נתפסים. «די» / «מספיק» / «remove» לבד בפסוקית — רב-משמעיים, לא כאן.
 _OPTOUT_CL_WORD = (r"(?:(?:בבקשה|נא|פשוט|רק|אז)\s+)?(?:הסר אותי|הסירו אותי|תסירו אותי|תסיר אותי|הסר|הסירו|הסירי|נא להסיר|"
-                   r"הפסק|הפסיקו|תפסיק|תפסיקו|תפסיקי)(?:\s+(?:מהרשימה|בבקשה|עכשיו|מיד|כבר|תודה))*")
+                   r"הפסק|הפסיקו|תפסיק|תפסיקו|תפסיקי"
+                   r"|בלי\s+(?:עוד\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ)(?:\s+(?:יותר|בכלל|מכמ))?)"   # + מבקר 464
+                   r"(?:\s+(?:מהרשימה|בבקשה|עכשיו|מיד|כבר|תודה))*")
 _OPTOUT_CLAUSE = _c(
     r"(?:(?:^|[,.;!?\n:()\[\]" + _EMOJI_CH + r"]|\s[-–—])\s*(?:(?:אבל|אכ|אולמ|אז|לכנ)\s+|ו)?|\s(?:אבל|אכ|אולמ|אז|לכנ)\s+|\sו)"
     r"(?P<w>" + _OPTOUT_CL_WORD + r")(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:אבל|אכ|אולמ|כי)\s)")
@@ -2399,8 +2414,10 @@ _OPTOUT_CL_COND = _c(r"(?<![\w])(?:אמ|כש\w+|ברגע ש\w*|אחרי ש\w*|ע
 # stop» / «non-stop» / «stop the late fee» / «…, stop?» / תנאי באותו משפט — לא נתפסים.
 _OPTOUT_CL_WORD_EN = (r"(?:(?:ok|okay|k|kk|fine|well|alright|all right|right|yes|yeah|yep|yea|so|now|just|then|and|but|please|pls|plz|"
                       r"no|nope|enough|seriously|honestly|look|listen|hey|guys|ugh)[\s,]+)*"
-                      r"(?:stop|unsubscribe|opt out|opt me out)"
-                      r"(?:\s+(?:please|pls|plz|now|already|it|this|thanks|thank you|thx|ok|okay|guys|man|bro))*")
+                      r"(?:(?:stop|unsubscribe|opt out|opt me out)"
+                      r"(?:\s+(?:please|pls|plz|now|already|it|this|thanks|thank you|thx|ok|okay|guys|man|bro))*"
+                      # + מבקר 464: מילות הספק כפסוקית שלמה — בלי «it / this» («quit it» = די כבר, לא הסרה; 711)
+                      r"|(?:end|quit|cancel|stopall|revoke)(?:\s+(?:please|pls|plz|now|already|thanks|thank you|thx))*)")
 _OPTOUT_CLAUSE_EN = _c(
     r"(?:^|[,.;!?\n:()\[\]" + _EMOJI_CH + r"]|\s[-–—])\s*(?P<w>" + _OPTOUT_CL_WORD_EN + r")"
     r"(?=\s*[,.;!\n:()\[\]—–" + _EMOJI_CH + r"-]|\s*$|\s+(?:but|because|cause|cuz|and\s+(?:i|we))\s)")
