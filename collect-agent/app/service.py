@@ -102,21 +102,35 @@ def _owner_hold_tail(hold: str) -> str:
             "«חידוש» בכרטיס הלקוח רק אם הסימון שגוי.")
 
 
+# גבי מנוע (מנהל 686 · הכרעת Grok 9.12 — בעלות מנוע): «ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת)» כשההשהיה
+# האמיתית היא, למשל, «שילמתי» שנכתב **לפני** ההסדר — בעל העסק לא ידע מה לבדוק. עכשיו הכרטיס אומר את הסיבה והתאריך.
+# לא משחררים את ההשהיה (אירוע מגן לפני ההסדר עדיין דורש בדיקה — fuzz ב׳ זרע 5170): רק מנסחים לפי הסיבה.
+PAUSE_CAUSE_HE = {"paid_claim": "הלקוח כתב/ה ששילם/ה («שילמתי»)", "dispute": "מחלוקת על החוב",
+                  "legal": "פנייה משפטית / עו״ד", "minor": "ייתכן שעונה קטין/ה", "distress": "מצוקה",
+                  "deceased": "דיווח על פטירה", "insolvency": "הליך חדלות פירעון", "sensitive": "נושא רגיש",
+                  "opt_out": "בקשת הסרה", "wrong_person": "«מספר שגוי»", "credit_review": "קבלה / זיכוי לבדיקה"}
+
+
+def _pause_extra(cause: str | None) -> str:
+    return f"ללקוח יש השהיה נוספת: {cause}" if cause else "ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת)"
+
+
 def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due: str, open_agorot: int,
                      still_paused: bool = False, currency: str = "ILS", partial_agorot: int = 0,
-                     owner_hold: str | None = None, exhausted: bool = False) -> str:
+                     owner_hold: str | None = None, exhausted: bool = False, pause_cause: str | None = None) -> str:
     """מנהל 332: כרטיס לבעל העסק כשתשלום בהסדר לא התקבל. בלי פרטי קשר — רק שם, כמו שאר הכרטיסים.
     fuzz ב׳ (20.11): still_paused ⇒ ללקוח השהיה אחרת («שילמתי»/מחלוקת/רגיש…) — לא מבטיחים שהתזכורות חוזרות.
     מנהל 628: owner_hold (ר-6) ⇒ אומרים את הסימון ולא מציעים הסדר חדש.
     מנהל 687 (מבקר 442 · XXXXXXX): exhausted ⇒ כל התזכורות על החוב כבר נשלחו — התכנון לא ייצור עוד אחת, אז לא
     מבטיחים «חוזרות לאישורכם» (וגם לא «עד שתחדשו» — חידוש לא יחזיר אותן)."""
     who = name or "לקוח"
+    _extra = _pause_extra(pause_cause)
     spent = f"{MAX_REMINDERS_PER_INVOICE} התזכורות על החוב הזה כבר נשלחו"
     tail = ("ההסדר סומן «הוחמץ». " + _owner_hold_tail(owner_hold) if owner_hold else
-            f"ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), וגם {spent} — גבי לא ישלח "
+            f"ההסדר סומן «הוחמץ». {_extra}, וגם {spent} — גבי לא ישלח "
             "תזכורות נוספות גם אחרי חידוש. בדקו את ההשהיה; אפשר להציע הסדר חדש או לפנות ללקוח ישירות."
             if still_paused and exhausted else
-            "ההסדר סומן «הוחמץ». ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד "
+            f"ההסדר סומן «הוחמץ». {_extra}, ולכן התזכורות לא חוזרות עד "
             "שתבדקו ותחדשו אותן — אפשר גם להציע הסדר חדש." if still_paused else
             f"ההסדר סומן «הוחמץ». {spent}, ולכן גבי לא ישלח תזכורות נוספות — אפשר להציע הסדר חדש או לפנות "
             "ללקוח ישירות." if exhausted else
@@ -129,23 +143,24 @@ def plan_missed_text(name: str | None, n: int, of: int, amount_agorot: int, due:
 
 
 def plan_corrupt_text(name: str | None, status: str, still_paused: bool = False,
-                      owner_hold: str | None = None, exhausted: bool = False) -> str:
+                      owner_hold: str | None = None, exhausted: bool = False, pause_cause: str | None = None) -> str:
     """מנהל 610 (מבקר 395 IIIII): כרטיס לבעל העסק כשנתוני הסדר נפגמו. בלי פרטי קשר — רק שם.
     מנהל 691 («הבא» 6 של 687–690): exhausted ⇒ כל התזכורות על החוב כבר נשלחו — התכנון לא ייצור עוד אחת, אז לא
     מבטיחים «חוזרות לאישורכם» / «עד שתחדשו» (אותו דפוס כמו `plan_missed_text`, 687)."""
     who = name or "לקוח"
+    _extra = _pause_extra(pause_cause)
     what = "הסדר התשלומים" if status == "approved" else "הצעת הסדר התשלומים"
     if owner_hold:   # מנהל 628: ר-6 ⇒ בלי «אפשר להציע הסדר חדש»
         return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל. " + _owner_hold_tail(owner_hold) +
                 " אם זה חוזר — פנו לתמיכה.")
     if exhausted:
         spent = f"{MAX_REMINDERS_PER_INVOICE} התזכורות על החוב הזה כבר נשלחו"
-        tail = (f"ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), וגם {spent} — גבי לא ישלח תזכורות נוספות גם "
+        tail = (f"{_extra}, וגם {spent} — גבי לא ישלח תזכורות נוספות גם "
                 "אחרי חידוש. בדקו את ההשהיה;" if still_paused else
                 f"{spent}, ולכן גבי לא ישלח תזכורות נוספות — החוב נשאר פתוח בלי מעקב אוטומטי.")
         return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל. " + tail +
                 " אפשר להציע הסדר חדש או לפנות ללקוח ישירות; אם זה חוזר — פנו לתמיכה.")
-    tail = ("ללקוח יש השהיה נוספת (למשל «שילמתי» או מחלוקת), ולכן התזכורות לא חוזרות עד שתבדקו ותחדשו אותן."
+    tail = (f"{_extra}, ולכן התזכורות לא חוזרות עד שתבדקו ותחדשו אותן."
             if still_paused else "התזכורות הרגילות על החשבוניות שלו חוזרות לאישורכם.")
     return (f"נתוני {what} של {who} נפגמו ואי אפשר לעקוב אחריו. ההסדר בוטל כדי שהחוב לא ייתקע בלי מעקב, ו" + tail +
             " אפשר להציע הסדר חדש; אם זה חוזר — פנו לתמיכה.")
@@ -4653,6 +4668,28 @@ class CollectService:
                            "(direction='in' AND intent IN (SELECT value FROM json_each(?))) OR intent=?)",
                            (cid, last, json.dumps(self._PROTECTIVE_INTENTS), self.CREDIT_REVIEW)) is not None
 
+    def _pause_cause(self, cid: int, reason: str, p) -> str | None:
+        """גבי מנוע (מנהל 686): הסיבה האמיתית להשהיה שנשארה אחרי הסדר שהוחמץ/נפגם — לכרטיס. השהיית הסדר שלא
+        שוחררה (בגלל אירוע מגן מאז החידוש) ⇒ האירוע המגן האחרון + תאריכו (+ «לפני ההסדר» כשקדם לו); השהיה אחרת ⇒
+        לפי הקידומת שלה. לא ידוע ⇒ None (הניסוח הכללי)."""
+        kind = (reason or "").split(":", 1)[0]
+        if kind and kind not in self.PLAN_PAUSES:
+            return PAUSE_CAUSE_HE.get(kind)
+        last = self.db.one("SELECT MAX(at) at FROM audit WHERE action='resume_customer' AND "
+                           "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?",
+                           (cid,))["at"] or ""
+        row = self.db.one("SELECT intent, created_at FROM messages WHERE customer_id=? AND created_at>? AND ("
+                          "(direction='in' AND intent IN (SELECT value FROM json_each(?))) OR intent=?) "
+                          "ORDER BY created_at DESC, id DESC LIMIT 1",
+                          (cid, last, json.dumps(self._PROTECTIVE_INTENTS), self.CREDIT_REVIEW))
+        if not row or row["intent"] not in PAUSE_CAUSE_HE:
+            return None
+        when = row["created_at"][:10]
+        d = f"{int(when[8:10])}.{int(when[5:7])}" if len(when) == 10 else when
+        created = (p["created_at"] or "") if "created_at" in p.keys() else ""
+        before = " — לפני ההסדר; אם כבר טופל, חדשו את הלקוח" if created and row["created_at"] < created else ""
+        return f"{PAUSE_CAUSE_HE[row['intent']]} (נכתב ב-{d}{before})"
+
     def _plan_raised(self, p) -> int:
         """מבקר 203: כמה עלו חשבוניות ההסדר מאז שאושר (מצטבר, נרשם בזמן הסנכרון/הרענון)."""
         try:
@@ -4824,7 +4861,8 @@ class CollectService:
                                     late["due"], open_now, still_paused=bool(reason),
                                     currency=self.plan_currency(p), partial_agorot=max(0, paid - before_late),
                                     owner_hold=self._owner_hold(p["customer_id"]),
-                                    exhausted=self._ladder_exhausted(p["customer_id"]))
+                                    exhausted=self._ladder_exhausted(p["customer_id"]),
+                                    pause_cause=self._pause_cause(p["customer_id"], reason, p) if reason else None)
             now = _iso(self.clock())
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                       "created_at) VALUES(?,'system','owner',?,'plan_missed',1,?,?)",
@@ -4854,7 +4892,8 @@ class CollectService:
                                              (cust["paused_reason"] or "") if cust else "")
         body = plan_corrupt_text(cust["name"] if cust else None, p["status"], still_paused=bool(still),
                                  owner_hold=self._owner_hold(p["customer_id"]),
-                                 exhausted=self._ladder_exhausted(p["customer_id"]))
+                                 exhausted=self._ladder_exhausted(p["customer_id"]),
+                                 pause_cause=self._pause_cause(p["customer_id"], still, p) if still else None)
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(?,'system','owner',?,'plan_corrupt',1,?,?)",
                   (p["customer_id"], body, f"plan_corrupt:{p['id']}", _iso(self.clock())))
