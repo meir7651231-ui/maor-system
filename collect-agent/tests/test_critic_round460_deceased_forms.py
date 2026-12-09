@@ -21,7 +21,6 @@ MISSED = ["Sadly David has died", "I am his widow", "הוא כבר לא בחיי
           "נפל במלחמה", "ניפטר"]
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUU: ניסוח פטירה לא מזוהה ⇒ UNKNOWN רגיל")
 @pytest.mark.parametrize("text", MISSED)
 def test_deceased_forms_are_sensitive_urgent(text):
     d = respond(text, CTX)
@@ -32,3 +31,23 @@ def test_deceased_forms_are_sensitive_urgent(text):
 def test_control_known_forms(text):
     d = respond(text, CTX)
     assert "deceased" in d.tags and d.escalate is Escalation.URGENT
+
+
+# מנהל 708: הרחבות מאותה משפחה — גם הן deceased + דחוף
+@pytest.mark.parametrize("text", ["אבא שלי מת", "היא מתה מסרטן", "בעלי נהרג", "אני אלמנתו", "she is dead",
+                                  "he fell in the war", "David has sadly passed away",
+                                  "הוא ניפטר לפני שנה, מה עושים?"])
+def test_deceased_family_forms(text):
+    d = respond(text, CTX)
+    assert "deceased" in d.tags and d.escalate is Escalation.URGENT
+
+
+# מנהל 708: «מת» כסלנג / חפץ, «כמעט נהרג», «ניפטרתי מהחוב» — לא פטירה (אין «מצטערים לשמוע» ללקוח חי)
+@pytest.mark.parametrize("text", ["הטלפון מת לפני חודש", "אני מת על השירות שלכם", "הוא מת מצחוק",
+                                  "היא מתה לדעת מתי זה מגיע", "הדדליין מת", "sadly my phone has died",
+                                  "unfortunately the card has died, will pay tomorrow", "he is dead serious",
+                                  "כמעט נהרג בכביש, אשלם מחר", "הוא עדיין בחיים", "ניפטרתי מהחוב",
+                                  "העסק מת לפני שנה", "הוא מת כבר לשלם", "אני מת לסגור את זה"])
+def test_dead_slang_is_not_deceased(text):
+    d = respond(text, CTX)
+    assert "deceased" not in d.tags and "sensitive" not in d.tags

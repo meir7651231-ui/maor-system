@@ -607,9 +607,47 @@ _DECEASED_EUPH_EN = (r"\b(?:my|our|the)\s+late\s+(?:\w+\s+)?" + _EN_KIN + r"\s*[
 _RID_OF_DEBT = r"(?<![\w])(?:נפטר|נפטרה|נפטרו)\s+מ(?:ה)?(?:חוב|חובות|חשבונ|חשבונית|תשלומ|הלוואה|משכנתא|מינוס)(?![\w])"
 
 
+# מנהל 708 (מבקר 460 · UUUUUUUU 🔴): ניסוחי פטירה שלא זוהו ⇒ UNKNOWN רגיל ⇒ תזכורות וקישור תשלום למשפחה אבלה:
+# «Sadly David has died», «I am his widow», «הוא כבר לא בחיים», «האיש הזה מת», «מת לפני חודש», «נפל במלחמה», «ניפטר».
+# «מת/מתה» הוא גם סלנג («מת על זה», «מת מצחוק», «מתה לדעת») וגם חפץ («הטלפון מת לפני חודש») ⇒ רק: אחרי אדם
+# (הוא/היא/קרוב/האיש/הלקוח) בלי המשך-סלנג, או בפתח משפט + ביטוי-זמן. «כמעט נהרג» ⇒ לא.
+_DEAD_SLANG = (r"(?!\s+(?:על|עליו|עליה|עליכ|עליכמ|עלייכ|מ(?:צחוק|עייפות|רעב|פחד|בושה|שעמומ|קנאה|סקרנות|חומ|קור|התרגשות|אהבה|געגועימ|לחצ)"
+               r"|ל(?!פני(?![\w])|אחרונה(?![\w]))[א-ת]+|כבר\s+ל[א-ת]+)(?![\w]))")
+_DEAD_WHEN = (r"\s+(?:לפני\s|אתמול|שלשומ|השבוע|החודש|השנה|לאחרונה|ב(?:שבוע|חודש|שנה)\s+(?:שעבר|שעברה|האחרונ|האחרונה)"
+              r"|ב-?\s*\d|מ(?:סרטנ|מחלה|קורונה|התקפ|דומ|אירוע|שבצ)|בתאונה|בפיגוע|במלחמה|בשנתו|בשנתה|פתאומ)")
+_DECEASED_FORMS = (
+    # «הוא כבר לא בחיים» / «היא איננה בחיים» / «אבא כבר לא בחיים»
+    r"(?<![\w])(?:הוא|היא|" + _DEC_KIN + r")\s+(?:כבר\s+)?(?:לא|אינו|אינה|איננו|איננה)\s+(?:עוד\s+)?בחיימ(?![\w])"
+    # «האיש הזה מת», «הוא מת», «אבא שלי מת» — אדם + מת/ה, בלי המשך-סלנג
+    r"|(?<![\w])(?:(?:האיש|האישה|האדמ|הבנאדמ|הבנ אדמ|הלקוח|הלקוחה|הבחור|הבחורה)(?:\s+(?:הזה|הזאת|הזו))?|הוא|היא|" + _DEC_KIN + r")"
+    r"\s+(?:כבר\s+)?(?:מת|מתה)(?![\w])" + _DEAD_SLANG +
+    # «מת לפני חודש» / «מתה בתאונה» — בפתח המשפט (בלי נושא-חפץ לפניו) + זמן / סיבה
+    r"|(?:^|[.,!?;:\n\-–—]\s*)(?:מת|מתה)" + _DEAD_WHEN +
+    # «נפל במלחמה / בקרב / בעזה», «נהרג», «נרצחה», «נספה» (לא «כמעט נהרג»)
+    r"|(?<![\w])(?:נפל|נפלה)\s+ב(?:מלחמה|קרב|קרבות|עזה|לבנונ|מילואימ|מערכה|פעילות מבצעית|פיגוע|שבעה באוקטובר|7 באוקטובר|7\.10)(?![\w])"
+    r"|(?<![\w])(?<!כמעט )(?<!לא )(?:נהרג|נהרגה|נרצח|נרצחה|נספה|נספתה)(?![\w])"
+    # «ניפטר/ה» — כתיב מלא נפוץ (לא «ניפטר מהחוב», לא «ניפטרתי»)
+    r"|(?<![\w])(?:ניפטר|ניפטרה|ניפטרו)(?![\w])" + _NOT_RID +
+    # «אני אלמנתו / האלמנה שלו / האלמן שלה»
+    r"|(?<![\w])(?:אלמנתו|אלמנה\s+שלו|האלמנה\s+שלו|אלמנ\s+שלה|האלמנ\s+שלה)(?![\w])")
+_EN_THING = r"(?:phone|battery|card|laptop|computer|car|business|company|deal|printer|line|server|wifi|internet|project|pc|mac)"
+_DECEASED_FORMS_EN = (
+    # «Sadly David has died», «unfortunately Mr Cohen passed away» — לא «sadly my phone has died»
+    r"\b(?:sadly|unfortunately|regrettably|tragically)[,\s]+(?!(?:\w+\s+){0,2}" + _EN_THING + r"\b)(?:\w+\s+){1,3}?"
+    r"(?:has\s+|had\s+)?(?:just\s+|recently\s+)?(?:died|passed\s+away)\b(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))"
+    r"|\b(?:has|had)\s+(?:sadly|unfortunately|tragically|recently)\s+(?:died|passed\s+away)\b"
+    # «I am his widow», «this is her widower», «his widow here»
+    r"|\b(?:his|her|the\s+late\s+\w+['’]s)\s+(?:widow|widower)\b"
+    r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+(?:no\s+longer|not)\s+alive\b"
+    r"|\b(?:he|she)\s*(?:['’]s|\s+is)\s+dead\b(?!\s+(?:tired|serious|wrong|right|sure|set|broke|on|to\s+me)\b)"
+    r"|\b(?:was\s+killed|fell)\s+in\s+(?:the\s+)?(?:war|battle|action|combat|gaza|lebanon)\b|\bkilled\s+in\s+action\b")
+
+
 def _deceased_holder(t: str) -> bool:
-    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645) וגם לשונות-אבל (646). משותף לזיהוי ולתיוג deceased."""
-    return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN))
+    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645), לשונות-אבל (646) וניסוחי «מת / נפל / אלמנתו» (708).
+    משותף לזיהוי ולתיוג deceased."""
+    return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN,
+                                  _DECEASED_FORMS, _DECEASED_FORMS_EN))
 
 
 # מנהל 646 (מבקר 418 · TTTTTT 🟡): «זה הטלפון של אמא, היא במצוקה / מאושפזת» ⇒ היה wrong_person (הסרה + מחיקת טלפון

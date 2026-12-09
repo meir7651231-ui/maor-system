@@ -18,7 +18,7 @@
 # סבב 460 · 9.12.2026 (לולאה) · בסיס `aeb6459e`
 
 - TTTTTTTT עדיין פתוח 🔴 (ראשון בתור למנוע). 706 (אישור-מחדש לפעולות צוות) נבדק: קוד אחד במקביל (totp_last אטומי), reauth אחרי מחיקת סשן, שחזור/מחיקה מנקים `session_fresh` — עומד; הגדרות רגישות בלי אישור-מחדש כבר ב«הבא (1)» של המנהל. CSV (שלילי/(500)/500- ⇒ credits, 5e2, «1,200.50») — נקי.
-- **UUUUUUUU פתוח 🔴 (גבי מנוע):** ניסוחי פטירה ⇒ UNKNOWN / normal, בלי sensitive ובלי דחוף ⇒ תזכורות וקישור תשלום למשפחה אבלה: «Sadly David has died», «I am his widow», «הוא כבר לא בחיים», «האיש הזה מת», «מת לפני חודש», «נפל במלחמה», «ניפטר». xfail: `tests/test_critic_round460_deceased_forms.py`.
+- **UUUUUUUU — תוקן במנהל 708 (ממתין לאימות מבקר; xfail הוסר, `tests/test_critic_round460_deceased_forms.py`) (גבי מנוע):** ניסוחי פטירה ⇒ UNKNOWN / normal, בלי sensitive ובלי דחוף ⇒ תזכורות וקישור תשלום למשפחה אבלה: «Sadly David has died», «I am his widow», «הוא כבר לא בחיים», «האיש הזה מת», «מת לפני חודש», «נפל במלחמה», «ניפטר». xfail: `tests/test_critic_round460_deceased_forms.py`.
 
 # סבב 459 · 9.12.2026 (לולאה) · בסיס `aa86eb93`
 
