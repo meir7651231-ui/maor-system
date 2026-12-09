@@ -5554,19 +5554,77 @@ def _mixed_script_stop(text: str) -> str | None:
 
 # מנהל 725 (מבקר 474 JJJJJJJJJ): מחסום שפה מוצהר — «אני לא מבינה עברית», «אפשר ברוסית?», «I don't speak Hebrew».
 _LANG_NAMES_HE = r"(?:רוסית|ערבית|אמהרית|צרפתית|ספרדית|גרמנית|פורטוגזית|איטלקית|אוקראינית|טיגרינית)"
+_HB = r"(?<![א-ת])"
+_HE_END = r"(?![א-ת])"
+_LANG_VERB_HE = (r"(?:מבינ(?:ה|י[םמ]|ות)?|מבי[ןנ]|מדבר(?:ת|י[םמ]|ות)?|קורא(?:ת|י[םמ]|ות)?|דובר(?:ת|י|ות)?"
+                 r"|יודע(?:ת|י[םמ]|ות)?(?:\s+לקרוא|\s+לדבר)?)")
+_A_LITTLE_HE = r"(?:רק\s+)?(?:קצת|מעט|טיפה|קצת\s+מאו?ד)"
 _LANGUAGE_BARRIER = re.compile(
-    r"(?<![\u05D0-\u05EA])(?:לא|אינני|איני|אינו|אינה)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+)?"
-    r"(?:מבינ(?:ה|י[םמ]|ות)?|מבי[ןנ]|מדבר(?:ת|י[םמ]|ות)?|קורא(?:ת|י[םמ]|ות)?|דובר(?:ת|י|ות)?|יודע(?:ת|י[םמ]|ות)?(?:\s+לקרוא|\s+לדבר)?)"
+    _HB + r"(?:לא|אינני|איני|אינו|אינה)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+)?" + _LANG_VERB_HE +
     r"\s+(?:טוב\s+|היטב\s+|כל\s*כ[ךכ]\s+|את\s+ה)?עברית"
-    r"|(?<![\u05D0-\u05EA])(?:אפשר|תכתבו|תשלחו|תדברו|לכתוב|לשלוח|לדבר|רק|מישהו\s+ש?(?:מדבר|דובר|יודע))\s+(?:לי\s+|איתי\s+|ג[םמ]\s+)*ב" + _LANG_NAMES_HE +
+    r"|" + _HB + r"(?:אפשר|תכתבו|תשלחו|תדברו|לכתוב|לשלוח|לדבר|רק|מישהו\s+ש?(?:מדבר|דובר|יודע))\s+(?:לי\s+|איתי\s+|ג[םמ]\s+)*ב" + _LANG_NAMES_HE +
+    # מנהל 727 (מבקר 475 KKKKKKKKK): «עברית לא טוב», «העברית שלי חלשה», «(ב)עברית קשה לי», «קשה לי לקרוא עברית»,
+    # «מבינה עברית רק קצת», «מדבר רק קצת עברית», «בקושי מבינה עברית», «קצת עברית» לבד.
+    r"|" + _HB + r"[בהל]?ה?עברית\s+(?:של(?:י|נו)\s+|אצלי\s+)?(?:(?:לא|פחות)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+|הכי\s+)?(?:טובה?|משהו|חזקה?|שוטפת)"
+    r"|חלשה?|גרועה?|בסיסית|(?:קצת\s+|מאו?ד\s+|ממש\s+|נורא\s+)?קשה\s+לי|" + _A_LITTLE_HE + r")" + _HE_END +
+    r"|" + _HB + r"קשה\s+לי\s+(?:מאו?ד\s+|קצת\s+)?(?:(?:לקרוא|להבי[ןנ]|לכתוב|לדבר)\s+)?(?:ע[םמ]\s+ה|ב|את\s+ה)?עברית" + _HE_END +
+    r"|" + _HB + r"(?:בקושי|כמעט\s+לא)\s+" + _LANG_VERB_HE + r"\s+(?:את\s+ה)?עברית" + _HE_END +
+    r"|" + _HB + _LANG_VERB_HE + r"\s+(?:" + _A_LITTLE_HE + r"\s+עברית|עברית\s+(?:" + _A_LITTLE_HE + r"|בקושי|חלש))" + _HE_END +
+    r"|^\W*" + _A_LITTLE_HE + r"\s+עברית\W*$"
     r"|(?:do\s*n[o'’]?t|can\s*no?[t'’]+t?|cannot|not)\s+(?:speak|read|understand|know)\s+(?:any\s+|much\s+)?hebrew"
-    r"|\bno\s+hebrew\b", re.IGNORECASE)
+    r"|\bno\s+hebrew\b"
+    r"|\bmy\s+hebrew\s+is\s+(?:\w+\s+){0,2}?(?:bad|poor|weak|limited|basic|terrible|rusty)\b"
+    r"|\bmy\s+hebrew\s+(?:is\s+not|isn['’]?t|ain['’]?t)\s+(?:\w+\s+){0,2}?(?:good|great|strong|fluent)\b"
+    r"|\bhebrew\s+is\s+(?:\w+\s+){0,2}?(?:hard|difficult)\s+for\s+me\b"
+    r"|\b(?:little|bit\s+of|poor|bad|broken|basic|limited)\s+hebrew\b", re.IGNORECASE)
+
+# מנהל 727: בקשה מפורשת לשפה אחרת, באנגלית («Can you write in English?», «Russian please», «do you speak Russian?»).
+_LANG_NAMES_EN = r"(?:(?P<en>english)|russian|arabic|amharic|french|spanish|german|portuguese|italian|ukrainian|tigrinya)"
+_LANGUAGE_REQUEST_EN = re.compile(
+    r"\b(?:write|speak|send|reply|answer|respond|text|talk|explain|message|communicate)\b[^.!?\n]{0,30}?\bin\s+" + _LANG_NAMES_EN + r"\b"
+    r"|\b(?:do|does|can|could)\s+(?:you|u|any\s?one|any\s?body|some\s?one|some\s?body)\s+(?:guys\s+)?(?:speak|understand|read)\s+"
+    + _LANG_NAMES_EN.replace("?P<en>", "?P<en2>") + r"\b"
+    r"|\b" + _LANG_NAMES_EN.replace("?P<en>", "?P<en3>") + r"\s*,?\s*(?:please|pls|plz)\b", re.IGNORECASE)
+
+# מנהל 727: אותו מחסום בספרדית / פורטוגזית / איטלקית / צרפתית / גרמנית, בהודעה קצרה שלא זוהתה כשפה זרה («¿Hablan español?»,
+# «no hablo hebreo», «en español por favor»). נבדק על טקסט בלי סימני ניקוד.
+_LANGUAGE_BARRIER_LATIN = re.compile(
+    r"\bhabla[ns]?\s+(?:usted(?:es)?\s+)?(?:espanol|ingles|ruso|frances|arabe)\b"
+    r"|\ben\s+(?:espanol|ingles|ruso|frances|arabe)\s*,?\s*(?:por\s+favor|porfa|please)"
+    r"|\bfala[ms]?\s+(?:portugues|ingles|espanhol|russo)\b"
+    r"|\bparl(?:a|ate|i)\s+(?:italiano|inglese|russo)\b"
+    r"|\b(?:no|non|nao|pas|keine?|nicht)\b[^.!?\n]{0,25}\b(?:hebreo|hebraico|ebraico|hebraisch|hebreu)\b")
+
+
+def _declared_language_barrier(text: str, d: Decision) -> bool:
+    clean = _INVIS.sub("", _fold(text or ""))
+    if _LANGUAGE_BARRIER.search(clean) or _LANGUAGE_BARRIER_LATIN.search(_deaccent(clean)):
+        return True
+    m = _LANGUAGE_REQUEST_EN.search(clean)
+    if not m:
+        return False
+    # בקשה לאנגלית כשלמנוע כבר יש טיוטת מענה («How much do I owe? English please») ⇒ המסלול האנגלי מטפל (תבנית / אישור בעלים).
+    english = any(m.groupdict().values())
+    return not (english and d.reply)
+
+
+def _hard_is_hebrew_not_money(text: str, ctx: Context, d: Decision) -> bool:
+    """מנהל 727: «עברית קשה לי» / «קשה לי בעברית» נקרא כקושי לשלם (הצעת פריסה) רק בגלל «קשה לי». True כשבלי ההצהרה
+    על העברית ההודעה כבר לא נקראת כקושי לשלם ⇒ מחסום שפה, לא קושי כספי."""
+    if d.intent is not Intent.CANT_PAY:
+        return False
+    clean = _INVIS.sub("", _fold(text or ""))
+    m = _LANGUAGE_BARRIER.search(clean)
+    if not m or "קשה" not in m.group():
+        return False
+    rest = (clean[:m.start()] + " " + clean[m.end():]).strip(" ,.;:!?-־")
+    return not rest or respond(rest, ctx).intent is not Intent.CANT_PAY
 
 
 def _language_barrier_gate(text: str, ctx: Context, d: Decision) -> Decision:
     """הלקוח/ה כתב/ה (בעברית / באנגלית) שאינו/ה מבין/ה עברית, או ביקש/ה שפה אחרת, והמנוע לא עצר ⇒ השהיה והעברה
     לבעל העסק, כמו הודעה בשפה זרה. המנוע כבר השהה / הסיר ⇒ ללא שינוי."""
-    if d.stop is not Stop.NONE or not _LANGUAGE_BARRIER.search(_INVIS.sub("", _fold(text or ""))):
+    if not (_hard_is_hebrew_not_money(text, ctx, d) if d.stop is not Stop.NONE else _declared_language_barrier(text, d)):
         return d
     return Decision(
         intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,

@@ -5,6 +5,8 @@
 «עברית לא טוב», «מבינה עברית רק קצת», «Can you write in English?», «¿Hablan español?» —
 ⇒ unknown + stop=NONE ⇒ התזכורות ממשיכות בעברית; לבעלים רק «❓ הודעה שלא זיהיתי».
 אין חיובי-שווא לשמור עליהם: «לא מבינה את החשבונית» / «אני מדברת עברית מצוין» לא נעצרים (מאומת).
+
+נסגר במנהל 727 — ה-xfail הוסר; הכיסוי המלא ב-`test_mgr727_language_barrier_variants.py`.
 """
 
 from datetime import date
@@ -25,7 +27,6 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 475 KKKKKKKKK — וריאציות מחסום-שפה")
 @pytest.mark.parametrize(
     "text",
     [
