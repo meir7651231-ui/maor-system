@@ -25,7 +25,6 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 477 MMMMMMMMM — «מתקשה לשלם»")
 @pytest.mark.parametrize(
     "text",
     [
@@ -34,8 +33,27 @@ def _ctx() -> Context:
         "מתקשה לשלם את כל הסכום",
         "נקלעתי לקשיים",
         "אני בקושי גומרת את החודש",
+        "מתקשים כלכלית כרגע",
+        "לא גומרים את החודש",
+        "נקלענו למצב כלכלי קשה",
     ],
 )
 def test_hardship_verb_recognized(text):
     d = respond(text, _ctx())
     assert d.intent is Intent.CANT_PAY or d.stop is not Stop.NONE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "אני לא מתקשה לשלם, אשלם היום",  # שלילה
+        "אני לא מתקשה כלכלית, פשוט שכחתי",
+        "אני מתקשה לשלם בקישור",  # תקלה טכנית, לא קושי כלכלי
+        "מתקשה לשלם דרך האתר",
+        "אני מתקשה להבין את החשבונית",
+        "גומרת את החודש ואז משלמת",
+    ],
+)
+def test_hardship_verb_no_false_positive(text):
+    """מנהל 729: שלילה / קושי טכני / קושי בהבנה — לא cant_pay ולא הצעת פריסה."""
+    assert respond(text, _ctx()).intent is not Intent.CANT_PAY
