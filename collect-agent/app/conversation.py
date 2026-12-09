@@ -2932,6 +2932,17 @@ _WEEKDAYS = {"ראשון": 6, "שני": 0, "שלישי": 1, "רביעי": 2, "ח
 _WEEKDAYS = {k.translate(_FINALS): v for k, v in _WEEKDAYS.items()}
 
 
+# מנהל 718 (מבקר 469 EEEEEEEEE): «אשלם בראשון לחודש» / «בשני לחודש» / «בראשון לחודש הבא» — מספר סודר + «לחודש» /
+# «בחודש» = היום ה-1 / ה-2 בחודש, לא יום-בשבוע. היה: «ראשון» / «שני» נקראו יום ראשון / שני הקרוב ⇒ «רשמנו שהתשלום
+# צפוי עד יום ראשון 13.12» ותזכורות שבועות לפני המועד שהובטח. עכשיו כמו הספרה («ב-1 לחודש»): המופע הבא של היום
+# בחודש, ו«הבא» ⇒ החודש הבא. חובה מילת יחס צמודה (ב / ל / עד ה / ביום ה); «ביום ראשון בחודש הבא» (בלי ה״א) נשאר
+# יום-בשבוע, ו«התשלום הראשון לחודש» לא נוגע. גם שביעי–עשירי (לא ימי-שבוע; היו שאלת-הבהרה).
+_ORD_DOM = {k.translate(_FINALS): v for k, v in {"ראשון": 1, "שני": 2, "שלישי": 3, "רביעי": 4, "חמישי": 5, "שישי": 6,
+                                                  "שביעי": 7, "שמיני": 8, "תשיעי": 9, "עשירי": 10}.items()}
+_ORD_DOM_RX = _c(r"(?<![\w])(?:(?:ב|ל|עד ה?)-?|(?:ב|ל|עד ה?)?יום ה)(" + "|".join(_ORD_DOM) + r")\s+(?:ל|ב)(?:ה)?חודש(?![\w])"
+                 r"(?:\s+(?:ה)?(הבא|הזה|הנוכחי|הקרוב)(?![\w]))?")
+
+
 def _next_weekday(today: date, wd: int) -> date:
     """המופע הבא של היום (לעולם לא היום עצמו)."""
     return today + timedelta(days=(wd - today.weekday()) % 7 or 7)
@@ -3517,6 +3528,13 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     he_named = _named_month_he(t, today)
     if he_named is not None and he_named[0] is not None:
         return he_named
+    om = _ORD_DOM_RX.search(t)
+    if om:
+        day = _ORD_DOM[om.group(1)]
+        if om.group(2) == "הבא":
+            y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+            return date(y, mo, day), False
+        return _month_day(today, day), False
     wd_dom = _s(r"(ראשון|שני|שלישי|רביעי|חמישי|שישי)\s*,?\s*(?:ה|ב)?-?(\d{1,2})(?![\d./:]|\s*(?:תשלומ|ש\"?ח|₪|שקל|אלף|חשבונ|ימים|יום|שבוע|חודש|%))", t)
     if wd_dom:
         return _weekday_with_day(today, _WEEKDAYS[wd_dom.group(1)], int(wd_dom.group(2)))

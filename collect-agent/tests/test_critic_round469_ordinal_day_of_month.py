@@ -25,7 +25,6 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 469 EEEEEEEEE — בראשון לחודש ⇒ יום ראשון")
 @pytest.mark.parametrize(
     "text, weekday_date",
     [
