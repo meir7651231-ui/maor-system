@@ -1808,6 +1808,12 @@ _extend(Intent.MINOR,
         r"\bi\s*(?:'?m|\s+am)\s+not\s+(?:even\s+)?(?:18|eighteen)\b",
         r"\b(?:texted|texting|messaged|messaging|emailing|emailed)\s+a\s+1[0-7]\s*(?:yo|y/o|y\.o\.?|years?\s+old|year\s+old)\b")
 
+# ═══ גבי מנוע (מנהל 698 ℹ️): «I need more time» ⇒ היה UNKNOWN; בעברית «אני צריך עוד זמן» ⇒ הבטחה + שאלת מועד ═══
+_extend(Intent.PROMISE,
+        r"\b(?:i|we)\s+(?:just\s+|really\s+)?(?:need|needs|could\s+use)\s+(?:a\s+(?:bit|little)\s+|some\s+|just\s+a\s+bit\s+)?"
+        r"more\s+time\b",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:please\s+)?(?:have|get)\s+(?:a\s+(?:bit|little)\s+|some\s+)?more\s+time\b")
+
 # ═══ critic סבב 136: חיוב כפול בניסוחים יומיומיים («ירד לי פעמיים», «גביתם פעמיים», «I see two charges») ═══
 _extend(Intent.DISPUTE,
         r"(?:חייבו|חייבתמ|גביתמ|גבו|ירד|ירדו|חויבתי|חויבנו|לקחו|לקחתמ|משכו|משכתמ)\s+(?:לי\s+|ממני\s+|אותי\s+|לנו\s+)?"
@@ -2207,7 +2213,12 @@ _DETAIL_FIX = (r"(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"(?:\s+\S+){0,5}?\s+(?:(?:�
                r"|\b(?:my|the)\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details|surname|last\s+name)\s+"
                r"(?:is|are)\s+(?:wrong|incorrect|misspelled|out\s+of\s+date|outdated)\b"
                r"|\b(?:have|has|got)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\s+wrong\b"
-               r"|" + _OLD_DETAIL_DEL)
+               r"|" + _OLD_DETAIL_DEL +
+               # גבי מנוע (מנהל 690 ℹ️): «תתקנו את המייל שלי במערכת» / «תעדכנו את הטלפון שלי» / «המייל שלי השתנה»
+               r"|(?<![\w])(?<!צורכ )(?<!צריכ )(?<!צריכה )(?<!צריכימ )(?<!אל )(?<!לא )(?<!בלי )(?:תתקנו|תקנו|תעדכנו|עדכנו|תשנו|שנו|לתקנ|לעדכנ|לשנות|תתקני|תעדכני)\s+(?:לי\s+|לנו\s+)?(?:את\s+)?(?:ה)?"
+               + _DETAIL_NOUN + r"(?![\w])"
+               r"|(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"\s+(?:שלי|שלנו)\s+(?:השתנה|השתנתה|התחלפ|התחלפה|הוחלפ|הוחלפה)(?![\w])"
+               r"|\b(?:please\s+)?(?:update|fix|change|correct)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\b")
 _DETAIL_OWNER = r"שלי|שלנו|אצלכמ|אצלכם|במערכת|ברשומות|אצלך|\bmy\b|your\s+(?:records|system)"
 _DEBT_WORDS = (r"סכומ|סכום|חשבונית|חשבון|חוב|חיוב|מחיר|תשלומ|תשלום|מע\"?מ|שקל|₪|\d|\b(?:amount|invoice|bill|charge|price"
                r"|debt|payment|total)\b")
@@ -5188,8 +5199,15 @@ def customer_writes_english(text: str, ctx: Context) -> bool:
 
 
 def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
-    if not d.reply or CRISIS_TAG in d.tags or not customer_writes_english(text, ctx):
+    if CRISIS_TAG in d.tags or not customer_writes_english(text, ctx):
         return d
+    if not d.reply:
+        # גבי מנוע (מנהל 698 ℹ️): כרטיס אנגלי בלי טיוטה («hello», «English please», עו״ד / קטין באנגלית) — בעל העסק
+        # כותב מענה מאפס; התג 🌐 אומר לו שהשפה אנגלית (בלי פעולת «לתרגם טיוטה» — אין טיוטה).
+        # רק כשיש כרטיס (הסלמה); «ok» / תודה בלי כרטיס — בלי תג.
+        if EN_FREE_TEXT_TAG in d.tags or d.escalate is Escalation.NONE:
+            return d
+        return replace(d, tags=d.tags + (EN_FREE_TEXT_TAG,))
     tmpl = EN_APPROVED_TEMPLATES.get(d.intent)
     if tmpl:
         return replace(d, reply=frame(tmpl, ctx), tags=d.tags + ("en_template",))
