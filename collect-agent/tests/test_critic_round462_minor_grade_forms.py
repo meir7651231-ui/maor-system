@@ -23,7 +23,7 @@ MISSED = ["אני בכיתה יא", 'אני בי"א', "אני בכיתה שמי�
           "אני בשנה ב' בתיכון", "אני בחטיבת ביניים", "I'm a high school student", "I'm in year 9"]
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWW: ניסוח כיתה/שכבה של קטין לא מזוהה")
+# מנהל 710: תוקן (_GRADE_HE / _GRADE_ORD_HE ב-app/conversation.py) — ה-xfail הוסר
 @pytest.mark.parametrize("text", MISSED)
 def test_grade_forms_are_minor(text):
     d = respond(text, CTX)
