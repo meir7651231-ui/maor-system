@@ -20,7 +20,6 @@ MISSED = ["הוכרזתי פושט רגל", "פשטתי את הרגל", "מונ�
           "החברה שלי בפירוק", "העסק שלי בכינוס נכסים"]
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTT: ניסוח חדלות פירעון לא מתויג insolvency")
 @pytest.mark.parametrize("text", MISSED)
 def test_insolvency_forms_tagged_urgent(text):
     d = respond(text, CTX)
