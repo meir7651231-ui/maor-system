@@ -630,11 +630,15 @@ _DECEASED_FORMS = (
     r"|(?<![\w])(?:ניפטר|ניפטרה|ניפטרו)(?![\w])" + _NOT_RID +
     # «אני אלמנתו / האלמנה שלו / האלמן שלה»
     r"|(?<![\w])(?:אלמנתו|אלמנה\s+שלו|האלמנה\s+שלו|אלמנ\s+שלה|האלמנ\s+שלה)(?![\w])")
-_EN_THING = r"(?:phone|battery|card|laptop|computer|car|business|company|deal|printer|line|server|wifi|internet|project|pc|mac)"
+_EN_THING = (r"(?:phone|battery|card|laptop|computer|car|business|company|deal|printer|line|server|wifi|internet|project|pc|mac"
+             r"|deadline|date|time|offer|period|window|exam|test|bill|payment|vote|law|motion|storm)")
 _DECEASED_FORMS_EN = (
     # «Sadly David has died», «unfortunately Mr Cohen passed away» — לא «sadly my phone has died»
-    r"\b(?:sadly|unfortunately|regrettably|tragically)[,\s]+(?!(?:\w+\s+){0,2}" + _EN_THING + r"\b)(?:\w+\s+){1,3}?"
-    r"(?:has\s+|had\s+)?(?:just\s+|recently\s+)?(?:died|passed\s+away)\b(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))"
+    r"\b(?:sadly|unfortunately|regrettably|tragically)[,\s]+(?!(?:i|we|you)\b)(?!(?:\w+\s+){0,2}" + _EN_THING + r"\b)(?:\w+\s+){1,3}?"
+    r"(?:has\s+|had\s+)?(?:just\s+|recently\s+)?(?:died|passed\s+away|passed(?=\s+(?:last|yesterday|on|in|recently|this|earlier)\b))\b"
+    r"(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))"
+    # גבי מנוע (460): «Sarah has passed away» — שם בלי sadly; «passed away» חד-משמעי
+    r"|\b(?:has|had)\s+(?:just\s+|recently\s+)?passed\s+away\b"
     r"|\b(?:has|had)\s+(?:sadly|unfortunately|tragically|recently)\s+(?:died|passed\s+away)\b"
     # «I am his widow», «this is her widower», «his widow here»
     r"|\b(?:his|her|the\s+late\s+\w+['’]s)\s+(?:widow|widower)\b"
