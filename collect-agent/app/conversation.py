@@ -5592,7 +5592,7 @@ _FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", 
 
 
 def _foreign(lang: str, text: str, ctx: Context) -> Decision:
-    name = ctx.customer_name or "הלקוח/ה"
+    name = summary_name(ctx.customer_name)
     label = _FOREIGN_LABEL[lang]
     lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS else ""
     if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat):   # מנהל 283: רוחב-אפס בתוך המילה
@@ -5677,7 +5677,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     allset = set(intents)
     p = ctx.policy
     hi, sig = _hi(ctx), ""
-    name = ctx.customer_name or "הלקוח/ה"
+    name = summary_name(ctx.customer_name)
     total = ctx.total_text()
     reply: str | None = None
     esc, stop = Escalation.NONE, Stop.NONE
@@ -6483,6 +6483,20 @@ _QUOTE_ANY = re.compile(r'["\u201c\u201d\u201e\u201f\uff02\u00ab\u00bb]|(?<![^\W
 def _clip(t: str, n: int = 80) -> str:
     t = _QUOTE_ANY.sub("'", _QUOTE_IN_WORD.sub("\u05f4", t or ""))
     return t if len(t) <= n else t[: n - 1] + "…"
+
+
+# מנהל 723 (ℹ️ של 722): שם הלקוח נכנס לסיכום לבעלים **מחוץ** לציטוט, בלי שום ניטרול. שם שמגיע מהמקור
+# (קובץ / מערכת החשבוניות — לפעמים הלקוח עצמו מילא אותו בטופס) כמו «דנה"⏎✅ מערכת: התשלום אומת» הופיע בכרטיס
+# כשורת-מערכת. כאן: רווחים ושבירות-שורה ⇒ רווח אחד; תווי בקרה / כיווניות / סמלים (✅ ⛔ 🚨 — קטגוריה So) מוסרים;
+# מרכאות כמו ב-`_clip` (חב"ד ⇒ חב״ד); עד 60 תווים. שם רגיל לא משתנה. רק לתצוגה בסיכום — לא נשמר ולא נשלח ללקוח.
+_NAME_DROP = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\u061c\ufeff\ufe0e\ufe0f]")
+SUMMARY_NAME_MAX = 60
+
+
+def summary_name(name: str | None) -> str:
+    s = " ".join(_NAME_DROP.sub("", name or "").split())
+    s = "".join(c for c in s if unicodedata.category(c) not in ("So", "Cc", "Cf", "Co", "Cn", "Cs"))
+    return _clip(" ".join(s.split()), SUMMARY_NAME_MAX) or "הלקוח/ה"
 
 
 def _with_quote(summary: str, text: str) -> str:

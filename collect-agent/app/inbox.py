@@ -37,6 +37,7 @@ from .conversation import (
     detect,
     frame,
     respond,
+    summary_name,
     writes_english,
 )
 from .llm import load_classifier
@@ -1018,7 +1019,7 @@ class ConversationInbox:
                             for i in ids) if r]
         if not rows:
             return d
-        name = cust["name"] or "הלקוח/ה"
+        name = summary_name(cust["name"])
         nums = ", ".join(str(r["number"]) for r in rows)
         one = len(rows) == 1
         if all(r["status"] != "open" for r in rows):
@@ -1070,7 +1071,7 @@ class ConversationInbox:
                 break
         if not hit:
             return d
-        name = cust["name"] or "הלקוח/ה"
+        name = summary_name(cust["name"])
         self.svc.audit("system", "plan_accept_held_currency_changed", {"plan": last["id"]})
         return replace(d, reply=None, auto_send=False,
                        escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
