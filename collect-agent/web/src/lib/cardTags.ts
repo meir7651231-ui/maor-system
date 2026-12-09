@@ -16,7 +16,8 @@ export const STOP_Q_TAG = 'stop_after_pay_q';
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
-const BADGES: readonly CardBadge[] = [
+/** גבי עיצוב 9.12: מוזרק גם ל-/ui (web/scripts/sync-ui-notices.ts ⇒ NT.badges) — טבלה אחת לשני הממשקים. */
+export const BADGES: readonly CardBadge[] = [
   { tag: HOLD_TAG, label: '⛔ מסומן — בלי גבייה', tone: 'critical',
     title: 'הלקוח מסומן (קטין/ה, פטירה או חדלות פירעון): לא שולחים קישור תשלום, סכום או הצעה. אפשר לענות בלי גבייה, או «חידוש» בכרטיס הלקוח אם הסימון שגוי.' },
   { tag: PAUSE_TAG, label: '⚠ בהשהיה — כולל גבייה', tone: 'warn',
