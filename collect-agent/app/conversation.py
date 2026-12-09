@@ -5470,6 +5470,11 @@ _LATIN_MARKERS = {
                     "murio fallecio equivocado abogado debo nada baja usted estoy tengo puedo recibir molesten".split()),
     "de": frozenset("bitte keine kein nachrichten mehr nicht ich habe bezahlt schicken senden aufhoren schreiben "
                     "horen sie mir gestorben verstorben anwalt falsche nummer schulde nichts kann mich ruhe abmelden".split()),
+    # מנהל 720 (מבקר 471 GGGGGGGGG): פורטוגזית / איטלקית. בלי «non» («non-refundable»), בלי «marido» / «nada» (ספרדית).
+    "pt": frozenset("nao quero mais mensagens voce voces paguei enviem mandem parem escrevam escrever receber meu minha "
+                    "faleceu morreu advogado devo errado estou tenho incomodem ainda".split()),
+    "it": frozenset("voglio piu messaggi scrivete scrivermi scrivetemi mandate inviate basta smettete smettetela ricevere "
+                    "pagato gia sono mio marito morto deceduto avvocato sbagliato niente devo disiscrivermi".split()),
 }
 _LATIN_TOKEN = re.compile(r"[a-z]+")
 _LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F]")
@@ -5487,9 +5492,27 @@ def _latin_foreign(text: str) -> str | None:
     return None
 
 
+# מנהל 720 (מבקר 471 GGGGGGGGG): כתב שהמנוע לא קורא בכלל (געז / אמהרית, תאית, סינית, יוונית…).
+_ETHIOPIC = re.compile("[\u1200-\u139F\u2D80-\u2DDF\uAB00-\uAB2F]")
+_READ_SCRIPT = re.compile("[A-Za-z\u00AA-\u024F\u0590-\u05FF\uFB1D-\uFB4F\u0400-\u04FF\u0600-\u06FF\u0750-\u077F]")
+
+
+def _unread_script(text: str) -> str | None:
+    """'am' (כתב געז) / 'xx' (כתב אחר) כשרוב האותיות בהודעה בכתב שאינו עברי / לטיני / ערבי / קירילי, ויש לפחות שתיים."""
+    letters = [c for c in text or "" if c.isalpha()]
+    other = [c for c in letters if not _READ_SCRIPT.match(c)]
+    if len(other) < 2 or 2 * len(other) <= len(letters):
+        return None
+    return "am" if 2 * sum(1 for c in other if _ETHIOPIC.match(c)) > len(other) else "xx"
+
+
 def foreign_language(text: str) -> str | None:
-    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי; 'fr' / 'es' / 'de' להודעה לטינית בלי עברית; אחרת None."""
+    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי; 'fr' / 'es' / 'de' / 'pt' / 'it' להודעה לטינית בלי עברית;
+    'am' / 'xx' להודעה בכתב שהמנוע לא קורא; אחרת None."""
     text = _fold(text)
+    unread = _unread_script(text)
+    if unread:
+        return unread
     ar, ru = len(_ARABIC.findall(text or "")), len(_CYRILLIC.findall(text or ""))
     he = len(_HEB.findall(text or ""))
     if max(ar, ru) == 0:
@@ -5506,12 +5529,29 @@ _BARE_STOP_SK = re.compile(r"\W*(?:stop|unsubscribe|remove(?: me)?)\W*", re.IGNO
 # בקשת הסרה בשפה זרה — רשימה קצרה ושמרנית. אין כאן "תמיכה" בשפה: רק לא ממשיכים לשלוח למי שביקש.
 _FOREIGN_STOP = re.compile(
     r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)|stop"
-    r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى", re.IGNORECASE)
+    r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى"
+    # מנהל 720: אמהרית — «עצור/עצרו», «אל תשלח/ו», «אל תכתבו», «אל תתקשרו». רשימה קצרה; כל השאר ⇒ PAUSE.
+    r"|አቁም|አቁሙ|አትላክ|አትላኩ|አትጻፉ|አትፃፉ|አትደውሉ", re.IGNORECASE)
 # מנהל 719: אותו דבר בצרפתית / ספרדית / גרמנית — נבדק על טקסט בלי סימני ניקוד (_deaccent).
 # לא נכלל: «je ne veux plus payer» (סירוב, לא הסרה) · «ich habe keine Nachrichten bekommen» (לא קיבלתי).
 _MSG_FR = r"(?:messages?|sms|textos?|mails?|e-?mails?|courriels?|rappels?)"
 _MSG_ES = r"(?:mensajes?|sms|correos?|e-?mails?|recordatorios?)"
 _MSG_DE = r"(?:nachrichten|sms|mails?|e-?mails?|erinnerungen|mahnungen)"
+_MSG_PT = r"(?:mensagens?|mensagem|sms|e-?mails?|lembretes?|avisos?|cobrancas?)"
+_MSG_IT = r"(?:messaggi|messaggio|sms|e-?mails?|mails?|promemoria|sollecit[oi]|avvisi)"
+# מנהל 720: פורטוגזית / איטלקית — רק ציווי / «לא רוצה עוד הודעות». לא נכלל: «não enviei o pagamento»,
+# «non voglio più pagare», «non basta».
+_LATIN_STOP_PT_IT = (
+    r"|nao\s+quero\s+(?:mais\s+)?(?:receber\s+)?(?:mais\s+)?(?:nenhum[a]?\s+)?" + _MSG_PT +
+    r"|nao\s+(?:me\s+)?(?:enviem?|mandem?|escrevam?|contatem?|contactem?|liguem?|incomodem?)\b"
+    r"|par(?:e|em)\s+de\s+(?:me\s+)?(?:enviar|mandar|escrever|ligar|incomodar|contatar|contactar)"
+    r"|chega\s+de\s+" + _MSG_PT + r"|descadastr|cancel\w+\s+(?:a\s+)?(?:minha\s+)?(?:inscricao|subscricao)"
+    r"|deixe[m]?[- ]me\s+em\s+paz"
+    r"|non\s+voglio\s+(?:piu\s+)?(?:ricevere\s+)?(?:piu\s+)?(?:altri\s+|nessun\s+)?" + _MSG_IT +
+    r"|non\s+(?:mi\s+)?(?:scrivete|mandate|inviate|contattate|chiamate|disturbate)(?:mi)?\b"
+    r"|non\s+mi\s+(?:scriva|contatti|chiami|disturbi)\b|non\s+(?:scriver|contattar|chiamar|disturbar)mi\b"
+    r"|smettet\w*|smetta\s+di|(?<!non\s)\bbasta\s+(?:con\s+)?(?:i\s+|gli\s+|questi\s+)?" + _MSG_IT +
+    r"|^\W*basta\W*$|disiscriv|cancellatemi|lasciatemi\s+(?:in\s+pace|stare)")
 _LATIN_STOP = re.compile(
     r"ne\s+(?:veux|souhaite|voulons|desire)\s+plus\s+(?:de\s|d'|recevoir|aucun|etre\s+contact)"
     r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
@@ -5521,22 +5561,27 @@ _LATIN_STOP = re.compile(
     r"|dejen?\s+de\s+(?:escribir|enviar|mandar|molestar|contactar)|dar(?:me|se)?\s+de\s+baja"
     r"|keine\s+(?:weiteren\s+)?" + _MSG_DE + r"(?:\s+\w+){0,2}\s+mehr|keine\s+weiteren\s+" + _MSG_DE +
     r"|nicht\s+mehr\s+(?:\w+\s+)?(?:schreiben|schicken|senden|kontaktieren|anschreiben)"
-    r"|hor(?:en\s+sie|t)\s+auf|aufhoren|abmelden|abbestellen|lassen\s+sie\s+mich\s+in\s+ruhe")
+    r"|hor(?:en\s+sie|t)\s+auf|aufhoren|abmelden|abbestellen|lassen\s+sie\s+mich\s+in\s+ruhe" + _LATIN_STOP_PT_IT)
 _LATIN_DISTRESS = re.compile(
     r"suicid|me\s+tuer|envie\s+de\s+mourir|veux\s+mourir|matarme|quiero\s+morir|quitarme\s+la\s+vida"
-    r"|selbstmord|umbringen|will\s+nicht\s+mehr\s+leben|will\s+sterben")
+    r"|selbstmord|umbringen|will\s+nicht\s+mehr\s+leben|will\s+sterben"
+    r"|me\s+matar|quero\s+morrer|tirar\s+a\s+minha\s+vida|voglio\s+morire|uccidermi|ammazzarmi|togliermi\s+la\s+vita")
 _LATIN_HINTS = (   # (תבנית, רמז בעברית, דחוף?) — על טקסט בלי סימני ניקוד
-    (re.compile(r"avocat|tribunal|abogad|juzgado|anwalt|gericht"), "פנייה לעו״ד / משפטית", True),
+    (re.compile(r"avocat|tribunal|abogad|juzgado|anwalt|gericht|advogad|avvocat"), "פנייה לעו״ד / משפטית", True),
     (re.compile(r"(?:est|il\s+est|elle\s+est)\s+(?:mort|decede)|deced|murio|fallecio|ha\s+muerto"
-                r"|gestorben|verstorben"), "הודעה על פטירה", True),
+                r"|gestorben|verstorben|faleceu|morreu|e\s+mort[oa]|decedut"), "הודעה על פטירה", True),
     (re.compile(r"ne\s+dois\s+rien|pas\s+commande|une\s+erreur|no\s+debo\s+nada|no\s+pedi|un\s+error"
-                r"|schulde\s+(?:ihnen\s+)?nichts|nicht\s+bestellt|ein\s+fehler"), "מחלוקת על החוב", True),
+                r"|schulde\s+(?:ihnen\s+)?nichts|nicht\s+bestellt|ein\s+fehler"
+                r"|nao\s+devo\s+nada|nao\s+(?:pedi|encomendei)|um\s+erro|non\s+devo\s+(?:niente|nulla)|non\s+ho\s+ordinato"),
+     "מחלוקת על החוב", True),
     (re.compile(r"mauvais\s+numero|pas\s+mon\s+numero|numero\s+equivocado|no\s+es\s+mi\s+numero"
-                r"|falsche\s+nummer|nicht\s+meine\s+nummer"), "מספר שגוי", False),
-    (re.compile(r"\bpaye\b|he\s+pagado|ya\s+pague|\bpagado\b|bezahlt|uberwiesen"),
+                r"|falsche\s+nummer|nicht\s+meine\s+nummer"
+                r"|numero\s+(?:errado|sbagliato)|nao\s+e\s+(?:o\s+)?meu\s+numero|non\s+e\s+il\s+mio\s+numero"), "מספר שגוי", False),
+    (re.compile(r"\bpaye\b|he\s+pagado|ya\s+pague|\bpagado\b|bezahlt|uberwiesen|\bpaguei\b|ho\s+(?:gia\s+)?pagato|gia\s+pagato"),
      "טוען/ת ששילם/ה", False),
 )
-_FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", "es": "ספרדית", "de": "גרמנית"}
+_FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", "es": "ספרדית", "de": "גרמנית",
+                  "pt": "פורטוגזית", "it": "איטלקית", "am": "אמהרית", "xx": "שפה שאינה עברית / אנגלית"}
 
 
 def _foreign(lang: str, text: str, ctx: Context) -> Decision:
