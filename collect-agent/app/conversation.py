@@ -5576,7 +5576,18 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             r"^\W*(?:כן|מתאים|מאשר|מאשרת|מסכים|מסכימה|בסדר|yes|yeah|yep|ok|okay|sure|that works|deal)(?![\w])", t)
         if wants_channel or wants_pay or accepts_plan:
             bump(Escalation.NORMAL)
-            summary += (" ביקש/ה ערוץ אחר." if wants_channel else "") + (" כתב/ה שמתכוון/ת לשלם." if wants_pay else "")
+            # Grok 9.12 · YYYYYYYY: ההסרה גוברת תמיד, וההבטחה נשמרת **כהערה עם המועד** (בלי promise_date ובלי תזכורת) —
+            # בעל העסק יודע מתי לצפות לתשלום ולסגור את החשבונית.
+            pay_note = ""
+            if wants_pay:
+                pd, _ = extract_date_ctx(t, ctx)
+                for part in ([] if pd else re.split(r"\s+ו(?=\S)|\s+(?:and|but|אבל)\s+", t)):   # «עד ה-15 ותפסיקו»
+                    pd = extract_date_ctx(part, ctx)[0]
+                    if pd:
+                        break
+                pay_note = (f" כתב/ה שמתכוון/ת לשלם (הערה: עד {_he_date(pd, ctx.today)} — לא נקבעה תזכורת)."
+                            if pd and pd >= ctx.today else " כתב/ה שמתכוון/ת לשלם.")
+            summary += (" ביקש/ה ערוץ אחר." if wants_channel else "") + pay_note
             if accepts_plan:
                 summary += " ענה/תה «כן» להצעת הפריסה — ייתכן שמסכים/ה לתשלומים; לברר אישית (ההסרה בתוקף)."
             actions.append("ההסרה בתוקף — לפנות אישית רק אם ביקש/ה ערוץ אחר, או לחכות לתשלום ולסגור את החשבונית")
