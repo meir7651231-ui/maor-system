@@ -2153,3 +2153,30 @@ test('גבי עיצוב 7.12: 🧩/⌛/📅/🛟 נושאים actCustomerId (ש�
   assert.equal(systemNotices([{ ...row, intent: 'settings_changed' }])[0].actCustomerId, undefined);
   assert.equal(ACT_CARDS.size, 4);
 });
+
+import { codeDigits, needsReauth, reauthReady, reauthTitle } from '../src/lib/team.ts';
+
+test('מנהל 706 · אישור-מחדש לפעולות צוות: זיהוי הדרישה מהשרת, תקינות הקלט, כותרת לפי פעולה', () => {
+  // רק 403 שהשרת סימן (X-Gabi-Reauth ⇒ ApiError.reauth) פותח את הטופס — 403 «רק בעל העסק» נשאר סירוב
+  assert.equal(needsReauth({ status: 403, reauth: true }), true);
+  assert.equal(needsReauth({ status: 403, reauth: false }), false);
+  assert.equal(needsReauth({ status: 403 }), false);
+  assert.equal(needsReauth({ status: 422, reauth: true }), false);
+  assert.equal(needsReauth({ status: 401, reauth: true }), false);
+  assert.equal(needsReauth(null), false);
+  assert.equal(needsReauth(new Error('x')), false);
+  assert.equal(codeDigits(' 123 456 '), '123456');
+  assert.equal(reauthReady('pw', '123456'), true);
+  assert.equal(reauthReady('pw', '123 456'), true, 'אפליקציות אימות מציגות את הקוד עם רווח');
+  assert.equal(reauthReady('', '123456'), false);
+  assert.equal(reauthReady('pw', '12345'), false);
+  assert.equal(reauthReady('pw', '1234567'), false);
+  assert.equal(reauthReady('pw', '12345a'), false);
+  assert.equal(reauthReady(' ', '123456'), true, 'סיסמה לא נחתכת — רווח הוא תו חוקי');
+  const u = { id: 2, name: 'דנה', email: 'd@biz.example', role: 'staff' as const, active: true, created_at: '' };
+  assert.equal(reauthTitle(u, 'reset'), 'אישור נוסף: איפוס הכניסה של דנה');
+  assert.equal(reauthTitle(u, 'deactivate'), 'אישור נוסף: השבתת דנה');
+  assert.equal(reauthTitle(u, 'reactivate'), 'אישור נוסף: הפעלה מחדש של דנה');
+  assert.equal(reauthTitle(u, 'owner'), 'אישור נוסף: מינוי דנה לבעל העסק');
+  assert.equal(reauthTitle(u, 'staff'), 'אישור נוסף: הורדת דנה לעובד');
+});

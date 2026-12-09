@@ -26,7 +26,7 @@ from . import dbcrypt
 CONFIRM = "WIPE"
 
 # SQL קבוע (שער האבטחה: בלי f-string). סדר: ילדים לפני הורים בגלל foreign_keys.
-_TABLES = ("sessions", "login_locks", "users", "link_tokens", "drafts", "conversations", "messages",
+_TABLES = ("session_fresh", "sessions", "login_locks", "users", "link_tokens", "drafts", "conversations", "messages",
            "reminder_invoices", "reminders", "plans", "dsr", "invoices", "customers", "business_settings",
            "business_secrets", "orbit_nonces", "orbit_entitlements", "orbit_links",
            "webhook_dedupe", "morning_runs", "restore_hold", "restore_paid_pending", "restore_hold_pending",

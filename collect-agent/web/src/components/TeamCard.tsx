@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store.tsx';
 import { api } from '../api.ts';
 import { failPrefix } from '../lib/failure.ts';
-import { confirmText, groupSecret, ROLE_LABEL, roleButtonLabel, rowActions, teamVisible, type ResetCreds, type TeamAct, type Team, type TeamUser } from '../lib/team.ts';
-import { Button, Card } from './ui.tsx';
+import { codeDigits, confirmText, groupSecret, needsReauth, reauthReady, reauthTitle, ROLE_LABEL, roleButtonLabel, rowActions, teamVisible, type ResetCreds, type TeamAct, type Team, type TeamUser } from '../lib/team.ts';
+import { Button, Card, inputCls } from './ui.tsx';
 
 /** מנהל 328 (פתוח מ-327): ניהול תפקידים והשבתת עובדים — עד היום רק CLI. בעל העסק בלבד; כל שינוי נרשם ביומן
  *  ושולח לבעל העסק התראת «הגדרות רגישות שונו» שמי ששינה לא יכול לסגור בעצמו. אישור בלחיצה שנייה, בלי חלון דפדפן. */
@@ -17,6 +17,14 @@ export function TeamCard() {
   const [creds, setCreds] = useState<ResetCreds | null>(null);
   const credsRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (creds) credsRef.current?.focus(); }, [creds]);
+  // מנהל 706: השרת דורש סיסמה + קוד אימות טריים לפעולות צוות (סשן גנוב לבדו לא מספיק). הפעולה ממתינה כאן עד
+  // האישור; הסיסמה והקוד בזיכרון הרכיב בלבד ומתנקים אחרי כל ניסיון.
+  const [reauth, setReauth] = useState<{ u: TeamUser; act: TeamAct } | null>(null);
+  const [pw, setPw] = useState('');
+  const [code, setCode] = useState('');
+  const [reErr, setReErr] = useState<string | null>(null);
+  const pwRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (reauth) pwRef.current?.focus(); }, [reauth]);
   const show = mode === 'live' && teamVisible(me);
   useEffect(() => {
     if (!show) return;
@@ -27,22 +35,43 @@ export function TeamCard() {
   }, [show]);
   if (!show) return null;
 
-  const run = async (u: TeamUser, act: TeamAct) => {
-    if (armed?.id !== u.id || armed.act !== act) { setArmed({ id: u.id, act }); return; }
-    setBusy(true); setArmed(null);
+  /** מבצע את הפעולה. true = בוצעה · false = נכשלה או ממתינה לאישור-מחדש (הטופס נפתח). */
+  const exec = async (u: TeamUser, act: TeamAct): Promise<boolean> => {
     try {
       if (act === 'reset') {
         const r = await api.resetLogin(u.id);
         setTeam({ users: r.users, me: r.me }); setCreds(r.reset);
         showToast(`✓ הכניסה של ${u.name} אופסה`);
-        setBusy(false);
-        return;
+        return true;
       }
       setTeam(act === 'deactivate' ? await api.deactivate(u.id)
         : act === 'reactivate' ? await api.reactivate(u.id) : await api.setRole(u.id, act));
       showToast(act === 'deactivate' ? `✓ ${u.name} הושבת`
         : act === 'reactivate' ? `✓ ${u.name} הופעל מחדש כעובד` : `✓ ${u.name} עכשיו ${ROLE_LABEL[act]}`);
-    } catch (e) { showFail(failPrefix('לא עודכן', (e as Error).message)); }
+      return true;
+    } catch (e) {
+      if (needsReauth(e)) { setReErr(null); setReauth({ u, act }); return false; }
+      showFail(failPrefix('לא עודכן', (e as Error).message));
+      return false;
+    }
+  };
+
+  const run = async (u: TeamUser, act: TeamAct) => {
+    if (armed?.id !== u.id || armed.act !== act) { setArmed({ id: u.id, act }); return; }
+    setBusy(true); setArmed(null);
+    await exec(u, act);
+    setBusy(false);
+  };
+
+  const closeReauth = () => { setReauth(null); setPw(''); setCode(''); setReErr(null); };
+  const submitReauth = async () => {
+    if (!reauth || !reauthReady(pw, code)) return;
+    const { u, act } = reauth;
+    setBusy(true); setReErr(null);
+    try { await api.reauth(pw, codeDigits(code)); }
+    catch (e) { setPw(''); setCode(''); setReErr((e as Error).message); setBusy(false); pwRef.current?.focus(); return; }
+    closeReauth();
+    await exec(u, act);
     setBusy(false);
   };
 
@@ -85,6 +114,29 @@ export function TeamCard() {
           <p className="text-sm text-amber-950">אם {creds.name} פותח/ת את המסך הזה בטלפון שלו/ה: <a href={creds.otpauth} className="underline font-bold inline-flex min-h-11 items-center" data-testid="team-creds-otpauth">הוספה ישירה לאפליקציית האימות</a></p>
           <Button size="sm" onClick={() => setCreds(null)} data-testid="team-creds-hide">✓ העברתי — הסתרה</Button>
         </div>
+      )}
+      {reauth && (
+        <form role="group" aria-labelledby="team-reauth-h" data-testid="team-reauth" noValidate
+          onSubmit={e => { e.preventDefault(); void submitReauth(); }}
+          className="rounded-xl bg-brand-50 ring-1 ring-brand/40 p-4 space-y-3">
+          <h3 id="team-reauth-h" className="font-extrabold text-ink-900">🔐 {reauthTitle(reauth.u, reauth.act)}</h3>
+          <p className="text-sm text-ink-700">שינוי בצוות דורש את הסיסמה שלכם וקוד חדש מאפליקציית האימות — גם כשאתם כבר מחוברים. כך מי שהשיג גישה למחשב פתוח לא יכול לשנות את הצוות.</p>
+          <label className="block">
+            <span className="block text-sm font-bold text-ink-800 mb-1.5">הסיסמה שלכם</span>
+            <input ref={pwRef} type="password" autoComplete="current-password" value={pw} disabled={busy}
+              onChange={e => setPw(e.target.value)} className={inputCls} dir="ltr" data-testid="team-reauth-pw" />
+          </label>
+          <label className="block">
+            <span className="block text-sm font-bold text-ink-800 mb-1.5">קוד מאפליקציית האימות (6 ספרות)</span>
+            <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={12} value={code} disabled={busy}
+              onChange={e => setCode(e.target.value)} className={`${inputCls} num`} dir="ltr" data-testid="team-reauth-code" />
+          </label>
+          {reErr && <p role="alert" className="text-sm text-critical-ink font-bold" data-testid="team-reauth-error">{reErr}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit" disabled={busy || !reauthReady(pw, code)} data-testid="team-reauth-ok">אישור והמשך</Button>
+            <Button size="sm" type="button" variant="outline" disabled={busy} onClick={closeReauth} data-testid="team-reauth-cancel">ביטול</Button>
+          </div>
+        </form>
       )}
       {team && (
         <ul className="divide-y divide-ink-100" aria-labelledby="team-h" data-testid="team-list">

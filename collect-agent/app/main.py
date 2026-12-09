@@ -28,7 +28,7 @@ from .integrations.base import jstr
 from .ratelimit import RateLimiter, group_for, ip_key
 from .service import SYNC_PAGE_CAP_MSG, CollectService, OwnerOnly, RealDataBlocked, is_page_cap
 from .templates import SLOGAN, TAGLINE
-from .users import Users
+from .users import REAUTH_MIN, Users
 
 # הפעלה 170: `/ui` מבקש בכל רענון (גם אחרי כל פעולה) את `/dashboard` ואת `/reminders` — על 5,000 חשבוניות
 # 2.46MB + 0.5MB, לא דחוסים. JSON כזה נדחס פי ~20 (מפתחות חוזרים). הדחיסה רק לתשובות הגדולות שהדפים טוענים
@@ -202,6 +202,11 @@ class OrbitSecretIn(BaseModel):
 
 class LoginIn(BaseModel):
     email: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+    code: str = Field(max_length=12)
+
+
+class ReauthIn(BaseModel):
     password: str = Field(max_length=200)
     code: str = Field(max_length=12)
 
@@ -441,6 +446,25 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(401, "פרטי ההתחברות או קוד האימות שגויים")
         svc.audit(users.actor(tok) or "user:?", "login", None)   # פסאודונים, לא מייל (critic סבב 10)
         return {"token": tok, "expires_hours": 12}
+
+    @app.post("/auth/reauth", dependencies=auth_dep)
+    def auth_reauth(body: ReauthIn, request: Request):
+        """מנהל 706: אישור-מחדש (סיסמה + קוד אימות של המחובר/ת) ⇒ חלון קצר לפעולות צוות רגישות. לא יוצר סשן.
+        הטוקן המשותף (בלי פרטים אישיים; סגור בבטא) ⇒ 422. כשל נספר לאותן נעילות של הכניסה."""
+        t = security.bearer(request.headers.get("authorization"))
+        actor = request.state.actor
+        if not t or users.actor(t) is None:
+            raise HTTPException(422, "אישור-מחדש שייך לכניסה אישית של עובד/ת")
+        if not users.reauth(t, body.password, body.code, ip=client_ip(request)):
+            svc.audit(actor, "reauth_failed", None)
+            left = users.reauth_locked_for(t, client_ip(request))
+            if left:
+                return JSONResponse({"detail": "יותר מדי ניסיונות. האישור ננעל זמנית"},
+                                    status_code=429, headers={"Retry-After": str(left)})
+            # 403 ולא 401 — 401 עם טוקן מנתק את הממשק («תוקף הכניסה פג»); כאן הסשן תקף, רק האישור נכשל
+            raise HTTPException(403, "הסיסמה או קוד האימות שגויים")
+        svc.audit(actor, "reauth", None)
+        return {"ok": True, "minutes": REAUTH_MIN}
 
     @app.get("/auth/me", dependencies=auth_dep)
     def auth_me(request: Request):
@@ -1467,6 +1491,17 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         a = request.state.actor
         return int(a.split(":", 1)[1]) if isinstance(a, str) and a.startswith("user:") else None
 
+    def _fresh_auth(request: Request) -> None:
+        """מנהל 706 (שורש QQQQQQQQ + RRRRRRRR + SSSSSSSS): סשן גנוב לבדו לא מנהל את הצוות — הורדה / קידום /
+        השבתה / הפעלה מחדש / איפוס כניסה דורשים סיסמה + קוד אימות מהדקות האחרונות (כניסה טרייה או
+        POST /auth/reauth). הטוקן המשותף פטור: אין לו פרטים אישיים, והוא סגור בבטא (REQUIRE_USER_LOGIN=1)."""
+        t = security.bearer(request.headers.get("authorization"))
+        if request.state.actor == "owner" or (t and users.fresh(t)):
+            return
+        svc.audit(request.state.actor, "reauth_required", {"path": request.url.path.rsplit("/", 1)[-1]})
+        raise HTTPException(403, "לפעולה הזאת צריך לאשר שוב סיסמה וקוד אימות",
+                            headers={"X-Gabi-Reauth": "required"})
+
     @app.get("/team", dependencies=auth)
     def team(request: Request):
         _owner_only(request, "רואה את רשימת העובדים")
@@ -1475,6 +1510,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/team/{uid}/role", dependencies=auth)
     async def team_role(uid: int, request: Request):
         _owner_only(request, "משנה תפקידים")
+        _fresh_auth(request)
         try:
             body = jsonsafe.loads(await request.body())
         except _BAD_JSON:
@@ -1501,6 +1537,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     @app.post("/team/{uid}/deactivate", dependencies=auth)
     def team_deactivate(uid: int, request: Request):
         _owner_only(request, "משבית עובדים")
+        _fresh_auth(request)
         try:
             r = users.deactivate_id(uid, actor=request.state.actor)
         except KeyError:
@@ -1519,6 +1556,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def team_reactivate(uid: int, request: Request):
         """מנהל 329: עובד שהושבת בטעות/חזר — בלי CLI. חוזר כעובד; התראה לבעל העסק שהמפעיל לא סוגר."""
         _owner_only(request, "מפעיל עובדים מחדש")
+        _fresh_auth(request)
         try:
             r = users.reactivate_id(uid, actor=request.state.actor)
         except KeyError:
@@ -1537,6 +1575,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         בעל העסק בלבד; סיסמה זמנית + סוד אימות חדשים מוחזרים **פעם אחת** (no-store), הישנים מתים, כל הכניסות
         נותקו; audit + יומן שלילות (Users.reset_credentials) והתראה רגישה שהמאפס לא סוגר בעצמו."""
         _owner_only(request, "מאפס כניסה של עובדים")
+        _fresh_auth(request)
         actor = request.state.actor
         try:
             r = users.reset_credentials_id(uid, actor=actor)

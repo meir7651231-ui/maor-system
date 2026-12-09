@@ -22,6 +22,9 @@ MAX_FAILS_GLOBAL = 50    # לחשבון מכל המקורות יחד (התקפה
 LOCK_MIN = 15
 MIN_PW = 10
 ROLES = ("owner", "staff")
+# מנהל 706 (שורש QQQQQQQQ + RRRRRRRR + SSSSSSSS — סשן גנוב): פעולות צוות רגישות דורשות הוכחה **טרייה** של
+# סיסמה + קוד אימות. כניסה / אישור-מחדש (POST /auth/reauth) פותחים חלון קצר לסשן הזה בלבד; אחריו — 403.
+REAUTH_MIN = 5
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -35,6 +38,8 @@ CREATE TABLE IF NOT EXISTS login_locks (
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
   expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS session_fresh (
+  token_hash TEXT PRIMARY KEY, until REAL NOT NULL);
 """
 
 
@@ -462,7 +467,67 @@ class Users:
         self.db.x("INSERT INTO sessions VALUES(?,?,?)",
                   (token_hash(tok), u["id"], (now + timedelta(hours=SESSION_HOURS)).isoformat()))
         self.purge_expired_sessions()
+        self._mark_fresh(tok, now)   # מנהל 706: כניסה = הוכחה טרייה של סיסמה + קוד
         return tok
+
+    # ---------- מנהל 706: אישור-מחדש (סיסמה + קוד) לפעולות צוות רגישות ----------
+    def _mark_fresh(self, token: str, now: datetime) -> None:
+        """חלון REAUTH_MIN לסשן הזה. `until` כשניות epoch ⇒ השוואה ב-SQL בלי תלות באזור זמן. שורות שפגו / של סשן
+        שכבר לא קיים (logout, השבתה, איפוס, שחזור) נמחקות כאן — הטבלה לא צוברת גיבובי טוקנים."""
+        ts = now.timestamp()
+        with self.db.batch():
+            self.db.x("DELETE FROM session_fresh WHERE until<=? OR token_hash NOT IN "
+                      "(SELECT token_hash FROM sessions)", (ts,))
+            self.db.x("INSERT OR REPLACE INTO session_fresh(token_hash, until) VALUES(?,?)",
+                      (token_hash(token), ts + REAUTH_MIN * 60))
+
+    def fresh(self, token: str) -> bool:
+        """הסשן תקף (עובד פעיל, לא פג) **וגם** הוכיח סיסמה + קוד ב-REAUTH_MIN הדקות האחרונות."""
+        if self.actor(token) is None:
+            return False
+        r = self.db.one("SELECT until FROM session_fresh WHERE token_hash=?", (token_hash(token),))
+        try:
+            return r is not None and float(r["until"]) > self._now().timestamp()
+        except (TypeError, ValueError):   # ערך פגום (DB שנערך ידנית) ⇒ לא טרי
+            return False
+
+    def reauth(self, token: str, password: str, code: str, ip: str = "") -> bool:
+        """סיסמה + קוד אימות של **בעל/ת הסשן** ⇒ חלון טרי חדש. אותם מונים ונעילות כמו login (כשל כאן נספר לנעילת
+        (חשבון, IP) ולנעילה הגלובלית; נעילה פעילה ⇒ False גם עם פרטים נכונים), וקוד TOTP חד-פעמי (totp_last).
+        לא יוצר סשן ולא מאריך את תוקף הקיים. סשן לא תקף ⇒ False."""
+        if self.actor(token) is None:
+            return False
+        u = self.db.one("SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+                        (token_hash(token),))
+        if u is None:
+            return False
+        now = self._now()
+        lk = _lock_key(u["email"])
+        ll = self.db.one("SELECT * FROM login_locks WHERE email=? AND ip=?", (lk, ip))
+        if ll and ll["locked_until"] and datetime.fromisoformat(ll["locked_until"]) > now:
+            return False
+        if u["locked_until"] and datetime.fromisoformat(u["locked_until"]) > now:
+            return False
+        ok = u["active"] and check_pw(password, u["pw_hash"])
+        counter = totp.verify(self._secret(u), code, now.timestamp(),
+                              last_counter=u["totp_last"]) if ok else None
+        if counter is None:
+            until = (now + timedelta(minutes=LOCK_MIN)).isoformat()
+            self.db.x("UPDATE users SET "
+                      "fails=CASE WHEN fails+1>=? THEN 0 ELSE fails+1 END, "
+                      "locked_until=CASE WHEN fails+1>=? THEN ? ELSE locked_until END WHERE id=?",
+                      (MAX_FAILS_GLOBAL, MAX_FAILS_GLOBAL, until, u["id"]))
+            self._fail_ip(lk, ip, ll, now)
+            return False
+        if not self.db.update("UPDATE users SET fails=0, locked_until=NULL, totp_last=? "
+                              "WHERE id=? AND totp_last<? AND active=1", (counter, u["id"], counter)):
+            self._fail_ip(lk, ip, ll, now)
+            return False
+        self.db.x("DELETE FROM login_locks WHERE email=? AND ip=?", (lk, ip))
+        if self.actor(token) is None:   # הסשן נמחק בינתיים (השבתה / איפוס במקביל) ⇒ אין מה לרענן
+            return False
+        self._mark_fresh(token, now)
+        return True
 
     def purge_expired_sessions(self) -> int:
         """מנהל 595 (ביקורת 384): סשן שפג לא נמחק מעולם — רק logout/השבתה מחקו. השורות (גיבוב הטוקן) הצטברו
@@ -504,6 +569,12 @@ class Users:
         left = (datetime.fromisoformat(ll["locked_until"]) - self._now()).total_seconds()
         return max(0, int(left) + 1) if left > 0 else 0
 
+    def reauth_locked_for(self, token: str, ip: str) -> int:
+        """שניות עד שחרור נעילת (חשבון, IP) של בעל/ת הסשן, או 0 — ל-429 של POST /auth/reauth."""
+        r = self.db.one("SELECT u.email FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+                        (token_hash(token),))
+        return self.ip_locked_for(r["email"], ip) if r else 0
+
     def whoami(self, token: str) -> dict | None:
         """לממשק בלבד (לא ליומנים): השחקן + שם התצוגה של העובד המחובר."""
         actor = self.actor(token)
@@ -538,6 +609,7 @@ class Users:
         return f"user:{r['id']}"
 
     def logout(self, token: str) -> None:
+        self.db.x("DELETE FROM session_fresh WHERE token_hash=?", (token_hash(token),))
         self.db.x("DELETE FROM sessions WHERE token_hash=?", (token_hash(token),))
 
     def deactivate(self, email: str, actor: str = "cli") -> None:

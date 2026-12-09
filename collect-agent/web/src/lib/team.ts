@@ -53,3 +53,19 @@ export function confirmText(u: TeamUser, act: TeamAct): string {
 
 /** מפתח האימות בקבוצות של 4 — להקלדה ידנית באפליקציית האימות בלי לטעות. */
 export const groupSecret = (sec: string) => sec.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ');
+
+/** מנהל 706: פעולות צוות רגישות דורשות סיסמה + קוד אימות מהדקות האחרונות (השרת: 403 + X-Gabi-Reauth ⇒ ApiError.reauth).
+ *  סשן גנוב לבדו לא מנהל את הצוות. טהור. */
+export const needsReauth = (e: unknown): boolean => !!e && (e as { status?: unknown }).status === 403 && (e as { reauth?: unknown }).reauth === true;
+
+/** קוד האימות כפי שיישלח: בלי רווחים (אפליקציות מציגות «123 456»). */
+export const codeDigits = (code: string) => code.replace(/\s+/g, '');
+
+/** אפשר לשלוח את האישור: יש סיסמה, והקוד 6 ספרות בדיוק. */
+export const reauthReady = (password: string, code: string) => password.length > 0 && /^\d{6}$/.test(codeDigits(code));
+
+export function reauthTitle(u: TeamUser, act: TeamAct): string {
+  const what = act === 'reset' ? `איפוס הכניסה של ${u.name}` : act === 'deactivate' ? `השבתת ${u.name}`
+    : act === 'reactivate' ? `הפעלה מחדש של ${u.name}` : act === 'owner' ? `מינוי ${u.name} לבעל העסק` : `הורדת ${u.name} לעובד`;
+  return `אישור נוסף: ${what}`;
+}

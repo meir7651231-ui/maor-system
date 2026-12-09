@@ -23,7 +23,9 @@ export class ApiError extends Error {
   already: string | null;
   /** הפעלה 149: השרת סימן (X-Gabi-Stale) שהאישור נשלח על נוסח ישן ⇒ הממשק טוען את התצוגה המקדימה מחדש. */
   stale: boolean;
-  constructor(msg: string, status: number, already: string | null = null, stale = false) { super(msg); this.status = status; this.already = already; this.stale = stale; }
+  /** מנהל 706: השרת סימן (403 + X-Gabi-Reauth) שהפעולה דורשת אישור-מחדש של סיסמה + קוד אימות. לא כשל — המסך מבקש ומנסה שוב. */
+  reauth: boolean;
+  constructor(msg: string, status: number, already: string | null = null, stale = false) { super(msg); this.status = status; this.already = already; this.stale = stale; this.reauth = false; }
 }
 const session = (): Storage | undefined => { try { return sessionStorage; } catch { return undefined; } };
 
@@ -53,6 +55,8 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
     try { const b = await r.json(); detail = typeof b.detail === 'string' ? b.detail : b.detail == null ? '' : JSON.stringify(b.detail); } catch { /* גוף לא-JSON */ }
     if (write && writeOutcomeUnknown(r.status, detail)) apiEvents.writeUnknown?.();
     const msg = failureText(r.status, detail, write);
+    // מנהל 706: 403 + X-Gabi-Reauth ⇒ לא סירוב סופי — המסך מבקש סיסמה + קוד ומנסה שוב
+    if (r.status === 403 && r.headers.get('X-Gabi-Reauth') === 'required') { const e = new ApiError(msg, 403); e.reauth = true; throw e; }
     throw new ApiError(msg, r.status, r.status === 409 ? r.headers.get('X-Gabi-Already') : null, r.status === 409 && r.headers.get('X-Gabi-Stale') === 'preview');
   }
   return r.json() as Promise<T>;
@@ -225,6 +229,8 @@ export const api = {
   reactivate: (uid: number) => j<Team>(`/team/${uid}/reactivate`, { method: 'POST' }),
   /** Grok 8.12 (מבקר 382): איפוס כניסה לעובד/ת אחר/ת — בעל העסק בלבד; 422 לעצמכם / למושבת/ת */
   resetLogin: (uid: number) => j<TeamReset>(`/team/${uid}/reset-login`, { method: 'POST' }),
+  /** מנהל 706: אישור-מחדש (סיסמה + קוד אימות של המחובר/ת) ⇒ חלון קצר לפעולות צוות רגישות. 403 = שגוי · 429 = ננעל זמנית */
+  reauth: (password: string, code: string) => j<{ ok: boolean; minutes: number }>('/auth/reauth', { method: 'POST', body: JSON.stringify({ password, code }) }),
   ownerDone: (id: number) => j<unknown>(`/owner/inbox/${id}/done`, { method: 'POST' }),
   /** critic סבב 192 (q22-04): הכרעה על DSN שלא אומת — confirm=true ⇒ הכתובת נחסמת למייל · false ⇒ המיילים חוזרים */
   /** הכרעת ראש צוות q21-19: approve=true ⇒ ההשהיה עד המועד המבוקש · false ⇒ נשאר 14 יום, ואז התזכורות חוזרות */

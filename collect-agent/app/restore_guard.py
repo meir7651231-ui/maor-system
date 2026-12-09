@@ -198,6 +198,8 @@ def sessions_clear(conn) -> int:
     גיבוי ישן בלי הטבלה ⇒ 0."""
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
         return 0
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_fresh'").fetchone():
+        conn.execute("DELETE FROM session_fresh")   # מנהל 706: חלון האישור-מחדש לא חוזר מגיבוי
     return conn.execute("DELETE FROM sessions").rowcount or 0
 
 
