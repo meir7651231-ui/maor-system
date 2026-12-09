@@ -185,7 +185,16 @@ def _install_log_redaction() -> None:
 
 
 _UNSUB_INVALID = ("<h1>הקישור אינו תקף</h1><p>ייתכן שהקישור הועתק חלקית או שכבר אינו בשימוש. "
-                  "כדי להפסיק תזכורות — השיבו «הסר» להודעה או פנו ישירות לבעל העסק.</p>")
+                  "כדי להפסיק תזכורות — השיבו «הסר» להודעה או פנו ישירות לבעל העסק.</p>"
+                  '<section class="en" lang="en" dir="ltr"><h2>This link is not valid</h2>'
+                  "<p>It may have been copied only in part, or it is no longer in use. To stop the reminders, "
+                  "reply STOP to the message or contact the business directly.</p></section>")
+
+
+def _unsub_en(title: str, text: str) -> str:
+    """גבי עיצוב 9.12: לקוח שכתב באנגלית מקבל «To opt out: <קישור>» (מנהל 698) ונוחת כאן — העמוד היה בעברית
+    בלבד. קטע אנגלי קצר אחרי העברית (lang/dir משלו). הטקסט המשפטי (פרטיות, «למה קיבלתם») נשאר בעברית."""
+    return f'<section class="en" lang="en" dir="ltr"><h2>{title}</h2><p>{text}</p></section>'
 
 
 def _unsub_page(body: str, status: int = 200) -> HTMLResponse:
@@ -1070,7 +1079,13 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             f"<p>{legal.why_you_got_this(biz)}</p>"
             "<p>להפסיק לקבל תזכורות אוטומטיות על חשבוניות? ההסרה חלה על כל הערוצים (SMS ומייל). "
             "החשבונית עצמה לא נמחקת, ובעל העסק עשוי לפנות אליכם אישית.</p>"
-            '<form method="post"><button type="submit" class="b p">כן, הסירו אותי</button></form>'
+            + _unsub_en(f"Stop payment reminders from <bdi>{html_escape(biz)}</bdi>",
+                        "Do you want to stop receiving automated reminders about invoices? This applies to all "
+                        "channels (SMS and email). The invoice itself is not deleted, and the business may still "
+                        "contact you personally.")
+            + '<form method="post"><button type="submit" class="b p">כן, הסירו אותי'
+            '<span lang="en" dir="ltr" style="display:block;font-weight:600">Yes, unsubscribe me</span>'
+            '</button></form>'
             + legal.privacy_html(biz) + legal.draft_footer())
 
     @app.post("/u/{token}")
@@ -1100,6 +1115,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         biz = html_escape(svc.s.business_name)
         return _unsub_page(f"<h1 style='font-size:20px'>הוסרתם</h1><p>לא יישלחו אליכם עוד "
                            f"תזכורות אוטומטיות מטעם {biz}. בעל העסק ייצור קשר במידת הצורך.</p>"
+                           + _unsub_en("You have been unsubscribed",
+                                       f"<bdi>{biz}</bdi> will not send you any more automated reminders. "
+                                       "The business will contact you personally if needed.")
                            + legal.draft_footer())
 
     # ---------- הגדרות עסק (תיאום עם web/: מסך הגדרות) ----------
@@ -1682,6 +1700,9 @@ _PAGE = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
          'form{{margin:0}}select{{font:inherit;padding:8px;min-height:48px;border-radius:8px;width:100%;margin-top:8px;'
          'background:var(--card);color:var(--ink);border:1px solid var(--line)}}'
          '.f{{margin-top:18px;font-size:12px;color:var(--muted)}}'
+         # גבי עיצוב 9.12: קטע אנגלי בעמודי /u/ (ללקוח שקיבל «To opt out:») — שמאל-לימין, מופרד בקו
+         '.en{{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);text-align:left}}'
+         '.en h2{{font-size:17px;margin:0 0 4px}}.en p{{margin:0 0 8px}}'
          # הפעלה 188: קישור «לתשלום» לכל חשבונית בהודעה מאוחדת — יעד-לחיצה 40px במובייל (היה 17)
          '.l{{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;color:var(--brand)}}'
          # הפעלה 207 (בדיקת עין של server-p-mobile.png): ב-390px השורה נשברה באמצע («· לתשלום» בשורה לבד,
