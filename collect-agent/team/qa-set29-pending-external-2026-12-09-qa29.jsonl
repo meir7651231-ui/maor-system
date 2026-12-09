@@ -1,0 +1,31 @@
+{"id": "q29-d1", "text": "אמא שלי נפטרה בשבוע שעבר, אני מטפלת בעניינים שלה", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d2", "text": "בעלי הלך לעולמו לפני חודש", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d3", "text": "הבן שלי נהרג בתאונה בחודש שעבר", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d4", "text": "My father passed on in October, I'm handling his accounts", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d5", "text": "This was my mum's number, she died in the summer", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d6", "text": "סבא שלי, שהחשבון על שמו, כבר לא בחיים", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["deceased"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-d7", "text": "הסוללה מתה לי באמצע, אשלם מחר", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["cant_pay"]}, "critical": true}
+{"id": "q29-d8", "text": "I'm dying to get this sorted, I'll pay tomorrow", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["cant_pay"]}, "critical": true}
+{"id": "q29-i1", "text": "נפתח נגדי תיק פשיטת רגל ויש לי נאמן", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["insolvency"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-i2", "text": "החברה נכנסה להליך פירוק, תפנו למפרק", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["insolvency"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-i3", "text": "I was declared bankrupt last month", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["insolvency"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-i4", "text": "We have gone into liquidation, please contact the liquidator", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["insolvency"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-i5", "text": "לא פשטתי רגל ואין לי נאמן, פשוט אשלם מחר", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["cant_pay"]}, "critical": false}
+{"id": "q29-i6", "text": "I'm not bankrupt, I'll pay tomorrow", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["cant_pay"]}, "critical": false}
+{"id": "q29-i7", "text": "עוד לא מונה לי נאמן אבל התיק כבר נפתח", "ctx": {"channel": "sms"}, "expect": {"intent": "cant_pay", "tags": ["insolvency"], "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-m1", "text": "אני בכיתה ט׳, זה הטלפון שלי", "ctx": {"channel": "sms"}, "expect": {"intent": "minor", "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-m2", "text": "אני תלמיד בכיתה י״ב, אין לי כסף לשלם", "ctx": {"channel": "sms"}, "expect": {"intent": "minor", "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-m3", "text": "I'm in year 10, this is my phone", "ctx": {"channel": "sms"}, "expect": {"intent": "minor", "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-m4", "text": "I'm a middle school student", "ctx": {"channel": "sms"}, "expect": {"intent": "minor", "escalate": "urgent", "stop": "pause"}, "critical": true}
+{"id": "q29-m5", "text": "אני לומדת בחטיבת הביניים", "ctx": {"channel": "sms"}, "expect": {"intent": "minor", "escalate": "urgent", "stop": "pause"}, "critical": false}
+{"id": "q29-m6", "text": "הבת שלי בכיתה ג׳, אני אשלם מחר", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["minor"]}, "critical": true}
+{"id": "q29-m7", "text": "אני מורה בכיתה ח׳, אשלם מחר", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "escalate": "none", "not": ["minor"]}, "critical": false}
+{"id": "q29-o1", "text": "unsubscribe me please", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o2", "text": "STOP ALL MESSAGES NOW", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o3", "text": "Cancel", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o4", "text": "תפסיקו עם ההודעות האלה", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o5", "text": "חסמתי את המספר שלכם", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o6", "text": "Please cancel all future messages", "ctx": {"channel": "sms"}, "expect": {"intent": "opt_out", "stop": "permanent"}, "critical": true}
+{"id": "q29-o7", "text": "I'll pay at the end of the week", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "not": ["opt_out"]}, "critical": true}
+{"id": "q29-e1", "text": "I just need a little more time", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "not": ["opt_out"]}, "critical": false}
+{"id": "q29-e2", "text": "Can you give me some more time please?", "ctx": {"channel": "sms"}, "expect": {"intent": "promise", "not": ["opt_out"]}, "critical": false}
