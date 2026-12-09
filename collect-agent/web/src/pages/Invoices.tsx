@@ -14,7 +14,7 @@ import { failPrefix } from '../lib/failure.ts';
 import { found } from '../lib/search.ts';
 import { api } from '../api.ts';
 import { invoicesSourceLine } from '../lib/settings.ts';
-import { dataExportDoneText, dataExportFileName, downloadJson, exportOwnerOnly, reviewBeforeHandover, type ReviewItem } from '../lib/dataExport.ts';
+import { dataExportDoneText, dataExportFileName, dataExportToast, downloadJson, exportOwnerOnly, privacyRequestsWithheld, reviewBeforeHandover, withheldCountText, type ReviewItem } from '../lib/dataExport.ts';
 import { showScrollHint } from '../lib/scrollHint.ts';
 import { auditCustomerHref } from '../lib/auditLog.ts';
 
@@ -27,7 +27,7 @@ export function Invoices() {
   // מנהל 310: ייצוא בקשת עיון — מזהה הלקוח שההורדה שלו בדרך (מונע לחיצה כפולה)
   const [exporting, setExporting] = useState<number | null>(null);
   // מנהל 585 (RRRR): הודעות «לבדוק לפני מסירה» מהייצוא האחרון — נשארות על המסך עד סגירה ידנית
-  const [review, setReview] = useState<{ name: string; items: ReviewItem[] } | null>(null);
+  const [review, setReview] = useState<{ name: string; items: ReviewItem[]; withheld: number } | null>(null);
   const exportData = async (cid: number, name: string) => {
     if (exporting !== null) return;
     setExporting(cid);
@@ -36,8 +36,10 @@ export function Invoices() {
       downloadJson(dataExportFileName(cid, today), data);
       // מנהל 585 (RRRR): `review_before_handover` (582) מוצג לבעל העסק לפני המסירה — לא רק בתוך הקובץ
       const review = reviewBeforeHandover(data);
-      setReview(review.length ? { name, items: review } : null);
-      showToast(dataExportDoneText(name, review.length));
+      // מנהל 715: בקשות פרטיות שלא נמסרו בקובץ (`privacy_requests_withheld`, 714) — גם הן על המסך לפני המסירה
+      const withheld = privacyRequestsWithheld(data);
+      setReview(review.length || withheld ? { name, items: review, withheld } : null);
+      showToast(withheld ? dataExportToast(name, review.length, withheld) : dataExportDoneText(name, review.length));
     }
     catch (e) { showFail(failPrefix('הייצוא לא בוצע', (e as Error).message)); }
     finally { setExporting(null); }
@@ -117,10 +119,18 @@ export function Invoices() {
       {review && <div role="alert" data-testid="export-review" className="rounded-2xl bg-amber-50 ring-1 ring-inset ring-amber-200 p-4 text-sm text-amber-900">
         <div className="flex items-start gap-3">
           <div className="flex-1">
-            <b>לפני שמוסרים את הקובץ של {review.name}:</b> {review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} לבדיקה ידנית.
-            {review.items.some(r => !r.ownerNote) && <> הודעות שנשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי» — ייתכן שנכתבו ע״י אדם אחר.</>}
-            {' '}פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
-            <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
+            <b>לפני שמוסרים את הקובץ של {review.name}:</b>
+            {review.items.length > 0 && <>
+              {' '}{review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} לבדיקה ידנית.
+              {review.items.some(r => !r.ownerNote) && <> הודעות שנשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי» — ייתכן שנכתבו ע״י אדם אחר.</>}
+              {' '}פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
+              <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
+            </>}
+            {review.withheld > 0 && <p data-testid="export-review-withheld" className={review.items.length > 0 ? 'mt-2' : 'mt-1'}>
+              <b>{withheldCountText(review.withheld)} בקובץ</b> (עיון / תיקון / מחיקה): {review.withheld === 1 ? 'היא הגיעה' : 'הן הגיעו'} מהכתובת
+              שסומנה «מספר שגוי», כנראה מאדם אחר. אם הלקוח/ה שלח/ה {review.withheld === 1 ? 'אותה' : 'אותן'} בעצמו/ה — אמרו זאת כשמוסרים את הקובץ
+              (המספר בשדה <span className="num">privacy_requests_withheld</span>; הבקשות עצמן במסך «תשובות לקוחות»).
+            </p>}
           </div>
           <button type="button" data-testid="export-review-close" onClick={() => setReview(null)} aria-label="סגירת ההודעה" className="min-h-11 min-w-11 rounded-lg font-bold hover:bg-amber-100 cursor-pointer">✕</button>
         </div>

@@ -25,7 +25,8 @@ defaults:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # מנהל 715: pytest סדרתי מלא = 10–13.5 דק׳ (20.7K בדיקות) ⇒ 15 דק׳ היו על הקצה. 25 דק׳ = מרווח, עדיין נכשל על תקיעה.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -121,7 +122,9 @@ jobs:
       - name: בדיקות SQLCipher אמיתיות (המודול מותקן ⇒ אין skip)
         run: python -m pytest -q -rs --basetemp="$RUNNER_TEMP/pytest-base-cipher" tests/test_db_encryption.py tests/test_backup.py tests/test_wipe.py tests/test_bench_dashboard.py tests/test_dashboard_sent_channels.py tests/test_messages_history_indexes.py tests/test_reminders_batched.py
       - name: pytest מלא (הדגל כבוי — התקנת המודול לבדה לא משנה התנהגות)
-        run: python -m pytest -q --basetemp="$RUNNER_TEMP/pytest-base-full"
+        # מנהל 715: הריצה הסדרתית כאן ארכה 13.5 דק׳ וה-job חצה את 15 הדק׳ (ריצה על 228a9dee בוטלה ב-smoke).
+        # הריצה הסדרתית המלאה נשארת ב-job ‏`test` (תופסת תלות בסדר); כאן במקביל (xdist, נעול ב-requirements-dev.lock).
+        run: python -m pytest -q -n auto --basetemp="$RUNNER_TEMP/pytest-base-full"
       - name: שומר-עץ — pytest עם המודול לא השאיר קבצים בפרויקט
         run: python3 -I scripts/tree_guard.py check "$RUNNER_TEMP/tree-before.txt"
       - name: הדגמה מקצה לקצה עם DB_ENCRYPTION=sqlcipher

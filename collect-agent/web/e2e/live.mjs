@@ -307,6 +307,30 @@ try {
       ok(!JSON.stringify(got).includes('unsub_token'), 'קובץ הייצוא חושף unsub_token');
       console.log(`  ✓ ייצוא בקשת עיון: ${dl.suggestedFilename()}`);
     }
+    // מנהל 715: `privacy_requests_withheld` (714) — בקשות פרטיות שלא נמסרו בקובץ מוצגות לבעל העסק לפני המסירה
+    {
+      ok(await p.getByTestId('export-review-withheld').count() === 0, 'שורת «בקשות שלא נכללו» מוצגת בלי שהשרת דיווח עליהן');
+      await p.route('**/customers/*/data', async route => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), review_before_handover: [], privacy_requests_withheld: 2 } });
+      });
+      const [dl] = await Promise.all([p.waitForEvent('download'), p.getByTestId('data-export').first().click()]);
+      await dl.path();
+      const w = p.getByTestId('export-review-withheld');
+      await w.waitFor();
+      const wt = (await w.textContent()).replace(/\s+/g, ' ');
+      ok(wt.includes('2 בקשות פרטיות לא נכללו בקובץ') && wt.includes('מספר שגוי'), 'שורת הבקשות שלא נכללו: ' + wt);
+      const box = p.getByTestId('export-review');
+      ok(await box.getAttribute('role') === 'alert', 'האזהרה לא מוכרזת לקורא מסך');
+      ok(!(await box.textContent()).includes('לבדיקה ידנית'), 'הוצגו «הודעות לבדיקה» כשאין כאלה');
+      ok(await p.getByText(/זה כל המידע/).count() === 0, 'הטוסט אומר «זה כל המידע» כשיש בקשות שלא נכללו');
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'גלישה אופקית עם האזהרה');
+      if (out) await p.screenshot({ path: `${out}/live-01f-export-withheld.png` });
+      await p.getByTestId('export-review-close').click();
+      ok(await box.count() === 0, 'האזהרה לא נסגרה');
+      await p.unroute('**/customers/*/data');
+      console.log('  ✓ ייצוא: «2 בקשות פרטיות לא נכללו בקובץ» מוצג לפני המסירה');
+    }
     await p.goto(base + '/app/#/dashboard');
     await p.getByTestId('needs-you').waitFor();
     console.log(`  ✓ סינון «מושהים (${want.length})» בטבלת החשבוניות`);

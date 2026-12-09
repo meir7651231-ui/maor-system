@@ -54,9 +54,27 @@ export function reviewBeforeHandover(data: unknown): ReviewItem[] {
   });
 }
 
+/** מנהל 715 (מ-714): `privacy_requests_withheld` = כמה בקשות פרטיות (עיון / תיקון / מחיקה) **לא נמסרו** בקובץ כי הגיעו
+ *  מהכתובת שענתה «מספר שגוי» (של אדם אחר). המספר היה רק בתוך הקובץ — בעל העסק לא ידע שחסרה שורה.
+ *  רק מספר שלם חיובי אמיתי (לא "2" / true / שבר / שלילי); כל השאר ⇒ 0 (שרת ישן ⇒ המסך ביט-זהה). */
+export function privacyRequestsWithheld(data: unknown): number {
+  const n = (data as { privacy_requests_withheld?: unknown } | null)?.privacy_requests_withheld;
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : 0;
+}
+export function withheldCountText(n: number): string {
+  return n === 1 ? 'בקשת פרטיות אחת לא נכללה' : `${n} בקשות פרטיות לא נכללו`;
+}
+
 /** הודעת הסיום אחרי ההורדה: «זה כל המידע» רק כשאין מה לבדוק; אחרת — אזהרה לפני מסירה. */
 export function dataExportDoneText(name: string, reviewCount: number): string {
   if (reviewCount <= 0) return `הקובץ של ${name} ירד — זה כל המידע ששמור עליו/ה בגבי`;
   const n = reviewCount === 1 ? 'הודעה אחת' : `${reviewCount} הודעות`;
   return `הקובץ של ${name} ירד — לפני שמוסרים אותו: ${n} לבדיקה ידנית`;
+}
+/** מנהל 715: יש בקשות שלא נמסרו ⇒ לעולם לא «זה כל המידע». בלי בקשות כאלה — הטקסט של `dataExportDoneText` כמו שהוא. */
+export function dataExportToast(name: string, reviewCount: number, withheld: number): string {
+  if (withheld <= 0) return dataExportDoneText(name, reviewCount);
+  const w = withheldCountText(withheld);
+  if (reviewCount <= 0) return `הקובץ של ${name} ירד — לפני שמוסרים אותו: ${w} בקובץ`;
+  return `${dataExportDoneText(name, reviewCount)}; ${w} בקובץ`;
 }

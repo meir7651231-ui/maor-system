@@ -2040,6 +2040,25 @@ test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהש�
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /אדם אחר/);   // לא כל פריט הוא «מספר שגוי»
 });
 
+import { privacyRequestsWithheld, withheldCountText, dataExportToast } from '../src/lib/dataExport.ts';
+test('מנהל 715: בקשות פרטיות שלא נמסרו בקובץ (`privacy_requests_withheld`) — מספר אמיתי בלבד, ולעולם לא «זה כל המידע»', () => {
+  assert.equal(privacyRequestsWithheld({ privacy_requests_withheld: 2 }), 2);
+  // שרת ישן / קלט שבור ⇒ 0 (המסך ביט-זהה)
+  for (const bad of [undefined, null, 0, -1, 1.5, '2', true, NaN, Infinity, [2], {}])
+    assert.equal(privacyRequestsWithheld({ privacy_requests_withheld: bad }), 0, String(bad));
+  assert.equal(privacyRequestsWithheld(null), 0);
+  assert.equal(privacyRequestsWithheld({}), 0);
+  assert.equal(withheldCountText(1), 'בקשת פרטיות אחת לא נכללה');
+  assert.equal(withheldCountText(3), '3 בקשות פרטיות לא נכללו');
+  // בלי בקשות שלא נמסרו ⇒ בדיוק הטקסט הקודם
+  assert.equal(dataExportToast('דנה', 0, 0), dataExportDoneText('דנה', 0));
+  assert.equal(dataExportToast('דנה', 2, 0), dataExportDoneText('דנה', 2));
+  // יש כאלה ⇒ לא «זה כל המידע», גם כשאין הודעות לבדיקה
+  assert.doesNotMatch(dataExportToast('דנה', 0, 1), /זה כל המידע/);
+  assert.match(dataExportToast('דנה', 0, 1), /לפני שמוסרים אותו: בקשת פרטיות אחת לא נכללה בקובץ/);
+  assert.match(dataExportToast('דנה', 2, 3), /2 הודעות לבדיקה ידנית; 3 בקשות פרטיות לא נכללו בקובץ/);
+});
+
 import { closedMeanwhileNote, splitConfirmResult } from '../src/lib/dueEstimate.ts';
 test('מנהל 596: «נסגרה בינתיים» — already_closed לא נספר כנשמר ומוצג בשמו', () => {
   // שרת ישן (אין already_closed) ⇒ הכול נשמר, הטוסט ביט-זהה
