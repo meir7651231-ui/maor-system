@@ -5316,7 +5316,7 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
-    return _english_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+    return _english_gate(text, ctx, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
 
 
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -5530,11 +5530,42 @@ _BARE_STOP_SK = re.compile(r"\W*(?:stop|unsubscribe|remove(?: me)?)\W*", re.IGNO
 
 
 # בקשת הסרה בשפה זרה — רשימה קצרה ושמרנית. אין כאן "תמיכה" בשפה: רק לא ממשיכים לשלוח למי שביקש.
-_FOREIGN_STOP = re.compile(
-    r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)|stop"
+_FOREIGN_STOP_SRC = (
+    r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)"
     r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى"
     # מנהל 720: אמהרית — «עצור/עצרו», «אל תשלח/ו», «אל תכתבו», «אל תתקשרו». רשימה קצרה; כל השאר ⇒ PAUSE.
-    r"|አቁም|አቁሙ|አትላክ|አትላኩ|አትጻፉ|አትፃፉ|አትደውሉ", re.IGNORECASE)
+    r"|አቁም|አቁሙ|አትላክ|አትላኩ|አትጻፉ|አትፃፉ|አትደውሉ")
+_FOREIGN_STOP = re.compile(_FOREIGN_STOP_SRC + "|stop", re.IGNORECASE)
+# מנהל 724 (מבקר 473 IIIIIIIII): אותה רשימה בלי «stop» הלטיני — לחיפוש מילת-עצירה זרה בתוך הודעה שרובה עברית.
+_FOREIGN_STOP_NONLATIN = re.compile(_FOREIGN_STOP_SRC, re.IGNORECASE)
+
+
+def _mixed_script_stop(text: str) -> str | None:
+    """'ru' / 'ar' / 'am' כשההודעה **לא** זוהתה כשפה זרה (רובה עברית / לטינית) אבל יש בה מילת-עצירה מוכרת
+    בכתב קירילי / ערבי / געז («стоп, אני לא מבינה עברית»); אחרת None."""
+    clean = _INVIS.sub("", _fold(text or ""))
+    m = _FOREIGN_STOP_NONLATIN.search(clean)
+    if not m or foreign_language(text):
+        return None
+    w = m.group()
+    return "ru" if _CYRILLIC.search(w) else "ar" if _ARABIC.search(w) else "am"
+
+
+def _mixed_stop_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    """מנהל 724: מילת-עצירה זרה בהודעה שרובה עברית. המנוע לא עצר (stop=NONE) ⇒ הסרה לצמיתות, כמו הודעה
+    שכולה באותה שפה. המנוע כבר השהה (מחלוקת, הבטחה…) ⇒ ההחלטה נשארת, בלי שליחה אוטומטית, עם הערה לבעלים.
+    המנוע כבר הסיר ⇒ ללא שינוי."""
+    lang = _mixed_script_stop(text)
+    if not lang or d.stop is Stop.PERMANENT:
+        return d
+    if d.stop is Stop.NONE:
+        return _foreign(lang, text, ctx)
+    note = f" 🌐 בהודעה יש גם בקשת עצירה ב{_FOREIGN_LABEL[lang]} — לוודא בתרגום אם להסיר לצמיתות."
+    return replace(d, auto_send=False,
+                   escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
+                   owner_summary=(d.owner_summary or "") + note,
+                   owner_actions=(*d.owner_actions, "לוודא בתרגום אם הלקוח/ה ביקש/ה הסרה"),
+                   tags=tuple(dict.fromkeys((*d.tags, "foreign_stop_word", f"lang:{lang}"))))
 # מנהל 719: אותו דבר בצרפתית / ספרדית / גרמנית — נבדק על טקסט בלי סימני ניקוד (_deaccent).
 # לא נכלל: «je ne veux plus payer» (סירוב, לא הסרה) · «ich habe keine Nachrichten bekommen» (לא קיבלתי).
 _MSG_FR = r"(?:messages?|sms|textos?|mails?|e-?mails?|courriels?|rappels?)"
