@@ -24,9 +24,47 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 467 CCCCCCCCC — 12OO ⇒ 12 ₪")
 @pytest.mark.parametrize("text", ["שילמתי 12OO", "שילמתי 12OO שקל"])
 def test_letter_o_not_partial_12(text):
     d = respond(text, _ctx())
     assert d.paid_agorot in (None, 120000)
     assert "(12 ₪)" not in (d.reply or "")
+
+
+# ── מנהל 716: התיקון — O בתוך מספר נקרא 0 (בנרמול), בלי לגעת במילים ──
+
+from app.conversation import normalize  # noqa: E402
+
+
+@pytest.mark.parametrize("text", ["שילמתי 12OO", "שילמתי 12oo שקל", "שילמתי ₪1,2OO", "I paid 12OO nis", "שילמתי 12O0"])
+def test_letter_o_full_amount_is_1200(text):
+    d = respond(text, _ctx())
+    assert d.paid_agorot in (None, 120000)
+    assert "(12 ₪)" not in (d.reply or "") and "(1 ₪)" not in (d.reply or "")
+    assert "חלק (" not in (d.owner_summary or "")
+
+
+@pytest.mark.parametrize("text", ["שילמתי 5OO", "שילמתי 5oo שקל", "העברתי 5O0 ₪"])
+def test_letter_o_partial_is_500_not_5(text):
+    d = respond(text, _ctx())
+    assert d.paid_agorot == 50000
+    assert "(5 ₪)" not in (d.reply or "")
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("שילמתי 12OO", "שילמתי 1200"),
+    ("5oo שקל", "500 שקל"),
+    ("₪1,2oo", "₪1,200"),
+    # לא נוגעים: אות לטינית צמודה, גרש, שבר / תאריך, מילים רגילות
+    ("a12o", "a12o"),
+    ("3of 4", "3of 4"),
+    ("2oz", "2oz"),
+    ("5o'clock", "5o'clock"),
+    ("10.1o", "10.1o"),
+    ("12 or 13", "12 or 13"),
+    ("12, ok", "12, ok"),
+    ("שילמתי 1200", "שילמתי 1200"),
+    ("שילמתי 1,200 שקל", "שילמתי 1,200 שקל"),
+])
+def test_letter_o_normalize_scope(raw, want):
+    assert normalize(raw) == want
