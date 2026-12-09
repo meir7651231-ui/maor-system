@@ -310,7 +310,7 @@ try {
     // מנהל 715: `privacy_requests_withheld` (714) — בקשות פרטיות שלא נמסרו בקובץ מוצגות לבעל העסק לפני המסירה
     {
       ok(await p.getByTestId('export-review-withheld').count() === 0, 'שורת «בקשות שלא נכללו» מוצגת בלי שהשרת דיווח עליהן');
-      await p.route('**/customers/*/data', async route => {
+      await inject(p, '**/customers/*/data', async route => {
         const res = await route.fetch();
         await route.fulfill({ response: res, json: { ...(await res.json()), review_before_handover: [], privacy_requests_withheld: 2 } });
       });
