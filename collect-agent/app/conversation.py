@@ -360,6 +360,7 @@ def normalize(text: str) -> str:
     t = _DEFER_UNTIL_HE_RX.sub("אשלמ עד ", t)   # מנהל 498
     t = _POS_IDIOM_PAY_HE_RX.sub("אשלמ ", t)   # מנהל 525 (מבקר 334🟡 KK)
     t = _INSOLVENCY_DENIAL_RX.sub(" ", t)   # מנהל 709 (מבקר 461🟡 VVVVVVVV)
+    t = _INSOLVENCY_DENIAL_EN_RX.sub(" ", t)   # גבי מנוע (461 — המקבילה האנגלית)
     return _amount_words_to_digits(re.sub(r"\s+", " ", t).strip())
 
 
@@ -380,6 +381,18 @@ _INSOLVENCY_DENIAL_RX = re.compile((
     r"|(?:נמצא\w*\s+)?בפשיטת רגל"
     r")(?![\w])(?!\s+(?:עדיין|עוד|בינתיים|כרגע)(?![\w]))"
 ).translate(_FINALS))
+
+
+# גבי מנוע (מבקר 461 · VVVVVVVV, המקבילה האנגלית ל-709): «I'm not bankrupt, will pay friday», «I never filed for
+# bankruptcy», «we are not in bankruptcy» — תויגו insolvency וההבטחה אבדה. שלילה צמודה ⇒ הפסוקית נמחקת.
+# לא נמחק (נשאר insolvency): «not bankrupt yet» / «haven't filed yet» / «not yet» (= לפני / בתוך הליך), «not only».
+_INSOLVENCY_DENIAL_EN_RX = re.compile(
+    r"\b(?:i|we)\s*(?:['’]m|['’]re|\s+am|\s+are|['’]ve|\s+have|\s+had|\s+did)?\s*(?:never|not|n['’]t|no\s+longer)\s+"
+    r"(?:(?:ever|been)\s+)*(?:"
+    r"(?:declared\s+|gone\s+|went\s+|go\s+)?(?:bankrupt|insolvent)"
+    r"|(?:in|under|going\s+through)\s+(?:any\s+)?(?:bankruptcy|insolvency|receivership|liquidation)(?:\s+proceedings?)?"
+    r"|(?:filed?|declared?)\s+(?:for\s+)?(?:bankruptcy|insolvency)"
+    r")\b(?!\s+(?:yet|still|so\s+far)\b)")
 
 
 # מנהל 486 (מבקר 304🟡): «לא יאוחר מה-15» / «לא אחרי ה-15» / «אשלם לא יאוחר ממחר» ⇒ UNKNOWN או הבטחה בלי מועד
