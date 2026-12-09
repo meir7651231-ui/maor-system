@@ -5594,7 +5594,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     elif primary == Intent.DISPUTE:
         reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}. עצרנו את התזכורות, "
                  f"ונחזור אליכם אישית כדי לברר את העניין.{sig}")
-        summary = f"🔴 {name} חולק/ת על החוב: \"{_clip(t)}\". התזכורות הושהו."
+        summary = f"🔴 {name} חולק/ת על החוב: \"{_clip(t)}\". התזכורות הושהו.{_dispute_scope(ctx, t)}"
         actions.append("לבדוק את הטענה ולחזור ללקוח אישית")
         state = State.AWAITING_OWNER
     elif primary == Intent.PAID_CLAIM:
@@ -6220,6 +6220,32 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
         promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, owner_summary=summary,
         owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
+
+
+_DISPUTE_SCOPE_MAX = 5
+
+
+def _dispute_scope(ctx: Context, t: str) -> str:
+    """מנהל 712 (מבקר 335ℹ️): ההשהיה במחלוקת היא ברמת **הלקוח** — גם חשבוניות שהלקוח לא חולק עליהן נעצרות
+    (שמרני; בעל העסק משחרר). הכרטיס אמר רק «התזכורות הושהו» ⇒ בעל העסק לא ידע ש-1001 + 1003 עומדות גם הן.
+    חשבונית אחת ⇒ ריק (אין מה להוסיף). הלקוח נקב במספר של חלק מהחשבוניות ⇒ «הושהו גם …» על השאר; אחרת ⇒ כולן.
+    המשפט נכון בכל מקרה (הכול מושהה) — זיהוי המספר רק בוחר ניסוח, לא משנה שום השהיה."""
+    invs = ctx.invoices
+    if len(invs) < 2:
+        return ""
+    tokens = set(re.findall(r"\d+", t))
+    named = [i for i in invs if (m := re.search(r"\d{3,}$", i.number.strip())) and m.group() in tokens]
+    rest = [i for i in invs if i not in named] if 0 < len(named) < len(invs) else list(invs)
+    nums = ", ".join(i.number for i in rest[:_DISPUTE_SCOPE_MAX])
+    if len(rest) > _DISPUTE_SCOPE_MAX:
+        nums += f" ועוד {len(rest) - _DISPUTE_SCOPE_MAX}"
+    by: dict[str, int] = {}
+    for i in rest:
+        by[i.currency] = by.get(i.currency, 0) + i.amount_agorot
+    total = " + ".join(fmt_amount(v, c) for c, v in by.items())
+    if len(rest) < len(invs):
+        return f" ההשהיה חלה על כל הלקוח — הושהו גם {nums} ({total})."
+    return f" ההשהיה חלה על כל {len(invs)} החשבוניות הפתוחות: {nums} ({total})."
 
 
 def _clip(t: str, n: int = 80) -> str:
