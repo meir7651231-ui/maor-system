@@ -2824,6 +2824,40 @@ def _paid_conj_amount(t: str, c: str) -> int | None:
     return None
 
 
+# מנהל 717 (מבקר 468🟡 DDDDDDDDD): תשלום שדווח כסכום של מחוברים — «העברתי 600+600» / «שילמתי 600 ועוד 600» /
+# «I paid 600 plus 600» — נקרא רק המחובר הראשון ⇒ «רשמנו שהעברתם חלק מהסכום (600 ₪)» ולבעלים «חלק (600 ₪) מתוך
+# 1,200 ₪» — החצי השני נבלע. המחוברים שאחרי הסכום הראשון (+ / ועוד / פלוס / plus / and another) מסוכמים. לא מסוכם:
+# מחובר במטבע אחר, עם מכפיל-אלפים, עם אפס מוביל / ספרות צמודות אחריו (טלפון, תאריך), או שאחריו מילת-דילוג
+# («ועוד 600 אשלם מחר» / «+ 2 תשלומים» / «ועוד 600 נשאר» = לא שולם) — אז נשאר מה שנקרא עד שם, כמו קודם.
+# גם לא: סכום ראשון בלי מטבע + מחובר עם מטבע מפורש על חוב לא-שקלי («600 + 100 דולר» — ה-600 כנראה שקלים), וסכום
+# שבא אחרי מילת חלקיות / מילת סידור («שילמתי חצי, 600 + 600») — שם הקריאה נשארת כמו קודם.
+_PAID_ADDEND_RX = _c(
+    r"(?:\s*\+\s*|(?:\s+|(?<=\s))(?:ועוד(?:\s+פעם)?|פלוס|plus|and\s+another)\s+)(?:(?:₪|\$|€)\s*|(?:nis|ils|usd|eur)\s+)?"
+    + _PAID_NUM + _PAID_FRAC + r"(?!\s*[-/:]?\d)")
+
+
+def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
+    """סכום המחוברים (באגורות) שאחרי הסכום ששולם שנגמר ב-end. 0 ⇒ אין."""
+    total, pos = 0, end
+    while True:
+        cm = _CUR_AFTER_RX.match(t, pos)
+        if cm and _cur_kind(cm) == own:
+            pos = cm.end()
+        m = _PAID_ADDEND_RX.match(t, pos)
+        if not m:
+            return total
+        e = m.end()
+        cur = _cur_at(t, m.start(1), e)
+        cm = _CUR_AFTER_RX.match(t, e)
+        whole = _paid_whole(m.group(1))
+        if (m.group(1).startswith("0") or whole == 0 or whole > 10_000_000 or (cur is not None and cur != own)
+                or (cur is not None and first_cur is None and own != "ILS")
+                or _K_RX.match(t, e) or _PAID_AFTER_SKIP_RX.match(t[cm.end() if cm else e:][:20])):
+            return total
+        total += whole * 100 + int((m.group(2) or "0").ljust(2, "0"))
+        pos = e
+
+
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
     own = currency if currency in _PAID_CUR_RX else "ILS"
     said = {c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)}
@@ -2834,6 +2868,14 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         c = _cur_at(t, s, e)
         return c is not None and c != own
 
+    def summed(m: re.Match[str], g: int, base: int) -> int:
+        # מנהל 717: מחוברים («600+600») — רק כשאין מכפיל-אלפים על הסכום הראשון
+        scaled = _k_scaled(t, m.end(), base)
+        if scaled != base:
+            return scaled
+        first_cur = _cur_at(t, m.start(g), m.end(g) if m.group(g + 1) is None else m.end(g + 1))
+        return base + _paid_addends(t, m.end(), own, first_cur)
+
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
         if _m(r"\s*(?:תשלומים|ימים|יום|לחודש|בחודש|\.\d|/)", after):
@@ -2842,7 +2884,7 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         frac = int((m.group(2) or "0").ljust(2, "0"))
         if whole == 0 or whole > 10_000_000 or foreign(m.start(1), m.end(1) if m.group(2) is None else m.end(2)):
             continue
-        return _k_scaled(t, m.end(), whole * 100 + frac)
+        return summed(m, 1, whole * 100 + frac)
     for m in _PAID_AMOUNT_EN_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
         if foreign(m.start(2), m.end(2) if m.group(3) is None else m.end(3)):
@@ -2859,7 +2901,7 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         if whole == 0 or whole > 10_000_000 or (not cur and 1990 <= whole <= 2100 and "," not in m.group(2)
                                                   and _s(r"\b(?:in|since|from)\s*$", t[:m.start(2)])):
             continue
-        return _k_scaled(t, m.end(), whole * 100 + frac)
+        return summed(m, 2, whole * 100 + frac)
     for m in _PAID_INSTALLMENT_AMOUNT_RX.finditer(t):
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
             continue

@@ -54,4 +54,6 @@ def test_customer_and_owner_see_full_amount():
 
 def test_source_guard():
     src = inspect.getsource(c.extract_paid_amount)
-    assert src.count("_k_scaled(") == 2 and "_k_mult(t, m.end())" not in src
+    # מנהל 717: שני המסלולים (עברית / אנגלית) עוברים דרך summed(), והיא קוראת ל-_k_scaled — אותה הגנה, מקום אחד
+    assert src.count("_k_scaled(") == 1 and "_k_mult(t, m.end())" not in src
+    assert "summed(m, 1," in src and "summed(m, 2," in src
