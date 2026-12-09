@@ -12,8 +12,6 @@ SSSSSSSS — «הסיסמה הזמנית» של `/team/{uid}/reset-login` אינ
 """
 from datetime import timedelta
 
-import pytest
-
 from app.users import OWNER_RESET_DAYS
 from tests.test_design_382_team_reset_login import PW, _login, team  # noqa: F401
 
@@ -51,7 +49,6 @@ def _dormant(api, svc, clock, ids, u):
     return o2, rs, mid
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSS: סוד-איפוס לא פג ⇒ בובה רדומה סוגרת התראות של המאפס")
 def test_dormant_puppet_cannot_close_resetters_new_alert(team, svc, clock):  # noqa: F811
     api, ho, hs, ids, u, stf = team
     _, rs, mid = _dormant(api, svc, clock, ids, u)

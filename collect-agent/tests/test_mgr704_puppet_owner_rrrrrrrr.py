@@ -219,4 +219,5 @@ def test_team_made_ignores_other_actors_and_demotions(team, svc, clock):  # noqa
     assert team_made(svc.db, oid, clock.now - timedelta(days=1)) == set()
     u.reset_credentials("staff@biz.example", PW + "y", actor=f"user:{oid}")
     assert team_made(svc.db, oid, clock.now - timedelta(days=1)) == {sid}
-    assert team_made(svc.db, oid, clock.now + timedelta(days=1)) == set()
+    # מנהל 705 (SSSSSSSS): מי שאיפס מחזיק את הפרטים — הקשר לא תלוי בחלון
+    assert team_made(svc.db, oid, clock.now + timedelta(days=1)) == {sid}

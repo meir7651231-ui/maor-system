@@ -78,6 +78,9 @@ def team_made(db: DB, uid: int, since: datetime) -> set[int]:
     נקודת שבת, לא מעבר יחיד: סדר השורות לא מציל שרשרת (הטעות לכיוון הבטוח — יותר «תלויים», לא פחות)."""
     rows = [(a, d["user"]) for a, act, d in _audit_rows(db, ("team_credentials_reset", "team_role_changed"), since)
             if act == "team_credentials_reset" or d.get("to") == "owner"]
+    # מנהל 705 (מבקר 458 🔴 SSSSSSSS): הסיסמה «הזמנית» + ה-TOTP מאיפוס מהמסך נשארים בידי המאפס כל עוד לא הונפקו
+    # פרטים חדשים — הקשר «מחזיק/ה את פרטי הכניסה» (users.creds_by) **לא מתיישן** עם `since`.
+    rows += held_creds(db)
     made: set[int] = set()
     frontier = {uid}
     while frontier:
@@ -86,6 +89,16 @@ def team_made(db: DB, uid: int, since: datetime) -> set[int]:
         made |= nxt
         frontier = nxt
     return made
+
+
+def held_creds(db: DB) -> list[tuple[str, int]]:
+    """מנהל 705 (SSSSSSSS): (מי הנפיק, למי) לכל עובד/ת שפרטי הכניסה **הנוכחיים** שלו/ה הונפקו בידי אדם אחר
+    (איפוס מהמסך). אין מסלול שבו העובד/ת מחליף/ה אותם בלי שהמנפיק יכול היה לעשות זאת בשמו/ה, ולכן הקשר נשאר עד
+    איפוס דרך התמיכה (CLI) — או עובר למאפס הבא. DB בלי הטבלה / העמודה ⇒ ריק."""
+    if "creds_by" not in {r[1] for r in db.conn.execute("PRAGMA table_info(users)")}:
+        return []
+    return [(r["creds_by"], r["id"]) for r in
+            db.conn.execute("SELECT id, creds_by FROM users WHERE creds_by IS NOT NULL").fetchall()]
 
 
 def hash_pw(pw: str, salt: bytes | None = None) -> str:
@@ -136,11 +149,35 @@ class Users:
             migrated = "role" not in cols
             if migrated:
                 db.conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'staff'")
+            # מנהל 705 (מבקר 458 🔴 SSSSSSSS): מי מחזיק את פרטי הכניסה הנוכחיים — השחקן של האיפוס האחרון
+            # מהמסך (NULL = העובד/ת עצמו/ה: הקמה או איפוס דרך ה-CLI). DB קיים ⇒ מילוי מה-audit (האיפוס האחרון).
+            if "creds_by" not in cols:
+                db.conn.execute("ALTER TABLE users ADD COLUMN creds_by TEXT")
+                self._backfill_creds_by()
             db.conn.commit()
         # critic סבב 180: הבוטסטרפ רץ בכל עלייה ⇒ השבתת הבעלים ⇒ העובד הוותיק קודם לבעלים **בשקט** בעלייה הבאה.
         # עכשיו רק במיגרציה עצמה (העמודה נוספה עכשיו), ומתועד ביומן.
         if migrated:
             self._bootstrap_owner()
+
+    def _backfill_creds_by(self) -> None:
+        """מיגרציה (705): האיפוס האחרון של כל עובד/ת לפי ה-audit — אם נעשה מהמסך, המאפס עדיין מחזיק את הפרטים.
+        בתוך הנעילה של __init__, בלי commit (הקורא עושה)."""
+        c = self.db.conn
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'").fetchone() is None:
+            return
+        last: dict[int, str] = {}
+        for r in c.execute("SELECT actor, detail FROM audit WHERE action='team_credentials_reset' "
+                           "ORDER BY id").fetchall():
+            try:
+                d = json.loads(r["detail"] or "{}")
+            except (TypeError, ValueError):
+                continue
+            if isinstance(d, dict) and isinstance(d.get("user"), int):
+                last[d["user"]] = r["actor"] or ""
+        for uid, actor in last.items():
+            if actor.startswith("user:"):
+                c.execute("UPDATE users SET creds_by=? WHERE id=?", (actor, uid))
 
     def _bootstrap_owner(self) -> None:
         """DB קיים בלי בעלים פעיל (נוצר לפני 179) ⇒ העובד הוותיק הפעיל (id נמוך) הוא בעל העסק — אותו כלל
@@ -303,12 +340,16 @@ class Users:
         sec = totp.new_secret()
         stored = self.box.encrypt(sec, context=_totp_ctx(email)) if self.box else sec
         pw = hash_pw(password)
+        # מנהל 705 (SSSSSSSS): מי שאיפס מהמסך רואה את הסיסמה + הסוד ⇒ נרשם כמחזיק (באותו UPDATE). ה-CLI על
+        # השרת (התמיכה מוסרת לעובד/ת עצמו/ה) ⇒ NULL — זה המסלול שמנתק את הקשר.
+        holder = actor if actor.startswith("user:") and actor != f"user:{u['id']}" else None
         with self.db.batch():
             # מנהל 703 (QQQQQQQQ): only_role — התנאי בתוך ה-UPDATE (אטומי): קידום לבעלים בין הבדיקה ב-
             # reset_credentials_id לכתיבה לא מאפס בעל עסק מהרשת.
             if not self.db.update(
-                    "UPDATE users SET pw_hash=?, totp_secret=?, totp_last=0, fails=0, locked_until=NULL "
-                    "WHERE id=? AND (? IS NULL OR role=?)", (pw, stored, u["id"], only_role, only_role)):
+                    "UPDATE users SET pw_hash=?, totp_secret=?, totp_last=0, fails=0, locked_until=NULL, "
+                    "creds_by=? WHERE id=? AND (? IS NULL OR role=?)",
+                    (pw, stored, holder, u["id"], only_role, only_role)):
                 raise ValueError(_OWNER_RESET)
             self.db.x("DELETE FROM sessions WHERE user_id=?", (u["id"],))
             self.db.x("DELETE FROM login_locks WHERE email=?", (_lock_key(email),))
