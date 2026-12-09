@@ -23,7 +23,6 @@ MISSED = ["END. I'll pay friday", "QUIT, paying tomorrow", "stopall, will pay fr
           "בלי הודעות בבקשה, אשלם מחר"]
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZ: מילת הסרה תקנית לפני הבטחה ⇒ promise, ההסרה אובדת")
 @pytest.mark.parametrize("text", MISSED)
 def test_keyword_clause_before_promise_opts_out(text):
     d = respond(text, CTX)
