@@ -259,8 +259,11 @@ _EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+
 # ו-/conversation/drafts החזיר `tags: []` ⇒ הממשק לא יכול היה לבנות תג. ממשק ישן משמיט תג לא מוכר (cardTags.ts).
 # מנהל 697: 🌐 `en_free_text` (הכרעת Grok §3ב — לקוח כתב באנגלית, אין תבנית אנגלית מאושרת ⇒ הטיוטה לא יוצאת לבד):
 # בלי התג בכרטיס בעל העסק רואה טיוטה עברית רגילה ומאשר אותה כמו שהיא ללקוח שכותב אנגלית.
+# מנהל 730: 🗣 `language_barrier` (מחסום שפה, 725/727) · 💳 `payment_failed` (ניסיון תשלום שנכשל, מבקר 478) — עד כה
+# רק בשורת הסיכום. בלי סוגריים בתוך הרשימה: web/tests/card-tags.check.ts קורא אותה ב-regex עד הסוגר הראשון.
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
-              "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text")
+              "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
+              "language_barrier", "payment_failed")
 
 
 def _card_tags(r) -> list[str]:

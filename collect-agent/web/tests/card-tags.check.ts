@@ -51,3 +51,20 @@ test('697: 🌐 אנגלית = warn; ✏️ / 👤 / ❓ = info; אחרי ⛔/�
   assert.match(conv, new RegExp(`EN_FREE_TEXT_TAG = "${EN_TAG}"`));
   for (const t of [DETAIL_TAG, CONTACT_TAG, STOP_Q_TAG]) assert.ok(conv.includes(`"${t}"`), t);
 });
+
+// מנהל 730: 🗣 מחסום שפה (725/727) ו-💳 ניסיון תשלום שנכשל (מבקר 478) — הופיעו רק בשורת הסיכום.
+test('730: 🗣 מחסום שפה + 💳 תשלום נכשל = warn; לפני תגי ה-info; מותרים בשרת; שם זהה במנוע', async () => {
+  const { LANG_TAG, PAY_FAILED_TAG, DETAIL_TAG, EN_TAG } = await import('../src/lib/cardTags.ts');
+  const [lang] = cardBadges({ tags: [LANG_TAG] });
+  assert.equal(lang.tone, 'warn'); assert.match(lang.label, /^🗣/); assert.match(lang.title, /ענו אישית/);
+  const [pf] = cardBadges({ tags: [PAY_FAILED_TAG] });
+  assert.equal(pf.tone, 'warn'); assert.match(pf.label, /^💳/); assert.match(pf.title, /קישור התשלום עובד/);
+  assert.deepEqual(cardBadges({ tags: [DETAIL_TAG, PAY_FAILED_TAG, LANG_TAG, EN_TAG] }).map(b => b.tag),
+    [EN_TAG, LANG_TAG, PAY_FAILED_TAG, DETAIL_TAG]);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  const allowed = py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1];
+  for (const t of [LANG_TAG, PAY_FAILED_TAG]) assert.ok(allowed.includes(`"${t}"`), t);
+  const conv = readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8');
+  assert.match(conv, new RegExp(`PAYMENT_FAILED_TAG = "${PAY_FAILED_TAG}"`));
+  assert.ok(conv.includes(`tags=("${LANG_TAG}",)`), LANG_TAG);
+});

@@ -26,7 +26,6 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 478 NNNNNNNNN — תקלת תשלום")
 @pytest.mark.parametrize(
     "text",
     [

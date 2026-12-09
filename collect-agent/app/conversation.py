@@ -5325,7 +5325,7 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     d = _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
-    return _english_gate(text, ctx, _language_barrier_gate(text, ctx, d))
+    return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
 
 
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -5641,6 +5641,83 @@ def _language_barrier_gate(text: str, ctx: Context, d: Decision) -> Decision:
                        f"\"{_clip(text)}\". האוטומציה נעצרה; נדרש מענה אישי."),
         owner_actions=("להשיב אישית בשפה שהלקוח/ה מבין/ה", "לחדש תזכורות רק אחרי בירור"),
         tags=("language_barrier",), confidence="rules")
+
+
+# מנהל 730 (מבקר 478 NNNNNNNNN): ניסיון תשלום שנכשל — «הכרטיס נדחה», «ניסיתי לשלם וזה נכשל», «מופיעה שגיאה בתשלום»,
+# «אתר התשלום לא עובד», «לא מצליחה לשלם בקישור». היה unknown (בלי מענה) או dispute («🔴 חולק/ת על החוב» ללקוחה שרוצה
+# לשלם). עכשיו: how_to_pay + תג payment_failed + כרטיס לבעל העסק; טיוטת המענה (הקישור) מחכה לאישור — לא נשלח לבד
+# קישור שכבר נכשל. התזכורות לא נעצרות (כרטיס שנדחה אינו סיבה לעצור גבייה).
+PAYMENT_FAILED_TAG = "payment_failed"
+_PF_CARD = r"(?<![\w])ה?(?:כרטיס(?:\s+ה?אשראי)?|אשראי|ויזה|מאסטרקארד|ישראכרט)(?:\s+של(?:י|נו))?"
+_PF_NOT_MONEY = r"(?!\s+(?:לגמור|לסגור|לסיים|לעמוד|להשיג|לגייס|למצוא|להתפרנס))"
+_PAY_FAILED = _c(
+    _PF_CARD + r"\s+(?:כל\s+הזמן\s+|שוב\s+|פשוט\s+|שוב\s+ושוב\s+)?(?:נדחה|נדחתה|סורב|סורבה|נחסם|נחסמה"
+    r"|לא\s+(?:עבר|עובר|התקבל|מתקבל|אושר|מאושר|כובד|מכובד|נקלט|עובד))(?![\w])"
+    r"|(?<![\w])(?:דחה|דוחה|דחו|סירב|מסרב|לא\s+(?:מקבל|קיבל|מאשר|אישר))\s+(?:לי\s+|לנו\s+)?את\s+" + _PF_CARD.replace(r"(?<![\w])", "") +
+    r"|(?<![\w])(?:ניסיתי|נסיתי|ניסינו|מנסה|מנסים|מנסות)\s+(?:\S+\s+){0,3}?(?:לשלם|להעביר|לבצע\s+(?:את\s+ה)?תשלום)\s+(?:\S+\s+){0,4}?"
+    r"(?:ו?זה\s+|ו?הוא\s+|ו)?(?:נכשל\w*|לא\s+(?:הצליח|מצליח|הולך|הלך|עובד|עבד|עבר|עובר|נותן|נתן|מתקבל|התקבל)\w*" + _PF_NOT_MONEY +
+    r"|שגיא\w+|תקלה|נתקע\w*|קורס\w*|קרס\w*|נדח(?:ה|תה))(?![\w])"
+    r"|(?<![\w])(?:שגיא\w+|תקלה|באג)\s+(?:\S+\s+){0,2}?(?:ב|בעת\s+ה|בזמן\s+ה|בדף\s+ה|באתר\s+ה|בעמוד\s+ה|בקישור\s+ל|של\s+ה)תשלום(?![\w])"
+    r"|(?<![\w])(?:שגיא\w+|תקלה)\s+(?:\S+\s+){0,3}?(?:כש|כאשר\s+)(?:ניסיתי|אני\s+מנסה|מנסה|מנסים|באתי|רציתי)\s+לשלם"
+    r"|(?<![\w])(?:אתר|דף|עמוד|מערכת|טופס|מסך)\s+ה?(?:תשלום|תשלומים|סליקה)(?:\s+של(?:כם|ו|ה))?\s+(?:\S+\s+)?"
+    r"(?:לא\s+(?:עובד|עובדת|נטען|נטענת|נפתח|נפתחת|מגיב|מגיבה|עולה|זמין|זמינה)|קורס\w*|קרס\w*|תקוע\w*|נתקע\w*|נופל\w*|נפל\w*"
+    r"|(?:מציג|נותן|מראה|זורק)\w*\s+(?:לי\s+)?(?:הודעת\s+)?שגיא\w+)(?![\w])"
+    r"|(?<![\w])(?:לא\s+מצליח\w*|לא\s+הצלחתי|לא\s+הצלחנו|מתקש\w+|התקשיתי|אי\s+אפשר|לא\s+ניתן)\s+לשלם\s+(?:\S+\s+){0,2}?"
+    r"(?:בקישור|בלינק|דרך\s+ה?(?:קישור|לינק|אתר|אפליקציה)|באתר|בכרטיס|באשראי|אונליין|באינטרנט)(?![\w])"
+    r"|(?<![\w])לא\s+נותן\s+(?:לי|לנו)\s+(?:לשלם|להשלים\s+את\s+התשלום|לסיים\s+את\s+התשלום)(?![\w])"
+    r"|(?<![\w])(?:לא\s+מצליח\w*|לא\s+הצלחתי)\s+(?:להכניס|להזין|למלא|להקליד)\s+(?:את\s+)?ה?(?:פרטי\s+ה?)?(?:כרטיס|אשראי|פרטים)"
+    r"|\b(?:card|visa|mastercard)\s+(?:was\s+|is\s+|got\s+|gets\s+|keeps\s+(?:getting\s+|being\s+)?|has\s+been\s+)?(?:declined|rejected|refused|denied|not\s+accepted|not\s+going\s+through)\b"
+    r"|\bpayment\s+(?:has\s+)?(?:failed|fails|was\s+declined|was\s+rejected|(?:did\s*n'?t|did\s+not|does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|is\s*n'?t|is\s+not|not)\s+(?:go(?:ing)?\s+through|work(?:ing)?))\b"
+    r"|\btried\s+(?:to\s+pay|paying)\b[^.!?\n]{0,40}?\b(?:error|failed|fails|declined|rejected|(?:did\s*n'?t|did\s+not|does\s*n'?t|does\s+not|wo\s*n'?t|not)\s+(?:work|go\s+through|working|let\s+me))\b"
+    r"|\b(?:payment|checkout|pay)\s+(?:page|site|website|form|link)\s+(?:is\s+|was\s+|keeps\s+)?(?:not\s+working|not\s+loading|down|broken|crashing|crashed|stuck|giving\s+(?:me\s+)?(?:an\s+)?error|(?:does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|did\s*n'?t)\s+(?:work|load|open))\b"
+    r"|\b(?:error|problem|issue)\s+(?:with|on|in|during|at)\s+(?:the\s+|my\s+)?(?:payment|checkout)\b"
+    r"|\b(?:can\s*n?o?'?t|cannot|unable\s+to|could\s*n'?t|could\s+not)\s+pay\s+(?:online|(?:with|through|via|using|on)\s+(?:the|your)\s+(?:link|site|website|page)|by\s+card|with\s+(?:my\s+)?card)\b")
+# הניסוחים שהיו how_to_pay עוד קודם (מנהל 251, מבקר 79–81): אותו כרטיס 💳, כדי ש«התשלום נכשל» ו«ניסיתי לשלם וזה נכשל»
+# יתנהגו אותו דבר.
+_PAY_FAILED_KNOWN = _c(
+    r"ה?(?:טרנזקציה|עסקה|תשלום|העברה|סליקה)\s+נכשל\w*|נתקע\w*\s+(?:ב|באמצע\s+ה?)(?:תשלום|העברה)"
+    r"|ה?(?:תשלום|העברה|הפקדה|חיוב|ביט|פייבוקס)\W+(?:\w+\W+){0,2}לא\s+(?:בוצע|בוצעה|עבר|עברה|הצליח|הצליחה|נקלט|נקלטה)"
+    r"|ה?(?:קישור|לינק)\W+(?:\w+\W+){0,2}לא\s+(?:עובד|נפתח|נטען|פותח)")
+_PF_KEEPS_DISPUTE = _c(_KEEPS_DISPUTE + r"|לא\s+(?:אשלם|נשלם|משלם|משלמת|משלמים|מוכנה?\s+לשלם|מתכוונת?\s+לשלם)")
+_PF_CANONICAL = "התשלום נכשל"
+
+
+def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
+    return replace(
+        base, auto_send=False, escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank),
+        owner_summary=(f"💳 {summary_name(ctx.customer_name)} ניסה/תה לשלם והתשלום לא הצליח: \"{_clip(text)}\". "
+                       + ("טיוטת מענה מחכה לאישור." if base.reply else "נדרש מענה אישי.")),
+        owner_actions=("לבדוק שקישור התשלום עובד",
+                       "להציע דרך תשלום אחרת (העברה בנקאית / ביט) אם התקלה חוזרת") + base.owner_actions,
+        tags=base.tags + (PAYMENT_FAILED_TAG,))
+
+
+def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or PAYMENT_FAILED_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    m = _PAY_FAILED.search(t)
+    if d.intent is Intent.HOW_TO_PAY:
+        return _payment_failure_card(d, text, ctx) if m or _PAY_FAILED_KNOWN.search(t) else d
+    if not m or d.secondary:
+        return d
+    if d.intent is Intent.UNKNOWN:
+        if d.stop is not Stop.NONE or set(d.tags) - {EN_FREE_TEXT_TAG}:
+            return d
+    elif d.intent is Intent.DISPUTE:
+        # «אתר התשלום לא עובד» נקרא כמחלוקת רק בגלל «לא עובד». טענה אמיתית נגד החוב («…, אני לא משלמת על זה»,
+        # «…והשירות היה גרוע») ⇒ נשאר מחלוקת.
+        if _PF_KEEPS_DISPUTE.search(t):
+            return d
+        rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+        if rest and respond(rest, ctx).intent is Intent.DISPUTE:
+            return d
+    else:
+        return d
+    base = respond(_PF_CANONICAL, ctx)        # הנוסח הקבוע של how_to_pay לפי ההקשר (קישור / בלי קישור / מטבע מעורב)
+    if base.intent is not Intent.HOW_TO_PAY:
+        return d
+    return _payment_failure_card(replace(base, tags=tuple(x for x in base.tags if x != PAYMENT_FAILED_TAG)), text, ctx)
 
 
 # מנהל 725: לאיזו שפה שייך ביטוי-עצירה לטיני שנמצא (על טקסט בלי סימני ניקוד) — רק לתווית בסיכום לבעלים.

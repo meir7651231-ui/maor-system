@@ -13,6 +13,10 @@ export const EN_TAG = 'en_free_text';
 export const DETAIL_TAG = 'detail_correction';
 export const CONTACT_TAG = 'doc_contact';
 export const STOP_Q_TAG = 'stop_after_pay_q';
+/** מנהל 730: 🗣 מחסום שפה (מנוע 725/727 — האוטומציה נעצרה, אין טיוטה) · 💳 ניסיון תשלום שנכשל (מבקר 478 — הטיוטה
+ *  עם הקישור לא יוצאת לבד). שניהם warn: יש מה לעשות לפני שממשיכים. */
+export const LANG_TAG = 'language_barrier';
+export const PAY_FAILED_TAG = 'payment_failed';
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
@@ -24,6 +28,10 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הלקוח בהשהיה (מצוקה, עו״ד או מחלוקת) והטיוטה כוללת גבייה. בדקו שמתאים לשלוח לפני האישור, או ערכו לתשובה בלי גבייה.' },
   { tag: EN_TAG, label: '🌐 כתב/ה באנגלית', tone: 'warn',
     title: 'הלקוח כתב באנגלית ואין עדיין תבנית אנגלית מאושרת, לכן התשובה לא נשלחת לבד. תרגמו או ערכו את הטיוטה לפני האישור.' },
+  { tag: LANG_TAG, label: '🗣 מחסום שפה', tone: 'warn',
+    title: 'הלקוח כתב שהעברית קשה לו או ביקש שפה אחרת. התזכורות האוטומטיות נעצרו: ענו אישית בשפה שהלקוח מבין, וחדשו תזכורות רק אחרי בירור.' },
+  { tag: PAY_FAILED_TAG, label: '💳 התשלום לא הצליח', tone: 'warn',
+    title: 'הלקוח ניסה לשלם ונתקל בתקלה (כרטיס שנדחה, שגיאה או דף שלא נטען). בדקו שקישור התשלום עובד לפני האישור, או הציעו דרך תשלום אחרת.' },
   { tag: DETAIL_TAG, label: '✏️ תיקון פרט', tone: 'info',
     title: 'הלקוח ביקש לתקן פרט אישי (כתובת, מייל, טלפון או שם). זו לא מחלוקת על החוב: עדכנו את הפרט במקור החשבוניות. הבקשה נרשמה במרשם הבקשות.' },
   { tag: CONTACT_TAG, label: '👤 שאלה על איש הקשר', tone: 'info',
