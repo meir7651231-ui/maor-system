@@ -1825,7 +1825,10 @@ _extend(Intent.MINOR,
 _extend(Intent.PROMISE,
         r"\b(?:i|we)\s+(?:just\s+|really\s+)?(?:need|needs|could\s+use)\s+(?:a\s+(?:bit|little)\s+|some\s+|just\s+a\s+bit\s+)?"
         r"more\s+time\b",
-        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:please\s+)?(?:have|get)\s+(?:a\s+(?:bit|little)\s+|some\s+)?more\s+time\b")
+        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:please\s+)?(?:have|get)\s+(?:a\s+(?:bit|little)\s+|some\s+)?more\s+time\b",
+        # גבי מנוע (#29 q29-e2): «Can you give me some more time please?» / «give us a few more days»
+        r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|kindly\s+)?(?:give|allow|grant)\s+(?:me|us)\s+"
+        r"(?:a\s+(?:bit|little)\s+|some\s+|just\s+|a\s+few\s+|a\s+couple\s+(?:of\s+)?)?more\s+(?:time|days|weeks)\b")
 
 # ═══ critic סבב 136: חיוב כפול בניסוחים יומיומיים («ירד לי פעמיים», «גביתם פעמיים», «I see two charges») ═══
 _extend(Intent.DISPUTE,

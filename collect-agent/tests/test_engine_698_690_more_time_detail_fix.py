@@ -57,3 +57,14 @@ def test_negated_fix_not_detail(text):
 
 def test_english_no_card_no_tag():
     assert EN_FREE_TEXT_TAG not in respond("ok", CTX).tags
+
+
+@pytest.mark.parametrize("text", ["Can you give me some more time please?", "could you give me a few more days",
+                                  "can you give us more time", "please give me some more time to pay"])
+def test_give_me_more_time_is_promise(text):
+    """#29 q29-e2: «Can you give me some more time please?» ⇒ היה unknown."""
+    assert respond(text, CTX).intent is Intent.PROMISE
+
+
+def test_give_more_time_to_someone_else_not_promise():
+    assert respond("give the kids more time on the tablet lol", CTX).intent is not Intent.PROMISE
