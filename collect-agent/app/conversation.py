@@ -20,6 +20,7 @@ from __future__ import annotations
 import calendar
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -5455,12 +5456,46 @@ _CYRILLIC = re.compile("[\u0400-\u04FF]")
 _HEB = re.compile("[\u05D0-\u05EA]")
 
 
+def _deaccent(text: str) -> str:
+    """אותיות לטיניות בלי סימני ניקוד («más» ⇒ «mas»), באותיות קטנות — רק לזיהוי שפה/הסרה."""
+    return "".join(c for c in unicodedata.normalize("NFD", text or "") if not unicodedata.combining(c)).lower()
+
+
+# מנהל 719 (מבקר 470 FFFFFFFFF): צרפתית / ספרדית / גרמנית בכתב לטיני. מילות-סימן שאינן מילים באנגלית;
+# ברכות ותודות («merci», «gracias», «danke», «hola») לא נספרות — הודעת תודה לא עוצרת כלום.
+_LATIN_MARKERS = {
+    "fr": frozenset("je ne veux vous nous arretez arreter envoyez envoyer ecrivez ecrire contactez paye deja suis mari "
+                    "dois rien desabonner recevoir aucun laissez tranquille mauvais avocat decede plait".split()),
+    "es": frozenset("escribas escriban escribir mas quiero pagado pague dejen envien enviar mensajes marido "
+                    "murio fallecio equivocado abogado debo nada baja usted estoy tengo puedo recibir molesten".split()),
+    "de": frozenset("bitte keine kein nachrichten mehr nicht ich habe bezahlt schicken senden aufhoren schreiben "
+                    "horen sie mir gestorben verstorben anwalt falsche nummer schulde nichts kann mich ruhe abmelden".split()),
+}
+_LATIN_TOKEN = re.compile(r"[a-z]+")
+_LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F]")
+
+
+def _latin_foreign(text: str) -> str | None:
+    """'fr' / 'es' / 'de' להודעה לטינית שיש בה שתי מילות-סימן של השפה (או אחת, בהודעה של עד 3 מילים)."""
+    words = _LATIN_TOKEN.findall(_deaccent(text))
+    if not words:
+        return None
+    uniq = set(words)
+    best, lang = max((len(uniq & marks), code) for code, marks in _LATIN_MARKERS.items())
+    if best >= 2 or (best == 1 and len(words) <= 3):
+        return lang
+    return None
+
+
 def foreign_language(text: str) -> str | None:
-    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי, אחרת None."""
+    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי; 'fr' / 'es' / 'de' להודעה לטינית בלי עברית; אחרת None."""
     text = _fold(text)
     ar, ru = len(_ARABIC.findall(text or "")), len(_CYRILLIC.findall(text or ""))
     he = len(_HEB.findall(text or ""))
-    if max(ar, ru) == 0 or max(ar, ru) < he:
+    if max(ar, ru) == 0:
+        # מעט עברית ליד הודעה לטינית («no me escribas más, תודה») לא מבטלת את הזיהוי
+        return _latin_foreign(text) if 2 * he < len(_LATIN_LETTER.findall(text or "")) else None
+    if max(ar, ru) < he:
         return None
     return "ar" if ar >= ru else "ru"
 
@@ -5472,12 +5507,43 @@ _BARE_STOP_SK = re.compile(r"\W*(?:stop|unsubscribe|remove(?: me)?)\W*", re.IGNO
 _FOREIGN_STOP = re.compile(
     r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)|stop"
     r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى", re.IGNORECASE)
+# מנהל 719: אותו דבר בצרפתית / ספרדית / גרמנית — נבדק על טקסט בלי סימני ניקוד (_deaccent).
+# לא נכלל: «je ne veux plus payer» (סירוב, לא הסרה) · «ich habe keine Nachrichten bekommen» (לא קיבלתי).
+_MSG_FR = r"(?:messages?|sms|textos?|mails?|e-?mails?|courriels?|rappels?)"
+_MSG_ES = r"(?:mensajes?|sms|correos?|e-?mails?|recordatorios?)"
+_MSG_DE = r"(?:nachrichten|sms|mails?|e-?mails?|erinnerungen|mahnungen)"
+_LATIN_STOP = re.compile(
+    r"ne\s+(?:veux|souhaite|voulons|desire)\s+plus\s+(?:de\s|d'|recevoir|aucun|etre\s+contact)"
+    r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
+    r"|desabonn|desinscri|laissez[- ]moi\s+tranquille"
+    r"|no\s+me\s+(?:escrib|envi|mand|contact|llam|molest)\w*|no\s+(?:escriban?|envien?|manden?|contacten?|llamen?|molesten?)\b"
+    r"|no\s+quiero\s+(?:recibir\s+)?(?:mas\s+)?" + _MSG_ES + r"|no\s+mas\s+" + _MSG_ES +
+    r"|dejen?\s+de\s+(?:escribir|enviar|mandar|molestar|contactar)|dar(?:me|se)?\s+de\s+baja"
+    r"|keine\s+(?:weiteren\s+)?" + _MSG_DE + r"(?:\s+\w+){0,2}\s+mehr|keine\s+weiteren\s+" + _MSG_DE +
+    r"|nicht\s+mehr\s+(?:\w+\s+)?(?:schreiben|schicken|senden|kontaktieren|anschreiben)"
+    r"|hor(?:en\s+sie|t)\s+auf|aufhoren|abmelden|abbestellen|lassen\s+sie\s+mich\s+in\s+ruhe")
+_LATIN_DISTRESS = re.compile(
+    r"suicid|me\s+tuer|envie\s+de\s+mourir|veux\s+mourir|matarme|quiero\s+morir|quitarme\s+la\s+vida"
+    r"|selbstmord|umbringen|will\s+nicht\s+mehr\s+leben|will\s+sterben")
+_LATIN_HINTS = (   # (תבנית, רמז בעברית, דחוף?) — על טקסט בלי סימני ניקוד
+    (re.compile(r"avocat|tribunal|abogad|juzgado|anwalt|gericht"), "פנייה לעו״ד / משפטית", True),
+    (re.compile(r"(?:est|il\s+est|elle\s+est)\s+(?:mort|decede)|deced|murio|fallecio|ha\s+muerto"
+                r"|gestorben|verstorben"), "הודעה על פטירה", True),
+    (re.compile(r"ne\s+dois\s+rien|pas\s+commande|une\s+erreur|no\s+debo\s+nada|no\s+pedi|un\s+error"
+                r"|schulde\s+(?:ihnen\s+)?nichts|nicht\s+bestellt|ein\s+fehler"), "מחלוקת על החוב", True),
+    (re.compile(r"mauvais\s+numero|pas\s+mon\s+numero|numero\s+equivocado|no\s+es\s+mi\s+numero"
+                r"|falsche\s+nummer|nicht\s+meine\s+nummer"), "מספר שגוי", False),
+    (re.compile(r"\bpaye\b|he\s+pagado|ya\s+pague|\bpagado\b|bezahlt|uberwiesen"),
+     "טוען/ת ששילם/ה", False),
+)
+_FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", "es": "ספרדית", "de": "גרמנית"}
 
 
 def _foreign(lang: str, text: str, ctx: Context) -> Decision:
     name = ctx.customer_name or "הלקוח/ה"
-    label = {"ar": "ערבית", "ru": "רוסית"}[lang]
-    if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))):   # מנהל 283: רוחב-אפס בתוך המילה
+    label = _FOREIGN_LABEL[lang]
+    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS else ""
+    if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat):   # מנהל 283: רוחב-אפס בתוך המילה
         return Decision(
             intent=Intent.OPT_OUT, secondary=(), reply=None, auto_send=False,
             escalate=Escalation.NORMAL, stop=Stop.PERMANENT, pause_until=None, next_state=State.OPTED_OUT,
@@ -5485,8 +5551,8 @@ def _foreign(lang: str, text: str, ctx: Context) -> Decision:
             owner_actions=("לוודא בתרגום שזו אכן בקשת הסרה",),
             tags=("foreign_language", f"lang:{lang}"), confidence="rules")
     # critic סבב 112: מצוקה/קטין בשפה זרה ⇒ דחוף (מייל לבעלים) + תווית בעברית; עדיין בלי מענה אוטומטי
-    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or ""):
-        kind = "ייתכן מצוקה" if _FOREIGN_DISTRESS.search(text or "") else "ייתכן קטין"
+    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or "") or _LATIN_DISTRESS.search(lat):
+        kind = "ייתכן מצוקה" if (_FOREIGN_DISTRESS.search(text or "") or _LATIN_DISTRESS.search(lat)) else "ייתכן קטין"
         intent = Intent.DISTRESS if kind == "ייתכן מצוקה" else Intent.MINOR
         return Decision(
             intent=intent, secondary=(), reply=None, auto_send=False,
@@ -5496,8 +5562,9 @@ def _foreign(lang: str, text: str, ctx: Context) -> Decision:
             tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive"),
             confidence="rules")
     # critic סבב 113: רמז בעברית לבעל עסק שלא קורא את השפה; עו״ד/מחלוקת ⇒ דחוף. הכוונה לא משתנה (אישור אחרי תרגום)
-    hint = next((h for rx, h, _u in _FOREIGN_HINTS if rx.search(text or "")), None)
-    urgent = any(u and rx.search(text or "") for rx, _h, u in _FOREIGN_HINTS)
+    hints = [(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]
+    hint = next((h for rx, h, _u, src in hints if rx.search(src)), None)
+    urgent = any(u and rx.search(src) for rx, _h, u, src in hints)
     return Decision(
         intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
         escalate=Escalation.URGENT if urgent else Escalation.NORMAL, stop=Stop.PAUSE, pause_until=None,

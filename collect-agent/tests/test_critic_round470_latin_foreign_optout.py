@@ -26,7 +26,6 @@ def _ctx() -> Context:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 470 FFFFFFFFF — הסרה בשפה לטינית זרה")
 @pytest.mark.parametrize(
     "text",
     [
