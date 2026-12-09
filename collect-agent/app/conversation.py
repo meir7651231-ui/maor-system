@@ -3076,6 +3076,9 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
             last = date(y, mo, calendar.monthrange(y, mo)[1])
         return last, False
+    # מבקר 466 BBBBBBBBB: «end of next week» ⇒ חמישי של השבוע הבא (עקבי עם העברית), לא ראשון
+    if re.search(r"\b(?:the\s+)?end\s+of\s+(?:the\s+)?next\s+week\b", t):
+        return _next_weekday(today, 6) + timedelta(days=4), False
     if re.search(r"\bnext\s+week\b", t):
         return _next_weekday(today, 6), False
     # מבקר 197ג: «by the end of next month» ⇒ היה 10 בחודש הבא — עקבי עם העברית: היום האחרון
@@ -3510,6 +3513,10 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # מנהל 263 (q14-22): «אעביר מתישהו שבוע הבא» ⇒ היה ראשון הבא (ניחוש בטוח); «מתישהו/במהלך/באמצע» ⇒ מעורפל
     if _s(r"(?:מתישהו|איפשהו|באיזשהו שלב|במהלכ|באמצע)\s+(?:ה|ב)?שבוע (?:ה)?הבא", t):
         return None, True
+    # גבי מנוע (מבקר 466 BBBBBBBBB): «אשלם בסוף השבוע הבא» ⇒ היה ראשון של השבוע הבא («סוף» נבלע) — תזכורת
+    # ארבעה ימים לפני המועד. «סוף השבוע הבא» ⇒ חמישי של אותו שבוע (יום העבודה האחרון), לא לפניו.
+    if _s(r"(?:בסופ|עד סופ|לקראת סופ|סופ) (?:ה)?שבוע (?:ה)?הבא", t):
+        return _next_weekday(today, 6) + timedelta(days=4), False
     if _s(r"(?:בשבוע הבא|שבוע הבא)", t):
         return _next_weekday(today, 6), False
     if _s(r"(?:" + _HOLIDAY_VAGUE + r"|משכורת|אחרי החג|אחרי החגים|כשאקבל|כשיהיה|כשיהיה לי|בקרוב|בהקדם|בימים הקרובים|"

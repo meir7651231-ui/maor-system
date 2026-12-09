@@ -21,7 +21,6 @@ CTX = Context(today=TODAY, business="סטודיו נוגה", customer_name="דנ
               payment_link="https://pay.example/x", policy=OwnerPolicy(approval_mode="safe_auto"))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBB: «סוף השבוע הבא» ⇒ ראשון של השבוע הבא, תזכורת לפני המועד")
 @pytest.mark.parametrize("text", ["אשלם בסוף השבוע הבא", "I'll pay end of next week"])
 def test_end_of_next_week_not_its_sunday(text):
     d = respond(text, CTX)
