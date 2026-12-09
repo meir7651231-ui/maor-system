@@ -536,6 +536,20 @@ def _dt(s: str | None) -> datetime | None:
     return datetime.fromisoformat(s) if s else None
 
 
+def _export_not_before(at: str | None, cut: datetime) -> bool:
+    """האם `at` לא מוקדם מ-`cut`. זמן שאי אפשר להשוות (חסר / פורמט / naive מול aware) ⇒ True — הכיוון הזהיר:
+    עדיף לא למסור שורה של הלקוחה עצמה מאשר למסור לה בקשה של צד שלישי."""
+    try:
+        t = _dt(at)
+        if t is None:
+            return True
+        if (t.tzinfo is None) != (cut.tzinfo is None):
+            t, cut = t.replace(tzinfo=None), cut.replace(tzinfo=None)
+        return t >= cut
+    except (ValueError, TypeError):
+        return True
+
+
 def build_dry_sender(s: Settings) -> DryRunSender:
     """adapters של app/integrations (שכבת הספקים היחידה) במצב dry-run."""
     sms, email = build_adapters(provider=s.sms_provider, username=s.sms_username, token=s.sms_token,
@@ -3771,13 +3785,29 @@ class CollectService:
             # LLLL: הסדר שהוצע בתוך ההתכתבות עם הזר (עודכן מאז ההודעה הראשונה שלו) הוצע לו, לא ללקוחה
             if conversation and stranger_from and (conversation["updated_at"] or "") >= stranger_from:
                 conversation["offered_plan"] = None
+        # מנהל 714 (מבקר 465 🟡 AAAAAAAAA): בקשות הפרטיות של הלקוח עצמו (עיון / תיקון / מחיקה — מתי התקבלה, המועד
+        # האחרון, הסטטוס, מתי טופלה) הן מידע עליו ⇒ נמסרות. ה-`note` (טקסט חופשי של בעל העסק / העובד/ת) והערוץ
+        # הפנימי לא נמסרים — כמו legal_hold. בקשה שהגיעה **בהודעה נכנסת** מאז שהכתובת ענתה «מספר שגוי» היא של
+        # הזר (LLLL) ⇒ לא נמסרת; מספרן נמסר כדי שבעל העסק יידע שחסרה שורה. שאילתה קבועה, בלי SQL דינמי.
+        privacy_requests, privacy_withheld = [], 0
+        if self._table_exists("dsr"):
+            cut = _dt(stranger_from)
+            for r in self.db.q("SELECT id,kind,channel,received_at,due_at,status,done_at FROM dsr "
+                               "WHERE customer_id=? ORDER BY id", (customer_id,)):
+                d = dict(r)
+                if d.pop("channel") != "owner" and cut and _export_not_before(d["received_at"], cut):
+                    privacy_withheld += 1
+                    continue
+                privacy_requests.append(d)
         self.audit(actor, "customer_data_export", {"customer": customer_id})
         return {"customer": customer, "invoices": invoices, "reminders": reminders,
                 "messages": messages, "plans": plans_, "drafts": drafts, "conversation": conversation,
+                "privacy_requests": privacy_requests, "privacy_requests_withheld": privacy_withheld,
                 "review_before_handover": sorted(review.values(), key=lambda r: r["message_id"]),
                 "generated_at": _iso(self.clock()),
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
-                        "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים."}
+                        "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים. בקשות הפרטיות של הלקוח/ה "
+                        "(privacy_requests) כלולות בלי ההערה הפנימית של העסק."}
 
     _EXPORT_OWNER_NOTE = "הערה פנימית של בעל העסק — התוכן לא נמסר בעיון."
     _EXPORT_OWNER_NOTE_REVIEW = ("הערה פנימית שלכם (סימון/עצירת מחיקה) — הוסתרה בקובץ. אם אין בה פרטים על אנשים "
