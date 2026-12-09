@@ -4,7 +4,7 @@
 // הרצה: node e2e/ui-notices-lists.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, makeInject } from './lib.mjs';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, makeInject, runPy } from './lib.mjs';
 import { scan } from './contrast-lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
@@ -15,7 +15,11 @@ await assertPortFree(PORT);
 const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel()],
   { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN }, stdio: srvStdio('server-ui-notices-lists') });
 const ok = (c, m) => { if (!c) throw new Error(m); };
-const SMS_BODY = 'ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז 05.12 18:40 (7 ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.';
+const SMS_STORED = 'ה-SMS לא יוצאים: שני ספקי ה-SMS (019 והגיבוי InforU) נכשלים מאז 05.12 18:40 (7 ניסיונות). התזכורות שאישרתם לא נשלחות ב-SMS וממתינות — הן ייצאו לבד כשהספקים יחזרו. מיילים ממשיכים לצאת כרגיל. אם זה נמשך — בדקו את חשבון ה-SMS (יתרה/הרשאה) או פנו לספק.';
+// מנהל 713: ה-/owner/inbox כאן מוזרק, אז הניקוי של השרת (owner_safe_card — מאז גבי עיצוב 9.12 הממשק כבר לא מחזיק
+// טבלת שמות ספקים) לא רץ מעצמו. הנוסח הישן מהמאגר עובר דרך הפונקציה האמיתית של השרת ⇒ הכרטיס שנבדק = מה שבעל העסק רואה.
+const SMS_BODY = await runPy('import sys; from app.channels import owner_safe_card; print(owner_safe_card(sys.argv[1]))', [SMS_STORED], { cwd: ROOT });
+ok(SMS_BODY && SMS_BODY !== SMS_STORED && !/019|InforU/i.test(SMS_BODY), `השרת לא ניקה את הנוסח הישן: ${SMS_BODY}`);
 const sys = (id, intent, body, cid = null) => ({ id, customer_id: cid, direction: 'system', channel: 'owner', body, intent, created_at: '2026-12-08T08:00:00+00:00', payload: null, message_id: null });
 const baseInbox = () => [
   sys(9001, 'sms_outage', SMS_BODY),
@@ -69,7 +73,7 @@ try {
       // תקלת SMS: כותרת ייעודית, בלי שמות ספקים
       const sms = p.locator('[data-testid="ui-notice"][data-intent="sms_outage"]');
       const st = await sms.textContent();
-      ok(st.includes('שליחת SMS לא זמינה כרגע — התזכורות ממתינות') && st.includes('ספק ה-SMS נכשל מאז 05.12 18:40'), `sms: ${st}`);
+      ok(st.includes('שליחת SMS לא זמינה כרגע — התזכורות ממתינות') && st.includes('ספק ה-SMS וגם ערוץ הגיבוי נכשלים מאז 05.12 18:40'), `sms: ${st}`);
       ok(!/019|InforU|ספקי|הספקים|הודעה מגבי/.test(st), `שם ספק / כותרת כללית: ${st}`);
       ok(await sms.evaluate(e => e.classList.contains('warn')), 'פס טון אזהרה');
       // 🧩 plan_corrupt ⇒ גלולת יומן הלקוח
