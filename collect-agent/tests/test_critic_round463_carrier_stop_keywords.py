@@ -20,7 +20,6 @@ CTX = Context(today=date(2026, 12, 7), business="סטודיו נוגה", custome
 MISSED = ["END", "QUIT", "CANCEL", "STOPALL", "cancel the reminders", "בלי הודעות בבקשה", "חסמתי אתכם"]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXX: מילת הסרה תקנית / בחסר ⇒ UNKNOWN, התזכורות ממשיכות")
 @pytest.mark.parametrize("text", MISSED)
 def test_carrier_keyword_opts_out(text):
     d = respond(text, CTX)
