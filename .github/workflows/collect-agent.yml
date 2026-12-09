@@ -229,6 +229,8 @@ jobs:
         run: TZ=UTC node e2e/ui-openlist.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הדשבורד הפשוט (/ui) — הודעות מלקוחות: ציטוט, עריכה ⇒ אישור, סגירה בלי מענה (critic 95), «הסר» של בעל העסק ⇒ אין תזכורות אחרי (critic 97) מול DEMO=1"
         run: TZ=UTC node e2e/ui-messages.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e תגי כרטיס ב-/ui (גבי עיצוב 9.12) — 🌐/✏️ צ׳יפ + «מה לעשות» תואמים ל-/conversation/drafts, בקרה בלי צ׳יפ; 390 בהיר+כהה, AA, מול DEMO=1"
+        run: TZ=UTC node e2e/ui-card-tags.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הדשבורד הפשוט (/ui) — מרשם בקשות עיון/תיקון/מחיקה: סגירה עם תיעוד ≥5 ⇒ done בשרת (מנהל 324) מול DEMO=1"
         run: TZ=UTC node e2e/ui-dsr.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הדשבורד הפשוט (/ui) — הסדרי תשלומים: הצעה לא בכרטיס · אישור ⇒ «פעיל» + התשלום הבא · שולם ⇒ «הושלם» 100% (מנהל 336) מול DEMO=1"

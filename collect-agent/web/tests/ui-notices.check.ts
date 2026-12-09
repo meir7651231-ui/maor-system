@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { block, BEGIN, END, noticesData } from '../scripts/sync-ui-notices.ts';
+import { BADGES } from '../src/lib/cardTags.ts';
 import { KIND, systemNotices, UI_DECIDE_IN_APP } from '../src/lib/notices.ts';
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 
@@ -42,4 +43,14 @@ test('הגנת-מקור /ui: רשימות עם «הצגת עוד» (lpage) ול�
   assert.doesNotMatch(ui, /\$\("#(ol|cm|ds|pl)List"\)\.innerHTML=(olItems|cmItems|dsItems|plItems)\.map/);
   assert.match(ui, /function niOf\(rows\)/);
   assert.doesNotMatch(ui, /smsRewrites/, '/ui חזר להחזיק טבלת שמות ספקים — הניקוי בשרת');
+});
+
+// גבי עיצוב 9.12: תגי הכרטיס ב-/ui (כרטיסי «הודעות מלקוחות») — מאותה טבלה של /app, ובשימוש ברינדור
+test('/ui: NT.badges ≡ BADGES של cardTags.ts (סדר, נוסח, גוון) ומוצגים בכרטיס — צ׳יפ + שורת הסבר', () => {
+  const nt = JSON.parse(ui.match(/const NT=(\{[\s\S]*?\});\n\/\*NOTICES:END/)![1]);
+  assert.deepEqual(nt.badges, BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })));
+  assert.match(ui, /const cmTags=d=>Array\.isArray\(d\.tags\)\?\(NT\.badges/);
+  assert.match(ui, /view\.map\(d=>\{const tg=cmTags\(d\)/);
+  assert.match(ui, /class="tag \$\{b\.tone\}" data-tag=/);
+  assert.match(ui, /class="tagwhy"/);
 });
