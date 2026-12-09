@@ -5467,7 +5467,10 @@ _LATIN_MARKERS = {
     "fr": frozenset("je ne veux vous nous arretez arreter envoyez envoyer ecrivez ecrire contactez paye deja suis mari "
                     "dois rien desabonner recevoir aucun laissez tranquille mauvais avocat decede plait".split()),
     "es": frozenset("escribas escriban escribir mas quiero pagado pague dejen envien enviar mensajes marido "
-                    "murio fallecio equivocado abogado debo nada baja usted estoy tengo puedo recibir molesten".split()),
+                    "murio fallecio equivocado abogado debo nada baja usted estoy tengo puedo recibir molesten "
+                    # מנהל 721: צורות ציווי / פנייה — «no me llame», «no manden nada», «no me escriben más»
+                    "escriba escriben llame llames llamen mande mandes manden envie envies "
+                    "contacte contactes contacten moleste molestes".split()),
     "de": frozenset("bitte keine kein nachrichten mehr nicht ich habe bezahlt schicken senden aufhoren schreiben "
                     "horen sie mir gestorben verstorben anwalt falsche nummer schulde nichts kann mich ruhe abmelden".split()),
     # מנהל 720 (מבקר 471 GGGGGGGGG): פורטוגזית / איטלקית. בלי «non» («non-refundable»), בלי «marido» / «nada» (ספרדית).
@@ -5554,12 +5557,16 @@ _LATIN_STOP_PT_IT = (
     r"|^\W*basta\W*$|disiscriv|cancellatemi|lasciatemi\s+(?:in\s+pace|stare)")
 _LATIN_STOP = re.compile(
     r"ne\s+(?:veux|souhaite|voulons|desire)\s+plus\s+(?:de\s|d'|recevoir|aucun|etre\s+contact)"
-    r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
+    r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?<!vous\sne\s)(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
     r"|desabonn|desinscri|laissez[- ]moi\s+tranquille"
-    r"|no\s+me\s+(?:escrib|envi|mand|contact|llam|molest)\w*|no\s+(?:escriban?|envien?|manden?|contacten?|llamen?|molesten?)\b"
+    # מנהל 721: רק ציווי / פנייה («no me escribas», «no me llame») או הווה + «más» («no me escriben más»).
+    # זמן עבר («no me enviaron la factura» = לא שלחו לי) ו-«no me llamo…» (לא קוראים לי) אינם בקשת הסרה.
+    r"|no\s+me\s+(?:escrib(?:a|as|an|ais)|(?:envi|mand|contact|llam|molest)(?:e|es|en|eis))\b"
+    r"|(?<!ya\s)no\s+me\s+(?:escrib(?:e|es|en|ir)|(?:envi|mand|contact|llam|molest)(?:a|as|an|ar))\s+(?:mas|nunca)\b"
+    r"|no\s+(?:escriban?|envien?|manden?|contacten?|llamen?|molesten?)\b"
     r"|no\s+quiero\s+(?:recibir\s+)?(?:mas\s+)?" + _MSG_ES + r"|no\s+mas\s+" + _MSG_ES +
     r"|dejen?\s+de\s+(?:escribir|enviar|mandar|molestar|contactar)|dar(?:me|se)?\s+de\s+baja"
-    r"|keine\s+(?:weiteren\s+)?" + _MSG_DE + r"(?:\s+\w+){0,2}\s+mehr|keine\s+weiteren\s+" + _MSG_DE +
+    r"|keine\s+(?:weiteren\s+)?" + _MSG_DE + r"(?:\s+\w+){0,2}\s+mehr(?!\s+(?:bekommen|erhalten|gekriegt|empfangen|gesehen))|keine\s+weiteren\s+" + _MSG_DE +
     r"|nicht\s+mehr\s+(?:\w+\s+)?(?:schreiben|schicken|senden|kontaktieren|anschreiben)"
     r"|hor(?:en\s+sie|t)\s+auf|aufhoren|abmelden|abbestellen|lassen\s+sie\s+mich\s+in\s+ruhe" + _LATIN_STOP_PT_IT)
 _LATIN_DISTRESS = re.compile(
