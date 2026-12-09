@@ -122,6 +122,11 @@ try {
   await items.filter({ hasText: 'יוסי' }).getByRole('button', { name: 'תצוגה ואישור' }).click();
   await q.waitForFunction(() => (document.querySelector('textarea')?.value ?? '').includes('3,600.50'));
   ok(await q.getByTestId('mp-stale').count() === 0, '/app/: «הסכום השתנה» מוצג לפני שקרה משהו');
+  // מנהל 728: רענון רקע של הדשבורד שעוד היה באוויר נחת אחרי שהתזכורת אושרה דרך ה-API (approveThenRaise) ⇒ החלון
+  // טען preview במצב approved ⇒ «לקריאה בלבד», בלי «אשר ושלח» ⇒ timeout (CI אדום על e8fd4683). ממתינים שהרשת
+  // תשתוק לפני שמשנים את המצב מאחורי הגב של החלון, ומוודאים שהכפתור שם.
+  await q.waitForLoadState('networkidle');
+  await q.getByRole('button', { name: /אשר ושלח/ }).waitFor();
   // הפעלה 154: בין הסנכרון לשליחה התזכורת מאושרת, הסכום במקור כבר 3,750.50 והנוסח עדיין על 3,600.50.
   // /ui מציג את הפער במפורש (amount_drift), בלי כפתור אישור, ושום דבר לא יוצא.
   const driftSeen = async () => {

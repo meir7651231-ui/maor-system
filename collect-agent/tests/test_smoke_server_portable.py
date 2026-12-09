@@ -85,3 +85,23 @@ def test_trap_never_kills_process_group():
         assert not re.search(r'kill\s+"?\$\{?\w+:-0\}?', src), f.name
         assert not re.search(r"\bkill\s+(-\w+\s+)?0\b", src), f.name
     assert 'PID=""' in SRC and '[ -n "$PID" ]' in SRC
+
+
+def test_secret_greps_are_literal_not_flags():
+    """מנהל 728: `grep -q "$OWNER_API_TOKEN"` — טוקן אקראי שמתחיל ב-«-V» הדפיס את גרסת grep ויצא 0 ⇒
+    «הטוקן דלף ללוג» שקרי (CI אדום על e8fd4683); התחלה ב-«-» אחר ⇒ exit 2 ⇒ בדיקת הדליפה לא בדקה כלום."""
+    lines = [ln for ln in SRC.splitlines() if not ln.lstrip().startswith("#")
+             and re.search(r'grep\b[^|]*"\$(OWNER_API_TOKEN|SMS_WEBHOOK_KEY|INBOUND_WEBHOOK_SECRET)"', ln)]
+    assert len(lines) == 2, lines
+    assert all(re.search(r'grep -qF -e "\$', ln) for ln in lines), lines
+
+
+@pytest.mark.skipif(not shutil.which("grep"), reason="grep")
+def test_literal_grep_handles_dash_leading_token(tmp_path):
+    log = tmp_path / "server.log"
+    log.write_text("GET /health 200\n")
+    for tok in ("-Vabc", "-qxyz", "--help", "a.c"):
+        r = subprocess.run(["grep", "-qF", "-e", tok, str(log)], capture_output=True, text=True)  # noqa: S603, S607
+        assert r.returncode == 1 and not r.stdout, (tok, r)
+    log.write_text("token=-Vabc\n")
+    assert subprocess.run(["grep", "-qF", "-e", "-Vabc", str(log)]).returncode == 0  # noqa: S603, S607

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from .contact import clean_email, normalize_il_phone
-from .greeninvoice import DEFAULT_TERMS_DAYS, MAX_TERMS_DAYS, Invoice, issued_in_far_future
+from .greeninvoice import DEFAULT_TERMS_DAYS, MAX_TERMS_DAYS, Invoice, as_of, issued_in_far_future
 from .integrations.base import parse_amount_agorot, parse_currency
 from .security import DOC_NUMBER_MAX, clean_doc_number
 
@@ -641,6 +641,10 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
             if due is not None and issued is not None and (due - issued).days > MAX_TERMS_DAYS:
                 raise ValueError(f"מועד התשלום ({due:%d/%m/%Y}) יותר משנתיים אחרי תאריך המסמך"
                                  f" ({issued:%d/%m/%Y}) — אולי טעות בשנה?")
+            # מנהל 728 (מבקר 476 LLLLLLLLL): בלי תאריך מסמך אין למה להשוות ⇒ «01/12/2062» (היפוך של 2026) נקלט בשקט
+            # ⇒ «עוד לא הגיע מועדה» ל-36 שנה ⇒ אף תזכורת. מועד מעל שנתיים מהיום = טעות בשנה ⇒ שגיאת שורה גלויה.
+            if due is not None and (due - (today or as_of())).days > MAX_TERMS_DAYS:
+                raise ValueError(f"מועד התשלום ({due:%d/%m/%Y}) רחוק בעתיד (יותר משנתיים מהיום) — אולי טעות בשנה?")
             est = due is None and issued is not None
             if due is None and issued is not None:
                 due = issued + timedelta(days=DEFAULT_TERMS_DAYS)

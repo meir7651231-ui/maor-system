@@ -15,7 +15,6 @@ from app.csv_import import parse
 HEAD = "שם לקוח,טלפון,מספר חשבונית,סכום,תאריך לתשלום\n"
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 476 LLLLLLLLL — מועד רחוק נקלט בשקט")
 @pytest.mark.parametrize("due", ["01/12/2062", "01/12/2036", "2062-12-01"])
 def test_far_future_due_not_silently_imported(due):
     raw = (HEAD + f"דנה לוי,0501234567,1010,1200,{due}\n").encode()
