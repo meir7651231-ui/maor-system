@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import csp, dbcrypt, jsonsafe, security
 from .bodycap import BodyCapMiddleware
+from .channels import owner_safe_card
 from .config import SafetyError, Settings, load_settings
 from .db import DB
 from .greeninvoice import GreenInvoiceClient
@@ -1182,11 +1183,14 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # בקריאה, כמו owner_actions (490). רק direction='system' — טקסט שהלקוח כתב לא משוכתב.
         system = getattr(svc.s, "source_system", None)
         # מנהל 626 (מבקר 407 · XXXXX): כרטיס 👥 ⇒ `linked_holds` חי — מקושרים מסומנים ר-6 / בהשהיה (⛔/⚠ ליד השם)
-        return [dict(r) | ({"body": source_wording(r["body"], system)} if r["direction"] == "system" else {})
+        # גבי עיצוב 9.12: גם בלי שמות ספקי SMS בכרטיסים ישנים מהמאגר (owner_safe_card) — הממשק לא מחזיק טבלת שמות
+        return [dict(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
+                           if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
                 # מנהל 666 (המשך OOOOOOO): «🔁 שלח שוב» שיידחה ⇒ הכרטיס מציג את ההסבר במקום הכפתור
                 # מנהל 668: חסום ⇒ גם הגוף בלי «כשהתקלה תיפתר — 🔁 שלח שוב» (הכפתור לא מוצג; בלי סתירה)
-                | ({"resend_blocked": rb, "body": without_resend_hint(source_wording(r["body"], system))}
+                | ({"resend_blocked": rb,
+                    "body": owner_safe_card(without_resend_hint(source_wording(r["body"], system)))}
                    if r["intent"] == "send_error"
                    and (rb := svc.inbox.resend_blocked_for_card(r["message_id"])) else {})
                 for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]

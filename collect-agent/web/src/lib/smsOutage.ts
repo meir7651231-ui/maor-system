@@ -22,18 +22,5 @@ export function smsOutageSince(o: SmsOutage | null | undefined): string | null {
   return `${p.day}.${p.month} ${p.hour}:${p.minute}`;
 }
 
-/** גבי עיצוב 8.12 (Grok: «לא לנקוב בשמות ספקים, רק ספק ה-SMS — עד שהאינטגרציות יכריעו»): כרטיס sms_outage
- *  ב«דורש טיפול שלך» מגיע עם גוף שהשרת כתב (app/service.py check_sms_outage) ובו «שני ספקי ה-SMS (019 והגיבוי
- *  InforU)». בתצוגה (/app וגם /ui — אותה טבלה, מוזרקת ל-ui.html) ⇒ «ספק ה-SMS» בלי שמות. נתונים בלבד (מקור+החלפה)
- *  כדי שאותה טבלה תרוץ גם ב-/ui בלי build. סדר חשוב: הספציפי לפני הכללי. */
-export const SMS_PROVIDER_REWRITES: readonly (readonly [string, string])[] = [
-  ['שני ספקי ה-SMS\\s*\\([^)]*\\)\\s*נכשלים', 'ספק ה-SMS נכשל'],
-  ['כשהספקים\\s+יחזרו', 'כשספק ה-SMS יחזור'],
-  ['\\s*\\([^)]*(?:019|InforU)[^)]*\\)', ''],
-  ['ספקי ה-SMS', 'ספק ה-SMS'],
-  ['(?:InforU|\\b019\\b)', 'ספק ה-SMS'],
-];
-/** גוף כרטיס תקלת ה-SMS בלי שמות ספקים. */
-export function neutralSmsProviders(body: string): string {
-  return SMS_PROVIDER_REWRITES.reduce((s, [re, to]) => s.replace(new RegExp(re, 'gi'), to), String(body ?? ''));
-}
+// גבי עיצוב 9.12: הניקוי של כרטיסים ישנים (נוסח עם שמות ספקים) עבר לשרת — app/channels.py → owner_safe_card,
+// בקריאת /owner/inbox. הממשק לא מחזיק טבלת שמות (סריקה קפדנית: tests/no-sms-provider-names.check.ts).

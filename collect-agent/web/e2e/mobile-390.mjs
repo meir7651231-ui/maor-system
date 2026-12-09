@@ -15,7 +15,10 @@ const TOKEN = randomBytes(32).toString('base64url'), HOOK = randomBytes(24).toSt
 const ROOT = new URL('../..', import.meta.url).pathname;
 await assertPortFree(PORT);
 const srv = spawnServer('python3', ['-m', 'uvicorn', 'app.main:_lazy_app', '--factory', '--port', String(PORT), '--log-level', srvLogLevel()],
-  { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN, EMAIL_WEBHOOK_KEY: HOOK }, stdio: srvStdio('server-mobile-390') });
+  { cwd: ROOT, env: { ...process.env, DEMO: '1', OWNER_API_TOKEN: TOKEN, EMAIL_WEBHOOK_KEY: HOOK,
+    // Grok 9.12: צוות דמו ⇒ כרטיס «צוות ותפקידים» מופיע בהגדרות ונמדד (בלעדיו מייל חתוך בשורת הצוות לא נראה)
+    DEMO_USER_EMAIL: 'owner-390-with-a-long-address@business-example.co.il', DEMO_USER_PASSWORD: 'demo-390-owner-pass-1',
+    DEMO_STAFF_EMAIL: 'staff-390-with-a-long-address@business-example.co.il', DEMO_STAFF_PASSWORD: 'demo-390-staff-pass-1' }, stdio: srvStdio('server-mobile-390') });
 const ok = (c, m) => { if (!c) throw new Error(m); };
 const PROVIDER_RE = /.{0,30}(?:\b019\b|inforu).{0,30}/i;   // שמות ספקי SMS — אסור במסך (הכרעת ראש צוות 8.12)
 const H = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
@@ -50,7 +53,8 @@ try {
   const screens = [
     [false, 'נחיתה', '/app/#/', null], [false, 'הרשמה', '/app/#/signup', null], [false, 'כניסה', '/app/#/login', null],
     [true, 'סקירה', '/app/#/dashboard', 'needs-you'], [true, 'חשבוניות', '/app/#/invoices', null], [true, 'תשובות', '/app/#/inbox', 'dsr-register'],
-    [true, 'יומן', '/app/#/audit', null], [true, 'הגדרות', '/app/#/settings', null], [true, 'מודאל תצוגה', '/app/#/dashboard', 'modal'],
+    [true, 'יומן', '/app/#/audit', null], [true, 'הגדרות', '/app/#/settings', 'team-list'], [true, 'הגדרות איפוס כניסה', '/app/#/settings', 'teamreset'],
+    [true, 'מודאל תצוגה', '/app/#/dashboard', 'modal'],
     [true, '/ui', '/ui', null], [true, '/ui תצוגת SMS', '/ui', 'uipreview'], [false, '/p (לקוח)', `/p/${pCode}`, null], [false, '/pay (לקוח)', `/pay/${payCode}`, 'pay-amount'], [false, '/u (הסרה)', `/u/${uTok}`, null],
   ];
   for (const scheme of ['light', 'dark']) {
@@ -68,6 +72,9 @@ try {
           for (const it of await p.locator('#list .item').all()) { await it.click(); await p.locator('#detail').filter({ hasNot: p.locator('[aria-busy=true]') }).waitFor();
             if (await p.locator('#detail .phone').first().waitFor({ timeout: 3000 }).then(() => true, () => false)) { got = true; break; } }
           ok(got, '/ui: אין תזכורת עם תצוגת SMS'); }
+        else if (ready === 'teamreset') {   // «איפוס כניסה» לעובדת ⇒ פאנל הפרטים החדשים (פעם אחת) — נמדד כמו כל מסך
+          const btn = p.locator('[data-testid^="team-reset-"]').last(); await btn.waitFor(); await btn.click(); await btn.click();
+          await p.getByTestId('team-creds').waitFor(); await p.getByTestId('toast').waitFor({ state: 'detached', timeout: 15000 }); }
         else if (ready) await p.getByTestId(ready).first().waitFor({ timeout: 15000 }).catch(async e => { console.log(path, (await p.textContent('body')).slice(0, 300)); throw e; });
         await p.waitForTimeout(400);
         const m = await p.evaluate(measure390);

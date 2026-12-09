@@ -2,7 +2,6 @@
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
 export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; draftId?: number; resendBlocked?: string }
-import { neutralSmsProviders } from './smsOutage.ts';
 
 export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -191,8 +190,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       const k = KIND[r.intent ?? ''] ?? { icon: 'ℹ️', title: 'הודעה מגבי', tone: 'info' as const };
       const linked = SHARED_CARDS.has(r.intent ?? '') ? withHolds(linkedCustomers(r.payload), r.linked_holds) : [];
       const unverified = r.direction === 'in' && unverifiedEmail(r.payload);
-      const raw = r.intent === 'sms_outage' ? neutralSmsProviders(r.body) : r.body;
-      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : raw;
+      let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : r.body;
       const stopped = linked.length ? stoppedApprovedLine(r.payload) : '';
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;

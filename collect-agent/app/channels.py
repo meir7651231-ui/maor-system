@@ -514,6 +514,22 @@ def owner_safe(text: str) -> str:
     return _PROVIDER_NAME_RX.sub(SMS_PRIMARY_LABEL, text or "")
 
 
+# גבי עיצוב 9.12 (Grok): כרטיסים שנשמרו במאגר **לפני** 03d3a268 נושאים את הנוסח הישן — «שני ספקי ה-SMS (019 והגיבוי
+# InforU) נכשלים … כשהספקים יחזרו». עד היום כל לקוח (/app, /ui) החזיק טבלת ניקוי משלו ⇒ השמות ישבו בקוד הממשק.
+# עכשיו הניקוי בקריאה, בשרת, פעם אחת: הנוסח הישן ⇒ הנוסח של היום, ואחריו owner_safe לכל שם שנשאר.
+_LEGACY_OWNER_WORDING = (
+    (re.compile(r"שני ספקי ה-SMS\s*\([^)]*\)\s*נכשלים"), "ספק ה-SMS וגם ערוץ הגיבוי נכשלים"),
+    (re.compile(r"כשהספקים\s+יחזרו"), "כשהשירות יחזור"),
+)
+
+
+def owner_safe_card(body: str) -> str:
+    """גוף כרטיס מערכת כפי שמוצג לבעל העסק (/owner/inbox): נוסח ישן מיושר + בלי שמות ספקי SMS."""
+    for rx, to in _LEGACY_OWNER_WORDING:
+        body = rx.sub(to, body or "")
+    return owner_safe(body)
+
+
 def internal_error(e: BaseException) -> str:
     """הנוסח ליומן הפנימי — עם שמות הספקים (כשיש), לאבחון."""
     return getattr(e, "internal_detail", "") or str(e)
