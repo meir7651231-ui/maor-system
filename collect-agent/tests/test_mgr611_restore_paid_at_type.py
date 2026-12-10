@@ -27,8 +27,14 @@ def test_bad_at_becomes_now(svc, at):
 
 
 def test_valid_at_kept_bit_identical(svc):
+    """מנהל 741 (WWWWWWWWW): «ביט-זהה» חל על ערך עם היסט (כך השירות כותב); נאיבי מקבל היסט של שעון ישראל."""
+    _, row = _apply(svc, "2026-11-01T10:00:00+02:00")
+    assert row["closed_at"] == row["owner_paid_at"] == "2026-11-01T10:00:00+02:00"
+
+
+def test_naive_at_gets_israel_offset(svc):
     _, row = _apply(svc, "2026-11-01T10:00:00")
-    assert row["closed_at"] == row["owner_paid_at"] == "2026-11-01T10:00:00"
+    assert row["closed_at"] == row["owner_paid_at"] == "2026-11-01T10:00:00+02:00"
 
 
 @pytest.mark.parametrize("at", [{"x": 1}, 7, "nope"])
@@ -42,7 +48,7 @@ def test_pending_path_sanitized(svc, at):
 
 
 def test_iso_at_helper():
-    assert rg._iso_at("2026-11-01") == "2026-11-01"
+    assert rg._iso_at("2026-11-01") == "2026-11-01T00:00:00+02:00"   # מנהל 741: תמיד עם היסט
     for bad in (None, {}, [], 3, False, "x"):
         datetime.fromisoformat(rg._iso_at(bad))
 

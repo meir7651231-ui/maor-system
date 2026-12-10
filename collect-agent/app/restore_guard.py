@@ -49,17 +49,35 @@ def _txt(v) -> str:
     return v if isinstance(v, str) else ""
 
 
+def _iso_valid(v) -> bool:
+    """`at` הוא מחרוזת ISO תקינה (עם או בלי היסט) — לתצוגת התאריך בלבד."""
+    if not (isinstance(v, str) and v):
+        return False
+    try:
+        datetime.fromisoformat(v)
+        return True
+    except ValueError:
+        return False
+
+
 def _iso_at(v) -> str:
     """מנהל 611 (KKKKK של מבקר 396): `at` של שורת `inv_paid` נכתב ל-closed_at/owner_paid_at. dict/list ⇒ sqlite
     ProgrammingError שהפיל את כל השחזור; מספר/בוליאני/טקסט שאינו תאריך ⇒ closed_at='5' ⇒ הדשבורד נפל
-    (fromisoformat). רק מחרוזת ISO תקינה נשמרת; אחרת — עכשיו (כמו `at` חסר)."""
+    (fromisoformat). רק מחרוזת ISO תקינה נשמרת; אחרת — עכשיו (כמו `at` חסר).
+
+    מנהל 741 (WWWWWWWWW של מבקר 487): התוצאה **תמיד עם היסט**, כמו `service._iso`. היה: `at` חסר / פגום ⇒
+    `datetime.now()` נאיבי, ו-ISO נאיבי נשמר כמו שהוא ⇒ `beta_metrics` השווה מול sent_at עם היסט ⇒ TypeError.
+    ISO נאיבי מפורש כשעון ישראל; ISO עם היסט נשמר ביט-זהה."""
+    from .policy import TZ
     if isinstance(v, str) and v:
         try:
-            datetime.fromisoformat(v)
-            return v
-        except ValueError:
+            dt = datetime.fromisoformat(v)
+            if dt.utcoffset() is not None:
+                return v
+            return dt.replace(tzinfo=TZ).isoformat(timespec="seconds")
+        except (ValueError, OverflowError):
             pass
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now(TZ).isoformat(timespec="seconds")
 
 
 def ledger_read(path: str | Path) -> list[dict]:
@@ -431,7 +449,7 @@ def _hold_review_cards(conn, cards: list[tuple[int, str | None, object]]) -> int
     for cid, pause, at in cards:
         kind = (pause or "dispute").split(":", 1)[0]
         label = _HOLD_LABEL.get(kind, "השהיה")
-        when = at[:10] if isinstance(at, str) and _iso_at(at) == at else ""
+        when = at[:10] if _iso_valid(at) else ""
         body = (f"השהיה מגנה ({label}{', מ-' + when if when else ''}) הוחזרה ליומן אחרי שחזור מגיבוי — ההודעה "
                 "והכרטיס שגרמו לה נכתבו אחרי הגיבוי ואבדו. ייתכן שיש פנייה רגישה שלא טופלה: צרו קשר עם הלקוח/ה "
                 "או בדקו ביומן ההודעות של ספק ה-SMS/המייל. " + _hold_tail(pause))
