@@ -4,7 +4,7 @@
 _דוח אחרון: 10.12.2026 (ריצת-לילה אוטומטית)._
 
 **⛔ מחכה למאיר (בראש):**
-- **main לא זז מאז [#588](https://github.com/meir7651231-ui/maor-system/pull/588)** (7.12). שום PR לא מוזג או נסגר מאתמול. ‏46 PR-ים פתוחים, בלי issues או תגובות חדשים. זה הלילה השישי ברצף של דוח בלבד.
+- **main לא זז מאז [#588](https://github.com/meir7651231-ui/maor-system/pull/588)** (7.12). שום PR לא מוזג או נסגר מאתמול. ‏46 PR-ים פתוחים, בלי issues או תגובות חדשים. זה הדוח הרביעי ברצף בלי PR קוד (6, 8, 9, 10.12).
 - **עדיין הכי דחוף: [#554](https://github.com/meir7651231-ui/maor-system/pull/554)** (דיווחי BRIDGE מפעילים deploy לפרודקשן, issue #553) — `clean` מול main.
 - **מוכנים למיזוג — נבדק הלילה, כולם `clean` מול main:** [#579](https://github.com/meir7651231-ui/maor-system/pull/579) · [#580](https://github.com/meir7651231-ui/maor-system/pull/580) · [#581](https://github.com/meir7651231-ui/maor-system/pull/581) · [#584](https://github.com/meir7651231-ui/maor-system/pull/584) · #542 · #543 · #562 · #563 · #564 · #565 · #574.
 - **issue [#587](https://github.com/meir7651231-ui/maor-system/issues/587) (cron של orbit-il):** האתר החי נבנה שוב — `orbit-il.com/version.json` = ‏9.12 15:41 UTC. זו הפעם השלישית ברצף שהבנייה לא בשעת ה-cron (~03:00 UTC; קודם 12:19 ו-13:46). אין לי גישה ל-Actions של `orbit-il`, אז אני לא יכול לקבוע אם זו הרצה ידנית או cron מאחר — צריך מבט שלך שם לפני ~21.12.
