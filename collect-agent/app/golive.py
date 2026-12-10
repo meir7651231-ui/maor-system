@@ -28,15 +28,43 @@ def _report_blocker(path: str | None, *, name: str, want_target: str, how: str) 
     if not p.is_file():
         return f"{name}: הקובץ {path} לא קיים. {how}"
     try:
-        rep: dict[str, Any] = json.loads(p.read_text("utf-8"))
+        rep: Any = json.loads(p.read_text("utf-8"))
     except (OSError, ValueError) as e:
         return f"{name}: הדוח לא קריא ({e})"
+    # מנהל 745 (מבקר 490 ZZZZZZZZZ): השער היה fail-open — חסם רק על «FAIL» מדויק, ולכן דוח ריק / SKIP בלבד /
+    # «fail» קטן שחרר שליחה אמיתית בלי שאף בדיקת חוזה עברה. מעכשיו משחרר רק דוח-אובייקט עם PASS אחד לפחות,
+    # אפס FAIL (בכל רישיות) ואפס סטטוס לא מוכר; כל מבנה אחר ⇒ חסם עם הסבר, לא קריסה.
+    if not isinstance(rep, dict):
+        return f"{name}: הדוח אינו במבנה הצפוי (אובייקט JSON עם target ו-checks). {how}"
     if want_target not in str(rep.get("target", "")):
         return f"{name}: הדוח רץ מול {rep.get('target')!r}, לא מול {want_target}. {how}"
-    fails = [c.get("id") for c in rep.get("checks", []) if c.get("status") == "FAIL"]
+    checks = rep.get("checks")
+    if not isinstance(checks, list) or not checks:
+        return f"{name}: אין בדוח אף בדיקה. {how}"
+    fails: list[str] = []
+    unknown: list[str] = []
+    passed = 0
+    for i, c in enumerate(checks):
+        cid = str(c.get("id", i)) if isinstance(c, dict) else str(i)
+        raw = c.get("status") if isinstance(c, dict) else None
+        status = raw.strip().upper() if isinstance(raw, str) else ""
+        if status == "FAIL":
+            fails.append(cid)
+        elif status == "PASS":
+            passed += 1
+        elif status not in _REPORT_NEUTRAL:
+            unknown.append(cid)
     if fails:
-        return f"{name}: יש FAIL בדוח: {', '.join(map(str, fails))}"
+        return f"{name}: יש FAIL בדוח: {', '.join(fails)}"
+    if unknown:
+        return f"{name}: בדיקות בדוח בלי סטטוס מוכר (PASS / GAP / FAIL / SKIP): {', '.join(unknown)}. {how}"
+    if not passed:
+        return f"{name}: אף בדיקה בדוח לא עברה בפועל (הכול דולג). {how}"
     return None
+
+
+# סטטוסים שאינם חוסמים ואינם נספרים כ«עבר» (scripts/*_contract_check.py: PASS | GAP | FAIL | SKIP)
+_REPORT_NEUTRAL = frozenset({"GAP", "SKIP"})
 
 
 SIGNOFF_PATH = Path(__file__).resolve().parents[1] / "legal" / "SIGNOFF.json"
