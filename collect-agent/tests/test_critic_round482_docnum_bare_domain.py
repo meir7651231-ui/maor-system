@@ -38,7 +38,6 @@ def test_listed_domain_docnum_hidden(svc, fake_gi, num):
     assert "noga" not in sms and "x.co" not in sms
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 482 RRRRRRRRR — מספר מסמך שהוא דומיין IANA מגיע ל-SMS")
 @pytest.mark.parametrize("num", ["pay.page", "inv-7.club", "INV.live"])
 def test_iana_domain_docnum_hidden(svc, fake_gi, num):
     assert customer_doc_number(num) == ""

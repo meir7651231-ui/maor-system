@@ -203,6 +203,10 @@ def customer_doc_number(v: object) -> str:
     מספר שמכיל טלפון ⇒ "" («חשבונית ע"ס…», «(ללא מספר)» בעמוד) — כמו קישור. המפתח ב-DB (`clean_doc_number`)
     לא משתנה ⇒ איחוד CSV↔API וזיהוי כפילויות נשארים ביט-זהים; בעל העסק עדיין רואה את המספר המקורי."""
     s = clean_doc_number(v)
+    # מנהל 735 (מבקר 482 RRRRRRRRR): `_URLISH` = 11 סיומות ⇒ «pay.page» / «inv-7.club» / «INV.live» הגיעו ל-SMS
+    # כקישור לחיץ זר. כמו שם העסק (733) ושם הלקוח (734): «תווית.תווית» לטינית עם סיומת IANA ⇒ המספר לא מוצג.
+    if s and _strip_iana_domains(s) != s:
+        return ""
     if s and (_PHONE_IN_DOCNUM.search(s) or _SPECIAL_IN_DOCNUM.search(s) or _CALL_VERB_NUM.search(s)
               or _docnum_flagged(s)):
         return ""
