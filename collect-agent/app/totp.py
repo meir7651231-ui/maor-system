@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import secrets
 import struct
+import unicodedata
 from urllib.parse import quote
 
 STEP = 30
@@ -31,12 +32,27 @@ def code_at(secret: str, ts: float) -> str:
     return _code(secret, int(ts // STEP))
 
 
+def _ascii_digits(code: object) -> str | None:
+    """קוד כפי שהוקלד ⇒ 6 ספרות ASCII, או None.
+
+    מנהל 737 (מבקר 483 SSSSSSSSS): `str.isdigit` מקבל גם «١٢٣٤٥٦» / «۱۲۳۴۵۶» / «１２３４５６» / «²», ו-
+    `hmac.compare_digest` על str לא-ASCII זורק TypeError ⇒ סיסמה נכונה + קוד כזה החזיר 500 (אורקל-סיסמה,
+    והכשלון לא נספר). ספרה עשרונית בכל כתב (קטגוריה Nd — מקלדת ערבית / פרסית / רוחב מלא) מנורמלת ל-ASCII;
+    כל תו אחר (כולל «²», שאינו עשרוני) ⇒ None, כמו קוד שגוי."""
+    if not isinstance(code, str):
+        return None
+    code = code.strip().replace(" ", "")
+    if len(code) != DIGITS or not code.isdecimal():
+        return None
+    return "".join(str(unicodedata.decimal(ch)) for ch in code)
+
+
 def verify(secret: str, code: str, ts: float, *, last_counter: int = 0,
            window: int = 1) -> int | None:
     """counter שאושר (לשמירה כ-last_counter), או None. חלון ±1 לסטיית שעון;
     counter שכבר נוצל (<= last_counter) נדחה."""
-    code = (code or "").strip().replace(" ", "")
-    if len(code) != DIGITS or not code.isdigit():
+    code = _ascii_digits(code)
+    if code is None:
         return None
     now = int(ts // STEP)
     found = None

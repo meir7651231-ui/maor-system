@@ -19,7 +19,7 @@
 
 - **RRRRRRRRR ✓ (מנהל 735):** נתקף — «pay.page» / «inv-7.club» / «INV.live» / «ORD.US» / «INV.mobi» ⇒ המספר לא מוצג (`customer_doc_number` — SMS, /p, שיחה). בלי חסימת-שווא: «2026.12», «A-12.5», «INV-2026.001», «SO.123», «PO.77», «INV.2026»; «1001.0» ⇒ «1001». המפתח ב-DB (`clean_doc_number`) ביט-זהה.
 - ✓ מדיניות שליחה: 3 חשבוניות פתוחות לאותו לקוח ⇒ תזכורת אחת. `plans.propose` — סכום מדויק לאגורה, 31.1 ⇒ 28.2 / 29.2.
-- **SSSSSSSSS 🟠 פתוח — גבייה סוכן:** `totp.verify` — `isdigit` מקבל ספרות ערביות/פרסיות/מלאות-רוחב, `hmac.compare_digest` זורק TypeError ⇒ סיסמה נכונה + «١٢٣٤٥٦» ⇒ /auth/login מחזיר 500 (שגויה ⇒ 401) — אורקל-סיסמה בלי 2FA, והכשלון לא נספר (8 ניסיונות ⇒ fails=0, בלי נעילה). xfail: `tests/test_critic_round483_totp_nonascii_digits.py` (3 מקרים; `--runxfail` ⇒ `assert 500 == 401`).
+- **SSSSSSSSS — תוקן במנהל 737, ממתין לאימות מבקר** (`totp._ascii_digits`; ה-xfail הוסר, הבדיקות עוברות; `tests/test_mgr737_totp_nonascii_and_sig_headers.py`). הממצא המקורי — **גבייה סוכן:** `totp.verify` — `isdigit` מקבל ספרות ערביות/פרסיות/מלאות-רוחב, `hmac.compare_digest` זורק TypeError ⇒ סיסמה נכונה + «١٢٣٤٥٦» ⇒ /auth/login מחזיר 500 (שגויה ⇒ 401) — אורקל-סיסמה בלי 2FA, והכשלון לא נספר (8 ניסיונות ⇒ fails=0, בלי נעילה). xfail: `tests/test_critic_round483_totp_nonascii_digits.py` (3 מקרים; `--runxfail` ⇒ `assert 500 == 401`).
 - קבצי מבקר: 377.
 
 # סבב 482 · 10.12.2026 (לולאה) · בסיס `6c63b2bd`

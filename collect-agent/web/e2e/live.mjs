@@ -909,7 +909,9 @@ print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landi
   await h.getByTestId('app-retry').click();
   await h.getByTestId('mode').filter({ hasText: 'מחובר לשרת גבי' }).waitFor();
   await h.getByTestId('kpis').waitFor();
-  ok(hFail.join('|') === '503 GET /dashboard', 'שלב 15: כשלים לא צפויים: ' + hFail.join(' | '));
+  // מנהל 737: ה-503 המיורט יכול להיספר פעמיים (רענון רקע בזמן שהיירוט פעיל — CI על ae323570) ⇒ בודקים שכל
+  // הכשלים הם ה-503 המיורט של /dashboard ושיש לפחות אחד, לא שיש בדיוק אחד.
+  ok(hFail.length >= 1 && hFail.every(f => f === '503 GET /dashboard'), 'שלב 15: כשלים לא צפויים: ' + hFail.join(' | '));
   console.log('  ✓ כניסה שהצליחה כשהטעינה נכשלה: מסך השגיאה עם «נסו שוב» (לא מסך הכניסה), והסשן השמור מתחבר');
 
   // 16) הפעלה 143: פעולה שנכשלת כשהשרת למטה מסבירה בעברית (היה «Failed to fetch» / קוד HTTP גולמי),

@@ -60,7 +60,9 @@ def verify_webhook(secret: str | None, ts_header: str | None, sig_header: str | 
     now = time.time() if now is None else now
     if abs(now - ts) > window:
         return False  # הגנת replay
-    return hmac.compare_digest(sign_webhook(secret, ts, body), sig_header.strip())
+    # מנהל 737: bytes — `compare_digest` על str לא-ASCII זורק TypeError (כותרת «é» ⇒ 500 במקום דחייה)
+    return hmac.compare_digest(sign_webhook(secret, ts, body).encode("utf-8"),
+                               sig_header.strip().encode("utf-8"))
 
 
 def twilio_signature(auth_token: str, url: str, params: dict[str, str]) -> str:
@@ -74,7 +76,8 @@ def verify_twilio(auth_token: str | None, url: str, params: dict[str, str],
                   sig_header: str | None) -> bool:
     if not auth_token or not sig_header:
         return False
-    return hmac.compare_digest(twilio_signature(auth_token, url, params), sig_header.strip())
+    return hmac.compare_digest(twilio_signature(auth_token, url, params).encode("utf-8"),
+                               sig_header.strip().encode("utf-8"))
 
 
 # ---------- חיטוי ליציאה ----------

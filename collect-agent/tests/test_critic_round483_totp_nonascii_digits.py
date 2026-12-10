@@ -40,7 +40,6 @@ def test_wrong_ascii_code_is_401(svc, monkeypatch):
     assert r.status_code == 401
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 483 SSSSSSSSS — סיסמה נכונה + ספרות לא-ASCII ⇒ 500 (אורקל)")
 @pytest.mark.parametrize("code", NON_ASCII)
 def test_login_non_ascii_code_same_as_wrong_code(svc, monkeypatch, code):
     api = _api(svc, monkeypatch)
