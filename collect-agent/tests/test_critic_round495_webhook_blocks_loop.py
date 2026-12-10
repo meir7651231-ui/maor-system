@@ -14,13 +14,11 @@ import time
 from dataclasses import replace
 
 import httpx
-import pytest
 
 from app.main import create_app
 from tests.conftest import OWNER_TOKEN
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDD: svc.sync() חוסם את ה-event loop מתוך webhook async")
 def test_other_requests_served_while_webhook_syncs(svc, monkeypatch):
     svc.s = replace(svc.s, gi_webhook_key="gwk-test")
     monkeypatch.setattr(svc, "sync", lambda *a, **k: (time.sleep(1.5), {"open": 0, "closed": 0})[1])

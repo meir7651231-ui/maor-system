@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hmac
 import logging
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
@@ -940,6 +942,28 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return svc.email_webhook(m.sender, m.text, m.message_id, auth_results=m.auth_results,
                                  subject=m.subject)
 
+    # מבקר 495 (DDDDDDDDDD): הסנכרון חוסם (רשת) — מה-webhook הוא רץ ב-threadpool, לא על ה-event loop,
+    # כך שעמוד התשלום / הכניסה / /health נענים בזמן שהוא רץ. מיזוג (coalescing): לכל היותר סנכרון אחד רץ
+    # ואחד ממתין; webhook שמגיע בזמן ההמתנה מצטרף לממתין (שיתחיל אחרי שהאירוע שלו כבר התקבל) —
+    # מאה קבלות בסוף חודש ⇒ שני סנכרונים, לא מאה. המצב נשמר לכל event loop בנפרד.
+    _wh: dict = {"loop": None, "lock": None, "pending": None}
+
+    async def _webhook_sync() -> dict:
+        loop = asyncio.get_running_loop()
+        if _wh["loop"] is not loop:
+            _wh.update(loop=loop, lock=asyncio.Lock(), pending=None)
+
+        async def _run() -> dict:
+            async with _wh["lock"]:
+                _wh["pending"] = None      # מכאן webhook חדש דורש סנכרון חדש יותר
+                return await run_in_threadpool(svc.sync)
+
+        task = _wh["pending"]
+        if task is None:
+            task = _wh["pending"] = loop.create_task(_run())
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        return await asyncio.shield(task)
+
     @app.post("/webhooks/greeninvoice")
     async def gi_webhook(request: Request, k: str = ""):
         """אירוע מסמך מ-morning (למשל קבלה נוצרה = שולם) ⇒ סנכרון מיידי במקום לחכות לסבב.
@@ -961,7 +985,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         svc.audit("greeninvoice", "gi_webhook", {"document": jstr(ev.get("id"))[:64],
                                                  "type": ev.get("type")})
         try:
-            res = svc.sync()
+            res = await _webhook_sync()
         except Exception as e:  # noqa: BLE001 — morning מנסים שוב; לא חושפים פרטים
             svc.audit("system", "gi_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
@@ -992,7 +1016,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         svc.audit(system, "source_webhook", {"system": system,
                                              "ref": str(ev.get("docnum") or ev.get("id") or "")[:64]})
         try:
-            res = svc.sync()
+            res = await _webhook_sync()
         except Exception as e:  # noqa: BLE001 — הספק ינסה שוב; לא חושפים פרטים
             svc.audit("system", "source_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
