@@ -4,6 +4,7 @@ import { hashParam } from '../router.ts';
 import { api, type AmountCheck } from '../api.ts';
 import { fmtMoney } from '../lib/format.ts';
 import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
+import { numberAliasNotice } from '../lib/csvNumberAlias.ts';
 import { RULES } from '../lib/domain.ts';
 import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
@@ -53,7 +54,7 @@ export function Settings() {
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [csvErr, setCsvErr] = useState<string | null>(null);
-  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; due_guessed?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
+  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; due_guessed?: string; number_aliases?: { file: string; existing: string }[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
 
   // הפעלה 143: בחי הטופס נטען מהשרת פעם אחת בכניסה למסך. קודם האפקט היה תלוי גם ב-mockForm, שמתחלף בכל
   // רענון ברקע (שם העסק מהשרת) ⇒ GET /settings נוסף שדרס את מה שהמשתמש כבר הקליד, ו«שמירה» נשארה כבויה.
@@ -226,6 +227,13 @@ export function Settings() {
               // 3a8f8b1a: «תאריך תשלום» פורש כמועד — פרשנות, לא ודאות ⇒ בעל העסק מאמת לפני אישור תזכורות
               <div role="status" className="mt-1 rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900" data-testid="csv-due-guessed">📅 <b>{dg.headline}</b>
                 <p className="mt-0.5 text-ink-700">{dg.hint}</p>
+              </div>); })()}
+            {(() => { const na = numberAliasNotice(csv.number_aliases); return na && (
+              // מנהל 744 (743): אפס מוביל שנמחק ב-Excel ⇒ השורה עדכנה חשבונית קיימת. מידע, לא תקלה — אבל בעל העסק צריך לראות את הקישור
+              <div role="status" className="mt-1 rounded-lg bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900" data-testid="csv-number-aliases">🔗 <b>{na.headline}</b>
+                <ul className="mt-1 text-ink-700">{na.shown.map(p => <li key={p.file}>בקובץ <span className="num" dir="ltr">{p.file}</span> ← אצל גבי <span className="num" dir="ltr">{p.existing}</span></li>)}</ul>
+                {na.more > 0 && <p className="text-ink-700">ועוד <span className="num">{na.more}</span></p>}
+                <p className="mt-0.5 text-ink-700">{na.hint}</p>
               </div>); })()}
             {(() => { const nd = noDueNotice(csv.no_due, csv.imported); return nd && (
               <div role="alert" className="mt-1 text-xs text-critical-ink" data-testid="csv-no-due">📅 <b>{nd.headline}</b>:{' '}

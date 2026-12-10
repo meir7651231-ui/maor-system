@@ -82,8 +82,30 @@ try {
     ok(Array.isArray(r3.no_due) && r3.no_due.length === 0, 'השרת: ' + JSON.stringify(r3.no_due));
     ok(await warn.count() === 0, 'אזהרת «בלי מועד» על קובץ תקין');
     ok(await p.getByTestId('csv-due-guessed').count() === 0, 'שורת due_guessed על קובץ תקין');
+    // 4) מנהל 744 (743): «01N» קיימת, ואותו קובץ אחרי שמירה ב-Excel («N» בלי האפס) ⇒ השרת מעדכן את הקיימת ומחזיר
+    //    number_aliases ⇒ המסך מראה את הקישור בין שני המספרים (קודם: «✓ יובאו 1 חשבוניות» ותו לא)
+    const zn = tag === 'desktop' ? '9651' : '9661';
+    const row = n => csv(['מספר חשבונית,שם לקוח,טלפון,סכום,תאריך פירעון', `${n},אפס מוביל ${tag},050-0000${zn.slice(1)},800,2026-10-01`]);
+    const rz0 = await upload('zero-orig.csv', row('0' + zn), 1);
+    ok(Array.isArray(rz0.number_aliases) && rz0.number_aliases.length === 0, 'השרת (מקור): ' + JSON.stringify(rz0.number_aliases));
+    const na = p.getByTestId('csv-number-aliases');
+    ok(await na.count() === 0, 'שורת הקישור על קובץ בלי התאמה');
+    const rz = await upload('zero-excel.csv', row(zn), 1);
+    ok(JSON.stringify(rz.number_aliases) === JSON.stringify([{ file: zn, existing: '0' + zn }]), 'השרת: ' + JSON.stringify(rz.number_aliases));
+    await na.waitFor();
+    const tz = await na.textContent();
+    ok(tz.includes('חשבונית אחת בקובץ זוהתה כחשבונית שכבר קיימת אצל גבי — היא עודכנה, ולא נוסף חוב חדש'), 'כותרת הקישור: ' + tz);
+    ok(tz.includes(`בקובץ ${zn}`) && tz.includes(`אצל גבי 0${zn}`) && tz.includes('תקנו את המספר בקובץ וייבאו שוב'), 'שורת הקישור: ' + tz);
+    ok(await na.getAttribute('role') === 'status', 'שורת הקישור אינה role=status');
+    await res.evaluate(e => e.scrollIntoView({ block: 'center' }));
+    { const { fails } = await scan(p); ok(!fails.length, `ניגודיות < AA (number_aliases, ${tag}): ` + JSON.stringify(fails.slice(0, 3))); }
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `גלילה רוחבית (number_aliases): ${tag}`);
+    if (out) await res.screenshot({ path: `${out}/csv-number-aliases-${tag}.png` });
+    // קובץ תקין אחריו ⇒ השורה נעלמת
+    await upload('good.csv', GOOD, 1);
+    ok(await na.count() === 0, 'שורת הקישור נשארה אחרי קובץ תקין');
     await ctx.close();
   }
   ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
-  console.log('✓ ייבוא CSV בלי מועד: כל הקובץ ⇒ אזהרה + מספרים + «העמודה לא זוהתה» · תא ריק ⇒ «חשבונית אחת» · «תאריך תשלום» עתידי ⇒ «נקראה כמועד התשלום — בדקו» · קובץ תקין ⇒ בלי אזהרה · 390px · AA · 0 שגיאות');
+  console.log('✓ ייבוא CSV בלי מועד: כל הקובץ ⇒ אזהרה + מספרים + «העמודה לא זוהתה» · תא ריק ⇒ «חשבונית אחת» · «תאריך תשלום» עתידי ⇒ «נקראה כמועד התשלום — בדקו» · קובץ תקין ⇒ בלי אזהרה · אפס מוביל שנמחק ⇒ «זוהתה כחשבונית שכבר קיימת» + שני המספרים · 390px · AA · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }
