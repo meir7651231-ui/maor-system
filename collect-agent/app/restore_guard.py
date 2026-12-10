@@ -184,6 +184,15 @@ def revoke(kind: str, key: str, *, at: str, env=None, **extra) -> str:
     return "ok"
 
 
+def revocation_missing(env=None) -> str | None:
+    """מנהל 748 (מבקר 492 · BBBBBBBBBB): הנתיב של יומן שלילות שמוגדר אבל אין בו קובץ רגיל; אחרת ``None``.
+    שחזור מול נתיב כזה לא יכול להחזיר שום שלילה — הכרטיס חייב לומר לבדוק ידנית, לא «0 הוחזרו»."""
+    path = revocation_path(env)
+    if path and not Path(path).is_file():
+        return path
+    return None
+
+
 def revocations_read(env=None) -> list[dict]:
     path = revocation_path(env)
     if not path or not Path(path).exists():
@@ -531,7 +540,7 @@ def pending_paid_take(conn, external_id: str | None) -> str | None:
 
 # ---------- עצירה אחרי שחזור ----------
 def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
-                  revocations: dict | None = None) -> None:
+                  revocations: dict | None = None, revocation_missing: str | None = None) -> None:
     conn.execute(_SCHEMA)
     conn.execute("INSERT INTO restore_hold(restored_at, source, ledger_applied) VALUES(?,?,?)",
                  (at, Path(source).name, applied))
@@ -546,7 +555,11 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
         orb = ("מצב המנוי לגבי באורביט יאומת מחדש — אחרי החידוש פתחו את גבי מתוך אורביט פעם אחת, אחרת התזכורות "
                "יישארו עצורות. " if orbit else "")
         if revocations is None:
-            rev = ("⚠️ אין יומן שלילות (REVOCATION_LEDGER) — עובדות שהושבתו או הורדו מבעלים אחרי הגיבוי חזרו "
+            head = (f"⚠️ יומן השלילות (REVOCATION_LEDGER) מוגדר אבל הקובץ לא נמצא ({Path(revocation_missing).name}) — "
+                    "זה תקין רק אם עד היום לא נרשמה בו אף שלילה. אם השחזור נעשה בשרת אחר, העתיקו אליו את היומן "
+                    "ושחזרו שוב; אחרת: עובדות"
+                    if revocation_missing else "⚠️ אין יומן שלילות (REVOCATION_LEDGER) — עובדות")
+            rev = (head + " שהושבתו או הורדו מבעלים אחרי הגיבוי חזרו "
                    "להרשאה הקודמת, וסוד-מסירה של אורביט שהוחלף אחריו עובד שוב: בדקו במסך «צוות ותפקידים» "
                    "והנפיקו סוד-מסירה חדש. השהיות קטין/פטירה/מחלוקת ועצירות משפטיות שהוצבו אחרי הגיבוי נמחקו — "
                    "סמנו אותן מחדש לפני החידוש. סימוני «שולם» ידניים מאז הגיבוי בוטלו — "

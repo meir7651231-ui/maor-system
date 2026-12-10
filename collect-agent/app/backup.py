@@ -119,17 +119,20 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
             applied = restore_guard.ledger_apply(out, rows)
             # מבקר 288א: השבתות/הורדות הרשאה מאז הגיבוי חוזרות מיומן השלילות (מחוץ ל-DB)
             # מבקר 289: + השהיות מגנות (קטין/פטירה/מחלוקת/עצירה משפטית) מאז הגיבוי — מאותו יומן
-            if restore_guard.revocation_path(e):
+            # מנהל 748 (מבקר 492 · BBBBBBBBBB): נתיב מוגדר שאין בו קובץ ⇒ כמו «אין יומן» (אזהרה), לא אפסים שקטים
+            rev_missing = restore_guard.revocation_missing(e)
+            if restore_guard.revocation_path(e) and not rev_missing:
                 rev_rows = restore_guard.revocations_read(e)
                 rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows),
                        **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
             else:
                 rev = None
             restore_guard.mark_restored(out, at=datetime.now(UTC).isoformat(timespec="seconds"), source=str(src),
-                                        ledger_rows=len(rows), applied=applied, revocations=rev)
+                                        ledger_rows=len(rows), applied=applied, revocations=rev,
+                                        revocation_missing=rev_missing)
             if report is not None:
                 report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied,
-                              revocations=rev, sessions_cleared=n_sess)
+                              revocations=rev, sessions_cleared=n_sess, revocation_missing=rev_missing)
         finally:
             out.close()
         if enc:
@@ -369,7 +372,11 @@ def main(argv: list[str]) -> int:
               + (f" (+{rv['paid_pending']} ממתינים לסנכרון — חשבוניות שנוצרו אחרי הגיבוי)"   # מנהל 580
                  if rv.get("paid_pending") else "")
               + (f", {rv['skipped']} לא הוחלו (בעל העסק האחרון)." if rv["skipped"] else ".") if rv is not None else
-              "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
+              ("  ⚠️ יומן השלילות (REVOCATION_LEDGER) מוגדר אבל הקובץ לא נמצא: " + str(rep.get("revocation_missing"))
+               + " (תקין רק אם עוד לא נרשמה בו שלילה) — העתיקו אותו לשרת ושחזרו שוב; אחרת: עובדות"
+               if rep.get("revocation_missing") else   # מנהל 748
+               "  ⚠️ אין REVOCATION_LEDGER — עובדות")
+              + " שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
               "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
               file=sys.stdout if rv is not None else sys.stderr)
         return 0
