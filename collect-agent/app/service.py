@@ -2288,6 +2288,7 @@ class CollectService:
         from . import csv_import
         from .morning import CSV_LAST_IMPORT_KEY
         res = csv_import.parse(raw, today=self.clock().date())
+        aliases = self._csv_leading_zero_aliases(res)   # מנהל 743 (מבקר 489)
         if not self.s.real_data_allowed:
             # גבי משפט (שער בטא 4): גם שורות **זיכוי** (968e9ee: «(500)»/«500-») נושאות שם/טלפון/מייל ונכנסות
             # ל-ingest — השער חל על כל שורה בקובץ, לא רק על חשבוניות (fail-closed, לא תלוי בשיוך הזיכוי)
@@ -2312,14 +2313,68 @@ class CollectService:
                           (CSV_LAST_IMPORT_KEY, json.dumps(_iso(self.clock())), _iso(self.clock())))
             self.audit(actor, "csv_import", {"rows": len(res.invoices), "errors": len(res.errors),
                                              "credits": len(res.credits), "closed": closed})
+            if aliases:
+                self.audit("system", "csv_number_leading_zero_matched", {"rows": len(aliases)})
         return {"imported": counts["open"], "errors": res.errors, "credits": len(res.credits),
                 "closed": closed, "date_order": res.date_order,
+                # מנהל 743: מספרים שזוהו כחשבונית קיימת למרות אפסים מובילים שונים ⇒ גלוי לבעל העסק
+                "number_aliases": [{"file": k, "existing": v} for k, v in aliases.items()],
                 # מנהל 681 (VVVVVVV): חשבוניות שנקלטו **בלי מועד** (אין עמודת מועד/תאריך מזוהה, או תא ריק) ⇒ לא
                 # תצא עליהן תזכורת. קודם הייבוא דיווח הצלחה ובעל העסק גילה רק מהתראה פר-חשבונית אחרי התכנון.
                 "no_due": [i.number for i in res.invoices if i.due is None],
                 # מנהל 681 → חיבורים: «תאריך תשלום» פורש כמועד (היו ערכים בעתיד) ⇒ שם העמודה, אחרת ""
                 "due_guessed": res.due_guessed,
                 "amount_check": self._csv_amount_check(res.invoices)}
+
+    def _csv_leading_zero_aliases(self, res) -> dict[str, str]:
+        """מנהל 743 (מבקר 489 · YYYYYYYYY): Excel מוחק אפסים מובילים ממספר מסמך («01001» ⇒ «1001»). הזיהוי היה לפי
+        המחרוזת המדויקת ⇒ חשבונית פתוחה שנייה לאותו חוב ⇒ תזכורת על סכום כפול. עכשיו, לפני הקליטה: מספר בקובץ
+        שכולו ספרות, **שאינו קיים** במאגר, ושקיים במאגר מספר **אחד** שכולו ספרות וזהה לו עד כדי אפסים מובילים ⇒
+        השורה מקבלת את המספר הקיים (משנה את `res` במקום). שמרני — לא ממזגים כש:
+          · שני המספרים מופיעים באותו קובץ (שתי חשבוניות נפרדות), או שני מספרים בקובץ מתאימים לאותו קיים;
+          · יש יותר ממספר קיים אחד מתאים;
+          · לשורת חוב / זיכוי: הלקוח של החשבונית הקיימת אינו אותו לקוח (טלפון / מייל / שם).
+        שורת «שולם» (אין בה פרטי לקוח בתוצאת הפענוח) מותאמת לפי המספר בלבד. מחזיר {מספר בקובץ: מספר קיים}."""
+        rows = {i.number: i for i in (*res.invoices, *res.credits)}
+        in_file = set(rows) | set(res.closed)
+        found: dict[str, str] = {}
+        for num in in_file:
+            if not (num.isascii() and num.isdigit()):
+                continue
+            if self.db.one("SELECT 1 FROM invoices WHERE number=?", (num,)):
+                continue
+            cands = [r["number"] for r in self.db.q(
+                "SELECT DISTINCT number FROM invoices WHERE ltrim(number,'0')=? AND number!=?",
+                (num.lstrip("0"), num)) if r["number"].isascii() and r["number"].isdigit()]
+            if len(cands) != 1 or cands[0] in in_file:
+                continue
+            inv = rows.get(num)
+            if inv is not None and not self._csv_alias_same_customer(inv, cands[0]):
+                continue
+            found[num] = cands[0]
+        targets = list(found.values())
+        found = {k: v for k, v in found.items() if targets.count(v) == 1}
+        if found:
+            def fix(i):
+                to = found.get(i.number)
+                return replace(i, number=to, external_id="csv:" + to) if to else i
+            res.invoices[:] = [fix(i) for i in res.invoices]
+            res.credits[:] = [fix(i) for i in res.credits]
+            res.closed[:] = [found.get(n, n) for n in res.closed]
+        return dict(sorted(found.items()))
+
+    def _csv_alias_same_customer(self, inv: Invoice, number: str) -> bool:
+        """האם אחת החשבוניות הקיימות במספר הזה שייכת לאותו לקוח כמו שורת הקובץ — טלפון, מייל או שם מנורמל."""
+        name = self._norm_name(inv.client_name)
+        for c in self.db.q("SELECT c.name, c.phone, c.email FROM invoices i JOIN customers c "
+                           "ON c.id=i.customer_id WHERE i.number=?", (number,)):
+            if inv.client_phone and c["phone"] == inv.client_phone:
+                return True
+            if inv.client_email and (c["email"] or "").lower() == inv.client_email.lower():
+                return True
+            if name and self._norm_name(c["name"] or "") == name:
+                return True
+        return False
 
     def _resolve_paid_claims_closed_at_source(self, customer_id: int | None = None,
                                               action: str = "paid_claim_confirmed_by_source") -> int:

@@ -1177,6 +1177,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 # מנהל 682: `no_due` (681) נבנה בשירות אבל נשמט כאן ⇒ המסך לא קיבל אותו לעולם
                 "no_due": r.get("no_due", []),
                 "due_guessed": r.get("due_guessed", ""),                     # מנהל 681 → חיבורים
+                "number_aliases": r.get("number_aliases", []),               # מנהל 743: אפס מוביל שנמחק ב-Excel
                 "rejected": [{"row": e["row"], "reason": e["error"]} for e in r["errors"]]}
 
     @app.post("/import/csv", dependencies=auth)
