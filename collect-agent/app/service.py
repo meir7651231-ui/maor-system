@@ -85,6 +85,7 @@ NAME_BLOCK_HE = ("שם העסק לא עובר את בדיקות ההגדרות (
 # מנהל 735 («הבא» 1א של 734): כרטיס אחד + מייל אחד לבעל העסק כשהשם שלו נחסם — בלי זה עסק שלא נכנס לא ידע
 # שכל ההודעות ללקוחות נעצרו. בלי השם עצמו בנוסח (הוא הפסול: קישור / תווים בלתי-נראים / כותרת מייל).
 NAME_BLOCK_CARD = "business_name_blocked"
+NAME_BLOCK_EMAIL_MAX_TRIES = 7   # מנהל 736: ניסיון ראשון + עד 6 חוזרים (אחד ביום), ואז עוצרים
 NAME_BLOCK_CARD_HE = ("שם העסק שמוגדר אצלכם לא עובר את בדיקות ההגדרות של היום (למשל כתובת אתר בתוך השם), ולכן גבי "
                       "לא שולחת עכשיו שום הודעה ללקוחות: תזכורות, תשובות והצעות פריסה ממתינות. היכנסו להגדרות, "
                       "תקנו את שם העסק ושמרו — התזכורות ייבנו מחדש עם השם המתוקן והכרטיס הזה ייסגר לבד.")
@@ -873,7 +874,10 @@ class CollectService:
         if not self.business_name_blocked():
             return False
         key = self._name_block_key()
-        if self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (NAME_BLOCK_CARD, key)):
+        card = self.db.one("SELECT needs_owner FROM messages WHERE intent=? AND message_id=?", (NAME_BLOCK_CARD, key))
+        if card:
+            if card["needs_owner"]:
+                self._retry_name_blocked_email(key)
             return False
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
                   "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
@@ -881,6 +885,29 @@ class CollectService:
         self.audit("system", "business_name_blocked_notice", {"key": key})
         self._email_owner_name_blocked()
         return True
+
+    def _retry_name_blocked_email(self, key: str) -> str | None:
+        """מנהל 736 («הבא» 1א של 735): המייל «השם נחסם» נכשל אצל הספק ⇒ ניסיון חוזר **פעם ביום** (יום קלנדרי,
+        שעון העסק), עד שנשלח או עד NAME_BLOCK_EMAIL_MAX_TRIES ניסיונות בסך הכול. רק כשהכרטיס עדיין פתוח
+        («טופל» ידני ⇒ בעל העסק כבר יודע) ורק אחרי **כשל ספק** — «אין כתובת» / «אין ערוץ» לא מנסים שוב.
+        המצב נגזר מה-audit שאחרי רשומת הכרטיס של המפתח הזה. מחזיר את תוצאת הניסיון, או None כשלא נוסה."""
+        notice = self.db.one("SELECT MAX(id) AS id FROM audit WHERE action='business_name_blocked_notice' "
+                             "AND detail=?", (json.dumps({"key": key}, ensure_ascii=False),))
+        if not notice or notice["id"] is None:
+            return None
+        rows = self.db.q("SELECT at, action FROM audit WHERE id>? AND action IN ('name_blocked_email_sent',"
+                         "'name_blocked_email_failed','name_blocked_email_skipped','name_blocked_email_gave_up') "
+                         "ORDER BY id", (notice["id"],))
+        if not rows or rows[-1]["action"] != "name_blocked_email_failed":
+            return None
+        fails = sum(1 for r in rows if r["action"] == "name_blocked_email_failed")
+        if fails >= NAME_BLOCK_EMAIL_MAX_TRIES:
+            self.audit("system", "name_blocked_email_gave_up", {"key": key, "tries": fails})
+            return None
+        last = _dt(rows[-1]["at"])
+        if last is not None and last.date() >= self.clock().date():
+            return None
+        return self._email_owner_name_blocked()
 
     def _resolve_name_blocked_notice(self) -> None:
         rows = self.db.q("SELECT id, needs_owner FROM messages WHERE intent=? AND message_id LIKE 'name_blocked:%'",
