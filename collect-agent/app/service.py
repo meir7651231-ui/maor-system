@@ -4063,7 +4063,8 @@ class CollectService:
 
     # מנהל 429 (מבקר 259🟡): ייצוא עסקי מלא — TERMS §9 / DPA 4.3 «30 יום לייצוא», «היומן מיוצא לעסק לפני המחיקה».
     # רשימת טבלאות קבועה (SQL קבוע, בלי שמות דינמיים מקלט); עמודות לפי denylist כדי שעמודה חדשה תיוצא מעצמה.
-    # לא נכללים: סודות/טוקנים (link_tokens, users, orbit_links, כספת), גיבובי הסרה/bounce, dedupe פנימי;
+    # לא נכללים: סודות/טוקנים (link_tokens, orbit_links, כספת, סיסמה/TOTP של users), גיבובי הסרה/bounce, dedupe פנימי;
+    # הצוות עצמו (בלי סודות) מיוצא בנפרד ב-_export_team (מנהל 749).
     # מצד הלקוח — טוקן הסרה וכתובות של צד שלישי («מספר שגוי»), payload גולמי של ספקים ו-to_addr של טיוטות.
     _BUSINESS_EXPORT_TABLES = (
         ("customers", "SELECT * FROM customers ORDER BY id", _EXPORT_CUSTOMER_HIDE),
@@ -4090,15 +4091,31 @@ class CollectService:
                 out[name] = []
                 continue
             out[name] = _redact_rows([{k: r[k] for k in r.keys() if k not in hide} for r in self.db.q(sql)])
+        out["users"] = self._export_team()
         self.audit(actor, "business_export", {k: len(v) for k, v in out.items()})
         out["generated_at"] = _iso(self.clock())
         # מבקר 260ℹ️ (גבי משפט): הנוסח הקודם טען ש«פרטי צד שלישי אינם כלולים» — אבל הודעת הזר («מספר שגוי») וסיכום
         # שמצטט אותה כן ב-messages/drafts (חלק מהמאגר של העסק; לא דליפה). מה שבאמת מוסתר: המספר/הכתובת שנחסמו.
-        out["note"] = ("ייצוא כל נתוני העסק (תנאי השימוש §9, DPA 4.3). לא כלולים: סודות, מפתחות גישה, טוקני הסרה, "
+        out["note"] = ("ייצוא כל נתוני העסק (תנאי השימוש §9, DPA 4.3). הצוות (users: מזהה, שם, מייל, תפקיד) כלול כדי "
+                       "לפענח «user:N» ביומן הביקורת — בלי סיסמאות וקודי אימות. "
+                       "לא כלולים: סודות, מפתחות גישה, טוקני הסרה, "
                        "גיבובי רשימת ההסרה, והטלפון/המייל של מי שענה «מספר שגוי». שימו לב: ההודעות עצמן כלולות, "
                        "כולל הודעה של אדם זר שענה «מספר שגוי» וסיכום שמצטט אותה — הן חלק מהמאגר שלכם; "
                        "שמרו את הקובץ בהתאם. רישום הייצוא עצמו נכנס ליומן אחרי הפקת הקובץ.")
         return out
+
+    def _export_team(self) -> list[dict]:
+        """מנהל 749 (מבקר 493 CCCCCCCCCC): הצוות בייצוא העסקי — כדי ש«user:N» ביומן הביקורת המיוצא ימופה לאדם.
+        allowlist של עמודות (לא denylist כמו בשאר הטבלאות): עמודה חדשה ב-users לא תיוצא מעצמה, כי בטבלה הזו
+        יושבים גיבוב הסיסמה, סוד ה-TOTP ומצב הנעילה. כולל עובדים מושבתים (הם מופיעים ביומן). SQL קבוע."""
+        if not self._table_exists("users"):
+            return []
+        has_role = any(c["name"] == "role" for c in self.db.q("PRAGMA table_info(users)"))
+        sql = ("SELECT id, email, name, role, active, created_at FROM users ORDER BY id" if has_role else
+               "SELECT id, email, name, NULL AS role, active, created_at FROM users ORDER BY id")
+        return [{"id": r["id"], "actor": f"user:{r['id']}", "email": r["email"], "name": r["name"],
+                 "role": r["role"], "active": bool(r["active"]), "created_at": r["created_at"]}
+                for r in self.db.q(sql)]
 
     def _export_reminders_by_owner(self, customer_id: int, reminders: list[dict]) -> list[dict]:
         """מבקר 240ב🟡: חשבונית שקובץ העביר ללקוח אחר (219א/396, audit `csv_contact_changed`) נושאת איתה תזכורות שנשלחו

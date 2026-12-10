@@ -39,7 +39,9 @@ def test_export_controls(svc, fake_gi):
     sent = [r for r in c["reminders"] if r["status"] == "sent_dry_run"]
     assert sent and _live_tokens(svc, sent) == []
     b = svc.business_export()
-    assert {"users", "link_tokens", "orbit_links"}.isdisjoint(b)
+    assert {"link_tokens", "orbit_links"}.isdisjoint(b)
+    # מנהל 749 (מבקר 493): הצוות כלול בייצוא — בלי שדות הסוד
+    assert all({"pw_hash", "totp_secret"}.isdisjoint(u) for u in b["users"])
     assert all("payload" not in r for r in b["messages"]) and all("to_addr" not in r for r in b["drafts"])
     s = json.dumps(b, ensure_ascii=False)
     assert not re.search(r'"(?:totp_secret|password_hash)"', s)
