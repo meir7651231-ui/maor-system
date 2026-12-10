@@ -12,10 +12,7 @@ from __future__ import annotations
 
 import threading
 
-import pytest
 
-
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEE: מונה malformed משותף בין סנכרונים מקבילים")
 def test_concurrent_sync_does_not_close_malformed_open_invoice(svc, fake_gi, monkeypatch):
     svc.sync()
     assert svc.db.one("SELECT COUNT(*) n FROM invoices WHERE status='open'")["n"] == 2

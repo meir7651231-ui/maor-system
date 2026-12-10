@@ -8,6 +8,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -33,7 +34,7 @@ from .config import SafetyError, Settings
 from .db import DB, token_hash
 from .greeninvoice import AS_OF, GreenInvoiceClient, Invoice, issued_in_far_future
 from .inbox import source_wording
-from .integrations.base import IntegrationError
+from .integrations.base import MALFORMED_RUN, IntegrationError
 from .integrations.sources import (
     SOURCE_SYSTEMS,
     CreditAmbiguous,
@@ -698,6 +699,10 @@ class CollectService:
         self._sources: dict[str, InvoiceSource] = {source_provider(gi): gi} if gi is not None else {}
         self._source_factory = source_factory
         self.gi = gi
+        # מנהל 752 (מבקר 496): סדר הסנכרונים המקבילים — ראו `sync`
+        self._sync_gate = threading.RLock()
+        self._sync_seq = 0
+        self._sync_ingested = 0
         self.policy = Policy(frozenset(settings.holidays))
         self.clock = clock or (lambda: datetime.now(TZ))
         if gi is not None and settings.source_system != source_provider(gi):
@@ -2167,22 +2172,31 @@ class CollectService:
             raise RuntimeError(f"לא הוגדר חיבור ל-{SOURCE_SYSTEMS[self.s.source_system].label} "
                                "(שלב 1: mock בלבד)")
         provider = source_provider(self.gi)
-        self.gi.__dict__["malformed"] = 0
-        self.gi.__dict__["malformed_info"] = []
+        gi = self.gi   # מנהל 752: אותו אובייקט ספק לכל אורך הריצה, גם אם המקור הוחלף בינתיים
+        gi.__dict__["malformed"] = 0
+        gi.__dict__["malformed_info"] = []
+        # מנהל 752 (מבקר 496 · EEEEEEEEEE): המסמכים הפגומים נספרים ברשימה של הריצה הזו (ContextVar), לא במונה
+        # המשותף שעל הספק — סנכרון מקביל שמתחיל מאפס את המונה המשותף, והריצה שכבר משכה הייתה קוראת 0 וסוגרת.
+        malformed_run: list = []
+        run_token = MALFORMED_RUN.set(malformed_run)
+        with self._sync_gate:
+            self._sync_seq += 1
+            seq = self._sync_seq   # סדר תחילת המשיכה: ריצה שהתחילה מאוחר יותר מחזיקה תמונה חדשה יותר
         # הפעלה 121: "היום" של חישוב המועד = שעון השירות (הנפקה רחוקה בעתיד = טעות בשנה)
         as_of_token = AS_OF.set(self.clock().date())
         try:
-            if hasattr(self.gi, "open_debts"):   # ממצא 2.16: החוב אחרי קיזוז זיכויים והמרות 300⇒305
-                net = self.gi.open_debts()
+            if hasattr(gi, "open_debts"):   # ממצא 2.16: החוב אחרי קיזוז זיכויים והמרות 300⇒305
+                net = gi.open_debts()
                 invs, review = net.invoices, net.review
             else:
-                invs, review = list(self.gi.iter_open_invoices()), []
+                invs, review = list(gi.iter_open_invoices()), []
         except Exception as e:
             if is_page_cap(e):   # מנהל 431: כרטיס לבעל העסק — עד היום רק הניטור ידע, והממשק שתק
                 self._notify_sync_page_cap(provider)
             raise
         finally:
             AS_OF.reset(as_of_token)
+            MALFORMED_RUN.reset(run_token)
         self._resolve_sync_page_cap()
         # critic סבב 44: מסמך פגום (סכום/תאריך לא תקין) דולג. ייתכן שזה מסמך פתוח שכבר אצלנו ⇒
         # בסנכרון הזה לא סוגרים כלום (אחרת הוא ייראה «שולם»), ובעל העסק מקבל התראה.
@@ -2197,13 +2211,20 @@ class CollectService:
                 self.audit("system", "api_sync_blocked", {"docs": blocked, "provider": provider})
                 raise RealDataBlocked(REAL_DATA_MSG)
         self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
-        bad = self.gi.__dict__.get("malformed", 0)
+        bad = len(malformed_run)
         if bad:
-            self._notify_malformed(bad, self.gi.__dict__.get("malformed_info") or [])
-        out = self.ingest(invs, review=review, provider=provider, full=not bad)
-        self._resolve_paid_claims_closed_at_source()   # מבקר 224
-        self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב
-        self._resolve_plan_cards()   # מבקר 237 (plan_amount_changed גם בסנכרון API)
+            self._notify_malformed(bad, malformed_run)
+        # מנהל 752: הקליטה עצמה אחת-אחת. ריצה שמשיכתה התחילה **לפני** ריצה שכבר נקלטה מחזיקה תמונה ישנה ⇒ היא
+        # לא סוגרת כלום (חשבונית חדשה שהריצה המאוחרת קלטה חסרה בה, ו-full=True היה סוגר אותה כ«שולמה»).
+        with self._sync_gate:
+            stale = self._sync_ingested > seq
+            if stale:
+                self.audit("system", "sync_stale_snapshot", {"provider": provider})
+            out = self.ingest(invs, review=review, provider=provider, full=not bad and not stale)
+            self._sync_ingested = max(self._sync_ingested, seq)
+            self._resolve_paid_claims_closed_at_source()   # מבקר 224
+            self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב
+            self._resolve_plan_cards()   # מבקר 237 (plan_amount_changed גם בסנכרון API)
         return out
 
     CREDIT_REVIEW = "credit_review"

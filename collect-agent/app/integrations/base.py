@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -182,6 +183,12 @@ def parse_ext_date(v: Any) -> date | None:
     return d if DATE_MIN_YEAR <= d.year <= DATE_MAX_YEAR else None
 
 
+# מנהל 752 (מבקר 496 · EEEEEEEEEE): המונה על אובייקט הספק משותף לכל הסנכרונים שרצים במקביל (webhook ב-threadpool,
+# «סנכרון עכשיו») — סנכרון שמתחיל מאפס אותו לסנכרון שכבר משך. כל סנכרון פותח רשימה משלו ב-ContextVar (לכל
+# thread / משימה ערך נפרד) וקורא רק אותה. המונה על הספק נשאר לתאימות, אבל ההחלטה «לא סוגרים» לא נשענת עליו.
+MALFORMED_RUN: ContextVar[list | None] = ContextVar("gabi_malformed_run", default=None)
+
+
 def safe_map(owner: Any, fn: Any, *args: Any) -> Any:
     """critic סבב 44: מיפוי מסמך אחד שנכשל (סכום/תאריך לא תקין) לא מפיל את כל הסנכרון. ⇒ None, ונספר
     ב-`owner.malformed`. השירות לא סוגר חשבוניות בסנכרון שבו היה מסמך פגום (אולי זה הוא), ומתריע."""
@@ -191,8 +198,11 @@ def safe_map(owner: Any, fn: Any, *args: Any) -> Any:
         owner.__dict__["malformed"] = owner.__dict__.get("malformed", 0) + 1
         # מבקר 365 · CCCC: הכרטיס לבעל העסק אמר תמיד «סכום או תאריך» — גם כשהמסמך נדחה בגלל מטבע (568),
         # ובלי מספר מסמך. נרשמים הסיבה ומספר המסמך (אם קריא) כדי שהכרטיס יצביע על הבעיה האמיתית.
-        owner.__dict__.setdefault("malformed_info", []).append(
-            (malformed_reason(e), _doc_number_of(args[0] if args else None)))
+        info = (malformed_reason(e), _doc_number_of(args[0] if args else None))
+        owner.__dict__.setdefault("malformed_info", []).append(info)
+        run = MALFORMED_RUN.get()
+        if run is not None:   # מנהל 752 (מבקר 496 · EEEEEEEEEE): הספירה של הריצה הזו בלבד
+            run.append(info)
         return None
 
 
