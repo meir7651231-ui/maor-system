@@ -545,7 +545,8 @@ def test_compliance_filter_blocks_in_service(svc, gi_client, clock):
     api = TestClient(create_app(CollectService(s, DB(":memory:"), gi=gi_client, clock=clock),
                                 owner_token=OWNER_TOKEN), headers=AUTH)
     ids = first_cycle(api)
-    assert api.get("/reminders").json()[0]["block_reason"] == "compliance"
+    # מנהל 734: שם עסק פסול ⇒ סיבה משלו (business_name_invalid) — עדיין חסימה קשה, ומשתחררת כשהשם מתוקן
+    assert api.get("/reminders").json()[0]["block_reason"] == "business_name_invalid"
     assert api.post(f"/reminders/{ids[0]}/approve").status_code == 409
 
 

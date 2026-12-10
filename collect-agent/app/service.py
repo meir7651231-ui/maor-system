@@ -72,10 +72,16 @@ SHARED_CONTACT_HOLD = "shared_contact_hold"
 # סיבה נפרדת לתצוגה; ההתנהגות זהה (opted_out=1 ⇒ אין שליחה).
 INHERITED_OPTOUT = "inherited_optout"
 AMOUNT_CHECK = "amount_check"   # הפעלה 123: סכום חריג ⇒ אישור מפורש (לא חסימה קשה)
-HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack"}
+HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack",
+               "business_name_invalid"}
 # מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
 # לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
 BIZ_NAME_ACK = "business_name_ack"
+# מנהל 734: שם העסק הנוכחי לא עובר את בדיקות ההגדרות של היום ⇒ חסימה קשה, עם סיבה משלה (לא «compliance»):
+# כך התזכורות האלה — ורק הן — נבנות מחדש ברגע שהשם מתוקן (`_release_name_blocks`).
+NAME_BLOCK = "business_name_invalid"
+NAME_BLOCK_HE = ("שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם) — תקנו אותו בהגדרות, "
+                 "והתזכורת תיבנה מחדש בתכנון הבא")
 # מנהל 609: אישור תזכורת שה-payload שלה פגום — זהה ל-REMINDER_CORRUPT ב-web/src/api.ts וב-app/ui.html
 REMINDER_CORRUPT_HE = "נתוני התזכורת פגומים — היא בוטלה ולא תישלח. התכנון הבא ייצור תזכורת חדשה"
 
@@ -820,6 +826,7 @@ class CollectService:
             self.sender = build_dry_sender(new) if not self.sender.sent else \
                 _rebuild_keep_log(self.sender, new)
         self._release_name_ack_holds()
+        self._release_name_blocks()
         self.audit(actor, "settings_updated", {"fields": keys})
         self._notify_sensitive_settings(old_s, new, actor)
         return self.settings_view()
@@ -828,6 +835,25 @@ class CollectService:
         """מנהל 565: שם העסק הנוכחי סומן כפרסומי ועוד לא אושר במפורש."""
         from . import settings_api
         return settings_api.promo_needs_ack(self.db, self.s.business_name)
+
+    def business_name_blocked(self) -> str | None:
+        """מנהל 734 (ℹ️ של 733): שם העסק הנוכחי נכשל בבדיקות ההגדרות של היום ⇒ הסיבה; None ⇒ תקין.
+        השם פותח כל SMS והוא שם השולח במייל. שם שנשמר לפני שבדיקה נוספה (דומיין חשוף, 733) או שהגיע מהסביבה
+        המשיך לצאת ללקוחות — נמדד: «פיצה noga.live: שלום דנה…». עכשיו: תזכורת חדשה נחסמת (compliance), תזכורת
+        שממתינה / אושרה לא מאושרת ולא יוצאת, ו-`gate` עוצר תשובות והצעות פריסה, עד שהשם מתוקן בהגדרות."""
+        from . import settings_api
+        return settings_api.business_name_error(self.s.business_name)
+
+    def _release_name_blocks(self) -> int:
+        """מנהל 734: השם תוקן (בהגדרות או בסביבה) ⇒ תזכורות שנחסמו בגללו מבוטלות, והתכנון בונה אותן מחדש
+        באותה רשומה עם השם התקין (כמו שלב שבוטל). כל עוד השם פסול — לא נוגעים."""
+        if self.business_name_blocked():
+            return 0
+        n = self.db.update("UPDATE reminders SET status='cancelled' WHERE status='pending_approval' "
+                           "AND block_reason=?", (NAME_BLOCK,))
+        if n:
+            self.audit("system", "business_name_block_released", {"reminders": n})
+        return n
 
     def _release_name_ack_holds(self) -> None:
         """טיוטות שהמתינו לאישור השם משתחררות (חוזרות לאישור רגיל) כשהשם כבר לא צריך אישור."""
@@ -2610,6 +2636,8 @@ class CollectService:
         if not isinstance(invs, (list, tuple)):
             invs = [invs]
         inv_row = invs[0]
+        if self.business_name_blocked():
+            return [], NAME_BLOCK   # מנהל 734: שם העסק עצמו פסול ⇒ אין נוסח שאפשר לשלוח
         # קישור ההסרה נכנס רק במייל (templates.render_email) ⇒ sent_to מסמן את המייל (מנהל 458)
         unsub = self.unsub_url(self.new_unsub_token(cust["id"], "email", cust["email"]))
         short = self.short_url(inv_row)
@@ -2832,6 +2860,8 @@ class CollectService:
             return "opted_out"
         if channel == "email" and self.email_bounced(to):
             return "email_bounced"
+        if self.business_name_blocked():
+            return "business_name"   # מנהל 734: השם פותח את ה-SMS / שם השולח במייל — פסול ⇒ שום הודעה לא יוצאת
         if self.policy.reason_closed(self.clock()):
             return "outside_window"
         return None
@@ -3201,6 +3231,7 @@ class CollectService:
         # פנימית לבעל העסק בלבד (לא שליחה ללקוח) ⇒ לפני שער הניסיון/המנוי, כמו ר-10.
         from . import dsr
         dsr.sweep(self)   # בקשות עיון/תיקון/מחיקה: התראה 5 ימים לפני המועד ובאיחור
+        self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
@@ -4295,6 +4326,9 @@ class CollectService:
             what = "מ-CSV" if any(i["source"] == "csv" for i in invs) else "מהמקור הקודם"   # מנהל 495
             raise ValueError(f"חשבונית {what}: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
                              "האישור תקף 24 שעות")
+        if self.business_name_blocked():
+            # מנהל 734: תזכורת שנבנתה כשהשם עוד התקבל (לפני 733) — הנוסח שבה נושא את השם הפסול
+            raise ValueError(NAME_BLOCK_HE)
         if r["block_reason"] == BIZ_NAME_ACK and not self.business_name_needs_ack():
             self._release_name_ack_holds()   # השם אושר/הוחלף בינתיים
             r = self._reminder(reminder_id)
@@ -4308,6 +4342,7 @@ class CollectService:
                                              "לעסק — הגדירו אותה ב-/settings",
                               BIZ_NAME_ACK: "שם העסק נראה כמו פרסומת ועוד לא אושר — אשרו אותו פעם אחת "
                                             "בהגדרות (או החליפו את השם), והתזכורת תשתחרר",
+                              NAME_BLOCK: NAME_BLOCK_HE,
                               }[r["block_reason"]])
         # הפעלה 123: נבדק מחדש על הסכומים של עכשיו (גם אחרי בנייה מחדש, כש-block_reason הוא amount_changed)
         if self._amount_outliers(invs) and not confirm_amount:
@@ -4403,6 +4438,10 @@ class CollectService:
                 if r["approved_hash"] != _sha(r["payload"]) or \
                         (r["approved_version"] or "") != templates.template_version():
                     self._invalidate(r, "approval_invalidated")
+                    continue
+                if self.business_name_blocked():
+                    # מנהל 734: אושרה כשהשם עוד התקבל ⇒ לא יוצאת. חסימה קשה (HARD_BLOCKS), לא «לאשר מחדש»
+                    self._invalidate(r, NAME_BLOCK)
                     continue
                 # critic סבב 31: אישור שחיכה (סוף ניסיון/חסימה) יצא 22 יום אחר כך, עם כל התור באותו בוקר.
                 # תקף APPROVAL_VALID_DAYS מהמאוחר מבין האישור והמועד המתוכנן (אישור מראש לעתיד נשמר).

@@ -51,4 +51,4 @@ def test_bad_business_name_still_blocks(svc, fake_gi):
     """הנוסח בלי השם נבדק במלואו — אם הבעיה לא בשם הלקוח, החסימה נשארת."""
     svc.s = dataclasses.replace(svc.s, business_name="משרד עורכי דין כהן")
     pv = _pv(svc, fake_gi, ["דנה כהן"])["דנה כהן"]
-    assert pv["block_reason"] == "compliance" and not pv["messages"]
+    assert pv["block_reason"] == "business_name_invalid" and not pv["messages"]   # מנהל 734: סיבה משלו

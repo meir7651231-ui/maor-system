@@ -56,7 +56,7 @@ def test_compliance_block_not_flagged(svc, fake_gi):
     """נוסח שנחסם כולו (שם עסק בעייתי) ⇒ אין הודעות ⇒ הסיבה מוצגת כחסימה, לא «השם הושמט»."""
     svc.s = dataclasses.replace(svc.s, business_name="משרד עורכי דין כהן")
     pv = _pv(svc, fake_gi, ["דנה כהן"])["דנה כהן"]
-    assert pv["block_reason"] == "compliance" and pv["name_omitted"] is False
+    assert pv["block_reason"] == "business_name_invalid" and pv["name_omitted"] is False   # מנהל 734
 
 
 def test_helper_exact_per_channel():
