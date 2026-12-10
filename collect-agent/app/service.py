@@ -3675,6 +3675,16 @@ class CollectService:
             return {"id": mid, "done": False, "email_bounce_review": True,
                     "reason": "המיילים ללקוח עדיין מושהים. הכרטיס יורד רק בהכרעה: «המייל באמת חזר — חסום» "
                               "או «הכתובת תקינה — החזר מיילים»."}
+        if row["intent"] == self.CREDIT_REVIEW and self.db.one(
+                "SELECT 1 FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=? AND c.paused_reason=?",
+                (mid, self.CREDIT_REVIEW)):
+            # מנהל 754 (מבקר 498 · GGGGGGGGGG): «טופל» הוריד את הכרטיס וההשהיה נשארה — אין תזכורות, והסנכרון הבא לא
+            # פותח כרטיס חדש (אותו מפתח). כמו 177א/192: כל עוד הלקוח מושהה לבדיקת זיכוי הכרטיס נשאר; הוא יורד
+            # ב«טופל» רק אחרי «חידוש» ללקוח (או סגירת החשבונית). כרטיס זיכוי בלי לקוח (orphan) נסגר כרגיל.
+            self.audit(actor, "owner_message_done_refused", {"message": mid, "reason": "credit_review_paused"})
+            return {"id": mid, "done": False, "credit_review": True,
+                    "reason": "התזכורות ללקוח עדיין עצורות בגלל הקבלה/הזיכוי. בדקו במערכת החשבוניות, ואז «חידוש» "
+                              "בכרטיס הלקוח (או סגרו את החשבונית אם שולמה) — אחר כך אפשר לסמן «טופל»."}
         if row["intent"] in _OWNER_ONLY_NOTICES and not self._actor_is_owner(actor):
             # מבקר 195א: התראת-הביטחון «הגדרות רגישות שונו — ודאו שזה אתם» מיועדת לבעל העסק. עובד/ת שסגר/ה אותה
             # הוריד/ה אותה מ«דורש טיפול שלך» בלי שבעל העסק ראה. עכשיו: בעל העסק בלבד (403 + audit). מנהל 422: גם
