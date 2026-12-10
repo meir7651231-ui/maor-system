@@ -118,12 +118,30 @@ _PLACEHOLDER_NAMES = frozenset({"none", "null", "nan", "nil", "undefined", "n/a"
                                 "לא ידוע", "ללא", "ללא שם", "אין", "אין שם", "לקוח", "לקוח כללי"})
 
 
+# מנהל 734 (מבקר 481 QQQQQQQQQ): `_URLISH` הוא רשימה סגורה של 11 סיומות ⇒ שם לקוח «pay-now.live» / «noga.club» /
+# «pay.page» הגיע ל-SMS («שלום pay-now.live,») והטלפון הופך אותו לקישור לחיץ זר. כמו בשם העסק (733): כל
+# «תווית.תווית» באותיות לטיניות שאחת התוויות אחרי הראשונה היא סיומת IANA (app/tlds.py) ⇒ מוסרת מהשם.
+_DOTTED_NAME = re.compile(r"(?i)(?<![\w.])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?![\w])\S*")
+_DOTTED_HEAD = re.compile(r"(?i)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+")
+
+
+def _strip_iana_domains(s: str) -> str:
+    from .tlds import IANA_TLDS
+
+    def drop(m: re.Match) -> str:
+        head = _DOTTED_HEAD.match(m.group(0))
+        labels = head.group(0).split(".")[1:] if head else []
+        return " " if any(lab.lower() in IANA_TLDS for lab in labels) else m.group(0)
+    return _DOTTED_NAME.sub(drop, s)
+
+
 def clean_client_name(v: object, max_len: int = 80) -> str:
     """שם לקוח שמוצג לחייב: שורה אחת, בלי תווי כיווניות/רוחב-אפס, רווחים מאוחדים, בלי קישורים.
     ערך-ממלא-מקום ("None"/"null"/"-"/"לא ידוע") או שם בלי אף אות (טלפון, ת״ז) ⇒ "" ⇒ פנייה כללית.
     באג שנמצא: «שלום None,» / «שלום 0501234567,» ב-SMS לחייב; קישור בשם נכנס לגוף המייל."""
     s = _ZERO_WIDTH.sub("", sanitize_field("" if v is None else str(v), 400))
     s = _URLISH.sub(" ", s)
+    s = _strip_iana_domains(s)
     s = " ".join(s.split())
     if s.lower().strip(" .,;:-_*\"'") in _PLACEHOLDER_NAMES or s.lower() in _PLACEHOLDER_NAMES:
         return ""

@@ -35,7 +35,6 @@ def test_listed_domain_customer_name_dropped(svc, fake_gi, name):
     assert "noga" not in sms and ": שלום, " in sms
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 481 QQQQQQQQQ — דומיין חשוף בשם הלקוח מגיע ל-SMS")
 @pytest.mark.parametrize("name", ["pay-now.live", "noga.club", "pay.page"])
 def test_bare_domain_customer_name_not_sent(svc, fake_gi, name):
     sms = _sms(svc, fake_gi, name)
