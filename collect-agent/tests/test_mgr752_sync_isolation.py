@@ -23,7 +23,7 @@ def _audits(svc, action: str) -> int:
 
 def _after_fetch(svc, monkeypatch, fn):
     """מריץ את fn פעם אחת, אחרי שהסנכרון הראשון סיים למשוך ולפני שהוא קולט."""
-    orig, done = svc.adopt_source_business_name, []
+    orig, done = svc._resolve_sync_page_cap, []
 
     def adopt(*a, **k):
         if not done:
@@ -31,7 +31,7 @@ def _after_fetch(svc, monkeypatch, fn):
             fn()
         return orig(*a, **k)
 
-    monkeypatch.setattr(svc, "adopt_source_business_name", adopt)
+    monkeypatch.setattr(svc, "_resolve_sync_page_cap", adopt)
 
 
 def test_shared_counter_reset_mid_sync_does_not_close(svc, fake_gi, monkeypatch):

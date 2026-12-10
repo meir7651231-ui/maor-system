@@ -15,7 +15,7 @@ import threading
 
 def test_stale_snapshot_does_not_reopen_paid_invoice(svc, fake_gi, monkeypatch):
     svc.sync()
-    orig_adopt = svc.adopt_source_business_name
+    orig_adopt = svc._resolve_sync_page_cap
     box: dict = {}
 
     def adopt(*a, **k):                     # A כבר משך (1001 פתוחה); בינתיים הלקוח שילם ו-B מסנכרן
@@ -27,7 +27,7 @@ def test_stale_snapshot_does_not_reopen_paid_invoice(svc, fake_gi, monkeypatch):
             assert svc.db.one("SELECT status FROM invoices WHERE number='1001'")["status"] == "closed"
         return orig_adopt(*a, **k)
 
-    monkeypatch.setattr(svc, "adopt_source_business_name", adopt)
+    monkeypatch.setattr(svc, "_resolve_sync_page_cap", adopt)
     svc.sync()                              # A מסיים עם התמונה הישנה
 
     assert svc.db.one("SELECT status FROM invoices WHERE number='1001'")["status"] == "closed", \

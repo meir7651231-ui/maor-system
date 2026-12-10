@@ -17,7 +17,7 @@ def _status(svc) -> dict[str, str]:
 
 def _race(svc, fake_gi, monkeypatch, change):
     """סנכרון A מושך; לפני שהוא קולט — `change` משנה את המקור וסנכרון B רץ עד הסוף. מחזיר את התוצאה של A."""
-    orig, done = svc.adopt_source_business_name, []
+    orig, done = svc._resolve_sync_page_cap, []
 
     def adopt(*a, **k):
         if not done:
@@ -29,7 +29,7 @@ def _race(svc, fake_gi, monkeypatch, change):
             assert not t.is_alive()
         return orig(*a, **k)
 
-    monkeypatch.setattr(svc, "adopt_source_business_name", adopt)
+    monkeypatch.setattr(svc, "_resolve_sync_page_cap", adopt)
     return svc.sync()
 
 

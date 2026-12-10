@@ -2210,10 +2210,7 @@ class CollectService:
             if blocked:
                 self.audit("system", "api_sync_blocked", {"docs": blocked, "provider": provider})
                 raise RealDataBlocked(REAL_DATA_MSG)
-        self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
         bad = len(malformed_run)
-        if bad:
-            self._notify_malformed(bad, malformed_run)
         # מנהל 752: הקליטה עצמה אחת-אחת. ריצה שמשיכתה התחילה **לפני** ריצה שכבר נקלטה מחזיקה תמונה ישנה
         # (חשבונית חדשה שהריצה המאוחרת קלטה חסרה בה, ו-full=True היה סוגר אותה כ«שולמה»).
         # מנהל 753 (מבקר 497 · FFFFFFFFFF): תמונה ישנה **לא נקלטת בכלל** — גם full=False היה פותח מחדש חשבונית
@@ -2224,6 +2221,11 @@ class CollectService:
                 self.audit("system", "sync_stale_snapshot", {"provider": provider, "skipped": len(invs)})
                 n = self.db.one("SELECT COUNT(*) AS n FROM invoices WHERE status='open'")["n"]
                 return {"open": n, "closed": 0}
+            # מנהל 754: שם העסק מהפרופיל וכרטיס המסמכים הפגומים — רק לריצה שנקלטת, ובתוך הנעילה. ריצה ישנה
+            # הייתה דורסת שם עסק שהריצה החדשה כבר אימצה, ופותחת כרטיס «מסמכים פגומים» על מסמך שכבר תוקן במקור.
+            self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
+            if bad:
+                self._notify_malformed(bad, malformed_run)
             out = self.ingest(invs, review=review, provider=provider, full=not bad)
             self._sync_ingested = max(self._sync_ingested, seq)
             self._resolve_paid_claims_closed_at_source()   # מבקר 224

@@ -29,7 +29,7 @@ def test_concurrent_sync_does_not_close_malformed_open_invoice(svc, fake_gi, mon
         return orig_handler(req)
 
     monkeypatch.setattr(svc.gi._http._transport, "handler", handler)
-    orig_adopt = svc.adopt_source_business_name
+    orig_adopt = svc._resolve_sync_page_cap
 
     def adopt(*a, **k):                          # A סיים למשוך; B («סנכרון עכשיו») מתחיל ברגע הזה
         if "b" not in box:
@@ -38,7 +38,7 @@ def test_concurrent_sync_does_not_close_malformed_open_invoice(svc, fake_gi, mon
             assert b_fetching.wait(10)
         return orig_adopt(*a, **k)
 
-    monkeypatch.setattr(svc, "adopt_source_business_name", adopt)
+    monkeypatch.setattr(svc, "_resolve_sync_page_cap", adopt)
     try:
         svc.sync()                               # A (למשל ה-webhook ב-threadpool)
     finally:
