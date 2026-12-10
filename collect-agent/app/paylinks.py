@@ -21,6 +21,48 @@ _HOST_RX = re.compile(r"(?=.{1,253}\Z)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
                       r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\Z")
 
 
+# מנהל 732 (ℹ️ של 731): הרשימה עצמה (PAYMENT_DOMAINS) לא נבדקה. «co.il» / «il» ברשימה ⇒ כל אתר
+# בסיומת co.il מאושר כקישור תשלום (נמדד); ערך עם סכמת https בתחילתו, «*.greeninvoice.co.il»,
+# «.co.il», דומיין עם נקודה בסוף / נתיב / `;` ⇒ אף קישור לא מתאים ⇒ כל התזכורות נחסמות בלי הסבר.
+# סיומת ציבורית = שם שכל אחד יכול לרשום תחתיו אתר. אין כאן רשימת PSL מלאה (אין תלות חדשה) —
+# רק הדפוסים הנפוצים: רמה שנייה של מדינה (co.il, org.il, co.uk, com.au …) ופלטפורמות אירוח.
+_IL_SECOND_LEVEL = frozenset({"co", "org", "net", "ac", "gov", "muni", "k12", "idf"})
+_CC_SECOND_LEVEL = frozenset({"co", "com", "org", "net", "ac", "gov", "edu", "mil", "or", "ne", "go"})
+_HOSTING_SUFFIXES = frozenset({
+    "github.io", "gitlab.io", "herokuapp.com", "web.app", "firebaseapp.com", "pages.dev",
+    "workers.dev", "vercel.app", "netlify.app", "blogspot.com", "wixsite.com", "appspot.com",
+    "azurewebsites.net", "cloudfront.net", "amazonaws.com", "onrender.com", "glitch.me",
+    "ngrok.io", "ngrok.app", "ngrok-free.app", "replit.app", "repl.co", "surge.sh", "weebly.com",
+    "wordpress.com", "sites.google.com", "godaddysites.com", "square.site", "myshopify.com",
+})
+
+
+def is_public_suffix(domain: str) -> bool:
+    """שם שאסור לאשר כדומיין תשלום כי אינו שייך לספק אחד (לא ממצה — ראו ההערה למעלה)."""
+    labels = domain.split(".")
+    if len(labels) < 2 or domain in _HOSTING_SUFFIXES:
+        return True
+    if len(labels) == 2 and len(labels[1]) == 2:      # xx.il / xx.uk …
+        return labels[0] in (_IL_SECOND_LEVEL if labels[1] == "il" else _CC_SECOND_LEVEL)
+    return False
+
+
+def domain_entry_error(entry: object) -> str | None:
+    """למה ערך ברשימת הדומיינים המאושרים פסול; None ⇒ תקין. הערך חייב להיות שם דומיין בלבד,
+    באותיות קטנות, בדיוק כפי שהשער משווה אותו (`host == d or host.endswith("." + d)`)."""
+    if not isinstance(entry, str) or not entry:
+        return "ערך ריק / לא מחרוזת"
+    if "://" in entry or "/" in entry:
+        return "רק שם דומיין, בלי https:// ובלי נתיב"
+    if entry.startswith(("*", ".")) or entry.endswith("."):
+        return "בלי כוכבית ובלי נקודה בהתחלה / בסוף — תת-דומיינים מאושרים ממילא"
+    if not _HOST_RX.match(entry):
+        return "שם דומיין לא תקין (אותיות לטיניות קטנות, ספרות, מקף ונקודה; פסיק מפריד בין ערכים)"
+    if is_public_suffix(entry):
+        return "סיומת ציבורית — מאשרת כל אתר שנרשם תחתיה; צריך את הדומיין של ספק התשלום עצמו"
+    return None
+
+
 def domain_allowed(url: str, allowed: tuple[str, ...]) -> bool:
     if not isinstance(url, str) or _UNSAFE_URL_CHARS.search(url):
         return False
@@ -34,7 +76,9 @@ def domain_allowed(url: str, allowed: tuple[str, ...]) -> bool:
         return False
     if not _HOST_RX.match(host):
         return False
-    return any(host == d or host.endswith("." + d) for d in allowed)
+    # מנהל 732: ערך פסול ברשימה (סיומת ציבורית וכד') לא מאשר כלום גם אם עקף את הבדיקה בטעינה
+    return any(domain_entry_error(d) is None and (host == d or host.endswith("." + d))
+               for d in allowed)
 
 
 def with_invoice_param(url: str, number: str) -> str:
