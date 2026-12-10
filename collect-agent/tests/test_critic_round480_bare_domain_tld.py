@@ -25,7 +25,6 @@ def test_listed_tld_still_blocked(name):
         SettingsIn(business_name=name)
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 480 PPPPPPPPP — סיומת שלא ברשימת BARE_DOMAIN עוברת")
 @pytest.mark.parametrize("name", ["פיצה noga.live", "פיצה noga.club", "פיצה noga.pro", "פיצה pay.page",
                                   "פיצה noga.vip", "פיצה noga.tech", "פיצה noga.space", "פיצה noga.ws"])
 def test_unlisted_tld_blocked(name):
