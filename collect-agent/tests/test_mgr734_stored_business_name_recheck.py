@@ -35,6 +35,11 @@ def _outgoing(svc):
     return [m for m in svc.db.q("SELECT * FROM messages WHERE direction='out'")]
 
 
+def _to_customers(svc):
+    """מנהל 735: המייל החד-פעמי לבעל העסק («השם נחסם») אינו פנייה ללקוח."""
+    return [m for m in svc.sender.sent if m.get("audience") != "owner"]
+
+
 def _turn_bad(svc, name=BAD):
     svc.s = dataclasses.replace(svc.s, business_name=name)
 
@@ -60,7 +65,7 @@ def test_stored_bad_name_blocks_new_reminders(gi_client, clock, via):
         assert r["block_reason"] == NAME_BLOCK and BAD not in (r["body"] or "") and BAD not in (r["payload"] or "")
         with pytest.raises(ValueError):
             svc.approve(r["id"])
-    assert svc.dispatch() == [] and not svc.sender.sent and not _outgoing(svc)
+    assert svc.dispatch() == [] and not _to_customers(svc) and not _outgoing(svc)
 
 
 @pytest.mark.parametrize("name", ["noga.club", "A.B.Group", "סטודיו =?utf-8?q?evil?=", "בנק לאומי גבייה",
@@ -74,7 +79,7 @@ def test_other_names_the_settings_reject_are_blocked_too(gi_client, clock, name)
     svc.sync()
     svc.plan()
     assert all(r["block_reason"] == NAME_BLOCK for r in _reminders(svc))
-    assert svc.dispatch() == [] and not svc.sender.sent
+    assert svc.dispatch() == [] and not _to_customers(svc)
 
 
 # ---------- תזכורת שנבנתה כשהשם עוד התקבל ----------
@@ -97,7 +102,7 @@ def test_approved_reminder_built_under_old_name_is_not_sent(svc):
         svc.approve(i)
     _turn_bad(svc)
     svc.plan()                                   # התכנון לא משחרר כלום כל עוד השם פסול
-    assert svc.dispatch() == [] and not svc.sender.sent and not _outgoing(svc)
+    assert svc.dispatch() == [] and not _to_customers(svc) and not _outgoing(svc)
     for r in _reminders(svc):
         assert (r["status"], r["block_reason"]) == ("pending_approval", NAME_BLOCK)
         with pytest.raises(ValueError):
@@ -114,7 +119,7 @@ def test_gate_stops_replies_when_name_is_bad(svc):
     assert svc.gate(cust, "sms", cust["phone"]) == "business_name"
     assert svc.gate(cust, "email", cust["email"] or "a@b.example") == "business_name"
     assert svc._reply(cust, "sms", "תודה, קיבלנו", svc.clock()) is None
-    assert not svc.sender.sent
+    assert not _to_customers(svc)
 
 
 def test_crisis_message_is_not_held_by_the_name(svc):

@@ -82,6 +82,12 @@ BIZ_NAME_ACK = "business_name_ack"
 NAME_BLOCK = "business_name_invalid"
 NAME_BLOCK_HE = ("שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם) — תקנו אותו בהגדרות, "
                  "והתזכורת תיבנה מחדש בתכנון הבא")
+# מנהל 735 («הבא» 1א של 734): כרטיס אחד + מייל אחד לבעל העסק כשהשם שלו נחסם — בלי זה עסק שלא נכנס לא ידע
+# שכל ההודעות ללקוחות נעצרו. בלי השם עצמו בנוסח (הוא הפסול: קישור / תווים בלתי-נראים / כותרת מייל).
+NAME_BLOCK_CARD = "business_name_blocked"
+NAME_BLOCK_CARD_HE = ("שם העסק שמוגדר אצלכם לא עובר את בדיקות ההגדרות של היום (למשל כתובת אתר בתוך השם), ולכן גבי "
+                      "לא שולחת עכשיו שום הודעה ללקוחות: תזכורות, תשובות והצעות פריסה ממתינות. היכנסו להגדרות, "
+                      "תקנו את שם העסק ושמרו — התזכורות ייבנו מחדש עם השם המתוקן והכרטיס הזה ייסגר לבד.")
 # מנהל 609: אישור תזכורת שה-payload שלה פגום — זהה ל-REMINDER_CORRUPT ב-web/src/api.ts וב-app/ui.html
 REMINDER_CORRUPT_HE = "נתוני התזכורת פגומים — היא בוטלה ולא תישלח. התכנון הבא ייצור תזכורת חדשה"
 
@@ -849,11 +855,72 @@ class CollectService:
         באותה רשומה עם השם התקין (כמו שלב שבוטל). כל עוד השם פסול — לא נוגעים."""
         if self.business_name_blocked():
             return 0
+        self._resolve_name_blocked_notice()
         n = self.db.update("UPDATE reminders SET status='cancelled' WHERE status='pending_approval' "
                            "AND block_reason=?", (NAME_BLOCK,))
         if n:
             self.audit("system", "business_name_block_released", {"reminders": n})
         return n
+
+    def _name_block_key(self) -> str:
+        return "name_blocked:" + hashlib.sha256(str(self.s.business_name).encode("utf-8", "replace")).hexdigest()[:16]
+
+    def _notify_name_blocked(self) -> bool:
+        """מנהל 735 («הבא» 1א של 734): שם העסק נחסם ⇒ כרטיס «דורש טיפול שלך» אחד + מייל אחד לבעל העסק.
+        פעם אחת לכל שם פסול (המפתח = גיבוב השם, לא תלוי ב-needs_owner ⇒ «טופל» ידני לא מחזיר את הכרטיס בכל
+        תכנון). השם תוקן ⇒ `_resolve_name_blocked_notice` סוגר את הכרטיס ומשחרר את המפתח, כך שחסימה חוזרת
+        (אותו שם חזר מהסביבה) מתריעה שוב. הנוסח בלי השם עצמו ובלי פרטי לקוח. מחזיר True כשנוצר כרטיס."""
+        if not self.business_name_blocked():
+            return False
+        key = self._name_block_key()
+        if self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (NAME_BLOCK_CARD, key)):
+            return False
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
+                  (NAME_BLOCK_CARD_HE, NAME_BLOCK_CARD, key, _iso(self.clock())))
+        self.audit("system", "business_name_blocked_notice", {"key": key})
+        self._email_owner_name_blocked()
+        return True
+
+    def _resolve_name_blocked_notice(self) -> None:
+        rows = self.db.q("SELECT id, needs_owner FROM messages WHERE intent=? AND message_id LIKE 'name_blocked:%'",
+                         (NAME_BLOCK_CARD,))
+        if not rows:
+            return
+        for r in rows:   # המפתח משתחרר ⇒ אותו שם פסול שיחזור יתריע שוב
+            self.db.x("UPDATE messages SET needs_owner=0, message_id=? WHERE id=?", (f"name_ok:{r['id']}", r["id"]))
+        if any(r["needs_owner"] for r in rows):
+            self.audit("system", "business_name_blocked_notice_resolved", {})
+
+    def _email_owner_name_blocked(self) -> str:
+        """מייל אחד לבעל העסק (כתובת התשובות), דרך send_owner (לא נספר כפנייה ללקוח; DryRunSender עד אישור ספק).
+        **בלי שם העסק** — לא בנושא ולא בגוף: הוא הפסול. אין כתובת / אין ערוץ / כשל ספק ⇒ audit בלבד."""
+        to = clean_email(self.s.email_reply_to or "")
+        if not valid_email(to) or getattr(self.sender, "email", None) is None:
+            self.audit("system", "name_blocked_email_skipped",
+                       {"reason": "no_owner_address" if not valid_email(to) else "no_email_channel"})
+            return "skipped"
+        msg = Message("email", to,
+                      "שלום,\n\n" + NAME_BLOCK_CARD_HE + "\n\n"
+                      f"לכניסה: {self.s.public_base_url}/app/\n\n"
+                      "המייל נשלח פעם אחת. הוא לא כולל את שם העסק ולא פרטי לקוחות.",
+                      subject="גבי: ההודעות ללקוחות נעצרו — צריך לתקן את שם העסק")
+        send = getattr(self.sender, "send_owner", None) or self.sender.send
+        # שם השולח במייל (From) = שם העסק ⇒ במייל הזה בלבד הוא יוצא בלי שם תצוגה (כתובת בלבד), ומוחזר מיד אחריו
+        adapter = self.sender.email
+        had = getattr(adapter, "from_name", None)
+        try:
+            if had:
+                adapter.from_name = ""
+            mid = send(msg)
+        except IntegrationError as e:
+            self.audit("system", "name_blocked_email_failed", {"error": str(e)[:300]})
+            return "failed"
+        finally:
+            if had:
+                adapter.from_name = had
+        self.audit("system", "name_blocked_email_sent", {"message": mid})
+        return "sent"
 
     def _release_name_ack_holds(self) -> None:
         """טיוטות שהמתינו לאישור השם משתחררות (חוזרות לאישור רגיל) כשהשם כבר לא צריך אישור."""
@@ -3232,6 +3299,7 @@ class CollectService:
         from . import dsr
         dsr.sweep(self)   # בקשות עיון/תיקון/מחיקה: התראה 5 ימים לפני המועד ובאיחור
         self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
+        self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
