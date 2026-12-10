@@ -403,6 +403,20 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not lp.parent.is_dir() or not os.access(lp.parent, os.W_OK) or (lp.exists() and not os.access(lp, os.W_OK)):
             # תיקייה חסרה / בלי הרשאת כתיבה ⇒ כל הסרה הייתה נכשלת ביומן. עדיף לא לעלות מאשר לגלות בשחזור.
             raise SafetyError(f"OPTOUT_LEDGER לא ניתן לכתיבה ({lp.parent}) — צרו את התיקייה עם הרשאת כתיבה")
+    if built_from_env and not demo_service:
+        # מנהל 750 («הבא» של 748): יומן השלילות נוצר כבר בעלייה (עם שורת genesis), לא רק בשלילה הראשונה ⇒
+        # «מוגדר וחסר» בשחזור הוא תמיד חריג. כשל יצירה: בנתונים אמיתיים לא עולים (כל שלילה הייתה נכשלת ביומן).
+        from . import restore_guard
+        made_at = svc.clock().astimezone().isoformat(timespec="seconds")
+        made = restore_guard.revocation_ensure(made_at)
+        if made == "created":
+            svc.audit("system", "revocation_ledger_created", {})
+        elif made == "failed":
+            if getattr(svc.s, "real_data_allowed", False):
+                raise SafetyError("REVOCATION_LEDGER לא ניתן ליצירה "
+                                  f"({Path(restore_guard.revocation_path() or '').parent}) — צרו את התיקייה עם "
+                                  "הרשאת כתיבה, וודאו שהנתיב אינו תיקייה או קישור סימבולי")
+            logging.getLogger(__name__).warning("יומן השלילות (REVOCATION_LEDGER) לא נוצר — הנתיב לא ניתן לכתיבה")
     # critic סבב 8: עובד הדמו (סיסמה ידועה מהסביבה + סוד TOTP בקובץ) נוצר על **כל** שירות כש-DEMO=1,
     # גם על DB אמיתי. אם הסביבה דולפת לפרודקשן, זו דלת אחורית. וגם: הפעלה מחדש עם DB קבוע קרסה
     # («משתמש כבר קיים»). עכשיו: רק על שירות הדמו שנבנה כאן, אף פעם לא בבטא אמיתית, ורק אם לא קיים.

@@ -127,12 +127,15 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
                        **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
             else:
                 rev = None
+            # מנהל 750: יומן שנוצר (בעליית השירות) אחרי הפעילות האחרונה שבגיבוי ⇒ לא מכסה את מה שביניהם
+            rev_young = restore_guard.revocation_young(out, e) if rev is not None else None
             restore_guard.mark_restored(out, at=datetime.now(UTC).isoformat(timespec="seconds"), source=str(src),
                                         ledger_rows=len(rows), applied=applied, revocations=rev,
-                                        revocation_missing=rev_missing)
+                                        revocation_missing=rev_missing, revocation_young=rev_young)
             if report is not None:
                 report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied,
-                              revocations=rev, sessions_cleared=n_sess, revocation_missing=rev_missing)
+                              revocations=rev, sessions_cleared=n_sess, revocation_missing=rev_missing,
+                              revocation_young=rev_young)
         finally:
             out.close()
         if enc:
@@ -379,6 +382,10 @@ def main(argv: list[str]) -> int:
               + " שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
               "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
               file=sys.stdout if rv is not None else sys.stderr)
+        if rep.get("revocation_young"):   # מנהל 750
+            print(f"  ⚠️ יומן השלילות נוצר ב-{rep['revocation_young']}, אחרי הפעילות האחרונה שבגיבוי — שלילות שנרשמו "
+                  "בין הגיבוי ליצירת היומן לא הוחזרו (תקין רק אם לא נרשמה אף שלילה עד אז). אם זה שרת חדש, העתיקו "
+                  "אליו את היומן מהשרת הקודם ושחזרו שוב; אחרת בדקו ידנית.", file=sys.stderr)
         return 0
     print("ok")
     return 0

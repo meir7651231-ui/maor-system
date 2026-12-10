@@ -193,6 +193,78 @@ def revocation_missing(env=None) -> str | None:
     return None
 
 
+GENESIS = "genesis"   # מנהל 750: שורת הפתיחה שנכתבת כשהיומן נוצר בעליית השירות — לא שלילה (לא ב-_REV_KINDS)
+
+
+def revocation_ensure(at: str, env=None) -> str:
+    """מנהל 750 («הבא» של 748): יוצר את יומן השלילות בעליית השירות, כדי ש«הנתיב מוגדר והקובץ חסר» יהיה תמיד חריג
+    (עד עכשיו הוא נוצר רק בשלילה הראשונה ⇒ עסק בלי שלילות קיבל בשחזור אזהרת-שווא). הקובץ נפתח בשורת ``genesis``
+    עם מועד היצירה — כך שחזור של גיבוי **ישן מהיומן** (שרת חדש שהיומן הקודם לא הועתק אליו) עדיין מזהיר, ולא
+    מדווח «0 הוחזרו» מול קובץ ריק שנוצר הרגע. ``off`` (אין נתיב) / ``exists`` / ``created`` / ``failed``.
+    לא דורס ולא הולך אחרי symlink (O_EXCL | O_NOFOLLOW), 0600."""
+    path = revocation_path(env)
+    if not path:
+        return "off"
+    p = Path(path)
+    if p.is_file():
+        return "exists"
+    try:
+        fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except FileExistsError:
+        return "exists" if p.is_file() else "failed"   # מרוץ מול תהליך אחר ⇒ קיים; תיקייה / symlink שבור ⇒ כשל
+    except OSError:
+        return "failed"
+    try:
+        os.write(fd, (json.dumps({"kind": GENESIS, "at": at}, ensure_ascii=False) + "\n").encode())
+        os.fsync(fd)
+    except OSError:
+        return "failed"
+    finally:
+        os.close(fd)
+    return "created"
+
+
+def _aware(v) -> datetime | None:
+    if not (isinstance(v, str) and v):
+        return None
+    try:
+        d = datetime.fromisoformat(v)
+    except ValueError:
+        return None
+    return d if d.tzinfo is not None else None
+
+
+def revocation_genesis(env=None) -> str | None:
+    """מועד היצירה משורת ה-``genesis`` (ISO עם אזור-זמן); יומן ישן שנוצר בשלילה הראשונה / שורה פגומה ⇒ ``None``."""
+    path = revocation_path(env)
+    if not path or not Path(path).is_file():
+        return None
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        try:
+            row = _jloads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("kind") == GENESIS:
+            at = row.get("at")
+            return at if _aware(at) is not None else None
+    return None
+
+
+def revocation_young(conn, env=None) -> str | None:
+    """מנהל 750: מועד יצירת היומן כשהוא **מאוחר** מהפעילות האחרונה שבגיבוי (השורה האחרונה ב-``audit``); אחרת
+    ``None``. יצירת היומן נרשמת ב-audit באותו מועד ⇒ גיבוי שנלקח מאותו שרת אחרי היצירה לעולם לא «צעיר».
+    גיבוי בלי audit / בלי שורות / עם מועד לא קריא ⇒ אי אפשר להוכיח שהיומן מכסה אותו ⇒ מזהירים."""
+    g = revocation_genesis(env)
+    gd = _aware(g)
+    if gd is None:
+        return None
+    last = None
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit'").fetchone():
+        row = conn.execute("SELECT at FROM audit ORDER BY id DESC LIMIT 1").fetchone()
+        last = _aware(row[0]) if row else None
+    return g if last is None or gd > last else None
+
+
 def revocations_read(env=None) -> list[dict]:
     path = revocation_path(env)
     if not path or not Path(path).exists():
@@ -540,7 +612,8 @@ def pending_paid_take(conn, external_id: str | None) -> str | None:
 
 # ---------- עצירה אחרי שחזור ----------
 def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
-                  revocations: dict | None = None, revocation_missing: str | None = None) -> None:
+                  revocations: dict | None = None, revocation_missing: str | None = None,
+                  revocation_young: str | None = None) -> None:
     conn.execute(_SCHEMA)
     conn.execute("INSERT INTO restore_hold(restored_at, source, ledger_applied) VALUES(?,?,?)",
                  (at, Path(source).name, applied))
@@ -566,7 +639,15 @@ def mark_restored(conn, *, at: str, source: str, ledger_rows: int, applied: int,
                    "סמנו שוב חשבוניות ששולמו מחוץ למערכת. ")
         else:
             n_u = revocations.get("users_off", 0) + revocations.get("users_demoted", 0)
-            rev = (f"יומן השלילות הוחל: {n_u} השבתות/הורדות הרשאה מאז הגיבוי הוחזרו. " if n_u else "")
+            gd = _aware(revocation_young)
+            # מנהל 750: היומן נוצר אחרי הפעילות האחרונה שבגיבוי ⇒ שלילות שבין הגיבוי ליצירתו אינן בו
+            young = (f"⚠️ יומן השלילות (REVOCATION_LEDGER) נוצר ב-{gd.strftime('%d.%m.%Y')}, אחרי הפעילות האחרונה "
+                     "שבגיבוי — שלילות שנרשמו בין הגיבוי ליצירת היומן אינן בו ולא הוחזרו. זה תקין רק אם עד אותו "
+                     "יום לא נרשמה אף שלילה. אם השחזור נעשה בשרת אחר, העתיקו אליו את היומן מהשרת הקודם ושחזרו שוב; "
+                     "אחרת בדקו במסך «צוות ותפקידים» עובדות שהושבתו או הורדו מבעלים, הנפיקו סוד-מסירה חדש, וסמנו "
+                     "מחדש השהיות קטין/פטירה/מחלוקת, עצירות משפטיות וחשבוניות שסומנו «שולם» ידנית. "
+                     if gd is not None else "")
+            rev = young + (f"יומן השלילות הוחל: {n_u} השבתות/הורדות הרשאה מאז הגיבוי הוחזרו. " if n_u else "")
             n_h, n_l = revocations.get("holds", 0), revocations.get("legal", 0)
             if n_h or n_l:
                 rev += (f"השהיות מגנות מאז הגיבוי הוחזרו: {n_h} השהיות (קטין/פטירה/מחלוקת/הבטחה) ו-{n_l} עצירות "
