@@ -3675,9 +3675,19 @@ class CollectService:
             return {"id": mid, "done": False, "email_bounce_review": True,
                     "reason": "המיילים ללקוח עדיין מושהים. הכרטיס יורד רק בהכרעה: «המייל באמת חזר — חסום» "
                               "או «הכתובת תקינה — החזר מיילים»."}
-        if row["intent"] == self.CREDIT_REVIEW and self.db.one(
-                "SELECT 1 FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=? AND c.paused_reason=?",
-                (mid, self.CREDIT_REVIEW)):
+        held = row["intent"] == self.CREDIT_REVIEW and self.db.one(
+            "SELECT c.id FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=? AND c.paused_reason=?",
+            (mid, self.CREDIT_REVIEW))
+        if held and not self.db.one("SELECT 1 FROM invoices WHERE customer_id=? AND status='open'", (held["id"],)):
+            # מנהל 755 (מבקר 499 · HHHHHHHHHH): ההנחיה אומרת «או סגרו את החשבונית אם שולמה» — אבל סגירה במקור + סנכרון
+            # לא שחררו את ההשהיה, והכרטיס נתקע לתמיד. ללקוח בלי אף חשבונית פתוחה אין מה לעצור: «טופל» משחרר את
+            # השהיית credit_review (מותנה בכך שהיא עדיין זו) ויורד כרגיל — אחרת חשבונית עתידית הייתה מושהית בשקט.
+            if self.db.update("UPDATE customers SET paused_reason=NULL WHERE id=? AND paused_reason=?",
+                              (held["id"], self.CREDIT_REVIEW)):
+                self.audit(actor, "credit_review_released", {"customer": held["id"], "message": mid,
+                                                             "reason": "no_open_invoices"})
+            held = None
+        if held:
             # מנהל 754 (מבקר 498 · GGGGGGGGGG): «טופל» הוריד את הכרטיס וההשהיה נשארה — אין תזכורות, והסנכרון הבא לא
             # פותח כרטיס חדש (אותו מפתח). כמו 177א/192: כל עוד הלקוח מושהה לבדיקת זיכוי הכרטיס נשאר; הוא יורד
             # ב«טופל» רק אחרי «חידוש» ללקוח (או סגירת החשבונית). כרטיס זיכוי בלי לקוח (orphan) נסגר כרגיל.

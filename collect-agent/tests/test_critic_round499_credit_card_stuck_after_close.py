@@ -9,12 +9,9 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.test_credit_netting_and_plan_total import _admin, _doc, _svc
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHH: סגירת החשבונית לא משחררת את כרטיס/השהיית credit_review")
 def test_credit_card_can_be_done_after_invoice_closed(clock):
     svc, mock = _svc(clock, [_doc(1)])
     _admin(mock, "/_mock/documents/doc1/credit", {"amount": 300, "link": False})
@@ -28,3 +25,35 @@ def test_credit_card_can_be_done_after_invoice_closed(clock):
 
     res = svc.owner_message_done(card)
     assert res["done"] is True, "החשבונית נסגרה כמו שההנחיה ביקשה — והכרטיס עדיין לא יורד"
+
+
+# ── מנהל 755: התיקון ─────────────────────────────────────────────────────────────
+def test_done_after_close_releases_pause_with_audit(clock):
+    """אין חשבונית פתוחה ⇒ «טופל» יורד, ההשהיה משתחררת (לא נשארת בשקט לחשבונית הבאה), ונרשם audit."""
+    svc, mock = _svc(clock, [_doc(1)])
+    _admin(mock, "/_mock/documents/doc1/credit", {"amount": 300, "link": False})
+    svc.sync()
+    cid = svc.db.one("SELECT id FROM customers WHERE external_id='cl1'")["id"]
+    card = svc.db.one("SELECT id FROM messages WHERE intent='credit_review'")["id"]
+    _admin(mock, "/_mock/documents/doc1/pay")
+    svc.sync()
+    assert svc.owner_message_done(card, actor="owner")["done"] is True
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"] is None
+    assert svc.db.one("SELECT 1 FROM audit WHERE action='credit_review_released'")
+    assert not svc.db.one("SELECT 1 FROM messages WHERE id=? AND needs_owner=1", (card,))
+
+
+def test_done_still_refused_while_any_invoice_open(clock):
+    """שתי חשבוניות, רק אחת נסגרה ⇒ עדיין יש חוב פתוח ⇒ «טופל» מסורב וההשהיה נשארת."""
+    svc, mock = _svc(clock, [_doc(1), _doc(2)])
+    _admin(mock, "/_mock/documents/doc1/credit", {"amount": 300, "link": False})
+    svc.sync()
+    cid = svc.db.one("SELECT id FROM customers WHERE external_id='cl1'")["id"]
+    card = svc.db.one("SELECT id FROM messages WHERE intent='credit_review'")["id"]
+    _admin(mock, "/_mock/documents/doc1/pay")
+    svc.sync()
+    assert svc.db.one("SELECT 1 FROM invoices WHERE customer_id=? AND status='open'", (cid,))
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"] == "credit_review"
+    assert svc.owner_message_done(card, actor="owner")["done"] is False
+    assert svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))["paused_reason"] == "credit_review"
+    assert not svc.db.one("SELECT 1 FROM audit WHERE action='credit_review_released'")
