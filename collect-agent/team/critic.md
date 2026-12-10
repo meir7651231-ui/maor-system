@@ -18,7 +18,7 @@
 # סבב 484 · 10.12.2026 (לולאה) · בסיס `ae323570`
 
 - **SSSSSSSSS ✓ (מנהל 737, הגיע במהלך הסבב):** נתקף — «123 456», «123-456», 7 ספרות, ריק ⇒ 401; null / מספר JSON ⇒ 422; «١٢٣٤٥٦٧», «𝟏𝟐𝟑𝟒𝟓𝟔», «²²²²²²», «⑴⑵⑶⑷⑸⑹» ⇒ 401 ואחרי 5 כשלונות 429 (הכשלון נספר, fails=5). אין 500. גם `security.verify_webhook` מול «sha256=é» מחזיר False (לא TypeError) ✓. שאר נקודות `compare_digest`: webhooks בפרמטר `k` משווים bytes ✓; orbit מסנן `^[A-Za-z0-9_-]+$` לפני `encode("ascii")` ✓; users.py משווה hex ✓.
-- **TTTTTTTTT 🟡 פתוח — גבייה סוכן:** `backup.check_fresh` — גיבוי בחותמת עתידית («gabi-20991231T020000Z.gbk», שעון שקפץ) ⇒ «טרי» לנצח (גיל שלילי), גם כשה-cron נעצר; `rotate_backups` לעולם לא מוחק אותו (30 יום). xfail: `tests/test_critic_round484_backup_future_stamp.py` (2 מקרים; `--runxfail` ⇒ `assert True is False`).
+- **TTTTTTTTT ✓ נסגר (מנהל 738 — לתקיפה בסבב 485; ה-xfail הוסר, +5 בדיקות) — היה 🟡 פתוח, גבייה סוכן:** `backup.check_fresh` — גיבוי בחותמת עתידית («gabi-20991231T020000Z.gbk», שעון שקפץ) ⇒ «טרי» לנצח (גיל שלילי), גם כשה-cron נעצר; `rotate_backups` לעולם לא מוחק אותו (30 יום). xfail: `tests/test_critic_round484_backup_future_stamp.py` (2 מקרים; `--runxfail` ⇒ `assert True is False`).
 - קבצי מבקר: 378.
 
 # סבב 483 · 10.12.2026 (לולאה) · בסיס `1741d1b0`

@@ -197,6 +197,8 @@ SUFFIX = ".gbk"
 
 
 MAX_AGE_DAYS = 30  # PRIVACY §10 / DPA §4.3: גיבויים נשמרים עד 30 יום
+# מבקר 484 (TTTTTTTTT): חותמת שם שמקדימה את השעון ביותר מזה = «מהעתיד» (שעון שקפץ / NTP שגוי), לא סטייה רגילה.
+FUTURE_SKEW_HOURS = 1
 
 
 def _stamp_dt(p: Path):
@@ -218,12 +220,17 @@ def rotate_backups(directory: str | Path, keep: int, max_age_days: int | None = 
     # כך שקובץ ידני כמו gabi-manual.gbk נחשב «החדש ביותר»: תפס מקום ב-keep, והגיבוי המתוזמן האחרון
     # נמחק לפי גיל ⇒ אפשר היה להישאר בלי אף גיבוי אמיתי. קבצים בשם אחר לא נוגעים בהם כאן
     # (מחיקתם: `app.wipe --backups`, לפי כותרת GBK1).
+    # מבקר 484 (TTTTTTTTT): גיבוי שחותמתו בעתיד (שעון שקפץ פעם אחת) נחשב «החדש ביותר» לנצח: תפס מקום ב-keep
+    # והיה הקובץ המוגן ממחיקת-הגיל, כך שהגיבוי האמיתי האחרון נמחק לפי גיל. עכשיו הוא מחוץ לסבב: לא נספר
+    # ולא נמחק כאן (אולי דווקא השעון הנוכחי שגוי והוא הגיבוי האמיתי) — `check_fresh` מתריע עליו עד טיפול ידני.
+    ref = now or datetime.now(UTC)
+    horizon = ref + timedelta(hours=FUTURE_SKEW_HOURS)
     stamped = [(t, p) for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}")
-               if p.is_file() and (t := _stamp_dt(p)) is not None]
+               if p.is_file() and (t := _stamp_dt(p)) is not None and t <= horizon]
     files = [p for _, p in sorted(stamped)]
     old = files[:-keep]
     if max_age_days is not None and files:
-        cutoff = (now or datetime.now(UTC)) - timedelta(days=max_age_days)
+        cutoff = ref - timedelta(days=max_age_days)
         for p in files[:-1]:
             t = _stamp_dt(p)
             if t is not None and t < cutoff and p not in old:
@@ -253,15 +260,25 @@ def check_fresh(directory: str | Path, max_hours: float = 48, now=None) -> tuple
     נעצר, אף אחד לא שם לב: אין גיבויים חדשים, והישן עם ה-PII נשאר לתמיד. בדיקה לניטור או ל-cron:
     האם הגיבוי האחרון (לפי חותמת השם) בן פחות מ-``max_hours``."""
     from datetime import datetime, timedelta
-    stamps = [t for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}") if p.is_file()
-              and (t := _stamp_dt(p)) is not None] if Path(directory).is_dir() else []
-    if not stamps:
+    stamped = [(t, p) for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}") if p.is_file()
+               and (t := _stamp_dt(p)) is not None] if Path(directory).is_dir() else []
+    if not stamped:
         return False, "אין גיבויים בתיקייה"
-    newest = max(stamps)
-    age = (now or datetime.now(UTC)) - newest
+    ref = now or datetime.now(UTC)
+    horizon = ref + timedelta(hours=FUTURE_SKEW_HOURS)
+    # מבקר 484 (TTTTTTTTT): חותמת עתידית נתנה גיל שלילי ⇒ «טרי» לנצח, גם כשה-cron נעצר. הטריות נמדדת
+    # מהגיבוי האחרון שאינו בעתיד, וקובץ עתידי הוא התרעה בפני עצמה (הסבב לא מוחק אותו — נדרש טיפול ידני).
+    future = sorted(p.name for t, p in stamped if t > horizon)
+    past = [t for t, _ in stamped if t <= horizon]
+    if future:
+        last = (f"הגיבוי האחרון שאינו בעתיד בן {(ref - max(past)).total_seconds() / 3600:.0f} שעות" if past
+                else "אין אף גיבוי שאינו בעתיד")
+        return False, (f"גיבוי בחותמת עתידית ({future[-1]}{f' ועוד {len(future) - 1}' if len(future) > 1 else ''}) — "
+                       f"שעון המערכת קפץ? {last}. לבדוק את השעון ולהסיר / לשנות שם ידנית")
+    age = ref - max(past)
     if age > timedelta(hours=max_hours):
         return False, f"הגיבוי האחרון בן {age.total_seconds() / 3600:.0f} שעות (מעל {max_hours:g}) — ה-cron נעצר?"
-    return True, f"הגיבוי האחרון בן {age.total_seconds() / 3600:.1f} שעות"
+    return True, f"הגיבוי האחרון בן {max(age.total_seconds(), 0) / 3600:.1f} שעות"
 
 
 def _open_source_db(path: str):

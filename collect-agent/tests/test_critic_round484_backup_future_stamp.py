@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.backup import check_fresh
+from app.backup import check_fresh, rotate_backups
 
 NOW = datetime(2026, 12, 10, 5, 0, tzinfo=UTC)
 
@@ -39,8 +39,42 @@ def test_stale_backup_is_stale(tmp_path):
     assert check_fresh(_dir(tmp_path, "gabi-20261001T020000Z.gbk"), now=NOW)[0] is False
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 484 TTTTTTTTT — גיבוי בחותמת עתידית ⇒ check_fresh טרי לנצח")
 @pytest.mark.parametrize("future", ["gabi-20991231T020000Z.gbk", "gabi-20270610T020000Z.gbk"])
 def test_future_stamp_not_fresh(tmp_path, future):
     ok, _msg = check_fresh(_dir(tmp_path, "gabi-20261001T020000Z.gbk", future), now=NOW)
     assert ok is False
+
+
+# ---- מנהל 738: סגירת TTTTTTTTT ----
+
+def test_future_stamp_message_names_file_and_real_age(tmp_path):
+    ok, msg = check_fresh(_dir(tmp_path, "gabi-20261210T020000Z.gbk", "gabi-20991231T020000Z.gbk"), now=NOW)
+    assert ok is False                                   # גם כשיש גיבוי טרי אמיתי: הקובץ העתידי דורש טיפול
+    assert "gabi-20991231T020000Z.gbk" in msg and "בן 3 שעות" in msg
+
+
+def test_only_future_stamp_not_fresh(tmp_path):
+    ok, msg = check_fresh(_dir(tmp_path, "gabi-20991231T020000Z.gbk"), now=NOW)
+    assert ok is False and "אין אף גיבוי שאינו בעתיד" in msg
+
+
+def test_small_clock_skew_is_still_fresh(tmp_path):
+    ok, msg = check_fresh(_dir(tmp_path, "gabi-20261210T053000Z.gbk"), now=NOW)   # 30 דקות קדימה
+    assert ok is True and "-" not in msg
+
+
+def test_rotate_ignores_future_stamp(tmp_path):
+    """הקובץ העתידי לא תופס מקום ב-keep, לא מגן על עצמו כ«חדש ביותר», ולא נמחק אוטומטית."""
+    d = _dir(tmp_path, "gabi-20261001T020000Z.gbk", "gabi-20261209T020000Z.gbk",
+             "gabi-20261210T020000Z.gbk", "gabi-20991231T020000Z.gbk")
+    gone = rotate_backups(d, keep=2, now=NOW)
+    assert [p.name for p in gone] == ["gabi-20261001T020000Z.gbk"]
+    assert sorted(p.name for p in d.iterdir()) == [
+        "gabi-20261209T020000Z.gbk", "gabi-20261210T020000Z.gbk", "gabi-20991231T020000Z.gbk"]
+
+
+def test_rotate_keeps_newest_real_backup_despite_future_one(tmp_path):
+    """היה: העתידי היה «החדש ביותר» ⇒ הגיבוי האמיתי היחיד (בן 70 יום) נמחק לפי גיל."""
+    d = _dir(tmp_path, "gabi-20261001T020000Z.gbk", "gabi-20991231T020000Z.gbk")
+    assert rotate_backups(d, keep=14, now=NOW) == []
+    assert (d / "gabi-20261001T020000Z.gbk").exists()
