@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import xml.etree.ElementTree as ET  # noqa: S405  # nosec B405 — מפענח רק בקשות שאנחנו בנינו
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -65,6 +66,8 @@ class Report:
     target: str
     contract_verified: bool = CONTRACT_VERIFIED_019
     checks: list[Check] = field(default_factory=list)
+    # מנהל 746: מועד הריצה (כמו ב-gi_contract_check) — שער העלייה דורש דוח עדכני
+    started: str = field(default_factory=lambda: time.strftime("%Y-%m-%d %H:%M:%S"))
 
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(("PASS", "GAP", "FAIL", "SKIP"), 0)

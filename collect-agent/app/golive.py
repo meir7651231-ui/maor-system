@@ -14,6 +14,7 @@ import json
 import os
 import sys
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,9 @@ from . import config, legal, secretbox
 from .integrations import sms
 
 
-def _report_blocker(path: str | None, *, name: str, want_target: str, how: str) -> str | None:
+def _report_blocker(path: str | None, *, name: str, want_target: str, how: str,
+                    required: tuple[str, ...] = (), max_age_days: int | None = None,
+                    now: datetime | None = None) -> str | None:
     if not path:
         return f"{name}: אין דוח. {how}"
     p = Path(path)
@@ -44,10 +47,12 @@ def _report_blocker(path: str | None, *, name: str, want_target: str, how: str) 
     fails: list[str] = []
     unknown: list[str] = []
     passed = 0
+    by_id: dict[str, set[str]] = {}
     for i, c in enumerate(checks):
         cid = str(c.get("id", i)) if isinstance(c, dict) else str(i)
         raw = c.get("status") if isinstance(c, dict) else None
         status = raw.strip().upper() if isinstance(raw, str) else ""
+        by_id.setdefault(cid, set()).add(status)
         if status == "FAIL":
             fails.append(cid)
         elif status == "PASS":
@@ -60,7 +65,40 @@ def _report_blocker(path: str | None, *, name: str, want_target: str, how: str) 
         return f"{name}: בדיקות בדוח בלי סטטוס מוכר (PASS / GAP / FAIL / SKIP): {', '.join(unknown)}. {how}"
     if not passed:
         return f"{name}: אף בדיקה בדוח לא עברה בפועל (הכול דולג). {how}"
+    # מנהל 746: PASS יחיד על בדיקה שולית שחרר את השער גם כשבדיקת הליבה דולגה / חסרה / GAP, ודוח בן חצי שנה
+    # שחרר כמו דוח מהבוקר. מעכשיו: כל בדיקת-חובה חייבת להופיע בדוח וכל המופעים שלה PASS, ולדוח יש תוקף.
+    not_passed = [r for r in required if by_id.get(r) != {"PASS"}]
+    if not_passed:
+        return (f"{name}: בדיקות חובה שלא עברו (חסרות בדוח / דולגו / GAP): {', '.join(not_passed)}. {how}")
+    if max_age_days is not None:
+        started = _parse_started(rep.get("started"))
+        if started is None:
+            return f"{name}: אין בדוח מועד ריצה קריא (started) ⇒ אי אפשר לדעת שהוא עדכני. {how}"
+        age = (now or datetime.now()) - started
+        if age < -_CLOCK_SLACK:
+            return f"{name}: מועד הריצה בדוח ({started:%Y-%m-%d}) בעתיד ⇒ הדוח לא אמין. {how}"
+        if age > timedelta(days=max_age_days):
+            return (f"{name}: הדוח ישן מדי — רץ ב-{started:%Y-%m-%d}, לפני {age.days} ימים "
+                    f"(התוקף {max_age_days} ימים). {how}")
     return None
+
+
+def _parse_started(raw: Any) -> datetime | None:
+    """מועד הריצה כפי שהסקריפטים כותבים (שעון מקומי, «YYYY-MM-DD HH:MM:SS»). כל דבר אחר ⇒ None."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+# תוקף דוח חוזה: ספק שמשנה API בלי הודעה ⇒ דוח ישן לא מוכיח כלום על היום
+REPORT_MAX_AGE_DAYS = 30
+_CLOCK_SLACK = timedelta(days=1)          # הפרש שעונים / אזור זמן בין המכונה שהריצה למכונה שבודקת
+# בדיקות שבלעדיהן הדוח לא מוכיח את נתיב הליבה. המזהים = scripts/*_contract_check.py (נעול בבדיקה).
+REQUIRED_GI_CHECKS = ("token_ok", "search_shape", "doc_get", "map_all", "iter_open")
+REQUIRED_019_CHECKS = ("real_test_ok", "real_bad_token")
 
 
 # סטטוסים שאינם חוסמים ואינם נספרים כ«עבר» (scripts/*_contract_check.py: PASS | GAP | FAIL | SKIP)
@@ -92,7 +130,8 @@ def legal_signoff_blockers(signoff: Mapping[str, Any] | None = None) -> list[str
     return out
 
 
-def real_send_blockers(settings: config.Settings, *, gi_report: str | None = None,
+def real_send_blockers(settings: config.Settings, *, now: datetime | None = None,
+                       gi_report: str | None = None,
                        sms_report: str | None = None,
                        operator: Mapping[str, str] | None = None,
                        signoff: Mapping[str, Any] | None = None,
@@ -157,11 +196,13 @@ def real_send_blockers(settings: config.Settings, *, gi_report: str | None = Non
         out.append("מייל: אין שרת SMTP אמיתי (SMTP_HOST). המשתמש והסיסמה ייכנסו דרך secretbox, "
                    "לא כמשתני סביבה גלויים")
     b = _report_blocker(gi_report, name="חשבונית ירוקה", want_target="sandbox",
-                        how="מריצים scripts/gi_contract_check.py --sandbox --json <קובץ>")
+                        how="מריצים scripts/gi_contract_check.py --sandbox --json <קובץ>",
+                        required=REQUIRED_GI_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now)
     if b:
         out.append(b)
     b = _report_blocker(sms_report, name="019", want_target="019 האמיתי",
-                        how="מריצים scripts/sms019_contract_check.py --test-endpoint --json <קובץ>")
+                        how="מריצים scripts/sms019_contract_check.py --test-endpoint --json <קובץ>",
+                        required=REQUIRED_019_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now)
     if b:
         out.append(b)
     return out
