@@ -12,10 +12,7 @@ from __future__ import annotations
 
 import threading
 
-import pytest
 
-
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFF: ריצה ישנה (stale) פותחת מחדש חשבונית ששולמה")
 def test_stale_snapshot_does_not_reopen_paid_invoice(svc, fake_gi, monkeypatch):
     svc.sync()
     orig_adopt = svc.adopt_source_business_name

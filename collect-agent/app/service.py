@@ -2214,13 +2214,17 @@ class CollectService:
         bad = len(malformed_run)
         if bad:
             self._notify_malformed(bad, malformed_run)
-        # מנהל 752: הקליטה עצמה אחת-אחת. ריצה שמשיכתה התחילה **לפני** ריצה שכבר נקלטה מחזיקה תמונה ישנה ⇒ היא
-        # לא סוגרת כלום (חשבונית חדשה שהריצה המאוחרת קלטה חסרה בה, ו-full=True היה סוגר אותה כ«שולמה»).
+        # מנהל 752: הקליטה עצמה אחת-אחת. ריצה שמשיכתה התחילה **לפני** ריצה שכבר נקלטה מחזיקה תמונה ישנה
+        # (חשבונית חדשה שהריצה המאוחרת קלטה חסרה בה, ו-full=True היה סוגר אותה כ«שולמה»).
+        # מנהל 753 (מבקר 497 · FFFFFFFFFF): תמונה ישנה **לא נקלטת בכלל** — גם full=False היה פותח מחדש חשבונית
+        # שהריצה המאוחרת סגרה כשולמה (הלקוח ששילם חוזר לתור + כרטיס «נפתחה שוב» כוזב), ומחזיר סכום/מועד ישנים.
+        # כל מה שיש בה כבר נקלט מהתמונה החדשה יותר; מה שהשתנה מאז ייקלט בסנכרון הבא.
         with self._sync_gate:
-            stale = self._sync_ingested > seq
-            if stale:
-                self.audit("system", "sync_stale_snapshot", {"provider": provider})
-            out = self.ingest(invs, review=review, provider=provider, full=not bad and not stale)
+            if self._sync_ingested > seq:
+                self.audit("system", "sync_stale_snapshot", {"provider": provider, "skipped": len(invs)})
+                n = self.db.one("SELECT COUNT(*) AS n FROM invoices WHERE status='open'")["n"]
+                return {"open": n, "closed": 0}
+            out = self.ingest(invs, review=review, provider=provider, full=not bad)
             self._sync_ingested = max(self._sync_ingested, seq)
             self._resolve_paid_claims_closed_at_source()   # מבקר 224
             self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב
