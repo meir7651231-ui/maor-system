@@ -20,7 +20,7 @@
 - **TTTTTTTTT ✓ (מנהל 738, הגיע במהלך הסבב):** נתקף — סטייה של 10 דקות ⇒ טרי (לא «עתידי»); עתידי + אמיתי טרי ⇒ False עם התראה מפורשת («שעון המערכת קפץ?») והגיל של האחרון שאינו בעתיד; רק עתידי ⇒ False; `rotate_backups` מוחק לפי גיל רק את הישנים, הקובץ העתידי נשאר להסרה ידנית (עם ההתראה). אין עקיפה.
 - ✓ team (תפקיד / השבתה / הפעלה / איפוס-כניסה) — בעלים בלבד + `_fresh_auth`. wipe — כל טבלת `CREATE TABLE` נמחקת (מלבד suppressions / audit / access_log, במכוון). ratelimit — כל נתיבי `{code}` / `{token}` הציבוריים בקבוצת public_link. UI — `esc` מקודד `& < > " '`.
 - ℹ️ 422 של FastAPI מחזיר את ה-`input` — בשדה חסר זה כל הגוף, כולל הסיסמה (`/auth/login` בלי `code`). חוזר רק לשולח עצמו; שווה לשקול השמטת input גם בנתיב הרגיל.
-- **UUUUUUUUU 🟡 פתוח — גבייה סוכן:** `main._validation_error` — surrogate בודד («\ud800») בגוף שנכשל בוולידציה ⇒ UnicodeEncodeError בהחזרת ה-input ⇒ 500 במקום 422 (/auth/login, /webhooks/email; הכשלון ב-login לא נספר). 605 תפס רק RecursionError. xfail: `tests/test_critic_round485_lone_surrogate_422.py` (2 מקרים; `--runxfail` ⇒ `assert 500 == 422`).
+- **UUUUUUUUU ✓ נסגר (מנהל 739 — לאימות המבקר):** `main._validation_error` — surrogate בודד («\ud800») בגוף שנכשל בוולידציה ⇒ UnicodeEncodeError בהחזרת ה-input ⇒ 500 במקום 422 (/auth/login, /webhooks/email; הכשלון ב-login לא נספר). 605 תפס רק RecursionError. xfail: `tests/test_critic_round485_lone_surrogate_422.py` (2 מקרים; `--runxfail` ⇒ `assert 500 == 422`).
 - קבצי מבקר: 379.
 
 # סבב 484 · 10.12.2026 (לולאה) · בסיס `ae323570`

@@ -268,8 +268,21 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def _validation_error(request: Request, exc: RequestValidationError):
         try:
             return await request_validation_exception_handler(request, exc)
-        except RecursionError:
-            errs = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+        except (RecursionError, ValueError):
+            # מנהל 605: קלט מקונן עמוק ⇒ RecursionError. מנהל 739 (מבקר 485 UUUUUUUUU): surrogate בודד
+            # («\ud800») ב-input ⇒ UnicodeEncodeError (תת-מחלקה של ValueError) בקידוד התשובה. ⇒ אותן שגיאות
+            # בלי input/ctx; גם loc / msg עלולים לשאת את התו (מפתח JSON) ⇒ מנוקים לפני הקידוד.
+            def _clean(v):
+                if isinstance(v, str):
+                    return v.encode("utf-8", "replace").decode("utf-8")
+                if isinstance(v, (int, float, bool)) or v is None:
+                    return v
+                return str(v).encode("utf-8", "replace").decode("utf-8")
+
+            errs = []
+            for e in exc.errors():
+                errs.append({"type": _clean(e.get("type")), "loc": [_clean(x) for x in (e.get("loc") or ())],
+                             "msg": _clean(e.get("msg"))})
             return JSONResponse(status_code=422, content={"detail": errs})
     web_dist = Path(os.environ.get("WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist"))
     rl = limiter if limiter is not None else RateLimiter()
