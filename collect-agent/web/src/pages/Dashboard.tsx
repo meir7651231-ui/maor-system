@@ -507,6 +507,16 @@ function NeedsYou() {
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'התזכורות נשארות עצורות — סומן כטופל')}>
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר עצור/ה'}</Button>
               </div>
+            ) : n.creditCustomerId != null && paused.some(c => c.backendId === n.creditCustomerId && c.paused === 'credit_review') ? (
+              // מנהל 756: הגוף אומר «בדקו ואז חדשו» — החידוש כאן, בלי לחפש את שורת הלקוח; «טופל» לבדו מסורב כל עוד מושהה (754)
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `cr${n.id}` ? 'dark' : 'outline'} data-testid="notice-credit-resume"
+                  onClick={() => act(`cr${n.id}`, () => api.resumeCreditReview(n.id), 'התזכורות חודשו — הכרטיס נסגר')}>
+                  {armed === `cr${n.id}` ? 'לחצו שוב לאישור' : 'בדקתי — חדש תזכורות'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : '✓ טופל'}</Button>
+              </div>
             ) : n.linked?.length ? (
               // critic סבב 149: החלטה 5 — בעל העסק בוחר למי הפנייה שייכת (רק אז המנוע מטפל בה); «אף אחד» משחרר את ההשהיה
               <div className="flex flex-wrap gap-2 mt-2">

@@ -238,6 +238,8 @@ export const api = {
     `/customers/${cid}/promise-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve }) }),
   /** מנהל 405 (מבקר 240א): «זה אדם אחר» — ביטול הסרה שעברה בירושה מקובץ (בעל העסק בלבד; השרת: 403 לעובד/ת) */
   /** מנהל 416 (מבקר 249): «כולן באמת שולמו» על כרטיס api_mass_vanish (בעל העסק בלבד; עובד/ת ⇒ 403) */
+  /** מנהל 756: «בדקתי — חדש תזכורות» על כרטיס בדיקת זיכוי ⇒ חידוש ללקוח + הכרטיס יורד (פעולה אחת בשרת). */
+  resumeCreditReview: (id: number) => j<{ id: number; done: boolean; resumed: boolean }>(`/owner/inbox/${id}/resume-credit-review`, { method: 'POST' }),
   acceptMassClose: (id: number) => j<{ id: number; closed: number }>(`/owner/inbox/${id}/accept-close`, { method: 'POST' }),
   liftInheritedOptout: (cid: number) => j<unknown>(`/customers/${cid}/lift-inherited-optout`, { method: 'POST' }),
   liftWrongNumber: (cid: number) => j<unknown>(`/customers/${cid}/lift-wrong-number`, { method: 'POST' }),

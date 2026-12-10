@@ -665,10 +665,19 @@ function drawNotices(){const n=niItems.length;$("#ni").hidden=!n&&!$("#niErr").t
     else if(isStaff()&&NT.ownerOnly.includes(i))ctl=`<button type="button" disabled title="רק בעל העסק סוגר את ההתראה הזו">✓ טופל</button>${OWNER_BADGE}`;
     else if(NT.decide.includes(i))ctl=`<a class="pill" href="/app/#/dashboard" data-testid="ui-notice-decide">להכרעה במסך הניהול ←</a>`;
     else ctl=`<button type="button" data-done="${r.id}" data-testid="ui-notice-done"${niBusy!==null?" disabled":""}>✓ טופל</button>`;
+    if(i==="credit_review"&&r.cid!=null)ctl=`<button type="button" data-crr="${r.id}" data-testid="ui-notice-credit-resume"${niBusy!==null?" disabled":""}>בדקתי — חדש תזכורות</button>`+ctl;
     return `<li data-nid="${r.id}" data-intent="${esc(i)}" data-testid="ui-notice"${r.k.tone==="warn"?' class="warn"':""}><div class="t"><span aria-hidden="true">${esc(r.k.icon)}</span> ${esc(r.k.title)}</div>
       <div class="b">${esc(r.body)}</div><div class="acts">${acts.join("")}${ctl}</div></li>`}).join("")}
 $("#niList").addEventListener("click",async e=>{const g=e.target.closest("a[data-go]");
   if(g){e.preventDefault();const t=$("#"+g.dataset.go);if(!t)return;t.scrollIntoView({block:"start"});if(!t.hasAttribute("tabindex"))t.tabIndex=-1;t.focus({preventScroll:true});return}
+  const cr=e.target.closest("button[data-crr]");
+  if(cr){if(niBusy!==null||locked)return;
+    if(!cr.dataset.armed){cr.dataset.armed="1";cr.textContent="בטוח? לחצו שוב";setTimeout(()=>{if(cr.isConnected){delete cr.dataset.armed;cr.textContent="בדקתי — חדש תזכורות"}},4000);return}
+    const id=cr.dataset.crr;niBusy=id;drawNotices();$("#niErr").textContent="";$("#niDone").hidden=true;
+    try{await api(`/owner/inbox/${encodeURIComponent(id)}/resume-credit-review`,{method:"POST"});
+      niBusy=null;$("#niDone").textContent="התזכורות חודשו — הכרטיס נסגר";$("#niDone").hidden=false;await loadNotices();$("#niH").focus();load(false)}
+    catch(e){niBusy=null;drawNotices();failed(e,m=>{$("#ni").hidden=false;$("#niErr").textContent="לא בוצע: "+m})}
+    return}
   const b=e.target.closest("button[data-done]");if(!b||niBusy!==null||locked)return;
   if(!b.dataset.armed){b.dataset.armed="1";b.textContent="בטוח? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="✓ טופל"}},4000);return}
   const id=b.dataset.done;niBusy=id;drawNotices();$("#niErr").textContent="";$("#niDone").hidden=true;

@@ -2173,6 +2173,14 @@ test('גבי עיצוב 7.12: 🧩/⌛/📅/🛟 נושאים actCustomerId (ש�
   assert.equal(ACT_CARDS.size, 4);
 });
 
+test('מנהל 756: כרטיס בדיקת זיכוי עם לקוח נושא creditCustomerId («בדקתי — חדש תזכורות» בכרטיס); זיכוי בלי לקוח — לא', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const row = { id: 14, customer_id: 9, direction: 'system', channel: 'owner', body: 'x', created_at: '2026-12-10T10:00:00+02:00' };
+  assert.equal(systemNotices([{ ...row, intent: 'credit_review' }])[0].creditCustomerId, 9);
+  assert.equal(systemNotices([{ ...row, customer_id: null, intent: 'credit_review' }])[0].creditCustomerId, undefined);
+  assert.equal(systemNotices([{ ...row, intent: 'max_reminders' }])[0].creditCustomerId, undefined);
+});
+
 import { codeDigits, needsReauth, reauthReady, reauthTitle } from '../src/lib/team.ts';
 
 test('מנהל 706 · אישור-מחדש לפעולות צוות: זיהוי הדרישה מהשרת, תקינות הקלט, כותרת לפי פעולה', () => {

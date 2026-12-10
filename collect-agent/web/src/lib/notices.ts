@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; draftId?: number; resendBlocked?: string }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string }
 
 export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -101,6 +101,8 @@ export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_numb
 /** גבי עיצוב 7.12 (ביקורת 390px של 🧩/⌛/🛟): כרטיסים שהגוף שלהם אומר «פנו ללקוח/ה» / «חדשו תזכורות» / «בדקו ביומן» —
  *  עד עכשיו בלי שום דרך להגיע לשם מהכרטיס (רק «✓ טופל»). נושאים `actCustomerId` ⇒ שורת פעולות: יומן הלקוח, וחידוש
  *  התזכורות כשהלקוח/ה מושהה. נפרד מ-customerId (שורת «לקוח/ה») — שם כבר בגוף ⇒ לא כופלים אותו. */
+/** מנהל 756: כרטיס «זיכוי/קבלה לבדיקה» — הלקוח מושהה עד «חידוש»; הכפתור יושב על הכרטיס עצמו. */
+export const CREDIT_REVIEW = 'credit_review';
 export const ACT_CARDS = new Set(['plan_corrupt', 'plan_proposal_expired', 'plan_missed', 'restored_hold_review']);
 /** גבי עיצוב 8.12 (/ui — כרטיסי תשומת לב): כרטיסים שנסגרים בהכרעה ולא ב«✓ טופל» (שיוך / חסימה / סגירת חשבוניות /
  *  שליחה חוזרת). /ui הפשוט לא משכפל את ההכרעות — מפנה אליהן במסך הניהול. מוזרק ל-app/ui.html (scripts/sync-ui-notices.ts). */
@@ -201,6 +203,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
         // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
         ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),
         ...(ACT_CARDS.has(r.intent ?? '') && r.customer_id != null ? { actCustomerId: r.customer_id } : {}),
+        ...(r.intent === CREDIT_REVIEW && r.customer_id != null ? { creditCustomerId: r.customer_id } : {}),
         ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
         ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
     })

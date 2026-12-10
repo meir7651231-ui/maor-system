@@ -288,6 +288,8 @@ jobs:
         run: TZ=UTC node e2e/ui-restore-hold.mjs "$RUNNER_TEMP/shots"
       - name: "e2e «טופל» שסורב (מנהל 755) — /ui ו-/app/ מציגים את סיבת הסירוב (200 + done:false), בלי «סומן כטופל», הכרטיס נשאר; בקרה: «טופל» רגיל, מול DEMO=1"
         run: TZ=UTC node e2e/done-refused.mjs
+      - name: "e2e כרטיס בדיקת זיכוי (מנהל 756) — «טופל» לבדו מסורב (אמיתי, בלי יירוט); «בדקתי — חדש תזכורות» ב-/app/ וב-/ui מחדש ומוריד את הכרטיס; השהיה אחרת לא משוחררת, מול DEMO=1 + mock"
+        run: TZ=UTC node e2e/credit-review-resume.mjs
       - name: "e2e /ui — «סנכרון» כששער בטא 4 חוסם (טלפון אמיתי במקור): הודעה בעברית, לא נשמר דבר, audit בלי תוכן, 390px (מנהל 384)"
         run: TZ=UTC node e2e/ui-sync-blocked.mjs "$RUNNER_TEMP/shots"
       - name: "e2e הדשבורד הפשוט (/ui) — «טעות בשם בחשבונית, תתקנו ואשלם» ⇒ פעולת תיקון-חשבונית בכרטיס, מחלוקת סכום דחופה, מלכודת בלי התראת שווא מול DEMO=1"

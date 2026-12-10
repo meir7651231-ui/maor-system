@@ -1254,6 +1254,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         except OwnerOnly as e:   # מבקר 195א: התראת-ביטחון של בעל העסק — עובד/ת ⇒ 403
             raise HTTPException(403, str(e)) from e
 
+    @app.post("/owner/inbox/{mid}/resume-credit-review", dependencies=auth)
+    def owner_resume_credit_review(mid: int, request: Request):
+        """מנהל 756: «בדקתי — חדש תזכורות» על כרטיס בדיקת זיכוי ⇒ חידוש ללקוח + הכרטיס יורד, בפעולה אחת."""
+        return guard(svc.resume_credit_review, mid, request.state.actor)
+
     @app.post("/owner/inbox/{mid}/accept-close", dependencies=auth)
     def owner_accept_mass_close(mid: int, request: Request):
         """מנהל 416 (מבקר 249🟠): «כולן באמת שולמו» על כרטיס api_mass_vanish ⇒ סגירה. בעל העסק בלבד (עובד/ת ⇒ 403)."""

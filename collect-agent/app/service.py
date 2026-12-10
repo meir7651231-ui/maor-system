@@ -7024,11 +7024,36 @@ class CollectService:
         r = self.db.one("SELECT role, active FROM users WHERE id=?", (uid,)) if self._table_exists("users") else None
         return r is not None and bool(r["active"]) and r["role"] == "owner"
 
-    def resume_customer(self, customer_id: int, actor: str = "owner") -> dict:
+    def resume_credit_review(self, mid: int, actor: str = "owner") -> dict:
+        """מנהל 756: «בדקתי — חדש תזכורות» ישירות על כרטיס בדיקת הזיכוי. עד עכשיו הכרטיס שלח את בעל העסק לכרטיס
+        הלקוח («חידוש») ואז חזרה לכאן («טופל») — שתי תחנות להכרעה אחת. כאן: חידוש ללקוח של הכרטיס **רק** כשההשהיה
+        שלו היא עדיין credit_review (לא מחלוקת / הסרה / השהיית-בעלים שנרשמה בינתיים), וכל כרטיסי בדיקת הזיכוי
+        הפתוחים שלו יורדים. לא נוגע ב-open_reviewed_at: קבלה על חשבונית פתוחה עדיין דורשת «עדיין פתוח» / «כבר שולם»."""
+        row = self.db.one("SELECT customer_id FROM messages WHERE id=? AND needs_owner=1 AND intent=?",
+                          (mid, self.CREDIT_REVIEW))
+        if not row:
+            raise KeyError(mid)
+        if row["customer_id"] is None:
+            raise ValueError("הזיכוי בכרטיס הזה לא שויך ללקוח — אין תזכורות לחדש. אפשר לסמן «טופל».")
+        c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (row["customer_id"],))
+        if c and not c["paused_reason"] and not c["disputed"]:
+            raise ValueError("התזכורות ללקוח כבר חודשו — אפשר לסמן «טופל».")
+        self.resume_customer(row["customer_id"], actor, expect_reason=self.CREDIT_REVIEW)
+        closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND intent=? AND needs_owner=1",
+                                (row["customer_id"], self.CREDIT_REVIEW))
+        self.audit(actor, "credit_review_resumed", {"customer": row["customer_id"], "message": mid,
+                                                    "cards_closed": closed})
+        return {"id": mid, "done": True, "resumed": True, "customer": row["customer_id"]}
+
+    def resume_customer(self, customer_id: int, actor: str = "owner", expect_reason: str | None = None) -> dict:
         """בעל העסק בדק: התשלום לא התקבל ⇒ חידוש תזכורות ללקוח."""
         c = self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,))
         if not c:
             raise KeyError(customer_id)
+        if expect_reason is not None and (c["paused_reason"] != expect_reason or c["disputed"]):
+            # מנהל 756: חידוש מכרטיס ייעודי חל רק על ההשהיה שהכרטיס מדבר עליה — על **אותה קריאה** שה-CAS למטה
+            # משתמש בה (כמו 586). השהיה אחרת / מחלוקת ⇒ ההכרעה בכרטיס הלקוח, שם רואים את המצב הנוכחי.
+            raise ValueError("מצב הלקוח השתנה — ההשהיה כבר לא (רק) בגלל הקבלה/הזיכוי. בדקו בכרטיס הלקוח.")
         if not c["paused_reason"] and not c["disputed"]:
             raise ValueError("הלקוח לא מושהה")
         # מנהל 586 (מבקר 377 · VVVV): שער 191א נבדק גם כאן, על **אותה קריאה** שה-CAS למטה משתמש בה. השער ב-main
