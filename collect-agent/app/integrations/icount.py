@@ -150,7 +150,7 @@ class ICountClient:
         if r.status_code >= 400:
             raise classify_status(self.provider, r)
         try:   # מנהל 607: גוף לא-אובייקט / מקונן-עמוק ⇒ שגיאת ספק (נתפסת בסנכרון), לא AttributeError
-            b = loads_obj(r.content)
+            b = loads_obj(r.content, scrub=True)
         except ValueError as e:
             raise ProviderError(self.provider, f"תשובה לא צפויה: {e}", retryable=False) from e
         if b.get("status") is not True:

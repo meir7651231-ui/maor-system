@@ -57,7 +57,7 @@ def _body(r: httpx.Response, what: str) -> dict[str, Any]:
     """מנהל 607: גוף תשובה כ-dict. רשימה/מחרוזת/JSON שבור/מקונן-עמוק ⇒ GreenInvoiceError (המסלול שהסנכרון
     כבר מטפל בו), לא AttributeError/TypeError על `.get`/`[...]` בהמשך."""
     try:
-        return loads_obj(r.content)
+        return loads_obj(r.content, scrub=True)
     except ValueError as e:
         raise GreenInvoiceError(f"{what}: תשובה לא צפויה ({e})") from e
 

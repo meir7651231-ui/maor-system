@@ -55,7 +55,6 @@ def test_clean_source_syncs_all(svc, fake_gi, escaped_json):
     assert r.status_code == 200 and {"רחל לוי", "משה כהן", "דנה כהן"} <= names
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 486 VVVVVVVVV — surrogate בודד בשם מהמקור מפיל את כל הסנכרון")
 def test_cut_emoji_name_does_not_block_sync(svc, fake_gi, escaped_json):
     _r, names = _sync(svc, fake_gi, CUT_EMOJI)
     assert {"רחל לוי", "משה כהן"} <= names

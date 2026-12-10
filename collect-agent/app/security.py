@@ -138,11 +138,15 @@ def _strip_iana_domains(s: str) -> str:
     return _DOTTED_NAME.sub(drop, s)
 
 
+_BROKEN_CHAR = re.compile("[\ufffd\ud800-\udfff]")   # תו-החלפה / surrogate בודד — שארית של קידוד שבור
+
+
 def clean_client_name(v: object, max_len: int = 80) -> str:
     """שם לקוח שמוצג לחייב: שורה אחת, בלי תווי כיווניות/רוחב-אפס, רווחים מאוחדים, בלי קישורים.
     ערך-ממלא-מקום ("None"/"null"/"-"/"לא ידוע") או שם בלי אף אות (טלפון, ת״ז) ⇒ "" ⇒ פנייה כללית.
     באג שנמצא: «שלום None,» / «שלום 0501234567,» ב-SMS לחייב; קישור בשם נכנס לגוף המייל."""
     s = _ZERO_WIDTH.sub("", sanitize_field("" if v is None else str(v), 400))
+    s = _BROKEN_CHAR.sub(" ", s)   # מנהל 740: «דנה �» (אימוג׳י חתוך במקור) ⇒ «דנה», לא סימן שאלה ב-SMS
     s = _URLISH.sub(" ", s)
     s = _strip_iana_domains(s)
     s = " ".join(s.split())

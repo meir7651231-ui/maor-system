@@ -189,7 +189,7 @@ class ResendEmail(HttpAdapter):
         return httpx.Request("POST", self.URL, json=body, headers=headers)
 
     def parse(self, r: httpx.Response) -> str:
-        mid = loads_obj(r.content).get("id")   # מנהל 607: לא-אובייקט ⇒ ValueError ⇒ «תשובה לא צפויה»
+        mid = loads_obj(r.content, scrub=True).get("id")   # מנהל 607: לא-אובייקט ⇒ ValueError ⇒ «תשובה לא צפויה»
         if not mid:
             raise ProviderError(self.provider, "אין id בתשובה")
         return str(mid)
