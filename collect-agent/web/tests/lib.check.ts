@@ -1093,7 +1093,7 @@ test('הפעלה 151: הודעת כשל ב-/app/ נשארת עד סגירה יד
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /showToast\(failPrefix\(/, f + ': הודעת כשל שנעלמת לבד');
   }
-  assert.equal((readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8').match(/showFail\(failPrefix\(/g) ?? []).length, 2);
+  assert.equal((readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8').match(/showFail\(failPrefix\(/g) ?? []).length, 3);   // מנהל 755: + «טופל» שסורב (doneRefusal)
   assert.match(readFileSync(new URL('../src/components/MessagePreview.tsx', import.meta.url), 'utf8'), /showFail\(failPrefix\('לא אושר'/);
 });
 test('הפעלה 158: /app/ — שלד לפי המסך המבוקש; תצוגה מקדימה בטעינה ובכשל בלי תוכן מהמוק; ערוץ בלי הודעה', () => {
@@ -2198,4 +2198,20 @@ test('מנהל 706 · אישור-מחדש לפעולות צוות: זיהוי ה
   assert.equal(reauthTitle(u, 'reactivate'), 'אישור נוסף: הפעלה מחדש של דנה');
   assert.equal(reauthTitle(u, 'owner'), 'אישור נוסף: מינוי דנה לבעל העסק');
   assert.equal(reauthTitle(u, 'staff'), 'אישור נוסף: הורדת דנה לעובד');
+});
+
+// מנהל 755: «טופל» שסורב (200 + done:false) — הממשק הציג «סומן כטופל». doneRefusal מזהה סירוב ומחזיר את הסיבה.
+test('doneRefusal: done:false ⇒ הסיבה מהשרת (או נוסח ברירת מחדל); כל תשובה אחרת ⇒ null', async () => {
+  const { doneRefusal, DONE_REFUSED_FALLBACK, failPrefix } = await import('../src/lib/failure.ts');
+  const why = 'התזכורות ללקוח עדיין עצורות בגלל הקבלה/הזיכוי.';
+  assert.equal(doneRefusal({ id: 5, done: false, credit_review: true, reason: why }), why);
+  assert.equal(doneRefusal({ id: 5, done: false, restore_hold: true, reason: `  ${why} ` }), why);
+  assert.equal(doneRefusal({ id: 5, done: false }), DONE_REFUSED_FALLBACK);
+  assert.equal(doneRefusal({ id: 5, done: false, reason: '   ' }), DONE_REFUSED_FALLBACK);
+  assert.equal(doneRefusal({ id: 5, done: false, reason: 7 }), DONE_REFUSED_FALLBACK);
+  for (const okRes of [{ id: 5, done: true }, { id: 5, closed: 3 }, { done: 0 }, { done: null }, {}, null, undefined, 'x', 0, []])
+    assert.equal(doneRefusal(okRes), null, JSON.stringify(okRes));
+  assert.equal(failPrefix('לא בוצע', doneRefusal({ done: false, reason: why })!), `לא בוצע: ${why}`);
+  const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
+  assert.match(dash, /const refused = doneRefusal\(res\);\s*if \(refused\) \{ showFail\(failPrefix\('לא בוצע', refused\)\); return; \}/);
 });

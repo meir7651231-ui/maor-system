@@ -672,7 +672,9 @@ $("#niList").addEventListener("click",async e=>{const g=e.target.closest("a[data
   const b=e.target.closest("button[data-done]");if(!b||niBusy!==null||locked)return;
   if(!b.dataset.armed){b.dataset.armed="1";b.textContent="בטוח? לחצו שוב";setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent="✓ טופל"}},4000);return}
   const id=b.dataset.done;niBusy=id;drawNotices();$("#niErr").textContent="";$("#niDone").hidden=true;
-  try{await api(`/owner/inbox/${encodeURIComponent(id)}/done`,{method:"POST"});niItems=niItems.filter(x=>String(x.id)!==id);
+  try{const r=await api(`/owner/inbox/${encodeURIComponent(id)}/done`,{method:"POST"});
+    if(r&&r.done===false){niBusy=null;$("#niErr").textContent="לא בוצע: "+(typeof r.reason==="string"&&r.reason.trim()||"הכרטיס נשאר פתוח — יש עוד פעולה שצריך להשלים לפני «טופל»");drawNotices();return}
+    niItems=niItems.filter(x=>String(x.id)!==id);
     $("#niDone").textContent="סומן כטופל";$("#niDone").hidden=false;niBusy=null;drawNotices();$("#niH").focus();load(false)}
   catch(e){niBusy=null;drawNotices();failed(e,m=>{$("#ni").hidden=false;$("#niErr").textContent="לא בוצע: "+m})}});
 async function load(ask=true){

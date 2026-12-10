@@ -16,6 +16,16 @@ export function failPrefix(prefix: string, msg: string): string {
   return msg.includes(WRITE_UNKNOWN) ? msg : `${prefix}: ${msg}`;
 }
 
+/** מנהל 755: «טופל» שהשרת סירב לו מגיע כ-200 עם `done: false` + `reason` (עצירת שחזור 177א · מייל חוזר 192 ·
+ *  בדיקת זיכוי 754). זה סירוב, לא הצלחה: הממשק מציג את הסיבה והכרטיס נשאר. null = לא סירוב. טהור. */
+export const DONE_REFUSED_FALLBACK = 'הכרטיס נשאר פתוח — יש עוד פעולה שצריך להשלים לפני «טופל»';
+export function doneRefusal(res: unknown): string | null {
+  const x = res as { done?: unknown; reason?: unknown } | null;
+  if (!x || typeof x !== 'object' || x.done !== false) return null;
+  const why = typeof x.reason === 'string' ? x.reason.trim() : '';
+  return why || DONE_REFUSED_FALLBACK;
+}
+
 /** האם תוצאת פעולת כתיבה לא ידועה (הבקשה אולי הגיעה לשרת ונרשמה). הסבר בעברית מהשרת = סירוב מפורש, לא «לא ידוע». */
 export function writeOutcomeUnknown(status: number, detail?: string | null): boolean {
   return status === 0 || (status >= 500 && !HEBREW.test((detail ?? '').trim()));
