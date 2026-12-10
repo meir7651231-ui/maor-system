@@ -13,7 +13,6 @@ import pytest
 from app.paylinks import DEFAULT_ALLOWED, domain_allowed, resolve
 
 
-@pytest.mark.xfail(strict=True, reason="מבקר 479 OOOOOOOOO — \\ עוקף את רשימת הדומיינים")
 @pytest.mark.parametrize(
     "url",
     [
