@@ -148,18 +148,38 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
     """מבקר 296: אחרי הוספת מפתח ראשון חדש ב-COLLECT_MASTER_KEYS — כל קובץ GBK1 בתיקייה שמוצפן במפתח שאינו
     הפעיל מפוענח, נבדק (integrity_check) ומוצפן מחדש למפתח הפעיל, באותו שם (חותמת הזמן נשמרת ⇒ סבב 30 היום
     לא משתנה) ובהחלפה אטומית (קובץ זמני 0600 ⇒ אימות ⇒ ``os.replace``). אחרת הוצאת המפתח שדלף משאירה את כל
-    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח לא נוגעים בו ונספר ב-``failed``; קובץ שאינו GBK1
-    מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
+    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח או שלא נקרא (מבקר 491) לא נוגעים בו ונספר
+    ב-``failed``; קובץ שאינו GBK1 מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
     out = {"rotated": 0, "current": 0, "failed": 0}
     d = Path(directory)
     if not d.is_dir():
         raise SecretError(f"תיקיית הגיבויים לא קיימת: {d}")
-    for p in sorted(d.glob(f"*{SUFFIX}")):
-        if p.is_symlink() or not p.is_file():
+    # מבקר 491 (AAAAAAAAAA): תיקייה שלא ניתנת לקריאה ⇒ glob מחזיר רשימה ריקה בשקט ⇒ «אפס כשלים». נכשלים בקול.
+    try:
+        names = os.listdir(d)
+    except OSError as e:
+        raise SecretError(f"תיקיית הגיבויים לא ניתנת לקריאה: {d} ({e.strerror or e})") from e
+    for p in sorted(d / n for n in names if n.endswith(SUFFIX)):
+        if p.is_symlink():
             continue
         try:
+            if not p.is_file():
+                continue
             text = p.read_text(encoding="ascii")
-        except (OSError, UnicodeDecodeError):
+        except OSError:
+            # מבקר 491 (AAAAAAAAAA): גיבוי שלא נקרא (הרשאות / דיסק) נשאר במפתח הישן ⇒ נספר failed, כדי
+            # שה-CLI יזהיר «אל תוציאו את המפתח הישן». קודם: continue שקט ⇒ המפעיל הוציא את המפתח ואיבד גיבויים.
+            out["failed"] += 1
+            continue
+        except UnicodeDecodeError:
+            # בייטים שאינם ASCII: קובץ שמתחיל ב-GBK1 הוא גיבוי פגום ⇒ failed; כל קובץ אחר אינו גיבוי ⇒ מדולג.
+            try:
+                with open(p, "rb") as f:
+                    is_gbk = f.read(len(MAGIC)) == MAGIC.encode("ascii")
+            except OSError:
+                is_gbk = True
+            if is_gbk:
+                out["failed"] += 1
             continue
         if not text.startswith(MAGIC):
             continue
@@ -308,7 +328,7 @@ def main(argv: list[str]) -> int:
         res = reencrypt_backups(argv[2], SecretBox.from_env())
         print(res)
         if res["failed"]:
-            print("ALERT: חלק מהגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            print("ALERT: חלק מהגיבויים לא פוענחו או לא נקראו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
             return 1
         return 0
     if argv[1:2] == ["snapshot"] and len(argv) in (4, 5):

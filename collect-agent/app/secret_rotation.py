@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> None:   # pragma: no cover — עטי
         raise SystemExit("שימוש: python -m app.secret_rotation [--backups <dir>]")
     print(res)
     if res["failed"]:
-        raise SystemExit("חלק מהטוקנים/הגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל")
+        raise SystemExit("חלק מהטוקנים/הגיבויים לא פוענחו או לא נקראו — אל תוציאו את המפתח הישן עד שזה מטופל")
 
 
 if __name__ == "__main__":   # pragma: no cover
