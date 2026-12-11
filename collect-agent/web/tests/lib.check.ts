@@ -2029,22 +2029,28 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
 import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
 test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
-    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false }]);
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false, pending: false }]);
   assert.deepEqual(reviewBeforeHandover({}), []);
   assert.deepEqual(reviewBeforeHandover(null), []);
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
-  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false }]);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   // מנהל 587: hidden רק כש-true מפורש (לא "true"/1)
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 4, hidden: true }, { message_id: 5, hidden: 'true' }] }),
-    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false }]);
+    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false, pending: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
   assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
   assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
   // מנהל 636 (KKKKKK): הערת-בעלים — ownerNote רק כש-true מפורש
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 9, hidden: true, owner_note: true }, { message_id: 10, owner_note: 1 }] }),
-    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false }]);
+    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true, pending: false }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /אדם אחר/);   // לא כל פריט הוא «מספר שגוי»
+  // מנהל 776: שורת «בדרך» (נמסרה לספק בלי אישור) — pending רק כש-true מפורש
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 11, pending: true }, { message_id: 12, pending: 'true' }] }),
+    [{ messageId: 11, createdAt: '', hidden: false, ownerNote: false, pending: true }, { messageId: 12, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
+  const page = readFileSync(new URL('../src/pages/Invoices.tsx', import.meta.url), 'utf8');
+  assert.match(page, /some\(r => !r\.ownerNote && !r\.pending\)/);        // «ייתכן שנכתבו ע״י אדם אחר» לא נאמר על שורת «בדרך»
+  assert.match(page, /export-review-pending[^<]*נמסרה לספק ולא התקבל אישור שיצאה/);
 });
 
 import { privacyRequestsWithheld, withheldCountText, dataExportToast } from '../src/lib/dataExport.ts';

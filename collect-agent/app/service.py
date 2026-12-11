@@ -4205,6 +4205,9 @@ class CollectService:
             if dr["intent"] == "wrong_person" or (addr and addr in blocked):
                 if mid:
                     third_mids.add(mid)
+                # מנהל 776: טיוטה לזר שהשליחה שלה נקטעה באמצע — אין לה message_id, רק שורת «בדרך» (מנהל 775)
+                # עם `sendref:d<id>`. גם היא התכתבות עם צד שלישי ⇒ לא נמסרת, כמו שורת ה-'out'.
+                third_mids.add(f"sendref:d{dr['id']}")
                 continue
             drafts.append(dr)
         raw_msgs = []
@@ -4212,7 +4215,7 @@ class CollectService:
                            "payload FROM messages WHERE customer_id=? ORDER BY id", (customer_id,)):
             m = dict(r)
             payload = m.pop("payload") or ""
-            if m.pop("message_id") in third_mids and m["direction"] == "out":
+            if m.pop("message_id") in third_mids and m["direction"] in ("out", self.OUT_PENDING):
                 continue
             m["_third"] = m["intent"] == "wrong_person" or (
                 m["direction"] == "in" and payload == compliance.THIRD_PARTY_PAYLOAD)
@@ -4265,6 +4268,12 @@ class CollectService:
                 m["body"] = self._EXPORT_OWNER_NOTE
                 review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"], "hidden": True,
                                    "owner_note": True, "note": self._EXPORT_OWNER_NOTE_REVIEW}
+            # מנהל 776: שורת «בדרך» שנשארה אחרי נפילה (מנהל 775) — מידע על הלקוח, נמסרת; אבל היא לא הודעה
+            # שנשלחה בוודאות ⇒ הסבר בעברית על השורה + «לבדוק לפני מסירה» (בעל העסק בודק ביומן של הספק).
+            elif m["direction"] == self.OUT_PENDING:
+                m["note"] = self._EXPORT_PENDING_NOTE
+                review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"],
+                                   "pending": True, "note": self._EXPORT_PENDING_REVIEW}
             messages.append(m)
         plans_ = [dict(r) for r in self.db.q(
             "SELECT id,invoice_id,installments,status,created_at FROM plans WHERE customer_id=? "
@@ -4304,6 +4313,10 @@ class CollectService:
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים. בקשות הפרטיות של הלקוח/ה "
                         "(privacy_requests) כלולות בלי ההערה הפנימית של העסק."}
+
+    _EXPORT_PENDING_NOTE = "ההודעה נמסרה לספק השליחה, אבל לא התקבל אישור שיצאה (השליחה נקטעה באמצע)."
+    _EXPORT_PENDING_REVIEW = ("הודעה שנמסרה לספק ולא התקבל אישור שיצאה (שליחה שנקטעה באמצע). בדקו ביומן ההודעות "
+                              "של ספק ה-SMS/המייל אם יצאה, לפני מסירת העיון.")
 
     _EXPORT_OWNER_NOTE = "הערה פנימית של בעל העסק — התוכן לא נמסר בעיון."
     _EXPORT_OWNER_NOTE_REVIEW = ("הערה פנימית שלכם (סימון/עצירת מחיקה) — הוסתרה בקובץ. אם אין בה פרטים על אנשים "

@@ -122,9 +122,9 @@ export function Invoices() {
             <b>לפני שמוסרים את הקובץ של {review.name}:</b>
             {review.items.length > 0 && <>
               {' '}{review.items.length === 1 ? 'הודעה אחת' : `${review.items.length} הודעות`} לבדיקה ידנית.
-              {review.items.some(r => !r.ownerNote) && <> הודעות שנשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי» — ייתכן שנכתבו ע״י אדם אחר.</>}
+              {review.items.some(r => !r.ownerNote && !r.pending) && <> הודעות שנשלחו מהכתובת שסומנה מאוחר יותר «מספר שגוי» — ייתכן שנכתבו ע״י אדם אחר.</>}
               {' '}פתחו את הקובץ, בדקו אותן (שדה <span className="num">review_before_handover</span>) ומחקו מה שאינו של הלקוח/ה.
-              <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
+              <ul className="mt-2 list-disc ps-5">{review.items.map(r => <li key={r.messageId}>הודעה <span className="num">#{r.messageId}</span>{r.createdAt && <> · <span className="num">{fmtDate(r.createdAt.slice(0, 10))}</span></>}{r.pending ? <b data-testid="export-review-pending"> · נמסרה לספק ולא התקבל אישור שיצאה — בדקו ביומן של ספק ה-SMS/המייל</b> : r.ownerNote ? <b data-testid="export-review-owner-note"> · הערה פנימית שלך — הוסתרה בקובץ; הוסיפו רק אם אין בה פרטים על אחרים</b> : r.hidden && <b data-testid="export-review-hidden"> · הוסתרה בקובץ — אם הלקוח/ה כתב/ה אותה, הוסיפו אותה</b>}</li>)}</ul>
             </>}
             {review.withheld > 0 && <p data-testid="export-review-withheld" className={review.items.length > 0 ? 'mt-2' : 'mt-1'}>
               <b>{withheldCountText(review.withheld)} בקובץ</b> (עיון / תיקון / מחיקה): {review.withheld === 1 ? 'היא הגיעה' : 'הן הגיעו'} מהכתובת
