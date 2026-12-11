@@ -14,10 +14,13 @@
  *   "גרוש" → 'גרושים'; אחרת 'נשואים' (legacy:957)
  * - טלפונים: '-' → '' (legacy:954) · קהילה ריקה → 'חסידי' (legacy:958)
  * התאמה לקיימות (legacy:960): normName(שם) שווה + (טלפון ריק באחד הצדדים או
- * digits שווים) → עדכון; אחרת חדשה.
+ * digits שווים) → עדכון; אחרת חדשה. הרחבה (4.12.2026): גם טלפון משותף עם
+ * phone2/phones[] של הקיימת, בנרמול 972↔0 (sharesPhone).
  */
 import type { Family, FamilyStatus } from '../types/domain';
 import { normSearch } from './validate';
+import { normPhone } from './dedup';
+import { allFamilyPhones } from '../components/families/lib';
 
 /** שדות המשפחה הנקלטים מהקובץ — הצורה של obj בלגאסי (בלי members/docs). */
 export interface FamilyImportRow {
@@ -52,6 +55,18 @@ function normName(s: string): string {
 
 const clean = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim();
 const digits = (x: string) => (x || '').replace(/\D/g, '');
+
+/**
+ * האם אחד מטלפוני-השורה (טלפון/טלפון2) הוא אחד מטלפוני-המשפחה הקיימת — ראשי, נוסף
+ * או phones[] (בקשת-בעלים 13.10), בנרמול 972↔0 (normPhone; ≥7 ספרות, בלי מספרי-דמה).
+ * 🐛 עד 4.12.2026: ההתאמה הכירה רק את f.phone ⇒ ייבוא-חוזר של משפחה שהמספר בקובץ
+ * נשמר אצלה כ"טלפון נוסף" (או ב-+972) יצר משפחה כפולה. הרחבה בלבד — כל התאמה ישנה נשמרת.
+ */
+function sharesPhone(f: Family, obj: Pick<FamilyImportRow, 'phone' | 'phone2'>): boolean {
+  const mine = new Set(allFamilyPhones(f).map(normPhone).filter((p) => p.length >= 7));
+  if (!mine.size) return false;
+  return [obj.phone, obj.phone2].map(normPhone).some((p) => p.length >= 7 && mine.has(p));
+}
 
 /**
  * פענוח קובץ 13 עמודות — שורה ראשונה נחשבת כותרת ומדולגת (כמו rows.slice(1)
@@ -100,7 +115,7 @@ export function parseFamiliesCsv(rows: string[][], existing: Family[]): Families
     const ex = existing.find(
       (f) =>
         normName(f.name) === normName(name) &&
-        (!digits(obj.phone) || !digits(f.phone) || digits(f.phone) === digits(obj.phone)),
+        (!digits(obj.phone) || !digits(f.phone) || digits(f.phone) === digits(obj.phone) || sharesPhone(f, obj)),
     );
     if (ex) upds.push({ id: ex.id, obj });
     else news.push(obj);
@@ -131,5 +146,44 @@ export function kidGenderOf(raw: string): 'f' | 'm' {
   const g = (raw ?? '').trim();
   if (/בת|נק|f|ילדה/i.test(g)) return 'f';
   if (/^נ\s*['׳".]?$/.test(g)) return 'f';
+  // 12.11.2026: צורות-נקבה נפוצות שהכלל הישן פספס — "בנות" (אין בה "בת"), "אישה/אשה", "נשים",
+  // girl/girls/woman/women ⇒ נקלטו כבנים. רק כתא-שלם (כמו "נ") — "בנים ובנות"/טקסט חופשי לא משתנים.
+  if (/^(בנות|נשים|אי?שה|girls?|wom[ae]n)$/i.test(g)) return 'f';
   return 'm';
+}
+
+/**
+ * מפתח-השוואה לטלפון בייבוא (12.11.2026) — ספרות בלבד, בלי 00/972 ובלי אפסים מובילים.
+ * זהה ל-`phoneKey` של זיהוי-המתקשר (ננעל ב-ratchet); מוגדר כאן כדי שהמודול יישאר נטול-תלויות.
+ */
+export function importPhoneKey(raw: string | undefined): string {
+  let d = (raw ?? '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('972')) d = d.slice(3);
+  return d.replace(/^0+/, '');
+}
+
+/** מפתח-השוואה לת"ז — ספרות בלי אפסים מובילים (אקסל משמיט אותם: 012345678 ⇒ 12345678). */
+export function importIdKey(raw: string | undefined): string {
+  return (raw ?? '').replace(/\D/g, '').replace(/^0+/, '');
+}
+
+/**
+ * המשפחות שהטלפון שייך להן — לפי **כל** הטלפונים (ראשי, שני, ונוספים `phones[]`).
+ * 🐛 ייבוא-הילדים השווה ספרות-גולמיות ⇒ מספר שאקסל השמיט לו את ה-0 המוביל (501234567),
+ * מספר בקידומת 972, או מספר ששמור ב"טלפונים נוספים" — לא הותאמו, והילד נוצר במשפחה כפולה
+ * חדשה (או דולג כ"דו-משמעי"). מפתח קצר מ-7 ספרות ⇒ אין התאמה (כמו הסף הקודם).
+ */
+export function familiesByPhone(fams: readonly Family[], raw: string | undefined): Family[] {
+  const key = importPhoneKey(raw);
+  if (key.length < 7) return [];
+  const hit = (p: string | undefined) => !!p && importPhoneKey(p) === key;
+  return fams.filter((f) => hit(f.phone) || hit(f.phone2) || (Array.isArray(f.phones) ? f.phones : []).some((x) => hit(x?.num)));
+}
+
+/** המשפחות שת"ז-ההורה שייכת להן (אב/אם) — חסין לאפסים-מובילים שהושמטו. מפתח קצר מ-5 ⇒ אין התאמה. */
+export function familiesByParentId(fams: readonly Family[], raw: string | undefined): Family[] {
+  const key = importIdKey(raw);
+  if (key.length < 5) return [];
+  return fams.filter((f) => importIdKey(f.fatherId) === key || importIdKey(f.motherId) === key);
 }

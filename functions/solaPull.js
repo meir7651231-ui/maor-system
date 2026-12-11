@@ -444,7 +444,7 @@ exports.solaPull = onRequest(
     res.set('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
     if (req.method === 'OPTIONS') return res.status(204).send('');
     if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).send('POST/GET only');
-    const p = { ...(req.query ?? {}), ...(req.body ?? {}) };
+    const p = { ...req.query, ...req.body };
     const org = String(p.org ?? '').trim();
     if (!/^[a-z0-9-]{2,40}$|^root$/.test(org)) return res.status(400).send('bad org');
     const bearer = /^Bearer (.+)$/i.exec(req.get('authorization') || '');

@@ -5,7 +5,7 @@
  * תאריך עברי · תאריך לועזי · שעה · משפחה · עדיפות · הערות · בוצע.
  * דרך csvx בלבד (העברית תקינה באקסל — UTF-8 BOM).
  */
-import type { Db } from '../types/domain';
+import type { Db, SupPhone } from '../types/domain';
 import type { OrgConfig } from '../types/config';
 import type { Cell } from './csvx';
 import { termOf } from './config';
@@ -22,6 +22,24 @@ function fmtD(iso: string): string {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
+}
+
+/**
+ * תא "טלפונים נוספים" לייצוא-האקסל של משפחות/תורמים — phones[] (בקשת-בעלים 13.10).
+ * כל מספר: `מספר (תווית · ממי)`; מופרדים ב-"; ". ריקים/פגומים מדולגים; סדר יציב.
+ * 🐛 עד 4.12.2026: ייצוא המשפחות/התורמים הכיר רק phone/phone2 ⇒ המספרים הנוספים
+ * לא הגיעו לקובץ (אובדן-מידע בייצוא; הגיבוי-JSON תמיד שמר אותם).
+ */
+export function extraPhonesCell(phones: SupPhone[] | undefined): string {
+  if (!Array.isArray(phones)) return '';
+  const out: string[] = [];
+  for (const p of phones) {
+    const num = typeof p?.num === 'string' ? p.num.trim() : '';
+    if (!num) continue;
+    const meta = [p.label, p.note].map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+    out.push(meta.length ? `${num} (${meta.join(' · ')})` : num);
+  }
+  return out.join('; ');
 }
 
 /* ---------- ייצוא בפורמט הייבוא (P3 פריט 4, לגאסי exportImportFormat) ----------
