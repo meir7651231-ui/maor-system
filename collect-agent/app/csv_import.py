@@ -316,6 +316,30 @@ BALANCE_LIKE_MSG = ("בקובץ יש עמודה «{}» שנראית כמו ית�
                     "לתשלום» (או מחקו אותה אם היא לא היתרה), וייבאו שוב")
 
 
+# מנהל 780 (ה«לידיעה» של 779): שמות יתרה שהרשת פספסה — «נותר לתשלום», «חוב פתוח», «סכום יתרה», «Remaining»,
+# «Amount Owed», «Unpaid», «Total Due» — נפלו ל«סה"כ» בשקט. השמות האלה עמומים יותר («לא שולם» יכול להיות דגל
+# כן/לא) ⇒ חוסמים רק כשבעמודה יש סכום ממשי בלפחות שורה אחת (`_has_amounts`). לא: «סה"כ לתשלום» (סכום המסמך).
+_BALANCE_LIKE_MORE = re.compile(
+    r"(?<![\u05d0-\u05ea])(?:יתר[הת]|(?:נותר|נשאר|נותרה|נשארה)(?: (?:לתשלום|לשלם|לגבייה|לגביה))?|טרם שולם|לא שולם"
+    r"|(?:חוב|סכום) (?:פתוח|נותר|שנותר|שנשאר)|סכום לגבייה|סכום לגביה)(?![\u05d0-\u05ea])"
+    r"|(?<![a-z])(?:remaining|remainder|owed|owing|unpaid|open amount|amount open|(?:total|net|balance) due"
+    r"|due amount)(?![a-z])")
+_NUMERIC_CELL = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+
+def _has_amounts(rows: list[list[str]], i: int) -> bool:
+    """יש בעמודה לפחות תא אחד שהוא מספר (אחרי הסרת סימן מטבע, רווחים ומפרידי אלפים). תאריך / כן-לא / טקסט ⇒ לא."""
+    for r in rows:
+        if i < len(r):
+            t = r[i].strip().translate(_MINUS_LIKE)
+            for m in _CELL_INVISIBLE:
+                t = t.replace(m, "")
+            t = _CUR_MARK_END.sub("", _CUR_MARK.sub(r"\1", t).strip()).replace(",", "").replace(" ", "")
+            if _NUMERIC_CELL.fullmatch(t.replace("\u00a0", "")):
+                return True
+    return False
+
+
 def _columns(cells: list[str]) -> dict[str, int]:
     head = [_hnorm(h) for h in cells]
     idx: dict[str, int] = {}
@@ -579,7 +603,9 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
         used = set(idx.values())
         for i, h in enumerate(rows[0]):
-            if i not in used and _BALANCE_LIKE.search(_hnorm(h)):
+            hn = _hnorm(h)
+            if i not in used and (_BALANCE_LIKE.search(hn)
+                                  or (_BALANCE_LIKE_MORE.search(hn) and _has_amounts(rows[1:], i))):
                 raise ValueError(BALANCE_LIKE_MSG.format(h.strip()[:40], rows[0][idx["amount"]].strip()[:40]))
     gross = "paid" in idx and not amount_is_balance
     doctype_explicit = ("doctype" in idx

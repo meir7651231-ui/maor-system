@@ -23,7 +23,16 @@ def test_unlisted_paid_names_detected(col):
     assert not r.invoices and r.errors, (col, r.invoices)
 
 
-@pytest.mark.parametrize("col", ["לא שולם", "טרם שולם", "Unpaid", "Amount Unpaid", "תאריך תשלום שהתקבל",
+@pytest.mark.parametrize("col", ["לא שולם", "טרם שולם", "Unpaid", "Amount Unpaid"])
+def test_unpaid_amount_column_is_not_paid_but_refuses_the_file(col):
+    """מנהל 780: עמודת «לא שולם» עם סכום היא היתרה, לא עמודת «שולם». עד 780 הבדיקה הזו קיבעה קליטה של «סכום»
+    (1,200) כחוב כשלצידו «לא שולם» 800 — זה הברוטו-כחוב ש-779/780 סוגרים ⇒ עכשיו הקובץ נדחה עם שם העמודה."""
+    assert not _paid_like(col.lower())
+    with pytest.raises(ValueError, match=col):
+        _p(f"מספר מסמך,שם לקוח,טלפון,סכום,{col}\n1001,דנה,0501234567,1200,800\n")
+
+
+@pytest.mark.parametrize("col", ["תאריך תשלום שהתקבל",
                                  "Date Paid", "מספר תשלומים", "# Payments", "Number of payments",
                                  "Paid By", "Payment Method", "הערות"])
 def test_non_paid_columns_not_treated_as_paid(col):
