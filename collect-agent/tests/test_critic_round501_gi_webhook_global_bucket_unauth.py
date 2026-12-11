@@ -10,14 +10,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.conftest import OWNER_TOKEN
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIII: קריאות עם מפתח שגוי צורכות את gi_webhook_global")
 def test_wrong_key_calls_do_not_starve_real_webhook(svc, monkeypatch):
     svc.s = replace(svc.s, gi_webhook_key="gwk-real")
     monkeypatch.setattr(svc, "sync", lambda *a, **k: {"open": 0, "closed": 0})

@@ -337,9 +337,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             retry = rl.check(group, ip)
             if retry is not None:
                 return too_many(retry)
-        if request.url.path == "/webhooks/greeninvoice" or \
-                request.url.path.startswith("/webhooks/source/"):
-            retry = rl.check("gi_webhook_global", "*")  # כל קריאה = sync מלא
+        # מבקר 501 (IIIIIIIIII): הדלי הגלובלי נצרך רק כשהמפתח נכון. קריאה עם מפתח שגוי נענית 403 בלי sync,
+        # ולכן אין לה מה לצרוך — אחרת 6 ניחושים בדקה חוסמים ב-429 את ה-webhook האמיתי. ניחושים נשארים בדלי
+        # הפר-IP "webhook".
+        if (request.url.path == "/webhooks/greeninvoice"
+                or request.url.path.startswith("/webhooks/source/")) and _webhook_key_ok(request):
+            retry = rl.check("gi_webhook_global", "*")  # כל קריאה מאומתת = sync מלא
             if retry is not None:
                 return too_many(retry)
         if group is None and request.url.path not in ("/health",):
