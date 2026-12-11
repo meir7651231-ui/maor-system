@@ -342,7 +342,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # הפר-IP "webhook".
         if (request.url.path == "/webhooks/greeninvoice"
                 or request.url.path.startswith("/webhooks/source/")) and _webhook_key_ok(request):
-            retry = rl.check("gi_webhook_global", "*")  # כל קריאה מאומתת = sync מלא
+            retry = rl.check("gi_webhook_global", "*")  # הגנת עומס על קריאות מאומתות (מנהל 759: 600 לדקה)
             if retry is not None:
                 return too_many(retry)
         if group is None and request.url.path not in ("/health",):
@@ -949,23 +949,47 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     # כך שעמוד התשלום / הכניסה / /health נענים בזמן שהוא רץ. מיזוג (coalescing): לכל היותר סנכרון אחד רץ
     # ואחד ממתין; webhook שמגיע בזמן ההמתנה מצטרף לממתין (שיתחיל אחרי שהאירוע שלו כבר התקבל) —
     # מאה קבלות בסוף חודש ⇒ שני סנכרונים, לא מאה. המצב נשמר לכל event loop בנפרד.
-    _wh: dict = {"loop": None, "lock": None, "pending": None}
+    # מנהל 759: התקרה על העומס מול ה-API של העסק היא על *התחלות סנכרון* (gi_sync_start), לא על קריאות. כשהיא
+    # מלאה הסנכרון הממתין נדחה עד שמתפנה מקום (לא מבוטל), וה-webhooks שמחכים לו נענים מיד {"queued": true} —
+    # בלי 429 ובלי חיבור פתוח לדקה. מי שמגיע בזמן הדחייה מצטרף לאותו סנכרון נדחה.
+    _wh: dict = {"loop": None, "lock": None, "pending": None, "deferred": None}
 
-    async def _webhook_sync() -> dict:
+    async def _webhook_sync() -> dict | None:
+        """תוצאת הסנכרון שמכסה את האירוע, או None כשהוא נדחה בגלל התקרה (ירוץ ברקע)."""
         loop = asyncio.get_running_loop()
         if _wh["loop"] is not loop:
-            _wh.update(loop=loop, lock=asyncio.Lock(), pending=None)
+            _wh.update(loop=loop, lock=asyncio.Lock(), pending=None, deferred=None)
 
-        async def _run() -> dict:
+        async def _run(deferred: asyncio.Future) -> dict:
             async with _wh["lock"]:
-                _wh["pending"] = None      # מכאן webhook חדש דורש סנכרון חדש יותר
-                return await run_in_threadpool(svc.sync)
+                try:
+                    # בזמן הדחייה pending נשאר ⇒ webhook חדש מצטרף לסנכרון הזה (שיתחיל אחריו).
+                    while (retry := rl.check("gi_sync_start", "*")) is not None:
+                        if not deferred.done():
+                            deferred.set_result(None)
+                        await asyncio.sleep(retry + 0.01)
+                finally:
+                    _wh["pending"] = None      # מכאן webhook חדש דורש סנכרון חדש יותר
+                try:
+                    return await run_in_threadpool(svc.sync)
+                except Exception as e:  # noqa: BLE001
+                    if deferred.done():    # מי שחיכה כבר נענה "queued" ⇒ הכשל נרשם כאן, לא אצלו
+                        svc.audit("system", "webhook_sync_failed", {"error": type(e).__name__, "deferred": True})
+                    raise
 
         task = _wh["pending"]
         if task is None:
-            task = _wh["pending"] = loop.create_task(_run())
+            _wh["deferred"] = loop.create_future()
+            task = _wh["pending"] = loop.create_task(_run(_wh["deferred"]))
             task.add_done_callback(lambda t: t.cancelled() or t.exception())
-        return await asyncio.shield(task)
+        deferred = _wh["deferred"]
+        if deferred.done():
+            return None
+        # asyncio.wait לא מבטל את המשימה כשהממתין מתנתק ⇒ סנכרון שהתחיל ממשיך (כמו ה-shield של 751).
+        await asyncio.wait({task, deferred}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            return task.result()
+        return None
 
     @app.post("/webhooks/greeninvoice")
     async def gi_webhook(request: Request, k: str = ""):
@@ -992,6 +1016,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         except Exception as e:  # noqa: BLE001 — morning מנסים שוב; לא חושפים פרטים
             svc.audit("system", "gi_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
+        if res is None:   # מנהל 759: התקרה על התחלות סנכרון מלאה ⇒ הסנכרון נדחה וירוץ ברקע
+            return {"ok": True, "queued": True}
         return {"ok": True, "sync": res}
 
     @app.post("/webhooks/source/{system}")
@@ -1023,6 +1049,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         except Exception as e:  # noqa: BLE001 — הספק ינסה שוב; לא חושפים פרטים
             svc.audit("system", "source_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
+        if res is None:
+            return {"ok": True, "queued": True}
         return {"ok": True, "sync": res}
 
     @app.post("/webhooks/sms/019")
