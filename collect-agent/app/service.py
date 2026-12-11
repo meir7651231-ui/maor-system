@@ -1558,6 +1558,7 @@ class CollectService:
             self._flag_other_provider(provider or source)
         self._resolve_negligible_cards()   # מנהל 768: הסכום תוקן / נסגרה במקור ⇒ הכרטיס יורד כבר בסנכרון
         self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards()   # מנהל 772: כרטיס «סכום חריג» שכבר לא נכון יורד
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
@@ -3345,6 +3346,7 @@ class CollectService:
             self._cancel_invoice(iid, "owner_marked_paid")
             self._resolve_negligible_cards(iid)   # מנהל 768
             self._resolve_date_cards(iid)   # מנהל 769
+            self._resolve_amount_check_cards(iid)   # מנהל 772
             # מנהל 591: אותו מסלול כמו «שולם» מהדשבורד — יומן השלילות (שורד שחזור, 579) + כרטיס «שילמתי» (284)
             self._ledger_paid(iid, invs[iid]["external_id"], True, actor)
             self._resolve_paid_claims_closed_at_source(invs[iid]["customer_id"], "paid_claim_confirmed_by_owner")
@@ -3391,6 +3393,7 @@ class CollectService:
         self._cancel_invoice(iid, "owner_marked_paid")
         self._resolve_negligible_cards(iid)   # מנהל 768: «שולם» על שארית העיגול ⇒ כרטיס «יתרה זניחה» יורד מיד
         self._resolve_date_cards(iid)   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards(iid)   # מנהל 772
         self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
@@ -3524,6 +3527,7 @@ class CollectService:
         self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
         self._resolve_negligible_cards()   # מנהל 768: כרטיס «יתרה זניחה» שכבר לא נכון יורד (ניקוי פנימי, לא שליחה)
         self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards()   # מנהל 772
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
@@ -3970,20 +3974,62 @@ class CollectService:
         return out
 
     def _notify_amount_check(self, inv_row, cust, usual: int) -> None:
-        """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה)."""
+        """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה). מנהל 772: כרטיס שירד **לבד** והסכום שוב חריג ⇒
+        נפתח מחדש (נוסח מעודכן); «טופל» של בעל העסק ואישור מפורש של הסכום נשארים סופיים."""
         key = f"amt:{inv_row['id']}:{inv_row['amount_agorot']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (AMOUNT_CHECK, key)):
-            return
         cur = inv_row["currency"]
+        text = (f"לחשבונית {inv_row['number']} ({cust['name'] or 'לקוח'}) סכום "
+                f"{templates.fmt_amount(inv_row['amount_agorot'], cur)} — פי "
+                f"{inv_row['amount_agorot'] // usual} ויותר מהסכום הרגיל של הלקוח "
+                f"({templates.fmt_amount(usual, cur)}). אולי הנקודה העשרונית במקום הלא נכון? "
+                "גבי לא תשלח את התזכורת עד שתאשרו במפורש שהסכום נכון. אם הוא שגוי — "
+                "תקנו אותו במערכת החשבוניות.")
+        old = self.db.one("SELECT id, needs_owner, payload FROM messages WHERE intent=? AND message_id=? "
+                          "ORDER BY id LIMIT 1", (AMOUNT_CHECK, key))
+        if old:
+            if not old["needs_owner"] and old["payload"] == _CARD_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", AMOUNT_CHECK, {"invoice": inv_row["id"], "again": True})
+            return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
-                  (cust["id"], f"לחשבונית {inv_row['number']} ({cust['name'] or 'לקוח'}) סכום "
-                   f"{templates.fmt_amount(inv_row['amount_agorot'], cur)} — פי "
-                   f"{inv_row['amount_agorot'] // usual} ויותר מהסכום הרגיל של הלקוח "
-                   f"({templates.fmt_amount(usual, cur)}). אולי הנקודה העשרונית במקום הלא נכון? "
-                   "גבי לא תשלח את התזכורת עד שתאשרו במפורש שהסכום נכון. אם הוא שגוי — "
-                   "תקנו אותו במערכת החשבוניות.", AMOUNT_CHECK, key, _iso(self.clock())))
+                  (cust["id"], text, AMOUNT_CHECK, key, _iso(self.clock())))
         self.audit("system", AMOUNT_CHECK, {"invoice": inv_row["id"]})
+
+    def _resolve_amount_check_cards(self, only: int | None = None, *, confirmed: bool = False) -> int:
+        """מנהל 772 (ה«לידיעה» של 769): כרטיס «סכום חריג» (`amt:{id}:{סכום}`) נפתח פעם אחת ולא ירד לבד — גם אחרי
+        שבעל העסק עשה בדיוק מה שהכרטיס מבקש: תיקן את הסכום במקור, או אישר במפורש שהסכום נכון (ואז «גבי לא תשלח
+        את התזכורת עד שתאשרו» נשאר מעל תזכורת שכבר אושרה), וגם אחרי שהחשבונית נסגרה. עכשיו: החשבונית לא פתוחה /
+        לא קיימת, הסכום שונה מזה שבכרטיס, או שהוא כבר לא חריג מול שאר חשבוניות הלקוח ⇒ `needs_owner=0` + audit,
+        עם סימון «ירד לבד» (מותר לפתוח מחדש). `confirmed` (רק עם `only`, מאישור התזכורת עם confirm_amount) ⇒ יורד
+        בלי הסימון — הכרעת בעל העסק סופית. עובדות מקומיות בלבד ⇒ נכון לכל מקור."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 AND intent=? "
+                           "AND message_id IS NOT NULL", (AMOUNT_CHECK,)):
+            parts = m["message_id"].split(":")
+            if len(parts) != 3 or parts[0] != "amt" or not parts[1].isdigit() or not parts[2].isdigit():
+                continue
+            iid, amount = int(parts[1]), int(parts[2])
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT * FROM invoices WHERE id=?", (iid,))
+            mark = _CARD_AUTO_RESOLVED
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif inv["amount_agorot"] != amount:
+                why = "amount_changed"
+            elif not self._amount_outliers([inv]):
+                why = "not_unusual"
+            elif confirmed and only is not None:
+                why, mark = "confirmed", None
+            else:
+                continue
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (mark, m["id"])):
+                self.audit("system", "amount_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+                n += 1
+        return n
 
     def _notify_too_old(self, inv_row, cust) -> None:
         key = f"old:{inv_row['id']}"
@@ -4805,6 +4851,9 @@ class CollectService:
                                       "template_version": r["template_version"],
                                       "confirm_open": bool(confirm_open),
                                       "confirm_amount": bool(confirm_amount)})
+        if confirm_amount:   # מנהל 772: בעל העסק אישר במפורש שהסכום נכון ⇒ כרטיס «סכום חריג» יורד
+            for i in invs:
+                self._resolve_amount_check_cards(i["id"], confirmed=True)
         return dict(self._reminder(reminder_id))
 
     def _reminder_who(self, reminder_id: int, status: str):
@@ -5730,6 +5779,9 @@ class CollectService:
             return "skipped"
         self._link_invoices(r["id"], [i["id"] for i in invs])
         self._invalidate(r, block if block in HARD_BLOCKS else why)
+        if cust:   # מנהל 772: גם הסכום החדש חריג ⇒ כרטיס על הסכום של עכשיו (הישן ירד ב-`_resolve_amount_check_cards`)
+            for i, usual in self._amount_outliers(invs):
+                self._notify_amount_check(i, cust, usual)
         self.audit("system", why, {"invoice": invs[0]["id"], "reminder": r["id"],
                                                 "to_agorot": total, "invoices": len(invs)})
         return "changed"
