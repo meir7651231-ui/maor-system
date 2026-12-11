@@ -20,6 +20,7 @@ import { Btn, Chip, Field, FormError } from '../ui';
 import { Section, SectionNote } from './lib';
 import { isoToday } from './helpers';
 import { SupporterImport } from '../supporters/SupporterImport';
+import { existingFamilyKeys, existingSupporterKeys, familyDupKeys } from '../../lib/importDedup';
 
 /** מפתח זיהוי כפילויות: שם מנורמל + טלפון מנורמל. */
 function famKey(name: string, phone: string): string {
@@ -66,13 +67,13 @@ export function ImportSection() {
         return;
       }
       const cur = useApp.getState().db;
-      const existing = new Set(cur.families.map((f) => famKey(f.name, f.phone)));
+      // כל טלפוני-הקיימות (ראשי/נוסף/phones[]) — לא רק הראשי (לילה 4.12).
+      const existing = existingFamilyKeys(cur.families);
       // באג #15 (הכרעת בעלים "הכי הרבה תמורה" = אפס אובדן): מדלגים רק על כפילות
       // *מאומתת* (שם + טלפון תואמים). משפחה בלי טלפון אי-אפשר לאמת ככפילות — ולכן
       // מוסיפים אותה (עדיף כפילות ניתנת-למיזוג מאשר איבוד-משפחה בשקט, כמו במסלול CSV).
-      const toAdd = parsed.families.filter(
-        (f) => !normalizePhone(f.phone) || !existing.has(famKey(f.name, f.phone)),
-      );
+      // כפילות מאומתת = שם + **אחד** מטלפוני-המשפחה בקובץ תואם טלפון של קיימת.
+      const toAdd = parsed.families.filter((f) => !familyDupKeys(f).some((k) => existing.has(k)));
       if (!toAdd.length) {
         setSummary(`בקובץ ${parsed.families.length} ${termOf(config, 'nav.families', 'משפחות')} — כולן כבר קיימות במערכת, לא נוסף דבר.`);
         return;
@@ -138,7 +139,7 @@ export function ImportSection() {
       setError('לא נמצאו שורות תקינות — הפורמט: שם משפחה, שם האב, שם האם, טלפון, עיר (שורה לכל ' + termOf(config, 'entity.family', 'משפחה') + ')');
       return;
     }
-    const existing = new Set(useApp.getState().db.families.map((f) => famKey(f.name, f.phone)));
+    const existing = existingFamilyKeys(useApp.getState().db.families); // כל הטלפונים (לילה 4.12)
     let added = 0;
     for (const r of rows) {
       // dedup לפי שם+טלפון. כשהטלפון ריק, famKey מצטמצם ל-"שם|" — שתי משפחות
@@ -303,9 +304,8 @@ function ContactsImport() {
     }
     const rows = contacts.map(contactToRow).filter((r) => r.name);
     const db = useApp.getState().db;
-    const existing = new Set(
-      (t === 'fam' ? db.families : db.supporters).map((e) => contactKey(e.name, e.phone)),
-    );
+    // כל טלפוני-הקיימים (ראשי/נוסף/phones[]) — לא רק הראשי (לילה 4.12).
+    const existing = t === 'fam' ? existingFamilyKeys(db.families) : existingSupporterKeys(db.supporters);
     const news: ContactRow[] = [];
     let dupes = 0;
     for (const r of rows) {
