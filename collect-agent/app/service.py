@@ -648,6 +648,7 @@ PAID_MARK_STILL_OPEN_DAYS = 3   # מנהל 763: «שולם» ידני שהמקו
 
 # מנהל 768: סימון ב-messages.payload — הכרטיס ירד לבד (לא «טופל» של בעל העסק) ⇒ מותר לפתוח אותו מחדש
 _NEGLIGIBLE_AUTO_RESOLVED = '{"auto_resolved": true}'
+_CARD_AUTO_RESOLVED = _NEGLIGIBLE_AUTO_RESOLVED   # מנהל 769: אותו סימון גם לכרטיסי התאריך (אין מועד / ישנה)
 
 
 def negligible_balance_text(number: str, name: str | None, amount_agorot: int, currency: str | None) -> str:
@@ -1462,6 +1463,9 @@ class CollectService:
                 "VALUES(?,?,?,?,?,?,?,?, 'open', ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(external_id) DO UPDATE SET amount_agorot=excluded.amount_agorot, "
                 "currency=COALESCE(NULLIF(excluded.currency,''), invoices.currency), "
+                # מנהל 769: תאריך הנפקה שתוקן במקור (2016 ⇒ 2026) לא התעדכן אף פעם ⇒ «ישנה מ-3 שנים» נשאר לתמיד,
+                # גם אחרי שבעל העסק עשה מה שהכרטיס מבקש. מקור בלי תאריך הנפקה לא מוחק תאריך ידוע.
+                "issued=COALESCE(excluded.issued, invoices.issued), "
                 # מועד שבעל העסק תיקן ברשימת הפתוחות (due_owner_at) לא נדרס בסנכרון, וגם לא חוזר ל«מוערך»
                 "due=CASE WHEN invoices.due_owner_at IS NOT NULL THEN invoices.due ELSE excluded.due END, "
                 "due_estimated=CASE WHEN invoices.due_owner_at IS NOT NULL THEN 0 "
@@ -1545,6 +1549,7 @@ class CollectService:
             self._flag_csv_unmatched(provider or source, seen)
             self._flag_other_provider(provider or source)
         self._resolve_negligible_cards()   # מנהל 768: הסכום תוקן / נסגרה במקור ⇒ הכרטיס יורד כבר בסנכרון
+        self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
@@ -3318,6 +3323,7 @@ class CollectService:
                     "UPDATE invoices SET due=?, due_estimated=0, due_owner_at=? WHERE id=? AND status='open'",
                     (fixed[iid], now, iid)):
                 done["due_fixed"].append(iid)
+                self._resolve_date_cards(iid)   # מנהל 769: המועד הושלם בגבי ⇒ כרטיס «אין מועד» יורד מיד
             if self.db.update("UPDATE invoices SET open_reviewed_at=? WHERE id=? AND status='open'", (now, iid)):
                 done["confirmed"].append(iid)
             else:
@@ -3330,6 +3336,7 @@ class CollectService:
                 continue
             self._cancel_invoice(iid, "owner_marked_paid")
             self._resolve_negligible_cards(iid)   # מנהל 768
+            self._resolve_date_cards(iid)   # מנהל 769
             # מנהל 591: אותו מסלול כמו «שולם» מהדשבורד — יומן השלילות (שורד שחזור, 579) + כרטיס «שילמתי» (284)
             self._ledger_paid(iid, invs[iid]["external_id"], True, actor)
             self._resolve_paid_claims_closed_at_source(invs[iid]["customer_id"], "paid_claim_confirmed_by_owner")
@@ -3375,6 +3382,7 @@ class CollectService:
             raise ValueError("החשבונית כבר לא פתוחה")
         self._cancel_invoice(iid, "owner_marked_paid")
         self._resolve_negligible_cards(iid)   # מנהל 768: «שולם» על שארית העיגול ⇒ כרטיס «יתרה זניחה» יורד מיד
+        self._resolve_date_cards(iid)   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
         self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
@@ -3507,6 +3515,7 @@ class CollectService:
         self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
         self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
         self._resolve_negligible_cards()   # מנהל 768: כרטיס «יתרה זניחה» שכבר לא נכון יורד (ניקוי פנימי, לא שליחה)
+        self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
@@ -3872,14 +3881,63 @@ class CollectService:
         return any(not linked(o) for o in owners)
 
     def _notify_no_due(self, inv_row, cust) -> None:
-        key = f"nodue:{inv_row['id']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent='no_due_date' AND message_id=?", (key,)):
+        self._date_card("no_due_date", f"nodue:{inv_row['id']}", self._no_due_text(inv_row, cust), inv_row, cust)
+
+    def _date_card(self, intent: str, key: str, text: str, inv_row, cust) -> None:
+        """כרטיס אחד לחשבונית («אין מועד» / «ישנה מ-3 שנים»). מנהל 769: כרטיס פתוח ⇒ הנוסח עוקב אחרי התאריך של
+        עכשיו; כרטיס שירד **לבד** (`_resolve_date_cards`) והבעיה חזרה ⇒ נפתח מחדש — אחרת החשבונית נשארת בלי
+        תזכורת ובלי כרטיס. «טופל» של בעל העסק (בלי הסימון ב-payload) נשאר סופי, כמו קודם."""
+        old = self.db.one("SELECT id, body, needs_owner, payload FROM messages WHERE intent=? AND message_id=? "
+                          "ORDER BY id LIMIT 1", (intent, key))
+        if old:
+            if old["needs_owner"]:
+                if old["body"] != text:
+                    self.db.x("UPDATE messages SET body=? WHERE id=?", (text, old["id"]))
+            elif old["payload"] == _CARD_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", intent, {"invoice": inv_row["id"], "again": True})
             return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                  "message_id,created_at) VALUES(?,'system','owner',?,'no_due_date',1,?,?)",
-                  (cust["id"], self._no_due_text(inv_row, cust), key,
-                   _iso(self.clock())))
-        self.audit("system", "no_due_date", {"invoice": inv_row["id"]})
+                  "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
+                  (cust["id"], text, intent, key, _iso(self.clock())))
+        self.audit("system", intent, {"invoice": inv_row["id"]})
+
+    _DATE_CARD_PREFIX = {"no_due_date": "nodue", "manual_only_old": "old"}
+
+    def _resolve_date_cards(self, only: int | None = None) -> int:
+        """מנהל 769 (המשך 768): כרטיסי «אין מועד תשלום» ו«חשבונית ישנה — טיפול ידני» נפתחו פעם אחת ולא ירדו לבד —
+        גם אחרי שבעל העסק עשה בדיוק מה שהכרטיס מבקש (השלים מועד / תיקן שנה במקור), ואז «גבי לא שולחת עליה
+        תזכורות» סתר תזכורת שנבנתה. עכשיו: החשבונית כבר לא פתוחה / לא קיימת, או שהתנאי של הכרטיס כבר לא מתקיים
+        (יש מועד / כבר לא מעל 3 שנים) ⇒ `needs_owner=0` + audit. עובדות מקומיות בלבד ⇒ נכון לכל מקור. `only` —
+        חשבונית אחת."""
+        n = 0
+        today = self.clock().date()
+        for m in self.db.q("SELECT id, intent, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent IN ('no_due_date','manual_only_old') AND message_id IS NOT NULL"):
+            pre, _, tail = m["message_id"].partition(":")
+            if pre != self._DATE_CARD_PREFIX[m["intent"]] or not tail.isdigit():
+                continue
+            iid = int(tail)
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT status, issued, due FROM invoices WHERE id=?", (iid,))
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif m["intent"] == "no_due_date":
+                if not inv["due"]:
+                    continue
+                why = "date_fixed"
+            elif invoice_too_old(inv, today):
+                continue
+            else:
+                why = "date_fixed"
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (_CARD_AUTO_RESOLVED, m["id"])):
+                self.audit("system", "date_card_resolved", {"message": m["id"], "invoice": iid,
+                                                            "intent": m["intent"], "why": why})
+                n += 1
+        return n
 
     def _no_due_text(self, inv_row, cust) -> str:
         issued = date.fromisoformat(inv_row["issued"]) if inv_row["issued"] else None
@@ -3921,15 +3979,12 @@ class CollectService:
 
     def _notify_too_old(self, inv_row, cust) -> None:
         key = f"old:{inv_row['id']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent='manual_only_old' AND message_id=?",
-                       (key,)):
-            return
-        self._cancel_invoice(inv_row["id"], "manual_only_old")
-        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                  "message_id,created_at) VALUES(?,'system','owner',?,'manual_only_old',1,?,?)",
-                  (cust["id"], self._too_old_text(inv_row, cust), key,
-                   _iso(self.clock())))
-        self.audit("system", "manual_only_old", {"invoice": inv_row["id"]})
+        row = self.db.one("SELECT needs_owner, payload FROM messages WHERE intent='manual_only_old' AND message_id=? "
+                          "ORDER BY id LIMIT 1", (key,))
+        if row is None or (not row["needs_owner"] and row["payload"] == _CARD_AUTO_RESOLVED):
+            # כרטיס חדש / נפתח מחדש (769: בינתיים אולי נבנתה תזכורת על התאריך המתוקן) ⇒ מבטלים את הפעילה
+            self._cancel_invoice(inv_row["id"], "manual_only_old")
+        self._date_card("manual_only_old", key, self._too_old_text(inv_row, cust), inv_row, cust)
 
     def _notify_negligible(self, inv_row, cust) -> None:
         """מנהל 765 (מבקר 340🟡 ZZ): חשבונית פתוחה עם יתרה מתחת ליחידת מטבע אחת (0.01 ₪ / 0.50 ₪ — שארית עיגול
