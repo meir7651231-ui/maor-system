@@ -135,15 +135,16 @@ def test_fixed_name_stops_retries(gi_client, clock):
     assert f2.calls == 0 and not _cards(svc) and not _mails(svc)
 
 
-def test_skipped_mail_is_not_retried(gi_client, clock):
+def test_skipped_mail_is_not_retried_while_address_is_missing(gi_client, clock):
+    """עודכן במנהל 771: כל עוד אין כתובת — שקט (כמו ב-736). כתובת שנוספה ⇒ נשלח: tests/test_mgr771_*."""
     svc = _svc(gi_client, clock)
     svc.s = dataclasses.replace(svc.s, email_reply_to="")
     svc.sync()
     svc.plan()
     assert _n(svc, "name_blocked_email_skipped") == 1
-    svc.s = dataclasses.replace(svc.s, email_reply_to="owner@studio.example")
-    clock.now += timedelta(days=1)
-    svc.plan()
+    for _ in range(3):
+        clock.now += timedelta(days=1)
+        svc.plan()
     assert not svc.sender.sent and _n(svc, "name_blocked_email_skipped") == 1
 
 

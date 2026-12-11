@@ -924,7 +924,7 @@ class CollectService:
     def _retry_name_blocked_email(self, key: str) -> str | None:
         """מנהל 736 («הבא» 1א של 735): המייל «השם נחסם» נכשל אצל הספק ⇒ ניסיון חוזר **פעם ביום** (יום קלנדרי,
         שעון העסק), עד שנשלח או עד NAME_BLOCK_EMAIL_MAX_TRIES ניסיונות בסך הכול. רק כשהכרטיס עדיין פתוח
-        («טופל» ידני ⇒ בעל העסק כבר יודע) ורק אחרי **כשל ספק** — «אין כתובת» / «אין ערוץ» לא מנסים שוב.
+        («טופל» ידני ⇒ בעל העסק כבר יודע). «אין כתובת» / «אין ערוץ» ⇒ נשלח כשהחסר נוסף (מנהל 771).
         המצב נגזר מה-audit שאחרי רשומת הכרטיס של המפתח הזה. מחזיר את תוצאת הניסיון, או None כשלא נוסה."""
         notice = self.db.one("SELECT MAX(id) AS id FROM audit WHERE action='business_name_blocked_notice' "
                              "AND detail=?", (json.dumps({"key": key}, ensure_ascii=False),))
@@ -933,6 +933,14 @@ class CollectService:
         rows = self.db.q("SELECT at, action FROM audit WHERE id>? AND action IN ('name_blocked_email_sent',"
                          "'name_blocked_email_failed','name_blocked_email_skipped','name_blocked_email_gave_up') "
                          "ORDER BY id", (notice["id"],))
+        if rows and rows[-1]["action"] == "name_blocked_email_skipped":
+            # מנהל 771 (ℹ️ של 736): המייל דולג כי לא הייתה כתובת תשובות / ערוץ מייל. מה שחסר נוסף בינתיים ⇒
+            # שולחים עכשיו (לא היה ניסיון ⇒ אין המתנה ליום הבא). עדיין חסר ⇒ שקט, בלי audit «דולג» נוסף.
+            # כשל ספק בשליחה הזו נכנס למסלול הרגיל של 736 (פעם ביום, עד התקרה).
+            if (valid_email(clean_email(self.s.email_reply_to or ""))
+                    and getattr(self.sender, "email", None) is not None):
+                return self._email_owner_name_blocked()
+            return None
         if not rows or rows[-1]["action"] != "name_blocked_email_failed":
             return None
         fails = sum(1 for r in rows if r["action"] == "name_blocked_email_failed")
