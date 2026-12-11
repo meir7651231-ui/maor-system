@@ -292,8 +292,32 @@ def _paid_like(h: str) -> bool:
                    if k.isalpha() else k in t for k in _PAID_NOT)
 
 
+# מבקר 517 (QQQQQQQQQQ): ייצוא Excel / הנהלת חשבונות מעטר שמות עמודות — «יתרה לתשלום (₪)», «יתרה לתשלום:»,
+# רווח קשיח, רווח כפול. ההתאמה הייתה מדויקת ⇒ עמודת היתרה לא זוהתה, ו«סה"כ» (ברוטו) נקלט כחוב בשקט.
+# מנרמלים לפני ההתאמה: רווחים (כולל NBSP וסימני כיוון) מכווצים; נקודתיים / כוכבית בקצה מוסרים; סיומת מטבע
+# **שקלי בלבד** מוסרת (₪ / ש"ח / ILS / NIS). מטבע אחר («סכום ($)») נשאר לא מזוהה בכוונה — אחרת דולר היה נקלט כשקל.
+_H_MARKS = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_H_TAIL = re.compile(r'(?:\s*[:\uff1a*]+|\s*\u20aa|(?:\s+|\s*[(\[])\s*(?:\u20aa|ב?ש["\u05f4\']?ח|ils|nis)\s*[)\]]?)$')
+
+
+def _hnorm(h: str) -> str:
+    t = re.sub(r"\s+", " ", _H_MARKS.sub("", h)).strip().lower().lstrip("* ")
+    while True:
+        cut = _H_TAIL.sub("", t).rstrip()
+        if cut == t or not cut:
+            return t
+        t = cut
+
+
+# עמודה שלא זוהתה ושמה נראה כמו יתרה — כשהסכום נלקח מעמודה שאינה יתרה, לא קולטים בשקט (ראו parse)
+_BALANCE_LIKE = re.compile(r"^יתר[הת](?![\u05d0-\u05ea])|(?<![a-z])(?:balance|outstanding|amount due)(?![a-z])")
+BALANCE_LIKE_MSG = ("בקובץ יש עמודה «{}» שנראית כמו יתרה לתשלום, אבל השם שלה לא מזוהה, והסכום היה נלקח מעמודת "
+                    "«{}» (סכום המסמך המלא). כדי שלא נדרוש מלקוחות סכום שכבר שולם — שנו את שם העמודה ל«יתרה "
+                    "לתשלום» (או מחקו אותה אם היא לא היתרה), וייבאו שוב")
+
+
 def _columns(cells: list[str]) -> dict[str, int]:
-    head = [h.strip().lower() for h in cells]
+    head = [_hnorm(h) for h in cells]
     idx: dict[str, int] = {}
     for key, names in COLUMNS.items():
         # מבקר סבב 3: עדיפות לפי סדר השמות ב-COLUMNS (יתרה לפני סה"כ), לא לפי סדר העמודות בקובץ
@@ -550,10 +574,16 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         raise ValueError(f"חסרות עמודות חובה: {', '.join(missing)} — "
                          f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
                          + (DEBIT_CREDIT_HINT if dc else ""))
-    amount_is_balance = rows[0][idx["amount"]].strip().lower() in BALANCE_NAMES
+    amount_is_balance = _hnorm(rows[0][idx["amount"]]) in BALANCE_NAMES
+    if not amount_is_balance:
+        # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
+        used = set(idx.values())
+        for i, h in enumerate(rows[0]):
+            if i not in used and _BALANCE_LIKE.search(_hnorm(h)):
+                raise ValueError(BALANCE_LIKE_MSG.format(h.strip()[:40], rows[0][idx["amount"]].strip()[:40]))
     gross = "paid" in idx and not amount_is_balance
     doctype_explicit = ("doctype" in idx
-                        and rows[0][idx["doctype"]].strip().lower() not in DOCTYPE_GENERIC_HEADERS)
+                        and _hnorm(rows[0][idx["doctype"]]) not in DOCTYPE_GENERIC_HEADERS)
     # מבקר 267: התקרה סופרת שורות עם תוכן — שורות ריקות / «,,,,,,,» (שאריות עיצוב של Excel) מדולגות ממילא
     if sum(1 for r in rows[1:] if any(c.strip() for c in r)) > MAX_ROWS:
         raise ValueError(f"יותר מדי שורות (מקס׳ {MAX_ROWS})")

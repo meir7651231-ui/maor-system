@@ -19,7 +19,6 @@ from app.csv_import import parse
 HEADERS = ["יתרה לתשלום (₪)", "יתרה לתשלום ₪", "יתרה לתשלום:", "יתרה לתשלום", "יתרה  לתשלום"]
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQ: עמודת יתרה מעוטרת לא מזוהה ⇒ ברוטו נקלט כחוב בשקט")
 @pytest.mark.parametrize("balance_header", HEADERS)
 def test_decorated_balance_header_is_not_silently_replaced_by_gross(balance_header):
     raw = ('מספר מסמך,שם לקוח,טלפון,סה"כ,' + balance_header + "\n"
