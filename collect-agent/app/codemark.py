@@ -16,13 +16,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# הקבצים שהדוח מוכיח: ה-client שמדבר עם הספק, השכבה שמתחתיו, והסקריפט שבודק. נעול בבדיקה מול ה-import-ים
-# של הסקריפטים (tests/test_mgr761_report_code_mark.py).
+# הקבצים שהדוח מוכיח: ה-client שמדבר עם הספק, השכבה שמתחתיו, הסקריפט שבודק — וגם מודולי האפליקציה
+# שה-client מייבא כדי לבנות בקשה או למפות תשובה (מנהל 762, מבקר 505 JJJJJJJJJJ: שינוי ב-`clean_doc_number` /
+# `clean_email` / `loads_obj` / `normalize_il_phone` משנה את מה שנשלח לספק או נקלט ממנו). נעול בשתי בדיקות:
+# מול ה-import-ים של הסקריפטים (test_mgr761) ומול ה-import-ים הפנימיים של כל קובץ ברשימה (test_mgr762).
 CONTRACT_CODE: dict[str, tuple[str, ...]] = {
-    "gi": ("app/greeninvoice.py", "app/integrations/base.py", "scripts/gi_contract_check.py"),
+    "gi": ("app/greeninvoice.py", "app/integrations/base.py", "scripts/gi_contract_check.py",
+           "app/security.py", "app/contact.py", "app/jsonsafe.py", "app/integrations/sources.py"),
     "019": ("app/integrations/sms.py", "app/integrations/base.py", "app/integrations/http.py",
-            "scripts/sms019_contract_check.py"),
+            "scripts/sms019_contract_check.py", "app/contact.py", "app/jsonsafe.py"),
 }
+
+# מודולים שקובץ ברשימה מייבא ואינם בטביעה, בכוונה. config: מיובא רק בשביל SafetyError, ומשתנה ביום העלייה עצמו
+# (היה פוסל כל דוח ברגע שמדליקים את השליחה האמיתית). שלושת ה-clients האחרים: `sources.build_source` מייבא אותם
+# כדי לבנות מקור של ספק אחר; הם לא רצים במסלול של חשבונית ירוקה. tlds / compliance: `security.py` מייבא
+# אותם בתוך פונקציות של ניקוי שם לקוח ושל הסתרת מספר מסמך מהחייב — לא במסלול של `clean_doc_number` שהמיפוי קורא.
+NOT_IN_MARK: frozenset[str] = frozenset({
+    "app/config.py", "app/integrations/ezcount.py", "app/integrations/icount.py", "app/integrations/rivhit.py",
+    "app/tlds.py", "app/compliance.py"})
 
 # מתג העלייה עצמו לא נספר: הופכים אותו *אחרי* דוח נקי, וההיפוך לא אמור לפסול את הדוח שהתיר אותו.
 _SWITCH_LINE = re.compile(rb"^CONTRACT_VERIFIED_019[ \t]*=.*$", re.M)
