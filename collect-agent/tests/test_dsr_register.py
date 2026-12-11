@@ -89,7 +89,9 @@ def test_close_requires_note_and_stops_alerts(api, svc, clock):
     assert api.post(f"/dsr/{rid}/done", json={"note": "שוב סוגרים"}).status_code == 409
     clock.now += timedelta(days=40)
     api.post("/plan")
-    assert len([m for m in api.get("/owner/inbox").json() if m["intent"] == "dsr"]) == 1
+    # מנהל 770 (מבקר 511): היה ==1 (כרטיס «התקבלה» נשאר פתוח אחרי הסגירה) — עכשיו הסגירה מורידה אותו, ואין חדש
+    assert len([m for m in api.get("/owner/inbox").json() if m["intent"] == "dsr"]) == 0
+    assert svc.db.one("SELECT COUNT(*) n FROM messages WHERE intent='dsr'")["n"] == 1   # נשאר בהיסטוריה, בלי soon/late
     _says(api, "נא לתקן את הפרטים שלי")                          # אחרי סגירה ⇒ בקשה חדשה
     assert len(api.get("/dsr").json()) == 2
 

@@ -13,8 +13,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 from app import dsr
 
 
@@ -23,7 +21,6 @@ def _cards(svc, rid):
         "SELECT needs_owner FROM messages WHERE intent='dsr' AND message_id LIKE ?", (f"dsr:{rid}:%",))]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOO: סגירת בקשת dsr משאירה את כרטיסי ההתראה שלה פתוחים")
 def test_closing_request_resolves_its_alert_cards(svc, fake_gi, clock):
     svc.sync()
     rid = dsr.open_request(svc, 1, "access", "sms")

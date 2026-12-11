@@ -6988,6 +6988,7 @@ class CollectService:
                 continue
             late = _dsr.days_left(datetime.fromisoformat(r["due_at"]), self.clock()) < 0
             self.audit("system", "dsr_closed", {"dsr": r["id"], "late": late, "by_purge": True})
+            _dsr.resolve_cards(self, r["id"], "by_purge")   # מנהל 770
             n += 1
         return n
 
