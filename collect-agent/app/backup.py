@@ -150,13 +150,24 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
     return dest
 
 
-def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
+def reencrypt_backups(directory: str | Path, box: SecretBox,
+                      failures: list[tuple[str, str]] | None = None) -> dict[str, int]:
     """מבקר 296: אחרי הוספת מפתח ראשון חדש ב-COLLECT_MASTER_KEYS — כל קובץ GBK1 בתיקייה שמוצפן במפתח שאינו
     הפעיל מפוענח, נבדק (integrity_check) ומוצפן מחדש למפתח הפעיל, באותו שם (חותמת הזמן נשמרת ⇒ סבב 30 היום
     לא משתנה) ובהחלפה אטומית (קובץ זמני 0600 ⇒ אימות ⇒ ``os.replace``). אחרת הוצאת המפתח שדלף משאירה את כל
     הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח או שלא נקרא (מבקר 491) לא נוגעים בו ונספר
-    ב-``failed``; קובץ שאינו GBK1 מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
+    ב-``failed``; קובץ שאינו GBK1 מדולג. מחזיר {"rotated": n, "current": n, "failed": n}.
+
+    מנהל 760: ``failures`` (רשימה של הקורא, אופציונלי) מתמלאת ב-(שם הקובץ, סיבה) לכל קובץ שנספר ב-``failed`` —
+    כדי שהמפעיל יידע **אילו** גיבויים נשארו במפתח הישן ולא רק כמה. הסיבה היא קטגוריה קבועה (:data:`REKEY_REASONS`),
+    לא טקסט החריגה. המילון המוחזר לא השתנה."""
     out = {"rotated": 0, "current": 0, "failed": 0}
+
+    def fail(p: Path, reason: str) -> None:
+        out["failed"] += 1
+        if failures is not None:
+            failures.append((p.name, reason))
+
     d = Path(directory)
     if not d.is_dir():
         raise SecretError(f"תיקיית הגיבויים לא קיימת: {d}")
@@ -175,7 +186,7 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
         except OSError:
             # מבקר 491 (AAAAAAAAAA): גיבוי שלא נקרא (הרשאות / דיסק) נשאר במפתח הישן ⇒ נספר failed, כדי
             # שה-CLI יזהיר «אל תוציאו את המפתח הישן». קודם: continue שקט ⇒ המפעיל הוציא את המפתח ואיבד גיבויים.
-            out["failed"] += 1
+            fail(p, "unreadable")
             continue
         except UnicodeDecodeError:
             # בייטים שאינם ASCII: קובץ שמתחיל ב-GBK1 הוא גיבוי פגום ⇒ failed; כל קובץ אחר אינו גיבוי ⇒ מדולג.
@@ -185,7 +196,7 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
             except OSError:
                 is_gbk = True
             if is_gbk:
-                out["failed"] += 1
+                fail(p, "corrupt")
             continue
         if not text.startswith(MAGIC):
             continue
@@ -193,7 +204,7 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
         try:
             stale = box.needs_rotation(token)
         except SecretError:
-            out["failed"] += 1
+            fail(p, "undecryptable")
             continue
         if not stale:
             out["current"] += 1
@@ -201,6 +212,10 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
         tmp = p.with_name(f".{p.name}.rekey")
         try:
             new = box.rotate(token, context=CONTEXT)
+        except (SecretError, ValueError):
+            fail(p, "undecryptable")   # מפתח שלא ברשימה / טוקן פגום — הקובץ לא נגעו בו, אין קובץ זמני
+            continue
+        try:
             tmp.unlink(missing_ok=True)
             fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as f:
@@ -210,13 +225,39 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
             os.chmod(tmp, 0o600)
             os.replace(tmp, p)
             os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
-        except (SecretError, OSError, ValueError):
-            tmp.unlink(missing_ok=True)
-            out["failed"] += 1
+        except (SecretError, OSError, ValueError) as e:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            fail(p, "write_failed" if isinstance(e, OSError) else "verify_failed")
             continue
         out["rotated"] += 1
     return out
 
+
+
+# מנהל 760: הסיבות ש-reencrypt_backups מדווח ב-``failures``, והנוסח שה-CLI מדפיס לכל אחת.
+REKEY_REASONS = {
+    "unreadable": "לא נקרא (הרשאות / דיסק)",
+    "corrupt": "גיבוי פגום (בייטים שאינם ASCII)",
+    "undecryptable": "לא מפוענח באף מפתח שברשימה",
+    "verify_failed": "פוענח, אבל בדיקת השלמות של ההעתק החדש נכשלה",
+    "write_failed": "הכתיבה למפתח החדש נכשלה (הרשאות / דיסק)",
+}
+REKEY_LIST_MAX = 50   # יותר מזה ⇒ «ועוד N» — פלט של אלפי שורות מסתיר את האזהרה עצמה
+
+
+def rekey_failure_lines(failures: list[tuple[str, str]]) -> list[str]:
+    """שורות לפלט ה-CLI: קובץ לשורה, עם הסיבה. שם הקובץ עובר ``repr``-ניקוי — תו בקרה בשם קובץ (שורה חדשה,
+    ESC) לא נכתב לטרמינל / ליומן כמו שהוא."""
+    lines = []
+    for name, reason in failures[:REKEY_LIST_MAX]:
+        safe = "".join(c if c.isprintable() else "?" for c in name)
+        lines.append(f"  - {safe}: {REKEY_REASONS.get(reason, reason)}")
+    if len(failures) > REKEY_LIST_MAX:
+        lines.append(f"  … ועוד {len(failures) - REKEY_LIST_MAX} קבצים")
+    return lines
 
 PREFIX = "gabi-"
 SUFFIX = ".gbk"
@@ -331,10 +372,14 @@ def main(argv: list[str]) -> int:
         print(("ok: " if ok else "ALERT: ") + msg, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
     if argv[1:2] == ["rekey"] and len(argv) == 3:
-        res = reencrypt_backups(argv[2], SecretBox.from_env())
+        failures: list[tuple[str, str]] = []
+        res = reencrypt_backups(argv[2], SecretBox.from_env(), failures)
         print(res)
         if res["failed"]:
             print("ALERT: חלק מהגיבויים לא פוענחו או לא נקראו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            # מנהל 760: אילו קבצים — בלי זה המפעיל יודע רק «כמה» וצריך לנחש אילו גיבויים נשארו במפתח הישן.
+            for line in rekey_failure_lines(failures):
+                print(line, file=sys.stderr)
             return 1
         return 0
     if argv[1:2] == ["snapshot"] and len(argv) in (4, 5):

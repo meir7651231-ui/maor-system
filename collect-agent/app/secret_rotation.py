@@ -56,27 +56,39 @@ def rotate_secretbox_tokens(db, box: SecretBox, *, at: str = "") -> dict:
     return out
 
 
-def main(argv: list[str] | None = None) -> None:   # pragma: no cover — עטיפת CLI דקה
-    """``python -m app.secret_rotation [--backups <dir>]`` — מבקר 296: גם תיקיית הגיבויים (GBK1) עוברת למפתח הפעיל."""
+def main(argv: list[str] | None = None) -> None:
+    """``python -m app.secret_rotation [--backups <dir>]`` — מבקר 296: גם תיקיית הגיבויים (GBK1) עוברת למפתח הפעיל.
+
+    מנהל 760: (1) הארגומנטים נבדקים **לפני** שנוגעים ב-DB (קודם: שימוש שגוי התגלה אחרי שהטוקנים כבר סובבו);
+    (2) תיקיית גיבויים שלא קיימת / לא נקראת ⇒ הודעה מסודרת ויציאה בכשל, לא traceback — ונאמר במפורש שהטוקנים
+    ב-DB כבר סובבו ושהגיבויים לא; (3) שמות הגיבויים שנכשלו מודפסים ל-stderr."""
     import sys
     from datetime import datetime
 
-    from .backup import reencrypt_backups
+    from .backup import reencrypt_backups, rekey_failure_lines
     from .config import load_settings
     from .db import DB
     from .policy import TZ
 
+    args = sys.argv[1:] if argv is None else argv
+    if args and not (args[:1] == ["--backups"] and len(args) == 2):
+        raise SystemExit("שימוש: python -m app.secret_rotation [--backups <dir>]")
     s = load_settings()
     res = rotate_secretbox_tokens(DB(s.db_path), SecretBox.from_env(), at=datetime.now(TZ).isoformat())
-    args = sys.argv[1:] if argv is None else argv
-    if args[:1] == ["--backups"] and len(args) == 2:
-        bk = reencrypt_backups(args[1], SecretBox.from_env())
+    failures: list[tuple[str, str]] = []
+    if args:
+        try:
+            bk = reencrypt_backups(args[1], SecretBox.from_env(), failures)
+        except SecretError as e:
+            print(res)
+            raise SystemExit(f"{e}\nהטוקנים ב-DB כבר סובבו (למעלה); הגיבויים **לא** סובבו — אל תוציאו את המפתח "
+                             "הישן. תקנו את התיקייה והריצו שוב (הפקודה אידמפוטנטית).") from None
         res = {**res, "backups": bk["rotated"], "backups_current": bk["current"],
                "failed": res["failed"] + bk["failed"]}
-    elif args:
-        raise SystemExit("שימוש: python -m app.secret_rotation [--backups <dir>]")
     print(res)
     if res["failed"]:
+        for line in rekey_failure_lines(failures):
+            print(line, file=sys.stderr)
         raise SystemExit("חלק מהטוקנים/הגיבויים לא פוענחו או לא נקראו — אל תוציאו את המפתח הישן עד שזה מטופל")
 
 
