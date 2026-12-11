@@ -243,7 +243,9 @@ class DB:
                 ("provider", "ALTER TABLE messages ADD COLUMN provider TEXT"),
                 ("provider_id", "ALTER TABLE messages ADD COLUMN provider_id TEXT"),
                 ("delivery_status", "ALTER TABLE messages ADD COLUMN delivery_status TEXT"),
-                ("delivery_at", "ALTER TABLE messages ADD COLUMN delivery_at TEXT")):
+                ("delivery_at", "ALTER TABLE messages ADD COLUMN delivery_at TEXT"),
+                # מנהל 766 (מבקר 507): סוג הכשל שנרשם — 'transient' = כשל זמני, דוח כשל סופי אחריו עוד מתקבל
+                ("delivery_category", "ALTER TABLE messages ADD COLUMN delivery_category TEXT")):
             if col not in mcols:
                 self.conn.execute(ddl)
         # critic סבב 42: dedupe אטומי ל-webhooks נכנסים (PRIMARY KEY ⇒ רק בקשה אחת «תופסת» מפתח)

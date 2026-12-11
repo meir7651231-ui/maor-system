@@ -30,7 +30,6 @@ def test_transient_alone_no_card_control(svc, api):
     assert _cards(svc) == []                 # בקרה: מחוץ לכיסוי ⇒ בלי התראה (כמתוכנן)
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLL: failed סופי אחרי 747 (transient) נזרק ⇒ אין כרטיס «לא נמסר»")
 def test_final_failure_after_transient_opens_card(svc, api):
     _cycle(api)
     pid = _out(svc)["provider_id"]

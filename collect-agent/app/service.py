@@ -7057,11 +7057,16 @@ class CollectService:
             return {"matched": False}
         if row["delivery_status"] == "failed" and status == "delivered":
             return self._late_delivered(row, provider)
-        if row["delivery_status"] in ("delivered", "failed"):
+        # מנהל 766 (מבקר 507 · LLLLLLLLLL): כשל זמני (747 «מחוץ לכיסוי») נרשם 'failed' בלי כרטיס — ומאז נחשב סופי,
+        # כך שכשל סופי שהגיע אחריו (המכשיר לא חזר לכיסוי) נזרק: בלי כרטיס «לא נמסר» ובלי audit. כשל זמני אינו
+        # סופי: דוח כשל לא-זמני אחריו מתקבל ופותח את הכרטיס. זמני חוזר / זמני אחרי סופי — עדיין לא משנים דבר.
+        after_transient = (row["delivery_status"] == "failed" and row["delivery_category"] == "transient"
+                           and status == "failed" and category != "transient")
+        if row["delivery_status"] in ("delivered", "failed") and not after_transient:
             return {"matched": True, "status": row["delivery_status"], "final": True}
         now = _iso(self.clock())
-        self.db.x("UPDATE messages SET delivery_status=?, delivery_at=? WHERE id=?",
-                  (status, now, row["id"]))
+        self.db.x("UPDATE messages SET delivery_status=?, delivery_at=?, delivery_category=? WHERE id=?",
+                  (status, now, (category or "recipient") if status == "failed" else None, row["id"]))
         if status == "failed" and category != "transient":   # זמני (מחוץ לכיסוי) ⇒ בלי התראה
             intent, text = {
                 "account": ("sms_account_issue", "ה-SMS לא יצא בגלל בעיה בחשבון אצל ספק ה-SMS (יתרה, הרשאה "
@@ -7083,7 +7088,8 @@ class CollectService:
         """מנהל 522: «delivered» אחרי «failed» ⇒ ההודעה הגיעה. הסטטוס מתעדכן, וכרטיס «לא נמסר»/«בעיה בחשבון» של
         ההודעה הזאת (אם עוד פתוח) נסגר. כרטיס חסימה (blocked) — נשאר: ההסרה כבר בוצעה ובעל העסק צריך לדעת."""
         now = _iso(self.clock())
-        self.db.x("UPDATE messages SET delivery_status='delivered', delivery_at=? WHERE id=?", (now, row["id"]))
+        self.db.x("UPDATE messages SET delivery_status='delivered', delivery_at=?, delivery_category=NULL "
+                  "WHERE id=?", (now, row["id"]))
         closed = 0
         for c in self.db.q("SELECT id, payload FROM messages WHERE direction='system' AND needs_owner=1 AND "
                            "customer_id IS ? AND intent IN (?,?)", (row["customer_id"], *self.DLR_CARD_INTENTS)):
@@ -7101,12 +7107,16 @@ class CollectService:
                            blacklist: bool) -> None:
         now = self.clock()
         self.db.x("DELETE FROM dlr_pending WHERE at<?", (_iso(now - timedelta(hours=self.DLR_PENDING_HOURS)),))
-        prev = self.db.one("SELECT status FROM dlr_pending WHERE provider=? AND provider_id=?", (provider, provider_id))
+        prev = self.db.one("SELECT status, category FROM dlr_pending WHERE provider=? AND provider_id=?",
+                           (provider, provider_id))
         if prev is None:
             if self.db.one("SELECT COUNT(*) n FROM dlr_pending")["n"] >= self.DLR_PENDING_MAX:
                 return
         elif prev["status"] == "delivered":     # כמו ברשומה: «נמסר» גובר — failed מאוחר לא דורס אותו
             return
+        elif (prev["status"] == "failed" and prev["category"] != "transient"
+              and status == "failed" and category == "transient"):
+            return                              # מנהל 766: כשל זמני שהגיע אחרי כשל סופי לא מוחק את הסופי
         self.db.x("INSERT OR REPLACE INTO dlr_pending(provider, provider_id, status, category, blacklist, at) "
                   "VALUES(?,?,?,?,?,?)", (provider, provider_id, status, category, int(blacklist), _iso(now)))
 
