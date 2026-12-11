@@ -2,7 +2,8 @@
 «Remaining», «Amount Owed», «Unpaid», «Total Due» — נפלו ל«סה"כ» (ברוטו) בשקט ⇒ חוב מלא במקום היתרה. עכשיו:
   · עמודה כזו, שלא זוהתה, כשהסכום נלקח מעמודת ברוטו ויש בה סכום ממשי ⇒ הקובץ נדחה עם שם העמודה.
   · השמות האלה עמומים («לא שולם» יכול להיות דגל כן/לא, «נותר» יכול להיות הערה) ⇒ בלי מספר בעמודה אין חסימה.
-  · «סה"כ לתשלום» / «לתשלום» אינם יתרה ⇒ בלי חסימה. היתרה זוהתה ⇒ הרשת שקטה.
+  · «סה"כ לתשלום» / «לתשלום» אינם יתרה ⇒ הרשת הזו לא חוסמת אותם (מאז 781 הם נבדקים כעמודת סכום שנייה).
+  · היתרה זוהתה ⇒ הרשת שקטה.
 """
 from __future__ import annotations
 
@@ -54,7 +55,8 @@ def test_ambiguous_name_without_amounts_does_not_block(h, cell):
     assert _amounts('סה"כ,' + h, "1000," + cell) == {"1001": 100000}
 
 
-@pytest.mark.parametrize("h", ['סה"כ לתשלום', "לתשלום", "הערות", "נותרים", "מותר", "Due Date Note", "reminder",
+# מנהל 781: «סה"כ לתשלום» / «לתשלום» עם סכום שונה מ«סכום» ⇒ נדחים (שתי עמודות סכום) — ראו test_mgr781_…
+@pytest.mark.parametrize("h", ["הערות", "נותרים", "מותר", "Due Date Note", "reminder",
                                "flowed", "dues", "Total Dues", "Remainingdays"])
 def test_non_balance_names_do_not_block_even_with_amounts(h):
     assert _amounts('סכום,"' + h.replace('"', '""') + '"', "1000,200") == {"1001": 100000}

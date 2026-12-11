@@ -340,6 +340,42 @@ def _has_amounts(rows: list[list[str]], i: int) -> bool:
     return False
 
 
+# מנהל 781 (ה«לידיעה» של 780): שתי עמודות «סכום מסמך» באותו קובץ — «סכום» לצד «סה"כ», «סה"כ» לצד «סה"כ לתשלום» /
+# «סה"כ כולל מע"מ», «Amount» לצד «Total». הסכום נלקח מהראשונה לפי סדר COLUMNS; כשהיא הסכום בלי המס, החוב נקלט
+# נמוך מדי בשקט (וכשהשנייה היא היתרה — גבוה מדי). לא מנחשים: כשהערכים שונים בשורה כלשהי ⇒ הקובץ נדחה.
+# ערכים זהים בכל השורות ⇒ אין עמימות, נקלט כמו קודם. עמודה שמסומנת במפורש «לפני / ללא מע"מ» או «מע"מ» אינה מועמדת.
+_TOTAL_LIKE = re.compile(
+    r'^(?:(?:סה["\u05f4\'\u05f3\u2019]?כ|סך ה?כו?ל|סכום)'
+    r'(?: (?:כולל|סופי|לתשלום|לחיוב|לשלם|ה?מסמך|ה?חשבונית|(?:כולל|עם|אחרי) מע["\u05f4\'\u05f3]?מ))*|לתשלום'
+    r'|(?:(?:grand |invoice |document )?total|(?:total |invoice )?amount|(?:amount|total) payable'
+    r'|(?:amount|total) to pay)(?: (?:incl\.?|including|inc\.?|with) (?:vat|tax))?)$')
+TWO_TOTALS_MSG = ("בקובץ יש שתי עמודות סכום — «{}» ו«{}» — והסכומים בהן שונים (שורה {}: {} מול {}). גבי לא יודע איזו "
+                  "מהן היא הסכום שהלקוח צריך לשלם (למשל בלי מע״מ מול כולל מע״מ, או סכום המסמך מול היתרה), ולכן "
+                  "הקובץ לא נקלט. השאירו רק את העמודה עם הסכום לתשלום — או שנו את שמה ל«יתרה לתשלום» — וייבאו שוב")
+
+
+def _total_like(h: str) -> bool:
+    return bool(_TOTAL_LIKE.fullmatch(re.sub(r"\s+", " ", re.sub(r"[()\[\]]", " ", _hnorm(h))).strip()))
+
+
+def _two_totals(rows: list[list[str]], idx: dict[str, int], skip: int, dot_dec: bool) -> None:
+    """עמודת סכום-מסמך נוספת, שלא שויכה לשום שדה, עם ערך שונה מעמודת הסכום שנבחרה בשורה כלשהי ⇒ ValueError."""
+    a, used = idx["amount"], set(idx.values())
+    for i, h in enumerate(rows[0]):
+        if i in used or not _total_like(h):
+            continue
+        for n, r in enumerate(rows[1:], start=skip + 2):
+            if a >= len(r) or i >= len(r) or not r[a].strip() or not r[i].strip():
+                continue
+            try:
+                x, y = _amount_cell(r[a].strip(), dot_dec)[0], _amount_cell(r[i].strip(), dot_dec)[0]
+            except ValueError:
+                continue
+            if x != y:
+                raise ValueError(TWO_TOTALS_MSG.format(rows[0][a].strip()[:40], h.strip()[:40], n,
+                                                       r[a].strip()[:20], r[i].strip()[:20]))
+
+
 def _columns(cells: list[str]) -> dict[str, int]:
     head = [_hnorm(h) for h in cells]
     idx: dict[str, int] = {}
@@ -623,6 +659,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     out.date_order = order
     dot_dec = _file_dot_decimal([r[idx[k]] for r in rows[1:] for k in ("amount", "paid")
                                  if k in idx and idx[k] < len(r)])
+    if not amount_is_balance:
+        _two_totals(rows, idx, skip, dot_dec)
     prev: dict[str, str] = {}
     for n, row in enumerate(rows[1:], start=skip + 2):
         def cell(k: str, row=row) -> str:
