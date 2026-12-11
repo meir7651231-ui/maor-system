@@ -15,7 +15,7 @@ export const KIND: Record<string, { icon: string; title: string; tone: Notice['t
   stale_draft: { icon: '⏳', title: 'הצעה שחיכתה יותר מדי — לא נשלחה', tone: 'warn' },
   plan_offer_after_decision: { icon: '🔀', title: 'הצעת פריסה יצאה על הסדר שכבר לא בתוקף', tone: 'warn' },
   landing_moved: { icon: '🔗', title: 'לחיצה בקישור ישן — החשבונית עברה ללקוח אחר', tone: 'warn' },
-  send_unknown: { icon: '⚠️', title: 'שליחה נקטעה באמצע — לבדוק ביומן היוצאים', tone: 'warn' },
+  send_unknown: { icon: '⚠️', title: 'שליחה נקטעה באמצע — לבדוק ביומן היוצאים וביומן של ספק ה-SMS/המייל', tone: 'warn' },
   send_error: { icon: '⚠️', title: 'תשובה ללקוח לא נשלחה — שגיאת שליחה', tone: 'warn' },
   // critic סבב 60: טיוטה שנעצרה כי הלקוח ביקש הסרה אחרי שנוסחה (נעלמה בשקט מהתור, גם כשכבר אושרה)
   // critic סבב 61: תשובה שאושרה ונדחתה ברגע השליחה (היתרה השתנתה / אין כתובת / חסימה בשער) — הייתה נדחית בשקט

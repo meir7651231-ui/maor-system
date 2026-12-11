@@ -50,6 +50,8 @@ from .policy import (
     NEGLIGIBLE_BALANCE_AGOROT,
     OWNER_HOLDS,
     RETENTION_DAYS,
+    SEND_CUT_CHECK_HE,
+    SEND_CUT_SHORT_HE,
     TZ,
     Policy,
     amount_outlier,
@@ -309,7 +311,7 @@ _NOT_PENDING_HE = {
     "sending": "התזכורת כבר אושרה, והיא בשליחה",
     "sent_dry_run": "התזכורת כבר אושרה ונשלחה",
     "sent": "התזכורת כבר אושרה ונשלחה",
-    "send_unknown": "התזכורת כבר אושרה. השליחה נקטעה באמצע, בדקו ביומן היוצאים",
+    "send_unknown": f"התזכורת כבר אושרה. {SEND_CUT_SHORT_HE}",
     "rejected": "התזכורת כבר נדחתה",
     "cancelled": "התזכורת בוטלה (החשבונית נסגרה או השתנתה)",
 }
@@ -5567,7 +5569,7 @@ class CollectService:
 
     def _recover_stuck_sends(self, now: datetime) -> None:
         """תזכורת שנתפסה ולא סומנה תוך 30 דק׳ = נפילה באמצע שליחה. **לא שולחים שוב** (אולי חלק יצא):
-        send_unknown + הודעה לבעל העסק לבדוק ביומן היוצאים לפני שליחה ידנית."""
+        send_unknown + הודעה לבעל העסק לבדוק ביומן היוצאים וביומן של הספק (מנהל 774) לפני שליחה ידנית."""
         cutoff = _iso(now - self.CLAIM_STALE)
         for r in self.db.q("SELECT id FROM reminders WHERE status='sending' AND claimed_at<=?", (cutoff,)):
             if self.db.update("UPDATE reminders SET status='send_unknown' WHERE id=? AND status='sending'",
@@ -5578,7 +5580,7 @@ class CollectService:
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (inv["customer_id"] if inv else None,
                        f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע. ייתכן שחלק "
-                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. בדקו ב«יומן יוצאים» לפני שליחה ידנית.",
+                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE,
                        f"sendunk:{r['id']}", _iso(now)))
             self.audit("system", "send_unknown", {"reminder": r["id"]})
 

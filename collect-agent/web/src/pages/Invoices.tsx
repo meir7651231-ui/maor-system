@@ -174,7 +174,7 @@ export function Invoices() {
                     <td className="px-3 sm:px-4 py-3"><StatusBadge status={i.status} />
                       {live && i.amountDrift && <span data-testid="amount-drift-chip" className="mt-1.5 flex w-fit rounded-full bg-amber-50 ring-1 ring-inset ring-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-800 whitespace-nowrap">{DRIFT_LABEL}</span>}</td>
                     <td className="px-3 sm:px-4 py-3 text-xs text-ink-500 whitespace-nowrap">
-                      {last && i.lastSent?.unknown ? <span data-testid="sent-cell" className="text-amber-700 font-bold" title="השליחה האחרונה נקטעה באמצע. בדקו ביומן היוצאים לפני שליחה ידנית">{i.reminders.length} · אחרונה: לא ידוע אם יצאה ⚠️</span>
+                      {last && i.lastSent?.unknown ? <span data-testid="sent-cell" className="text-amber-700 font-bold" title="השליחה האחרונה נקטעה באמצע. בדקו ביומן היוצאים וביומן של ספק ה-SMS/המייל לפני שליחה ידנית">{i.reminders.length} · אחרונה: לא ידוע אם יצאה ⚠️</span>
                         : last ? <span data-testid="sent-cell">{i.reminders.length}{last.at && <> · אחרונה {fmtDate(last.at)}</>} {sentChannels(i).map(c => c === 'sms' ? '📱' : '✉️').join('')}</span> : 'טרם נשלחה'}
                     </td>
                     <td className="px-3 sm:px-4 py-3">

@@ -41,7 +41,7 @@ from .conversation import (
     writes_english,
 )
 from .llm import load_classifier
-from .policy import HOLD_HE, OWNER_HOLDS, TZ, invoice_too_old
+from .policy import HOLD_HE, OWNER_HOLDS, SEND_CUT_CHECK_HE, SEND_CUT_SHORT_HE, TZ, invoice_too_old
 
 # critic 3.6.7 / סבב 169: מקור יחיד לאזהרת מייל לא מאומת (טיוטה ישירה וטיוטה אחרי שיוך כרטיס)
 UNVERIFIED_EMAIL_NOTE = " ⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח."
@@ -202,7 +202,7 @@ _DRAFT_DECIDED_HE = {
     "sent": "הטיוטה כבר אושרה ונשלחה",
     "sent_dry_run": "הטיוטה כבר אושרה ונשלחה",
     "sending": "הטיוטה כבר אושרה, והיא בשליחה",
-    "send_unknown": "הטיוטה כבר אושרה. השליחה נקטעה באמצע, בדקו ביומן היוצאים",
+    "send_unknown": f"הטיוטה כבר אושרה. {SEND_CUT_SHORT_HE}",
     "rejected": "הטיוטה כבר נסגרה בלי מענה",
     "superseded": "הטיוטה הוחלפה כי המצב מול הלקוח השתנה",
 }
@@ -1672,7 +1672,7 @@ class ConversationInbox:
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (r["customer_id"], "שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא "
-                       "תישלח שוב אוטומטית. בדקו ב«יומן יוצאים» לפני שליחה ידנית.",
+                       "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE,
                        f"sendunk-draft:{r['id']}", _iso(self.svc.clock())))
             self.svc.audit("system", "send_unknown", {"draft": r["id"]})
 
