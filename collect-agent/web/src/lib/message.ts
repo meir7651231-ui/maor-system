@@ -13,7 +13,8 @@ export const STEP_ORDER: Step[] = ['friendly', 'plan_offer', 'final'];
 export const demoUnsubUrl = (c: Customer) => siteUrl(`/u/${c.id}`);
 /** קישור קצר בדמו (בבקאנד: `{PUBLIC_BASE_URL}/p/{short_code}`, 7 תווים, service.short_url). */
 export const demoShortUrl = (inv: Invoice) => siteUrl(`/p/${inv.id.padEnd(7, 'x').slice(0, 7)}`);
-const ORG = /בע["״]?מ|חברת|עמותת|מרפאת|משרד|סטודיו|קבוצת|ltd|inc|llc/i;
+// מנהל 767 · מבקר 508: ltd/inc/llc רק כמילה עצמאית (לא בתוך Vincent / Prince / Lincoln) — מראה של templates._ORG.
+const ORG = /בע["״]?מ|חברת|עמותת|מרפאת|משרד|סטודיו|קבוצת|(?<!\p{L})(?:ltd|inc|llc)(?!\p{L})/iu;
 /** מראה של templates._GROUP: «הורי איתי» / «משפחת כהן» נשמרים בשלמותם (לא «שלום הורי,»). */
 const GROUP = /^(הורי|הוריו|הוריה|משפחת|אמא|אבא)(\s+של)?\s+\S/;
 const TITLES = new Set(['מר', 'מרת', "גב'", 'גב׳', 'גברת', 'ד"ר', 'ד״ר', "דר'", 'דר׳', 'הרב', 'הרבנית',

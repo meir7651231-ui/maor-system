@@ -21,7 +21,6 @@ def test_real_org_keeps_full_name_control(name):
     assert templates.first_name(name) == name
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMM: _ORG מוצא inc/ltd/llc בתוך שם פרטי ⇒ פנייה בשם המלא")
 @pytest.mark.parametrize("name,first", [("Vincent Cohen", "Vincent"), ("Prince Adebayo", "Prince"),
                                         ("Lincoln Shapiro", "Lincoln")])
 def test_first_name_not_org_by_substring(name, first):

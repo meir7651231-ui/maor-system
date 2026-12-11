@@ -458,6 +458,13 @@ test('«דורש טיפול שלך»: לכל הודעה כפתור «טופל» 
   assert.match(dash, /data-testid="notice-done"/);
 });
 
+test('firstName: ltd/inc/llc מזהים ארגון רק כמילה עצמאית (מנהל 767 · מבקר 508)', () => {
+  for (const [n, f] of [['Vincent Cohen', 'Vincent'], ['Prince Adebayo', 'Prince'], ['Lincoln Shapiro', 'Lincoln'], ['Zinc Supplies', 'Zinc']])
+    assert.equal(firstName(n), f, n);
+  for (const n of ['IKEA Inc', 'Acme Ltd.', 'Foo LLC', 'ACME,INC', 'Inc. Acme', 'אקמה LTD', 'כהן ושות׳ בע"מ', 'Vincent Cohen Ltd'])
+    assert.equal(firstName(n), n, n);
+});
+
 test('firstName = מראה של templates.first_name (הפעלה 115: תואר/פיסוק/אורך)', () => {
   const cases: [string, string][] = [
     ['מר דוד כהן', 'דוד'], ['ד"ר שרה לוי', 'שרה'], ['ד״ר שרה לוי', 'שרה'], ['הרב יוסף כהן', 'יוסף'],
