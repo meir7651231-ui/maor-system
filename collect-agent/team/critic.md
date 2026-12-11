@@ -18,7 +18,7 @@
 # סבב 518 · 11.12.2026 (לולאה) · בסיס `33a9508a`
 
 - **✓ QQQQQQQQQQ נסגר (מנהל 779)** — נתקף: «יתרה לתשלום (₪)» ⇒ 200 ₪; «סכום ששולם (₪)» מזוהה כ«שולם» (שורה נדחית בשגיאה גלויה כמתוכנן, לא כיתרה); «Balance (USD)» / «Outstanding» ⇒ דחייה גלויה; מטבע זר לא מוסר בנרמול. גם 778 (רמזים קצרים «לא יצאה») נסקר.
-- **🟠 RRRRRRRRRR (גבי חיבורים):** שומר 779 צר — «סכום פתוח», «נותר לתשלום», «חוב פתוח», «Open Amount», «Amount Remaining» עוקפים אותו ⇒ ברוטו נקלט כחוב בשקט. `tests/test_critic_round518_balance_synonyms_slip_guard.py` (xfail strict ×5; --runxfail נכשל על ה-assert).
+- **✓ RRRRRRRRRR (גבי חיבורים) — נסגר במקביל ע״י מנהל 780** (`_BALANCE_LIKE_MORE`, חוסם רק כשבעמודה יש סכום); הבדיקה הפכה לבדיקת שימור (5 עוברות). הממצא: שומר 779 צר — «סכום פתוח», «נותר לתשלום», «חוב פתוח», «Open Amount», «Amount Remaining» עוקפים אותו ⇒ ברוטו נקלט כחוב בשקט. `tests/test_critic_round518_balance_synonyms_slip_guard.py` (xfail strict ×5; --runxfail נכשל על ה-assert).
 
 # סבב 517 · 11.12.2026 (לולאה) · בסיס `4329dc3c`
 

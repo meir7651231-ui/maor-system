@@ -9,6 +9,8 @@
 של 1,000 ₪.
 
 מצופה: התוויות האלה מזוהות כעמודת היתרה, או לפחות נתפסות בשומר (דחייה גלויה) — לא ברוטו בשקט.
+
+נסגר במקביל ע״י מנהל 780 (`_BALANCE_LIKE_MORE` + `_has_amounts`) ⇒ בדיקת שימור.
 """
 from __future__ import annotations
 
@@ -19,7 +21,6 @@ from app.csv_import import parse
 HEADERS = ["סכום פתוח", "נותר לתשלום", "חוב פתוח", "Open Amount", "Amount Remaining"]
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRR: תווית יתרה נפוצה עוקפת את שומר 779 ⇒ ברוטו נקלט כחוב בשקט")
 @pytest.mark.parametrize("balance_header", HEADERS)
 def test_open_amount_synonym_is_not_silently_replaced_by_gross(balance_header):
     raw = ('מספר מסמך,שם לקוח,טלפון,סה"כ,' + balance_header + "\n"
