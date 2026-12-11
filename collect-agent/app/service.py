@@ -379,6 +379,8 @@ _OWNER_ONLY_NOTICES = {
     "inherited_optout": "רק בעל העסק מכריע אם הלקוח שקיבל חשבונית מפרטי קשר שביקשו הסרה הוא אדם אחר.",
     # מנהל 658 (KKKKKKK): «טופל» של עובד/ת היה מוריד לתמיד את ההכרעה «פרטים חדשים אחרי מספר שגוי — לחדש?»
     "wrong_number_new_contact": "רק בעל העסק מכריע אם לחדש תזכורות לפרטים החדשים אחרי «מספר שגוי».",
+    # מנהל 763: מפתח קבוע לסימון ⇒ «טופל» של עובד/ת היה מסתיר לתמיד את השאלה «סומנה שולם בטעות?» (הביטול — של בעל העסק)
+    "paid_mark_still_open": "רק בעל העסק מכריע אם חשבונית שסומנה «שולם» ועדיין פתוחה במקור סומנה בטעות.",
 }
 _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "shared_contact_promise",
                         "shared_contact_plan_request")   # מבקר 233 · 234א
@@ -637,6 +639,17 @@ def csv_not_in_source_text(number: str, label: str) -> str:
     return (f"חשבונית {number} הגיעה מהקובץ (לפני המעבר ל{label}) ולא נמצאה ב{label}. היא לא סומנה כשולמה "
             "ונשארת פתוחה. שולמה? סמנו «שולם». עדיין פתוחה? אשרו מחדש את התזכורת עליה — או הוסיפו אותה "
             f"ב{label}.")
+
+
+PAID_MARK_STILL_OPEN_DAYS = 3   # מנהל 763: «שולם» ידני שהמקור עדיין מציג כפתוח — אחרי כמה ימים שואלים את בעל העסק
+
+
+def paid_mark_still_open_text(number: str, days: int, label: str) -> str:
+    """מנהל 763 (מבקר 326ℹ️): כרטיס לבעל העסק — טהור, בלי סכום/פרטי לקוח מעבר למספר."""
+    return (f"חשבונית {number} סומנה אצלכם «שולם» לפני {days} ימים, וב{label} היא עדיין פתוחה. "
+            f"הכסף נכנס? סגרו אותה גם ב{label} (למשל הפקת קבלה), כדי שהרישומים יתאימו. "
+            "סומנה בטעות? בטבלת החובות לחצו «↺ בטל סימון «שולם»» — היא תחזור לגבייה, ותזכורת תוכן לאישורכם. "
+            "עד אז היא נשארת סגורה אצל גבי ולא נשלחות עליה תזכורות.")
 
 
 def api_from_previous_text(number: str, old: str, new: str) -> str:
@@ -1369,6 +1382,7 @@ class CollectService:
                              if i.status == 0 and i.amount_agorot > 0}
         self._api_contact_idx = None   # מנהל 497
         self._api_join_noted = False
+        marked_open: list[dict] = []   # מנהל 763
         for inv in invoices:
             if _missing_doc_id(inv.external_id):
                 # critic סבב 43: מסמך בלי מזהה (id=null ב-GI, doc_uuid חסר ב-EZcount) ⇒ "" / "ezcount:" /
@@ -1402,6 +1416,13 @@ class CollectService:
                 self.audit("system", "restore_hold_pending_applied", {"customer": cid})
             reopened = None
             was_open = None
+            if source != "csv":
+                # מנהל 763 (מבקר 326ℹ️): «שולם» ידני שהמקור עדיין מציג כפתוח — נאסף, הכרטיס אחרי הלולאה
+                mk = self.db.one("SELECT id, number, owner_paid_at FROM invoices WHERE external_id=? "
+                                 "AND status='closed' AND owner_paid_at IS NOT NULL AND purged_at IS NULL",
+                                 (inv.external_id,))
+                if mk:
+                    marked_open.append(dict(mk))
             if source == "csv":
                 self._csv_contact_moved(inv, cid)
                 reopened = self.db.one("SELECT id, adopted_from FROM invoices WHERE external_id=? "
@@ -1473,6 +1494,7 @@ class CollectService:
         held = self._hold_for_credit_review(review)
         if no_id:
             self._notify_docs_without_id(no_id)
+        self._notify_paid_mark_still_open(marked_open, provider or source)   # מנהל 763
         closed = 0
         if not full:
             self.audit("system", "import", {"source": source, "rows": len(seen)})
@@ -1503,6 +1525,7 @@ class CollectService:
             self.audit("system", "invoices_cancelled_at_source", {"invoices": len(cancelled)})
         if source != "csv":
             self._resolve_mass_vanish()
+            self._resolve_paid_mark_cards(seen, provider)   # מנהל 763: נסגרה גם במקור ⇒ הכרטיס יורד
             self._flag_csv_unmatched(provider or source, seen)
             self._flag_other_provider(provider or source)
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
@@ -2064,6 +2087,60 @@ class CollectService:
                   "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
                   (cust["customer_id"] if cust else None, body, intent, key, _iso(self.clock())))
         self.audit("system", "api_invoice_reopened" if api else "csv_invoice_reopened", {"invoice": iid})
+
+    def _notify_paid_mark_still_open(self, marked: list[dict], provider: str) -> int:
+        """מנהל 763 (מבקר 326ℹ️): בעל העסק סימן «שולם מחוץ למערכת», והמקור ממשיך להחזיר את המסמך כפתוח. לפי התכנון
+        הסנכרון לא פותח אותה — אבל סימון בטעות של חשבונית לא נכונה נשאר שקט לתמיד (החוב ירד מהגבייה ונספר «נגבה»).
+        עכשיו: אחרי `PAID_MARK_STILL_OPEN_DAYS` ימים מהסימון ⇒ כרטיס אחד לסימון (המפתח כולל את רגע הסימון: ביטול
+        וסימון מחדש ⇒ ספירה חדשה). כרטיס שבעל העסק סגר ב«טופל» לא חוזר. רק סנכרון API — קובץ CSV ישן שמציג אותה
+        כפתוחה אינו אות. לא משנה סטטוס, לא פותח חשבונית, לא יוצר תזכורת."""
+        n = 0
+        now = self.clock()
+        label = _src_label(provider)
+        for m in marked:
+            try:
+                days = (now - datetime.fromisoformat(m["owner_paid_at"])).days
+            except (TypeError, ValueError):
+                continue   # זמן סימון לא קריא (naive / פגום) ⇒ לא מנחשים
+            if days < PAID_MARK_STILL_OPEN_DAYS:
+                continue
+            key = f"paid_mark_open:{m['id']}:{m['owner_paid_at']}"
+            if self.db.one("SELECT 1 FROM messages WHERE intent='paid_mark_still_open' AND message_id=?", (key,)):
+                continue
+            cust = self.db.one("SELECT customer_id FROM invoices WHERE id=?", (m["id"],))
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                      "message_id,created_at) VALUES(?,'system','owner',?,'paid_mark_still_open',1,?,?)",
+                      (cust["customer_id"] if cust else None,
+                       paid_mark_still_open_text(m["number"], days, label), key, _iso(now)))
+            self.audit("system", "paid_mark_still_open", {"invoice": m["id"], "days": days})
+            n += 1
+        return n
+
+    def _resolve_paid_mark_cards(self, seen: set | None = None, provider: str | None = None) -> int:
+        """מנהל 763: כרטיס `paid_mark_still_open` יורד לבד כשהשאלה נפתרה — (א) הסימון בוטל (`reopen_invoice`) או
+        הוחלף בסימון אחר; (ב) אחרי סנכרון API **מלא** (`seen` — המזהים שהגיעו פתוחים) המסמך כבר לא פתוח במקור.
+        חשבונית של ספק אחר — העדרה מהסנכרון אינה סגירה ⇒ נשאר. `seen=None` ⇒ רק (א)."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent='paid_mark_still_open' AND message_id IS NOT NULL"):
+            parts = m["message_id"].split(":", 2)
+            try:
+                iid, marked_at = int(parts[1]), parts[2]
+            except (IndexError, ValueError):
+                continue
+            inv = self.db.one("SELECT external_id, status, owner_paid_at FROM invoices WHERE id=?", (iid,))
+            why = None
+            if inv is None or inv["status"] != "closed" or inv["owner_paid_at"] != marked_at:
+                why = "mark_undone"
+            elif seen is not None and inv["external_id"] not in seen \
+                    and (provider is None or _closable_by(provider, inv["external_id"])):
+                why = "closed_at_source"
+            if why is None:
+                continue
+            self.db.x("UPDATE messages SET needs_owner=0 WHERE id=?", (m["id"],))
+            self.audit("system", "paid_mark_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+            n += 1
+        return n
 
     def _in_approved_plan(self, iid: int) -> bool:
         return any(iid in self._plan_invoice_ids(p) for p in self.db.q(
@@ -3310,6 +3387,7 @@ class CollectService:
         self._ledger_paid(iid, inv["external_id"], False, actor)
         self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
         self._restore_paid_claims_resolved_by_mark(inv["customer_id"], inv["owner_paid_at"])
+        self._resolve_paid_mark_cards()   # מנהל 763: הסימון בוטל ⇒ כרטיס «עדיין פתוחה במקור» יורד
         return dict(self._invoice(iid))
 
     def _apply_pending_paid_mark(self, external_id: str) -> None:

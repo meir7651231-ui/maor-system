@@ -25,6 +25,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   legal_hold: 'עצירה משפטית', legal_hold_lift_refused: 'סירוב להסרת עצירה משפטית',
   opt_out: 'הסרה מרשימת התפוצה', opt_out_request: 'בקשת הסרה', owner_opt_out: 'הסרה ע״י בעל העסק',
   pause_expired: 'השהיה הסתיימה', invoice_marked_paid: 'סומן «שולם מחוץ למערכת»', invoice_mark_paid_undone: 'ביטול סימון «שולם»',
+  paid_mark_still_open: 'סומנה «שולם» ועדיין פתוחה במקור', paid_mark_card_resolved: 'כרטיס «עדיין פתוחה במקור» ירד',
   landing_held: 'דף תשלום ללקוח מסומן', pay_click: 'לחיצה על קישור תשלום',
   dsr_opened: 'בקשת עיון/מחיקה נפתחה', dsr_closed: 'בקשת עיון/מחיקה נסגרה', customer_data_export: 'ייצוא מידע על לקוח',
   shared_contact_assigned: 'כתובת משותפת שויכה',
