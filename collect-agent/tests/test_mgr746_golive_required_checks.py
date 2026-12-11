@@ -100,7 +100,11 @@ def test_age_not_checked_when_structure_is_bad(tmp_path):
 # ── מקצה לקצה דרך real_send_blockers ──
 def _write(tmp_path, name, target, ids, started):
     p = tmp_path / name
-    p.write_text(json.dumps({"target": target, "started": started, "checks": _ok(*ids)}, ensure_ascii=False), "utf-8")
+    # מנהל 761: השער דורש גם טביעת קוד זהה לקוד שעל הדיסק
+    from app import codemark
+    code = codemark.code_mark("gi" if target == "sandbox" else "019")
+    p.write_text(json.dumps({"target": target, "started": started, "code": code, "checks": _ok(*ids)},
+                            ensure_ascii=False), "utf-8")
     return str(p)
 
 

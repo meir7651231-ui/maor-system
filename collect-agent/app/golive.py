@@ -12,19 +12,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import config, legal, secretbox
+from . import codemark, config, legal, secretbox
 from .integrations import sms
 
 
 def _report_blocker(path: str | None, *, name: str, want_target: str, how: str,
                     required: tuple[str, ...] = (), max_age_days: int | None = None,
-                    now: datetime | None = None) -> str | None:
+                    now: datetime | None = None, code_mark: str | None = None) -> str | None:
     if not path:
         return f"{name}: אין דוח. {how}"
     p = Path(path)
@@ -80,7 +81,26 @@ def _report_blocker(path: str | None, *, name: str, want_target: str, how: str,
         if age > timedelta(days=max_age_days):
             return (f"{name}: הדוח ישן מדי — רץ ב-{started:%Y-%m-%d}, לפני {age.days} ימים "
                     f"(התוקף {max_age_days} ימים). {how}")
+    # מנהל 761 (ℹ️ של 746): הדוח לא היה קשור לקוד. דוח נקי שרץ לפני תיקון ב-client שחרר גם את הקוד המתוקן,
+    # שאף אחד לא בדק מול הספק. מעכשיו הדוח נושא טביעה של קובצי החיבור (app/codemark.py) והיא חייבת להיות
+    # זהה לקוד שעל הדיסק. None ⇒ לא נבדק (קוראים ישנים של הפונקציה).
+    if code_mark is not None:
+        got = rep.get("code")
+        if not code_mark:
+            return f"{name}: אי אפשר לחשב את טביעת הקוד המקומי (קובץ חיבור חסר או לא נקרא) ⇒ אין למה להשוות את הדוח"
+        if not isinstance(got, str) or not got.strip():
+            return f"{name}: אין בדוח טביעת קוד (code) ⇒ אי אפשר לדעת על איזה קוד הוא רץ. {how}"
+        if got.strip().lower() != code_mark:
+            return (f"{name}: קוד החיבור השתנה מאז שהדוח רץ{_commit_note(rep.get('commit'))} "
+                    f"⇒ הדוח לא מוכיח את הקוד הנוכחי. {how}")
     return None
+
+
+def _commit_note(raw: Any) -> str:
+    """« (הדוח רץ על commit abc1234…)» אם בדוח יש commit תקין; אחרת ריק. ערך מהקובץ ⇒ רק hex מודפס."""
+    if isinstance(raw, str) and re.fullmatch(r"[0-9a-fA-F]{7,64}", raw.strip()):
+        return f" (הדוח רץ על commit {raw.strip()[:12].lower()})"
+    return ""
 
 
 def _parse_started(raw: Any) -> datetime | None:
@@ -137,7 +157,8 @@ def real_send_blockers(settings: config.Settings, *, now: datetime | None = None
                        signoff: Mapping[str, Any] | None = None,
                        verified_019: bool | None = None,
                        allowed_send_modes: set[str] | None = None,
-                       master_keys: str | None = None) -> list[str]:
+                       master_keys: str | None = None,
+                       code_marks: Mapping[str, str] | None = None) -> list[str]:
     """רשימת החוסמים. ריקה ⇒ אפשר להתחיל את שינוי הקוד המכוון למעבר (באישור מאיר)."""
     out: list[str] = []
     modes = config.ALLOWED_SEND_MODES if allowed_send_modes is None else allowed_send_modes
@@ -195,14 +216,17 @@ def real_send_blockers(settings: config.Settings, *, now: datetime | None = None
     if not host or host == "smtp.example" or host.endswith(".example"):
         out.append("מייל: אין שרת SMTP אמיתי (SMTP_HOST). המשתמש והסיסמה ייכנסו דרך secretbox, "
                    "לא כמשתני סביבה גלויים")
+    marks = code_marks if code_marks is not None else {k: codemark.code_mark(k) for k in codemark.CONTRACT_CODE}
     b = _report_blocker(gi_report, name="חשבונית ירוקה", want_target="sandbox",
                         how="מריצים scripts/gi_contract_check.py --sandbox --json <קובץ>",
-                        required=REQUIRED_GI_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now)
+                        required=REQUIRED_GI_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now,
+                        code_mark=marks.get("gi", ""))
     if b:
         out.append(b)
     b = _report_blocker(sms_report, name="019", want_target="019 האמיתי",
                         how="מריצים scripts/sms019_contract_check.py --test-endpoint --json <קובץ>",
-                        required=REQUIRED_019_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now)
+                        required=REQUIRED_019_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now,
+                        code_mark=marks.get("019", ""))
     if b:
         out.append(b)
     return out

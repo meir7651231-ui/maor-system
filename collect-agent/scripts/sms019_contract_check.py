@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import httpx  # noqa: E402
 
+from app.codemark import code_mark, git_commit  # noqa: E402
 from app.config import SafetyError  # noqa: E402
 from app.greeninvoice import is_loopback_url  # noqa: E402
 from app.integrations.base import IntegrationError, SmsMessage, request_preview  # noqa: E402
@@ -68,6 +69,9 @@ class Report:
     checks: list[Check] = field(default_factory=list)
     # מנהל 746: מועד הריצה (כמו ב-gi_contract_check) — שער העלייה דורש דוח עדכני
     started: str = field(default_factory=lambda: time.strftime("%Y-%m-%d %H:%M:%S"))
+    # מנהל 761: על איזה קוד רץ הדוח — שער העלייה משווה את code לקוד שעל הדיסק (app/codemark.py)
+    code: str = field(default_factory=lambda: code_mark("019"))
+    commit: str = field(default_factory=git_commit)
 
     def counts(self) -> dict[str, int]:
         out = dict.fromkeys(("PASS", "GAP", "FAIL", "SKIP"), 0)
@@ -295,6 +299,7 @@ def run_real_test_endpoint(user: str, token: str, sender: str, phone: str) -> Re
 def print_report(rep: Report) -> None:
     icon = {"PASS": "✅", "GAP": "⚠️ ", "FAIL": "❌", "SKIP": "⏭ "}  # nosec B105 — מילון אייקונים לסטטוס, לא סיסמה
     print(f"בדיקת חוזה 019 · יעד: {rep.target} · CONTRACT_VERIFIED_019={rep.contract_verified}")
+    print(f"קוד: {rep.code[:12] or '—'} · commit: {rep.commit[:12] or '—'}")
     for c in rep.checks:
         print(f"{icon[c.status]} {c.status:4} {c.id:22} {c.title}")
         if c.detail:

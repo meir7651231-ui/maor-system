@@ -85,7 +85,10 @@ def _report(tmp_path, name, target, statuses):
     checks = [{"id": r, "status": "PASS"} for r in req]
     checks += [{"id": f"c{i}", "status": s} for i, s in enumerate(statuses)]
     p = tmp_path / name
+    # מנהל 761: וגם טביעת קוד זהה לקוד שעל הדיסק
+    from app import codemark
     p.write_text(json.dumps({"target": target, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+                             "code": codemark.code_mark("gi" if target == "sandbox" else "019"),
                              "checks": checks}))
     return str(p)
 
