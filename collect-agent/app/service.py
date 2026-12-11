@@ -6984,10 +6984,14 @@ class CollectService:
 
     def _log_out(self, cid: int, msg: Message, mid: str, now: datetime) -> None:
         provider, pid = getattr(self.sender, "provider_ids", {}).get(mid, (None, None))
+        # מנהל 764 (מבקר 506 · KKKKKKKKKK): `now` הוא תחילת ריצת ה-dispatch. ריצה שנמשכת (רענון מהמקור לפני כל
+        # שליחה): כשל ספק ב-10:00:20 נרשם ב-audit בשעון האמיתי, ו-SMS שיצא ב-10:00:40 נרשם 10:00:00 — «לפני» הכשל
+        # ⇒ `sms_outage` לא נסגרה והריצה הבאה התריעה «ה-SMS לא יוצאים». ההודעה נרשמת ברגע שיצאה (לא לפני `now`).
+        sent_at = max(now, self.clock())
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,"
                   "created_at,provider,provider_id,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,?)",
                   (cid, "out", msg.channel, redact_tokens(msg.body), mid,
-                   redact_tokens(message_to_json(msg)), _iso(now),
+                   redact_tokens(message_to_json(msg)), _iso(sent_at),
                    provider, pid or None, "sent" if pid else None))
         if pid:
             self._apply_pending_dlr(provider, pid)
