@@ -48,6 +48,7 @@ from .policy import (
     SEND_CUT_CHECK_HE,
     SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
+    SEND_CUT_SHORT_REFUSED_HE,
     TZ,
     invoice_too_old,
 )
@@ -224,12 +225,14 @@ def _decided_he(status: str) -> str:
 _DRAFT_APPROVED_STATES = ("approved", "sending", "sent_dry_run", "sent", "send_unknown")
 
 
-def _draft_decided(status: str, action: str, who=None) -> ValueError:
+def _draft_decided(status: str, action: str, who=None, *, not_sent: bool = False) -> ValueError:
     """הפעלה 147: אותה הכרעה שוב על טיוטה (התשובה אבדה ברשת) ⇒ AlreadyDecided, כמו בתזכורות (146).
     עדיין 409 ובלי שינוי מצב; הממשק מציג «כבר אושר/נסגר» ולא שגיאה. הכרעה הפוכה נשארת סירוב רגיל.
     מנהל 456 (מבקר 280ℹ️ — 275 חלקי): who מוסיף «— על ידי X ב-D.M HH:MM» (מ-decided_by/decided_at)."""
     from .service import AlreadyDecided  # ייבוא מאוחר: service מייבא את inbox
     he = _decided_he(status)
+    if not_sent and status == "send_unknown":   # מנהל 778: הספק סירב ⇒ לא שולחים את בעל העסק ליומנים
+        he = f"הטיוטה כבר אושרה. {SEND_CUT_SHORT_REFUSED_HE}"
     if who is not None:
         he = who(he)
     if action == "approve" and status in _DRAFT_APPROVED_STATES:
@@ -1411,7 +1414,7 @@ class ConversationInbox:
             if dr["decided_by"] == "system:held_amount_changed":   # מנהל 630 (CCCCCC): לא חזרה ב«חידוש»
                 raise ValueError("היתרה של הלקוח השתנתה בזמן ההשהיה (תשלום או עדכון), ולכן הסכום בתשובה כבר "
                                  "לא נכון והיא לא תישלח. אם צריך, תכינו תשובה חדשה")
-            raise _draft_decided(dr["status"], "approve", self._draft_who(dr))
+            raise _draft_decided(dr["status"], "approve", self._draft_who(dr), not_sent=self._cut_not_sent(dr))
         amount_odd = bool(self._amount_check(dr))
         if amount_odd and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "
@@ -1566,6 +1569,11 @@ class ConversationInbox:
         days = max(0, -(-int((deadline - now).total_seconds()) // 86400))
         return {"queued_since": since.astimezone(TZ).date().isoformat(), "queued_days_left": days}
 
+    def _cut_not_sent(self, dr) -> bool:
+        """מנהל 778: השליחה נקטעה והספק סירב (הכרטיס מסומן) ⇒ הסירוב לאישור חוזר אומר «לא יצאה»."""
+        return dr["status"] == "send_unknown" and bool(
+            self.svc.send_cut_not_sent([f"sendunk-draft:{dr['id']}"]))
+
     def _draft_who(self, dr):
         """מנהל 456: מי הכריע על הטיוטה ומתי. רק אושרה/נסגרה ע״י אדם; system:* (הסרה, חלון, הוחלפה) ⇒ בלי ייחוס."""
         if dr["status"] not in _DRAFT_APPROVED_STATES + ("rejected",):
@@ -1578,12 +1586,12 @@ class ConversationInbox:
 
     def _draft_decided_now(self, draft_id: int, action: str) -> ValueError:
         dr = self._get(draft_id)
-        return _draft_decided(dr["status"], action, self._draft_who(dr))
+        return _draft_decided(dr["status"], action, self._draft_who(dr), not_sent=self._cut_not_sent(dr))
 
     def reject_draft(self, draft_id: int, actor: str = "owner") -> dict:
         dr = self._get(draft_id)
         if dr["status"] not in ("pending_approval", "needs_owner", "approved"):
-            raise _draft_decided(dr["status"], "reject", self._draft_who(dr))
+            raise _draft_decided(dr["status"], "reject", self._draft_who(dr), not_sent=self._cut_not_sent(dr))
         if not self.db.update("UPDATE drafts SET status='rejected', decided_at=?, decided_by=? "
                               "WHERE id=? AND status=?",
                               (_iso(self.svc.clock()), actor, draft_id, dr["status"])):   # מבקר 275ב🟠
@@ -1740,7 +1748,7 @@ class ConversationInbox:
                     f"sendunk-draft:{draft_id}", f"sendref:d{draft_id}",
                     ("שליחת תשובה ללקוח נקטעה באמצע, " + SEND_CUT_REFUSED_HE) if isinstance(e, IntegrationError)
                     else ("שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא תישלח שוב אוטומטית. "
-                          + SEND_CUT_CHECK_HE), {"draft": draft_id})
+                          + SEND_CUT_CHECK_HE), {"draft": draft_id}, refused=isinstance(e, IntegrationError))
             logging.getLogger("gabi.sms").warning("draft_send_error %s: %s", draft_id, internal_error(e)[:500])
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": safe[:200]})
             return False

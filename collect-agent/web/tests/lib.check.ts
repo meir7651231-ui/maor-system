@@ -724,7 +724,7 @@ test('הפעלה 137: עמודת «תזכורות» — המועד והערוץ 
   assert.deepEqual(c.lastSent, { at: null, channels: [], unknown: true });
   // critic סבב 53: ניסיון שנקטע ⇒ לא ממציאים 📱 (נפילה ל-reminders.at(-1).channel = 'sms')
   assert.deepEqual(sentChannels(c), []);
-  assert.match(page0(), /lastSent\?\.unknown \? <span[^>]*>\{i\.reminders\.length\} · אחרונה: לא ידוע אם יצאה/);
+  assert.match(page0(), /lastSent\?\.unknown \? <span[^>]*>\{i\.reminders\.length\} · \{cutSentCell\(i\.lastSent\)\.text\}/);
   assert.equal(old.reminders.at(-1)?.at, '2026-11-15');               // שרת ישן: בלי שינוי
   assert.equal(old.lastSent, undefined);
   assert.deepEqual(sentChannels(old), ['sms']);
@@ -2235,4 +2235,39 @@ test('doneRefusal: done:false ⇒ הסיבה מהשרת (או נוסח בריר�
   assert.equal(failPrefix('לא בוצע', doneRefusal({ done: false, reason: why })!), `לא בוצע: ${why}`);
   const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
   assert.match(dash, /const refused = doneRefusal\(res\);\s*if \(refused\) \{ showFail\(failPrefix\('לא בוצע', refused\)\); return; \}/);
+});
+
+test('מנהל 778: שליחה שנקטעה והספק סירב ⇒ «לא יצאה» בתא ובכותרת הכרטיס, בלי הפניה ליומנים', async () => {
+  const { cutSentCell } = await import('../src/lib/stats.ts');
+  const { systemNotices, cutNotSent, CUT_NOT_SENT_TITLE } = await import('../src/lib/notices.ts');
+  // התא: בלי הסימון — הנוסח הישן; עם הסימון — «לא יצאה», ואין «יומן»
+  assert.match(cutSentCell({}).text, /לא ידוע אם יצאה/);
+  assert.match(cutSentCell({}).title, /יומן/);
+  const ns = cutSentCell({ notSent: true });
+  assert.match(ns.text, /לא יצאה — הספק סירב/);
+  assert.doesNotMatch(ns.text + ns.title, /יומן|לא ידוע/);
+  // המיפוי מהשרת
+  const row = (extra: Partial<Dashboard['invoices'][0]>): Dashboard['invoices'][0] => ({
+    invoice_id: 1, number: '1001', customer: 'דנה', phone: '050-1234567', email: 'd@example.com', amount_agorot: 120000, currency: 'ILS',
+    due: '2026-10-01', status: 'open', days_overdue: 45, reminders_sent: 1, customer_block: null,
+    last_reminder: { id: 9, step: 1, status: 'send_unknown', template_key: 'plan_offer', sent_at: null, block_reason: null }, ...extra });
+  const d: Dashboard = { today: '2026-11-15', totals: {} as Dashboard['totals'], invoices: [
+    row({ last_sent: { sent_at: null, channels: [], unknown: true, not_sent: true } }),
+    row({ last_sent: { sent_at: null, channels: [], unknown: true, not_sent: false } }) ] };
+  const [x, y] = fromDashboard(d, []).invoices;
+  assert.equal(x.lastSent?.notSent, true);
+  assert.equal(y.lastSent?.notSent, undefined);
+  // כותרת הכרטיס
+  const card = (payload: string | null, intent = 'send_unknown') => ({ id: 1, customer_id: 1, direction: 'system', channel: 'owner', body: 'גוף', intent, created_at: '2026-11-15T10:00:00+02:00', payload });
+  assert.equal(systemNotices([card('{"not_sent": true}')])[0].title, CUT_NOT_SENT_TITLE);
+  assert.doesNotMatch(CUT_NOT_SENT_TITLE, /יומן/);
+  assert.match(systemNotices([card(null)])[0].title, /לבדוק ביומן היוצאים/);
+  assert.match(systemNotices([card('{פגום')])[0].title, /לבדוק ביומן היוצאים/);
+  assert.equal(cutNotSent(card('{"not_sent": true}', 'send_error')), false);       // רק בכרטיס «נקטעה»
+  // /ui: אותו סימון, אותה כותרת (מהטבלה שנוצרת)
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /i==="send_unknown"&&niNotSent\(r\.payload\)\)k=\{\.\.\.k,title:NT\.cutNotSent\}/);
+  assert.match(ui, /s\.not_sent\?" · אחרונה: לא יצאה — הספק סירב ⚠️"/);
+  assert.match(ui, /r\.status==="send_unknown"&&r\.send_not_sent\?CUT_NOT_SENT:STATUS\[r\.status\]/);
+  assert.ok(ui.includes(JSON.stringify(CUT_NOT_SENT_TITLE)));
 });

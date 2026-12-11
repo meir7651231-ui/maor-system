@@ -185,6 +185,13 @@ export function resendBlockedText(r: Pick<OwnerMsg, 'intent' | 'message_id' | 'r
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
 }
 
+/** מנהל 778: כרטיס «שליחה נקטעה» שהשרת סימן «הספק סירב — לא יצאה» (payload.not_sent) ⇒ כותרת שלא שולחת ליומנים. */
+export const CUT_NOT_SENT_TITLE = 'שליחה נקטעה באמצע — ספק השליחה סירב, ההודעה לא יצאה ללקוח';
+export function cutNotSent(r: Pick<OwnerMsg, 'intent' | 'payload'>): boolean {
+  if (r.intent !== 'send_unknown') return false;
+  try { return JSON.parse(r.payload ?? '{}')?.not_sent === true; } catch { return false; }
+}
+
 function unverifiedEmail(payload?: string | null): boolean {
   try { return JSON.parse(payload ?? '{}')?.email_verified === false; } catch { return false; }
 }
@@ -202,7 +209,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       const stopped = linked.length ? stoppedApprovedLine(r.payload) : '';
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
-      return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
+      return { id: r.id, icon: k.icon, title: cutNotSent(r) ? CUT_NOT_SENT_TITLE : k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
         // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
         ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),

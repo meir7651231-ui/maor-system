@@ -133,5 +133,7 @@ def test_later_send_unknown_is_not_hidden_behind_an_older_sent(api, svc, clock):
 def test_both_uis_show_send_unknown_instead_of_a_date():
     ui = (ROOT / "app/ui.html").read_text(encoding="utf-8")
     assert "s.unknown" in ui and "לא ידוע אם יצאה" in ui
-    assert "lastSent?.unknown" in PAGE and "לא ידוע אם יצאה" in PAGE
+    # מנהל 778: הנוסח עבר ל-cutSentCell (lib/stats.ts) — שם גם «לא יצאה — הספק סירב»
+    assert "lastSent?.unknown" in PAGE and "cutSentCell(i.lastSent).text" in PAGE
+    assert "לא ידוע אם יצאה" in (ROOT / "web/src/lib/stats.ts").read_text(encoding="utf-8")
     assert "unknown: !!ls.unknown" in API

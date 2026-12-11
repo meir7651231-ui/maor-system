@@ -53,6 +53,7 @@ from .policy import (
     SEND_CUT_CHECK_HE,
     SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
+    SEND_CUT_SHORT_REFUSED_HE,
     TZ,
     Policy,
     amount_outlier,
@@ -318,11 +319,13 @@ _NOT_PENDING_HE = {
 }
 
 
-def _not_pending(status: str, action: str, who=None) -> ValueError:
+def _not_pending(status: str, action: str, who=None, *, not_sent: bool = False) -> ValueError:
     """סירוב להכרעה על תזכורת שכבר הוכרעה: נוסח בעברית בלי קוד סטטוס גולמי.
     action = "approve" / "reject". אותה הכרעה שוב ⇒ AlreadyDecided (הממשק מציג «כבר…»).
     מנהל 456 (מבקר 280ℹ️ — 275 חלקי): who = פונקציה שמקבלת את הנוסח ומוסיפה «— על ידי X ב-D.M HH:MM»."""
     he = _NOT_PENDING_HE.get(status, "התזכורת כבר לא ממתינה להכרעה")
+    if not_sent and status == "send_unknown":   # מנהל 778: הספק סירב ⇒ לא שולחים את בעל העסק ליומנים
+        he = f"התזכורת כבר אושרה. {SEND_CUT_SHORT_REFUSED_HE}"
     if who is not None:
         he = who(he)
     if action == "approve" and status in _APPROVED_STATES:
@@ -4800,7 +4803,8 @@ class CollectService:
                 confirm_amount: bool = False, seen_hash: str | None = None) -> dict:
         r = self._reminder(reminder_id)
         if r["status"] != "pending_approval":
-            raise _not_pending(r["status"], "approve", self._reminder_who(reminder_id, r["status"]))
+            raise _not_pending(r["status"], "approve", self._reminder_who(reminder_id, r["status"]),
+                               not_sent=self._cut_not_sent(reminder_id, r["status"]))
         if self._reminder_messages(r["payload"]) is None:
             # מנהל 609: payload פגום ⇒ התצוגה המקדימה מציגה corrupt:true בלי הודעות (603), אבל האישור עבר ⇒ בעל העסק
             # «אישר» הודעה שלא ראה, וריצת השליחה ביטלה אותה בשקט (602). עכשיו: מבוטלת כאן (מותנה במצב), נרשמת ביומן,
@@ -4888,12 +4892,17 @@ class CollectService:
 
     def _not_pending_now(self, reminder_id: int, action: str) -> ValueError:
         st = self._reminder(reminder_id)["status"]
-        return _not_pending(st, action, self._reminder_who(reminder_id, st))
+        return _not_pending(st, action, self._reminder_who(reminder_id, st),
+                            not_sent=self._cut_not_sent(reminder_id, st))
+
+    def _cut_not_sent(self, reminder_id: int, status: str) -> bool:
+        return status == "send_unknown" and bool(self.send_cut_not_sent([f"sendunk:{reminder_id}"]))
 
     def reject(self, reminder_id: int, actor: str = "owner") -> dict:
         r = self._reminder(reminder_id)
         if r["status"] not in ACTIVE:
-            raise _not_pending(r["status"], "reject", self._reminder_who(reminder_id, r["status"]))
+            raise _not_pending(r["status"], "reject", self._reminder_who(reminder_id, r["status"]),
+                               not_sent=self._cut_not_sent(reminder_id, r["status"]))
         if not self.db.update("UPDATE reminders SET status='rejected', decided_at=? WHERE id=? AND status=?",
                               (_iso(self.clock()), reminder_id, r["status"])):   # מבקר 275א🟠
             raise self._not_pending_now(reminder_id, "reject")
@@ -5150,15 +5159,32 @@ class CollectService:
                            "AND needs_owner=1", (card_mid,))
         self.audit("system", "send_unknown_resolved", {**ref, "card_closed": n})
 
-    def _send_cut_card_refused(self, card_mid: str, ref: str, body: str, detail: dict) -> None:
+    # מנהל 778: סימון על הכרטיס עצמו (payload) — «הספק סירב, ההודעה לא יצאה». ממנו נגזרים הרמזים הקצרים
+    # (טבלת החשבוניות, כותרת הכרטיס, סירוב לאישור חוזר), שהמשיכו לשלוח את בעל העסק ליומנים אחרי הסירוב.
+    SEND_CUT_NOT_SENT_PAYLOAD = '{"not_sent": true}'
+
+    def send_cut_not_sent(self, card_mids) -> set[str]:
+        """מנהל 778: אילו מכרטיסי «שליחה נקטעה» (לפי message_id) מסומנים «הספק סירב — לא יצאה». הסימון נשאר
+        גם אחרי «טופל». שאילתה אחת (json_each, בלי SQL דינמי)."""
+        mids = sorted({m for m in card_mids if m})
+        if not mids:
+            return set()
+        return {r["message_id"] for r in self.db.q(
+            "SELECT message_id FROM messages WHERE intent='send_unknown' AND payload=? "
+            "AND message_id IN (SELECT value FROM json_each(?))", (self.SEND_CUT_NOT_SENT_PAYLOAD, json.dumps(mids)))}
+
+    def _send_cut_card_refused(self, card_mid: str, ref: str, body: str, detail: dict, *,
+                               refused: bool = True) -> None:
         """מנהל 777 (מבקר 516 · PPPPPPPPPP): כרטיס «שליחה נקטעה באמצע» נפתח בזמן קריאה איטית לספק (עם «נמסר
         לספק… בלי אישור שיצא», מנהל 775) — ואז הקריאה חזרה בלי שההודעה יצאה, ושורת ה«בדרך» נמחקה. הכרטיס הפתוח
         מקבל את הנוסח הנכון (`body`). עדיין יש שורת «בדרך» של אותה שליחה ⇒ הטענה בכרטיס נכונה — לא נוגעים.
         כרטיס שכבר נסגר / לא קיים ⇒ לא נוגעים ולא רושמים."""
         if self.send_cut_detail(ref):
             return
-        if self.db.update("UPDATE messages SET body=? WHERE message_id=? AND intent='send_unknown' "
-                          "AND needs_owner=1", (body, card_mid)):
+        # מנהל 778: refused=True (הספק סירב) ⇒ הכרטיס מסומן «לא יצאה»; שגיאה אחרת ⇒ בלי סימון («ייתכן שיצאה»).
+        if self.db.update("UPDATE messages SET body=?, payload=? WHERE message_id=? AND intent='send_unknown' "
+                          "AND needs_owner=1",
+                          (body, self.SEND_CUT_NOT_SENT_PAYLOAD if refused else None, card_mid)):
             self.audit("system", "send_unknown_not_sent", detail)
 
     def _recover_stuck_plans(self, now: datetime) -> None:
@@ -7497,6 +7523,7 @@ class CollectService:
                          "hold_with")   # סט #26 q26-10
     DASH_LIST_LAST = ("id", "step", "status", "block_reason", "amount_drift", "queued_reason",
                       "queued_since", "queued_days_left")
+    DASH_LIST_LAST_OPTIONAL = ("send_not_sent",)   # מנהל 778: קיים רק כשנכון ⇒ מועתק רק כשקיים
 
     @staticmethod
     def _queued_age(rem, now: datetime) -> dict:
@@ -7518,7 +7545,9 @@ class CollectService:
             inv = [{k: x[k] for k in self.DASH_LIST_INVOICE} for x in full["invoices"]]
             for x in inv:
                 if x["last_reminder"]:
-                    x["last_reminder"] = {k: x["last_reminder"][k] for k in self.DASH_LIST_LAST}
+                    lr = x["last_reminder"]
+                    x["last_reminder"] = {k: lr[k] for k in self.DASH_LIST_LAST} | {
+                        k: lr[k] for k in self.DASH_LIST_LAST_OPTIONAL if k in lr}
             # critic סבב 150: /ui לא ראה את פקיעת לוח החגים (send_window הושמט) — שני שדות בלבד
             sw = full["send_window"]
             return {"today": full["today"], "trial": full["trial"], "totals": full["totals"], "invoices": inv,
@@ -7556,6 +7585,9 @@ class CollectService:
         # אותו dispatch_hold כמו /dispatch → held (444). פעם אחת לכל הטבלה.
         held = self.dispatch_hold()
         now_dt = self.clock()
+        # מנהל 778: תזכורת שנקטעה והספק סירב לה ⇒ «לא יצאה» (לא «לא ידוע אם יצאה»). שאילתה אחת לכל הטבלה.
+        cut_refused = self.send_cut_not_sent(f"sendunk:{x['id']}" for xs in by_inv.values() for x in xs
+                                             if x["status"] == "send_unknown")
         for r in self.db.q("SELECT i.*, c.name cname, c.phone cphone, c.email cemail, "
                            "c.opted_out, c.disputed, c.paused_reason FROM invoices i "
                            "JOIN customers c ON c.id=i.customer_id ORDER BY i.due, i.id"):
@@ -7587,9 +7619,12 @@ class CollectService:
                 "reminders_sent": sent,
                 "last_sent": None if not ls else {
                     "sent_at": ls["sent_at"], "channels": _channels(ls["message_id"]),
-                    "unknown": ls["status"] == "send_unknown"},
+                    "unknown": ls["status"] == "send_unknown",
+                    # מנהל 778: השדה קיים רק כשנכון (שאר השורות — בלי שינוי)
+                    **({"not_sent": True} if f"sendunk:{ls['id']}" in cut_refused else {})},
                 "last_reminder": None if not last else {
                     "id": last["id"], "step": last["step"], "status": last["status"],
+                    **({"send_not_sent": True} if f"sendunk:{last['id']}" in cut_refused else {}),   # מנהל 778
                     "invoice_ids": list(rids[last["id"]]),
                     "template_key": last["template_key"], "sent_at": last["sent_at"],
                     "block_reason": last["block_reason"],

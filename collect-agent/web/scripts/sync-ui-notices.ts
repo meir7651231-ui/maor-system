@@ -2,7 +2,7 @@
 // שתי טבלאות שנפרדות זו מזו — הטבלה נוצרת מכאן ומוזרקת בין הסמנים. בדיקת סנכרון: tests/ui-notices.check.ts.
 // הרצה: node --experimental-strip-types scripts/sync-ui-notices.ts   (מתוך web/)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { ACT_CARDS, INBOUND_ORPHANS, KIND, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
+import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES } from '../src/lib/cardTags.ts';
 
@@ -10,7 +10,7 @@ export const BEGIN = '/*NOTICES:BEGIN*/';
 export const END = '/*NOTICES:END*/';
 export function noticesData() {
   return { kind: KIND, act: [...ACT_CARDS], orphans: [...INBOUND_ORPHANS], urgent: [...URGENT_ORPHANS],
-    decide: [...UI_DECIDE_IN_APP], ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE,
+    decide: [...UI_DECIDE_IN_APP], ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE, cutNotSent: CUT_NOT_SENT_TITLE,
     badges: BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })) };
 }
 export const block = () => `${BEGIN}\n// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית\nconst NT=${JSON.stringify(noticesData())};\n${END}`;

@@ -70,7 +70,7 @@ def test_chip_ignores_leftover_reapprove_reason_and_marks_drift():
     # פער ⇒ הסימון המיוחד; סיבת REAPPROVE רק על תזכורת ממתינה; אחרת הסטטוס
     assert chip.startswith("const chipOf=r=>r.amount_drift?DRIFT:")
     assert 'REAPPROVE[r.block_reason]&&r.status!=="pending_approval"' in chip
-    assert "STATUS[r.status]||r.status" in chip
+    assert "STATUS[r.status])||r.status" in chip   # מנהל 778: לפניו — «הספק סירב, לא יצאה» (send_not_sent)
     assert 'const DRIFT="הסכום השתנה במקור, תחזור לאישורך"' in SRC
     # התור וטבלת החובות עוברים שניהם דרך chipOf; אין עוד הצגה ישירה של block_reason בלי בדיקת הסטטוס
     assert "${esc(chipOf(r))}" in SRC and ":L?chipOf(L):" in SRC

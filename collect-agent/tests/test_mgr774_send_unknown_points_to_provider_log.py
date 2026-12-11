@@ -97,5 +97,5 @@ def test_ui_labels_point_to_provider_too():
     ui = (ROOT / "app/ui.html").read_text(encoding="utf-8")
     assert PROVIDER in re.search(r'send_unknown:"([^"]*)"', ui).group(1)           # מפת STATUS
     assert PROVIDER in re.search(r'"send_unknown":\{"icon":"[^"]*","title":"([^"]*)"', ui).group(1)   # NT המסונכרן
-    inv = (ROOT / "web/src/pages/Invoices.tsx").read_text(encoding="utf-8")
-    assert PROVIDER in re.search(r'title="(השליחה האחרונה נקטעה באמצע[^"]*)"', inv).group(1)
+    inv = (ROOT / "web/src/lib/stats.ts").read_text(encoding="utf-8")   # מנהל 778: הנוסח עבר ל-cutSentCell
+    assert PROVIDER in re.search(r"title: '(השליחה האחרונה נקטעה באמצע\. [^']*)'", inv).group(1)

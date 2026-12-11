@@ -104,7 +104,7 @@ export interface DashRow {
   amount_agorot: number; currency: string; due: string | null; status: 'open' | 'closed' | string;
   days_overdue: number; reminders_sent: number;
   /** הפעלה 137: התזכורת האחרונה שבאמת יצאה (מתי ובאיזה ערוצים). חסר בשרת ישן. */
-  last_sent?: null | { sent_at: string | null; channels: string[]; unknown?: boolean };
+  last_sent?: null | { sent_at: string | null; channels: string[]; unknown?: boolean; not_sent?: boolean };
   last_reminder: null | { id: number; step: number; status: string; template_key: string; sent_at: string | null; block_reason: string | null;
     /** הפעלה 159: תזכורת מאושרת שהסכום שלה השתנה במקור. חסר בשרת ישן. */ amount_drift?: { was_text: string | null; now_text: string } | null;
     /** מנהל 448: מאושרת וממתינה — למה לא יצאה (trial_expired / restore_hold / outside_window). חסר בשרת ישן. */ queued_reason?: string | null;
@@ -384,7 +384,7 @@ export function fromDashboard(d: Dashboard, pending: PendingRow[]) {
     const channel: Channel = sentChannels.length && !sentChannels.includes('sms') ? 'email' : 'sms';
     const reminders: Reminder[] = Array.from({ length: r.reminders_sent }, (_, i) => ({ at, step: STEP_ORDER[Math.min(i, 3)], channel, status: 'sent' }));
     // critic סבב 53: הניסיון האחרון נקטע (send_unknown) ⇒ לא מציגים תאריך/ערוץ של תזכורת ישנה יותר
-    const lastSent = ls ? { at: at || null, channels: sentChannels, unknown: !!ls.unknown } : undefined;
+    const lastSent = ls ? { at: at || null, channels: sentChannels, unknown: !!ls.unknown, ...(ls.not_sent ? { notSent: true } : {}) } : undefined;
     // הפעלה 160: כמו טבלת החובות ב-/ui — רק לחשבונית פתוחה שהלקוח שלה לא מושהה (שם הסטטוס הוא ההשהיה)
     const drift = r.status === 'open' && !r.customer_block ? r.last_reminder?.amount_drift : null;
     const lr = r.last_reminder;
