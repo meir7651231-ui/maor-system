@@ -7024,6 +7024,14 @@ class CollectService:
         r = self.db.one("SELECT role, active FROM users WHERE id=?", (uid,)) if self._table_exists("users") else None
         return r is not None and bool(r["active"]) and r["role"] == "owner"
 
+    def credit_hold_live(self, customer_id: int | None) -> bool:
+        """מנהל 757: האם «בדקתי — חדש תזכורות» על כרטיס בדיקת הזיכוי עוד רלוונטי — הלקוח מושהה **רק** בגלל
+        credit_review (אותו תנאי ש-resume_customer(expect_reason=…) בודק). חי בקריאה, לא מה-payload של הכרטיס."""
+        if customer_id is None:
+            return False
+        c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (customer_id,))
+        return bool(c and c["paused_reason"] == self.CREDIT_REVIEW and not c["disputed"])
+
     def resume_credit_review(self, mid: int, actor: str = "owner") -> dict:
         """מנהל 756: «בדקתי — חדש תזכורות» ישירות על כרטיס בדיקת הזיכוי. עד עכשיו הכרטיס שלח את בעל העסק לכרטיס
         הלקוח («חידוש») ואז חזרה לכאן («טופל») — שתי תחנות להכרעה אחת. כאן: חידוש ללקוח של הכרטיס **רק** כשההשהיה

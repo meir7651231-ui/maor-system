@@ -1239,6 +1239,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return [dict(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
                            if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
+                # מנהל 757: כרטיס 🧾 ⇒ `credit_hold` חי — /ui מציג «בדקתי — חדש תזכורות» רק בהשהיית credit_review
+                | ({"credit_hold": svc.credit_hold_live(r["customer_id"])}
+                   if r["direction"] == "system" and r["intent"] == svc.CREDIT_REVIEW else {})
                 # מנהל 666 (המשך OOOOOOO): «🔁 שלח שוב» שיידחה ⇒ הכרטיס מציג את ההסבר במקום הכפתור
                 # מנהל 668: חסום ⇒ גם הגוף בלי «כשהתקלה תיפתר — 🔁 שלח שוב» (הכפתור לא מוצג; בלי סתירה)
                 | ({"resend_blocked": rb,

@@ -115,6 +115,11 @@ try {
   ok(await uCard(X.id).count() === 0, '/ui: הכרטיס לא ירד אחרי חידוש');
   ok(await pausedOf(X.customer_id) === null, '/ui: הלקוח נשאר מושהה אחרי חידוש מהכרטיס');
   ok((await cards()).length === 1, '/ui: מספר הכרטיסים בשרת שגוי');
+  // 5) מנהל 757: אחרי טעינה מחדש, הכרטיס של Y (השהיה אחרת) נשאר — בלי «בדקתי — חדש תזכורות», עם «טופל»
+  await u.reload();
+  await uCard(Y.id).waitFor();
+  ok(await uCard(Y.id).getByTestId('ui-notice-credit-resume').count() === 0, '/ui: הכפתור מוצג על לקוח שכבר לא מושהה credit_review');
+  ok(await uCard(Y.id).getByTestId('ui-notice-done').count() === 1, '/ui: «טופל» נעלם מהכרטיס');
 } finally { await b?.close(); srv?.kill(); mock.kill(); }
 ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
 console.log('✓ כרטיס בדיקת זיכוי: «טופל» לבדו מסורב (אמיתי) · «בדקתי — חדש תזכורות» ב-/app ו-/ui מחדש ומוריד את הכרטיס · השהיה אחרת לא משוחררת');

@@ -650,7 +650,7 @@ function niOf(rows){const O=new Set(NT.orphans),U=new Set(NT.urgent);
     const i=r.intent||"",k=NT.kind[i]||{icon:"ℹ️",title:"הודעה מגבי",tone:"info"};
     let b=String(r.body??"");
     if(r.direction==="in"&&niUnverified(r.payload))b=NT.unverified+"\n\n"+b;
-    return {id:r.id,intent:i,cid:r.customer_id,k,body:b}})
+    return {id:r.id,intent:i,cid:r.customer_id,k,body:b,creditHold:r.credit_hold===true}})
     .sort((a,b)=>U.has(b.intent)-U.has(a.intent)||(b.intent==="trial_ending")-(a.intent==="trial_ending")||b.id-a.id)}
 async function loadNotices(){
   try{niItems=niOf(await api("/owner/inbox",{},false));$("#niErr").textContent=""}
@@ -665,7 +665,7 @@ function drawNotices(){const n=niItems.length;$("#ni").hidden=!n&&!$("#niErr").t
     else if(isStaff()&&NT.ownerOnly.includes(i))ctl=`<button type="button" disabled title="רק בעל העסק סוגר את ההתראה הזו">✓ טופל</button>${OWNER_BADGE}`;
     else if(NT.decide.includes(i))ctl=`<a class="pill" href="/app/#/dashboard" data-testid="ui-notice-decide">להכרעה במסך הניהול ←</a>`;
     else ctl=`<button type="button" data-done="${r.id}" data-testid="ui-notice-done"${niBusy!==null?" disabled":""}>✓ טופל</button>`;
-    if(i==="credit_review"&&r.cid!=null)ctl=`<button type="button" data-crr="${r.id}" data-testid="ui-notice-credit-resume"${niBusy!==null?" disabled":""}>בדקתי — חדש תזכורות</button>`+ctl;
+    if(i==="credit_review"&&r.cid!=null&&r.creditHold)ctl=`<button type="button" data-crr="${r.id}" data-testid="ui-notice-credit-resume"${niBusy!==null?" disabled":""}>בדקתי — חדש תזכורות</button>`+ctl;
     return `<li data-nid="${r.id}" data-intent="${esc(i)}" data-testid="ui-notice"${r.k.tone==="warn"?' class="warn"':""}><div class="t"><span aria-hidden="true">${esc(r.k.icon)}</span> ${esc(r.k.title)}</div>
       <div class="b">${esc(r.body)}</div><div class="acts">${acts.join("")}${ctl}</div></li>`}).join("")}
 $("#niList").addEventListener("click",async e=>{const g=e.target.closest("a[data-go]");
