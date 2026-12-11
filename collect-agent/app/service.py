@@ -47,6 +47,7 @@ from .policy import (
     HOLD_HE,
     LANDING_HOLDS,
     MAX_REMINDERS_PER_INVOICE,
+    NEGLIGIBLE_BALANCE_AGOROT,
     OWNER_HOLDS,
     RETENTION_DAYS,
     TZ,
@@ -55,6 +56,7 @@ from .policy import (
     customer_blocked,
     gap_ok,
     invoice_too_old,
+    negligible_balance,
 )
 from .security import clean_client_name, customer_doc_number
 from .sms_push import inforu_dlr_url
@@ -642,6 +644,16 @@ def csv_not_in_source_text(number: str, label: str) -> str:
 
 
 PAID_MARK_STILL_OPEN_DAYS = 3   # מנהל 763: «שולם» ידני שהמקור עדיין מציג כפתוח — אחרי כמה ימים שואלים את בעל העסק
+
+
+def negligible_balance_text(number: str, name: str | None, amount_agorot: int, currency: str | None) -> str:
+    """מנהל 765 (מבקר 340🟡 ZZ): כרטיס לבעל העסק על יתרה זניחה — טהור."""
+    cur = currency or "ILS"
+    return (f"בחשבונית {number} ({name or 'לקוח'}) נשארה יתרה פתוחה של {templates.fmt_amount(amount_agorot, cur)} — "
+            "כנראה שארית עיגול. גבי לא שולחת תזכורת על יתרה של פחות מ-"
+            f"{templates.fmt_amount(NEGLIGIBLE_BALANCE_AGOROT, cur)}. אם זו שארית — סגרו את החשבונית במערכת "
+            "החשבוניות, או סמנו אותה «שולם» בטבלת החובות. אם הסכום שגוי — תקנו אותו במערכת החשבוניות, "
+            "והתזכורת תוכן לאישורכם.")
 
 
 def paid_mark_still_open_text(number: str, days: int, label: str) -> str:
@@ -3623,6 +3635,9 @@ class CollectService:
             if invoice_too_old(r, now.date()):
                 self._notify_too_old(r, cust)   # ר-7: אין שום אוטומציה, רק התראה אחת
                 continue
+            if negligible_balance(r["amount_agorot"]):
+                self._notify_negligible(r, cust)   # מנהל 765 (מבקר 340 ZZ): שארית עיגול ⇒ כרטיס, לא תזכורת
+                continue
             if r["due"]:
                 cands.append(r)
             else:   # critic סבב 25: בלי שום תאריך ⇒ לא מתזמנים, אבל גם לא שותקים
@@ -3907,6 +3922,22 @@ class CollectService:
                   (cust["id"], self._too_old_text(inv_row, cust), key,
                    _iso(self.clock())))
         self.audit("system", "manual_only_old", {"invoice": inv_row["id"]})
+
+    def _notify_negligible(self, inv_row, cust) -> None:
+        """מנהל 765 (מבקר 340🟡 ZZ): חשבונית פתוחה עם יתרה מתחת ליחידת מטבע אחת (0.01 ₪ / 0.50 ₪ — שארית עיגול
+        מהמקור) קיבלה תזכורת «חשבונית 1001 ע"ס 0.01 ₪ טרם סומנה כשולמה». עכשיו: לא נכנסת לתזכורת (גם לא מאוחדת),
+        תזכורת פעילה שכוללת אותה מבוטלת (הנוסח כבר לא נכון; התכנון בונה מחדש על השאר), וכרטיס אחד לחשבונית
+        לבעל העסק. לא סוגרת את החשבונית ולא משנה סכום — ההכרעה אצל בעל העסק, במקור."""
+        self._cancel_invoice(inv_row["id"], "negligible_balance")
+        key = f"tiny:{inv_row['id']}"
+        if self.db.one("SELECT 1 FROM messages WHERE intent='negligible_balance' AND message_id=?", (key,)):
+            return
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                  "message_id,created_at) VALUES(?,'system','owner',?,'negligible_balance',1,?,?)",
+                  (cust["id"], negligible_balance_text(inv_row["number"], cust["name"], inv_row["amount_agorot"],
+                                                       inv_row["currency"]), key, _iso(self.clock())))
+        self.audit("system", "negligible_balance", {"invoice": inv_row["id"],
+                                                    "amount_agorot": inv_row["amount_agorot"]})
 
     @staticmethod
     def _too_old_text(inv_row, cust) -> str:
@@ -4636,6 +4667,13 @@ class CollectService:
                                             "בהגדרות (או החליפו את השם), והתזכורת תשתחרר",
                               NAME_BLOCK: NAME_BLOCK_HE,
                               }[r["block_reason"]])
+        tiny = [i for i in invs if negligible_balance(i["amount_agorot"])]
+        if tiny:
+            # מנהל 765 (מבקר 340 ZZ): היתרה ירדה לשארית עיגול אחרי שהטיוטה נבנתה (רענון/סנכרון) — לא מאשרים דרישה
+            # על אגורות. התכנון הבא מבטל את הטיוטה, מציג כרטיס «יתרה זניחה» ובונה תזכורת על מה שנשאר.
+            raise ValueError(f"בחשבונית {tiny[0]['number']} נשארה יתרה זניחה "
+                             f"({templates.fmt_amount(tiny[0]['amount_agorot'], tiny[0]['currency'] or 'ILS')}) — "
+                             "גבי לא שולחת תזכורת על שארית עיגול. סגרו אותה במערכת החשבוניות או סמנו «שולם»")
         # הפעלה 123: נבדק מחדש על הסכומים של עכשיו (גם אחרי בנייה מחדש, כש-block_reason הוא amount_changed)
         if self._amount_outliers(invs) and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "

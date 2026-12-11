@@ -67,6 +67,17 @@ def invoice_too_old(r, today: date) -> bool:
     """ר-7: חשבונית (לפי תאריך ההנפקה, אחרת המועד) מעל 3 שנים ⇒ טיפול ידני בלבד."""
     born = r["issued"] or r["due"]
     return bool(born) and (today - date.fromisoformat(born)).days > MANUAL_ONLY_AFTER_DAYS
+# מנהל 765 (מבקר 340🟡 ZZ): יתרה זניחה מהמקור (שארית עיגול — 0.01 ₪ / 0.50 ₪) אינה חוב שמזכירים עליו.
+# מתחת ליחידת מטבע אחת (100 אגורות / סנטים) ⇒ אין תזכורת, רק כרטיס לבעל העסק. הסף — הכרעת בעלים; ברירת מחדל שמרנית.
+NEGLIGIBLE_BALANCE_AGOROT = 100
+
+
+def negligible_balance(amount_agorot) -> bool:
+    """טהור. יתרה חיובית מתחת לסף ⇒ True. 0 / שלילי / לא מספר ⇒ False (מטופלים במקומות אחרים)."""
+    return isinstance(amount_agorot, int) and not isinstance(amount_agorot, bool) \
+        and 0 < amount_agorot < NEGLIGIBLE_BALANCE_AGOROT
+
+
 # הפעלה 123: סכום חריג פי 50 ומעלה מהרגיל ללקוח (חציון חשבוניותיו האחרות, אותו מטבע, ≥2) = כנראה
 # נקודה עשרונית במקום הלא נכון (12,000 במקום 120). לא שולחים בלי אישור מפורש של בעל העסק.
 AMOUNT_OUTLIER_FACTOR = 50
