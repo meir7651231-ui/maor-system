@@ -4986,10 +4986,12 @@ class CollectService:
                     if why:
                         gated.add(why)
                         continue
+                    pend = self._log_out_begin(cust["id"], msg, now, f"sendref:r{r['id']}")
                     try:
                         mid = self.sender.send(msg)
                     except IntegrationError as e:
                         # כל ספקי הערוץ נכשלו (019 ⇒ InforU) ⇒ לא מסמנים "נשלח" ⇒ ננסה בסבב הבא
+                        self._log_out_abort(pend)
                         self.note_sms_failure(e)
                         self.audit("system", "send_failed", {"reminder": r["id"],
                                                              "channel": msg.channel,
@@ -4997,7 +4999,7 @@ class CollectService:
                         failed = True
                         continue
                     ids.append(mid)
-                    self._log_out(cust["id"], msg, mid, now)
+                    self._log_out(cust["id"], msg, mid, now, pend)
                 if failed and not ids:
                     # שום הודעה לא יצאה ⇒ משחררים את התפיסה, וננסה בסבב הבא.
                     # מנהל 471: מותנה ב-sending. אם בינתיים _recover_stuck_sends סימן send_unknown ופתח לבעל העסק
@@ -5580,7 +5582,8 @@ class CollectService:
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (inv["customer_id"] if inv else None,
                        f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע. ייתכן שחלק "
-                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE,
+                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                       + self.send_cut_detail(f"sendref:r{r['id']}"),
                        f"sendunk:{r['id']}", _iso(now)))
             self.audit("system", "send_unknown", {"reminder": r["id"]})
 
@@ -7178,25 +7181,65 @@ class CollectService:
                           subject=f"תשובה מ-{self.s.business_name}", unsubscribe_url=unsub)
         if self.gate(cust, channel, msg.to):
             return None
+        pend = self._log_out_begin(cust["id"], msg, now, "sendref:reply")
         try:
             mid = self.sender.send(msg)
         except IntegrationError as e:
+            self._log_out_abort(pend)
             self.note_sms_failure(e)
             raise
-        self._log_out(cust["id"], msg, mid, now)
+        self._log_out(cust["id"], msg, mid, now, pend)
         return mid
 
-    def _log_out(self, cid: int, msg: Message, mid: str, now: datetime) -> None:
+    # מנהל 775 (ה«לידיעה» של 774): ההודעה נרשמה ב-messages רק **אחרי** שהספק ענה ⇒ נפילת תהליך באמצע הקריאה
+    # לספק = ההודעה אולי יצאה ואין לה שום זכר במאגר. עכשיו נרשמת שורת «בדרך» (OUT_PENDING) **לפני** הקריאה:
+    # הספק ענה ⇒ אותה שורה הופכת לשורת 'out' הרגילה (אותם שדות בדיוק כמו קודם); הספק סירב ⇒ השורה נמחקת
+    # (לא יצאה); נפילה ⇒ השורה נשארת, וכרטיס «שליחה נקטעה באמצע» אומר לבעל העסק איזו הודעה נמסרה לספק ומתי.
+    # direction נפרד בכוונה: כל מי שקורא שורות 'out' (השבתת SMS, ערוצי «נשלח», שיוך תשובה נכנסת, DLR, bounce) לא רואה
+    # שורת «בדרך» — אחרי נפילה ההתנהגות שלהם זהה לקודם (אז לא הייתה שורה בכלל).
+    OUT_PENDING = "out_pending"
+
+    def _log_out_begin(self, cid: int, msg: Message, now: datetime, ref: str) -> int:
+        return self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,created_at) "
+                         "VALUES(?,?,?,?,?,?,?)",
+                         (cid, self.OUT_PENDING, msg.channel, redact_tokens(msg.body), ref,
+                          redact_tokens(message_to_json(msg)), _iso(max(now, self.clock()))))
+
+    def _log_out_abort(self, pending: int) -> None:
+        """הספק סירב / כל הספקים נכשלו ⇒ ההודעה לא יצאה ⇒ שורת ה«בדרך» נמחקת (רק אם היא עדיין «בדרך»)."""
+        self.db.x("DELETE FROM messages WHERE id=? AND direction=?", (pending, self.OUT_PENDING))
+
+    def send_cut_detail(self, ref: str) -> str:
+        """לכרטיס «שליחה נקטעה באמצע»: מה נמסר לספק ולא התקבל עליו אישור, לפי שורות ה«בדרך» של אותה שליחה.
+        אין שורות (נפילה בין הודעות / שליחה מלפני מנהל 775) ⇒ '' — לא טוענים כלום."""
+        parts = []
+        for m in self.db.q("SELECT channel, created_at FROM messages WHERE direction=? AND message_id=? "
+                           "ORDER BY id", (self.OUT_PENDING, ref)):
+            what = "הודעת SMS" if m["channel"] == "sms" else "מייל"
+            at = _dt(m["created_at"])
+            parts.append(f"{what} ({at.astimezone(TZ).strftime('%H:%M')})" if at else what)
+        if not parts:
+            return ""
+        return (" לפי הרישום של גבי, ברגע הקטיעה נמסר לספק: " + " · ".join(parts) +
+                " — בלי אישור שיצא. זו ההודעה לחפש ביומן של הספק.")
+
+    def _log_out(self, cid: int, msg: Message, mid: str, now: datetime, pending: int | None = None) -> None:
         provider, pid = getattr(self.sender, "provider_ids", {}).get(mid, (None, None))
         # מנהל 764 (מבקר 506 · KKKKKKKKKK): `now` הוא תחילת ריצת ה-dispatch. ריצה שנמשכת (רענון מהמקור לפני כל
         # שליחה): כשל ספק ב-10:00:20 נרשם ב-audit בשעון האמיתי, ו-SMS שיצא ב-10:00:40 נרשם 10:00:00 — «לפני» הכשל
         # ⇒ `sms_outage` לא נסגרה והריצה הבאה התריעה «ה-SMS לא יוצאים». ההודעה נרשמת ברגע שיצאה (לא לפני `now`).
         sent_at = max(now, self.clock())
-        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,"
-                  "created_at,provider,provider_id,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                  (cid, "out", msg.channel, redact_tokens(msg.body), mid,
-                   redact_tokens(message_to_json(msg)), _iso(sent_at),
-                   provider, pid or None, "sent" if pid else None))
+        # מנהל 775: שורת ה«בדרך» של ההודעה הזאת הופכת לשורת השליחה. לא נמצאה (נמחקה / אין) ⇒ INSERT כמו קודם.
+        if pending is None or self.db.update(
+                "UPDATE messages SET direction='out', message_id=?, created_at=?, provider=?, provider_id=?, "
+                "delivery_status=? WHERE id=? AND direction=?",
+                (mid, _iso(sent_at), provider, pid or None, "sent" if pid else None,
+                 pending, self.OUT_PENDING)) != 1:
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,"
+                      "created_at,provider,provider_id,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (cid, "out", msg.channel, redact_tokens(msg.body), mid,
+                       redact_tokens(message_to_json(msg)), _iso(sent_at),
+                       provider, pid or None, "sent" if pid else None))
         if pid:
             self._apply_pending_dlr(provider, pid)
 

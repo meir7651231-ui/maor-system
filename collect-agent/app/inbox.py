@@ -1672,7 +1672,8 @@ class ConversationInbox:
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (r["customer_id"], "שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא "
-                       "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE,
+                       "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                       + self.svc.send_cut_detail(f"sendref:d{r['id']}"),
                        f"sendunk-draft:{r['id']}", _iso(self.svc.clock())))
             self.svc.audit("system", "send_unknown", {"draft": r["id"]})
 
@@ -1711,9 +1712,11 @@ class ConversationInbox:
         now = self.svc.clock()
         if not self._claim_draft(draft_id):
             return False   # critic סבב 40: אישור ו-flush במקביל / ריצה אחרת — רק אחד שולח
+        pend = self.svc._log_out_begin(cust["id"], msg, now, f"sendref:d{draft_id}")   # מנהל 775: «בדרך»
         try:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
+            self.svc._log_out_abort(pend)
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             # הכרעת ראש צוות 8.12: לבעל העסק (כרטיס + audit) בלי שמות ספקים; השמות — ביומן השרת בלבד
             safe = owner_safe(str(e))
@@ -1723,7 +1726,7 @@ class ConversationInbox:
             logging.getLogger("gabi.sms").warning("draft_send_error %s: %s", draft_id, internal_error(e)[:500])
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": safe[:200]})
             return False
-        self.svc._log_out(cust["id"], msg, mid, now)
+        self.svc._log_out(cust["id"], msg, mid, now, pend)
         # מנהל 469: השליחה נתקעה מעל CLAIM_STALE ⇒ _recover_stuck_drafts כבר סימן send_unknown ופתח לבעל העסק
         # כרטיס «נקטעה, בדקו ביומן היוצאים» — ואז השליחה חזרה בהצלחה. הסימון נשאר בלי תנאי (ההודעה יצאה —
         # זו האמת), אבל מעבר send_unknown ⇒ sent_dry_run נתפס קודם ומוריד את הכרטיס (אחרת בעל העסק בודק/שולח ידנית).
