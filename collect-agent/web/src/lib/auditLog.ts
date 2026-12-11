@@ -18,7 +18,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   approve: 'תזכורת אושרה', reject: 'תזכורת נדחתה', dispatch_dry_run: 'שליחה (dry-run)',
   draft_approved: 'תשובה ללקוח אושרה', draft_rejected: 'תשובה ללקוח נדחתה', draft_sent_dry_run: 'תשובה נשלחה (dry-run)',
   draft_send_error: 'שליחת תשובה נכשלה', draft_stale: 'תשובה התיישנה', send_failed: 'שליחה נכשלה',
-  send_unknown: 'לא ידוע אם נשלח', send_unknown_resolved: 'מצב שליחה הוכרע',
+  send_unknown: 'לא ידוע אם נשלח', send_unknown_resolved: 'מצב שליחה הוכרע', send_unknown_not_sent: 'שליחה שנקטעה — הספק סירב, לא יצאה',
   max_reminders_reached: 'הגיע למקסימום תזכורות', conversation: 'הודעה מלקוח',
   customer_hold: 'לקוח סומן (השהיה)', resume_customer: 'חידוש תזכורות ללקוח',
   owner_hold_send_refused: 'עובד/ת נחסם/ה משליחה ללקוח מסומן', owner_hold_resume_refused: 'עובד/ת נחסם/ה מחידוש לקוח מסומן',

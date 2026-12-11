@@ -40,8 +40,17 @@ from .conversation import (
     summary_name,
     writes_english,
 )
+from .integrations.base import IntegrationError
 from .llm import load_classifier
-from .policy import HOLD_HE, OWNER_HOLDS, SEND_CUT_CHECK_HE, SEND_CUT_SHORT_HE, TZ, invoice_too_old
+from .policy import (
+    HOLD_HE,
+    OWNER_HOLDS,
+    SEND_CUT_CHECK_HE,
+    SEND_CUT_REFUSED_HE,
+    SEND_CUT_SHORT_HE,
+    TZ,
+    invoice_too_old,
+)
 
 # critic 3.6.7 / סבב 169: מקור יחיד לאזהרת מייל לא מאומת (טיוטה ישירה וטיוטה אחרי שיוך כרטיס)
 UNVERIFIED_EMAIL_NOTE = " ⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח."
@@ -1720,9 +1729,18 @@ class ConversationInbox:
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             # הכרעת ראש צוות 8.12: לבעל העסק (כרטיס + audit) בלי שמות ספקים; השמות — ביומן השרת בלבד
             safe = owner_safe(str(e))
-            self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {safe[:160]}",
-                                intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
-                                body=f"הטיוטה לא נשלחה: {safe[:160]}{RESEND_HINT}")
+            dropped = self._drop_approved(
+                draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {safe[:160]}",
+                intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
+                body=f"הטיוטה לא נשלחה: {safe[:160]}{RESEND_HINT}")
+            if not dropped:
+                # מנהל 777 (מבקר 516 · PPPPPPPPPP): הקריאה האיטית כבר סומנה send_unknown ונפתח כרטיס «נמסר לספק»;
+                # עכשיו ידוע שלא יצאה (סירוב ספק) / אין עוד רישום שנמסרה (שגיאה אחרת) ⇒ הכרטיס מתעדכן בהתאם.
+                self.svc._send_cut_card_refused(
+                    f"sendunk-draft:{draft_id}", f"sendref:d{draft_id}",
+                    ("שליחת תשובה ללקוח נקטעה באמצע, " + SEND_CUT_REFUSED_HE) if isinstance(e, IntegrationError)
+                    else ("שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא תישלח שוב אוטומטית. "
+                          + SEND_CUT_CHECK_HE), {"draft": draft_id})
             logging.getLogger("gabi.sms").warning("draft_send_error %s: %s", draft_id, internal_error(e)[:500])
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": safe[:200]})
             return False

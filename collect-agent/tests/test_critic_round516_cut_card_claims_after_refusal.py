@@ -16,14 +16,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
-
 from app.integrations.base import IntegrationError
 
 PENDING = "out_pending"
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPP: כרטיס «נקטעה» ממשיך לטעון «נמסר לספק» אחרי שהספק סירב")
+# תוקן במנהל 777: סירוב אחרי פתיחת הכרטיס ⇒ הכרטיס מתעדכן ל«הספק סירב — לא יצאה» (ראו test_mgr777).
 def test_cut_card_stops_claiming_handoff_after_provider_refusal(svc, clock):
     svc.sync()
     rid = svc.plan()[0]

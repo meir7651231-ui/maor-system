@@ -51,6 +51,7 @@ from .policy import (
     OWNER_HOLDS,
     RETENTION_DAYS,
     SEND_CUT_CHECK_HE,
+    SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
     TZ,
     Policy,
@@ -5023,6 +5024,14 @@ class CollectService:
                         cur = self.db.one("SELECT status FROM reminders WHERE id=?", (r["id"],))
                         self.audit("system", "send_release_skipped",
                                    {"reminder": r["id"], "status": cur["status"] if cur else None})
+                        if cur and cur["status"] == "send_unknown":
+                            # מנהל 777 (מבקר 516 · PPPPPPPPPP): הכרטיס שנפתח בזמן הקריאה האיטית טוען «נמסר לספק»;
+                            # הספק סירב לכל ההודעות ⇒ שום דבר לא יצא ⇒ הכרטיס אומר את זה (התזכורת נשארת send_unknown).
+                            inv = self._invoice(r["invoice_id"])
+                            self._send_cut_card_refused(
+                                f"sendunk:{r['id']}", f"sendref:r{r['id']}",
+                                f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע, "
+                                + SEND_CUT_REFUSED_HE, {"reminder": r["id"]})
                     continue
                 if stopped and ids:
                     self.audit("system", "dispatch_stopped_midway", {"reminder": r["id"], "reason": stopped,
@@ -5140,6 +5149,17 @@ class CollectService:
         n = self.db.update("UPDATE messages SET needs_owner=0 WHERE message_id=? AND intent='send_unknown' "
                            "AND needs_owner=1", (card_mid,))
         self.audit("system", "send_unknown_resolved", {**ref, "card_closed": n})
+
+    def _send_cut_card_refused(self, card_mid: str, ref: str, body: str, detail: dict) -> None:
+        """מנהל 777 (מבקר 516 · PPPPPPPPPP): כרטיס «שליחה נקטעה באמצע» נפתח בזמן קריאה איטית לספק (עם «נמסר
+        לספק… בלי אישור שיצא», מנהל 775) — ואז הקריאה חזרה בלי שההודעה יצאה, ושורת ה«בדרך» נמחקה. הכרטיס הפתוח
+        מקבל את הנוסח הנכון (`body`). עדיין יש שורת «בדרך» של אותה שליחה ⇒ הטענה בכרטיס נכונה — לא נוגעים.
+        כרטיס שכבר נסגר / לא קיים ⇒ לא נוגעים ולא רושמים."""
+        if self.send_cut_detail(ref):
+            return
+        if self.db.update("UPDATE messages SET body=? WHERE message_id=? AND intent='send_unknown' "
+                          "AND needs_owner=1", (body, card_mid)):
+            self.audit("system", "send_unknown_not_sent", detail)
 
     def _recover_stuck_plans(self, now: datetime) -> None:
         """critic סבב 76: הסדר שנשאר `approving` (התהליך נהרג באמצע אישור; ה-finally לא רץ) היה תקוע לתמיד:
