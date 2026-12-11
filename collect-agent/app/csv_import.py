@@ -385,6 +385,14 @@ def _columns(cells: list[str]) -> dict[str, int]:
             if name.lower() in head:
                 idx[key] = head.index(name.lower())
                 break
+    if "amount" not in idx:
+        # מנהל 783: שם סכום-מסמך מורחב («סה"כ לתשלום», «סך הכל», «Grand Total») כשאין עמודה בשם מדויק —
+        # הראשונה לפי סדר הקובץ. כמה כאלה עם ערכים שונים ⇒ `_two_totals` דוחה. נחשבת סכום המסמך, לא יתרה.
+        used = set(idx.values())
+        for i, h in enumerate(cells):
+            if i not in used and _total_like(h):
+                idx["amount"] = i
+                break
     if "paid" not in idx:
         used = set(idx.values())
         for i, h in enumerate(head):
