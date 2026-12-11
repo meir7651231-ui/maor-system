@@ -6050,15 +6050,27 @@ class CollectService:
             items = [i | {"pay_url": None, "amount_agorot": 0, "amount": "", "due": None} for i in items]
         total = sum(i["amount_agorot"] for i in items)
         links = {i["pay_url"] for i in items}
-        return {"code": code, "business": self.s.business_name, "number": inv["number"],
-                "amount": "" if held else templates.fmt_amount(inv["amount_agorot"], inv["currency"]),
+        # מנהל 782 (מבקר 519 SSSSSSSSSS): חשבונית הקוד נסגרה אבל נשארו חשבוניות פתוחות מאותה תזכורת מאוחדת ⇒
+        # המספר, הסכום, המועד וקישור התשלום הם של הפתוחה הראשונה — לא של זו ששולמה.
+        shown = items[0] if items and inv["status"] != "open" else None
+        if shown is not None:
+            number, amount, due, pay_url = shown["number"], shown["amount"], shown["due"], shown["pay_url"]
+            shown_agorot = shown["amount_agorot"]
+        else:
+            number = inv["number"]
+            amount = "" if held else templates.fmt_amount(inv["amount_agorot"], inv["currency"])
+            due = None if held or _estimated(inv) else inv["due"]
+            pay_url = self._payment_link(inv) if inv["status"] == "open" and not held else None
+            shown_agorot = 0 if held else inv["amount_agorot"]
+        return {"code": code, "business": self.s.business_name, "number": number,
+                "amount": amount, "amount_agorot": shown_agorot,
                 # גבי משפט (הגנת הצרכן §2): מועד **מוערך** (אין מועד במסמך; הנפקה+30) לא מוצג לחייב כמועד התשלום —
                 # הוא כלי פנימי של בעל העסק. מועד מהמסמך או שבעל העסק קבע ⇒ מוצג כרגיל.
-                "due": None if held or _estimated(inv) else inv["due"], "open": bool(items),
+                "due": due, "open": bool(items),
                 # מנהל 457: קישור שנשלח לכתובת קודמת שכבר נחסמה ⇒ «הופסקו» עבור מי שלחץ
                 "opted_out": bool(cust["opted_out"]) or self._targets_suppressed(
                     self._stale_link_targets(cust, self._code_sent_hashes(cust["id"], code))),
-                "pay_url": self._payment_link(inv) if inv["status"] == "open" and not held else None,
+                "pay_url": pay_url,
                 "held": held,
                 # critic 15.1/2.12: הודעה מאוחדת ⇒ העמוד מפרט את כל החשבוניות שבה, עם סה״כ
                 "invoices": [{k: v for k, v in i.items() if k != "pay_url"}
@@ -7767,7 +7779,7 @@ class CollectService:
         info = self.landing(code)
         inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,))
         return {"code": code, "business": info["business"], "number": info["number"],
-                "amount": info["amount"], "amount_agorot": 0 if info["held"] else inv["amount_agorot"],
+                "amount": info["amount"], "amount_agorot": info.get("amount_agorot", 0),
                 "currency": inv["currency"], "due": info["due"], "open": info["open"],
                 "opted_out": info["opted_out"], "can_pay": bool(info["pay_url"]),
                 "invoices": info["invoices"], "count": info["count"],

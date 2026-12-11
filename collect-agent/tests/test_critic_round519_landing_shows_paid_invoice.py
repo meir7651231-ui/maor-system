@@ -14,12 +14,10 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 from app.main import landing_page
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSS: /p מציג חשבונית ששולמה (1001, 1,200 ₪) כחוב פתוח")
+# נסגר במנהל 782 — בדיקת שימור
 def test_landing_after_partial_merged_payment_shows_the_open_invoice(svc, fake_gi):
     from tests.conftest import gi_doc
     fake_gi.docs.append(gi_doc(5, client_id="cl1", amount="300.00", due="2026-10-15"))
