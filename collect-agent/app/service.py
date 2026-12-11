@@ -646,6 +646,10 @@ def csv_not_in_source_text(number: str, label: str) -> str:
 PAID_MARK_STILL_OPEN_DAYS = 3   # מנהל 763: «שולם» ידני שהמקור עדיין מציג כפתוח — אחרי כמה ימים שואלים את בעל העסק
 
 
+# מנהל 768: סימון ב-messages.payload — הכרטיס ירד לבד (לא «טופל» של בעל העסק) ⇒ מותר לפתוח אותו מחדש
+_NEGLIGIBLE_AUTO_RESOLVED = '{"auto_resolved": true}'
+
+
 def negligible_balance_text(number: str, name: str | None, amount_agorot: int, currency: str | None) -> str:
     """מנהל 765 (מבקר 340🟡 ZZ): כרטיס לבעל העסק על יתרה זניחה — טהור."""
     cur = currency or "ILS"
@@ -1540,6 +1544,7 @@ class CollectService:
             self._resolve_paid_mark_cards(seen, provider)   # מנהל 763: נסגרה גם במקור ⇒ הכרטיס יורד
             self._flag_csv_unmatched(provider or source, seen)
             self._flag_other_provider(provider or source)
+        self._resolve_negligible_cards()   # מנהל 768: הסכום תוקן / נסגרה במקור ⇒ הכרטיס יורד כבר בסנכרון
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
@@ -3324,6 +3329,7 @@ class CollectService:
                 done["already_closed"].append(iid)
                 continue
             self._cancel_invoice(iid, "owner_marked_paid")
+            self._resolve_negligible_cards(iid)   # מנהל 768
             # מנהל 591: אותו מסלול כמו «שולם» מהדשבורד — יומן השלילות (שורד שחזור, 579) + כרטיס «שילמתי» (284)
             self._ledger_paid(iid, invs[iid]["external_id"], True, actor)
             self._resolve_paid_claims_closed_at_source(invs[iid]["customer_id"], "paid_claim_confirmed_by_owner")
@@ -3368,6 +3374,7 @@ class CollectService:
                               (now, now, now, iid)):   # critic 157
             raise ValueError("החשבונית כבר לא פתוחה")
         self._cancel_invoice(iid, "owner_marked_paid")
+        self._resolve_negligible_cards(iid)   # מנהל 768: «שולם» על שארית העיגול ⇒ כרטיס «יתרה זניחה» יורד מיד
         self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
@@ -3499,6 +3506,7 @@ class CollectService:
         dsr.sweep(self)   # בקשות עיון/תיקון/מחיקה: התראה 5 ימים לפני המועד ובאיחור
         self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
         self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
+        self._resolve_negligible_cards()   # מנהל 768: כרטיס «יתרה זניחה» שכבר לא נכון יורד (ניקוי פנימי, לא שליחה)
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
@@ -3930,14 +3938,54 @@ class CollectService:
         לבעל העסק. לא סוגרת את החשבונית ולא משנה סכום — ההכרעה אצל בעל העסק, במקור."""
         self._cancel_invoice(inv_row["id"], "negligible_balance")
         key = f"tiny:{inv_row['id']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent='negligible_balance' AND message_id=?", (key,)):
+        text = negligible_balance_text(inv_row["number"], cust["name"], inv_row["amount_agorot"], inv_row["currency"])
+        old = self.db.one("SELECT id, body, needs_owner, payload FROM messages WHERE intent='negligible_balance' "
+                          "AND message_id=? ORDER BY id LIMIT 1", (key,))
+        if old:
+            # מנהל 768 (מבקר 509 NNNNNNNNNN): כרטיס פתוח ⇒ הנוסח עוקב אחרי היתרה של עכשיו (0.50 ⇒ 0.30). כרטיס שירד
+            # **לבד** (הסכום תוקן / נסגרה) והיתרה שוב זניחה ⇒ נפתח מחדש — אחרת החשבונית נשארת בלי תזכורת ובלי כרטיס.
+            # «טופל» של בעל העסק (בלי הסימון ב-payload) נשאר סופי, כמו קודם.
+            if old["needs_owner"]:
+                if old["body"] != text:
+                    self.db.x("UPDATE messages SET body=? WHERE id=?", (text, old["id"]))
+            elif old["payload"] == _NEGLIGIBLE_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", "negligible_balance", {"invoice": inv_row["id"], "again": True,
+                                                            "amount_agorot": inv_row["amount_agorot"]})
             return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(?,'system','owner',?,'negligible_balance',1,?,?)",
-                  (cust["id"], negligible_balance_text(inv_row["number"], cust["name"], inv_row["amount_agorot"],
-                                                       inv_row["currency"]), key, _iso(self.clock())))
+                  (cust["id"], text, key, _iso(self.clock())))
         self.audit("system", "negligible_balance", {"invoice": inv_row["id"],
                                                     "amount_agorot": inv_row["amount_agorot"]})
+
+    def _resolve_negligible_cards(self, only: int | None = None) -> int:
+        """מנהל 768 (מבקר 509🟡 NNNNNNNNNN): כרטיס «יתרה זניחה» נפתח פעם אחת ולא ירד לבד — גם אחרי שבעל העסק עשה
+        בדיוק מה שהכרטיס מבקש: תיקן את הסכום במקור (ואז הכרטיס «גבי לא שולחת תזכורת» סתר תזכורת שנבנתה על הסכום
+        החדש) או סגר את החשבונית. עכשיו: החשבונית כבר לא פתוחה / לא קיימת, או שהיתרה כבר לא זניחה ⇒ `needs_owner=0`
+        + audit. עובדות מקומיות בלבד (סטטוס וסכום ב-DB) ⇒ נכון לכל מקור, גם CSV. `only` — חשבונית אחת."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent='negligible_balance' AND message_id IS NOT NULL"):
+            try:
+                iid = int(m["message_id"].split(":", 1)[1])
+            except (IndexError, ValueError):
+                continue
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT status, amount_agorot FROM invoices WHERE id=?", (iid,))
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif not negligible_balance(inv["amount_agorot"]):
+                why = "amount_changed"
+            else:
+                continue
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (_NEGLIGIBLE_AUTO_RESOLVED, m["id"])):
+                self.audit("system", "negligible_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+                n += 1
+        return n
 
     @staticmethod
     def _too_old_text(inv_row, cust) -> str:

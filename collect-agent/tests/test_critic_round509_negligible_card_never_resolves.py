@@ -10,10 +10,10 @@ NNNNNNNNNN 🟡 · `app/service.py` → `_notify_negligible` (765): כרטיס �
 (ב) סוגר את החשבונית במקור — הכרטיס נשאר ב«דורש טיפול שלך» (וב-`needs_owner` של סיכום הבוקר) על חשבונית סגורה.
 הצעה: כמו 763 — אחרי סנכרון/תכנון, כרטיס `negligible_balance` שהחשבונית שלו כבר לא פתוחה או שהיתרה כבר לא זניחה
 ⇒ `needs_owner=0` + audit.
+
+תוקן במנהל 768 (`_resolve_negligible_cards`) — ה-xfail הוסר, רץ כבדיקה רגילה.
 """
 from __future__ import annotations
-
-import pytest
 
 from tests.conftest import gi_doc
 
@@ -30,7 +30,6 @@ def _setup(svc, fake_gi):
     assert _card(svc, 1)["needs_owner"] == 1 and _card(svc, 2)["needs_owner"] == 1   # בקרה: שני כרטיסים
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNN: כרטיס «יתרה זניחה» נשאר אחרי תיקון הסכום — סותר את התזכורת")
 def test_card_resolves_after_amount_corrected(svc, fake_gi):
     _setup(svc, fake_gi)
     fake_gi.docs[0]["amount"] = "500.00"
@@ -39,7 +38,6 @@ def test_card_resolves_after_amount_corrected(svc, fake_gi):
     assert _card(svc, 1)["needs_owner"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNN: כרטיס «יתרה זניחה» נשאר על חשבונית שנסגרה במקור")
 def test_card_resolves_after_closed_at_source(svc, fake_gi):
     _setup(svc, fake_gi)
     fake_gi.docs[1]["status"] = 2
