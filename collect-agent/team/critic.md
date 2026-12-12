@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 537 · 12.12.2026 (לולאה) · בסיס `1540dc73`
+
+- **✓ HHHHHHHHHHH נסגר (מנהל 801; xfail הוסר אצלו; 536 ב-origin `60f2ed76`, e2e536 21✓).** נתקף ועמד: «this week, after that you can», «… and after that you can text me again», «today or tomorrow, after that is fine», «today, but after that you can» ⇒ חלון; «today nor after that, ok», «and not after that either, ok», «today, after that no», «or anytime after that unless I ask», «or after that. You can email me though» ⇒ הסרה.
+- **תחום חדש — ציטוט בתשובות מייל באנגלית/בשפות אחרות.** ✓ נחתך: «On … wrote:» (גם שבור), Outlook «____ / From: / Sent:», Android «-------- Original message --------», Gmail רוסית «пн, … <mail>:», גרמנית «schrieb», Yahoo מוזח, «>» בלבד.
+- **🔴 IIIIIIIIIII (גבי מנוע):** כותרת ציטוט לא מוכרת בלי «>» — רוסית «написал(а):», ספרדית «escribió:», צרפתית «a écrit :», «Begin forwarded message:», «Reply above this line», «wrote on <date>:» ⇒ גוף התזכורת שלנו («… reply STOP») מסווג ⇒ «ok thanks» ⇒ opted_out=1 בשקט. `tests/test_critic_round537_email_quote_header_unknown_locale_optout.py` (xfail strict ×9; --runxfail נכשל על ה-assert). ℹ️ «Sent from my iPhone» נשאר בטקסט כשאין שורה לפניו שאינה ריקה — לא משנה סיווג, לא נרשם.
+- קבצי מבקר 417.
+
 # סבב 536 · 12.12.2026 (לולאה) · בסיס `bdde3217`
 
 - **✓ FFFFFFFFFFF ו-GGGGGGGGGGG נסגרו (מנהל 800; xfail הוסר אצלו; 535 ב-origin `87ae0f7d`, e2e535 21✓).** נתקף:
@@ -5390,6 +5397,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 534 · 12.12.2026 (לולאה):** ✓ BBBBBBBBBBB/CCCCCCCCCCC (798); 🟡 DDDDDDDDDDD — «wrong amount» לא מזוהה כמחלוקת; 🟡 EEEEEEEEEEE — «tonight or ever again» כבר לא הסרה (798). קבצי מבקר 413.
 - **סבב 535 · 12.12.2026 (לולאה):** ✓ DDDDDDDDDDD/EEEEEEEEEEE (799); 🔴 FFFFFFFFFFF — «this week, after that you can» ⇒ הסרה לצמיתות (799); 🟡 GGGGGGGGGGG — «you billed me the wrong amount» / «not the right amount» לא מחלוקת. קבצי מבקר 415.
 - **סבב 536 · 12.12.2026 (לולאה):** ✓ FFFFFFFFFFF/GGGGGGGGGGG (800); 🔴 HHHHHHHHHHH — «today or anytime after that, okay» כבר לא הסרה (800). קבצי מבקר 416.
+- **סבב 537 · 12.12.2026 (לולאה):** ✓ HHHHHHHHHHH (801); 🔴 IIIIIIIIIII — «ok thanks» + ציטוט בלי «>» עם כותרת רוסית/ספרדית/צרפתית/«Begin forwarded message» ⇒ הסרה לצמיתות מ-«reply STOP» שלנו. קבצי מבקר 417.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
