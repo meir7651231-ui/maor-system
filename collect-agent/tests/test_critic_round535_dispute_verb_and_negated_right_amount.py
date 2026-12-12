@@ -38,7 +38,6 @@ def test_control_inbound_wrong_amount_marks_dispute(svc):
     assert svc.db.one("SELECT disputed FROM customers WHERE phone='050-1234567'")["disputed"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGG: פועל חיוב / «not the right amount» / «sum is incorrect» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", ["you charged me the wrong amount", "You billed me the wrong amount",
                                   "the sum is incorrect", "amount isn't right", "the amount isn't correct",
                                   "This is not the right amount", "Not the right amount"])
@@ -46,7 +45,6 @@ def test_charged_wrong_or_not_right_amount_is_dispute(text):
     assert Intent.DISPUTE in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGG: מקצה לקצה — disputed=0")
 def test_inbound_billed_wrong_amount_marks_dispute(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "You billed me the wrong amount")

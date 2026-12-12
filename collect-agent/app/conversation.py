@@ -1619,11 +1619,20 @@ _extend(Intent.PAID_CLAIM,
 # «not the wrong amount», «the amount is not wrong» ⇒ לא. «too high for me / to pay / right now» = קושי, לא מחלוקת.
 _EN_CLAUSE_START = r"(?:^\W*|[.,!;:\n]\s*|\b(?:ok|okay|yes|yeah|yep|no|nope|hi|hello|hey|sorry|but|and)\W+)"
 _extend(Intent.DISPUTE,
-        _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s|\s+is|\s+was)\s+|you\s+(?:have|got|put|sent|wrote)\s+)?(?:the\s+|an?\s+)?"
+        _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s|\s+is|\s+was)\s+|you\s+(?:have|got|put|sent|wrote)\s+"
+        # מנהל 800 · GGGGGGGGGGG: פועל חיוב — «you charged / billed (me) the wrong amount», «I was charged the wrong amount»
+        r"|(?:i\s+(?:think|believe|guess)\s+(?:that\s+)?)?you(?:\s+have|['’]ve)?\s+(?:over)?(?:charged|billed|invoiced)\s+(?:(?:me|us)\s+)?(?:for\s+)?"
+        r"|(?:i|we)\s+(?:was|were|got|have\s+been|['’]ve\s+been)\s+(?:charged|billed|invoiced)\s+(?:for\s+)?)?(?:the\s+|an?\s+)?"
         r"(?:wrong|incorrect)\s+(?:amount|sum|total)\b(?![^.!\n]*\?)",
-        _EN_CLAUSE_START + r"(?:(?:the|this|that|your)\s+)?amount\s+(?:is\s+|was\s+|seems\s+|looks\s+)?(?:just\s+|simply\s+)?"
-        r"(?:wrong|incorrect|not\s+(?:right|correct)|(?:way\s+|far\s+|much\s+)?too\s+(?:high|much|big|large))\b"
-        r"(?!\s+(?:for\s+(?:me|us|my|our)|to\s+pay|right\s+now|at\s+the\s+moment|these\s+days|this\s+month))(?![^.!\n]*\?)")
+        # מנהל 800 · GGGGGGGGGGG: גם sum / total, וגם השלילה המקוצרת «isn't right / isn't correct»
+        _EN_CLAUSE_START + r"(?:(?:the|this|that|your)\s+)?(?:amount|sum|total)\s+"
+        r"(?:(?:is\s+|was\s+|seems\s+|looks\s+)?(?:just\s+|simply\s+)?"
+        r"(?:wrong|incorrect|not\s+(?:right|correct)|(?:way\s+|far\s+|much\s+)?too\s+(?:high|much|big|large))"
+        r"|(?:is|was|does|did)\s*n['’]?t\s+(?:look\s+|seem\s+)?(?:right|correct))\b"
+        r"(?!\s+(?:for\s+(?:me|us|my|our)|to\s+pay|right\s+now|at\s+the\s+moment|these\s+days|this\s+month))(?![^.!\n]*\?)",
+        # מנהל 800 · GGGGGGGGGGG: «Not the right amount», «This is not the right amount», «that isn't the correct sum»
+        _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s\s+not|\s+is\s+not|\s+was\s+not|\s+(?:is|was)\s*n['’]?t)\s+|not\s+)"
+        r"(?:the\s+)?(?:right|correct)\s+(?:amount|sum|total)\b(?![^.!\n]*\?)")
 _extend(Intent.PAID_CLAIM,   # «i made a payment of 250 today», «I made the payment» (לא «payment request/plan», לא שאלה)
         r"\bi\s+(?:already\s+|just\s+)?made\s+(?:a|the|my)\s+(?:partial\s+|first\s+)?payment\b(?!\s+(?:request|plan|arrangement))")
 # לולאה 18.11 (המשך לסבב 145): «not my bill» / «this isnt my debt» / «the invoice isnt mine» ⇒ היה מספר שגוי **לצמיתות**
@@ -2158,13 +2167,20 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
               r"|today|tonight|this\s+(?:week|weekend|month|morning|afternoon|evening)|for\s+now|right\s+now|at\s+the\s+moment"
               r"|for\s+(?:a|the\s+next|the\s+coming|another)\s+(?:few\s+|couple\s+of\s+|\d+\s+)?(?:days?|weeks?|months?|while)"
               r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours))")
+# מנהל 800 · FFFFFFFFFFF: היתר לפנות שוב בהמשך המשפט («you can», «is fine / ok», «works», «again», «feel free»); שלילה
+# («you can't», «is not ok», «not fine») אינה היתר.
+_EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
+                    r"[^.!?\n]*\b(?:(?:you|u|ya)\s+(?:can|may|could)\b|fine\b|ok\b|okay\b|alright\b"
+                    r"|works\b|again\b|feel\s+free\b|go\s+ahead\b|(?:is|are|you['’]?re)\s+welcome\b)")
 # מנהל 799 (מבקר 534ב · EEEEEEEEEEE 🟡, תוקף 798): מילת-תמידיות **אחרי** חלון הזמן גוברת עליו — «tonight or ever again»,
 # «today or ever», «today, tomorrow or ever», «on Shabbat or any other day», «this week or after that» ⇒ הסרה (כמו לפני 798).
 # «never» שפותח חלון נוסף («today, and never on Shabbat») אינו תמידיות; «don't ever text me on Shabbat» (לפני החלון) ⇒ חלון.
 _EN_WINDOW_THEN_FOREVER = _c(
     _EN_WINDOW + r"\b[^.!?\n]{0,40}?(?:\b(?:or|and|nor|not|&)\s+|,\s*)(?:(?:not\s+)?ever\b|never\b(?!\s+(?:on|before|until|till?|during)\b)"
-    r"|any\s+other\s+(?:day|time|date)s?\b|any\s*time\b|at\s+all\b|forever\b|for\s+good\b|permanently\b"
-    r"|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b|in\s+the\s+future\b)")
+    r"|any\s+other\s+(?:day|time|date)s?\b|at\s+all\b|forever\b|for\s+good\b|permanently\b|in\s+the\s+future\b"
+    # מנהל 800 (מבקר 535 · FFFFFFFFFFF 🔴, תוקף 799): «after that» / «anytime» אחרי חלון הם תמידיות רק כשאין אחריהם היתר —
+    # «this week, after that you can», «today, after that it's fine», «tonight, any time after that works» ⇒ חלון (כמו 798).
+    r"|(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b)(?!" + _EN_AFTER_PERMIT + r"))")
 _EN_WINDOW_CLAUSE = _c(
     r"(?:" + _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME
     + r"|" + _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS

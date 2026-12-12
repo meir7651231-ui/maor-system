@@ -32,7 +32,6 @@ def test_control_798_window_only():
     assert Intent.OPT_OUT not in detect("do not contact me before Sunday")
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFF: «after that you can» אחרי חלון ⇒ הסרה לצמיתות (799)")
 @pytest.mark.parametrize("text", ["Do not text me this week, after that you can",
                                   "Do not contact me today, after that it's fine",
                                   "Do not text me before Sunday, after that is ok",
@@ -43,7 +42,6 @@ def test_window_then_permission_is_not_optout(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFF: מקצה לקצה — opted_out=1 על היתר מפורש")
 def test_inbound_after_that_you_can_not_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Do not text me this week, after that you can")
