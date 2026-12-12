@@ -16,7 +16,6 @@ import pytest
 from app.csv_import import parse
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUU: תא «שולם» בשורה בלי כותרות נספר כשם עמודה")
 @pytest.mark.parametrize("status", ["שולם", "התקבל"])
 def test_headerless_row_with_paid_status_is_still_treated_as_data(status):
     raw = (f"1001,דנה כהן,050-1234567,1200,{status}\n"

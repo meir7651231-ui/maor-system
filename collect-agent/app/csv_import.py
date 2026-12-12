@@ -295,7 +295,7 @@ def _best_header(text: str, first: list[str], idx: dict[str, int]) -> tuple[list
         if i == 0:
             continue
         cells = next(csv.reader([line.rstrip("\r")], delimiter=_delim(line)), [])
-        cols = _columns(cells)
+        cols = _header_cols(cells)
         if len(cols) > len(known):
             best, known = cells, cols
         if nxt is None and any(c.strip() for c in cells):
@@ -308,6 +308,22 @@ def _best_header(text: str, first: list[str], idx: dict[str, int]) -> tuple[list
         return best, known, True
     # מתחת לכותרת הדוח שורת טקסט עם כמה תאים ⇒ זו שורת השמות (הלא מוכרים), והיא שמוצגת — לא כותרת הדוח
     return (nxt if sum(1 for c in nxt if c.strip()) > 1 else best), known, False
+
+
+_AGING_RANGE = re.compile(r"^\d+\s*(?:[-\u2013\u2014]\s*\d+|\+)$")
+
+
+def _header_cols(cells: list[str], cols: dict[str, int] | None = None) -> dict[str, int]:
+    """העמודות שזוהו בשורה — לצורך הודעת «חסרות עמודות חובה» בלבד. מבקר 524 (UUUUUUUUUU): בקובץ בלי שורת
+    שמות, תא הסטטוס «שולם» / «התקבל» הוא גם שם של עמודת «שולם» ⇒ השורה נחשבה שורת שמות, ונתוני הלקוחה
+    הוצגו כ«עמודות שנמצאו». שורה שהשם היחיד שזוהה בה הוא «שולם», ויש בה תא דמוי-נתון שאינו טווח גיול
+    («0-30», «90+»), היא שורת נתונים ⇒ שום עמודה לא זוהתה."""
+    cols = _columns(cells) if cols is None else cols
+    if set(cols) == {"paid"}:
+        clean = (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells)
+        if any(_data_like(t) and not _AGING_RANGE.match(t) for t in clean):
+            return {}
+    return cols
 
 
 def _data_like(cell: str) -> bool:
@@ -703,8 +719,9 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         idx["due"] = guessed
     missing = [k for k in REQUIRED if k not in idx]
     if missing:
-        cells, known, later_data = _best_header(text, rows[0], idx)
-        if known is not idx:   # שורת השמות החלקית נמצאה מתחת לשורת כותרת-דוח ⇒ מה שחסר נמדד מולה
+        first_cols = _header_cols(rows[0], idx)
+        cells, known, later_data = _best_header(text, rows[0], first_cols)
+        if known is not first_cols:   # שורת השמות החלקית נמצאה מתחת לשורת כותרת-דוח ⇒ מה שחסר נמדד מולה
             missing = [k for k in REQUIRED if k not in known]
         head = {h.strip().lower() for h in cells}
         dc = "amount" in missing and ({"חובה", "debit"} & head)
