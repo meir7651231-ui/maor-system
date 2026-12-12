@@ -1612,6 +1612,18 @@ _extend(Intent.PAID_CLAIM,
         r"(?!\s*\?)(?!\s+(?:tomorrow|next|later|soon|by\s+(?:tomorrow|next|the|end|\w+day)|on\s+\w+day|when|once|after|if)\b)(?![^.!\n]*\?)",
         r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+|just\s+)?(?:sent|mailed|posted|dropped\s+off|gave|deposited)\s+"
         r"(?:(?:you|u)\s+)?(?:a|the|my|our)\s+(?:check|cheque)\b(?![^.!\n]*\?)")
+# ═══ מנהל 799 (מבקר 534 · DDDDDDDDDDD 🟡): «wrong amount» / «incorrect amount» / «amount is too high» = מחלוקת ═══
+# העברית «סכום שגוי» והמשפט האנגלי המלא («the amount is wrong») זוהו; התשובה הקצרה — הצורה של תשובת SMS — הייתה
+# «לא ברור» ⇒ התזכורות המשיכו לדרוש סכום שהלקוח כתב שהוא שגוי. רק בתחילת הודעה / פסוקית, ולא שאלה:
+# «I paid the wrong amount», «sorry, I sent the wrong amount» (טעות של הלקוח), «is that the wrong amount?»,
+# «not the wrong amount», «the amount is not wrong» ⇒ לא. «too high for me / to pay / right now» = קושי, לא מחלוקת.
+_EN_CLAUSE_START = r"(?:^\W*|[.,!;:\n]\s*|\b(?:ok|okay|yes|yeah|yep|no|nope|hi|hello|hey|sorry|but|and)\W+)"
+_extend(Intent.DISPUTE,
+        _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s|\s+is|\s+was)\s+|you\s+(?:have|got|put|sent|wrote)\s+)?(?:the\s+|an?\s+)?"
+        r"(?:wrong|incorrect)\s+(?:amount|sum|total)\b(?![^.!\n]*\?)",
+        _EN_CLAUSE_START + r"(?:(?:the|this|that|your)\s+)?amount\s+(?:is\s+|was\s+|seems\s+|looks\s+)?(?:just\s+|simply\s+)?"
+        r"(?:wrong|incorrect|not\s+(?:right|correct)|(?:way\s+|far\s+|much\s+)?too\s+(?:high|much|big|large))\b"
+        r"(?!\s+(?:for\s+(?:me|us|my|our)|to\s+pay|right\s+now|at\s+the\s+moment|these\s+days|this\s+month))(?![^.!\n]*\?)")
 _extend(Intent.PAID_CLAIM,   # «i made a payment of 250 today», «I made the payment» (לא «payment request/plan», לא שאלה)
         r"\bi\s+(?:already\s+|just\s+)?made\s+(?:a|the|my)\s+(?:partial\s+|first\s+)?payment\b(?!\s+(?:request|plan|arrangement))")
 # לולאה 18.11 (המשך לסבב 145): «not my bill» / «this isnt my debt» / «the invoice isnt mine» ⇒ היה מספר שגוי **לצמיתות**
@@ -2146,6 +2158,13 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
               r"|today|tonight|this\s+(?:week|weekend|month|morning|afternoon|evening)|for\s+now|right\s+now|at\s+the\s+moment"
               r"|for\s+(?:a|the\s+next|the\s+coming|another)\s+(?:few\s+|couple\s+of\s+|\d+\s+)?(?:days?|weeks?|months?|while)"
               r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours))")
+# מנהל 799 (מבקר 534ב · EEEEEEEEEEE 🟡, תוקף 798): מילת-תמידיות **אחרי** חלון הזמן גוברת עליו — «tonight or ever again»,
+# «today or ever», «today, tomorrow or ever», «on Shabbat or any other day», «this week or after that» ⇒ הסרה (כמו לפני 798).
+# «never» שפותח חלון נוסף («today, and never on Shabbat») אינו תמידיות; «don't ever text me on Shabbat» (לפני החלון) ⇒ חלון.
+_EN_WINDOW_THEN_FOREVER = _c(
+    _EN_WINDOW + r"\b[^.!?\n]{0,40}?(?:\b(?:or|and|nor|not|&)\s+|,\s*)(?:(?:not\s+)?ever\b|never\b(?!\s+(?:on|before|until|till?|during)\b)"
+    r"|any\s+other\s+(?:day|time|date)s?\b|any\s*time\b|at\s+all\b|forever\b|for\s+good\b|permanently\b"
+    r"|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b|in\s+the\s+future\b)")
 _EN_WINDOW_CLAUSE = _c(
     r"(?:" + _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME
     + r"|" + _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS
@@ -4477,7 +4496,9 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         if not (t_od.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_od, ctx, _split)):
             found.discard(Intent.OPT_OUT)
     # מנהל 798 · CCCCCCCCCCC: «do not contact me before Sunday» — הסרה רק אם נשארת גם בלי הפסוקית עם חלון הזמן
-    if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_WINDOW_CLAUSE.search(t):
+    # מנהל 799 · EEEEEEEEEEE: לא כשאחרי החלון באה מילת-תמידיות («tonight or ever again»)
+    if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_WINDOW_CLAUSE.search(t) \
+            and not _EN_WINDOW_THEN_FOREVER.search(t):
         t_w = _EN_WINDOW_CLAUSE.sub(" ", t)
         if not (t_w.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_w, ctx, _split)):
             found.discard(Intent.OPT_OUT)

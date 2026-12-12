@@ -19,8 +19,6 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="534: «wrong amount» באנגלית קצרה לא מזוהה כמחלוקת")
-
 
 @pytest.mark.parametrize("text", ["סכום שגוי", "The amount is wrong", "the amount is incorrect", "I was overcharged"])
 def test_control_disputes(text):
@@ -33,13 +31,11 @@ def test_control_hebrew_wrong_amount_marks_dispute(svc):
     assert svc.db.one("SELECT disputed FROM customers WHERE phone='050-1234567'")["disputed"] == 1
 
 
-@XF
 @pytest.mark.parametrize("text", ["wrong amount", "Wrong amount!", "incorrect amount", "amount is too high"])
 def test_short_wrong_amount_is_dispute(text):
     assert Intent.DISPUTE in detect(text)
 
 
-@XF
 def test_inbound_wrong_amount_marks_dispute(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "wrong amount")

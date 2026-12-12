@@ -20,8 +20,6 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="534ב: «tonight or ever again» — מילת זמן מבטלת מילת-תמידיות (798)")
-
 
 @pytest.mark.parametrize("text", ["Do not contact me ever again", "never contact me again, not even on Sunday"])
 def test_control_798_permanent(text):
@@ -32,7 +30,6 @@ def test_control_798_time_window_only():
     assert Intent.OPT_OUT not in detect("do not contact me before Sunday")
 
 
-@XF
 @pytest.mark.parametrize("text", ["Do not contact me tonight or ever again", "Do not text me today or ever",
                                   "Do not contact me today, tomorrow or ever",
                                   "Do not text me on Shabbat or any other day"])
@@ -40,7 +37,6 @@ def test_time_word_with_ever_is_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@XF
 def test_inbound_tonight_or_ever_again_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Do not contact me tonight or ever again")
