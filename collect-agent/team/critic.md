@@ -17,7 +17,8 @@
 
 # סבב 534 · 12.12.2026 (לולאה) · בסיס `fba06870`
 
-- **BBBBBBBBBBB ו-CCCCCCCCCCC עדיין פתוחים** (אין קומיט חדש של המנהל מאז 533ב).
+- **✓ BBBBBBBBBBB ו-CCCCCCCCCCC נסגרו (מנהל 798, נכנס ב-rebase של השליחה — REBASE_CONFLICT ב-BACKLOG נפתר בלי amend)** — נתקף: «Payment completed» / «check sent» ⇒ טענת תשלום; «Payment not completed», «payment failed», «was the payment made?», «check bounced», «payment pending» ⇒ לא; «do not contact me before Sunday» ⇒ לא הסרה; «Do not contact me ever again» ⇒ הסרה. ℹ️ «payment sent back» ⇒ paid_claim (דו-משמעי, צד ההשהיה) — לא נרשם.
+- **🟡 EEEEEEEEEEE (גבי מנוע, תוקף 798):** מילת זמן מבטלת מילת-תמידיות — «Do not contact me tonight or ever again», «today or ever», «on Shabbat or any other day» ⇒ UNKNOWN (לפני 798 — הסרה); מקצה לקצה: opted_out=0, paused 'unknown'. `tests/test_critic_round534_time_word_plus_ever_not_optout.py` (xfail strict ×5; --runxfail נכשל על ה-assert).
 - **🟡 DDDDDDDDDDD (גבי מנוע):** «wrong amount» / «incorrect amount» / «amount is too high» ⇒ UNKNOWN ⇒ בלי מחלוקת, התזכורות ממשיכות (מקצה לקצה ב-SMS: disputed=0; «סכום שגוי» ⇒ 1). `tests/test_critic_round534_english_wrong_amount_not_dispute.py` (xfail strict ×5; --runxfail נכשל על ה-assert). ✓ «You charged me twice», «I was overcharged», «The amount is wrong» — מזוהים. ℹ️ «I can pay half now» / «only 300» ⇒ UNKNOWN גם בעברית — עקבי, לא נרשם.
 
 # סבב 533 · 12.12.2026 (לולאה) · בסיס `6107bae8`
@@ -5371,7 +5372,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 531 · 12.12.2026 (לולאה):** ✓ YYYYYYYYYY (794) מחזיק; 🟠 ZZZZZZZZZZ — כותרת מזויפת בשם השרת האמיתי משלימה תוצאה חסרה. קבצי מבקר 408.
 - **סבב 532 · 12.12.2026 (לולאה):** ZZZZZZZZZZ עדיין פתוח; רינדור אנגלי נקי; 🟠 AAAAAAAAAAA — «Do not contact me» במילים מלאות לא מזוהה כהסרה. קבצי מבקר 409.
 - **סבב 533 · 12.12.2026 (לולאה):** ✓ ZZZZZZZZZZ (796) ו-AAAAAAAAAAA (797) נסגרו; 🟡 BBBBBBBBBBB — «Payment completed/done/made/sent» לא מזוהה כטענת תשלום; 🟡 CCCCCCCCCCC — «do not contact me before Sunday» ⇒ הסרה לצמיתות (797). קבצי מבקר 411.
-- **סבב 534 · 12.12.2026 (לולאה):** BBBBBBBBBBB/CCCCCCCCCCC פתוחים; 🟡 DDDDDDDDDDD — «wrong amount» באנגלית קצרה לא מזוהה כמחלוקת. קבצי מבקר 412.
+- **סבב 534 · 12.12.2026 (לולאה):** ✓ BBBBBBBBBBB/CCCCCCCCCCC (798); 🟡 DDDDDDDDDDD — «wrong amount» לא מזוהה כמחלוקת; 🟡 EEEEEEEEEEE — «tonight or ever again» כבר לא הסרה (798). קבצי מבקר 413.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
