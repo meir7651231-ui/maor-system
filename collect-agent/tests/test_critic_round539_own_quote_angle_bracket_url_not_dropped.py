@@ -13,13 +13,12 @@ paused_reason='promise:until=…' + טיוטת promise — הבטחה שהלקו
 ✓ נבדק בלי ממצא (0aeaaed4): ציטוט עם RLM / RLE…PDF בכל שורה, NBSP במקום רווחים, «—»⇒«-», «> » בכל שורה, קישור
 שהוחלף ב-«[link]», HTML עם blockquote ⇒ thanks בלבד.
 רכיב: app/service.py → `_quote_norm` (נרמול קישורים) / `_drop_our_quoted_lines`.
+נסגר במנהל 805 (`channels._echo_norm` — המימוש שנשאר אחרי 803): ה-xfail הוסר.
 """
 from __future__ import annotations
 
 import json
 import re
-
-import pytest
 
 HDR = "~~ Studio <x@studio.example> zapisao je 9.11. u 10:00 ~~"   # כותרת שאינה ברשימה של 802
 
@@ -55,13 +54,11 @@ def test_control_link_replaced_quote_only_thanks(svc):
     assert paused is None and ints == {"thanks"}
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKK: «<https://…>» בציטוט ⇒ הנרמול לא תואם ⇒ התבנית נשארת ⇒ הבטחה")
 def test_angle_bracket_link_quote_not_promise(svc):
     paused, ints = _reply(svc, _angle(_sent(svc)), "angle")
     assert paused is None, paused
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKK: «<https://…>» בציטוט ⇒ כוונה מהציטוט ולא thanks")
 def test_angle_bracket_link_quote_only_thanks(svc):
     _paused, ints = _reply(svc, _angle(_sent(svc)), "angle2")
     assert ints == {"thanks"}, ints

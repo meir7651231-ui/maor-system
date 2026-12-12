@@ -421,8 +421,16 @@ _ECHO_SPLIT = re.compile(r"(?<=[.!?。])\s+|\n")
 _ECHO_MIN_CHARS, _ECHO_MIN_WORDS = 20, 3
 
 
+# מנהל 805 (מבקר 539 · KKKKKKKKKKK): תוכנות דואר שמצטטות כטקסט פשוט (Apple Mail, Outlook, Thunderbird, המרת HTML⇒טקסט)
+# עוטפות קישור — «<https://…>», «(https://…)», «[https://…]», «<mailto:…>» ⇒ המשפט שלנו כבר לא היה **זהה** למה
+# ששלחנו ⇒ שורות הקישור («אפשר לשלם בקישור: …», «להסרה מתזכורות: …») נשארו בטקסט המסווג ⇒ «תודה רבה» נרשם כהבטחת
+# תשלום והתזכורות הושהו. בהשוואה כל קישור, עם העטיפה שלו או בלעדיה, הוא אותו מציין. זה גם סוגר פער שהיה גם בלי
+# עטיפה: קישור ההסרה נשמר אצלנו מושחר («…/u/[redacted]») ואצל הלקוח הוא מופיע עם הטוקן האמיתי.
+_ECHO_URL = re.compile(r"[<(\[{«\"']*(?:https?://|mailto:)\S+", re.I)
+
+
 def _echo_norm(s: str) -> str:
-    return " ".join(_BIDI.sub("", s).split()).casefold()
+    return " ".join(_ECHO_URL.sub(" <url> ", _BIDI.sub("", s)).split()).casefold()
 
 
 def _echo_segments(text: str) -> list[str]:
