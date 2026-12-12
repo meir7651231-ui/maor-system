@@ -2801,7 +2801,12 @@ class CollectService:
         for r in rows:
             self.db.x("UPDATE invoices SET short_code=NULL WHERE id=?", (r["id"],))
         n = len(rows)
-        if n:
+        # מנהל 791: גם בלי קוד חי — קוד ישן שיצא מחשבונית במעבר (`old_code_sha`) יכול לחזור לחיים אם החשבונית
+        # חזרה ללקוח (`_moved_back_invoice`); רישום הביטול הוא שמשאיר אותו מת.
+        if n or self.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed' AND "
+                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.from')=? AND "
+                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha') "
+                            "IS NOT NULL", (customer_id,)):
             self.audit("system", "short_codes_revoked", {"customer": customer_id, "via": why, "n": n})
         return n
 
