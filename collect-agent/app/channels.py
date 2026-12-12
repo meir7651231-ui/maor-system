@@ -369,9 +369,22 @@ _QUOTE_HDR_TAIL = re.compile(
 # «X wrote on <תאריך>:», «Begin forwarded message:», «---------- Forwarded message ---------»,
 # «----- Reply above this line -----» (מערכות פניות; גם «##- Please type your reply above this line -##»).
 _QUOTE_VERB = (r"(?:написала?|написал\(а\)|пишет|escribi[óo]|a\s+[ée]crit|ha\s+scritto|escreveu|schreef|schrieb"
-               r"|napisała?|napisał\(a\)|skrev|kirjoitti)")
+               r"|napisała?|napisał\(a\)|skrev|kirjoitti"
+               # מנהל 803 (מבקר 538 · JJJJJJJJJJJ): אוקראינית / ערבית / טורקית / סינית / צ'כית / ועוד
+               r"|пише|написав|написала|كتبت?|yazdı|写道|寫道|napsala?|napsal\(a\)|napísala?|írta|a\s+scris|έγραψε)")
+# מנהל 803: Outlook מתורגם — שדה «מאת» בשפה אחרת **עם כתובת מייל** בשורה (שורת לקוח «De: nada» נשמרת), ומפריד
+# «הודעה מקורית» מתורגם.
+_QUOTE_FROM_LOCALE = re.compile(
+    r"^(?:от|de|von|da|van|od|från|fra|lähettäjä|kimden|gönderen|від|من|发件人|寄件者|差出人)\s*[:：]\s*"
+    r".*[^\s<>@]+@[^\s<>]+", re.I)
+_QUOTE_SEP_LOCALE = re.compile(
+    r"^[-=_*\s]{2,}(?:исходное сообщение|пересылаемое сообщение|вихідне повідомлення|message d['’ʼ`]origine"
+    r"|message transféré|mensaje original|mensaje reenviado|mensagem original|mensagem encaminhada"
+    r"|ursprüngliche nachricht|weitergeleitete nachricht|messaggio originale|messaggio inoltrato"
+    r"|oorspronkelijk bericht|wiadomość oryginalna|původní zpráva|orijinal (?:mesaj|ileti)|الرسالة الأصلية"
+    r"|原始邮件|原始郵件|元のメッセージ)", re.I)
 _QUOTE_HDR_LOCALE = re.compile(
-    r"^(?=.*(?:\d|[^\s<>@]+@[^\s<>]+)).{0,300}(?<![^\W\d_])" + _QUOTE_VERB + r"\s*:\s*$"
+    r"^(?=.*(?:\d|[^\s<>@]+@[^\s<>]+)).{0,300}(?<![^\W\d_])" + _QUOTE_VERB + r"\s*[:：]\s*$"
     r"|(?<![^\W\d_])(?<!\bi\s)(?<!\bwe\s)wrote\s+on\s.*\d.*:\s*$"   # «I wrote on 5/11 that I paid:» — של הלקוח
     r"|^begin forwarded message\s*:"
     r"|^[-=_*\s]{2,}(?:forwarded message|הודעה שהועברה)"
@@ -382,7 +395,50 @@ _QUOTE_WRAP_START = re.compile(r"^(?:el|le|il|em|op|am|den|w dniu|on|\d)\b", re.
 
 def _is_quote_header(s: str) -> bool:
     return bool(s.startswith(">") or _QUOTE_HDR.match(s) or s == "--" or _QUOTE_HDR_TAIL.search(s)
-                or _QUOTE_HDR_LOCALE.search(s))
+                or _QUOTE_HDR_LOCALE.search(s) or _QUOTE_FROM_LOCALE.match(s) or _QUOTE_SEP_LOCALE.match(s))
+
+
+# מנהל 803 (מבקר 538 · JJJJJJJJJJJ, החלק הכללי): רשימת כותרות ציטוט לעולם לא שלמה. ההגנה הכללית — משפט בגוף המייל
+# הנכנס ש**זהה** (אחרי נרמול רווחים / «>» / תווי כיווניות / רישיות) למשפט ש**אנחנו שלחנו** לאותו לקוח אינו דברי
+# הלקוח ⇒ לא מסווג. רק משפטים ארוכים (≥ 20 תווים ו-≥ 3 מילים): «STOP» / «הסר» / «שילמתי» של הלקוח עצמו לעולם לא
+# נבלעים. פסקה שלא נמצא בה משפט שלנו נשארת כמות שהיא, תו בתו.
+_ECHO_SPLIT = re.compile(r"(?<=[.!?。])\s+|\n")
+_ECHO_MIN_CHARS, _ECHO_MIN_WORDS = 20, 3
+
+
+def _echo_norm(s: str) -> str:
+    return " ".join(_BIDI.sub("", s).split()).casefold()
+
+
+def _echo_segments(text: str) -> list[str]:
+    return [seg.strip() for seg in _ECHO_SPLIT.split(text) if seg.strip()]
+
+
+def drop_echoed(body: str, sent_bodies) -> str:
+    """מסיר מ-`body` משפטים שזהים למשפטים מתוך ההודעות ששלחנו (`sent_bodies`). ראו ההערה למעלה."""
+    ours = set()
+    for sent in sent_bodies:
+        for seg in _echo_segments(str(sent or "").replace("\r\n", "\n")):
+            n = _echo_norm(seg)
+            if len(n) >= _ECHO_MIN_CHARS and len(n.split()) >= _ECHO_MIN_WORDS:
+                ours.add(n)
+    if not ours or not body:
+        return body
+    out, changed = [], False
+    for para in re.split(r"(\n[ \t]*\n)", body.replace("\r\n", "\n")):
+        if not para.strip():
+            out.append(para)
+            continue
+        # ציטוט שנעטף מחדש (72 תווים) שובר משפט על פני שורות ⇒ משווים על הפסקה המאוחדת
+        joined = " ".join(re.sub(r"^[>\s]+", "", _BIDI.sub("", ln)) for ln in para.split("\n"))
+        segs = _echo_segments(joined)
+        kept = [seg for seg in segs if _echo_norm(seg) not in ours]
+        if len(kept) == len(segs):
+            out.append(para)
+            continue
+        changed = True
+        out.append(" ".join(kept))
+    return "".join(out).strip() if changed else body
 
 
 # critic סבב 124: חתימת הלקוח עצמו נכנסה לסיווג — «שם | עורכת דין», «Name, Attorney at Law», «יעוץ משפטי», הודעת

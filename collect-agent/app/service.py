@@ -6306,6 +6306,7 @@ class CollectService:
                       " VALUES(NULL,'webhook','email','bounce',?,?)", (key, _iso(self.clock())))
             return {"ok": True, **self._email_bounce(bounce)}
         addr, body = parse_address(sender), strip_reply(text)
+        body = self._drop_own_echo(addr, body)   # מנהל 803: משפט שאנחנו שלחנו אינו דברי הלקוח
         if not body and subject:   # critic סבב 125: «הסר» בשורת הנושא עם גוף ריק/ציטוט בלבד נבלע בשקט
             body = self._email_subject_text(subject)
         elif body and subject:
@@ -6337,6 +6338,19 @@ class CollectService:
             self.db.x("UPDATE drafts SET owner_summary=COALESCE(owner_summary,'') || ? WHERE id=?",
                       (_unverified_note(), out["draft_id"]))
         return {"ok": True, **out, "email_verified": auth["verified"]}
+
+    def _drop_own_echo(self, addr: str | None, body: str) -> str:
+        """מנהל 803 (מבקר 538 · JJJJJJJJJJJ): ציטוט של ההודעה שלנו בלי «>» ועם כותרת שלא ברשימה ⇒ «reply STOP» שלנו
+        סווג כבקשת הלקוח ⇒ הסרה לצמיתות על «ok thanks». משפטים שזהים למה ששלחנו ללקוחות של הכתובת הזו יורדים
+        מהטקסט המסווג (`channels.drop_echoed`); שולח לא מוכר / שום הודעה יוצאת ⇒ הגוף לא משתנה."""
+        from .channels import drop_echoed
+
+        if not addr or not body:
+            return body
+        sent = [m["body"] for c in self._find_customers("email", addr)
+                for m in self.db.q("SELECT body FROM messages WHERE direction='out' AND customer_id=? "
+                                   "ORDER BY id DESC LIMIT 200", (c["id"],))]
+        return drop_echoed(body, sent) if sent else body
 
     EMAIL_NO_TEXT = "email_no_text"
 
