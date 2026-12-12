@@ -222,3 +222,10 @@ def test_open_invoice_list_api_final_check():
     import app.integrations.sources as S
     assert "icount" in S.SOURCE_SYSTEMS and "rivhit" in S.SOURCE_SYSTEMS
     assert not any("hashav" in k or "wiz" in k for k in S.SOURCE_SYSTEMS)
+    # 12.12: השאלות הפתוחות נסגרו מהתיעוד הציבורי, ומה שנשאר מסומן «דורש חשבון בדיקה»
+    assert "icount.co.il/pricing" in sec and "Express" in sec and "כלול במסלול המלא" in sec
+    assert "rivhit-api.readme.io/docs/closing-documents" in sec
+    assert "return all open documents on the business" in sec
+    assert "docs.wizcloud.co.il/docs/rest-api" in sec and "זהה" in sec
+    assert "דורש חשבון בדיקה, ממתין למאיר" in sec
+    assert "מה לא נבדק" not in sec, "נשארה רשימת שאלות פתוחות ישנה"
