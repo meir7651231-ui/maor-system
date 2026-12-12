@@ -27,3 +27,36 @@ def test_errors_has_fails_when_text_missing():
 def test_errors_not_fails_when_text_present():
     assert _fails({"errors_not": ["@@לא-קיים@@"]}) == []
     assert _fails({"errors_not": [""]})                # יש טקסט שגיאה ⇒ «» מופיע ⇒ נכשל
+
+
+# ── סט #31: {unsub:שם} במריץ — אותו טוקן בכל הצעדים (GET ואחריו POST על אותו דף) ──
+def test_unsub_placeholder_is_stable_per_customer(svc):
+    from evals.csv_flows import _path
+    svc.import_csv(("מספר חשבונית,שם לקוח,טלפון,מייל,סכום,תאריך לתשלום\n"
+                    "9001,דנה כהן,050-1234567,,1200,2026-10-01\n").encode())
+    a, b = _path(svc, "/u/{unsub:דנה כהן}"), _path(svc, "/u/{unsub:דנה כהן}/done")
+    assert a.startswith("/u/") and "{" not in a and b == a + "/done"
+    assert svc.has_unsub_token(a[3:])
+    assert _path(svc, "/u/{unsub:אין כזה}") == "/u/no-such-customer"
+
+
+# ── סט #31: email_in עובר במסלול האמיתי (webhook ⇒ strip_reply). respond() ישירות לא חותך ציטוט — לכן שם
+#    «ok thanks» מעל «Reply STOP» מצוטט נראה כמו הסרה. כיול: כותרת Gmail אנגלית תקנית ⇒ לא הסרה. ──
+_EN = "Studio: a reminder about invoice 1001. Pay here: https://pay.example/x Reply STOP to opt out."
+_ROW = ["9001,דנה כהן,050-1234567,dana@example.com,1200,2026-10-01"]
+
+
+def test_email_in_goes_through_quote_stripping():
+    q = f"ok thanks\n\nOn Tue, Dec 10, 2026 at 9:00 AM Studio <b@studio.example> wrote:\n\n{_EN}"
+    fails, _ = run_flow({"id": "t", "steps": [{"csv": _ROW, "expect": {"imported": 1}},
+                                              {"email_in": {"from": "dana@example.com", "text": q},
+                                               "expect": {"intent_not": ["opt_out"],
+                                                          "opted_out": {"דנה כהן": False}}}]})
+    assert fails == []
+
+
+def test_email_in_customer_stop_still_removes():
+    fails, _ = run_flow({"id": "t", "steps": [{"csv": _ROW, "expect": {"imported": 1}},
+                                              {"email_in": {"from": "dana@example.com", "text": "STOP"},
+                                               "expect": {"intent": "opt_out", "opted_out": {"דנה כהן": True}}}]})
+    assert fails == []
