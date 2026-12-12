@@ -6047,7 +6047,9 @@ class CollectService:
     def landing(self, code: str) -> dict:
         inv = self.db.one("SELECT * FROM invoices WHERE short_code=?", (code,))
         if inv is None:
-            return self._moved_landing(code)
+            inv = self._moved_back_invoice(code)   # הכרעת ראש צוות 8.12 (מבקר 527)
+            if inv is None:
+                return self._moved_landing(code)
         if inv["purged_at"]:
             raise KeyError(code)
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (inv["customer_id"],))
@@ -6089,6 +6091,31 @@ class CollectService:
                 "pay_shared": len(items) > 1 and len(links) == 1 and None not in links,
                 "_cust": cust}
 
+    def _moved_back_invoice(self, code: str):
+        """מבקר 527 VVVVVVVVVV (הכרעת ראש צוות): קוד שסובב במעבר (280) כשהחשבונית **חזרה** בינתיים לנמען המקורי
+        (`from` של אותו מעבר — CSV שתוקן) ⇒ הקישור שנשלח לו עובד שוב כרגיל: תשלום, פריסה, «שילמתי». היה: עמוד
+        «עברה ללקוח אחר» בלי תשלום (409), ו«שילמתי» ⇒ כרטיס שקרי «שום דבר לא שונה» בזמן שהחוב רשום על שמו.
+        הלקוח שבאמצע לא רואה אותה — הקוד שלו סובב במעבר-החזרה ו-`from` שלו ≠ הלקוח הנוכחי ⇒ `_moved_landing`.
+        לא מחיים: חשבונית מותממת, או ביטול קודים (`short_codes_revoked`, 163 — כתובת שגויה, זר מחזיק בקוד) של
+        הנמען אחרי המעבר. מחזיר את שורת החשבונית, או None."""
+        a = self.db.one("SELECT id, detail FROM audit WHERE action='csv_contact_changed' "
+                        "AND "
+                        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha')=? "
+                        "ORDER BY id DESC LIMIT 1", (_sha(code),))
+        if a is None:
+            return None
+        d = _stored_json(a["detail"])
+        if not isinstance(d, dict) or not isinstance(d.get("from"), int) or isinstance(d.get("from"), bool):
+            return None
+        inv = self._invoice(d.get("invoice"))
+        if inv is None or inv["purged_at"] or inv["customer_id"] != d["from"]:
+            return None
+        if self.db.one("SELECT 1 FROM audit WHERE action='short_codes_revoked' AND id>? "
+                       "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?",
+                       (a["id"], d["from"])):
+            return None
+        return inv
+
     def _moved_landing(self, code: str) -> dict:
         """מבקר 280🟠: קישור /p/ שנשלח ללקוח קודם של חשבונית שעברה (CSV/API, 219א). העמוד לא מציע תשלום/פריסה
         (החוב כבר לא רשום על שמו), «הפסיקו» מסיר את **הנמען** (מי שקיבל את הקישור ולחץ), ו«שילמתי»/פריסה ⇒
@@ -6111,7 +6138,7 @@ class CollectService:
                 "due": None, "open": False, "opted_out": bool(cust["opted_out"]), "pay_url": None,
                 "held": False, "invoices": [], "count": 0, "total_agorot": 0,
                 "total": templates.fmt_amount(0, inv["currency"]), "pay_shared": False,
-                "moved": True, "_cust": cust}
+                "moved": True, "_cust": cust, "_currency": inv["currency"]}
 
     def _moved_landing_card(self, info: dict, action: str) -> None:
         cid = info["_cust"]["id"]
@@ -7785,10 +7812,13 @@ class CollectService:
     def payer_view(self, code: str) -> dict:
         """רק מה שהחייב צריך: שם העסק, מספר, סכום, מועד, מצב. בלי טלפון/מייל/טוקן הסרה."""
         info = self.landing(code)
-        inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,))
+        inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,)) \
+            or self._moved_back_invoice(code)   # מבקר 527: קוד ישן של נמען שהחשבונית חזרה אליו
         return {"code": code, "business": info["business"], "number": info["number"],
                 "amount": info["amount"], "amount_agorot": info.get("amount_agorot", 0),
-                "currency": inv["currency"], "due": info["due"], "open": info["open"],
+                # מבקר 527: קישור שעבר (חד-כיווני) — אין חשבונית בקוד; היה TypeError ⇒ 500 בעמוד ציבורי
+                "currency": inv["currency"] if inv else info.get("_currency", "ILS"),
+                "due": info["due"], "open": info["open"],
                 "opted_out": info["opted_out"], "can_pay": bool(info["pay_url"]),
                 "invoices": info["invoices"], "count": info["count"],
                 "total": info["total"], "total_agorot": info["total_agorot"],
