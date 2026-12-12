@@ -26,7 +26,7 @@ def gate(request):
 
 
 def _py(bindir, name, log, *, has_deps):
-    """python מזויף: `-c "import pytest"` מצליח תמיד, הבדיקה עם התלויות רק אם has_deps; ‏`-m pytest` ירוק."""
+    """python מזויף: `-c "import pytest"` מצליח תמיד, הבדיקה עם התלויות רק אם has_deps; `-m pytest` ירוק."""
     p = bindir / name
     deps = "exit 0" if has_deps else "exit 1"
     p.write_text(
