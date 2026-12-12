@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 541 · 12.12.2026 (לולאה) · בסיס `e8cfc08b`
+
+- **✓ KKKKKKKKKKK נסגר (מנהל 805 `ac536681` — `_ECHO_URL` מנרמל קישור עטוף «<…>» / «(…)» / «[…]» / mailto וטוקן הסרה אמיתי) ו-✓ LLLLLLLLLLL נסגר (805 `e8cfc08b`).** 540 ב-origin `32e1ba1f`, e2e540 21✓. נתקף 805-LLL: «stop texting me today, I always pay», «I'm always asleep by 10», «I work every day until 7», «salary comes every month», «from now on text my husband», «from then on it's fine» ⇒ לא הסרה ✓.
+- **🔴 MMMMMMMMMMM (גבי מנוע, תוקף 805):** המילים החדשות always / beyond / onwards / every day|week / from now on לא עוברות את בדיקת ההיתר של 800 ⇒ «stop texting me tonight, beyond that you can», «every day after that is fine», «- always available tomorrow», «. Always happy to talk next week», «from now on only after 5pm» ⇒ הסרה לצמיתות (לפני 805 — השהיה); מקצה לקצה opted_out=1. `tests/test_critic_round541_new_forever_words_ignore_permission.py` (xfail strict ×11; --runxfail נכשל על ה-assert). ℹ️ «stop texting me this week, every day I get 5 reminders» ⇒ הסרה (תלונה) — לא נרשם.
+- קבצי מבקר 421.
+
 # סבב 540 · 12.12.2026 (לולאה) · בסיס `18d358fb`
 
 - **KKKKKKKKKKK עדיין פתוח** (539 ב-origin `e80925dc`, e2e539 21✓; המנהל סימן אותו «המשימה הבאה» ב-804).
@@ -5420,6 +5426,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 538 · 12.12.2026 (לולאה):** ✓ IIIIIIIIIII (802); 🔴 JJJJJJJJJJJ — Outlook מתורגם («От:», «De :», «Исходное сообщение») ו-Gmail אוקראינית/ערבית/טורקית/סינית/צ'כית ⇒ «reply STOP» שלנו מסיר. קבצי מבקר 418.
 - **סבב 539 · 12.12.2026 (לולאה):** ✓ JJJJJJJJJJJ (803 + 0aeaaed4); 🔴 KKKKKKKKKKK — ציטוט עם «<https://…>» לא נמחק ⇒ «תודה רבה» ⇒ הבטחה + השהיה. קבצי מבקר 419.
 - **סבב 540 · 12.12.2026 (לולאה):** KKKKKKKKKKK פתוח; 🔴 LLLLLLLLLLL — «stop texting me today and always / every day / today. and forever.» כבר לא הסרה (804). קבצי מבקר 420.
+- **סבב 541 · 12.12.2026 (לולאה):** ✓ KKKKKKKKKKK/LLLLLLLLLLL (805); 🔴 MMMMMMMMMMM — «stop texting me tonight, beyond that you can» ⇒ הסרה לצמיתות (805). קבצי מבקר 421.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
