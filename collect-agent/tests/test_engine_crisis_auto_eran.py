@@ -9,7 +9,16 @@ from datetime import timedelta
 import pytest
 
 from app.channels import sent_mark, sent_since
-from app.conversation import CRISIS_REPLY, CRISIS_TAG, SAFE_AUTO, Intent, OwnerPolicy, respond
+from app.conversation import (
+    CRISIS_REPLY,
+    CRISIS_REPLY_EN,
+    CRISIS_TAG,
+    SAFE_AUTO,
+    Intent,
+    OwnerPolicy,
+    respond,
+    writes_english,
+)
 from evals.harness import build_ctx
 
 DANA = "050-1234567"
@@ -33,7 +42,9 @@ def _urgent_emails(svc):
                                   "אין לי בשביל מה לחיות", "I want to kill myself", "thinking about ending it all"])
 def test_suicide_risk_tagged_with_fixed_reply(text):
     d = respond(text, build_ctx({}))
-    assert d.intent == Intent.DISTRESS and CRISIS_TAG in d.tags and d.reply.endswith(CRISIS_REPLY)
+    # legal 12.12 §3: כותב/ת באנגלית ⇒ הנוסח האנגלי הקבוע (tests/test_engine_en_crisis_reply.py)
+    fixed = CRISIS_REPLY_EN if writes_english(text) else CRISIS_REPLY
+    assert d.intent == Intent.DISTRESS and CRISIS_TAG in d.tags and d.reply.endswith(fixed)
 
 
 @pytest.mark.parametrize("text", ["אני במצוקה", "אין לי כסף אפילו לאוכל לילדים", "אני בדיכאון",

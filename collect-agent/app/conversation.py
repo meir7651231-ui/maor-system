@@ -918,6 +918,11 @@ _ANCHOR_LEAD = r"(?:(?:תודה|תודה רבה|thanks|thank you|thx)[\s,.!:\-�
 CRISIS_TAG = "suicide_risk"
 CRISIS_REPLY = ("מצטערים מאוד לשמוע. עצרנו את כל התזכורות — התשלום לא חשוב עכשיו. "
                 "ער\"ן (עזרה ראשונה נפשית) זמינים בכל שעה בטלפון 1201. אם יש סכנה ממשית עכשיו — מד\"א 101.")
+# גבי מנוע (legal 12.12 · team/legal-decision-en-templates-2026-12-12.md §3, עדיפות 1): כותב/ת באנגלית מקבל/ת את
+# הודעת ער״ן **בנוסח האנגלי הקבוע המאושר משפטית** — אותו תוכן, בלי כסף ובלי קישור. «ERAN (emotional first aid)» ולא
+# טענה שהקו זמין באנגלית (לא אומת; שאלה 42 לעו״ד). לא נכנס ל-EN_APPROVED_TEMPLATES — יוצא בנתיב CRISIS_TAG בלבד.
+CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders — the payment doesn't matter right now. "
+                   "ERAN (emotional first aid) is available 24/7 at 1201. If there is immediate danger — call MDA 101.")
 _SUICIDE_RISK = (
     r"(?:רוצה|בא לי|הולכ\w?|חושב\w*|מתכוונ\w*) ל(?:מות|התאבד)(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))", r"להתאבד", r"אתאבד", r"התאבדות", r"לשים קצ",
     r"אינ (?:לי )?(?:טעמ|סיבה|כוח) (?:לחיות|יותר לחיות)", r"נמאס לי מהחיימ", r"לא רוצה לחיות", r"אינ לי בשביל מה לחיות",
@@ -5407,7 +5412,12 @@ def customer_writes_english(text: str, ctx: Context) -> bool:
 
 
 def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
-    if CRISIS_TAG in d.tags or not customer_writes_english(text, ctx):
+    if CRISIS_TAG in d.tags:
+        # legal 12.12 §3: ער״ן לכותב באנגלית — הנוסח האנגלי הקבוע, באותו נתיב מיידי (inbox._send_crisis)
+        if d.reply and customer_writes_english(text, ctx):
+            return replace(d, reply=frame(CRISIS_REPLY_EN, ctx), tags=d.tags + ("en_crisis",))
+        return d
+    if not customer_writes_english(text, ctx):
         return d
     if not d.reply:
         # גבי מנוע (מנהל 698 ℹ️): כרטיס אנגלי בלי טיוטה («hello», «English please», עו״ד / קטין באנגלית) — בעל העסק

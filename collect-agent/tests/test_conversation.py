@@ -78,7 +78,9 @@ def test_replies_start_with_business_and_fit_sms():
     for r in _all_decisions():
         if r.decision.reply:
             assert r.decision.reply.startswith("סטודיו מאיר")
-            assert len(r.decision.reply) <= compliance.SMS_TEMPLATE_MAX, r.decision.reply
+            # legal 12.12 §3: נוסח ער״ן האנגלי קבוע מילה במילה (210 תווים עם שם העסק) ⇒ תקרת תשובה, לא תקרת תזכורת
+            cap = compliance.SMS_REPLY_MAX if "en_crisis" in r.decision.tags else compliance.SMS_TEMPLATE_MAX
+            assert len(r.decision.reply) <= cap, r.decision.reply
 
 
 def test_deterministic():

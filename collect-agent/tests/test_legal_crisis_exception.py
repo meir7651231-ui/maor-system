@@ -48,9 +48,11 @@ def test_fixed_crisis_text_has_no_money_and_has_help_lines():
 
 @pytest.mark.parametrize("text", CRISIS)
 def test_engine_routes_suicide_risk_to_the_fixed_reply(text):
-    from app.conversation import CRISIS_REPLY
+    from app.conversation import CRISIS_REPLY, CRISIS_REPLY_EN, writes_english
     d = conversation.respond(text, _ctx())
-    assert d.intent == conversation.Intent.DISTRESS and CRISIS_REPLY in (d.reply or ""), d.reply
+    # החלטת משפט 12.12 §3 (עדיפות 1): כותב/ת באנגלית ⇒ הנוסח האנגלי הקבוע המאושר
+    fixed = CRISIS_REPLY_EN if writes_english(text) else CRISIS_REPLY
+    assert d.intent == conversation.Intent.DISTRESS and fixed in (d.reply or ""), d.reply
 
 
 def test_crisis_reply_sent_immediately_even_outside_window_and_when_paused(svc, clock):

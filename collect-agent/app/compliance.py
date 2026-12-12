@@ -99,6 +99,9 @@ PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
 _OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b|\bERAN\s+1201\b"
                         # מנהל 792: נוסח המשפטי 12.12 §2.3 — «ERAN (emotional first aid)»; רק בצירוף המדויק
                         r"|\bERAN(?=\s+\(emotional first aid\))", re.I)
+# גבי מנוע (legal 12.12 §3): נוסח ער״ן האנגלי הקבוע — «the payment doesn't matter right now» מוריד לחץ, לא מפעיל
+# אותו. פטור רק בצירוף המדויק (כמו ERAN למעלה); «pay right now» וכל «right now» אחר נשארים לחץ.
+_EN_CRISIS_CALM = re.compile(r"\bthe\s+payment\s+doesn['’]?t\s+matter\s+right\s+now\b", re.I)
 _PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")
@@ -442,7 +445,7 @@ def violations(text: str, r: Rules) -> list[str]:
         elif _hit(pat, prose):
             out.append(name)
     for name, pat in EN_LEGAL_BLACKLIST:
-        if name not in out and _hit(pat, branded):
+        if name not in out and _hit(pat, _EN_CRISIS_CALM.sub(" ", branded) if name == "pressure" else branded):
             out.append(name)
     for name, pat in EN_MARKETING_BLACKLIST:
         if name == "discount" and r.allow_discount:

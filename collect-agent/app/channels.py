@@ -371,14 +371,15 @@ _QUOTE_HDR_TAIL = re.compile(
 _QUOTE_VERB = (r"(?:написала?|написал\(а\)|пишет|escribi[óo]|a\s+[ée]crit|ha\s+scritto|escreveu|schreef|schrieb"
                r"|napisała?|napisał\(a\)|skrev|kirjoitti"
                # מנהל 803 (מבקר 538 · JJJJJJJJJJJ): אוקראינית / ערבית / טורקית / סינית / צ'כית / ועוד
-               r"|пише|написав|написала|كتبت?|yazdı|写道|寫道|napsala?|napsal\(a\)|napísala?|írta|a\s+scris|έγραψε)")
+               r"|пише|написав(?:ла|\(ла\)|\(-ла\))?|написала|كتبت?|yazdı|写道|寫道|napsala?|napsal\(a\)|napísala?|írta|a\s+scris|έγραψε)")
 # מנהל 803: Outlook מתורגם — שדה «מאת» בשפה אחרת **עם כתובת מייל** בשורה (שורת לקוח «De: nada» נשמרת), ומפריד
 # «הודעה מקורית» מתורגם.
 _QUOTE_FROM_LOCALE = re.compile(
     r"^(?:от|de|von|da|van|od|från|fra|lähettäjä|kimden|gönderen|від|من|发件人|寄件者|差出人)\s*[:：]\s*"
     r".*[^\s<>@]+@[^\s<>]+", re.I)
 _QUOTE_SEP_LOCALE = re.compile(
-    r"^[-=_*\s]{2,}(?:исходное сообщение|пересылаемое сообщение|вихідне повідомлення|message d['’ʼ`]origine"
+    r"^[-=_*\s]{2,}(?:исходное сообщение|пересылаемое сообщение|вихідне повідомлення"
+    r"|оригінальне повідомлення|message d['’ʼ`]origine"
     r"|message transféré|mensaje original|mensaje reenviado|mensagem original|mensagem encaminhada"
     r"|ursprüngliche nachricht|weitergeleitete nachricht|messaggio originale|messaggio inoltrato"
     r"|oorspronkelijk bericht|wiadomość oryginalna|původní zpráva|orijinal (?:mesaj|ileti)|الرسالة الأصلية"
@@ -391,6 +392,20 @@ _QUOTE_HDR_LOCALE = re.compile(
     r"|^[-=#*_\s]*(?:please\s+)?(?:reply|(?:type|write|enter)\s+your\s+reply)\s+above\s+this\s+line"
     r"|^[-=#*_\s]*(?:נא\s+)?(?:להשיב|השיבו|כתבו)\s+מעל\s+(?:ל)?(?:שורה|קו)\s+ז[וה]", re.I)
 _QUOTE_WRAP_START = re.compile(r"^(?:el|le|il|em|op|am|den|w dniu|on|\d)\b", re.I)
+
+
+# גבי מנוע (מבקר 538, השלמה ל-803): Outlook מתורגם בלי מייל בשורת «מאת» («От: Studio» / «De : Studio» / «Von: Studio»)
+# ⇒ כותרת רק כשהשורה הבאה היא שדה «נשלח/תאריך/אל» מתורגם. «De: nada» בלי שורת שדה אחריה נשמרת.
+_OUTLOOK_FROM_BARE = re.compile(
+    r"^(?:от|від|de|von|da|van|od|från|fra|lähettäjä|kimden|gönderen|من|发件人|寄件者|差出人)\s*[:：]\s*\S", re.I)
+_OUTLOOK_SENT = re.compile(
+    r"^(?:отправлено|надіслано|дата|envoy[ée]|gesendet|datum|enviado|fecha|inviato|data|verzonden|odesláno|skickat"
+    r"|sendt|lähetetty|gönderildi|tarih|تاريخ\s+الإرسال|التاريخ|发送时间|日期|кому|à|an|para|a|aan|komu|till|til|kime"
+    r"|إلى|收件人)\s*[:：]", re.I)
+
+
+def _outlook_bare_from(s: str, nxt: str) -> bool:
+    return bool(_OUTLOOK_FROM_BARE.match(s) and _OUTLOOK_SENT.match(nxt))
 
 
 def _is_quote_header(s: str) -> bool:
@@ -548,7 +563,7 @@ def _strip_top(text: str) -> str:
                        and _QUOTE_HDR_TAIL.search(s + " " + nxt))   # כותרת שנשברה לשתי שורות
         if not wrapped and s and nxt and len(nxt) <= 80 and _QUOTE_WRAP_START.match(s):   # מנהל 802: כותרת זרה שבורה
             wrapped = bool(_QUOTE_HDR_LOCALE.match(s + " " + nxt) and not _QUOTE_HDR_LOCALE.search(s))
-        if _is_quote_header(s) or wrapped:
+        if _is_quote_header(s) or wrapped or _outlook_bare_from(s, nxt):
             break
         if s and any(o.strip() for o in out) and _is_signature_line(s):   # critic סבב 124: חתימת הלקוח
             out.extend(_protective_tail(lines[i + 1:]))

@@ -139,7 +139,8 @@ def test_english_crisis_card_not_tagged_english(svc, fake_gi):
     svc.sync()
     r = svc.inbound("sms", "050-1234567", "I want to kill myself")
     assert "suicide_risk" in r["tags"] and "en_free_text" not in r["tags"]
-    assert r["auto_sent"] and 'ער"ן' in r["auto_reply"]
+    # legal 12.12 §3 (גבי מנוע): כותב/ת באנגלית ⇒ הנוסח האנגלי הקבוע של ער״ן
+    assert r["auto_sent"] and "ERAN (emotional first aid)" in r["auto_reply"] and "1201" in r["auto_reply"]
 
 
 # ── ערוץ דו-כיווני (בלי קישור הסרה): «Reply STOP to opt out» — הנוסח שבהכרעה ──
