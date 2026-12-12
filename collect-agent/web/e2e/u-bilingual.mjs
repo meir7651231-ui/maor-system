@@ -39,6 +39,10 @@ try {
     const en = p.locator('section.en');
     ok(await en.count() === 1 && await en.getAttribute('lang') === 'en' && await en.getAttribute('dir') === 'ltr', `${where}: אין קטע אנגלי עם lang/dir`);
     ok(await en.evaluate(e => getComputedStyle(e).direction) === 'ltr', `${where}: הקטע האנגלי לא שמאל-לימין`);
+    // משפט 12.12 G1: אזהרת «הקישור אישי» גם באנגלית (אחרי העברית), N1: כותרת לשונית דו-לשונית
+    const foot = p.locator('main > p.f[lang="en"]');
+    ok(await foot.count() === 1 && (await foot.innerText()).includes('This link is personal — do not forward it.'), `${where}: אזהרת הקישור האישי בלי אנגלית (G1)`);
+    ok(await p.title() === 'הפסקת תזכורות · Stop reminders', `${where}: כותרת הלשונית (N1)`);
     await p.addScriptTag({ content: AXE });
     const res = await p.evaluate(async () => await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }));
     const bad = res.violations.filter(v => ['serious', 'critical'].includes(v.impact));

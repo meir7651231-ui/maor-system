@@ -6,9 +6,22 @@
 - **בדיקות:** `tests/test_backend_802_own_quote_general.py` — 13 (9 נכשלו לפני); 1,969 בדיקות מייל ירוקות.
 - **לא נגעתי:** JJJJJJJJJJJ (מבקר 538, רשימת הכותרות ב-`app/channels.py`, מנוע) — נשאר פתוח; ההגנה הכללית מכסה את רוב הנזק שלו מקצה לקצה כשהמייל באמת נשלח.
 
+## 🎨 גבי עיצוב · 12.12.2026 — `/u/`: פער משפט G1 נסגר (+N1)
+
+- **G1 🟡 (משפט, `team/legal-review-u-bilingual-2026-12-12.md`):** אזהרת «הקישור אישי — אל תעבירו אותו» הייתה בעברית בלבד. עכשיו בכל שלושת עמודי `/u` (הסרה · הוסרתם · קישור לא תקף), אחרי הפוטר העברי, בנוסח המדויק של משפט: «Automated message on behalf of the business. This link is personal — do not forward it.» (`_UNSUB_EN_FOOTER` ב-`app/main.py`, `lang="en" dir="ltr"`). הפוטר העברי של `_PAGE` משותף עם `/p` — `/p` לא השתנה (נבדק).
+- **N1 ℹ️:** כותרת הלשונית «הפסקת תזכורות · Stop reminders».
+- **בדיקות:** ה-xfail strict של משפט (`tests/test_legal_unsub_bilingual.py::test_s4_point6_personal_link_warning_also_in_english`) הוסר ועובר · `tests/test_design_unsub_legal_wording.py` +1 (שלושת העמודים, הסדר עברית⇒אנגלית, `/p` ללא שינוי) · e2e `u-bilingual.mjs` בודק את הפוטר והכותרת בכל עמוד ✓ · mobile-390 ✓. צילומים מחודשים: `docs/screens/design-u-bilingual-*.png`, `design-390-u-{light,dark}.png` — **לאישור סופי של legal**.
+
 ## ⚖️ גבי משפט · 12.12.2026 — דף ההסרה הדו-לשוני אושר + 2 פסיקות
 - `/u` דו-לשוני (design) מול 8 הסעיפים: ✅ 7/8. G1 🟡: אזהרת «הקישור אישי» בעברית בלבד (`app/main.py:1820–1821`; תיקון מדויק ל-design ב-`team/legal-review-u-bilingual-2026-12-12.md`). שומר `tests/test_legal_unsub_bilingual.py` (+xfail strict ל-G1). הצילומים נבדקו בהגדלה: `<bdi>` שומר על הפיסוק.
 - פסיקות `team/legal-rulings-2026-12-12.md`: «To opt out: <קישור>» מאושר (698) · מחלוקת על חשבונית אחת: ברירת המחדל נשארת, פיצול רק בפעולת בעלים ב-5 תנאים (712).
+
+## 🎨 גבי עיצוב · 12.12.2026 — בקשות integrations אומתו שוב + ה«הבא» של 789 ל-frontend (`send_unknown` בלי `send_not_sent` ב-/app/)
+
+- **integrations (03d3a268 / 3a8f8b1a), על `c2af6a2f`:** (1) 0 התאמות לביטוי של 03d3a268 (`019|inforu|אינפורו`) ב-`web/src/components/MessagePreview.tsx` וב-`app/ui.html`. **חיזוק:** בדיקת הממשק `web/tests/no-sms-provider-names.check.ts` לא תפסה את הכתיב העברי «אינפורו» — נוסף, כמו בבדיקת השרת. (2) מסך הייבוא ב-/app/ מציג את העמודה שפורשה כמועד (`due_guessed` ⇒ `dueGuessedNotice`, «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו»); ב-/ui אין ייבוא CSV (רק קישור ל-/app/). `tests/test_owner_no_sms_provider_names.py` + `test_mgr681_csv_payment_date_header.py` + `test_design_owner_inbox_provider_names.py`: 26 ✓ · e2e `app-csv-no-due.mjs` ✓.
+- **(789 → frontend) הממצא: אין פער.** ב-/app/ שני משטחים בלבד מציגים שליחה שנקטעה, ושניהם כבר מכבדים את סירוב הספק: תא «נשלחו» בטבלת החשבוניות (`cutSentCell` ⇒ «אחרונה: לא יצאה — הספק סירב») וכרטיס «שליחה נקטעה» (`cutNotSent` ⇒ `CUT_NOT_SENT_TITLE`). /app/ מושך מ-`/reminders` רק `status=pending_approval` — אין בו רשימת תזכורות `send_unknown`, ולכן השדה ש-789 הוסיף ל-`view=summary` לא נדרש שם. התצוגה המקדימה של תזכורת שאינה ממתינה אומרת רק «לא ממתינה לאישור — לקריאה בלבד» (לא «אולי יצאה»). ℹ️ ביומן הפעולות `send_unknown` = «לא ידוע אם נשלח» — אירוע היסטורי; אחרי הסירוב נרשם `send_unknown_not_sent` עם תווית משלו.
+- **נעילה:** `web/tests/send-not-sent.check.ts` (4): שני הנוסחים · כל קריאה של `lastSent.unknown` במסך עוברת דרך `cutSentCell` · `/reminders` רק `pending_approval`. מוטציות: תא «אולי יצאה» ישיר בטבלה ⇒ 2 נכשלו; `/reminders` בלי הסטטוס ⇒ 1 נכשל.
+- **בדיקות:** web 267/267 · typecheck ✓. אין שינוי במסכים ⇒ אין צילום חדש.
 
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 802) — מבקר 537 IIIIIIIIIII: ציטוט מייל בלי «>» עם כותרת בשפה אחרת כבר לא מסיר את הלקוח
 

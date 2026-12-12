@@ -201,9 +201,18 @@ def _unsub_en(title: str, *paras: str) -> str:
             + "".join(f"<p>{p}</p>" for p in paras) + "</section>")
 
 
+# משפט 12.12 (G1, `team/legal-review-u-bilingual-2026-12-12.md`): אזהרת «הקישור אישי» של פוטר _PAGE גם באנגלית —
+# רק ב-/u (הפוטר העברי משותף עם /p, שאינו דו-לשוני). נוסח מדויק של משפט; אחרי הפוטר העברי, באותו גודל.
+_UNSUB_EN_FOOTER = ('<p class="f" lang="en" dir="ltr" style="margin-top:4px">Automated message on behalf of the '
+                    "business. This link is personal — do not forward it.</p>")
+
+
 def _unsub_page(body: str, status: int = 200) -> HTMLResponse:
     # critic סבב 41: אותה תבנית כמו /p/ (מצב כהה, משתנים, כפתורים 48px) — היה HTML בלי עיצוב
-    return HTMLResponse(_PAGE.format(title="הפסקת תזכורות", body=body),
+    # משפט 12.12 N1: כותרת הלשונית דו-לשונית, כדי שדובר אנגלית יזהה אותה
+    page = _PAGE.format(title="הפסקת תזכורות · Stop reminders", body=body)
+    page = page.replace("</main>", _UNSUB_EN_FOOTER + "</main>", 1)
+    return HTMLResponse(page,
                         status_code=status,
                         headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex",
                                  "Referrer-Policy": "no-referrer"})
