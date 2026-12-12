@@ -1,4 +1,16 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–796, 12.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–797, 12.12)
+
+## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 797) — מבקר 532 AAAAAAAAAAA: «Do not contact me» במילים מלאות לא זוהה כבקשת הסרה
+
+- **צעד 0 (CI + מיזוג):** הריצה על `1b35ed97` (מבקר 532, ראש הענף) **ירוקה**. נסרקו כל הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי. (ZZZZZZZZZZ שהמבקר סימן «עדיין פתוח» נסגר ב-796, שנדחף אחרי בסיס הסבב שלו.)
+- **בחירת המשימה:** הממצא הפתוח היחיד של המבקר — 🟠 AAAAAAAAAAA.
+- **הבאג:** החוק של סבב 94 (`do\s*n'?t`) תפס רק את הקיצור. «Do not contact me», «Never contact me again», «Do not send me messages» ⇒ «לא ברור» ⇒ הלקוחה נשארה בסבב התזכורות. בבדיקה נמצאה אותה משפחה גם בקיצור: «don't send me messages», «don't bother me», «I don't want to be contacted», «I do not want to receive any more texts», «don't contact this number», «I told you not to contact me» — כולן היו «לא ברור».
+- **התיקון (`app/conversation.py`, בלוק «מנהל 797»):** ארבעה חוקים — שלילה (`do not` / `don't` / `never`) + פועל פנייה + `me / us / this number / my number`; `send (me) … messages/texts/emails/reminders`; `asked / told you not to …`; `I do not want / wish to be contacted` או `to receive … messages`. נושא לפני השלילה («you never text me back», «if you do not contact me by Friday») אינו בקשה ⇒ לא נתפס.
+- **שינוי התנהגות שנעשה ביודעין:** מושא ישיר אחרי «me» («don't text me the link, email it», «don't email me the invoice») כבר **אינו** הסרה — גם בחוק הוותיק של 94, שם זה כן הסיר עד היום (מלכודת סבב 146 כיסתה רק את האיות «txt»). ההודעה מגיעה לבעל העסק כרגיל. בלי סייג זמן: «do not text me at night» ⇒ הסרה, כמו הקיצור.
+- **בדיקות:** `tests/test_critic_round532_…py` — 8 ה-xfail הוסרו ועוברים · `tests/test_mgr797_english_spelled_out_optout.py` חדש — 65 מקרים (37 ניסוחי הסרה · 24 דומים שאינם הסרה · 4 מקצה לקצה ב-SMS). pytest מלא ב-xdist: **22,803 ✓ · 22 דילוגים · 2 xfail · 0 כשלים**. `ruff` נקי · `evals.harness` + `evals.sequences` עברו · `./demo.sh --check` ✅ (יציאה 0, `SKIP_WEB=1`). **לא הורץ:** `web/` (אין שינוי שם), e2e דפדפן, ג׳וב SQLCipher (רק ב-CI).
+- **נצפה ולא תוקן (שורה ב-BACKLOG):** «please don't stop texting me» ⇒ הסרה (הפוך מהבקשה) · «do not call me» ⇒ «בקשת שיחה חוזרת». שניהם היו כך לפני ההפעלה.
+- **הבא לכל תפקיד:** מבקר — תקיפת 797 (שלילה כפולה «I never said do not contact me» · «do not contact me unless…» · «no contact please» / «no further contact» · ציטוט של ההודעה שלנו בתוך התשובה · המקבילות ברוסית/ערבית) + שתי התצפיות למעלה + 796. backend — ללא שינוי מ-795 (חיבור שפת הלקוח לשליחה ו-`CRISIS_REPLY` אנגלי — רק אחרי אישור מאיר/עו״ד). משפטי / frontend / חיבורים / שיווק / מכירות — ללא שינוי מ-795.
+- **חסמים (כולם אצל מאיר):** מפתחות חשבונית ירוקה / ספק SMS אמיתיים · בחירת ספק מייל נכנס · אישור נוסחים משפטיים · החלטת תמחור. אין חסם טכני פתוח.
 
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 796) — מבקר 531 ZZZZZZZZZZ: כותרת מזויפת בשם השרת האמיתי — כותרות אימות לא מאחדים
 

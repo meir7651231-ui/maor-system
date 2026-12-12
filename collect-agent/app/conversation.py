@@ -1049,7 +1049,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         # qa3: "stop worrying"/"don't stop" ≠ הסרה. stop רק כפקודה: לבד, או stop + שליחה/פנייה
         r"(?<!don't )(?<!dont )\bstop\b\W*(?:it\W*)?(?:please\W*)?$",
         # critic סבב 94: סלנג/אנגלית קצרה — «leave me alone» (לא «for a week»), «dont text me», «no more texts», «unsub»
-        r"\bleave\s+me\s+alone\b(?!\s+(?:for|until|till)\b)", r"\bdo\s*n'?t\s+(?:text|message|email|contact|sms)\s+me\b",
+        r"\bleave\s+me\s+alone\b(?!\s+(?:for|until|till)\b)", r"\bdo\s*n'?t\s+(?:text|message|email|contact|sms)\s+me\b(?!\s+(?:the|a|an|my|your|ur)\s+\w)",
         r"\bno\s+more\s+(?:texts|messages|emails|sms)\b", r"^\W*" + _ANCHOR_LEAD + r"unsub\W*$",
         r"(?:שחררו|תשחררו)\s+אותי", r"(?:לא\s+)?רוצה\s+שום\s+קשר\s+(?:איתכם|אתכם|עמכם)",
         r"בלי\s+(?:עוד\s+)?(?:הודעות|תזכורות|מסרונים|סמסים)(?:\s+יותר)?\W*$",
@@ -2092,6 +2092,26 @@ _extend(Intent.OPT_OUT,
         r"(?<!לא )(?:אני\s+)?(?:חוסם|חוסמת)\s+(?:אתכם|אותכם)(?![\w])",
         r"(?<!not )(?<!n't )(?<!never )(?:^\W*|\bi\s*(?:'?ve|\s+have)?\s*(?:just\s+|already\s+)?)blocked\s+(?:u|you|ya|y'?all)\b"
         r"(?!\s+(?:by\s+(?:mistake|accident)|accidentally))")
+
+# ═══ מנהל 797 (מבקר 532 · AAAAAAAAAAA 🟠): בקשת הסרה באנגלית **במילים מלאות** ═══
+# החוק של סבב 94 (`do\s*n'?t`) תפס רק את הקיצור: «don't contact me» ⇒ הסרה, «Do not contact me» ⇒ «לא ברור», והלקוחה
+# נשארה בסבב התזכורות. אותה משפחה נפלה גם בקיצור כשהפועל אינו ברשימה: «don't send me messages», «don't bother me»,
+# «I don't want to be contacted», «I do not want to receive any more texts», «don't contact this number».
+# בכוונה בלי סייג זמן («do not text me at night») — כמו הקיצור הוותיק: ספק ⇒ מפסיקים לפנות.
+# לא נתפס: «you never text me back» / «if you do not contact me by Friday» (נושא לפני השלילה = תלונה / תנאי, לא בקשה),
+# «do not send me the link» / «do not text me the link, email it» (מושא שאינו הודעות), «do not call me» (גבי לא מתקשרת — נשאר כמו שהיה).
+_EN_NOT = r"(?<!you )(?<!u )(?<!they )(?<!ya )(?<!who )(?<!to )\b(?:do\s*n[o'’]?t|do\s+not|never)\s+(?:ever\s+)?"
+_EN_CONTACT_VERB = r"(?:text|txt|message|msg|e-?mail|contact|sms|write(?:\s+to)?|bother|harass|spam|pester)"
+# «do not text me the link, email it» = העדפת ערוץ לפרט אחד, לא הסרה ⇒ מושא ישיר אחרי «me» מבטל (גם בחוק הוותיק של 94).
+_EN_ME = r"(?:me|us|this\s+(?:number|phone)|my\s+(?:number|phone|cell|mobile))\b(?!\s+(?:the|a|an|my|your|ur)\s+\w)"
+_EN_MSGS = r"(?:messages?|texts?|sms|e-?mails?|reminders?|notifications?|alerts?)\b"
+_extend(Intent.OPT_OUT,
+        _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME,
+        _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS,
+        r"\b(?:asked|told)\s+(?:you|u|ya)\s+(?:(?:many|several|\d+)\s+times\s+)?(?:not|never)\s+to\s+"
+        + _EN_CONTACT_VERB + r"\s+" + _EN_ME,
+        r"\b(?:i|we)\s+(?:do\s*n[o'’]?t|do\s+not)\s+(?:want|wish)\s+(?:to\s+be\s+(?:contacted|texted|messaged|e-?mailed|bothered)"
+        r"|(?:to\s+(?:receive|get)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS + r")")
 
 # ═══ מנהל 710 (מבקר 462 · WWWWWWWW 🔴, ר-6): קטין לפי כיתה / שכבה — ניסוחים שנפלו ל-UNKNOWN ⇒ שיחת גבייה עם ילד ═══
 # «אני בכיתה יא» / «אני בי"א» (כיתה בשתי אותיות — התבנית הישנה נעצרה באות השנייה), «בכיתה שמינית» (שם הכיתה במילה),

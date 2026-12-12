@@ -19,22 +19,18 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="532: «do not / never contact me» במילים מלאות לא מזוהה כהסרה")
-
 
 @pytest.mark.parametrize("text", ["don't contact me", "Dont text me", "stop contacting me", "STOP", "Remove me"])
 def test_control_short_forms_are_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@XF
 @pytest.mark.parametrize("text", ["Do not contact me", "do not contact me again", "Do not text me", "do not email me",
                                   "Never contact me again", "Please do not contact me", "Do not send me messages"])
 def test_spelled_out_do_not_contact_is_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@XF
 def test_inbound_do_not_text_me_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Do not text me")
