@@ -158,7 +158,7 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
-- [ ] 🔒 (גבי עיצוב 12.12 — בעבודה, ה«הבא» של מנהל 789 ל-frontend) `/app/`: מקום שמציג מצב `send_unknown` של תזכורת («אולי יצאה») בלי לכבד `send_not_sent` (הספק סירב ⇒ «לא יצאה»).
+- [x] ✅ (גבי עיצוב 12.12, ה«הבא» של מנהל 789 ל-frontend) `/app/`: מקום שמציג `send_unknown` בלי `send_not_sent` — **אין**: תא «נשלחו» (`cutSentCell`) וכרטיס «שליחה נקטעה» (`cutNotSent`) כבר מכבדים; /app/ מושך רק `pending_approval`. ננעל ב-`web/tests/send-not-sent.check.ts` (4). תוך כדי: «אינפורו» נוסף לסריקת שמות הספקים בממשק.
 - [x] ✅ (Grok 12.12, גבי עיצוב) דף ההסרה `/u/`: הקטע האנגלי לפי הנוסח המחייב של משפט (`team/legal-decision-en-templates-2026-12-12.md` §4, 8 סעיפים) — `tests/test_design_unsub_legal_wording.py` (8) + e2e `u-bilingual.mjs`; צילומי 390 ב-`docs/screens/design-u-bilingual-*` **לבדיקת legal**. אימות חוזר: שמות ספקי SMS (03d3a268) 0 · «תאריך תשלום» ב-CSV (3a8f8b1a) ✓, צילומי 390.
 - [x] ✅ (Grok 12.12, גבי עיצוב) דחיפה ומיזוג ל-collect-agent של `/u/` הדו-לשוני ותגי /ui (הנוסח האנגלי ⚖️ ממתין לבדיקת legal) + אימות חוזר על `05ebf307` של שמות ספקי SMS / «תאריך תשלום» ב-CSV / «איפוס כניסה» — צילום 390 לכל מסך ב-`docs/screens` (חדש: `design-csv-due-guessed-390-screen.png`, מסך מלא).
 - [x] ✅ (גבי עיצוב 9.12, ענף `claude/dazzling-archimedes-66mq2d-2` — מוזג 12.12) עמוד ההסרה `/u/` דו-לשוני: אחרי העברית קטע אנגלי (`<section class="en" lang="en" dir="ltr">`, שם העסק ב-`<bdi>`) בשלושת העמודים — הסרה, «הוסרתם», קישור לא תקף; כפתור אחד «כן, הסירו אותי / Yes, unsubscribe me». העברית ללא שינוי; הטקסט המשפטי (פרטיות, «למה קיבלתם») נשאר בעברית. **⚖️ לבדיקת משפט:** הנוסח האנגלי. `tests/test_design_unsub_bilingual.py` (3; נכשלו לפני) · e2e `u-bilingual.mjs` (הסרה אמיתית, axe, AA, 390 בהיר+כהה) ב-CI.

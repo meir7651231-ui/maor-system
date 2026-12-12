@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const NAMES = /\b019\b|inforu/i;
+const NAMES = /\b019\b|inforu|אינפורו/i;   // 12.12: גם הכתיב העברי, כמו 03d3a268 (tests/test_owner_no_sms_provider_names.py)
 const SRC = new URL('../src/', import.meta.url).pathname;
 // טיפוס SmsProvider · קריאת h.sms_provider מהשרת · נתוני דמו פנימיים — מזהה טכני, לא מוצג (store לא מעביר אותו למסך)
 const ALLOW = new Set(['lib/domain.ts', 'store.tsx', 'data/demo.ts']);
@@ -41,6 +41,7 @@ test('app/ui.html: אפס 019 / InforU בקובץ כולו — כולל טבלת
 test('הבדיקה עצמה תופסת', () => {
   assert.match('const x = "ספק 019";', NAMES);
   assert.match('<b>InforU</b>', NAMES);
+  assert.match('דרך אינפורו', NAMES);
   assert.match('// 019 בהערה', NAMES);              // מאז 9.12 גם הערה נתפסת
   assert.match('["(?:InforU|\\b019\\b)","ספק ה-SMS"]', NAMES);   // טבלת ניקוי מוזרקת נתפסת
   assert.doesNotMatch('050-0000019', NAMES);   // טלפון דמו — לא שם ספק

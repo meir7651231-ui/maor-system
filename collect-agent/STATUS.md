@@ -1,5 +1,12 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–802, 12.12)
 
+## 🎨 גבי עיצוב · 12.12.2026 — בקשות integrations אומתו שוב + ה«הבא» של 789 ל-frontend (`send_unknown` בלי `send_not_sent` ב-/app/)
+
+- **integrations (03d3a268 / 3a8f8b1a), על `c2af6a2f`:** (1) 0 התאמות לביטוי של 03d3a268 (`019|inforu|אינפורו`) ב-`web/src/components/MessagePreview.tsx` וב-`app/ui.html`. **חיזוק:** בדיקת הממשק `web/tests/no-sms-provider-names.check.ts` לא תפסה את הכתיב העברי «אינפורו» — נוסף, כמו בבדיקת השרת. (2) מסך הייבוא ב-/app/ מציג את העמודה שפורשה כמועד (`due_guessed` ⇒ `dueGuessedNotice`, «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו»); ב-/ui אין ייבוא CSV (רק קישור ל-/app/). `tests/test_owner_no_sms_provider_names.py` + `test_mgr681_csv_payment_date_header.py` + `test_design_owner_inbox_provider_names.py`: 26 ✓ · e2e `app-csv-no-due.mjs` ✓.
+- **(789 → frontend) הממצא: אין פער.** ב-/app/ שני משטחים בלבד מציגים שליחה שנקטעה, ושניהם כבר מכבדים את סירוב הספק: תא «נשלחו» בטבלת החשבוניות (`cutSentCell` ⇒ «אחרונה: לא יצאה — הספק סירב») וכרטיס «שליחה נקטעה» (`cutNotSent` ⇒ `CUT_NOT_SENT_TITLE`). /app/ מושך מ-`/reminders` רק `status=pending_approval` — אין בו רשימת תזכורות `send_unknown`, ולכן השדה ש-789 הוסיף ל-`view=summary` לא נדרש שם. התצוגה המקדימה של תזכורת שאינה ממתינה אומרת רק «לא ממתינה לאישור — לקריאה בלבד» (לא «אולי יצאה»). ℹ️ ביומן הפעולות `send_unknown` = «לא ידוע אם נשלח» — אירוע היסטורי; אחרי הסירוב נרשם `send_unknown_not_sent` עם תווית משלו.
+- **נעילה:** `web/tests/send-not-sent.check.ts` (4): שני הנוסחים · כל קריאה של `lastSent.unknown` במסך עוברת דרך `cutSentCell` · `/reminders` רק `pending_approval`. מוטציות: תא «אולי יצאה» ישיר בטבלה ⇒ 2 נכשלו; `/reminders` בלי הסטטוס ⇒ 1 נכשל.
+- **בדיקות:** web 267/267 · typecheck ✓. אין שינוי במסכים ⇒ אין צילום חדש.
+
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 802) — מבקר 537 IIIIIIIIIII: ציטוט מייל בלי «>» עם כותרת בשפה אחרת כבר לא מסיר את הלקוח
 
 - **צעד 0 (CI + מיזוג):** הריצות על `1540dc73` (801) ועל `60f2ed76` (מבקר 536) **ירוקות** — בדיקת התזמון `test_mgr759` שתוקנה ב-801 לא רעדה. הריצה על ראש הענף `dddf05fe` (מבקר 537) עוד רצה בזמן הבדיקה. נסרקו כל הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי.
