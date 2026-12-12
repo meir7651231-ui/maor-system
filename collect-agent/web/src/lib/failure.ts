@@ -55,6 +55,40 @@ export function failureText(status: number, detail?: string | null, write = fals
   return d || `הבקשה נכשלה (שגיאה ${status})`;
 }
 
+/** מנהל 785: 422 של בדיקת הקלט בשרת מגיע כרשימה (`[{type, loc, msg, input, ctx}]`), לא כטקסט. עד עכשיו הרשימה
+ *  הוצגה למשתמש כ-JSON גולמי באנגלית, כולל מה שהוא הקליד («הבקשה לא נסגרה: [{"type":"string_too_short",…}]»).
+ *  כאן: משפט עברי קצר לכל שדה (עד 3), בלי `input` ובלי הטקסט האנגלי. שדה או סוג לא מוכרים ⇒ נוסח כללי. טהור. */
+export const INVALID_INPUT = 'הפרטים שהוזנו לא תקינים. בדקו ונסו שוב';
+const VALIDATION_FIELD_HE: Record<string, string> = {
+  note: 'ההערה', reason: 'הסיבה', body: 'הנוסח', kind: 'סוג הבקשה', text: 'הטקסט', sender: 'השולח',
+  email: 'המייל', password: 'הסיסמה', code: 'קוד האימות', org: 'שם הארגון', role: 'התפקיד', confirm: 'האישור',
+};
+function validationProblem(type: string, ctx: Record<string, unknown> | null): string {
+  const n = (k: string): number | null => { const v = ctx?.[k]; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
+  if (type === 'missing') return 'חסר';
+  if (type === 'string_too_short') { const m = n('min_length'); return m == null ? 'קצר מדי' : `קצר מדי (לפחות ${m} תווים)`; }
+  if (type === 'string_too_long') { const m = n('max_length'); return m == null ? 'ארוך מדי' : `ארוך מדי (עד ${m} תווים)`; }
+  if (type === 'literal_error' || type === 'enum') return 'ערך לא מוכר';
+  return 'ערך לא תקין';
+}
+export function validationText(detail: unknown): string {
+  if (!Array.isArray(detail) || detail.length === 0) return INVALID_INPUT;
+  const out: string[] = [];
+  for (const raw of detail) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as { type?: unknown; loc?: unknown; ctx?: unknown };
+    const loc = Array.isArray(e.loc) ? e.loc : [];
+    const last = loc.length ? loc[loc.length - 1] : null;
+    const field = typeof last === 'string' && Object.hasOwn(VALIDATION_FIELD_HE, last) ? VALIDATION_FIELD_HE[last] : null;
+    if (!field) continue;   // שדה לא מוכר ⇒ לא מציגים מפתח פנימי; אם לא נשאר כלום ⇒ הנוסח הכללי
+    const ctx = e.ctx && typeof e.ctx === 'object' && !Array.isArray(e.ctx) ? e.ctx as Record<string, unknown> : null;
+    const line = `${field}: ${validationProblem(typeof e.type === 'string' ? e.type : '', ctx)}`;
+    if (!out.includes(line)) out.push(line);
+    if (out.length === 3) break;
+  }
+  return out.length ? out.join(' · ') : INVALID_INPUT;
+}
+
 /** הפעלה 146: ניסיון חוזר של הכרעה שכבר נרשמה בשרת (409 + X-Gabi-Already). `want` = ההכרעה שביקשנו.
  *  true רק כשהשרת אישר שאותה הכרעה כבר נרשמה; 409 אחר (חסימה, תזכורת שנדחתה) נשאר סירוב. טהור. */
 export const ALREADY_APPROVED = '✓ התזכורת הזו כבר אושרה קודם';

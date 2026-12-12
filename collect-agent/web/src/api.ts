@@ -5,7 +5,7 @@ import type { PlanProgress } from './lib/plans.ts';
 import type { Channel, Customer, Invoice, InvoiceStatus, Reminder, Step } from './lib/domain.ts';
 import { STEP_ORDER } from './lib/message.ts';
 import { loginErrorText, readToken } from './lib/auth.ts';
-import { failureText, writeOutcomeUnknown } from './lib/failure.ts';
+import { failureText, validationText, writeOutcomeUnknown } from './lib/failure.ts';
 import type { WeekPoint } from './lib/series.ts';
 import type { OwnerMsg } from './lib/notices.ts';
 import type { DsrRow } from './lib/dsr.ts';
@@ -52,7 +52,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!r.ok) {
     let detail = '';
-    try { const b = await r.json(); detail = typeof b.detail === 'string' ? b.detail : b.detail == null ? '' : JSON.stringify(b.detail); } catch { /* גוף לא-JSON */ }
+    try { const b = await r.json(); detail = typeof b.detail === 'string' ? b.detail : b.detail == null ? '' : validationText(b.detail); } catch { /* גוף לא-JSON */ }
     if (write && writeOutcomeUnknown(r.status, detail)) apiEvents.writeUnknown?.();
     const msg = failureText(r.status, detail, write);
     // מנהל 706: 403 + X-Gabi-Reauth ⇒ לא סירוב סופי — המסך מבקש סיסמה + קוד ומנסה שוב
