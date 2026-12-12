@@ -12,6 +12,7 @@ cards_min {intent: n} · open_cards (כל הכרטיסים הפתוחים) · dr
 new_card_body_has / new_card_body_not · new_draft_body_has / new_draft_body_not · plan_status {מספר: סטטוס} ·
 plans_of {מספר: n} · paused / not_paused [מספרים] · no_live_reminder [מספרים] ·
 cards_opened_since {step, open|open_min} · dash {מספר: {שדה: ערך}} · status/body_has/body_not (http) ·
+http: as owner|staff|public · {cust:שם} / {unsub:שם} · email_in {from,text} · intent / intent_not ·
 opted_out {שם: bool} · suppressed_phone {טלפון: bool} · anonymized/not_anonymized [שמות] · audit_has [פעולות]
 audit_new_min ·
 plan_status_cust {שם: סטטוס} · paused_until {מספר: תאריך}
@@ -33,7 +34,7 @@ from pathlib import Path
 
 HEADER = "מספר חשבונית,שם לקוח,טלפון,מייל,סכום,תאריך לתשלום"
 LIVE = ("pending_approval", "approved", "sent_dry_run")
-_CHECKED = {"imported", "errors", "errors_min", "errors_has", "errors_not",
+_CHECKED = {"imported", "errors", "errors_min", "errors_has", "errors_not", "intent", "intent_not",
             "open", "absent", "amount", "customers", "name_of", "same_customer",
             "diff_customer", "cards", "cards_min", "reminder_alive", "not_same_reminder", "new_cards", "new_cards_min",
             "draft", "new_card_intent_not_prefix", "new_card_body_has", "new_card_body_not", "open_cards",
@@ -91,6 +92,8 @@ class _Http:
         self.api = TestClient(create_app(svc, owner_token="csvflows-token-0123456789abcdefXYZ"))  # noqa: S106
 
     def call(self, who: str, method: str, path: str, body=None):
+        if who == "public":   # גבי בדיקות 12.12 (סט #31): דף ציבורי (/u/) — בלי כניסה
+            return self.api.request(method, path, json=body)
         from app import totp
         code = totp.code_at(self.regs[who]["totp_secret"], self.svc.clock().timestamp())
         r = self.api.post("/auth/login", json={"email": self.USERS[who], "password": self.PW, "code": code})
@@ -105,6 +108,16 @@ class _Http:
 
 
 def _path(svc, p: str) -> str:
+    # גבי בדיקות 12.12 (סט #31): {unsub:שם} ⇒ טוקן הסרה של הלקוח — אחד לכל לקוח, אותו טוקן בכל הצעדים
+    tokens = svc.__dict__.setdefault("_qa_unsub_tokens", {})
+    while "{unsub:" in p:
+        a = p.index("{unsub:")
+        b = p.index("}", a)
+        name = p[a + 7:b]
+        if name not in tokens:
+            row = svc.db.one("SELECT id FROM customers WHERE name=? ORDER BY id LIMIT 1", (name,))
+            tokens[name] = svc.new_unsub_token(row["id"]) if row else "no-such-customer"
+        p = p[:a] + tokens[name] + p[b + 1:]
     while "{cust:" in p:
         a = p.index("{cust:")
         b = p.index("}", a)
@@ -167,6 +180,11 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
                 out = svc.inbound(m.get("channel", "sms"), m["from"], m["text"])
                 notes.append(f"{tag} inbound ⇒ intent={out.get('intent')} draft={bool(out.get('draft_id'))} "
                              f"escalation={out.get('escalation')}")
+            elif "email_in" in st:   # גבי בדיקות 12.12 (סט #31): webhook ⇒ strip_reply ⇒ מנוע
+                m = st["email_in"]
+                out = svc._email_webhook(m["from"], m["text"], m.get("message_id", f"qa-{flow.get('id', 'x')}-{i}"),
+                                         subject=m.get("subject", ""))
+                notes.append(f"{tag} email_in ⇒ intent={out.get('intent')} stop={out.get('stop')}")
             elif "decide_promise" in st:   # הכרעת בעל העסק על מועד-הבטחה מעבר ל-14 יום, ללקוח לפי שם
                 d = st["decide_promise"]
                 c = svc.db.one("SELECT id FROM customers WHERE name=? ORDER BY id LIMIT 1", (d["customer"],))
@@ -241,6 +259,10 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
             # גבי בדיקות 12.12 (סט #30): טקסט הודעות השגיאה של הייבוא — חייב להכיל / אסור שיכיל (למשל נתוני לקוחה)
             err_txt = " | ".join(str(x.get("error", x)) if isinstance(x, dict) else str(x)
                                  for x in out.get("errors", []))
+            if "intent" in e and out.get("intent") != e["intent"]:
+                fails.append(f"{tag} intent {out.get('intent')}≠{e['intent']}")
+            if out.get("intent") in e.get("intent_not", []):
+                fails.append(f"{tag} intent {out.get('intent')} (אסור)")
             for txt in e.get("errors_has", []):
                 if txt not in err_txt:
                     fails.append(f"{tag} הודעת השגיאה לא מכילה «{txt}»: {err_txt[:160]}")
