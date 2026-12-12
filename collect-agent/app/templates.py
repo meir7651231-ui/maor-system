@@ -101,6 +101,68 @@ if [s.key for s in STEPS_MULTI] != ["friendly", "plan_offer", "final"]:  # לא 
     raise RuntimeError("STEPS_MULTI: סדר השלבים השתנה")
 
 
+# ═══ תבניות אנגליות (Grok 9.12; צ'קליסט legal: team/legal-checklist-english-templates.md, 675f2bf4) ═══
+# טיוטה – לבדיקת עו״ד. נכללות ב-template_version() (ר-12, §6) ונבדקות ב-tests/test_legal_english_templates.py.
+# **לא מחוברות לשליחה:** השירות שולח רק מ-STEPS / STEPS_MULTI; חיבור לשפת הלקוח = שלב נפרד אחרי אישור.
+# ═══ תזכורות (מראה של templates.STEPS) — אותם מפתחות, אותם שדות, אותו סדר ═══
+STEPS_EN: tuple[Step, ...] = (
+    Step("friendly",
+         "{biz}: Hi {first}, invoice {num} for {amount} has not been marked as paid yet. "
+         "To pay: {short} {stop}",
+         "Friendly reminder: invoice {num} from {biz}",
+         "Hello {name},\n\nThis is a friendly reminder that invoice {num} for {amount} has not been marked as "
+         "paid yet.\n"
+         "You can pay here: {link}\n\nIf you've already paid — thank you, please ignore this message.\n\n"
+         "Best regards,\n{biz}"),
+    Step("plan_offer",
+         "{biz}: {first}, invoice {num} ({amount}) is still open; installments are possible. "
+         "{plan_cta}: {short} {stop}",
+         "Invoice {num} from {biz} is still open",
+         "Hello {name},\n\nInvoice {num} for {amount} is still open.\n"
+         "If it's more convenient, you can split the amount into several installments at no extra cost — "
+         "just reply \"installments\".\n"
+         "To pay in full: {link}\n\nBest regards,\n{biz}"),
+    Step("final",
+         "{biz}: {first}, last automatic reminder for invoice {num} ({amount}). "
+         "To pay: {short} {stop}",
+         "Last automatic reminder: invoice {num} from {biz}",
+         "Hello {name},\n\nThis is the last automatic reminder about invoice {num} ({amount}).\n"
+         "The business owner will contact you personally.\nTo pay: {link}\n\nBest regards,\n{biz}"),
+)
+
+# ═══ תזכורת מאוחדת (מראה של templates.STEPS_MULTI) ═══
+STEPS_MULTI_EN: tuple[MultiStep, ...] = (
+    MultiStep("friendly",
+              "{biz}: Hi {first}, invoices {nums} (total {amount}) have not been marked as paid yet. "
+              "To pay: {short} {stop}",
+              "{biz}: Hi {first}, {count} invoices (total {amount}) have not been marked as paid yet. "
+              "To pay: {short} {stop}",
+              "Friendly reminder: {count} invoices from {biz}",
+              "Hello {name},\n\nThis is a friendly reminder that {count} invoices totaling {amount} have not "
+              "been marked as paid yet:\n{lines}\nDetails and payment: {link}\n\nIf you've already paid — thank "
+              "you, please ignore this message.\n\nBest regards,\n{biz}"),
+    MultiStep("plan_offer",
+              "{biz}: {first}, invoices {nums} (total {amount}) are still open; installments are possible. "
+              "{plan_cta}: {short} {stop}",
+              "{biz}: {first}, {count} invoices (total {amount}) are still open; installments are possible. "
+              "{plan_cta}: {short} {stop}",
+              "{count} invoices from {biz} are still open",
+              "Hello {name},\n\n{count} invoices totaling {amount} are still open:\n{lines}\n"
+              "If it's more convenient, you can split the total into several installments at no extra cost — "
+              "just reply \"installments\".\n"
+              "Details and payment: {link}\n\nBest regards,\n{biz}"),
+    MultiStep("final",
+              "{biz}: {first}, last automatic reminder for invoices {nums} (total {amount}). "
+              "To pay: {short} {stop}",
+              "{biz}: {first}, last automatic reminder for {count} invoices (total {amount}). "
+              "To pay: {short} {stop}",
+              "Last automatic reminder: {count} invoices from {biz}",
+              "Hello {name},\n\nThis is the last automatic reminder about {count} invoices totaling "
+              "{amount}:\n{lines}\nThe business owner will contact you personally.\nDetails and payment: {link}"
+              "\n\nBest regards,\n{biz}"),
+)
+
+
 # §3.1 סעיף 4 (team/legal.md): המילה «חוב» אסורה בשתי התזכורות הראשונות. מקור יחיד — השירות וספריית
 # הנוסחים שואלים כאן (באג 15.11: השירות בדק שם שלב "second" שכבר לא קיים ⇒ «חוב» הותר בתזכורת השנייה).
 DEBT_WORD_FORBIDDEN_STEPS = tuple(s.key for s in STEPS[:2])
@@ -241,6 +303,7 @@ def template_version() -> str:
     import hashlib
     import json
 
-    src = json.dumps([s.__dict__ for s in STEPS] + [s.__dict__ for s in STEPS_MULTI],
+    # §6 צ'קליסט legal: גם הסטים האנגליים — שינוי נוסח אנגלי ⇒ גרסה חדשה ⇒ אישורים קודמים בטלים.
+    src = json.dumps([s.__dict__ for s in (*STEPS, *STEPS_MULTI, *STEPS_EN, *STEPS_MULTI_EN)],
                      ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(src.encode()).hexdigest()[:12]
