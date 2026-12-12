@@ -2183,7 +2183,18 @@ _EN_AFTER_THAT = r"(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|
 # «never» שפותח חלון נוסף («today, and never on Shabbat») אינו תמידיות; «don't ever text me on Shabbat» (לפני החלון) ⇒ חלון.
 _EN_WINDOW_THEN_FOREVER = _c(
     _EN_WINDOW + r"\b[^.!?\n]{0,40}?(?:(?:\b(?:or|and|nor|not|&)\s+|,\s*)(?:(?:not\s+)?ever\b|never\b(?!\s+(?:on|before|until|till?|during)\b)"
-    r"|any\s+other\s+(?:day|time|date)s?\b|at\s+all\b|forever\b|for\s+good\b|permanently\b|in\s+the\s+future\b)"
+    r"|any\s+other\s+(?:day|time|date)s?\b|at\s+all\b|forever\b|for\s+good\b|permanently\b|in\s+the\s+future\b"
+    # מנהל 805 (מבקר 540 · LLLLLLLLLLL 🔴, תוקף 804): «stop texting me today and always / from now on / and beyond /
+    # every day / every week after / onwards / henceforth / for always» — תמידיות שהרשימה (שנבנתה ל-«do not contact me»)
+    # לא הכירה ⇒ 804 הפך סירוב תמידי מפורש להשהיה. «always text me after 5» (always + פועל פנייה) אינו תמידיות.
+    r"|(?:for\s+)?always\b(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
+    r"|from\s+(?:now|here|today|this\s+(?:day|moment|point))\s+on(?:wards?)?\b(?!\s+(?:(?:please|just|only)\s+)?(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask|is|are|works?|would|will)\b)|beyond\b|onwards?\b|hence(?:forth|forward)\b"
+    r"|every\s+(?:single\s+)?(?:other\s+)?(?:day|night|week|month|year|time)\b(?!\s+(?:before|until|till?|at|from|between|is|are|works?|would|will|except|but)\b)"
+    r"|all\s+(?:future|other)\s+(?:days?|times?|dates?|weeks?|months?|years?)\b|for\s+the\s+rest\s+of\b)"
+    # מנהל 805 (LLLLLLLLLLL): מילת-התמידיות בפסוקית נפרדת — «today. and forever.», «today! Forever!», «tonight - forever».
+    # רק מילים חד-משמעיות (לא «never», שפותח גם «never mind»).
+    r"|(?:[.!?]+\s*|\s+[-–—]+\s*)(?:(?:and|or|&)\s+)?(?:forever|(?:for\s+)?always|for\s+good|permanently|for\s+ever"
+    r"|not\s+ever|from\s+now\s+on)\b(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
     # מנהל 801 (מבקר 536 · HHHHHHHHHHH 🔴, תוקף 800): «after that» / «anytime» שמחובר בברירה/שלילה («or / nor / not (any time)
     # after that» = גם אחר כך לא) הוא תמידיות בלי קשר להמשך המשפט — «today or anytime after that, okay», «… you can email me».
     r"|\b(?:or|nor|not)\s+" + _EN_AFTER_THAT +

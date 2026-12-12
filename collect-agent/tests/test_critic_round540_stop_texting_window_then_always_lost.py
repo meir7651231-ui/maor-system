@@ -17,6 +17,7 @@ all future …; ומילת-תמידיות בפסוקית הבאה («today. and 
 «don't call me, text me» ⇒ לא callback;
 «Don't call me ever again» / «אל תתקשרו אליי יותר» ⇒ הסרה; בעברית «אל תשלחו לי הודעות היום ולא אף פעם», «… לעולם, גם לא
 מחר» ⇒ הסרה. ℹ️ «אל תפנו אליי מעכשיו» / «מהיום והלאה» ⇒ UNKNOWN — גם לפני 804; לא נרשם כאן.
+נסגר במנהל 805 (`_EN_WINDOW_THEN_FOREVER` הורחב): ה-xfail הוסר.
 רכיב: app/conversation.py → `_EN_WINDOW_CLAUSE` (תוספת 804 «stop <פועל>ing me <חלון>») / `_EN_WINDOW_THEN_FOREVER`.
 """
 from __future__ import annotations
@@ -36,7 +37,6 @@ def test_control_804_window_only_not_optout():
     assert Intent.OPT_OUT not in detect("please stop messaging me until Sunday")
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLL: «stop texting me <חלון> and always/every day» ⇒ UNKNOWN (804)")
 @pytest.mark.parametrize("text", ["stop texting me today and always", "stop texting me today and from now on",
                                   "stop texting me tonight and beyond", "stop messaging me today and every day",
                                   "stop texting me this week and every week after",
@@ -48,7 +48,6 @@ def test_stop_texting_window_then_always_is_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLL: מקצה לקצה — opted_out=0 (לפני 804: 1)")
 def test_inbound_stop_texting_today_and_always_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "stop texting me today and always")
