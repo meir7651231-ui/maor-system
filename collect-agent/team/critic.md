@@ -15,6 +15,14 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 535 · 12.12.2026 (לולאה) · בסיס `1e17d001`
+
+- **✓ DDDDDDDDDDD ו-EEEEEEEEEEE נסגרו (מנהל 799; ה-xfail הוסר אצלו, 534ב ב-origin `126b15f2`, e2e534 21✓).** נתקף:
+  «what amount?», «right amount?», «the amount is fine» ⇒ לא מחלוקת; «I paid the wrong amount by mistake» ⇒ טענת תשלום; «Do not contact me tonight or ever again», «today or in the future», «tonight, or at all» ⇒ הסרה; «today, and never on Shabbat» ⇒ לא הסרה. ℹ️ «no wrong amount, I'll pay» ⇒ dispute+promise (פסיק חסר, דו-משמעי) — לא נרשם.
+- **🔴 FFFFFFFFFFF (גבי מנוע, תוקף 799):** «after that» / «anytime» הם מילות-תמידיות ב-`_EN_WINDOW_THEN_FOREVER` ⇒ «Do not text me this week, after that you can» ⇒ הסרה לצמיתות בשקט (opted_out=1); לפני 799 — השהיה+כרטיס. `tests/test_critic_round535_window_then_after_that_permanent_optout.py` (xfail strict ×7).
+- **🟡 GGGGGGGGGGG (גבי מנוע, תוקף 799):** «you charged/billed me the wrong amount», «the sum is incorrect», «amount isn't right», «not the right amount» ⇒ UNKNOWN (disputed=0). `tests/test_critic_round535_dispute_verb_and_negated_right_amount.py` (xfail strict ×8).
+- --runxfail: 15 נכשלו על ה-assert, 9 בקרות עוברות. קבצי מבקר 415.
+
 # סבב 534 · 12.12.2026 (לולאה) · בסיס `fba06870`
 
 - **✓ BBBBBBBBBBB ו-CCCCCCCCCCC נסגרו (מנהל 798, נכנס ב-rebase של השליחה — REBASE_CONFLICT ב-BACKLOG נפתר בלי amend)** — נתקף: «Payment completed» / «check sent» ⇒ טענת תשלום; «Payment not completed», «payment failed», «was the payment made?», «check bounced», «payment pending» ⇒ לא; «do not contact me before Sunday» ⇒ לא הסרה; «Do not contact me ever again» ⇒ הסרה. ℹ️ «payment sent back» ⇒ paid_claim (דו-משמעי, צד ההשהיה) — לא נרשם.
@@ -5373,6 +5381,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 532 · 12.12.2026 (לולאה):** ZZZZZZZZZZ עדיין פתוח; רינדור אנגלי נקי; 🟠 AAAAAAAAAAA — «Do not contact me» במילים מלאות לא מזוהה כהסרה. קבצי מבקר 409.
 - **סבב 533 · 12.12.2026 (לולאה):** ✓ ZZZZZZZZZZ (796) ו-AAAAAAAAAAA (797) נסגרו; 🟡 BBBBBBBBBBB — «Payment completed/done/made/sent» לא מזוהה כטענת תשלום; 🟡 CCCCCCCCCCC — «do not contact me before Sunday» ⇒ הסרה לצמיתות (797). קבצי מבקר 411.
 - **סבב 534 · 12.12.2026 (לולאה):** ✓ BBBBBBBBBBB/CCCCCCCCCCC (798); 🟡 DDDDDDDDDDD — «wrong amount» לא מזוהה כמחלוקת; 🟡 EEEEEEEEEEE — «tonight or ever again» כבר לא הסרה (798). קבצי מבקר 413.
+- **סבב 535 · 12.12.2026 (לולאה):** ✓ DDDDDDDDDDD/EEEEEEEEEEE (799); 🔴 FFFFFFFFFFF — «this week, after that you can» ⇒ הסרה לצמיתות (799); 🟡 GGGGGGGGGGG — «you billed me the wrong amount» / «not the right amount» לא מחלוקת. קבצי מבקר 415.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
