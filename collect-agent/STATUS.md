@@ -1,5 +1,10 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–796, 12.12)
 
+## 🚫 גבי backend · 12.12.2026 — מבקר 532: AAAAAAAAAAA 🟠 נסגר («Do not contact me» = הסרה) · ZZZZZZZZZZ כבר סגור (מנהל 796)
+- **ZZZZZZZZZZ:** הסבב של המבקר רץ על `bab71d2c`; התיקון של מנהל 796 (`73b5d8a4`, כותרות אימות כפולות של אותו שרת ⇒ `ambiguous`) נכנס 2 דקות אחריו. בדיקות 531 (8) ו-796 (46) ירוקות, בלי xfail — אין מה לתקן.
+- **AAAAAAAAAAA (בתיאום עם המנוע, הסימון ב-BACKLOG נדחף קודם):** `app/conversation.py` → `PATTERNS[Intent.OPT_OUT]` — ניסוח מלא «Do not contact/text/email me», «Never contact me again», «Do not send me messages», «I do not want to be contacted» ⇒ הסרה (היה UNKNOWN ⇒ הלקוחה נשארה בסבב, §30א). אותה קפדנות כמו חוק הקיצור של 94.
+- **בדיקות:** `tests/test_critic_round532_english_do_not_contact_optout.py` — 25 (15 נכשלו לפני; 8 xfail ירוקים; כולל מקצה לקצה ב-SMS ובקרות שליליות). פלט כל סטי ה-evals (dev/holdout/heldout/regress/seq) זהה לפני/אחרי.
+
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 796) — מבקר 531 ZZZZZZZZZZ: כותרת מזויפת בשם השרת האמיתי — כותרות אימות לא מאחדים
 
 - **צעד 0 (מיזוג):** מוזג מבקר 531 (`bab71d2c`, ראש הענף). נסרקו כל הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי. **מצב ה-CI על ראש הענף לא נבדק בהפעלה הזו** (הבדיקות הורצו מקומית, ראו למטה).

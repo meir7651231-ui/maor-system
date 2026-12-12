@@ -19,23 +19,40 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="532: «do not / never contact me» במילים מלאות לא מזוהה כהסרה")
-
 
 @pytest.mark.parametrize("text", ["don't contact me", "Dont text me", "stop contacting me", "STOP", "Remove me"])
 def test_control_short_forms_are_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@XF
 @pytest.mark.parametrize("text", ["Do not contact me", "do not contact me again", "Do not text me", "do not email me",
                                   "Never contact me again", "Please do not contact me", "Do not send me messages"])
 def test_spelled_out_do_not_contact_is_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@XF
 def test_inbound_do_not_text_me_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Do not text me")
     assert svc.db.one("SELECT opted_out FROM customers WHERE phone='050-1234567'")["opted_out"] == 1
+
+
+# ---- גבי backend (בתיאום עם המנוע), 12.12: נסגר ב-PATTERNS[Intent.OPT_OUT] — מקביל לחוק הקיצור של 94 ----
+
+@pytest.mark.parametrize("text", ["I do not want to be contacted", "never text me again", "Never email me",
+                                  "Do not send me any more texts", "PLEASE DO NOT CONTACT ME."])
+def test_more_spelled_out_forms(text):
+    assert Intent.OPT_OUT in detect(text)
+
+
+@pytest.mark.parametrize("text", ["Do not text me, call me", "Do not contact me before Sunday"])
+def test_parity_with_short_form(text):
+    """אותה קפדנות כמו הקיצור: «don't …» ו-«do not …» מסווגים אותו דבר."""
+    short = text.replace("Do not", "Don't")
+    assert set(detect(text)) == set(detect(short))
+
+
+@pytest.mark.parametrize("text", ["do not send me the invoice again, I paid", "I do not have the money",
+                                  "never mind", "I will never contact you", "do not contact my wife, contact me"])
+def test_not_optout(text):
+    assert Intent.OPT_OUT not in detect(text)

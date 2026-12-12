@@ -1050,6 +1050,12 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<!don't )(?<!dont )\bstop\b\W*(?:it\W*)?(?:please\W*)?$",
         # critic סבב 94: סלנג/אנגלית קצרה — «leave me alone» (לא «for a week»), «dont text me», «no more texts», «unsub»
         r"\bleave\s+me\s+alone\b(?!\s+(?:for|until|till)\b)", r"\bdo\s*n'?t\s+(?:text|message|email|contact|sms)\s+me\b",
+        # מבקר 532 AAAAAAAAAAA (גבי backend בתיאום עם המנוע): אותה בקשה במילים מלאות — «Do not contact me», «Never
+        # text me again», «Do not send me messages», «I do not want to be contacted». היה UNKNOWN ⇒ הלקוחה נשארה בסבב
+        # (§30א). מקביל לחוק הקיצור (אותה רשימת פעלים, אותה קפדנות).
+        r"\b(?:do\s+not|never)\s+(?:text|message|email|contact|sms)\s+me\b",
+        r"\b(?:do\s+not|never)\s+send\s+me\s+(?:any\s+)?(?:more\s+)?(?:messages|texts|emails|sms)\b",
+        r"\b(?:do\s+not|do\s*n'?t)\s+want\s+to\s+be\s+contacted\b",
         r"\bno\s+more\s+(?:texts|messages|emails|sms)\b", r"^\W*" + _ANCHOR_LEAD + r"unsub\W*$",
         r"(?:שחררו|תשחררו)\s+אותי", r"(?:לא\s+)?רוצה\s+שום\s+קשר\s+(?:איתכם|אתכם|עמכם)",
         r"בלי\s+(?:עוד\s+)?(?:הודעות|תזכורות|מסרונים|סמסים)(?:\s+יותר)?\W*$",
