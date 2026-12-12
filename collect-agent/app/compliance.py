@@ -96,7 +96,9 @@ EN_MARKETING_BLACKLIST: tuple[tuple[str, str], ...] = (
 # מילות הלחץ («דחוף», «!!», 🚨) נבדקות כרגיל גם בתוך השם.
 PRESSURE_CAPS = r"\b[A-Z]{4,}\b"
 # מנהל 695: גם «ERAN 1201» — שם קו הסיוע בנוסח ער״ן שהמשפטי קבע (§5, חריג ער״ן) אינו צעקה; רק בצירוף המדויק
-_OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b|\bERAN\s+1201\b", re.I)
+_OPTOUT_KW = re.compile(r"\b(?:reply|text|send|write|answer)\s+(?:with\s+)?['\"]?STOP\b|\bERAN\s+1201\b"
+                        # מנהל 792: נוסח המשפטי 12.12 §2.3 — «ERAN (emotional first aid)»; רק בצירוף המדויק
+                        r"|\bERAN(?=\s+\(emotional first aid\))", re.I)
 _PRESSURE_NOCAPS = dict(LEGAL_BLACKLIST)["pressure"].replace("|" + PRESSURE_CAPS, "")
 # כינויי קניין (חובך/חובכם/חובו/חובותיך) — "חובה" (=חובה, mandatory) לא נחסמת
 DEBT_WORD = ("debt_word", r"(?<![\w])(?:ה|ו|ב|ל)?חוב(?:ות(?:י\w*)?|כם|כן|ך|ו|נו)?(?![\w])")

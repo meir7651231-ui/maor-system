@@ -196,6 +196,13 @@ SMS_TARGET = 134          # 2 חלקי UCS-2 (67×2) — יעד עלות (team/m
 SMS_HARD_MAX = 201        # 3 חלקים — תקרה משפטית (team/legal.md §3.1 סעיף 6)
 STOP_REPLY = "להסרה השיבו הסר"      # רק כשיש מספר שמקבל תשובות (2-way)
 STOP_LINK = "להפסקה: בקישור"         # שם שולח אלפאנומרי — ההפסקה בעמוד הקישור
+# מנהל 792 · legal-decision-en-templates-2026-12-12 §3 (חוסמים A–C): רינדור לפי שפה. `lang="en"` ⇒ כל מה שהמנוע
+# מוסיף סביב הנוסח (הוראת הסרה, ברירות מחדל לשם חסר, שורת הסרה/כפתור/פוטר במייל, כיווניות) באנגלית.
+# ברירת המחדל "he" ביט-זהה. **עדיין לא מחובר לשליחה** — השירות לא מעביר lang.
+LANGS = ("he", "en")
+STOP_REPLY_EN = "Reply STOP to opt out"       # 2-way
+STOP_LINK_EN = "To opt out: use the link"     # שם שולח אלפאנומרי
+NAME_DEFAULT_EN = "Dear customer"
 # מנהל 767 · מבקר 508 MMMMMMMMMM: ltd/inc/llc רק כמילה עצמאית — לא בתוך Vincent / Prince / Lincoln.
 _ORG = re.compile(r"בע[\"״]?מ|חברת|עמותת|מרפאת|משרד|סטודיו|קבוצת|(?<![^\W\d_])(?:ltd|inc|llc)(?![^\W\d_])", re.I)
 # גבי מכירות, ערכת בטא (קליניקה): «הורי איתי» ⇒ «שלום הורי,» — מילת קשר במקום שם. תיאור קבוצה בתחילת
@@ -237,7 +244,19 @@ def shown_doc_number(num: object) -> str:
 
 
 def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
-           link: str, unsub: str, short: str = "", two_way: bool = False) -> dict[str, str]:
+           link: str, unsub: str, short: str = "", two_way: bool = False,
+           lang: str = "he") -> dict[str, str]:
+    if lang not in LANGS:
+        raise ValueError(f"lang לא נתמך: {lang!r}")
+    if lang == "en":
+        name = clean_client_name(name)
+        return {"biz": sanitize_field(biz), "name": name or NAME_DEFAULT_EN,
+                "first": first_name(name),      # ריק ⇒ render_sms משמיט את הפנייה («Hi,»)
+                "num": shown_doc_number(num), "amount": fmt_amount(amount_agorot, currency),
+                "link": link, "unsub": unsub, "short": short or link,
+                "stop": STOP_REPLY_EN if two_way else STOP_LINK_EN,
+                "ask": " Questions? Reply." if two_way else "",
+                "plan_cta": "Installments/payment", "lang": "en"}
     # שם/מספר מגיעים מחשבונית ירוקה = קלט חיצוני. CR/LF ב-Subject היה מפיל את בניית
     # המייל (ValueError) ⇒ plan() כולו; RLO/שורות חדשות מאפשרים להסוות קישור ב-SMS.
     name = clean_client_name(name)
@@ -251,22 +270,24 @@ def fields(*, biz: str, name: str, num: str, amount_agorot: int, currency: str,
 
 
 def fields_multi(*, biz: str, name: str, invoices: list[tuple[str, int]], currency: str,
-                 link: str, unsub: str, short: str = "", two_way: bool = False) -> dict[str, str]:
+                 link: str, unsub: str, short: str = "", two_way: bool = False,
+                 lang: str = "he") -> dict[str, str]:
     """invoices = [(מספר, סכום באגורות)] לפי מועד. {amount} = הסה״כ (מטבע אחד בלבד)."""
     nums = [shown_doc_number(n) for n, _ in invoices]
     joined = ", ".join(n for n in nums if n)    # הפעלה 116: מספר ריק לא משאיר ", ," ברשימה
     total = sum(a for _, a in invoices)
     f = fields(biz=biz, name=name, num=joined, amount_agorot=total, currency=currency,
-               link=link, unsub=unsub, short=short, two_way=two_way)
+               link=link, unsub=unsub, short=short, two_way=two_way, lang=lang)
     f["count"] = str(len(invoices))
     f["nums"] = f["num"] = joined
-    f["lines"] = "\n".join(f"• חשבונית {n or '(ללא מספר)'} — {fmt_amount(a, currency)}"
+    word, missing = ("Invoice", "(no number)") if lang == "en" else ("חשבונית", "(ללא מספר)")
+    f["lines"] = "\n".join(f"• {word} {n or missing} — {fmt_amount(a, currency)}"
                            for n, (_, a) in zip(nums, invoices, strict=True))
     f["incomplete"] = "1" if any(not n for n in nums) else ""
     return f
 
 
-_EMPTY_NUM_GAP = re.compile(r"(חשבוניו?ת) {2,}")
+_EMPTY_NUM_GAP = re.compile(r"(חשבוניו?ת|[Ii]nvoices?) {2,}")
 
 
 def _tidy(s: str) -> str:
@@ -274,7 +295,19 @@ def _tidy(s: str) -> str:
     return _EMPTY_NUM_GAP.sub(r"\1 ", s)
 
 
+def _sms_en(tmpl: str, f: dict[str, str]) -> str:
+    """אנגלית: שם חסר ⇒ «Hi,» / בלי פנייה — משמיטים מהנוסח עצמו (לא מהפלט: שם עסק לא יכול להשפיע)."""
+    if not f["first"]:
+        tmpl = tmpl.replace("Hi {first},", "Hi,").replace("{first}, ", "")
+    return _tidy(tmpl.format(**f))
+
+
 def render_sms(step: Step | MultiStep, f: dict[str, str]) -> str:
+    if f.get("lang") == "en":
+        out = _sms_en(step.sms, f)
+        if isinstance(step, MultiStep) and (len(out) > SMS_TARGET or f.get("incomplete")):
+            out = _sms_en(step.sms_count, f)
+        return out
     out = _tidy(step.sms.format(**f))
     # critic סבב 46: חשבונית בלי מספר ⇒ הרשימה לא שלמה ⇒ «חשבוניות 1002 (סה"כ X)» ייחס את כל הסכום ל-1002
     if isinstance(step, MultiStep) and (len(out) > SMS_TARGET or f.get("incomplete")):
@@ -283,7 +316,27 @@ def render_sms(step: Step | MultiStep, f: dict[str, str]) -> str:
     return out.replace("שלום שלום,", "שלום,").replace(": שלום, ", ": שלום, ")
 
 
+def _render_email_en(step: Step | MultiStep, f: dict[str, str]) -> tuple[str, str, str]:
+    """חוסם B: שורת הסרה, כפתור ופוטר באנגלית, dir=ltr. שם חסר ⇒ «Dear customer,» (לא «Hello Dear customer,»)."""
+    body = _tidy(step.email.format(**f))
+    if f["name"] == NAME_DEFAULT_EN:
+        body = body.replace(f"Hello {NAME_DEFAULT_EN},", f"{NAME_DEFAULT_EN},", 1)
+    text = body + f"\n\nTo unsubscribe from reminders: {f['unsub']}"
+    esc = {k: escape(v) for k, v in f.items()}
+    body_html = "<br>".join(escape(line) for line in body.split("\n"))
+    body_html = body_html.replace(escape(f["link"]), f'<a href="{esc["link"]}">{esc["link"]}</a>')
+    html = (f'<div dir="ltr" lang="en" style="font-family:Arial,sans-serif;font-size:15px;'
+            f'line-height:1.6;color:#1f2937">{body_html}'
+            f'<p style="margin-top:24px"><a href="{esc["link"]}" style="background:#0f766e;'
+            f'color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Pay</a></p>'
+            f'<p style="font-size:12px;color:#6b7280">Automated message on behalf of <bdi>{esc["biz"]}</bdi>. '
+            f'<a href="{esc["unsub"]}">Unsubscribe from reminders</a></p></div>')
+    return _tidy(step.subject.format(**f)), text, html
+
+
 def render_email(step: Step | MultiStep, f: dict[str, str]) -> tuple[str, str, str]:
+    if f.get("lang") == "en":
+        return _render_email_en(step, f)
     text = _tidy(step.email.format(**f)) + f"\n\nלהסרה מתזכורות: {f['unsub']}"
     esc = {k: escape(v) for k, v in f.items()}
     body_html = "<br>".join(escape(line) for line in _tidy(step.email.format(**f)).split("\n"))

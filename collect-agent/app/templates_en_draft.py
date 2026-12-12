@@ -47,7 +47,7 @@ EN_REPLY_DRAFTS: dict[Intent, str] = {
     Intent.WHO_IS_THIS: "Hello! This message was sent regarding an invoice issued to you. If you have a question, "
                         "you can reply here.",
     # «{first}, מצטערים מאוד לשמוע. התשלום יכול לחכות — עצרנו את כל התזכורות. אם קשה לכם עכשיו, ער"ן זמינים בכל
-    #  שעה בטלפון 1201.» (מצוקה בלי סיכון אובדני; ער״ן הוא קו עברי — לשאלת העו״ד אם להוסיף קו באנגלית)
+    #  שעה בטלפון 1201.» legal 12.12 §2.3 (מצוקה בלי סיכון אובדני; ער״ן הוא קו עברי — לשאלת העו״ד אם להוסיף קו באנגלית)
     Intent.DISTRESS: "We're very sorry to hear that. The payment can wait — we've stopped all reminders. If things "
-                     "are hard at the moment, Eran emotional support is available 24/7 at 1201.",
+                     "are hard at the moment, ERAN (emotional first aid) is available 24/7 at 1201.",
 }
