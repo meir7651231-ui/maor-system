@@ -1,5 +1,9 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–802, 12.12)
 
+## ⚖️ גבי משפט · 12.12.2026 — דף ההסרה הדו-לשוני אושר + 2 פסיקות
+- `/u` דו-לשוני (design) מול 8 הסעיפים: ✅ 7/8. G1 🟡: אזהרת «הקישור אישי» בעברית בלבד (`app/main.py:1820–1821`; תיקון מדויק ל-design ב-`team/legal-review-u-bilingual-2026-12-12.md`). שומר `tests/test_legal_unsub_bilingual.py` (+xfail strict ל-G1). הצילומים נבדקו בהגדלה: `<bdi>` שומר על הפיסוק.
+- פסיקות `team/legal-rulings-2026-12-12.md`: «To opt out: <קישור>» מאושר (698) · מחלוקת על חשבונית אחת: ברירת המחדל נשארת, פיצול רק בפעולת בעלים ב-5 תנאים (712).
+
 ## 🎨 גבי עיצוב · 12.12.2026 — בקשות integrations אומתו שוב + ה«הבא» של 789 ל-frontend (`send_unknown` בלי `send_not_sent` ב-/app/)
 
 - **integrations (03d3a268 / 3a8f8b1a), על `c2af6a2f`:** (1) 0 התאמות לביטוי של 03d3a268 (`019|inforu|אינפורו`) ב-`web/src/components/MessagePreview.tsx` וב-`app/ui.html`. **חיזוק:** בדיקת הממשק `web/tests/no-sms-provider-names.check.ts` לא תפסה את הכתיב העברי «אינפורו» — נוסף, כמו בבדיקת השרת. (2) מסך הייבוא ב-/app/ מציג את העמודה שפורשה כמועד (`due_guessed` ⇒ `dueGuessedNotice`, «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו»); ב-/ui אין ייבוא CSV (רק קישור ל-/app/). `tests/test_owner_no_sms_provider_names.py` + `test_mgr681_csv_payment_date_header.py` + `test_design_owner_inbox_provider_names.py`: 26 ✓ · e2e `app-csv-no-due.mjs` ✓.
