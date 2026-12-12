@@ -61,7 +61,7 @@ def test_injected_result_is_not_verified(hdr):
     ("mx.example; spf=pass (google.com: domain of c1@example.com designates 1.2.3.4 as permitted sender)"
      " smtp.mailfrom=c1@example.com", True),
     ("mx.example; dmarc=none; spf=pass smtp.mailfrom=example.com", True),                # dmarc=none ⇒ לפי SPF/DKIM
-    ("mx.example; dmarc=pass; dmarc=none", True),
+    ("mx.example; dmarc=pass; dmarc=none", False),     # מנהל 794 (מבקר 530): none לצד pass = סתירה (היה True)
     ("mx.example; spf=pass dkim=pass dmarc=pass", True),                                 # בלי «;» בין התוצאות
     ("mx.example; dmarc=bestguesspass header.from=example.com", False),                  # לא pass ⇒ לא מאומת
     ("mx.example; reason=dmarc=pass; spf=none", False),
@@ -112,7 +112,9 @@ def test_source_no_free_text_search_for_results():
 
     from app import service
     src = inspect.getsource(service.email_auth_verdict) + inspect.getsource(service._auth_pass_counts)
-    assert "re.search" not in src and "_auth_results(" in inspect.getsource(service.email_auth_verdict)
+    # מנהל 794: הפירוק עבר ל-`_auth_segments` (פריט לכל כותרת); `_auth_results` הוא השיטוח שלו
+    assert "re.search" not in src and "_auth_segments(" in inspect.getsource(service.email_auth_verdict)
+    assert "_auth_segments(" in inspect.getsource(service._auth_results)
 
 
 # ═══ מסלול ה-bounce: DSN מזויף שמצביע על מייל אמיתי שלנו ═══

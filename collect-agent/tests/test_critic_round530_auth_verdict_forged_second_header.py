@@ -21,7 +21,6 @@ import pytest
 
 from app.service import email_auth_verdict
 
-XF = pytest.mark.xfail(strict=True, reason="530: כותרת A-R שנייה ומזויפת עם pass גוברת על התוצאה האמיתית")
 REAL_NONE = "mx.gabi.example; spf=pass smtp.mailfrom=attacker.example; dkim=none; dmarc=none header.from=example.com"
 FORGED_DMARC = "mx.attacker.example; dmarc=pass header.from=example.com"
 REAL_SPF_FAIL = "mx.gabi.example; spf=fail smtp.mailfrom=example.com; dkim=none"
@@ -37,7 +36,6 @@ def test_control_793_holds(hdr):
     assert email_auth_verdict(hdr, "example.com")["verified"] is False
 
 
-@XF
 @pytest.mark.parametrize("hdr", [
     REAL_NONE + "\n" + FORGED_DMARC,
     FORGED_DMARC + "\n" + REAL_NONE,
@@ -47,7 +45,6 @@ def test_forged_second_header_not_verified(hdr):
     assert email_auth_verdict(hdr, "example.com")["verified"] is False
 
 
-@XF
 def test_webhook_forged_header_paid_claim_flagged(svc):
     svc.sync()
     out = svc.email_webhook("c1@example.com", "שילמתי", "", auth_results=REAL_NONE + "\n" + FORGED_DMARC)

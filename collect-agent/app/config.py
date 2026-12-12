@@ -55,6 +55,9 @@ class Settings:
     # אימות: טוקן בעל העסק ל-API, וסוד חתימה ל-/inbound (ראו app/security.py)
     owner_api_token: str = field(default="", repr=False)
     inbound_webhook_secret: str = field(default="", repr=False)
+    # מנהל 794: ה-authserv-id של שרת קליטת המייל (המילה הראשונה ב-Authentication-Results שהוא כותב). מוגדר ⇒
+    # נספרות רק כותרות האימות שלו; ריק ⇒ כותרות מכמה שרתים = «לא מאומת» (אי אפשר לדעת איזו השולח צירף בעצמו)
+    inbound_authserv_id: str = ""
     # ערוצים — אין וואטסאפ (מדיניות Meta אוסרת debt collection)
     channels: tuple[str, ...] = ("sms", "email")
     sms_provider: str = "019"             # ראשי: 019 (ברירת מחדל) | inforu. השני = גיבוי אוטומטי
@@ -177,6 +180,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         holidays=hol,
         owner_api_token=e.get("OWNER_API_TOKEN", ""),
         inbound_webhook_secret=e.get("INBOUND_WEBHOOK_SECRET", ""),
+        inbound_authserv_id=e.get("INBOUND_AUTHSERV_ID", "").strip().lower(),
         channels=_csv(e.get("CHANNELS", "sms,email")),
         sms_provider=e.get("SMS_PROVIDER", "019"),
         sms_sender_id=e.get("SMS_SENDER_ID", ""),

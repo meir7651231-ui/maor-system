@@ -6300,7 +6300,7 @@ class CollectService:
             return {"ok": True, **self._email_complaint(complaint)}
         bounce = parse_bounce(sender, text, subject)
         if bounce is not None:
-            bounce["auth"] = email_auth_verdict(auth_results)
+            bounce["auth"] = email_auth_verdict(auth_results, authserv_id=self.s.inbound_authserv_id)
             # מייל שחזר: לא תשובת לקוח (לא «שולח לא מוכר»). מסמנים את המייל המקורי ומתריעים לבעל העסק
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,created_at)"
                       " VALUES(NULL,'webhook','email','bounce',?,?)", (key, _iso(self.clock())))
@@ -6316,7 +6316,8 @@ class CollectService:
             if addr:
                 self._email_no_text_notice(addr, key)
             return {"ok": True, "ignored": True}
-        auth = email_auth_verdict(auth_results, addr.rsplit("@", 1)[-1])   # מבקר 528: התאמה לדומיין השולח
+        auth = email_auth_verdict(auth_results, addr.rsplit("@", 1)[-1],   # מבקר 528: התאמה לדומיין השולח
+                                  self.s.inbound_authserv_id)
         if auth["verified"] and self._table_exists("email_bounces"):
             # critic 188: מייל מאומת מהכתובת = היא חיה ⇒ מסירים את סימון ה-bounce (לא על מייל שאולי מזויף)
             self.db.x("DELETE FROM email_bounces WHERE hash=?", (self.addr_hash("email", addr),))
@@ -8225,12 +8226,21 @@ _PUBLIC_2LD = frozenset({"co.il", "org.il", "net.il", "ac.il", "gov.il", "muni.i
                          "co.uk", "org.uk", "ac.uk", "com.au", "co.nz", "co.za", "com.br", "co.jp", "co.in"})
 _AUTH_DOMAIN = {"spf": ("smtp.mailfrom", "smtp.helo"), "dkim": ("header.d", "header.i")}
 _AUTH_RESULT = re.compile(r"(spf|dkim|dmarc)=([a-z]+)")
-_AUTH_PROP = re.compile(r"((?:smtp|header)\.[a-z]+)=(.+)")
+_AUTH_PROP = re.compile(r"((?:smtp|header)\.[a-z]+)=(.*)")
+# מנהל 794: רווח שאינו רווח/טאב/שורה חדשה (NBSP, U+2028, \x0b, \x1c…) ותווי בקרה — אין להם מקום בכותרת
+_AUTH_BAD_CHAR = re.compile(r"[^\S \t\r\n]|[\x00-\x08\x0e-\x1f\x7f-\x9f]")
+_AUTH_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
+_AUTH_PLAIN = re.compile(r"[a-z0-9.@_+-]+")
+_AUTH_OPEN = re.compile(r"[a-z.]+=")     # «שם=» בלי ערך: הערך במילה הבאה (לא `header.b=ab==`)
+_AUTH_OPAQUE = "\x00"     # ערך במירכאות שאינו כתובת/דומיין פשוטים: «יש ערך, אבל הוא לא מתאים לאף דומיין»
 
 
 def _auth_aligned(domain: str, from_domain: str) -> bool:
-    """relaxed alignment: אותו דומיין, תת-דומיין של השולח, או דומיין-אב אמיתי שלו (לא סיומת ציבורית)."""
+    """relaxed alignment: אותו דומיין, תת-דומיין של השולח, או דומיין-אב אמיתי שלו (לא סיומת ציבורית).
+    מנהל 794: ערך ריק או אטום (מירכאות שלא נפתחו לכתובת פשוטה) אינו מתאים לאף דומיין."""
     d, f = domain.strip(".\"'<>"), from_domain.strip(".")
+    if not d or _AUTH_OPAQUE in d:
+        return False
     if d == f or d.endswith("." + f):
         return True
     return f.endswith("." + d) and "." in d and d not in _PUBLIC_2LD
@@ -8240,64 +8250,122 @@ def _auth_results(header: str) -> list[tuple[str, str, dict[str, str]]] | None:
     """מנהל 793: פירוק **מבני** של Authentication-Results ⇒ [(שיטה, תוצאה, מאפיינים)], או None לכותרת שבורה.
     חיפוש `dmarc=pass` בכל מקום בכותרת נתן לתוקף לכתוב את התוצאה בעצמו: כתובת המעטפה שלו מועתקת לכותרת
     (`smtp.mailfrom=dmarc=pass@attacker.example` — «=» חוקי בחלק המקומי), וכך גם מחרוזת במירכאות והערה בסוגריים.
-    כאן: מחרוזות במירכאות והערות מוסרות, ותוצאה נספרת רק כשהיא **מילה שלמה** (`spf=pass`) — ערך של מאפיין
-    מתחיל תמיד בשם המאפיין ואינו יכול להכיל רווח, ולכן אינו יכול להיראות כתוצאה. מירכאות/סוגריים לא סגורים
-    ⇒ None (לא מנחשים איפה הערך נגמר)."""
-    h = re.sub(r'"(?:[^"\\]|\\.)*"', "", (header or "").lower())
+    כאן: הערות מוסרות, ותוצאה נספרת רק כשהיא **מילה שלמה** (`spf=pass`) — ערך של מאפיין מתחיל תמיד בשם
+    המאפיין ואינו יכול להכיל רווח, ולכן אינו יכול להיראות כתוצאה. מירכאות/סוגריים לא סגורים ⇒ None
+    (לא מנחשים איפה הערך נגמר).
+    מנהל 794 (תקיפה עצמית של 793) — שלושה מעקפים נסגרו:
+    (א) `str.split()` מפצל גם על NBSP / U+2028 / \x1c, שחוקיים בכתובת SMTPUTF8 ⇒ `a<NBSP>dmarc=pass<NBSP>@…`
+        נהיה מילה `dmarc=pass`. תו כזה, או תו בקרה, ⇒ None.
+    (ב) ערך במירכאות (`smtp.mailfrom="x@attacker.example"` — חוקי לפי RFC 8601) נמחק, המאפיין נעלם, והתוצאה
+        נספרה כ«pass בלי דומיין» ⇒ מאומת. עכשיו: תוכן פשוט (אותיות/ספרות/`.@_+-`) נפתח ונבדק כרגיל; כל תוכן אחר
+        נשאר ערך אטום שאינו מתאים לאף דומיין. מאפיין עם ערך ריק (`smtp.mailfrom=` / ערך שכולו הערה) נשמר כריק.
+    (ג) רווח אחרי «=» בלע את המילה הבאה — גם כשהיא תוצאה (`smtp.mailfrom="…" dmarc=fail` הסתיר את ה-fail).
+        עכשיו «=» בסוף מילה מתחבר למילה הבאה רק כשהיא אינה «;» ואינה תוצאה."""
+    h = _auth_clean(header)
+    if h is None:
+        return None
+    out: list[tuple[str, str, dict[str, str]]] = []
+    for _, results in _auth_segments(h):
+        out.extend(results)
+    return out
+
+
+def _auth_segments(clean: str) -> list[tuple[str, list[tuple[str, str, dict[str, str]]]]]:
+    """מנהל 794 (מבקר 530): הטקסט הנקי של `_auth_results` ⇒ [(authserv-id, תוצאות)] — פריט לכל כותרת.
+    כותרת חדשה = שורה שלא מתחילה ברווח (שורת המשך של כותרת מקופלת מתחילה ברווח/טאב)."""
+    segments = []
+    for part in re.split(r"[\r\n]+(?=[^ \t\r\n])", clean):
+        words: list[str] = []
+        for word in re.sub(r"\s+=", "=", part.replace(";", " ; ")).split():
+            prev = words[-1] if words else ""
+            if _AUTH_OPEN.fullmatch(prev) and word != ";" and not _AUTH_RESULT.fullmatch(word):
+                words[-1] = prev + word
+            else:
+                words.append(word)
+        server = words[0] if words and "=" not in words[0] and words[0] != ";" else ""
+        results: list[tuple[str, str, dict[str, str]]] = []
+        current: dict[str, str] | None = None
+        for word in words:
+            m = _AUTH_RESULT.fullmatch(word)
+            if m:
+                current = {}
+                results.append((m.group(1), m.group(2), current))
+            elif word == ";":
+                current = None
+            elif current is not None and (p := _AUTH_PROP.fullmatch(word)):
+                current.setdefault(p.group(1), p.group(2))
+        if results:
+            segments.append((server, results))
+    return segments
+
+
+def _auth_clean(header: str) -> str | None:
+    """הכותרת באותיות קטנות, בלי הערות, עם מירכאות פתוחות/אטומות; None = שבורה (ראו `_auth_results`)."""
+    h = (header or "").lower()
+    if _AUTH_BAD_CHAR.search(h):
+        return None
+    h = _AUTH_QUOTED.sub(lambda m: m.group(1) if _AUTH_PLAIN.fullmatch(m.group(1)) else _AUTH_OPAQUE, h)
     while True:
         stripped = re.sub(r"\([^()]*\)", " ", h)
         if stripped == h:
             break
         h = stripped
-    if re.search(r'["()]', h):
-        return None
-    out: list[tuple[str, str, dict[str, str]]] = []
-    current: dict[str, str] | None = None
-    for word in re.sub(r"\s*=\s*", "=", h.replace(";", " ; ")).split():
-        m = _AUTH_RESULT.fullmatch(word)
-        if m:
-            current = {}
-            out.append((m.group(1), m.group(2), current))
-        elif word == ";":
-            current = None
-        elif current is not None and (p := _AUTH_PROP.fullmatch(word)):
-            current.setdefault(p.group(1), p.group(2))
-    return out
+    return None if re.search(r'["()]', h) else h
 
 
 def _auth_pass_counts(results: list, kind: str, from_domain: str) -> bool:
     """האם יש תוצאת pass של spf/dkim שנחשבת לאימות **של השולח**. תוצאה שמציינת דומיין אחר ⇒ לא; תוצאה בלי
-    דומיין, או קריאה בלי from_domain ⇒ כמו לפני 528 (לא מחמירים בלי מידע)."""
-    for method, result, props in results:
-        if method != kind or result != "pass":
-            continue
-        domain = next((props[k] for k in _AUTH_DOMAIN[kind] if k in props), None)
-        if domain is None or not from_domain:
-            return True
-        if _auth_aligned(domain.rsplit("@", 1)[-1], from_domain):
-            return True
-    return False
+    דומיין, או קריאה בלי from_domain ⇒ כמו לפני 528 (לא מחמירים בלי מידע).
+    מנהל 794 (מבקר 530): תוצאה סותרת מבטלת — תוצאה שאינה pass על דומיין השולח (או בלי דומיין) לצד pass,
+    או שתי תוצאות SPF עם כתובות מעטפה מדומיינים שונים (למייל יש מעטפה אחת)."""
+    mine = [(result, next((props[k] for k in _AUTH_DOMAIN[kind] if k in props), None), props)
+            for method, result, props in results if method == kind]
+    if not from_domain:
+        return any(result == "pass" for result, _, _ in mine)
+
+    def relevant(domain: str | None) -> bool:
+        return domain is None or _auth_aligned(domain.rsplit("@", 1)[-1], from_domain)
+
+    if any(result != "pass" and relevant(domain) for result, domain, _ in mine):
+        return False
+    envelopes = {props["smtp.mailfrom"].rsplit("@", 1)[-1].strip(".") for _, _, props in mine
+                 if "smtp.mailfrom" in props}
+    if len(envelopes) > 1:
+        return False
+    return any(result == "pass" and relevant(domain) for result, domain, _ in mine)
 
 
-def email_auth_verdict(header: str, from_domain: str = "") -> dict:
+def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = "") -> dict:
     """טהור. Authentication-Results ⇒ {spf, dkim, dmarc, verified}. verified רק כש-DMARC עבר, או
     (בלי DMARC) SPF או DKIM עברו **על דומיין שתואם לדומיין השולח** (מבקר 528: DMARC הוא בדיקת ההתאמה —
     כשהוא חסר, pass של `smtp.mailfrom=attacker.example` אינו אימות של `From: c1@example.com`).
     כותרת חסרה ⇒ לא מאומת (לא מניחים שעבר).
     מנהל 793: התוצאות נקראות מפירוק מבני (`_auth_results`) ולא מחיפוש בטקסט; DMARC שעבר עם `header.from=`
-    של דומיין אחר אינו אימות של השולח; כמה תוצאות DMARC (כותרת כפולה) ⇒ מספיק שאחת אינה pass כדי לא לאמת."""
-    results = _auth_results(header)
-    if results is None:
+    של דומיין אחר אינו אימות של השולח; כמה תוצאות DMARC (כותרת כפולה) ⇒ מספיק שאחת אינה pass כדי לא לאמת.
+    מנהל 794 (מבקר 530 YYYYYYYYYY): כותרת שנייה שהשולח צירף בעצמו (`mx.attacker.example; dmarc=pass …`) גברה
+    על האמיתית. עכשיו: (1) `authserv_id` (ההגדרה INBOUND_AUTHSERV_ID) ⇒ נספרות רק כותרות של השרת הזה;
+    (2) בלי ההגדרה, כותרות מכמה שרתים שונים ⇒ לא מאומת (`ambiguous`) — אי אפשר לדעת איזו אמיתית;
+    (3) `dmarc=none` לצד `dmarc=pass` ⇒ לא מאומת; (4) SPF/DKIM סותרים ⇒ ראו `_auth_pass_counts`."""
+    clean = _auth_clean(header)
+    if clean is None:
         return {"spf": "none", "dkim": "none", "dmarc": "none", "verified": False, "malformed": True}
+    segments = _auth_segments(clean)
+    want = (authserv_id or "").lower().strip()
+    if want:
+        segments = [(server, rs) for server, rs in segments if server == want]
+    results = [r for _, rs in segments for r in rs]
     res = {k: next((r for m, r, _ in results if m == k), "none") for k in ("spf", "dkim")}
     fd = (from_domain or "").lower().strip()
-    dmarc = [(r, props) for m, r, props in results if m == "dmarc" and r != "none"]
+    every = [(r, props) for m, r, props in results if m == "dmarc"]
+    dmarc = [(r, props) for r, props in every if r != "none"]
     bad = next((r for r, _ in dmarc if r != "pass"), None)
     res["dmarc"] = bad or ("pass" if dmarc else "none")
+    if not want and len({server for server, _ in segments}) > 1:
+        return {**res, "verified": False, "ambiguous": True}
     if dmarc:
-        ok = bad is None and all(not fd or "header.from" not in props
-                                 or _auth_aligned(props["header.from"].rsplit("@", 1)[-1], fd)
-                                 for _, props in dmarc)
+        ok = bad is None and len(dmarc) == len(every) and all(
+            not fd or "header.from" not in props or _auth_aligned(props["header.from"].rsplit("@", 1)[-1], fd)
+            for _, props in dmarc)
     else:
         ok = _auth_pass_counts(results, "spf", fd) or _auth_pass_counts(results, "dkim", fd)
     return {**res, "verified": ok}
