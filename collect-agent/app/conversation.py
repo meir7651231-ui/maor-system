@@ -2195,6 +2195,16 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
 _EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
                     r"[^.!?\n]*\b(?:(?:you|u|ya)\s+(?:can|may|could)\b|fine\b|ok\b|okay\b|alright\b"
                     r"|works\b|again\b|feel\s+free\b|go\s+ahead\b|(?:is|are|you['’]?re)\s+welcome\b)")
+# מנהל 806 (מבקר 541 · MMMMMMMMMMM 🔴, רגרסיה מ-805): מילות-התמידיות של 805 (always / beyond / every day / from now on /
+# onwards …) משמשות גם לניסוח **היתר** אחרי החלון — «tonight, beyond that you can», «today, every day after that is fine»,
+# «today - always available tomorrow», «from now on only after 5pm» ⇒ היו הסרה לצמיתות של מי שהתיר במפורש. היתר באותו
+# משפט (בלי שלילה) ⇒ לא תמידיות ⇒ חלון. «today and always, ok?» (ok כשאלת-אישור, לא נשוא) נשאר הסרה.
+_EN_PERMIT_805 = (r"(?!\s+(?:ok|okay|fine|alright|available|happy|glad|free|welcome)\b)"
+                  r"(?!(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
+                  r"[^.!?\n]*\b(?:(?:you|u|ya)\s+(?:can|may|could)\b"
+                  r"|(?:is|are|am|be)\s+(?:totally\s+|perfectly\s+|all\s+)?(?:fine|ok|okay|alright|good|welcome|available)\b"
+                  r"|(?:i|that|it|you|we)['’]?(?:s|m|re)\s+(?:totally\s+|perfectly\s+|all\s+)?(?:fine|ok|okay|alright|good|welcome|available)\b"
+                  r"|works\b|feel\s+free\b|go\s+ahead\b|only\s+(?:after|before|at|from|between|on|in|by|when|if|via)\b))")
 _EN_AFTER_THAT = r"(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b)"
 # מנהל 799 (מבקר 534ב · EEEEEEEEEEE 🟡, תוקף 798): מילת-תמידיות **אחרי** חלון הזמן גוברת עליו — «tonight or ever again»,
 # «today or ever», «today, tomorrow or ever», «on Shabbat or any other day», «this week or after that» ⇒ הסרה (כמו לפני 798).
@@ -2205,14 +2215,14 @@ _EN_WINDOW_THEN_FOREVER = _c(
     # מנהל 805 (מבקר 540 · LLLLLLLLLLL 🔴, תוקף 804): «stop texting me today and always / from now on / and beyond /
     # every day / every week after / onwards / henceforth / for always» — תמידיות שהרשימה (שנבנתה ל-«do not contact me»)
     # לא הכירה ⇒ 804 הפך סירוב תמידי מפורש להשהיה. «always text me after 5» (always + פועל פנייה) אינו תמידיות.
-    r"|(?:for\s+)?always\b(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
+    r"|(?:(?:for\s+)?always\b(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
     r"|from\s+(?:now|here|today|this\s+(?:day|moment|point))\s+on(?:wards?)?\b(?!\s+(?:(?:please|just|only)\s+)?(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask|is|are|works?|would|will)\b)|beyond\b|onwards?\b|hence(?:forth|forward)\b"
     r"|every\s+(?:single\s+)?(?:other\s+)?(?:day|night|week|month|year|time)\b(?!\s+(?:before|until|till?|at|from|between|is|are|works?|would|will|except|but)\b)"
-    r"|all\s+(?:future|other)\s+(?:days?|times?|dates?|weeks?|months?|years?)\b|for\s+the\s+rest\s+of\b)"
+    r"|all\s+(?:future|other)\s+(?:days?|times?|dates?|weeks?|months?|years?)\b|for\s+the\s+rest\s+of\b)" + _EN_PERMIT_805 + r")"
     # מנהל 805 (LLLLLLLLLLL): מילת-התמידיות בפסוקית נפרדת — «today. and forever.», «today! Forever!», «tonight - forever».
     # רק מילים חד-משמעיות (לא «never», שפותח גם «never mind»).
-    r"|(?:[.!?]+\s*|\s+[-–—]+\s*)(?:(?:and|or|&)\s+)?(?:forever|(?:for\s+)?always|for\s+good|permanently|for\s+ever"
-    r"|not\s+ever|from\s+now\s+on)\b(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
+    r"|(?:[.!?]+\s*|\s+[-–—]+\s*)(?:(?:and|or|&)\s+)?(?:forever\b|for\s+good\b|permanently\b|for\s+ever\b|not\s+ever\b"
+    r"|(?:(?:for\s+)?always|from\s+now\s+on)\b" + _EN_PERMIT_805 + r")(?!\s+(?:text|message|msg|call|e-?mail|write|contact|send|reach|use|ask)\b)"
     # מנהל 801 (מבקר 536 · HHHHHHHHHHH 🔴, תוקף 800): «after that» / «anytime» שמחובר בברירה/שלילה («or / nor / not (any time)
     # after that» = גם אחר כך לא) הוא תמידיות בלי קשר להמשך המשפט — «today or anytime after that, okay», «… you can email me».
     r"|\b(?:or|nor|not)\s+" + _EN_AFTER_THAT +

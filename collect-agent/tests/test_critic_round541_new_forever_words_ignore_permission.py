@@ -37,7 +37,6 @@ def test_control_805_not_optout(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMM: מילות-התמידיות של 805 בלי בדיקת היתר ⇒ היתר מפורש ⇒ הסרה")
 @pytest.mark.parametrize("text", ["stop texting me tonight, beyond that I'm fine",
                                   "stop texting me tonight, beyond that you can",
                                   "do not contact me this week, beyond Sunday you can",
@@ -52,7 +51,6 @@ def test_window_then_permission_with_new_words_not_optout(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMM: מקצה לקצה — opted_out=1 על היתר מפורש")
 def test_inbound_beyond_that_you_can_not_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "stop texting me tonight, beyond that you can")

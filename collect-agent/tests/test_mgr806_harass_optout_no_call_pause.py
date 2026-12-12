@@ -90,3 +90,24 @@ def test_no_call_with_other_content_is_unchanged(text):
 def test_no_call_neighbours_keep_their_meaning(text, intent, stop):
     d = respond(text, CTX)
     assert d.intent == intent and d.stop == stop and "no_call" not in d.tags
+
+
+# ═══ מבקר 541 · MMMMMMMMMMM (רגרסיה מ-805): מילות-התמידיות של 805 + היתר באותו משפט ⇒ חלון, לא הסרה ═══
+@pytest.mark.parametrize("text", [
+    "stop texting me tonight, beyond that it's ok", "do not text me today, from now on only before 9am",
+    "stop texting me this week, every week after that works", "don't text me today - always fine tomorrow",
+    "stop texting me tonight, beyond that feel free",
+])
+def test_805_words_followed_by_permission_are_window(text):
+    assert Intent.OPT_OUT not in detect(text)
+
+
+@pytest.mark.parametrize("text", [
+    "stop texting me today and always", "stop texting me today and always, ok?", "stop texting me today and beyond",
+    "stop texting me tonight, beyond that you can't", "stop texting me today and every day, it is not ok",
+    "stop texting me today and from now on please", "stop texting me today. and forever.",
+    "do not text me tonight. Always.", "stop contacting me tonight and for the rest of my life",
+    "stop texting me today - forever, ok?",
+])
+def test_805_permanence_without_real_permission_stays_optout(text):
+    assert Intent.OPT_OUT in detect(text)
