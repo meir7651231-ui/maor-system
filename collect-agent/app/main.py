@@ -1620,7 +1620,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(400, "JSON לא תקין") from None
         role = body.get("role") if isinstance(body, dict) else None
         if role not in ("owner", "staff"):
-            raise HTTPException(422, "role: owner / staff")
+            # מנהל 790: ההודעה מגיעה למסך «צוות ותפקידים» כמו שהיא — עברית, עם שני הערכים שהשרת מקבל
+            raise HTTPException(422, "תפקיד לא מוכר. אפשר לבחור «בעל העסק» (owner) או «עובד» (staff)")
         try:
             r = users.set_role_id(uid, role, actor=request.state.actor)
         except KeyError:
