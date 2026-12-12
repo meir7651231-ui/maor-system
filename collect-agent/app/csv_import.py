@@ -279,6 +279,37 @@ NO_HEADER_ROW = (". נראה שאין בקובץ שורת שמות עמודות:
                  "הוסיפו מעליה שורה עם שמות העמודות")
 
 
+# מנהל 787 (ה«לידיעה» של 786): קובץ שמתחיל בשורת כותרת-דוח («דוח חשבוניות פתוחות») ואחריה נתונים בלי שורת
+# שמות ⇒ ההודעה הציגה את כותרת הדוח כ«עמודה שנמצאה» ולא אמרה שחסרה שורת שמות; וכששורת שמות חלקית
+# («לקוח», «0-30») הייתה מתחת לכותרת הדוח, הוצגה כותרת הדוח ולא השמות שבאמת נמצאו.
+NO_HEADER_AFTER_TITLE = (". נראה שאין בקובץ שורת שמות עמודות: אחרי שורת הכותרת מופיעים מיד הנתונים. "
+                         "הוסיפו מעליהם שורה עם שמות העמודות")
+
+
+def _best_header(text: str, first: list[str], idx: dict[str, int]) -> tuple[list[str], dict[str, int], bool]:
+    """(תאי השורה שהכי דומה לשורת שמות, העמודות שזוהו בה, האם אחרי שורת כותרת-דוח באים מיד נתונים).
+    סורק את HEADER_SCAN השורות הראשונות כמו `_find_header`; שוויון ⇒ השורה המוקדמת. שום שם לא זוהה באף
+    שורה ⇒ השורה הראשונה, והדגל אומר אם אחת השורות שאחריה דמוית-נתון."""
+    best, known, nxt = first, idx, None
+    for i, line in enumerate(text.split("\n", HEADER_SCAN)[:HEADER_SCAN]):
+        if i == 0:
+            continue
+        cells = next(csv.reader([line.rstrip("\r")], delimiter=_delim(line)), [])
+        cols = _columns(cells)
+        if len(cols) > len(known):
+            best, known = cells, cols
+        if nxt is None and any(c.strip() for c in cells):
+            nxt = cells
+    # שורת כותרת-דוח = לכל היותר תא אחד עם תוכן. שורה ראשונה עם כמה תאי טקסט היא שורת שמות לא מוכרים
+    # («שם», «עיר», «הערה») ⇒ מוצגת כמו ב-784, גם כשמתחתיה נתונים.
+    if known or nxt is None or sum(1 for c in first if c.strip()) > 1:
+        return best, known, False
+    if any(_data_like(re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip()) for c in nxt):
+        return best, known, True
+    # מתחת לכותרת הדוח שורת טקסט עם כמה תאים ⇒ זו שורת השמות (הלא מוכרים), והיא שמוצגת — לא כותרת הדוח
+    return (nxt if sum(1 for c in nxt if c.strip()) > 1 else best), known, False
+
+
 def _data_like(cell: str) -> bool:
     """תא שנראה כמו נתון ולא כמו שם עמודה: מייל, או שיש בו ספרות לפחות כמספר האותיות
     («1001», «1,200 ₪», «INV-1001», «050-1234567», «1.12.2026»). «עמודה 1» / «טלפון 2» — שם."""
@@ -672,11 +703,17 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         idx["due"] = guessed
     missing = [k for k in REQUIRED if k not in idx]
     if missing:
-        head = {h.strip().lower() for h in rows[0]}
+        cells, known, later_data = _best_header(text, rows[0], idx)
+        if known is not idx:   # שורת השמות החלקית נמצאה מתחת לשורת כותרת-דוח ⇒ מה שחסר נמדד מולה
+            missing = [k for k in REQUIRED if k not in known]
+        head = {h.strip().lower() for h in cells}
         dc = "amount" in missing and ({"חובה", "debit"} & head)
+        found = _found_columns(cells, bool(known))
+        if later_data and found != NO_HEADER_ROW:
+            found = NO_HEADER_AFTER_TITLE
         raise ValueError(f"חסרות עמודות חובה: {', '.join(REQUIRED_HE[k] for k in missing)} — "
                          f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
-                         + _found_columns(rows[0], bool(idx)) + (DEBIT_CREDIT_HINT if dc else ""))
+                         + found + (DEBIT_CREDIT_HINT if dc else ""))
     amount_is_balance = _hnorm(rows[0][idx["amount"]]) in BALANCE_NAMES
     if not amount_is_balance:
         # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
