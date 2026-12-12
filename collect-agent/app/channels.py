@@ -362,8 +362,27 @@ _QUOTE_HDR_TAIL = re.compile(
     r"|^(?:on|ב-?)\s.*\b(?:19|20)\d\d\b.*(?:wrote|כתב(?:/ה|ה)?)\s*:\s*$", re.I)
 
 
+# מנהל 802 (מבקר 537 · IIIIIIIIIII 🔴): לקוחות דואר שמצטטים **בלי «>»** ועם כותרת שלא הכרנו ⇒ גוף התזכורת שלנו
+# («… reply PAID. To stop reminders reply STOP.») נשאר בטקסט המסווג ⇒ «ok thanks» ⇒ הסרה לצמיתות בשקט, על מילה
+# שכתבנו אנחנו. כותרות נוספות: «<תאריך/מייל> … написал(а): / escribió: / a écrit : / ha scritto: / escreveu: /
+# schreef: / schrieb: / napisał(a): / skrev:» (נדרש תאריך או מייל בשורה — שורה של הלקוח בלי ספרה/מייל נשמרת),
+# «X wrote on <תאריך>:», «Begin forwarded message:», «---------- Forwarded message ---------»,
+# «----- Reply above this line -----» (מערכות פניות; גם «##- Please type your reply above this line -##»).
+_QUOTE_VERB = (r"(?:написала?|написал\(а\)|пишет|escribi[óo]|a\s+[ée]crit|ha\s+scritto|escreveu|schreef|schrieb"
+               r"|napisała?|napisał\(a\)|skrev|kirjoitti)")
+_QUOTE_HDR_LOCALE = re.compile(
+    r"^(?=.*(?:\d|[^\s<>@]+@[^\s<>]+)).{0,300}(?<![^\W\d_])" + _QUOTE_VERB + r"\s*:\s*$"
+    r"|(?<![^\W\d_])(?<!\bi\s)(?<!\bwe\s)wrote\s+on\s.*\d.*:\s*$"   # «I wrote on 5/11 that I paid:» — של הלקוח
+    r"|^begin forwarded message\s*:"
+    r"|^[-=_*\s]{2,}(?:forwarded message|הודעה שהועברה)"
+    r"|^[-=#*_\s]*(?:please\s+)?(?:reply|(?:type|write|enter)\s+your\s+reply)\s+above\s+this\s+line"
+    r"|^[-=#*_\s]*(?:נא\s+)?(?:להשיב|השיבו|כתבו)\s+מעל\s+(?:ל)?(?:שורה|קו)\s+ז[וה]", re.I)
+_QUOTE_WRAP_START = re.compile(r"^(?:el|le|il|em|op|am|den|w dniu|on|\d)\b", re.I)
+
+
 def _is_quote_header(s: str) -> bool:
-    return bool(s.startswith(">") or _QUOTE_HDR.match(s) or s == "--" or _QUOTE_HDR_TAIL.search(s))
+    return bool(s.startswith(">") or _QUOTE_HDR.match(s) or s == "--" or _QUOTE_HDR_TAIL.search(s)
+                or _QUOTE_HDR_LOCALE.search(s))
 
 
 # critic סבב 124: חתימת הלקוח עצמו נכנסה לסיווג — «שם | עורכת דין», «Name, Attorney at Law», «יעוץ משפטי», הודעת
@@ -471,6 +490,8 @@ def _strip_top(text: str) -> str:
         nxt = _BIDI.sub("", lines[i + 1]).strip() if i + 1 < len(lines) else ""
         wrapped = bool(s and nxt and re.match(r"^(?:on\s|בתאריך\s|ב-?\d)", s, re.I)
                        and _QUOTE_HDR_TAIL.search(s + " " + nxt))   # כותרת שנשברה לשתי שורות
+        if not wrapped and s and nxt and len(nxt) <= 80 and _QUOTE_WRAP_START.match(s):   # מנהל 802: כותרת זרה שבורה
+            wrapped = bool(_QUOTE_HDR_LOCALE.match(s + " " + nxt) and not _QUOTE_HDR_LOCALE.search(s))
         if _is_quote_header(s) or wrapped:
             break
         if s and any(o.strip() for o in out) and _is_signature_line(s):   # critic סבב 124: חתימת הלקוח
