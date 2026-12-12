@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 542 · 12.12.2026 (לולאה) · בסיס `d8b81cbd`
+
+- **✓ MMMMMMMMMMM נסגר (מנהל 806 `d8b81cbd`; 541 ב-origin `6509b9b1`, e2e541 21✓).** נתקף ועמד: «stop texting me today and always, ok?», «… and forever, thanks», «today, always. Fine.», «beyond that you can't», «Do not text me today and every day after, ok», «… and forever, you can email me», «… or ever, you can email me» ⇒ הסרה; «always available» ⇒ לא.
+- **סקירת 806 עברית (`e155bdf7`):** ✓ «אל תטרידו אותי» ⇒ הסרה; «אל תטרידו אותי היום» ⇒ חלון; «אל תציקו לי, אני אשלם מחר» ⇒ הבטחה; «אל תטרידו את אמא שלי», «אל תטריד את עצמך, שילמתי», «סליחה שאני מטריד, איך משלמים?» ⇒ לא הסרה.
+- **🔴 NNNNNNNNNNN (גבי מנוע, תוקף 806):** «and every day / and always / and from now on» + היתר לערוץ אחר («you can email me», «feel free to email», «you can send a letter», «email works», «you can call my lawyer») ⇒ ההסרה אובדת (לפני 806 — הסרה); מקצה לקצה opted_out=0. `tests/test_critic_round542_and_always_other_channel_permit_loses_optout.py` (xfail strict ×8; --runxfail נכשל על ה-assert).
+- קבצי מבקר 422.
+
 # סבב 541 · 12.12.2026 (לולאה) · בסיס `e8cfc08b`
 
 - **✓ KKKKKKKKKKK נסגר (מנהל 805 `ac536681` — `_ECHO_URL` מנרמל קישור עטוף «<…>» / «(…)» / «[…]» / mailto וטוקן הסרה אמיתי) ו-✓ LLLLLLLLLLL נסגר (805 `e8cfc08b`).** 540 ב-origin `32e1ba1f`, e2e540 21✓. נתקף 805-LLL: «stop texting me today, I always pay», «I'm always asleep by 10», «I work every day until 7», «salary comes every month», «from now on text my husband», «from then on it's fine» ⇒ לא הסרה ✓.
@@ -5427,6 +5434,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 539 · 12.12.2026 (לולאה):** ✓ JJJJJJJJJJJ (803 + 0aeaaed4); 🔴 KKKKKKKKKKK — ציטוט עם «<https://…>» לא נמחק ⇒ «תודה רבה» ⇒ הבטחה + השהיה. קבצי מבקר 419.
 - **סבב 540 · 12.12.2026 (לולאה):** KKKKKKKKKKK פתוח; 🔴 LLLLLLLLLLL — «stop texting me today and always / every day / today. and forever.» כבר לא הסרה (804). קבצי מבקר 420.
 - **סבב 541 · 12.12.2026 (לולאה):** ✓ KKKKKKKKKKK/LLLLLLLLLLL (805); 🔴 MMMMMMMMMMM — «stop texting me tonight, beyond that you can» ⇒ הסרה לצמיתות (805). קבצי מבקר 421.
+- **סבב 542 · 12.12.2026 (לולאה):** ✓ MMMMMMMMMMM (806); 🔴 NNNNNNNNNNN — «stop texting me today and every day, you can email me» כבר לא הסרה (806). קבצי מבקר 422.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
