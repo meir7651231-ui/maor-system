@@ -2801,7 +2801,12 @@ class CollectService:
         for r in rows:
             self.db.x("UPDATE invoices SET short_code=NULL WHERE id=?", (r["id"],))
         n = len(rows)
-        if n:
+        # מנהל 791: גם בלי קוד חי — קוד ישן שיצא מחשבונית במעבר (`old_code_sha`) יכול לחזור לחיים אם החשבונית
+        # חזרה ללקוח (`_returned_invoice`); רישום הביטול הוא שמשאיר אותו מת.
+        if n or self.db.one("SELECT 1 FROM audit WHERE action='csv_contact_changed' AND "
+                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.from')=? AND "
+                            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha') "
+                            "IS NOT NULL", (customer_id,)):
             self.audit("system", "short_codes_revoked", {"customer": customer_id, "via": why, "n": n})
         return n
 
@@ -6047,6 +6052,8 @@ class CollectService:
     def landing(self, code: str) -> dict:
         inv = self.db.one("SELECT * FROM invoices WHERE short_code=?", (code,))
         if inv is None:
+            inv = self._returned_invoice(code)
+        if inv is None:
             return self._moved_landing(code)
         if inv["purged_at"]:
             raise KeyError(code)
@@ -6089,19 +6096,42 @@ class CollectService:
                 "pay_shared": len(items) > 1 and len(links) == 1 and None not in links,
                 "_cust": cust}
 
+    def _moved_audit(self, code: str) -> tuple[int, dict] | None:
+        """ה-audit האחרון של מעבר חשבונית (`csv_contact_changed`) שבו הקוד הזה יצא מהחשבונית: (id, detail)."""
+        a = self.db.one("SELECT id, detail FROM audit WHERE action='csv_contact_changed' "
+                        "AND "
+                        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha')=? "
+                        "ORDER BY id DESC LIMIT 1", (_sha(code),))
+        d = _stored_json(a["detail"]) if a is not None else None
+        return (a["id"], d) if isinstance(d, dict) else None
+
+    def _returned_invoice(self, code: str):
+        """מנהל 791 (מבקר 527 VVVVVVVVVV): חשבונית שעברה ללקוח אחר (טלפון שגוי בקובץ) **וחזרה** לנמען המקורי
+        בקובץ המתוקן ⇒ הקישור שבהודעה שהוא קיבל שוב שלו: תשלום, פריסה ו«שילמתי» כרגיל. היה: `_moved_landing`
+        לנצח — 409 בתשלום וכרטיס «עברה ללקוח/ה אחר/ת» בזמן שהחוב שוב על שמו והתזכורות ממשיכות.
+        תנאים: החשבונית **עכשיו** אצל ה-`from` של המעבר שבו הקוד יצא, ומאז המעבר לא בוטלו הקודים של אותו לקוח
+        (`revoke_short_codes` — הכתובת התבררה כשגויה, מי שמחזיק את הקישור הוא זר, 163). אחרת None ⇒ `_moved_landing`."""
+        a = self._moved_audit(code)
+        if a is None:
+            return None
+        aid, d = a
+        inv = self._invoice(d.get("invoice"))
+        frm = d.get("from")
+        if inv is None or not isinstance(frm, int) or isinstance(frm, bool) or inv["customer_id"] != frm:
+            return None
+        if self.db.one("SELECT 1 FROM audit WHERE id>? AND action='short_codes_revoked' AND "
+                       "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=?", (aid, frm)):
+            return None
+        return inv
+
     def _moved_landing(self, code: str) -> dict:
         """מבקר 280🟠: קישור /p/ שנשלח ללקוח קודם של חשבונית שעברה (CSV/API, 219א). העמוד לא מציע תשלום/פריסה
         (החוב כבר לא רשום על שמו), «הפסיקו» מסיר את **הנמען** (מי שקיבל את הקישור ולחץ), ו«שילמתי»/פריסה ⇒
         כרטיס לבעל העסק בלי השפעה על הלקוח הנוכחי של החשבונית. לא נמצא / הקודם נמחק ⇒ 404 כמו קוד לא קיים."""
-        a = self.db.one("SELECT detail FROM audit WHERE action='csv_contact_changed' "
-                        "AND "
-                        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.old_code_sha')=? "
-                        "ORDER BY id DESC LIMIT 1", (_sha(code),))
-        if a is None:
+        a = self._moved_audit(code)
+        if a is None:   # מנהל 603: גם detail פגום/מקונן-עמוק ⇒ 404 כמו קוד לא קיים (לא 500 בעמוד ציבורי)
             raise KeyError(code)
-        d = _stored_json(a["detail"])
-        if not isinstance(d, dict):   # מנהל 603: detail פגום/מקונן-עמוק ⇒ 404 כמו קוד לא קיים (לא 500 בעמוד ציבורי)
-            raise KeyError(code)
+        d = a[1]
         inv = self._invoice(d.get("invoice"))
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (d.get("from"),))
         if inv is None or cust is None or inv["purged_at"]:
@@ -7785,7 +7815,8 @@ class CollectService:
     def payer_view(self, code: str) -> dict:
         """רק מה שהחייב צריך: שם העסק, מספר, סכום, מועד, מצב. בלי טלפון/מייל/טוקן הסרה."""
         info = self.landing(code)
-        inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,))
+        inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,)) \
+            or self._returned_invoice(code)   # מנהל 791: קישור שחזר לנמען המקורי
         return {"code": code, "business": info["business"], "number": info["number"],
                 "amount": info["amount"], "amount_agorot": info.get("amount_agorot", 0),
                 "currency": inv["currency"], "due": info["due"], "open": info["open"],

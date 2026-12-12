@@ -16,15 +16,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.ratelimit import RateLimiter
 from tests.conftest import OWNER_TOKEN
 from tests.test_critic_round239_inherited_optout import DANA, MICHAL, _row, _sent_to_dana
-
-XF = pytest.mark.xfail(strict=True, reason="527: קישור הנמען המקורי מת אחרי מעבר-חזרה ב-CSV")
 
 
 def _moved_back(svc, clock):
@@ -50,14 +47,12 @@ def test_one_way_move_still_dead_link(svc, clock):
     assert api.get(f"/p/{code}/pay", follow_redirects=False).status_code == 409
 
 
-@XF
 def test_moved_back_landing_shows_open_debt(svc, clock):
     _, code, _ = _moved_back(svc, clock)
     info = svc.landing(code)
     assert info["open"] is True and not info.get("moved")
 
 
-@XF
 def test_moved_back_paid_claim_is_not_moved_card(svc, clock):
     api, code, dana = _moved_back(svc, clock)
     api.post(f"/p/{code}/paid", data={}, follow_redirects=False)
