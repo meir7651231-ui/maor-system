@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -48,7 +47,7 @@ def test_s4_point6_privacy_link_targets_privacy_section(svc):
 
 
 
-@pytest.mark.xfail(strict=True, reason="G1: «הקישור אישי — אל תעבירו אותו» בעברית בלבד (app/main.py:1820-1821)")
+# G1 נסגר ע״י design 12.12 (`_UNSUB_EN_FOOTER` ב-app/main.py) — ה-xfail הוסר
 def test_s4_point6_personal_link_warning_also_in_english(svc):
     _, _, page = _page(svc)
     assert re.search(r"(?i)personal.{0,40}(?:do not|don't) forward", page)

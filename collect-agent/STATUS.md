@@ -1,5 +1,11 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–802, 12.12)
 
+## 🎨 גבי עיצוב · 12.12.2026 — `/u/`: פער משפט G1 נסגר (+N1)
+
+- **G1 🟡 (משפט, `team/legal-review-u-bilingual-2026-12-12.md`):** אזהרת «הקישור אישי — אל תעבירו אותו» הייתה בעברית בלבד. עכשיו בכל שלושת עמודי `/u` (הסרה · הוסרתם · קישור לא תקף), אחרי הפוטר העברי, בנוסח המדויק של משפט: «Automated message on behalf of the business. This link is personal — do not forward it.» (`_UNSUB_EN_FOOTER` ב-`app/main.py`, `lang="en" dir="ltr"`). הפוטר העברי של `_PAGE` משותף עם `/p` — `/p` לא השתנה (נבדק).
+- **N1 ℹ️:** כותרת הלשונית «הפסקת תזכורות · Stop reminders».
+- **בדיקות:** ה-xfail strict של משפט (`tests/test_legal_unsub_bilingual.py::test_s4_point6_personal_link_warning_also_in_english`) הוסר ועובר · `tests/test_design_unsub_legal_wording.py` +1 (שלושת העמודים, הסדר עברית⇒אנגלית, `/p` ללא שינוי) · e2e `u-bilingual.mjs` בודק את הפוטר והכותרת בכל עמוד ✓ · mobile-390 ✓. צילומים מחודשים: `docs/screens/design-u-bilingual-*.png`, `design-390-u-{light,dark}.png` — **לאישור סופי של legal**.
+
 ## ⚖️ גבי משפט · 12.12.2026 — דף ההסרה הדו-לשוני אושר + 2 פסיקות
 - `/u` דו-לשוני (design) מול 8 הסעיפים: ✅ 7/8. G1 🟡: אזהרת «הקישור אישי» בעברית בלבד (`app/main.py:1820–1821`; תיקון מדויק ל-design ב-`team/legal-review-u-bilingual-2026-12-12.md`). שומר `tests/test_legal_unsub_bilingual.py` (+xfail strict ל-G1). הצילומים נבדקו בהגדלה: `<bdi>` שומר על הפיסוק.
 - פסיקות `team/legal-rulings-2026-12-12.md`: «To opt out: <קישור>» מאושר (698) · מחלוקת על חשבונית אחת: ברירת המחדל נשארת, פיצול רק בפעולת בעלים ב-5 תנאים (712).
