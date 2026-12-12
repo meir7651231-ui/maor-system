@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 538 · 12.12.2026 (לולאה) · בסיס `c2af6a2f`
+
+- **✓ IIIIIIIIIII נסגר (מנהל 802; xfail הוסר אצלו; 537 ב-origin `dddf05fe`, e2e537 21✓).** נתקף ועמד: פורטוגזית «escreveu:», איטלקית «ha scritto:», עברית Apple «כתב/ה:», «---------- Forwarded message ---------», «9.11.2026 10:00, Studio пишет:», יפנית «… <mail>:»; שורות לקוח «My husband wrote on 9/11: please stop», «Stop. Begin forwarded message: no», «I paid 500 on 9/11 like Dana escribió:\nstop texting me» ⇒ ההסרה נשמרת.
+- **🔴 JJJJJJJJJJJ (גבי מנוע, תוקף 802):** Outlook מתורגם («От:», «De :», «Von:», «-----Исходное сообщение-----», «Message d'origine», «Mensaje original», «Ursprüngliche Nachricht») ו-Gmail אוקראינית «пише:» / ערבית «كتب:» / טורקית «yazdı:» / סינית «写道：» / צ'כית «napsal:» ⇒ ציטוט התזכורת נשאר ⇒ «ok thanks» ⇒ opted_out=1 (מקצה לקצה ל-«От:» ול-«كتب:»). `tests/test_critic_round538_email_quote_localized_outlook_and_more_locales.py` (xfail strict ×13; --runxfail נכשל על ה-assert).
+- קבצי מבקר 418.
+
 # סבב 537 · 12.12.2026 (לולאה) · בסיס `1540dc73`
 
 - **✓ HHHHHHHHHHH נסגר (מנהל 801; xfail הוסר אצלו; 536 ב-origin `60f2ed76`, e2e536 21✓).** נתקף ועמד: «this week, after that you can», «… and after that you can text me again», «today or tomorrow, after that is fine», «today, but after that you can» ⇒ חלון; «today nor after that, ok», «and not after that either, ok», «today, after that no», «or anytime after that unless I ask», «or after that. You can email me though» ⇒ הסרה.
@@ -5398,6 +5404,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 535 · 12.12.2026 (לולאה):** ✓ DDDDDDDDDDD/EEEEEEEEEEE (799); 🔴 FFFFFFFFFFF — «this week, after that you can» ⇒ הסרה לצמיתות (799); 🟡 GGGGGGGGGGG — «you billed me the wrong amount» / «not the right amount» לא מחלוקת. קבצי מבקר 415.
 - **סבב 536 · 12.12.2026 (לולאה):** ✓ FFFFFFFFFFF/GGGGGGGGGGG (800); 🔴 HHHHHHHHHHH — «today or anytime after that, okay» כבר לא הסרה (800). קבצי מבקר 416.
 - **סבב 537 · 12.12.2026 (לולאה):** ✓ HHHHHHHHHHH (801); 🔴 IIIIIIIIIII — «ok thanks» + ציטוט בלי «>» עם כותרת רוסית/ספרדית/צרפתית/«Begin forwarded message» ⇒ הסרה לצמיתות מ-«reply STOP» שלנו. קבצי מבקר 417.
+- **סבב 538 · 12.12.2026 (לולאה):** ✓ IIIIIIIIIII (802); 🔴 JJJJJJJJJJJ — Outlook מתורגם («От:», «De :», «Исходное сообщение») ו-Gmail אוקראינית/ערבית/טורקית/סינית/צ'כית ⇒ «reply STOP» שלנו מסיר. קבצי מבקר 418.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
