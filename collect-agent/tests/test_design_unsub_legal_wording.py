@@ -86,3 +86,18 @@ def test_source_marks_legal_sections():
     src = Path(__file__).resolve().parents[1].joinpath("app/main.py").read_text(encoding="utf-8")
     for sec in ("§4.1", "§4.2", "§4.3", "§4.5", "§4.6"):
         assert sec in src, sec
+
+
+def test_g1_personal_link_warning_in_english_after_hebrew_all_pages(svc):
+    """משפט 12.12 G1: «הקישור אישי — אל תעבירו אותו» היה בעברית בלבד. עכשיו בכל עמודי /u (הסרה, הוסרתם, לא תקף),
+    אחרי הפוטר העברי, בנוסח המדויק של משפט; ובכותרת הלשונית גם «Stop reminders» (N1). /p לא השתנה."""
+    pub, tok, page = _page(svc)
+    pub.post(f"/u/{tok}", headers=HTML, follow_redirects=False)
+    en = ('<p class="f" lang="en" dir="ltr" style="margin-top:4px">Automated message on behalf of the business. '
+          "This link is personal — do not forward it.</p></main>")
+    for p in (page, pub.get(f"/u/{tok}/done").text, pub.get("/u/" + "x" * 24).text):
+        assert p.count(en) == 1
+        assert p.index("הקישור אישי — אל תעבירו אותו") < p.index("This link is personal")
+        assert "<title>הפסקת תזכורות · Stop reminders</title>" in p
+    p_page = pub.get("/p/" + "x" * 24).text
+    assert "This link is personal" not in p_page and "Stop reminders" not in p_page
