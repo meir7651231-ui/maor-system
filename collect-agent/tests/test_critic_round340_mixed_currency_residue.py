@@ -55,7 +55,7 @@ def test_english_euro_prefix_on_eur_debt():
     assert respond("I paid €750", EUR).paid_agorot == 75000
 
 
-@pytest.mark.xfail(strict=True, reason="ZZ: יתרה זניחה (0.01/0.50 ₪) מקבלת תזכורת")
+# ZZ נסגר במנהל 765 (סף יתרה מינימלית + כרטיס «יתרה זניחה») — רץ כבדיקה רגילה
 def test_negligible_balance_no_reminder(svc, fake_gi):
     fake_gi.docs[0]["amount"] = "0.01"
     fake_gi.docs[1]["amount"] = "0.50"

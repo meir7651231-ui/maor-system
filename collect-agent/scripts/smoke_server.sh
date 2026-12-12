@@ -79,10 +79,12 @@ echo "$H" | grep -q '"dry_run":true' || fail "/health לא מדווח dry_run: $
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/ui")" = 200 ] || fail "/ui לא עולה"
 sleep 0.3
 grep -q "webhooks/sms/019" "$TMP/server.log" || fail "לוג הגישה ריק — בדיקת הדליפה לא בודקת כלום"
-if grep -q "$SMS_WEBHOOK_KEY" "$TMP/server.log"; then fail "מפתח ה-webhook דלף ללוג הגישה"; fi
+# מנהל 728: token_urlsafe מתחיל לפעמים ב-«-» ⇒ grep קרא אותו כדגל: «-V…» הדפיס גרסה ויצא 0 ⇒ «דלף» שקרי (CI אדום
+# על e8fd4683); דגל אחר ⇒ exit 2 ⇒ הבדיקה «עברה» בלי לבדוק. -F -e = מחרוזת מילולית, לא דגל ולא ביטוי רגולרי.
+if grep -qF -e "$SMS_WEBHOOK_KEY" "$TMP/server.log"; then fail "מפתח ה-webhook דלף ללוג הגישה"; fi
 PERM="$(python3 -c 'import os,stat,sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode), "o"))' "$DB_PATH")"
 [ "$PERM" = 600 ] || fail "הרשאות DB $PERM (צריך 600)"
-if grep -q "$OWNER_API_TOKEN" "$TMP/server.log"; then fail "הטוקן דלף ללוג"; fi
+if grep -qF -e "$OWNER_API_TOKEN" "$TMP/server.log"; then fail "הטוקן דלף ללוג"; fi
 if [[ "${DB_ENCRYPTION:-}" == "sqlcipher" ]]; then
   python3 -c 'import sys; from app import dbcrypt; dbcrypt.assert_encrypted_file(sys.argv[1])' "$DB_PATH" \
     || fail "DB_ENCRYPTION=sqlcipher אבל קובץ ה-DB של השרת לא מוצפן"

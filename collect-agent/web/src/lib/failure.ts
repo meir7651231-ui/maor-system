@@ -16,6 +16,16 @@ export function failPrefix(prefix: string, msg: string): string {
   return msg.includes(WRITE_UNKNOWN) ? msg : `${prefix}: ${msg}`;
 }
 
+/** מנהל 755: «טופל» שהשרת סירב לו מגיע כ-200 עם `done: false` + `reason` (עצירת שחזור 177א · מייל חוזר 192 ·
+ *  בדיקת זיכוי 754). זה סירוב, לא הצלחה: הממשק מציג את הסיבה והכרטיס נשאר. null = לא סירוב. טהור. */
+export const DONE_REFUSED_FALLBACK = 'הכרטיס נשאר פתוח — יש עוד פעולה שצריך להשלים לפני «טופל»';
+export function doneRefusal(res: unknown): string | null {
+  const x = res as { done?: unknown; reason?: unknown } | null;
+  if (!x || typeof x !== 'object' || x.done !== false) return null;
+  const why = typeof x.reason === 'string' ? x.reason.trim() : '';
+  return why || DONE_REFUSED_FALLBACK;
+}
+
 /** האם תוצאת פעולת כתיבה לא ידועה (הבקשה אולי הגיעה לשרת ונרשמה). הסבר בעברית מהשרת = סירוב מפורש, לא «לא ידוע». */
 export function writeOutcomeUnknown(status: number, detail?: string | null): boolean {
   return status === 0 || (status >= 500 && !HEBREW.test((detail ?? '').trim()));
@@ -43,6 +53,40 @@ export function failureText(status: number, detail?: string | null, write = fals
   if (status >= 500) return HEBREW.test(d) ? d : write ? `${SERVER_DOWN_SHORT}. ${WRITE_UNKNOWN}` : SERVER_DOWN;
   if (status === 429 && !HEBREW.test(d)) return 'יותר מדי בקשות בזמן קצר. המתינו רגע ונסו שוב';
   return d || `הבקשה נכשלה (שגיאה ${status})`;
+}
+
+/** מנהל 785: 422 של בדיקת הקלט בשרת מגיע כרשימה (`[{type, loc, msg, input, ctx}]`), לא כטקסט. עד עכשיו הרשימה
+ *  הוצגה למשתמש כ-JSON גולמי באנגלית, כולל מה שהוא הקליד («הבקשה לא נסגרה: [{"type":"string_too_short",…}]»).
+ *  כאן: משפט עברי קצר לכל שדה (עד 3), בלי `input` ובלי הטקסט האנגלי. שדה או סוג לא מוכרים ⇒ נוסח כללי. טהור. */
+export const INVALID_INPUT = 'הפרטים שהוזנו לא תקינים. בדקו ונסו שוב';
+const VALIDATION_FIELD_HE: Record<string, string> = {
+  note: 'ההערה', reason: 'הסיבה', body: 'הנוסח', kind: 'סוג הבקשה', text: 'הטקסט', sender: 'השולח',
+  email: 'המייל', password: 'הסיסמה', code: 'קוד האימות', org: 'שם הארגון', role: 'התפקיד', confirm: 'האישור',
+};
+function validationProblem(type: string, ctx: Record<string, unknown> | null): string {
+  const n = (k: string): number | null => { const v = ctx?.[k]; return typeof v === 'number' && Number.isFinite(v) ? v : null; };
+  if (type === 'missing') return 'חסר';
+  if (type === 'string_too_short') { const m = n('min_length'); return m == null ? 'קצר מדי' : `קצר מדי (לפחות ${m} תווים)`; }
+  if (type === 'string_too_long') { const m = n('max_length'); return m == null ? 'ארוך מדי' : `ארוך מדי (עד ${m} תווים)`; }
+  if (type === 'literal_error' || type === 'enum') return 'ערך לא מוכר';
+  return 'ערך לא תקין';
+}
+export function validationText(detail: unknown): string {
+  if (!Array.isArray(detail) || detail.length === 0) return INVALID_INPUT;
+  const out: string[] = [];
+  for (const raw of detail) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as { type?: unknown; loc?: unknown; ctx?: unknown };
+    const loc = Array.isArray(e.loc) ? e.loc : [];
+    const last = loc.length ? loc[loc.length - 1] : null;
+    const field = typeof last === 'string' && Object.hasOwn(VALIDATION_FIELD_HE, last) ? VALIDATION_FIELD_HE[last] : null;
+    if (!field) continue;   // שדה לא מוכר ⇒ לא מציגים מפתח פנימי; אם לא נשאר כלום ⇒ הנוסח הכללי
+    const ctx = e.ctx && typeof e.ctx === 'object' && !Array.isArray(e.ctx) ? e.ctx as Record<string, unknown> : null;
+    const line = `${field}: ${validationProblem(typeof e.type === 'string' ? e.type : '', ctx)}`;
+    if (!out.includes(line)) out.push(line);
+    if (out.length === 3) break;
+  }
+  return out.length ? out.join(' · ') : INVALID_INPUT;
 }
 
 /** הפעלה 146: ניסיון חוזר של הכרעה שכבר נרשמה בשרת (409 + X-Gabi-Already). `want` = ההכרעה שביקשנו.

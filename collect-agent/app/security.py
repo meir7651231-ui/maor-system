@@ -60,7 +60,9 @@ def verify_webhook(secret: str | None, ts_header: str | None, sig_header: str | 
     now = time.time() if now is None else now
     if abs(now - ts) > window:
         return False  # הגנת replay
-    return hmac.compare_digest(sign_webhook(secret, ts, body), sig_header.strip())
+    # מנהל 737: bytes — `compare_digest` על str לא-ASCII זורק TypeError (כותרת «é» ⇒ 500 במקום דחייה)
+    return hmac.compare_digest(sign_webhook(secret, ts, body).encode("utf-8"),
+                               sig_header.strip().encode("utf-8"))
 
 
 def twilio_signature(auth_token: str, url: str, params: dict[str, str]) -> str:
@@ -74,7 +76,8 @@ def verify_twilio(auth_token: str | None, url: str, params: dict[str, str],
                   sig_header: str | None) -> bool:
     if not auth_token or not sig_header:
         return False
-    return hmac.compare_digest(twilio_signature(auth_token, url, params), sig_header.strip())
+    return hmac.compare_digest(twilio_signature(auth_token, url, params).encode("utf-8"),
+                               sig_header.strip().encode("utf-8"))
 
 
 # ---------- חיטוי ליציאה ----------
@@ -118,12 +121,34 @@ _PLACEHOLDER_NAMES = frozenset({"none", "null", "nan", "nil", "undefined", "n/a"
                                 "לא ידוע", "ללא", "ללא שם", "אין", "אין שם", "לקוח", "לקוח כללי"})
 
 
+# מנהל 734 (מבקר 481 QQQQQQQQQ): `_URLISH` הוא רשימה סגורה של 11 סיומות ⇒ שם לקוח «pay-now.live» / «noga.club» /
+# «pay.page» הגיע ל-SMS («שלום pay-now.live,») והטלפון הופך אותו לקישור לחיץ זר. כמו בשם העסק (733): כל
+# «תווית.תווית» באותיות לטיניות שאחת התוויות אחרי הראשונה היא סיומת IANA (app/tlds.py) ⇒ מוסרת מהשם.
+_DOTTED_NAME = re.compile(r"(?i)(?<![\w.])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?![\w])\S*")
+_DOTTED_HEAD = re.compile(r"(?i)[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+")
+
+
+def _strip_iana_domains(s: str) -> str:
+    from .tlds import IANA_TLDS
+
+    def drop(m: re.Match) -> str:
+        head = _DOTTED_HEAD.match(m.group(0))
+        labels = head.group(0).split(".")[1:] if head else []
+        return " " if any(lab.lower() in IANA_TLDS for lab in labels) else m.group(0)
+    return _DOTTED_NAME.sub(drop, s)
+
+
+_BROKEN_CHAR = re.compile("[\ufffd\ud800-\udfff]")   # תו-החלפה / surrogate בודד — שארית של קידוד שבור
+
+
 def clean_client_name(v: object, max_len: int = 80) -> str:
     """שם לקוח שמוצג לחייב: שורה אחת, בלי תווי כיווניות/רוחב-אפס, רווחים מאוחדים, בלי קישורים.
     ערך-ממלא-מקום ("None"/"null"/"-"/"לא ידוע") או שם בלי אף אות (טלפון, ת״ז) ⇒ "" ⇒ פנייה כללית.
     באג שנמצא: «שלום None,» / «שלום 0501234567,» ב-SMS לחייב; קישור בשם נכנס לגוף המייל."""
     s = _ZERO_WIDTH.sub("", sanitize_field("" if v is None else str(v), 400))
+    s = _BROKEN_CHAR.sub(" ", s)   # מנהל 740: «דנה �» (אימוג׳י חתוך במקור) ⇒ «דנה», לא סימן שאלה ב-SMS
     s = _URLISH.sub(" ", s)
+    s = _strip_iana_domains(s)
     s = " ".join(s.split())
     if s.lower().strip(" .,;:-_*\"'") in _PLACEHOLDER_NAMES or s.lower() in _PLACEHOLDER_NAMES:
         return ""
@@ -185,6 +210,10 @@ def customer_doc_number(v: object) -> str:
     מספר שמכיל טלפון ⇒ "" («חשבונית ע"ס…», «(ללא מספר)» בעמוד) — כמו קישור. המפתח ב-DB (`clean_doc_number`)
     לא משתנה ⇒ איחוד CSV↔API וזיהוי כפילויות נשארים ביט-זהים; בעל העסק עדיין רואה את המספר המקורי."""
     s = clean_doc_number(v)
+    # מנהל 735 (מבקר 482 RRRRRRRRR): `_URLISH` = 11 סיומות ⇒ «pay.page» / «inv-7.club» / «INV.live» הגיעו ל-SMS
+    # כקישור לחיץ זר. כמו שם העסק (733) ושם הלקוח (734): «תווית.תווית» לטינית עם סיומת IANA ⇒ המספר לא מוצג.
+    if s and _strip_iana_domains(s) != s:
+        return ""
     if s and (_PHONE_IN_DOCNUM.search(s) or _SPECIAL_IN_DOCNUM.search(s) or _CALL_VERB_NUM.search(s)
               or _docnum_flagged(s)):
         return ""

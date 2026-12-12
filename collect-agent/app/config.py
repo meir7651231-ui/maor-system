@@ -125,6 +125,12 @@ class Settings:
             raise ValueError(f"PAYMENT_LINK_MODE לא מוכר: {self.payment_link_mode}")
         if self.payment_provider not in PAYMENT_PROVIDERS:
             raise ValueError(f"PAYMENT_PROVIDER לא מוכר: {self.payment_provider}")
+        # מנהל 732: רשימת הדומיינים המאושרים נבדקת בטעינה — ערך פסול עוצר בקול, לא חוסם / מתיר בשקט
+        from .paylinks import domain_entry_error
+        for d in self.payment_domains:
+            why = domain_entry_error(d)
+            if why:
+                raise SafetyError(f"PAYMENT_DOMAINS: הערך {d!r} פסול — {why}")
         from .integrations.sources import SOURCE_KEYS
         if self.source_system not in SOURCE_KEYS:
             raise ValueError(f"SOURCE_SYSTEM לא מוכר: {self.source_system}")

@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import datetime
 from statistics import median
 
+from .policy import TZ
+
 # הנחה גלויה: כמה דקות לוקח לבעל עסק לנסח ולשלוח תזכורת אחת ידנית (לבדוק בשאלון, שאלה 5)
 MANUAL_MINUTES = 4
 SENT = ("sent_dry_run", "sent", "send_unknown")   # 3 ערכים ⇒ IN (?,?,?) בשאילתות
@@ -21,7 +23,15 @@ def _pct(a: int, b: int) -> float | None:
 
 
 def _dt(s: str | None) -> datetime | None:
-    return datetime.fromisoformat(s) if s else None
+    """מנהל 741 (WWWWWWWWW של מבקר 487): תמיד עם היסט — ערך נאיבי (שחזור ישן שכבר נשמר ב-DB) מפורש כשעון
+    ישראל, כדי שההשוואה מול sent_at לא תזרוק TypeError. ערך שאינו תאריך ⇒ None (השורה לא נספרת, המדדים לא נופלים)."""
+    if not isinstance(s, str) or not s:
+        return None
+    try:
+        d = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return d if d.utcoffset() is not None else d.replace(tzinfo=TZ)
 
 
 def beta_metrics(db) -> dict:
@@ -29,12 +39,15 @@ def beta_metrics(db) -> dict:
     first_sent: dict[int, datetime] = {}
     for r in db.q("SELECT invoice_id, MIN(sent_at) s FROM reminders WHERE status IN (?,?,?) "
                   "AND sent_at IS NOT NULL GROUP BY invoice_id", SENT):
-        first_sent[r["invoice_id"]] = _dt(r["s"])
+        if (s := _dt(r["s"])) is not None:
+            first_sent[r["invoice_id"]] = s
     # תזכורת מאוחדת (כמה חשבוניות בהודעה אחת): גם החשבוניות הנוספות נחשבות כמי שקיבלו תזכורת
     for r in db.q("SELECT ri.invoice_id, MIN(r.sent_at) s FROM reminder_invoices ri JOIN reminders r "
                   "ON r.id=ri.reminder_id WHERE r.status IN (?,?,?) AND r.sent_at IS NOT NULL "
                   "GROUP BY ri.invoice_id", SENT):
         s = _dt(r["s"])
+        if s is None:
+            continue
         if r["invoice_id"] not in first_sent or s < first_sent[r["invoice_id"]]:
             first_sent[r["invoice_id"]] = s
 

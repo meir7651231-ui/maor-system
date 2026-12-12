@@ -458,6 +458,13 @@ test('«דורש טיפול שלך»: לכל הודעה כפתור «טופל» 
   assert.match(dash, /data-testid="notice-done"/);
 });
 
+test('firstName: ltd/inc/llc מזהים ארגון רק כמילה עצמאית (מנהל 767 · מבקר 508)', () => {
+  for (const [n, f] of [['Vincent Cohen', 'Vincent'], ['Prince Adebayo', 'Prince'], ['Lincoln Shapiro', 'Lincoln'], ['Zinc Supplies', 'Zinc']])
+    assert.equal(firstName(n), f, n);
+  for (const n of ['IKEA Inc', 'Acme Ltd.', 'Foo LLC', 'ACME,INC', 'Inc. Acme', 'אקמה LTD', 'כהן ושות׳ בע"מ', 'Vincent Cohen Ltd'])
+    assert.equal(firstName(n), n, n);
+});
+
 test('firstName = מראה של templates.first_name (הפעלה 115: תואר/פיסוק/אורך)', () => {
   const cases: [string, string][] = [
     ['מר דוד כהן', 'דוד'], ['ד"ר שרה לוי', 'שרה'], ['ד״ר שרה לוי', 'שרה'], ['הרב יוסף כהן', 'יוסף'],
@@ -717,7 +724,7 @@ test('הפעלה 137: עמודת «תזכורות» — המועד והערוץ 
   assert.deepEqual(c.lastSent, { at: null, channels: [], unknown: true });
   // critic סבב 53: ניסיון שנקטע ⇒ לא ממציאים 📱 (נפילה ל-reminders.at(-1).channel = 'sms')
   assert.deepEqual(sentChannels(c), []);
-  assert.match(page0(), /lastSent\?\.unknown \? <span[^>]*>\{i\.reminders\.length\} · אחרונה: לא ידוע אם יצאה/);
+  assert.match(page0(), /lastSent\?\.unknown \? <span[^>]*>\{i\.reminders\.length\} · \{cutSentCell\(i\.lastSent\)\.text\}/);
   assert.equal(old.reminders.at(-1)?.at, '2026-11-15');               // שרת ישן: בלי שינוי
   assert.equal(old.lastSent, undefined);
   assert.deepEqual(sentChannels(old), ['sms']);
@@ -1093,7 +1100,7 @@ test('הפעלה 151: הודעת כשל ב-/app/ נשארת עד סגירה יד
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /showToast\(failPrefix\(/, f + ': הודעת כשל שנעלמת לבד');
   }
-  assert.equal((readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8').match(/showFail\(failPrefix\(/g) ?? []).length, 2);
+  assert.equal((readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8').match(/showFail\(failPrefix\(/g) ?? []).length, 3);   // מנהל 755: + «טופל» שסורב (doneRefusal)
   assert.match(readFileSync(new URL('../src/components/MessagePreview.tsx', import.meta.url), 'utf8'), /showFail\(failPrefix\('לא אושר'/);
 });
 test('הפעלה 158: /app/ — שלד לפי המסך המבוקש; תצוגה מקדימה בטעינה ובכשל בלי תוכן מהמוק; ערוץ בלי הודעה', () => {
@@ -2022,22 +2029,28 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
 import { reviewBeforeHandover, dataExportDoneText } from '../src/lib/dataExport.ts';
 test('dataExport: RRRR — רשימת «לבדוק לפני מסירה» מהשרת (מנהל 585)', () => {
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 7, created_at: '2026-11-20T10:00:00', note: 'x' }] }),
-    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false }]);
+    [{ messageId: 7, createdAt: '2026-11-20T10:00:00', hidden: false, ownerNote: false, pending: false }]);
   assert.deepEqual(reviewBeforeHandover({}), []);
   assert.deepEqual(reviewBeforeHandover(null), []);
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: 'bad' }), []);
-  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false }]);
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 'x' }, null, { message_id: 3 }] }), [{ messageId: 3, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   // מנהל 587: hidden רק כש-true מפורש (לא "true"/1)
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 4, hidden: true }, { message_id: 5, hidden: 'true' }] }),
-    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false }]);
+    [{ messageId: 4, createdAt: '', hidden: true, ownerNote: false, pending: false }, { messageId: 5, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   assert.match(dataExportDoneText('דנה', 0), /זה כל המידע/);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /זה כל המידע/);
   assert.match(dataExportDoneText('דנה', 1), /הודעה אחת לבדיקה ידנית/);
   assert.match(dataExportDoneText('דנה', 3), /3 הודעות לבדיקה ידנית/);
   // מנהל 636 (KKKKKK): הערת-בעלים — ownerNote רק כש-true מפורש
   assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 9, hidden: true, owner_note: true }, { message_id: 10, owner_note: 1 }] }),
-    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false }]);
+    [{ messageId: 9, createdAt: '', hidden: true, ownerNote: true, pending: false }, { messageId: 10, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
   assert.doesNotMatch(dataExportDoneText('דנה', 1), /אדם אחר/);   // לא כל פריט הוא «מספר שגוי»
+  // מנהל 776: שורת «בדרך» (נמסרה לספק בלי אישור) — pending רק כש-true מפורש
+  assert.deepEqual(reviewBeforeHandover({ review_before_handover: [{ message_id: 11, pending: true }, { message_id: 12, pending: 'true' }] }),
+    [{ messageId: 11, createdAt: '', hidden: false, ownerNote: false, pending: true }, { messageId: 12, createdAt: '', hidden: false, ownerNote: false, pending: false }]);
+  const page = readFileSync(new URL('../src/pages/Invoices.tsx', import.meta.url), 'utf8');
+  assert.match(page, /some\(r => !r\.ownerNote && !r\.pending\)/);        // «ייתכן שנכתבו ע״י אדם אחר» לא נאמר על שורת «בדרך»
+  assert.match(page, /export-review-pending[^<]*נמסרה לספק ולא התקבל אישור שיצאה/);
 });
 
 import { privacyRequestsWithheld, withheldCountText, dataExportToast } from '../src/lib/dataExport.ts';
@@ -2173,6 +2186,14 @@ test('גבי עיצוב 7.12: 🧩/⌛/📅/🛟 נושאים actCustomerId (ש�
   assert.equal(ACT_CARDS.size, 4);
 });
 
+test('מנהל 756: כרטיס בדיקת זיכוי עם לקוח נושא creditCustomerId («בדקתי — חדש תזכורות» בכרטיס); זיכוי בלי לקוח — לא', async () => {
+  const { systemNotices } = await import('../src/lib/notices.ts');
+  const row = { id: 14, customer_id: 9, direction: 'system', channel: 'owner', body: 'x', created_at: '2026-12-10T10:00:00+02:00' };
+  assert.equal(systemNotices([{ ...row, intent: 'credit_review' }])[0].creditCustomerId, 9);
+  assert.equal(systemNotices([{ ...row, customer_id: null, intent: 'credit_review' }])[0].creditCustomerId, undefined);
+  assert.equal(systemNotices([{ ...row, intent: 'max_reminders' }])[0].creditCustomerId, undefined);
+});
+
 import { codeDigits, needsReauth, reauthReady, reauthTitle } from '../src/lib/team.ts';
 
 test('מנהל 706 · אישור-מחדש לפעולות צוות: זיהוי הדרישה מהשרת, תקינות הקלט, כותרת לפי פעולה', () => {
@@ -2198,4 +2219,55 @@ test('מנהל 706 · אישור-מחדש לפעולות צוות: זיהוי ה
   assert.equal(reauthTitle(u, 'reactivate'), 'אישור נוסף: הפעלה מחדש של דנה');
   assert.equal(reauthTitle(u, 'owner'), 'אישור נוסף: מינוי דנה לבעל העסק');
   assert.equal(reauthTitle(u, 'staff'), 'אישור נוסף: הורדת דנה לעובד');
+});
+
+// מנהל 755: «טופל» שסורב (200 + done:false) — הממשק הציג «סומן כטופל». doneRefusal מזהה סירוב ומחזיר את הסיבה.
+test('doneRefusal: done:false ⇒ הסיבה מהשרת (או נוסח ברירת מחדל); כל תשובה אחרת ⇒ null', async () => {
+  const { doneRefusal, DONE_REFUSED_FALLBACK, failPrefix } = await import('../src/lib/failure.ts');
+  const why = 'התזכורות ללקוח עדיין עצורות בגלל הקבלה/הזיכוי.';
+  assert.equal(doneRefusal({ id: 5, done: false, credit_review: true, reason: why }), why);
+  assert.equal(doneRefusal({ id: 5, done: false, restore_hold: true, reason: `  ${why} ` }), why);
+  assert.equal(doneRefusal({ id: 5, done: false }), DONE_REFUSED_FALLBACK);
+  assert.equal(doneRefusal({ id: 5, done: false, reason: '   ' }), DONE_REFUSED_FALLBACK);
+  assert.equal(doneRefusal({ id: 5, done: false, reason: 7 }), DONE_REFUSED_FALLBACK);
+  for (const okRes of [{ id: 5, done: true }, { id: 5, closed: 3 }, { done: 0 }, { done: null }, {}, null, undefined, 'x', 0, []])
+    assert.equal(doneRefusal(okRes), null, JSON.stringify(okRes));
+  assert.equal(failPrefix('לא בוצע', doneRefusal({ done: false, reason: why })!), `לא בוצע: ${why}`);
+  const dash = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
+  assert.match(dash, /const refused = doneRefusal\(res\);\s*if \(refused\) \{ showFail\(failPrefix\('לא בוצע', refused\)\); return; \}/);
+});
+
+test('מנהל 778: שליחה שנקטעה והספק סירב ⇒ «לא יצאה» בתא ובכותרת הכרטיס, בלי הפניה ליומנים', async () => {
+  const { cutSentCell } = await import('../src/lib/stats.ts');
+  const { systemNotices, cutNotSent, CUT_NOT_SENT_TITLE } = await import('../src/lib/notices.ts');
+  // התא: בלי הסימון — הנוסח הישן; עם הסימון — «לא יצאה», ואין «יומן»
+  assert.match(cutSentCell({}).text, /לא ידוע אם יצאה/);
+  assert.match(cutSentCell({}).title, /יומן/);
+  const ns = cutSentCell({ notSent: true });
+  assert.match(ns.text, /לא יצאה — הספק סירב/);
+  assert.doesNotMatch(ns.text + ns.title, /יומן|לא ידוע/);
+  // המיפוי מהשרת
+  const row = (extra: Partial<Dashboard['invoices'][0]>): Dashboard['invoices'][0] => ({
+    invoice_id: 1, number: '1001', customer: 'דנה', phone: '050-1234567', email: 'd@example.com', amount_agorot: 120000, currency: 'ILS',
+    due: '2026-10-01', status: 'open', days_overdue: 45, reminders_sent: 1, customer_block: null,
+    last_reminder: { id: 9, step: 1, status: 'send_unknown', template_key: 'plan_offer', sent_at: null, block_reason: null }, ...extra });
+  const d: Dashboard = { today: '2026-11-15', totals: {} as Dashboard['totals'], invoices: [
+    row({ last_sent: { sent_at: null, channels: [], unknown: true, not_sent: true } }),
+    row({ last_sent: { sent_at: null, channels: [], unknown: true, not_sent: false } }) ] };
+  const [x, y] = fromDashboard(d, []).invoices;
+  assert.equal(x.lastSent?.notSent, true);
+  assert.equal(y.lastSent?.notSent, undefined);
+  // כותרת הכרטיס
+  const card = (payload: string | null, intent = 'send_unknown') => ({ id: 1, customer_id: 1, direction: 'system', channel: 'owner', body: 'גוף', intent, created_at: '2026-11-15T10:00:00+02:00', payload });
+  assert.equal(systemNotices([card('{"not_sent": true}')])[0].title, CUT_NOT_SENT_TITLE);
+  assert.doesNotMatch(CUT_NOT_SENT_TITLE, /יומן/);
+  assert.match(systemNotices([card(null)])[0].title, /לבדוק ביומן היוצאים/);
+  assert.match(systemNotices([card('{פגום')])[0].title, /לבדוק ביומן היוצאים/);
+  assert.equal(cutNotSent(card('{"not_sent": true}', 'send_error')), false);       // רק בכרטיס «נקטעה»
+  // /ui: אותו סימון, אותה כותרת (מהטבלה שנוצרת)
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /i==="send_unknown"&&niNotSent\(r\.payload\)\)k=\{\.\.\.k,title:NT\.cutNotSent\}/);
+  assert.match(ui, /s\.not_sent\?" · אחרונה: לא יצאה — הספק סירב ⚠️"/);
+  assert.match(ui, /r\.status==="send_unknown"&&r\.send_not_sent\?CUT_NOT_SENT:STATUS\[r\.status\]/);
+  assert.ok(ui.includes(JSON.stringify(CUT_NOT_SENT_TITLE)));
 });

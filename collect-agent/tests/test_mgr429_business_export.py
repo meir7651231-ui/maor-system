@@ -44,7 +44,9 @@ def test_business_export_contents_without_secrets(svc):
     assert "SECRET-TOK" not in text and "0529999999" not in text            # טוקן הסרה / צד שלישי
     assert all("unsub_token" not in c and "blocked_phone" not in c for c in d["customers"])
     assert all("payload" not in m for m in d["messages"]) and all("payload" not in x for x in d["reminders"])
-    assert not {"users", "link_tokens", "suppressions", "orbit_links"} & set(d)
+    assert not {"link_tokens", "suppressions", "orbit_links", "sessions", "login_locks"} & set(d)
+    assert isinstance(d["users"], list)                                     # מנהל 749: הצוות כלול, בלי סודות
+    assert all(not {"pw_hash", "totp_secret", "totp_last", "fails", "locked_until"} & set(u) for u in d["users"])
     a = svc.db.one("SELECT actor, detail FROM audit WHERE action='business_export'")
     assert a and json.loads(a["detail"])["invoices"] == len(d["invoices"])
 

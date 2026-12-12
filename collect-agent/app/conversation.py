@@ -20,6 +20,7 @@ from __future__ import annotations
 import calendar
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
@@ -2018,6 +2019,14 @@ _extend(Intent.MINOR,
         r"(?<![\w])(?:אני\s+)?(?:עוד|עדיינ|בכלל)\s+לא\s+(?:בנ|בת)\s+(?:18|שמונה\s*עשרה|שמונה-עשרה)(?![\d\w])",
         r"(?<![\w])אני\s+(?:עוד\s+|עדיינ\s+)?(?:מתחת\s+ל|לפני\s+)(?:גיל\s+)?(?:18|שמונה\s*עשרה)(?![\d\w])")
 _extend(Intent.CANT_PAY, _HE_BEREAVE)
+# מנהל 729 (מבקר 477 · MMMMMMMMM 🟡): הפועל «מתקשה / מתקשים לשלם», «נקלעתי לקשיים», «בקושי גומרת את החודש»
+# היו unknown + stop=NONE ⇒ בלי הצעת פריסה והתזכורות ממשיכות. «לא מתקשה לשלם» ≠; «מתקשה לשלם בקישור» = תקלה טכנית, לא קושי כלכלי.
+_HARDSHIP_TECH = r"(?!\s+(?:לכמ\s+|לך\s+)?(?:ב(?:קישור|לינק|אתר|אפליקציה|כרטיס|ביט|פייבוקס|טלפונ|נייד)|דרכ|אונליינ|online)(?![\w]))"
+_extend(Intent.CANT_PAY,
+        r"(?<!לא )(?<!לא ממש )(?<!אינני )(?<![\w])(?:מתקשה|מתקשימ|מתקשות|התקשיתי|התקשינו)\s+(?:מאוד\s+|מאד\s+|קצת\s+|ממש\s+|כרגע\s+|עכשיו\s+|החודש\s+)?"
+        r"(?:כלכלית(?![\w])|עמ\s+ה?(?:תשלומ|תשלומימ|כספ|חוב)(?![\w])|(?:לשלמ|לעמוד\s+ב(?:תשלומ|תשלומימ|זה)|להעביר\s+(?:את\s+)?ה(?:תשלומ|כספ|סכומ)|לסגור\s+את\s+ה(?:חוב|חשבונ|חודש)|לגמור\s+את\s+החודש)(?![\w])" + _HARDSHIP_TECH + ")",
+        r"(?<![\w])נקלע(?:תי|נו)\s+ל(?:קשיימ|קושי|מצוקה|חובות|משבר|מצב\s+(?:כלכלי\s+)?(?:קשה|לא\s+פשוט))(?![\w])",
+        r"(?<![\w])(?:בקושי|לא)\s+(?:גומר|גומרת|גומרימ|סוגר|סוגרת|סוגרימ|מסיימ|מסיימת|מסיימימ)\s+את\s+החודש(?![\w])")
 
 # ═══ מבקר 213🟠: המראה באנגלית של 212 — קטין / מצוקה (אבל וחדלות פירעון: _EN_BEREAVE / _INSOLVENCY_TAG) ═══
 _extend(Intent.MINOR,
@@ -2932,6 +2941,17 @@ _WEEKDAYS = {"ראשון": 6, "שני": 0, "שלישי": 1, "רביעי": 2, "ח
 _WEEKDAYS = {k.translate(_FINALS): v for k, v in _WEEKDAYS.items()}
 
 
+# מנהל 718 (מבקר 469 EEEEEEEEE): «אשלם בראשון לחודש» / «בשני לחודש» / «בראשון לחודש הבא» — מספר סודר + «לחודש» /
+# «בחודש» = היום ה-1 / ה-2 בחודש, לא יום-בשבוע. היה: «ראשון» / «שני» נקראו יום ראשון / שני הקרוב ⇒ «רשמנו שהתשלום
+# צפוי עד יום ראשון 13.12» ותזכורות שבועות לפני המועד שהובטח. עכשיו כמו הספרה («ב-1 לחודש»): המופע הבא של היום
+# בחודש, ו«הבא» ⇒ החודש הבא. חובה מילת יחס צמודה (ב / ל / עד ה / ביום ה); «ביום ראשון בחודש הבא» (בלי ה״א) נשאר
+# יום-בשבוע, ו«התשלום הראשון לחודש» לא נוגע. גם שביעי–עשירי (לא ימי-שבוע; היו שאלת-הבהרה).
+_ORD_DOM = {k.translate(_FINALS): v for k, v in {"ראשון": 1, "שני": 2, "שלישי": 3, "רביעי": 4, "חמישי": 5, "שישי": 6,
+                                                  "שביעי": 7, "שמיני": 8, "תשיעי": 9, "עשירי": 10}.items()}
+_ORD_DOM_RX = _c(r"(?<![\w])(?:(?:ב|ל|עד ה?)-?|(?:ב|ל|עד ה?)?יום ה)(" + "|".join(_ORD_DOM) + r")\s+(?:ל|ב)(?:ה)?חודש(?![\w])"
+                 r"(?:\s+(?:ה)?(הבא|הזה|הנוכחי|הקרוב)(?![\w]))?")
+
+
 def _next_weekday(today: date, wd: int) -> date:
     """המופע הבא של היום (לעולם לא היום עצמו)."""
     return today + timedelta(days=(wd - today.weekday()) % 7 or 7)
@@ -3517,6 +3537,13 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     he_named = _named_month_he(t, today)
     if he_named is not None and he_named[0] is not None:
         return he_named
+    om = _ORD_DOM_RX.search(t)
+    if om:
+        day = _ORD_DOM[om.group(1)]
+        if om.group(2) == "הבא":
+            y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+            return date(y, mo, day), False
+        return _month_day(today, day), False
     wd_dom = _s(r"(ראשון|שני|שלישי|רביעי|חמישי|שישי)\s*,?\s*(?:ה|ב)?-?(\d{1,2})(?![\d./:]|\s*(?:תשלומ|ש\"?ח|₪|שקל|אלף|חשבונ|ימים|יום|שבוע|חודש|%))", t)
     if wd_dom:
         return _weekday_with_day(today, _WEEKDAYS[wd_dom.group(1)], int(wd_dom.group(2)))
@@ -5297,7 +5324,8 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
-    return _english_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+    d = _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+    return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
 
 
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -5437,12 +5465,72 @@ _CYRILLIC = re.compile("[\u0400-\u04FF]")
 _HEB = re.compile("[\u05D0-\u05EA]")
 
 
+def _deaccent(text: str) -> str:
+    """אותיות לטיניות בלי סימני ניקוד («más» ⇒ «mas»), באותיות קטנות — רק לזיהוי שפה/הסרה."""
+    return "".join(c for c in unicodedata.normalize("NFD", text or "") if not unicodedata.combining(c)).lower()
+
+
+# מנהל 719 (מבקר 470 FFFFFFFFF): צרפתית / ספרדית / גרמנית בכתב לטיני. מילות-סימן שאינן מילים באנגלית;
+# ברכות ותודות («merci», «gracias», «danke», «hola») לא נספרות — הודעת תודה לא עוצרת כלום.
+_LATIN_MARKERS = {
+    "fr": frozenset("je ne veux vous nous arretez arreter envoyez envoyer ecrivez ecrire contactez paye deja suis mari "
+                    "dois rien desabonner recevoir aucun laissez tranquille mauvais avocat decede plait".split()),
+    "es": frozenset("escribas escriban escribir mas quiero pagado pague dejen envien enviar mensajes marido "
+                    "murio fallecio equivocado abogado debo nada baja usted estoy tengo puedo recibir molesten "
+                    # מנהל 721: צורות ציווי / פנייה — «no me llame», «no manden nada», «no me escriben más»
+                    "escriba escriben llame llames llamen mande mandes manden envie envies "
+                    "contacte contactes contacten moleste molestes".split()),
+    "de": frozenset("bitte keine kein nachrichten mehr nicht ich habe bezahlt schicken senden aufhoren schreiben "
+                    "horen sie mir gestorben verstorben anwalt falsche nummer schulde nichts kann mich ruhe abmelden".split()),
+    # מנהל 720 (מבקר 471 GGGGGGGGG): פורטוגזית / איטלקית. בלי «non» («non-refundable»), בלי «marido» / «nada» (ספרדית).
+    "pt": frozenset("nao quero mais mensagens voce voces paguei enviem mandem parem escrevam escrever receber meu minha "
+                    "faleceu morreu advogado devo errado estou tenho incomodem ainda".split()),
+    "it": frozenset("voglio piu messaggi scrivete scrivermi scrivetemi mandate inviate basta smettete smettetela ricevere "
+                    "pagato gia sono mio marito morto deceduto avvocato sbagliato niente devo disiscrivermi".split()),
+}
+_LATIN_TOKEN = re.compile(r"[a-z]+")
+_LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F]")
+
+
+def _latin_foreign(text: str) -> str | None:
+    """'fr' / 'es' / 'de' להודעה לטינית שיש בה שתי מילות-סימן של השפה (או אחת, בהודעה של עד 3 מילים)."""
+    words = _LATIN_TOKEN.findall(_deaccent(text))
+    if not words:
+        return None
+    uniq = set(words)
+    best, lang = max((len(uniq & marks), code) for code, marks in _LATIN_MARKERS.items())
+    if best >= 2 or (best == 1 and len(words) <= 3):
+        return lang
+    return None
+
+
+# מנהל 720 (מבקר 471 GGGGGGGGG): כתב שהמנוע לא קורא בכלל (געז / אמהרית, תאית, סינית, יוונית…).
+_ETHIOPIC = re.compile("[\u1200-\u139F\u2D80-\u2DDF\uAB00-\uAB2F]")
+_READ_SCRIPT = re.compile("[A-Za-z\u00AA-\u024F\u0590-\u05FF\uFB1D-\uFB4F\u0400-\u04FF\u0600-\u06FF\u0750-\u077F]")
+
+
+def _unread_script(text: str) -> str | None:
+    """'am' (כתב געז) / 'xx' (כתב אחר) כשרוב האותיות בהודעה בכתב שאינו עברי / לטיני / ערבי / קירילי, ויש לפחות שתיים."""
+    letters = [c for c in text or "" if c.isalpha()]
+    other = [c for c in letters if not _READ_SCRIPT.match(c)]
+    if len(other) < 2 or 2 * len(other) <= len(letters):
+        return None
+    return "am" if 2 * sum(1 for c in other if _ETHIOPIC.match(c)) > len(other) else "xx"
+
+
 def foreign_language(text: str) -> str | None:
-    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי, אחרת None."""
+    """'ar' / 'ru' כשרוב האותיות בכתב ערבי/קירילי; 'fr' / 'es' / 'de' / 'pt' / 'it' להודעה לטינית בלי עברית;
+    'am' / 'xx' להודעה בכתב שהמנוע לא קורא; אחרת None."""
     text = _fold(text)
+    unread = _unread_script(text)
+    if unread:
+        return unread
     ar, ru = len(_ARABIC.findall(text or "")), len(_CYRILLIC.findall(text or ""))
     he = len(_HEB.findall(text or ""))
-    if max(ar, ru) == 0 or max(ar, ru) < he:
+    if max(ar, ru) == 0:
+        # מעט עברית ליד הודעה לטינית («no me escribas más, תודה») לא מבטלת את הזיהוי
+        return _latin_foreign(text) if 2 * he < len(_LATIN_LETTER.findall(text or "")) else None
+    if max(ar, ru) < he:
         return None
     return "ar" if ar >= ru else "ru"
 
@@ -5451,15 +5539,308 @@ _BARE_STOP_SK = re.compile(r"\W*(?:stop|unsubscribe|remove(?: me)?)\W*", re.IGNO
 
 
 # בקשת הסרה בשפה זרה — רשימה קצרה ושמרנית. אין כאן "תמיכה" בשפה: רק לא ממשיכים לשלוח למי שביקש.
-_FOREIGN_STOP = re.compile(
-    r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)|stop"
-    r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى", re.IGNORECASE)
+_FOREIGN_STOP_SRC = (
+    r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)"
+    r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى"
+    # מנהל 720: אמהרית — «עצור/עצרו», «אל תשלח/ו», «אל תכתבו», «אל תתקשרו». רשימה קצרה; כל השאר ⇒ PAUSE.
+    r"|አቁም|አቁሙ|አትላክ|አትላኩ|አትጻፉ|አትፃፉ|አትደውሉ")
+_FOREIGN_STOP = re.compile(_FOREIGN_STOP_SRC + "|stop", re.IGNORECASE)
+# מנהל 724 (מבקר 473 IIIIIIIII): אותה רשימה בלי «stop» הלטיני — לחיפוש מילת-עצירה זרה בתוך הודעה שרובה עברית.
+_FOREIGN_STOP_NONLATIN = re.compile(_FOREIGN_STOP_SRC, re.IGNORECASE)
 
 
-def _foreign(lang: str, text: str, ctx: Context) -> Decision:
-    name = ctx.customer_name or "הלקוח/ה"
-    label = {"ar": "ערבית", "ru": "רוסית"}[lang]
-    if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))):   # מנהל 283: רוחב-אפס בתוך המילה
+def _mixed_script_stop(text: str) -> str | None:
+    """'ru' / 'ar' / 'am' כשההודעה **לא** זוהתה כשפה זרה (רובה עברית / לטינית) אבל יש בה מילת-עצירה מוכרת
+    בכתב קירילי / ערבי / געז («стоп, אני לא מבינה עברית»); אחרת None."""
+    clean = _INVIS.sub("", _fold(text or ""))
+    m = _FOREIGN_STOP_NONLATIN.search(clean)
+    if not m or foreign_language(text):
+        return None
+    w = m.group()
+    return "ru" if _CYRILLIC.search(w) else "ar" if _ARABIC.search(w) else "am"
+
+
+# מנהל 725 (מבקר 474 JJJJJJJJJ): מחסום שפה מוצהר — «אני לא מבינה עברית», «אפשר ברוסית?», «I don't speak Hebrew».
+_LANG_NAMES_HE = r"(?:רוסית|ערבית|אמהרית|צרפתית|ספרדית|גרמנית|פורטוגזית|איטלקית|אוקראינית|טיגרינית)"
+_HB = r"(?<![א-ת])"
+_HE_END = r"(?![א-ת])"
+_LANG_VERB_HE = (r"(?:מבינ(?:ה|י[םמ]|ות)?|מבי[ןנ]|מדבר(?:ת|י[םמ]|ות)?|קורא(?:ת|י[םמ]|ות)?|דובר(?:ת|י|ות)?"
+                 r"|יודע(?:ת|י[םמ]|ות)?(?:\s+לקרוא|\s+לדבר)?)")
+_A_LITTLE_HE = r"(?:רק\s+)?(?:קצת|מעט|טיפה|קצת\s+מאו?ד)"
+_LANGUAGE_BARRIER = re.compile(
+    _HB + r"(?:לא|אינני|איני|אינו|אינה)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+)?" + _LANG_VERB_HE +
+    r"\s+(?:טוב\s+|היטב\s+|כל\s*כ[ךכ]\s+|את\s+ה)?עברית"
+    r"|" + _HB + r"(?:אפשר|תכתבו|תשלחו|תדברו|לכתוב|לשלוח|לדבר|רק|מישהו\s+ש?(?:מדבר|דובר|יודע))\s+(?:לי\s+|איתי\s+|ג[םמ]\s+)*ב" + _LANG_NAMES_HE +
+    # מנהל 727 (מבקר 475 KKKKKKKKK): «עברית לא טוב», «העברית שלי חלשה», «(ב)עברית קשה לי», «קשה לי לקרוא עברית»,
+    # «מבינה עברית רק קצת», «מדבר רק קצת עברית», «בקושי מבינה עברית», «קצת עברית» לבד.
+    r"|" + _HB + r"[בהל]?ה?עברית\s+(?:של(?:י|נו)\s+|אצלי\s+)?(?:(?:לא|פחות)\s+(?:כל\s*כ[ךכ]\s+|ממש\s+|הכי\s+)?(?:טובה?|משהו|חזקה?|שוטפת)"
+    r"|חלשה?|גרועה?|בסיסית|(?:קצת\s+|מאו?ד\s+|ממש\s+|נורא\s+)?קשה\s+לי|" + _A_LITTLE_HE + r")" + _HE_END +
+    r"|" + _HB + r"קשה\s+לי\s+(?:מאו?ד\s+|קצת\s+)?(?:(?:לקרוא|להבי[ןנ]|לכתוב|לדבר)\s+)?(?:ע[םמ]\s+ה|ב|את\s+ה)?עברית" + _HE_END +
+    r"|" + _HB + r"(?:בקושי|כמעט\s+לא)\s+" + _LANG_VERB_HE + r"\s+(?:את\s+ה)?עברית" + _HE_END +
+    r"|" + _HB + _LANG_VERB_HE + r"\s+(?:" + _A_LITTLE_HE + r"\s+עברית|עברית\s+(?:" + _A_LITTLE_HE + r"|בקושי|חלש))" + _HE_END +
+    r"|^\W*" + _A_LITTLE_HE + r"\s+עברית\W*$"
+    r"|(?:do\s*n[o'’]?t|can\s*no?[t'’]+t?|cannot|not)\s+(?:speak|read|understand|know)\s+(?:any\s+|much\s+)?hebrew"
+    r"|\bno\s+hebrew\b"
+    r"|\bmy\s+hebrew\s+is\s+(?:\w+\s+){0,2}?(?:bad|poor|weak|limited|basic|terrible|rusty)\b"
+    r"|\bmy\s+hebrew\s+(?:is\s+not|isn['’]?t|ain['’]?t)\s+(?:\w+\s+){0,2}?(?:good|great|strong|fluent)\b"
+    r"|\bhebrew\s+is\s+(?:\w+\s+){0,2}?(?:hard|difficult)\s+for\s+me\b"
+    r"|\b(?:little|bit\s+of|poor|bad|broken|basic|limited)\s+hebrew\b", re.IGNORECASE)
+
+# מנהל 727: בקשה מפורשת לשפה אחרת, באנגלית («Can you write in English?», «Russian please», «do you speak Russian?»).
+_LANG_NAMES_EN = r"(?:(?P<en>english)|russian|arabic|amharic|french|spanish|german|portuguese|italian|ukrainian|tigrinya)"
+_LANGUAGE_REQUEST_EN = re.compile(
+    r"\b(?:write|speak|send|reply|answer|respond|text|talk|explain|message|communicate)\b[^.!?\n]{0,30}?\bin\s+" + _LANG_NAMES_EN + r"\b"
+    r"|\b(?:do|does|can|could)\s+(?:you|u|any\s?one|any\s?body|some\s?one|some\s?body)\s+(?:guys\s+)?(?:speak|understand|read)\s+"
+    + _LANG_NAMES_EN.replace("?P<en>", "?P<en2>") + r"\b"
+    r"|\b" + _LANG_NAMES_EN.replace("?P<en>", "?P<en3>") + r"\s*,?\s*(?:please|pls|plz)\b", re.IGNORECASE)
+
+# מנהל 727: אותו מחסום בספרדית / פורטוגזית / איטלקית / צרפתית / גרמנית, בהודעה קצרה שלא זוהתה כשפה זרה («¿Hablan español?»,
+# «no hablo hebreo», «en español por favor»). נבדק על טקסט בלי סימני ניקוד.
+_LANGUAGE_BARRIER_LATIN = re.compile(
+    r"\bhabla[ns]?\s+(?:usted(?:es)?\s+)?(?:espanol|ingles|ruso|frances|arabe)\b"
+    r"|\ben\s+(?:espanol|ingles|ruso|frances|arabe)\s*,?\s*(?:por\s+favor|porfa|please)"
+    r"|\bfala[ms]?\s+(?:portugues|ingles|espanhol|russo)\b"
+    r"|\bparl(?:a|ate|i)\s+(?:italiano|inglese|russo)\b"
+    r"|\b(?:no|non|nao|pas|keine?|nicht)\b[^.!?\n]{0,25}\b(?:hebreo|hebraico|ebraico|hebraisch|hebreu)\b")
+
+
+def _declared_language_barrier(text: str, d: Decision) -> bool:
+    clean = _INVIS.sub("", _fold(text or ""))
+    if _LANGUAGE_BARRIER.search(clean) or _LANGUAGE_BARRIER_LATIN.search(_deaccent(clean)):
+        return True
+    m = _LANGUAGE_REQUEST_EN.search(clean)
+    if not m:
+        return False
+    # בקשה לאנגלית כשלמנוע כבר יש טיוטת מענה («How much do I owe? English please») ⇒ המסלול האנגלי מטפל (תבנית / אישור בעלים).
+    english = any(m.groupdict().values())
+    return not (english and d.reply)
+
+
+def _hard_is_hebrew_not_money(text: str, ctx: Context, d: Decision) -> bool:
+    """מנהל 727: «עברית קשה לי» / «קשה לי בעברית» נקרא כקושי לשלם (הצעת פריסה) רק בגלל «קשה לי». True כשבלי ההצהרה
+    על העברית ההודעה כבר לא נקראת כקושי לשלם ⇒ מחסום שפה, לא קושי כספי."""
+    if d.intent is not Intent.CANT_PAY:
+        return False
+    clean = _INVIS.sub("", _fold(text or ""))
+    m = _LANGUAGE_BARRIER.search(clean)
+    if not m or "קשה" not in m.group():
+        return False
+    rest = (clean[:m.start()] + " " + clean[m.end():]).strip(" ,.;:!?-־")
+    return not rest or respond(rest, ctx).intent is not Intent.CANT_PAY
+
+
+def _language_barrier_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    """הלקוח/ה כתב/ה (בעברית / באנגלית) שאינו/ה מבין/ה עברית, או ביקש/ה שפה אחרת, והמנוע לא עצר ⇒ השהיה והעברה
+    לבעל העסק, כמו הודעה בשפה זרה. המנוע כבר השהה / הסיר ⇒ ללא שינוי."""
+    if not (_hard_is_hebrew_not_money(text, ctx, d) if d.stop is not Stop.NONE else _declared_language_barrier(text, d)):
+        return d
+    return Decision(
+        intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
+        escalate=Escalation.NORMAL, stop=Stop.PAUSE, pause_until=None, next_state=State.AWAITING_OWNER,
+        owner_summary=(f"🌐 {summary_name(ctx.customer_name)} כתב/ה שהעברית קשה לו/ה או ביקש/ה שפה אחרת: "
+                       f"\"{_clip(text)}\". האוטומציה נעצרה; נדרש מענה אישי."),
+        owner_actions=("להשיב אישית בשפה שהלקוח/ה מבין/ה", "לחדש תזכורות רק אחרי בירור"),
+        tags=("language_barrier",), confidence="rules")
+
+
+# מנהל 730 (מבקר 478 NNNNNNNNN): ניסיון תשלום שנכשל — «הכרטיס נדחה», «ניסיתי לשלם וזה נכשל», «מופיעה שגיאה בתשלום»,
+# «אתר התשלום לא עובד», «לא מצליחה לשלם בקישור». היה unknown (בלי מענה) או dispute («🔴 חולק/ת על החוב» ללקוחה שרוצה
+# לשלם). עכשיו: how_to_pay + תג payment_failed + כרטיס לבעל העסק; טיוטת המענה (הקישור) מחכה לאישור — לא נשלח לבד
+# קישור שכבר נכשל. התזכורות לא נעצרות (כרטיס שנדחה אינו סיבה לעצור גבייה).
+PAYMENT_FAILED_TAG = "payment_failed"
+_PF_CARD = r"(?<![\w])ה?(?:כרטיס(?:\s+ה?אשראי)?|אשראי|ויזה|מאסטרקארד|ישראכרט)(?:\s+של(?:י|נו))?"
+_PF_NOT_MONEY = r"(?!\s+(?:לגמור|לסגור|לסיים|לעמוד|להשיג|לגייס|למצוא|להתפרנס))"
+_PAY_FAILED = _c(
+    _PF_CARD + r"\s+(?:כל\s+הזמן\s+|שוב\s+|פשוט\s+|שוב\s+ושוב\s+)?(?:נדחה|נדחתה|סורב|סורבה|נחסם|נחסמה"
+    r"|לא\s+(?:עבר|עובר|התקבל|מתקבל|אושר|מאושר|כובד|מכובד|נקלט|עובד))(?![\w])"
+    r"|(?<![\w])(?:דחה|דוחה|דחו|סירב|מסרב|לא\s+(?:מקבל|קיבל|מאשר|אישר))\s+(?:לי\s+|לנו\s+)?את\s+" + _PF_CARD.replace(r"(?<![\w])", "") +
+    r"|(?<![\w])(?:ניסיתי|נסיתי|ניסינו|מנסה|מנסים|מנסות)\s+(?:\S+\s+){0,3}?(?:לשלם|להעביר|לבצע\s+(?:את\s+ה)?תשלום)\s+(?:\S+\s+){0,4}?"
+    r"(?:ו?זה\s+|ו?הוא\s+|ו)?(?:נכשל\w*|לא\s+(?:הצליח|מצליח|הולך|הלך|עובד|עבד|עבר|עובר|נותן|נתן|מתקבל|התקבל)\w*" + _PF_NOT_MONEY +
+    r"|שגיא\w+|תקלה|נתקע\w*|קורס\w*|קרס\w*|נדח(?:ה|תה))(?![\w])"
+    r"|(?<![\w])(?:שגיא\w+|תקלה|באג)\s+(?:\S+\s+){0,2}?(?:ב|בעת\s+ה|בזמן\s+ה|בדף\s+ה|באתר\s+ה|בעמוד\s+ה|בקישור\s+ל|של\s+ה)תשלום(?![\w])"
+    r"|(?<![\w])(?:שגיא\w+|תקלה)\s+(?:\S+\s+){0,3}?(?:כש|כאשר\s+)(?:ניסיתי|אני\s+מנסה|מנסה|מנסים|באתי|רציתי)\s+לשלם"
+    r"|(?<![\w])(?:אתר|דף|עמוד|מערכת|טופס|מסך)\s+ה?(?:תשלום|תשלומים|סליקה)(?:\s+של(?:כם|ו|ה))?\s+(?:\S+\s+)?"
+    r"(?:לא\s+(?:עובד|עובדת|נטען|נטענת|נפתח|נפתחת|מגיב|מגיבה|עולה|זמין|זמינה)|קורס\w*|קרס\w*|תקוע\w*|נתקע\w*|נופל\w*|נפל\w*"
+    r"|(?:מציג|נותן|מראה|זורק)\w*\s+(?:לי\s+)?(?:הודעת\s+)?שגיא\w+)(?![\w])"
+    r"|(?<![\w])(?:לא\s+מצליח\w*|לא\s+הצלחתי|לא\s+הצלחנו|מתקש\w+|התקשיתי|אי\s+אפשר|לא\s+ניתן)\s+לשלם\s+(?:\S+\s+){0,2}?"
+    r"(?:בקישור|בלינק|דרך\s+ה?(?:קישור|לינק|אתר|אפליקציה)|באתר|בכרטיס|באשראי|אונליין|באינטרנט)(?![\w])"
+    r"|(?<![\w])לא\s+נותן\s+(?:לי|לנו)\s+(?:לשלם|להשלים\s+את\s+התשלום|לסיים\s+את\s+התשלום)(?![\w])"
+    r"|(?<![\w])(?:לא\s+מצליח\w*|לא\s+הצלחתי)\s+(?:להכניס|להזין|למלא|להקליד)\s+(?:את\s+)?ה?(?:פרטי\s+ה?)?(?:כרטיס|אשראי|פרטים)"
+    r"|\b(?:card|visa|mastercard)\s+(?:was\s+|is\s+|got\s+|gets\s+|keeps\s+(?:getting\s+|being\s+)?|has\s+been\s+)?(?:declined|rejected|refused|denied|not\s+accepted|not\s+going\s+through)\b"
+    r"|\bpayment\s+(?:has\s+)?(?:failed|fails|was\s+declined|was\s+rejected|(?:did\s*n'?t|did\s+not|does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|is\s*n'?t|is\s+not|not)\s+(?:go(?:ing)?\s+through|work(?:ing)?))\b"
+    r"|\btried\s+(?:to\s+pay|paying)\b[^.!?\n]{0,40}?\b(?:error|failed|fails|declined|rejected|(?:did\s*n'?t|did\s+not|does\s*n'?t|does\s+not|wo\s*n'?t|not)\s+(?:work|go\s+through|working|let\s+me))\b"
+    r"|\b(?:payment|checkout|pay)\s+(?:page|site|website|form|link)\s+(?:is\s+|was\s+|keeps\s+)?(?:not\s+working|not\s+loading|down|broken|crashing|crashed|stuck|giving\s+(?:me\s+)?(?:an\s+)?error|(?:does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|did\s*n'?t)\s+(?:work|load|open))\b"
+    r"|\b(?:error|problem|issue)\s+(?:with|on|in|during|at)\s+(?:the\s+|my\s+)?(?:payment|checkout)\b"
+    r"|\b(?:can\s*n?o?'?t|cannot|unable\s+to|could\s*n'?t|could\s+not)\s+pay\s+(?:online|(?:with|through|via|using|on)\s+(?:the|your)\s+(?:link|site|website|page)|by\s+card|with\s+(?:my\s+)?card)\b")
+# הניסוחים שהיו how_to_pay עוד קודם (מנהל 251, מבקר 79–81): אותו כרטיס 💳, כדי ש«התשלום נכשל» ו«ניסיתי לשלם וזה נכשל»
+# יתנהגו אותו דבר.
+_PAY_FAILED_KNOWN = _c(
+    r"ה?(?:טרנזקציה|עסקה|תשלום|העברה|סליקה)\s+נכשל\w*|נתקע\w*\s+(?:ב|באמצע\s+ה?)(?:תשלום|העברה)"
+    r"|ה?(?:תשלום|העברה|הפקדה|חיוב|ביט|פייבוקס)\W+(?:\w+\W+){0,2}לא\s+(?:בוצע|בוצעה|עבר|עברה|הצליח|הצליחה|נקלט|נקלטה)"
+    r"|ה?(?:קישור|לינק)\W+(?:\w+\W+){0,2}לא\s+(?:עובד|נפתח|נטען|פותח)")
+_PF_KEEPS_DISPUTE = _c(_KEEPS_DISPUTE + r"|לא\s+(?:אשלם|נשלם|משלם|משלמת|משלמים|מוכנה?\s+לשלם|מתכוונת?\s+לשלם)")
+_PF_CANONICAL = "התשלום נכשל"
+
+
+def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
+    return replace(
+        base, auto_send=False, escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank),
+        owner_summary=(f"💳 {summary_name(ctx.customer_name)} ניסה/תה לשלם והתשלום לא הצליח: \"{_clip(text)}\". "
+                       + ("טיוטת מענה מחכה לאישור." if base.reply else "נדרש מענה אישי.")),
+        owner_actions=("לבדוק שקישור התשלום עובד",
+                       "להציע דרך תשלום אחרת (העברה בנקאית / ביט) אם התקלה חוזרת") + base.owner_actions,
+        tags=base.tags + (PAYMENT_FAILED_TAG,))
+
+
+def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or PAYMENT_FAILED_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    m = _PAY_FAILED.search(t)
+    if d.intent is Intent.HOW_TO_PAY:
+        return _payment_failure_card(d, text, ctx) if m or _PAY_FAILED_KNOWN.search(t) else d
+    if not m or d.secondary:
+        return d
+    if d.intent is Intent.UNKNOWN:
+        if d.stop is not Stop.NONE or set(d.tags) - {EN_FREE_TEXT_TAG}:
+            return d
+    elif d.intent is Intent.DISPUTE:
+        # «אתר התשלום לא עובד» נקרא כמחלוקת רק בגלל «לא עובד». טענה אמיתית נגד החוב («…, אני לא משלמת על זה»,
+        # «…והשירות היה גרוע») ⇒ נשאר מחלוקת.
+        if _PF_KEEPS_DISPUTE.search(t):
+            return d
+        rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+        if rest and respond(rest, ctx).intent is Intent.DISPUTE:
+            return d
+    else:
+        return d
+    base = respond(_PF_CANONICAL, ctx)        # הנוסח הקבוע של how_to_pay לפי ההקשר (קישור / בלי קישור / מטבע מעורב)
+    if base.intent is not Intent.HOW_TO_PAY:
+        return d
+    return _payment_failure_card(replace(base, tags=tuple(x for x in base.tags if x != PAYMENT_FAILED_TAG)), text, ctx)
+
+
+# מנהל 725: לאיזו שפה שייך ביטוי-עצירה לטיני שנמצא (על טקסט בלי סימני ניקוד) — רק לתווית בסיכום לבעלים.
+_STOP_PHRASE_LANG = (
+    ("it", re.compile(r"^non\b|smett|basta|disiscriv|cancellatemi|lasciatemi")),
+    ("pt", re.compile(r"^nao\b|^pare|chega|descadastr|cancel|deixe")),
+    ("de", re.compile(r"keine|nicht|^hor|aufhoren|abmelden|abbestellen|lassen")),
+    ("es", re.compile(r"^no\b|dejen?\s|de\s+baja")),
+)
+
+
+# מנהל 726: מה מותר אחרי «no me llame(n)» כדי שזו תישאר בקשת הסרה; כל מילה לטינית אחרת נקראת כשם («…Juan»).
+_AFTER_CALL_OK = frozenset(
+    "mas nunca jamas ya por favor porfa otra vez a al aqui nadie please pls ok okay thanks thank gracias".split())
+
+
+_NAME_PAIR = re.compile(r"(?<![.!?\n])(?<=[^\W\d_][ \-־])([A-ZÀ-Þ][^\W\d_]+)[ \-]([A-ZÀ-Þ][^\W\d_]+)")
+
+
+def _stop_word_in_name(text: str, stem: str) -> bool:
+    """True כשהמילה שמתחילה ב-stem מופיעה רק בתוך צמד מילים באות גדולה באמצע משפט (שם עסק / מקום)."""
+    words = [w for w in re.findall(r"[^\W\d_]+", text) if _deaccent(w.lower()).startswith(stem)]
+    named = [w for pair in _NAME_PAIR.findall(text) for w in pair if _deaccent(w.lower()).startswith(stem)]
+    return bool(words) and len(named) == len(words)
+
+
+def _mixed_latin_stop(text: str) -> str | None:
+    """מנהל 725: 'fr' / 'es' / 'de' / 'pt' / 'it' כשההודעה **לא** זוהתה כשפה זרה (רובה עברית, או קצרה מדי לזיהוי)
+    אבל יש בה ביטוי-עצירה מוכרת באחת מהשפות האלה («arrêtez de m'écrire, אני לא מבין»); אחרת None."""
+    if foreign_language(text):
+        return None
+    lat = _deaccent(_INVIS.sub("", _fold(text or "")))
+    m = _LATIN_STOP.search(lat)
+    if not m:
+        return None
+    # מנהל 726: «no me llame Juan» = «אל תקרא/י לי חואן» (תיקון שם), לא בקשת הסרה — גם עם עברית וגם בהודעה לטינית ארוכה.
+    # עד 725 השער היה «רק עם עברית או עד 3 מילים», ולכן «no mas emails please» (4+ מילים, בלי עברית) לא עצר תזכורות.
+    if "llam" in m.group():
+        nxt = _LATIN_TOKEN.search(lat, m.end())
+        if nxt and nxt.group() not in _AFTER_CALL_OK:
+            return None
+    # ביטוי של מילה אחת כחלק משם פרטי באמצע משפט («הזמנתי ב-Arrêtez Café», «at Arrêtez Café») אינו בקשת הסרה.
+    if " " not in m.group().strip() and _stop_word_in_name(text or "", m.group().strip()):
+        return None
+    return _latin_foreign(text) or next((code for code, rx in _STOP_PHRASE_LANG if rx.search(m.group())), "fr")
+
+
+def _mixed_stop_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    """מנהל 724: מילת-עצירה זרה בהודעה שרובה עברית. המנוע לא עצר (stop=NONE) ⇒ הסרה לצמיתות, כמו הודעה
+    שכולה באותה שפה. המנוע כבר השהה (מחלוקת, הבטחה…) ⇒ ההחלטה נשארת, בלי שליחה אוטומטית, עם הערה לבעלים.
+    המנוע כבר הסיר ⇒ ללא שינוי."""
+    lang = _mixed_script_stop(text) or _mixed_latin_stop(text)
+    if not lang or d.stop is Stop.PERMANENT:
+        return d
+    if d.stop is Stop.NONE:
+        return _foreign(lang, text, ctx, latin=True)
+    note = f" 🌐 בהודעה יש גם בקשת עצירה ב{_FOREIGN_LABEL[lang]} — לוודא בתרגום אם להסיר לצמיתות."
+    return replace(d, auto_send=False,
+                   escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
+                   owner_summary=(d.owner_summary or "") + note,
+                   owner_actions=(*d.owner_actions, "לוודא בתרגום אם הלקוח/ה ביקש/ה הסרה"),
+                   tags=tuple(dict.fromkeys((*d.tags, "foreign_stop_word", f"lang:{lang}"))))
+# מנהל 719: אותו דבר בצרפתית / ספרדית / גרמנית — נבדק על טקסט בלי סימני ניקוד (_deaccent).
+# לא נכלל: «je ne veux plus payer» (סירוב, לא הסרה) · «ich habe keine Nachrichten bekommen» (לא קיבלתי).
+_MSG_FR = r"(?:messages?|sms|textos?|mails?|e-?mails?|courriels?|rappels?)"
+_MSG_ES = r"(?:mensajes?|sms|correos?|e-?mails?|recordatorios?)"
+_MSG_DE = r"(?:nachrichten|sms|mails?|e-?mails?|erinnerungen|mahnungen)"
+_MSG_PT = r"(?:mensagens?|mensagem|sms|e-?mails?|lembretes?|avisos?|cobrancas?)"
+_MSG_IT = r"(?:messaggi|messaggio|sms|e-?mails?|mails?|promemoria|sollecit[oi]|avvisi)"
+# מנהל 720: פורטוגזית / איטלקית — רק ציווי / «לא רוצה עוד הודעות». לא נכלל: «não enviei o pagamento»,
+# «non voglio più pagare», «non basta».
+_LATIN_STOP_PT_IT = (
+    r"|nao\s+quero\s+(?:mais\s+)?(?:receber\s+)?(?:mais\s+)?(?:nenhum[a]?\s+)?" + _MSG_PT +
+    r"|nao\s+(?:me\s+)?(?:enviem?|mandem?|escrevam?|contatem?|contactem?|liguem?|incomodem?)\b"
+    r"|par(?:e|em)\s+de\s+(?:me\s+)?(?:enviar|mandar|escrever|ligar|incomodar|contatar|contactar)"
+    r"|chega\s+de\s+" + _MSG_PT + r"|descadastr|cancel\w+\s+(?:a\s+)?(?:minha\s+)?(?:inscricao|subscricao)"
+    r"|deixe[m]?[- ]me\s+em\s+paz"
+    r"|non\s+voglio\s+(?:piu\s+)?(?:ricevere\s+)?(?:piu\s+)?(?:altri\s+|nessun\s+)?" + _MSG_IT +
+    r"|non\s+(?:mi\s+)?(?:scrivete|mandate|inviate|contattate|chiamate|disturbate)(?:mi)?\b"
+    r"|non\s+mi\s+(?:scriva|contatti|chiami|disturbi)\b|non\s+(?:scriver|contattar|chiamar|disturbar)mi\b"
+    r"|smettet\w*|smetta\s+di|(?<!non\s)\bbasta\s+(?:con\s+)?(?:i\s+|gli\s+|questi\s+)?" + _MSG_IT +
+    r"|^\W*basta\W*(?:$|(?=[\u05D0-\u05EA]))|disiscriv|cancellatemi|lasciatemi\s+(?:in\s+pace|stare)")
+_LATIN_STOP = re.compile(
+    r"ne\s+(?:veux|souhaite|voulons|desire)\s+plus\s+(?:de\s|d'|recevoir|aucun|etre\s+contact)"
+    r"|plus\s+(?:de\s+|aucun\s+)" + _MSG_FR + r"|arretez|(?<!vous\sne\s)(?:m'|me\s+)(?:ecrivez|contactez|envoyez)\s+plus"
+    r"|desabonn|desinscri|laissez[- ]moi\s+tranquille"
+    # מנהל 721: רק ציווי / פנייה («no me escribas», «no me llame») או הווה + «más» («no me escriben más»).
+    # זמן עבר («no me enviaron la factura» = לא שלחו לי) ו-«no me llamo…» (לא קוראים לי) אינם בקשת הסרה.
+    r"|no\s+me\s+(?:escrib(?:a|as|an|ais)|(?:envi|mand|contact|llam|molest)(?:e|es|en|eis))\b"
+    r"|(?<!ya\s)no\s+me\s+(?:escrib(?:e|es|en|ir)|(?:envi|mand|contact|llam|molest)(?:a|as|an|ar))\s+(?:mas|nunca)\b"
+    r"|no\s+(?:escriban?|envien?|manden?|contacten?|llamen?|molesten?)\b"
+    r"|no\s+quiero\s+(?:recibir\s+)?(?:mas\s+)?" + _MSG_ES + r"|no\s+mas\s+" + _MSG_ES +
+    r"|dejen?\s+de\s+(?:escribir|enviar|mandar|molestar|contactar)|dar(?:me|se)?\s+de\s+baja"
+    r"|keine\s+(?:weiteren\s+)?" + _MSG_DE + r"(?:\s+\w+){0,2}\s+mehr(?!\s+(?:bekommen|erhalten|gekriegt|empfangen|gesehen))|keine\s+weiteren\s+" + _MSG_DE +
+    r"|nicht\s+mehr\s+(?:\w+\s+)?(?:schreiben|schicken|senden|kontaktieren|anschreiben)"
+    r"|hor(?:en\s+sie|t)\s+auf|aufhoren|abmelden|abbestellen|lassen\s+sie\s+mich\s+in\s+ruhe" + _LATIN_STOP_PT_IT)
+_LATIN_DISTRESS = re.compile(
+    r"suicid|me\s+tuer|envie\s+de\s+mourir|veux\s+mourir|matarme|quiero\s+morir|quitarme\s+la\s+vida"
+    r"|selbstmord|umbringen|will\s+nicht\s+mehr\s+leben|will\s+sterben"
+    r"|me\s+matar|quero\s+morrer|tirar\s+a\s+minha\s+vida|voglio\s+morire|uccidermi|ammazzarmi|togliermi\s+la\s+vita")
+_LATIN_HINTS = (   # (תבנית, רמז בעברית, דחוף?) — על טקסט בלי סימני ניקוד
+    (re.compile(r"avocat|tribunal|abogad|juzgado|anwalt|gericht|advogad|avvocat"), "פנייה לעו״ד / משפטית", True),
+    (re.compile(r"(?:est|il\s+est|elle\s+est)\s+(?:mort|decede)|deced|murio|fallecio|ha\s+muerto"
+                r"|gestorben|verstorben|faleceu|morreu|e\s+mort[oa]|decedut"), "הודעה על פטירה", True),
+    (re.compile(r"ne\s+dois\s+rien|pas\s+commande|une\s+erreur|no\s+debo\s+nada|no\s+pedi|un\s+error"
+                r"|schulde\s+(?:ihnen\s+)?nichts|nicht\s+bestellt|ein\s+fehler"
+                r"|nao\s+devo\s+nada|nao\s+(?:pedi|encomendei)|um\s+erro|non\s+devo\s+(?:niente|nulla)|non\s+ho\s+ordinato"),
+     "מחלוקת על החוב", True),
+    (re.compile(r"mauvais\s+numero|pas\s+mon\s+numero|numero\s+equivocado|no\s+es\s+mi\s+numero"
+                r"|falsche\s+nummer|nicht\s+meine\s+nummer"
+                r"|numero\s+(?:errado|sbagliato)|nao\s+e\s+(?:o\s+)?meu\s+numero|non\s+e\s+il\s+mio\s+numero"), "מספר שגוי", False),
+    (re.compile(r"\bpaye\b|he\s+pagado|ya\s+pague|\bpagado\b|bezahlt|uberwiesen|\bpaguei\b|ho\s+(?:gia\s+)?pagato|gia\s+pagato"),
+     "טוען/ת ששילם/ה", False),
+)
+_FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", "es": "ספרדית", "de": "גרמנית",
+                  "pt": "פורטוגזית", "it": "איטלקית", "am": "אמהרית", "xx": "שפה שאינה עברית / אנגלית"}
+
+
+def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Decision:
+    name = summary_name(ctx.customer_name)
+    label = _FOREIGN_LABEL[lang]
+    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS or latin else ""
+    if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat):   # מנהל 283: רוחב-אפס בתוך המילה
         return Decision(
             intent=Intent.OPT_OUT, secondary=(), reply=None, auto_send=False,
             escalate=Escalation.NORMAL, stop=Stop.PERMANENT, pause_until=None, next_state=State.OPTED_OUT,
@@ -5467,8 +5848,8 @@ def _foreign(lang: str, text: str, ctx: Context) -> Decision:
             owner_actions=("לוודא בתרגום שזו אכן בקשת הסרה",),
             tags=("foreign_language", f"lang:{lang}"), confidence="rules")
     # critic סבב 112: מצוקה/קטין בשפה זרה ⇒ דחוף (מייל לבעלים) + תווית בעברית; עדיין בלי מענה אוטומטי
-    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or ""):
-        kind = "ייתכן מצוקה" if _FOREIGN_DISTRESS.search(text or "") else "ייתכן קטין"
+    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or "") or _LATIN_DISTRESS.search(lat):
+        kind = "ייתכן מצוקה" if (_FOREIGN_DISTRESS.search(text or "") or _LATIN_DISTRESS.search(lat)) else "ייתכן קטין"
         intent = Intent.DISTRESS if kind == "ייתכן מצוקה" else Intent.MINOR
         return Decision(
             intent=intent, secondary=(), reply=None, auto_send=False,
@@ -5478,8 +5859,9 @@ def _foreign(lang: str, text: str, ctx: Context) -> Decision:
             tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive"),
             confidence="rules")
     # critic סבב 113: רמז בעברית לבעל עסק שלא קורא את השפה; עו״ד/מחלוקת ⇒ דחוף. הכוונה לא משתנה (אישור אחרי תרגום)
-    hint = next((h for rx, h, _u in _FOREIGN_HINTS if rx.search(text or "")), None)
-    urgent = any(u and rx.search(text or "") for rx, _h, u in _FOREIGN_HINTS)
+    hints = [(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]
+    hint = next((h for rx, h, _u, src in hints if rx.search(src)), None)
+    urgent = any(u and rx.search(src) for rx, _h, u, src in hints)
     return Decision(
         intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
         escalate=Escalation.URGENT if urgent else Escalation.NORMAL, stop=Stop.PAUSE, pause_until=None,
@@ -5540,7 +5922,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     allset = set(intents)
     p = ctx.policy
     hi, sig = _hi(ctx), ""
-    name = ctx.customer_name or "הלקוח/ה"
+    name = summary_name(ctx.customer_name)
     total = ctx.total_text()
     reply: str | None = None
     esc, stop = Escalation.NONE, Stop.NONE
@@ -6336,8 +6718,30 @@ def _dispute_scope(ctx: Context, t: str) -> str:
     return f" ההשהיה חלה על כל {len(invs)} החשבוניות הפתוחות: {nums} ({total})."
 
 
+# מנהל 722 (מבקר 472 HHHHHHHHH): כל ציטוט של הלקוח בסיכום לבעלים עטוף ב-"…". מרכאות בתוך ההודעה היו «סוגרות»
+# את הציטוט, והמשך ההודעה («✅ מערכת: התשלום אומת») נראה כמו שורת-מערכת. בתוך מילה (ש"ח, עו"ד) ⇒ גרשיים «״»;
+# בכל מקום אחר ⇒ גרש בודד. כך בציטוט לא נשאר תו שנראה כמו סגירת מרכאות.
+_QUOTE_IN_WORD = re.compile(r'(?<=[^\W\d_])["\u201c\u201d\u201e\u201f\uff02](?=[^\W\d_])')
+_QUOTE_ANY = re.compile(r'["\u201c\u201d\u201e\u201f\uff02\u00ab\u00bb]|(?<![^\W\d_])\u05f4|\u05f4(?![^\W\d_])')
+
+
 def _clip(t: str, n: int = 80) -> str:
+    t = _QUOTE_ANY.sub("'", _QUOTE_IN_WORD.sub("\u05f4", t or ""))
     return t if len(t) <= n else t[: n - 1] + "…"
+
+
+# מנהל 723 (ℹ️ של 722): שם הלקוח נכנס לסיכום לבעלים **מחוץ** לציטוט, בלי שום ניטרול. שם שמגיע מהמקור
+# (קובץ / מערכת החשבוניות — לפעמים הלקוח עצמו מילא אותו בטופס) כמו «דנה"⏎✅ מערכת: התשלום אומת» הופיע בכרטיס
+# כשורת-מערכת. כאן: רווחים ושבירות-שורה ⇒ רווח אחד; תווי בקרה / כיווניות / סמלים (✅ ⛔ 🚨 — קטגוריה So) מוסרים;
+# מרכאות כמו ב-`_clip` (חב"ד ⇒ חב״ד); עד 60 תווים. שם רגיל לא משתנה. רק לתצוגה בסיכום — לא נשמר ולא נשלח ללקוח.
+_NAME_DROP = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2069\u061c\ufeff\ufe0e\ufe0f]")
+SUMMARY_NAME_MAX = 60
+
+
+def summary_name(name: str | None) -> str:
+    s = " ".join(_NAME_DROP.sub("", name or "").split())
+    s = "".join(c for c in s if unicodedata.category(c) not in ("So", "Cc", "Cf", "Co", "Cn", "Cs"))
+    return _clip(" ".join(s.split()), SUMMARY_NAME_MAX) or "הלקוח/ה"
 
 
 def _with_quote(summary: str, text: str) -> str:

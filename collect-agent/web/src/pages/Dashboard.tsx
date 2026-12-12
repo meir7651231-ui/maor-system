@@ -17,7 +17,7 @@ import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
 import { RestoreHoldBanner } from '../components/RestoreHoldBanner.tsx';
 import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, REAPPROVE_LABEL } from '../api.ts';
-import { ALREADY_PLAN, alreadyDone, failPrefix, type Already } from '../lib/failure.ts';
+import { ALREADY_PLAN, alreadyDone, doneRefusal, failPrefix, type Already } from '../lib/failure.ts';
 import { mockAmountCheck } from '../lib/policy.ts';
 import { areaPath, cumulative, otherInSeries, toBars, type Bar } from '../lib/series.ts';
 import { BOUNCE_REVIEW, requeuedToast } from '../lib/notices.ts';
@@ -408,6 +408,9 @@ function NeedsYou() {
       if (!already || !alreadyDone(e, already.want)) { showFail(failPrefix('לא בוצע', (e as Error).message)); return; }
       was = true;
     }
+    // מנהל 755: «טופל» שסורב (200 + done:false) אינו «סומן כטופל» — מציגים את הסיבה מהשרת; הכרטיס נשאר במסך
+    const refused = doneRefusal(res);
+    if (refused) { showFail(failPrefix('לא בוצע', refused)); return; }
     await reload().catch(() => { /* stale / 401 מטופלים ב-store */ }); showToast(was && already ? already.msg : typeof done === 'function' ? done(res) : done);
   };
   if (!paused.length && !proposed.length && !notices.length) return null;
@@ -503,6 +506,16 @@ function NeedsYou() {
                 <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'התזכורות נשארות עצורות — סומן כטופל')}>
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : 'השאר עצור/ה'}</Button>
+              </div>
+            ) : n.creditCustomerId != null && paused.some(c => c.backendId === n.creditCustomerId && c.paused === 'credit_review') ? (
+              // מנהל 756: הגוף אומר «בדקו ואז חדשו» — החידוש כאן, בלי לחפש את שורת הלקוח; «טופל» לבדו מסורב כל עוד מושהה (754)
+              <div className="flex flex-wrap gap-2 mt-2">
+                <Button size="sm" variant={armed === `cr${n.id}` ? 'dark' : 'outline'} data-testid="notice-credit-resume"
+                  onClick={() => act(`cr${n.id}`, () => api.resumeCreditReview(n.id), 'התזכורות חודשו — הכרטיס נסגר')}>
+                  {armed === `cr${n.id}` ? 'לחצו שוב לאישור' : 'בדקתי — חדש תזכורות'}</Button>
+                <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
+                  onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'סומן כטופל')}>
+                  {armed === `n${n.id}` ? 'לחצו שוב לאישור' : '✓ טופל'}</Button>
               </div>
             ) : n.linked?.length ? (
               // critic סבב 149: החלטה 5 — בעל העסק בוחר למי הפנייה שייכת (רק אז המנוע מטפל בה); «אף אחד» משחרר את ההשהיה

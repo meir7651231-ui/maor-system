@@ -31,7 +31,7 @@ def test_approved_reminder_returns_to_approval_with_alert_and_audit(svc, clock, 
     assert r["status"] == "pending_approval" and r["approved_hash"] is None
     assert r["block_reason"] == "restored_reapproval"
     alert = s2.db.one("SELECT body FROM messages WHERE intent='restore_hold' AND needs_owner=1")["body"]
-    assert "1 תזכורות" in alert and "יומן היוצאים" in alert
+    assert "1 תזכורות" in alert and "ספק ה-SMS/המייל" in alert   # מנהל 773: היה «יומן היוצאים»
     assert s2.db.one("SELECT 1 FROM audit WHERE action='restore_reapproval'")
 
 

@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import json
 import re
 from datetime import date
@@ -165,6 +166,25 @@ def public_view(s: Settings) -> dict:
         "source": {"system": s.source_system, "label": SOURCE_SYSTEMS[s.source_system].label,
                    "systems": public_systems()},
     }
+
+
+@functools.lru_cache(maxsize=64)
+def business_name_error(name: str) -> str | None:
+    """מנהל 734: האם שם העסק **הנוכחי** עובר את בדיקות ההגדרות של היום. None ⇒ תקין.
+    שם שנשמר לפני שבדיקה נוספה (733: «פיצה noga.live»), או שהגיע מ-BUSINESS_NAME בסביבה, לא עבר אף פעם
+    ב-`SettingsIn` ⇒ נבדק מחדש לפני כל הודעה יוצאת (service.business_name_blocked). «פרסומי» לבדו אינו שגיאה כאן
+    (שער האישור החד-פעמי, 565)."""
+    if not isinstance(name, str):
+        return "שם העסק אינו טקסט"
+    try:
+        SettingsIn(business_name=name)
+    except ValueError as e:   # pydantic.ValidationError
+        errs = getattr(e, "errors", None)
+        try:
+            return str(errs()[0].get("msg") or e) if callable(errs) else str(e)
+        except Exception:   # noqa: BLE001
+            return str(e)
+    return None
 
 
 def apply(s: Settings, data: SettingsIn) -> tuple[Settings, list[str]]:

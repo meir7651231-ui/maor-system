@@ -26,6 +26,10 @@ from typing import Any
 from . import jsonsafe
 from .policy import TZ
 
+# מבקר 488 (XXXXXXXXX): חותמת ריצה שמקדימה את השעון ביותר מזה = «מהעתיד» (שעון שקפץ / NTP שגוי / VM משוחזר),
+# לא סטייה רגילה. אותו סף כמו `backup.FUTURE_SKEW_HOURS`.
+FUTURE_SKEW_HOURS = 1
+
 _DDL = ("CREATE TABLE IF NOT EXISTS morning_runs (day TEXT PRIMARY KEY, at TEXT NOT NULL, "
         "status TEXT NOT NULL, summary TEXT NOT NULL)")
 
@@ -106,10 +110,34 @@ def _summary_of(row) -> dict[str, Any]:
     return {k: x for k, x in v.items() if k not in ("day", "status", "already_ran")}
 
 
+def _at_dt(v) -> datetime | None:
+    """`morning_runs.at` ⇒ datetime עם אזור-זמן; נאיבי מפורש כשעון ישראל; פגום ⇒ None (השורה לא נספרת)."""
+    try:
+        t = datetime.fromisoformat(v)
+    except (ValueError, TypeError):
+        return None
+    return t if t.tzinfo is not None else t.replace(tzinfo=TZ)
+
+
+def _drop_future_rows(svc, now: datetime) -> int:
+    """מבקר 488: שורות של ימים עתידיים עם חותמת עתידית (ריצה כשהשעון קפץ קדימה) נמחקות בריצה הבאה. בלי זה
+    הניטור היה מתריע עד טיפול ידני ב-DB, וכשהיום הזה מגיע באמת עבודת הבוקר הייתה מדלגת עליו («כבר רצה»)."""
+    horizon = now + timedelta(hours=FUTURE_SKEW_HOURS)
+    today = now.date().isoformat()
+    days = [r["day"] for r in svc.db.q("SELECT day, at FROM morning_runs WHERE day > ?", (today,))
+            if (t := _at_dt(r["at"])) is not None and t > horizon]
+    for d in days:
+        svc.db.x("DELETE FROM morning_runs WHERE day=?", (d,))
+    if days:
+        svc.audit("system", "morning_future_rows_dropped", {"days": sorted(days)})
+    return len(days)
+
+
 def run_morning(svc, now: datetime | None = None, *, force: bool = False) -> dict[str, Any]:
     now = (now or svc.clock()).astimezone(TZ)
     day = now.date().isoformat()
     _ensure_table(svc.db)
+    _drop_future_rows(svc, now)
     prev = svc.db.one("SELECT * FROM morning_runs WHERE day=?", (day,))
     if prev and not force:
         return {"day": day, "status": prev["status"], "already_ran": True,
@@ -149,10 +177,27 @@ def run_morning(svc, now: datetime | None = None, *, force: bool = False) -> dic
 def check(db, max_hours: float = 26, now: datetime | None = None) -> tuple[bool, str]:
     """לניטור (כמו backup check): עבודת הבוקר רצה ב-max_hours האחרונות? סגור בשבת/חג נחשב ריצה."""
     _ensure_table(db)
-    row = db.one("SELECT * FROM morning_runs ORDER BY at DESC LIMIT 1")
-    if row is None:
+    rows = db.q("SELECT * FROM morning_runs")
+    if not rows:
         return False, "עבודת הבוקר לא רצה אף פעם — ה-cron לא מוגדר?"
-    age = (now or datetime.now(TZ)) - datetime.fromisoformat(row["at"])
+    ref = now or datetime.now(TZ)
+    horizon = ref + timedelta(hours=FUTURE_SKEW_HOURS)
+    # מבקר 488 (XXXXXXXXX): קודם `ORDER BY at DESC` + `age = now - at` — ריצה אחת עם שעון עתידי הייתה «האחרונה»
+    # לנצח עם גיל שלילי ⇒ «רצה» גם כשה-cron נעצר. הטריות נמדדת מהריצה האחרונה שאינה בעתיד (השוואת זמנים,
+    # לא מחרוזות), וחותמת עתידית היא התרעה בפני עצמה עד שהריצה הבאה מנקה אותה (`_drop_future_rows`).
+    stamped = [(t, r) for r in rows if (t := _at_dt(r["at"])) is not None]
+    if not stamped:
+        return False, "עבודת הבוקר: חותמת הזמן של כל הריצות פגומה — לבדוק את הטבלה morning_runs"
+    future = sorted(r["day"] for t, r in stamped if t > horizon)
+    past = sorted(((t, r) for t, r in stamped if t <= horizon), key=lambda x: x[0])
+    if future:
+        last = (f"הריצה האחרונה שאינה בעתיד ({past[-1][1]['day']}) לפני "
+                f"{(ref - past[-1][0]).total_seconds() / 3600:.0f} שעות" if past else "אין אף ריצה שאינה בעתיד")
+        return False, (f"עבודת הבוקר: ריצה בחותמת עתידית ({future[-1]}"
+                       f"{f' ועוד {len(future) - 1}' if len(future) > 1 else ''}) — שעון המערכת קפץ? {last}. "
+                       "לבדוק את השעון; הריצה הבאה של עבודת הבוקר מנקה את השורה")
+    at, row = past[-1]
+    age = ref - at
     if age > timedelta(hours=max_hours):
         return False, (f"עבודת הבוקר האחרונה ({row['day']}) לפני {age.total_seconds() / 3600:.0f} שעות "
                        f"(מעל {max_hours:g}) — ה-cron נעצר?")

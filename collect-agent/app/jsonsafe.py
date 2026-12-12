@@ -50,10 +50,40 @@ class NotObjectJSON(ValueError):
     """מנהל 607: JSON תקין שאינו אובייקט (רשימה/מחרוזת/מספר/null) במקום שבו מצפים ל-dict."""
 
 
-def loads_obj(s, **kw) -> dict:
+# מנהל 740 (מבקר 486 VVVVVVVVV): escape של surrogate בודד («\\ud83d» — אימוג׳י שנחתך באמצע זוג UTF-16 במערכת
+# חיצונית) הוא JSON חוקי, אבל המחרוזת שמתקבלת לא ניתנת לקידוד ב-UTF-8 ⇒ ה-INSERT ל-SQLite זרק UnicodeEncodeError
+# ⇒ מסמך פגום אחד במקור הפיל את כל הסנכרון. בתשובות ספקים (`scrub=True`) כל surrogate בודד ⇒ U+FFFD — בדיוק מה
+# שמפענח UTF-8 סלחני היה נותן. U+FFFD ולא מחיקה: מזהה «c\\ud83d» לא מתמזג עם הלקוח «c».
+_SURR_RE = re.compile("[\ud800-\udfff]")
+_SURR_ESC = re.compile(rb"\\u[dD][89a-fA-F]")
+REPLACEMENT = "\ufffd"
+
+
+def scrub_surrogates(v):
+    """עותק של ערך JSON שבו כל surrogate בודד במחרוזת / במפתח ⇒ U+FFFD. ערך בלי surrogate חוזר כמות שהוא."""
+    if isinstance(v, str):
+        return _SURR_RE.sub(REPLACEMENT, v)
+    if isinstance(v, list):
+        return [scrub_surrogates(x) for x in v]
+    if isinstance(v, dict):
+        return {scrub_surrogates(k): scrub_surrogates(x) for k, x in v.items()}
+    return v
+
+
+def _may_have_surrogate(s) -> bool:
+    """מסלול מהיר: surrogate יכול להיווצר רק מ-escape «\\uD8xx–\\uDFxx» (בייטים עוברים פענוח UTF-8 קפדני)."""
+    if isinstance(s, str):
+        return bool(_SURR_RE.search(s)) or bool(_SURR_ESC.search(s.encode("utf-8", "replace")))
+    return bool(_SURR_ESC.search(bytes(s))) if isinstance(s, (bytes, bytearray)) else False
+
+
+def loads_obj(s, *, scrub: bool = False, **kw) -> dict:
     """`loads` + חייב להיות אובייקט JSON. אחרת ⇒ `NotObjectJSON` (ValueError) — לא AttributeError על `.get`
-    שבורח מכל `except ValueError`. לתשובות ספקים (SMS/מייל/הנה״ח) ולשורות יומן שמורות."""
+    שבורח מכל `except ValueError`. לתשובות ספקים (SMS/מייל/הנה״ח) ולשורות יומן שמורות.
+    `scrub=True` (תשובות ספקים): surrogate בודד ⇒ U+FFFD. קלט בלי surrogate ⇒ ביט-זהה."""
     v = loads(s, **kw)
+    if scrub and _may_have_surrogate(s):
+        v = scrub_surrogates(v)
     if not isinstance(v, dict):
         raise NotObjectJSON(f"expected JSON object, got {type(v).__name__}")
     return v

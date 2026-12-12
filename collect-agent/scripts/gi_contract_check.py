@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import httpx  # noqa: E402
 
+from app.codemark import code_mark, git_commit  # noqa: E402
 from app.greeninvoice import (  # noqa: E402
     OPEN_DEBT_TYPES,
     STATUS_OPEN,
@@ -72,6 +73,9 @@ class Report:
     target: str
     started: str
     checks: list[Check] = field(default_factory=list)
+    # מנהל 761: על איזה קוד רץ הדוח — שער העלייה משווה את code לקוד שעל הדיסק (app/codemark.py)
+    code: str = field(default_factory=lambda: code_mark("gi"))
+    commit: str = field(default_factory=git_commit)
 
     def counts(self) -> dict[str, int]:
         out = {"PASS": 0, "GAP": 0, "FAIL": 0, "SKIP": 0}  # nosec B105 — "PASS" = סטטוס בדיקה / טוקן ריק בהתחלה, לא סוד
@@ -348,6 +352,7 @@ def run(p: Probe, target: str) -> Report:
 def print_report(rep: Report) -> None:
     icon = {"PASS": "✅", "GAP": "⚠️ ", "FAIL": "❌", "SKIP": "⏭ "}  # nosec B105 — "PASS" = סטטוס בדיקה / טוקן ריק בהתחלה, לא סוד
     print(f"בדיקת חוזה חשבונית ירוקה · יעד: {rep.target} · {rep.started}")
+    print(f"קוד: {rep.code[:12] or '—'} · commit: {rep.commit[:12] or '—'}")
     for c in rep.checks:
         print(f"{icon[c.status]} {c.status:4} {c.id:16} {c.title}")
         if c.detail:

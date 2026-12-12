@@ -49,3 +49,20 @@
 - **d6 / o6 / i2:** מחלקות לתיקון במנוע. **o6 חוסם את הכניסה לשער.**
 - **אחרי התיקון:** להעביר את הקובץ ל-`evals/heldout/external-2026-12-09-qa29.jsonl` בלי שינוי, להוסיף שורה ל-`SEALED` עם ה-sha, ולכתוב כותרת `## external-2026-12-09-qa29.jsonl` ב-`RESULTS.md`.
 - **בלי xfail ובלי ACCEPTED** ל-o6.
+
+## אימות QA אחרי התיקון (9.12, ערב · על `77ddd8d3`, worktree נפרד, בלי merge)
+- **התיקון:** `a99cffd0` (d6/o6/i2/d4) ו-`164cf64d` (e2). הסט הועבר ל-`evals/heldout/external-2026-12-09-qa29.jsonl`.
+- **הסט נכנס בלי שינוי:** ה-sha256 `5d2ea595…7be` זהה, ו-`cmp` מול הקובץ שמסרתי אישר זהות מלאה. יש לו שורת `SEALED` (`test_heldout_integrity.py:97`) וכותרת ב-`RESULTS.md:595`. ⇒ הסט נשאר עיוור.
+- **מדידה חוזרת:** ‏**30/31 · קריטיים 24/25 · דיוק כוונה 100% · 0 פספוסים בטוחים · 0 בטוחות-בעצמן**.
+  - נשאר רק q29-m6: escalate normal≠none. זה ℹ️ בכיוון הבטוח, ולא טעות קריטית שקטה לפי השער.
+- **השער:**
+  - ‏`test_heldout_integrity` + `test_engine_round4`: 70 עברו.
+  - pytest מלא: **20,748 עברו**, 21 דולגו, 6 xfailed.
+  - ruff נקי.
+  - web `npm test`: 246/246.
+- **CI על אותו commit:**
+  - ‏web, test, sqlcipher, security: ירוקים.
+  - ‏`demo-clean (ubuntu:24.04)` אדום מסיבה חיצונית: מראת Ubuntu באמצע סנכרון (`apt-get update` ⇒ `File has unexpected size … Mirror sync in progress?`, exit 100). זה כישלון יחיד מתוך 40 הריצות האחרונות, ולכן אין צורך בהקשחה; מספיק להריץ את הג'וב שוב.
+- **e2e מקומי ב-worktree:** ‏`app-staff-settings` נתקע אצלי על `settings-live` אחרי 30 שניות, בלי אף 5xx או traceback (`scripts/e2e_tracebacks.py`). אותה בדיקה ירוקה ב-CI על אותו commit ⇒ הבעיה בסביבה המקומית שלי (worktree עם node_modules מקושר), לא רגרסיה.
+
+**סטטוס #29:** סגור מצד QA. נשאר ℹ️ m6 לשיקול המנוע.

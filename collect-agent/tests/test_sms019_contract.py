@@ -79,9 +79,17 @@ def test_script_refuses_non_loopback_mock_url():
 
 # ---------------------------------------------------------------- שער המעבר
 def _report(tmp_path, name, target, statuses):
+    # מנהל 746: השער דורש גם את בדיקות החובה ב-PASS ומועד ריצה עדכני
+    import time
+    req = golive.REQUIRED_GI_CHECKS if target == "sandbox" else golive.REQUIRED_019_CHECKS
+    checks = [{"id": r, "status": "PASS"} for r in req]
+    checks += [{"id": f"c{i}", "status": s} for i, s in enumerate(statuses)]
     p = tmp_path / name
-    p.write_text(json.dumps({"target": target, "checks": [{"id": f"c{i}", "status": s}
-                                                         for i, s in enumerate(statuses)]}))
+    # מנהל 761: וגם טביעת קוד זהה לקוד שעל הדיסק
+    from app import codemark
+    p.write_text(json.dumps({"target": target, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+                             "code": codemark.code_mark("gi" if target == "sandbox" else "019"),
+                             "checks": checks}))
     return str(p)
 
 

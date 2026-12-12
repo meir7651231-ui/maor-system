@@ -12,9 +12,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEBIAN_FRONTEND=noninteractive SKIP_WEB=1
 if command -v apt-get >/dev/null 2>&1; then
-  apt-get update -qq
-  apt-get install -y -qq --no-install-recommends python3 python3-venv python3-pip python3-cryptography \
-    curl ca-certificates >/dev/null
+  # מנהל 718: ריצת CI נפלה על «File has unexpected size … Mirror sync in progress?» ב-apt-get update (מראה של
+  # אובונטו באמצע סנכרון) — לא קשור לקוד. עד 4 ניסיונות עם המתנה, וניקוי רשימות חלקיות בין ניסיון לניסיון.
+  apt_ok=0
+  for attempt in 1 2 3 4; do
+    if apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 python3-venv python3-pip \
+        python3-cryptography curl ca-certificates >/dev/null; then
+      apt_ok=1
+      break
+    fi
+    echo "⚠ apt נכשל (ניסיון $attempt מתוך 4) — ממתינים ומנסים שוב" >&2
+    rm -rf /var/lib/apt/lists/*
+    sleep $((attempt * 20))
+  done
+  [ "$apt_ok" = 1 ] || { echo "✗ apt נכשל 4 פעמים" >&2; exit 100; }
 fi
 SYS_PY="$(command -v python3)"
 echo "▶ $(python3 --version) · $SYS_PY · cryptography של המערכת: $(python3 -c 'import cryptography;print(cryptography.__version__)' 2>/dev/null || echo —)"

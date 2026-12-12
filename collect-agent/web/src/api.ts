@@ -5,7 +5,7 @@ import type { PlanProgress } from './lib/plans.ts';
 import type { Channel, Customer, Invoice, InvoiceStatus, Reminder, Step } from './lib/domain.ts';
 import { STEP_ORDER } from './lib/message.ts';
 import { loginErrorText, readToken } from './lib/auth.ts';
-import { failureText, writeOutcomeUnknown } from './lib/failure.ts';
+import { failureText, validationText, writeOutcomeUnknown } from './lib/failure.ts';
 import type { WeekPoint } from './lib/series.ts';
 import type { OwnerMsg } from './lib/notices.ts';
 import type { DsrRow } from './lib/dsr.ts';
@@ -52,7 +52,7 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!r.ok) {
     let detail = '';
-    try { const b = await r.json(); detail = typeof b.detail === 'string' ? b.detail : b.detail == null ? '' : JSON.stringify(b.detail); } catch { /* גוף לא-JSON */ }
+    try { const b = await r.json(); detail = typeof b.detail === 'string' ? b.detail : b.detail == null ? '' : validationText(b.detail); } catch { /* גוף לא-JSON */ }
     if (write && writeOutcomeUnknown(r.status, detail)) apiEvents.writeUnknown?.();
     const msg = failureText(r.status, detail, write);
     // מנהל 706: 403 + X-Gabi-Reauth ⇒ לא סירוב סופי — המסך מבקש סיסמה + קוד ומנסה שוב
@@ -104,7 +104,7 @@ export interface DashRow {
   amount_agorot: number; currency: string; due: string | null; status: 'open' | 'closed' | string;
   days_overdue: number; reminders_sent: number;
   /** הפעלה 137: התזכורת האחרונה שבאמת יצאה (מתי ובאיזה ערוצים). חסר בשרת ישן. */
-  last_sent?: null | { sent_at: string | null; channels: string[]; unknown?: boolean };
+  last_sent?: null | { sent_at: string | null; channels: string[]; unknown?: boolean; not_sent?: boolean };
   last_reminder: null | { id: number; step: number; status: string; template_key: string; sent_at: string | null; block_reason: string | null;
     /** הפעלה 159: תזכורת מאושרת שהסכום שלה השתנה במקור. חסר בשרת ישן. */ amount_drift?: { was_text: string | null; now_text: string } | null;
     /** מנהל 448: מאושרת וממתינה — למה לא יצאה (trial_expired / restore_hold / outside_window). חסר בשרת ישן. */ queued_reason?: string | null;
@@ -238,6 +238,8 @@ export const api = {
     `/customers/${cid}/promise-request`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approve }) }),
   /** מנהל 405 (מבקר 240א): «זה אדם אחר» — ביטול הסרה שעברה בירושה מקובץ (בעל העסק בלבד; השרת: 403 לעובד/ת) */
   /** מנהל 416 (מבקר 249): «כולן באמת שולמו» על כרטיס api_mass_vanish (בעל העסק בלבד; עובד/ת ⇒ 403) */
+  /** מנהל 756: «בדקתי — חדש תזכורות» על כרטיס בדיקת זיכוי ⇒ חידוש ללקוח + הכרטיס יורד (פעולה אחת בשרת). */
+  resumeCreditReview: (id: number) => j<{ id: number; done: boolean; resumed: boolean }>(`/owner/inbox/${id}/resume-credit-review`, { method: 'POST' }),
   acceptMassClose: (id: number) => j<{ id: number; closed: number }>(`/owner/inbox/${id}/accept-close`, { method: 'POST' }),
   liftInheritedOptout: (cid: number) => j<unknown>(`/customers/${cid}/lift-inherited-optout`, { method: 'POST' }),
   liftWrongNumber: (cid: number) => j<unknown>(`/customers/${cid}/lift-wrong-number`, { method: 'POST' }),
@@ -260,7 +262,7 @@ export const api = {
   saveSettings: (patch: Record<string, unknown>) => j<DesignSettings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   /** גבי חיבורים: הקובץ נשלח כבייטים (File/Blob) — Excel עברי שומר Windows-1255/UTF-16, והשרת מזהה את הקידוד.
    *  `file.text()` פענח תמיד כ-UTF-8 ⇒ העברית הפכה ל-� ⇒ «חסרות עמודות חובה». */
-  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; closed?: number; date_order?: string; /** מנהל 681: מספרי חשבוניות שנקלטו בלי מועד (לא תצא תזכורת) */ no_due?: string[]; /** 3a8f8b1a: שם עמודה עמומה («תאריך תשלום») שפורשה כמועד; ריק ⇒ לא פורשה */ due_guessed?: string; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
+  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; closed?: number; date_order?: string; /** מנהל 681: מספרי חשבוניות שנקלטו בלי מועד (לא תצא תזכורת) */ no_due?: string[]; /** 3a8f8b1a: שם עמודה עמומה («תאריך תשלום») שפורשה כמועד; ריק ⇒ לא פורשה */ due_guessed?: string; /** מנהל 743: מספר בקובץ שזוהה כחשבונית קיימת למרות אפסים מובילים שונים (Excel) */ number_aliases?: { file: string; existing: string }[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
     { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
   inbound: (channel: 'sms' | 'email', sender: string, text: string) =>
     j<InboundResult>('/inbound', { method: 'POST', body: JSON.stringify({ channel, sender, text }) }),
@@ -304,6 +306,8 @@ export const BLOCK_LABEL: Record<string, string> = {
   no_reply_to: 'ללקוח יש רק מייל ולא הוגדרה כתובת תשובה לעסק — להגדיר בהגדרות',
   // מנהל 565: שם העסק סומן כפרסומי ועוד לא אושר — אישור חד-פעמי בהגדרות משחרר
   business_name_ack: 'שם העסק נראה כמו פרסומת ועוד לא אושר — לאשר אותו פעם אחת בהגדרות',
+  // מנהל 734: שם העסק הנוכחי לא עובר את בדיקות ההגדרות של היום — זהה ל-BLOCK ב-app/ui.html
+  business_name_invalid: 'שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם) — לתקן אותו בהגדרות',
   // מנהל 609: תזכורת שנתוניה נפגמו בוטלה (באישור או בריצת השליחה) — זהה ל-BLOCK ב-app/ui.html
   payload_corrupt: 'נתוני התזכורת היו פגומים — בוטלה ולא נשלחה. התכנון הבא ייצור תזכורת חדשה',
 };
@@ -380,7 +384,7 @@ export function fromDashboard(d: Dashboard, pending: PendingRow[]) {
     const channel: Channel = sentChannels.length && !sentChannels.includes('sms') ? 'email' : 'sms';
     const reminders: Reminder[] = Array.from({ length: r.reminders_sent }, (_, i) => ({ at, step: STEP_ORDER[Math.min(i, 3)], channel, status: 'sent' }));
     // critic סבב 53: הניסיון האחרון נקטע (send_unknown) ⇒ לא מציגים תאריך/ערוץ של תזכורת ישנה יותר
-    const lastSent = ls ? { at: at || null, channels: sentChannels, unknown: !!ls.unknown } : undefined;
+    const lastSent = ls ? { at: at || null, channels: sentChannels, unknown: !!ls.unknown, ...(ls.not_sent ? { notSent: true } : {}) } : undefined;
     // הפעלה 160: כמו טבלת החובות ב-/ui — רק לחשבונית פתוחה שהלקוח שלה לא מושהה (שם הסטטוס הוא ההשהיה)
     const drift = r.status === 'open' && !r.customer_block ? r.last_reminder?.amount_drift : null;
     const lr = r.last_reminder;

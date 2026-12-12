@@ -70,6 +70,13 @@ export function needsReminder(list: Invoice[], today: string): Invoice[] {
     .sort((a, b) => b.amount - a.amount);
 }
 
+/** מנהל 778: תא «נשלחו» כשהשליחה האחרונה נקטעה. הספק סירב (notSent) ⇒ «לא יצאה», בלי הפניה ליומנים. */
+export function cutSentCell(ls: { notSent?: boolean }): { text: string; title: string } {
+  return ls.notSent
+    ? { text: 'אחרונה: לא יצאה — הספק סירב ⚠️', title: 'השליחה האחרונה נקטעה באמצע, וספק השליחה סירב לקבל את ההודעה — היא לא יצאה ללקוח ולא תישלח שוב אוטומטית. אם צריך, שלחו אותה ידנית' }
+    : { text: 'אחרונה: לא ידוע אם יצאה ⚠️', title: 'השליחה האחרונה נקטעה באמצע. בדקו ביומן היוצאים וביומן של ספק ה-SMS/המייל לפני שליחה ידנית' };
+}
+
 /** הערוצים שבהם יצאה התזכורת האחרונה. חי: מה שנרשם ביומן היוצאים (lastSent); מוק / שרת ישן: הערוץ של התזכורת האחרונה. */
 export function sentChannels(inv: Invoice): Channel[] {
   if (inv.lastSent?.unknown) return inv.lastSent.channels;   // critic סבב 53: לא ממציאים 📱

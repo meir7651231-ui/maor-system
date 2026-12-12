@@ -37,10 +37,21 @@ from .conversation import (
     detect,
     frame,
     respond,
+    summary_name,
     writes_english,
 )
+from .integrations.base import IntegrationError
 from .llm import load_classifier
-from .policy import HOLD_HE, OWNER_HOLDS, TZ, invoice_too_old
+from .policy import (
+    HOLD_HE,
+    OWNER_HOLDS,
+    SEND_CUT_CHECK_HE,
+    SEND_CUT_REFUSED_HE,
+    SEND_CUT_SHORT_HE,
+    SEND_CUT_SHORT_REFUSED_HE,
+    TZ,
+    invoice_too_old,
+)
 
 # critic 3.6.7 / סבב 169: מקור יחיד לאזהרת מייל לא מאומת (טיוטה ישירה וטיוטה אחרי שיוך כרטיס)
 UNVERIFIED_EMAIL_NOTE = " ⚠️ המייל לא עבר אימות שולח (SPF/DKIM) — ייתכן שלא נשלח ע״י הלקוח."
@@ -88,6 +99,8 @@ CORRUPT_CARD_HE = "נתוני הכרטיס פגומים — אי אפשר לשי
 _GATE_HE = {
     "opted_out": "הלקוח ביקש הסרה, ולכן אסור לשלוח. אם צריך, פנו ללקוח אישית",
     "email_bounced": "מייל קודם לכתובת הזו חזר (הכתובת לא קיימת). כדאי לתקן את המייל בחשבונית ירוקה או לענות ב-SMS",
+    "business_name": "שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם), ולכן ההודעה לא נשלחה. "
+                     "תקנו את השם בהגדרות והכינו תשובה חדשה",
 }
 
 
@@ -199,7 +212,7 @@ _DRAFT_DECIDED_HE = {
     "sent": "הטיוטה כבר אושרה ונשלחה",
     "sent_dry_run": "הטיוטה כבר אושרה ונשלחה",
     "sending": "הטיוטה כבר אושרה, והיא בשליחה",
-    "send_unknown": "הטיוטה כבר אושרה. השליחה נקטעה באמצע, בדקו ביומן היוצאים",
+    "send_unknown": f"הטיוטה כבר אושרה. {SEND_CUT_SHORT_HE}",
     "rejected": "הטיוטה כבר נסגרה בלי מענה",
     "superseded": "הטיוטה הוחלפה כי המצב מול הלקוח השתנה",
 }
@@ -212,12 +225,14 @@ def _decided_he(status: str) -> str:
 _DRAFT_APPROVED_STATES = ("approved", "sending", "sent_dry_run", "sent", "send_unknown")
 
 
-def _draft_decided(status: str, action: str, who=None) -> ValueError:
+def _draft_decided(status: str, action: str, who=None, *, not_sent: bool = False) -> ValueError:
     """הפעלה 147: אותה הכרעה שוב על טיוטה (התשובה אבדה ברשת) ⇒ AlreadyDecided, כמו בתזכורות (146).
     עדיין 409 ובלי שינוי מצב; הממשק מציג «כבר אושר/נסגר» ולא שגיאה. הכרעה הפוכה נשארת סירוב רגיל.
     מנהל 456 (מבקר 280ℹ️ — 275 חלקי): who מוסיף «— על ידי X ב-D.M HH:MM» (מ-decided_by/decided_at)."""
     from .service import AlreadyDecided  # ייבוא מאוחר: service מייבא את inbox
     he = _decided_he(status)
+    if not_sent and status == "send_unknown":   # מנהל 778: הספק סירב ⇒ לא שולחים את בעל העסק ליומנים
+        he = f"הטיוטה כבר אושרה. {SEND_CUT_SHORT_REFUSED_HE}"
     if who is not None:
         he = who(he)
     if action == "approve" and status in _DRAFT_APPROVED_STATES:
@@ -258,8 +273,11 @@ _EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+
 # ו-/conversation/drafts החזיר `tags: []` ⇒ הממשק לא יכול היה לבנות תג. ממשק ישן משמיט תג לא מוכר (cardTags.ts).
 # מנהל 697: 🌐 `en_free_text` (הכרעת Grok §3ב — לקוח כתב באנגלית, אין תבנית אנגלית מאושרת ⇒ הטיוטה לא יוצאת לבד):
 # בלי התג בכרטיס בעל העסק רואה טיוטה עברית רגילה ומאשר אותה כמו שהיא ללקוח שכותב אנגלית.
+# מנהל 730: 🗣 `language_barrier` (מחסום שפה, 725/727) · 💳 `payment_failed` (ניסיון תשלום שנכשל, מבקר 478) — עד כה
+# רק בשורת הסיכום. בלי סוגריים בתוך הרשימה: web/tests/card-tags.check.ts קורא אותה ב-regex עד הסוגר הראשון.
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
-              "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text")
+              "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
+              "language_barrier", "payment_failed")
 
 
 def _card_tags(r) -> list[str]:
@@ -1018,7 +1036,7 @@ class ConversationInbox:
                             for i in ids) if r]
         if not rows:
             return d
-        name = cust["name"] or "הלקוח/ה"
+        name = summary_name(cust["name"])
         nums = ", ".join(str(r["number"]) for r in rows)
         one = len(rows) == 1
         if all(r["status"] != "open" for r in rows):
@@ -1070,7 +1088,7 @@ class ConversationInbox:
                 break
         if not hit:
             return d
-        name = cust["name"] or "הלקוח/ה"
+        name = summary_name(cust["name"])
         self.svc.audit("system", "plan_accept_held_currency_changed", {"plan": last["id"]})
         return replace(d, reply=None, auto_send=False,
                        escalate=d.escalate if d.escalate != Escalation.NONE else Escalation.NORMAL,
@@ -1396,7 +1414,7 @@ class ConversationInbox:
             if dr["decided_by"] == "system:held_amount_changed":   # מנהל 630 (CCCCCC): לא חזרה ב«חידוש»
                 raise ValueError("היתרה של הלקוח השתנתה בזמן ההשהיה (תשלום או עדכון), ולכן הסכום בתשובה כבר "
                                  "לא נכון והיא לא תישלח. אם צריך, תכינו תשובה חדשה")
-            raise _draft_decided(dr["status"], "approve", self._draft_who(dr))
+            raise _draft_decided(dr["status"], "approve", self._draft_who(dr), not_sent=self._cut_not_sent(dr))
         amount_odd = bool(self._amount_check(dr))
         if amount_odd and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "
@@ -1551,6 +1569,11 @@ class ConversationInbox:
         days = max(0, -(-int((deadline - now).total_seconds()) // 86400))
         return {"queued_since": since.astimezone(TZ).date().isoformat(), "queued_days_left": days}
 
+    def _cut_not_sent(self, dr) -> bool:
+        """מנהל 778: השליחה נקטעה והספק סירב (הכרטיס מסומן) ⇒ הסירוב לאישור חוזר אומר «לא יצאה»."""
+        return dr["status"] == "send_unknown" and bool(
+            self.svc.send_cut_not_sent([f"sendunk-draft:{dr['id']}"]))
+
     def _draft_who(self, dr):
         """מנהל 456: מי הכריע על הטיוטה ומתי. רק אושרה/נסגרה ע״י אדם; system:* (הסרה, חלון, הוחלפה) ⇒ בלי ייחוס."""
         if dr["status"] not in _DRAFT_APPROVED_STATES + ("rejected",):
@@ -1563,12 +1586,12 @@ class ConversationInbox:
 
     def _draft_decided_now(self, draft_id: int, action: str) -> ValueError:
         dr = self._get(draft_id)
-        return _draft_decided(dr["status"], action, self._draft_who(dr))
+        return _draft_decided(dr["status"], action, self._draft_who(dr), not_sent=self._cut_not_sent(dr))
 
     def reject_draft(self, draft_id: int, actor: str = "owner") -> dict:
         dr = self._get(draft_id)
         if dr["status"] not in ("pending_approval", "needs_owner", "approved"):
-            raise _draft_decided(dr["status"], "reject", self._draft_who(dr))
+            raise _draft_decided(dr["status"], "reject", self._draft_who(dr), not_sent=self._cut_not_sent(dr))
         if not self.db.update("UPDATE drafts SET status='rejected', decided_at=?, decided_by=? "
                               "WHERE id=? AND status=?",
                               (_iso(self.svc.clock()), actor, draft_id, dr["status"])):   # מבקר 275ב🟠
@@ -1666,7 +1689,8 @@ class ConversationInbox:
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (r["customer_id"], "שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא "
-                       "תישלח שוב אוטומטית. בדקו ב«יומן יוצאים» לפני שליחה ידנית.",
+                       "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                       + self.svc.send_cut_detail(f"sendref:d{r['id']}"),
                        f"sendunk-draft:{r['id']}", _iso(self.svc.clock())))
             self.svc.audit("system", "send_unknown", {"draft": r["id"]})
 
@@ -1705,19 +1729,30 @@ class ConversationInbox:
         now = self.svc.clock()
         if not self._claim_draft(draft_id):
             return False   # critic סבב 40: אישור ו-flush במקביל / ריצה אחרת — רק אחד שולח
+        pend = self.svc._log_out_begin(cust["id"], msg, now, f"sendref:d{draft_id}")   # מנהל 775: «בדרך»
         try:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
+            self.svc._log_out_abort(pend)
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             # הכרעת ראש צוות 8.12: לבעל העסק (כרטיס + audit) בלי שמות ספקים; השמות — ביומן השרת בלבד
             safe = owner_safe(str(e))
-            self._drop_approved(draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {safe[:160]}",
-                                intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
-                                body=f"הטיוטה לא נשלחה: {safe[:160]}{RESEND_HINT}")
+            dropped = self._drop_approved(
+                draft_id, cust, SEND_ERROR_BY, f"שגיאת שליחה: {safe[:160]}",
+                intent="send_error", expect="sending", card_mid=send_error_card_mid(draft_id),
+                body=f"הטיוטה לא נשלחה: {safe[:160]}{RESEND_HINT}")
+            if not dropped:
+                # מנהל 777 (מבקר 516 · PPPPPPPPPP): הקריאה האיטית כבר סומנה send_unknown ונפתח כרטיס «נמסר לספק»;
+                # עכשיו ידוע שלא יצאה (סירוב ספק) / אין עוד רישום שנמסרה (שגיאה אחרת) ⇒ הכרטיס מתעדכן בהתאם.
+                self.svc._send_cut_card_refused(
+                    f"sendunk-draft:{draft_id}", f"sendref:d{draft_id}",
+                    ("שליחת תשובה ללקוח נקטעה באמצע, " + SEND_CUT_REFUSED_HE) if isinstance(e, IntegrationError)
+                    else ("שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא תישלח שוב אוטומטית. "
+                          + SEND_CUT_CHECK_HE), {"draft": draft_id}, refused=isinstance(e, IntegrationError))
             logging.getLogger("gabi.sms").warning("draft_send_error %s: %s", draft_id, internal_error(e)[:500])
             self.svc.audit("system", "draft_send_error", {"draft": draft_id, "error": safe[:200]})
             return False
-        self.svc._log_out(cust["id"], msg, mid, now)
+        self.svc._log_out(cust["id"], msg, mid, now, pend)
         # מנהל 469: השליחה נתקעה מעל CLAIM_STALE ⇒ _recover_stuck_drafts כבר סימן send_unknown ופתח לבעל העסק
         # כרטיס «נקטעה, בדקו ביומן היוצאים» — ואז השליחה חזרה בהצלחה. הסימון נשאר בלי תנאי (ההודעה יצאה —
         # זו האמת), אבל מעבר send_unknown ⇒ sent_dry_run נתפס קודם ומוריד את הכרטיס (אחרת בעל העסק בודק/שולח ידנית).

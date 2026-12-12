@@ -18,7 +18,8 @@ def _draft(svc, fake_gi, text):
 
 def test_allowlist_exact():
     assert set(_CARD_TAGS) == {"paid_foreign_currency", "owner_hold_money", "hard_pause_money",
-                               "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text"}
+                               "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
+                               "language_barrier", "payment_failed"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):

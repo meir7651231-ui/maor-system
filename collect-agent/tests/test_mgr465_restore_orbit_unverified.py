@@ -87,9 +87,13 @@ def test_token_minted_before_restore_rejected(svc, clock, tmp_path):
 
 def test_unlinked_business_restore_unchanged(svc, clock, tmp_path):
     """עסק שלא מקושר לאורביט: אין זכאות ⇒ השחזור לא נוגע במנוי ואין שורת אורביט בהודעה."""
+    import os
+    from pathlib import Path
     box = SecretBox.from_spec(f"k1:{generate_key()}")
     svc.sync()
     bk = create_backup(svc.db.conn, tmp_path / "b.gbk", box)
+    # מנהל 748: יומן שלילות קיים (ריק) — בלי קובץ הכרטיס מזהיר על סוד-המסירה של אורביט, וזה לא מה שנבדק כאן
+    Path(os.environ["REVOCATION_LEDGER"]).touch()
     s2 = CollectService(svc.s, DB(str(restore_backup(bk, tmp_path / "r.db", box))), gi=svc.gi, clock=clock)
     body = s2.db.one("SELECT body FROM messages WHERE intent='restore_hold'")["body"]
     assert "אורביט" not in body

@@ -8,6 +8,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
@@ -33,7 +34,7 @@ from .config import SafetyError, Settings
 from .db import DB, token_hash
 from .greeninvoice import AS_OF, GreenInvoiceClient, Invoice, issued_in_far_future
 from .inbox import source_wording
-from .integrations.base import IntegrationError
+from .integrations.base import MALFORMED_RUN, IntegrationError
 from .integrations.sources import (
     SOURCE_SYSTEMS,
     CreditAmbiguous,
@@ -46,14 +47,20 @@ from .policy import (
     HOLD_HE,
     LANDING_HOLDS,
     MAX_REMINDERS_PER_INVOICE,
+    NEGLIGIBLE_BALANCE_AGOROT,
     OWNER_HOLDS,
     RETENTION_DAYS,
+    SEND_CUT_CHECK_HE,
+    SEND_CUT_REFUSED_HE,
+    SEND_CUT_SHORT_HE,
+    SEND_CUT_SHORT_REFUSED_HE,
     TZ,
     Policy,
     amount_outlier,
     customer_blocked,
     gap_ok,
     invoice_too_old,
+    negligible_balance,
 )
 from .security import clean_client_name, customer_doc_number
 from .sms_push import inforu_dlr_url
@@ -72,10 +79,23 @@ SHARED_CONTACT_HOLD = "shared_contact_hold"
 # סיבה נפרדת לתצוגה; ההתנהגות זהה (opted_out=1 ⇒ אין שליחה).
 INHERITED_OPTOUT = "inherited_optout"
 AMOUNT_CHECK = "amount_check"   # הפעלה 123: סכום חריג ⇒ אישור מפורש (לא חסימה קשה)
-HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack"}
+HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack",
+               "business_name_invalid"}
 # מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
 # לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
 BIZ_NAME_ACK = "business_name_ack"
+# מנהל 734: שם העסק הנוכחי לא עובר את בדיקות ההגדרות של היום ⇒ חסימה קשה, עם סיבה משלה (לא «compliance»):
+# כך התזכורות האלה — ורק הן — נבנות מחדש ברגע שהשם מתוקן (`_release_name_blocks`).
+NAME_BLOCK = "business_name_invalid"
+NAME_BLOCK_HE = ("שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם) — תקנו אותו בהגדרות, "
+                 "והתזכורת תיבנה מחדש בתכנון הבא")
+# מנהל 735 («הבא» 1א של 734): כרטיס אחד + מייל אחד לבעל העסק כשהשם שלו נחסם — בלי זה עסק שלא נכנס לא ידע
+# שכל ההודעות ללקוחות נעצרו. בלי השם עצמו בנוסח (הוא הפסול: קישור / תווים בלתי-נראים / כותרת מייל).
+NAME_BLOCK_CARD = "business_name_blocked"
+NAME_BLOCK_EMAIL_MAX_TRIES = 7   # מנהל 736: ניסיון ראשון + עד 6 חוזרים (אחד ביום), ואז עוצרים
+NAME_BLOCK_CARD_HE = ("שם העסק שמוגדר אצלכם לא עובר את בדיקות ההגדרות של היום (למשל כתובת אתר בתוך השם), ולכן גבי "
+                      "לא שולחת עכשיו שום הודעה ללקוחות: תזכורות, תשובות והצעות פריסה ממתינות. היכנסו להגדרות, "
+                      "תקנו את שם העסק ושמרו — התזכורות ייבנו מחדש עם השם המתוקן והכרטיס הזה ייסגר לבד.")
 # מנהל 609: אישור תזכורת שה-payload שלה פגום — זהה ל-REMINDER_CORRUPT ב-web/src/api.ts וב-app/ui.html
 REMINDER_CORRUPT_HE = "נתוני התזכורת פגומים — היא בוטלה ולא תישלח. התכנון הבא ייצור תזכורת חדשה"
 
@@ -293,17 +313,19 @@ _NOT_PENDING_HE = {
     "sending": "התזכורת כבר אושרה, והיא בשליחה",
     "sent_dry_run": "התזכורת כבר אושרה ונשלחה",
     "sent": "התזכורת כבר אושרה ונשלחה",
-    "send_unknown": "התזכורת כבר אושרה. השליחה נקטעה באמצע, בדקו ביומן היוצאים",
+    "send_unknown": f"התזכורת כבר אושרה. {SEND_CUT_SHORT_HE}",
     "rejected": "התזכורת כבר נדחתה",
     "cancelled": "התזכורת בוטלה (החשבונית נסגרה או השתנתה)",
 }
 
 
-def _not_pending(status: str, action: str, who=None) -> ValueError:
+def _not_pending(status: str, action: str, who=None, *, not_sent: bool = False) -> ValueError:
     """סירוב להכרעה על תזכורת שכבר הוכרעה: נוסח בעברית בלי קוד סטטוס גולמי.
     action = "approve" / "reject". אותה הכרעה שוב ⇒ AlreadyDecided (הממשק מציג «כבר…»).
     מנהל 456 (מבקר 280ℹ️ — 275 חלקי): who = פונקציה שמקבלת את הנוסח ומוסיפה «— על ידי X ב-D.M HH:MM»."""
     he = _NOT_PENDING_HE.get(status, "התזכורת כבר לא ממתינה להכרעה")
+    if not_sent and status == "send_unknown":   # מנהל 778: הספק סירב ⇒ לא שולחים את בעל העסק ליומנים
+        he = f"התזכורת כבר אושרה. {SEND_CUT_SHORT_REFUSED_HE}"
     if who is not None:
         he = who(he)
     if action == "approve" and status in _APPROVED_STATES:
@@ -365,6 +387,8 @@ _OWNER_ONLY_NOTICES = {
     "inherited_optout": "רק בעל העסק מכריע אם הלקוח שקיבל חשבונית מפרטי קשר שביקשו הסרה הוא אדם אחר.",
     # מנהל 658 (KKKKKKK): «טופל» של עובד/ת היה מוריד לתמיד את ההכרעה «פרטים חדשים אחרי מספר שגוי — לחדש?»
     "wrong_number_new_contact": "רק בעל העסק מכריע אם לחדש תזכורות לפרטים החדשים אחרי «מספר שגוי».",
+    # מנהל 763: מפתח קבוע לסימון ⇒ «טופל» של עובד/ת היה מסתיר לתמיד את השאלה «סומנה שולם בטעות?» (הביטול — של בעל העסק)
+    "paid_mark_still_open": "רק בעל העסק מכריע אם חשבונית שסומנה «שולם» ועדיין פתוחה במקור סומנה בטעות.",
 }
 _SHARED_CARD_INTENTS = (_SHARED_URGENT_INTENT, "shared_contact_paid_claim", "shared_contact_promise",
                         "shared_contact_plan_request")   # מבקר 233 · 234א
@@ -625,6 +649,32 @@ def csv_not_in_source_text(number: str, label: str) -> str:
             f"ב{label}.")
 
 
+PAID_MARK_STILL_OPEN_DAYS = 3   # מנהל 763: «שולם» ידני שהמקור עדיין מציג כפתוח — אחרי כמה ימים שואלים את בעל העסק
+
+
+# מנהל 768: סימון ב-messages.payload — הכרטיס ירד לבד (לא «טופל» של בעל העסק) ⇒ מותר לפתוח אותו מחדש
+_NEGLIGIBLE_AUTO_RESOLVED = '{"auto_resolved": true}'
+_CARD_AUTO_RESOLVED = _NEGLIGIBLE_AUTO_RESOLVED   # מנהל 769: אותו סימון גם לכרטיסי התאריך (אין מועד / ישנה)
+
+
+def negligible_balance_text(number: str, name: str | None, amount_agorot: int, currency: str | None) -> str:
+    """מנהל 765 (מבקר 340🟡 ZZ): כרטיס לבעל העסק על יתרה זניחה — טהור."""
+    cur = currency or "ILS"
+    return (f"בחשבונית {number} ({name or 'לקוח'}) נשארה יתרה פתוחה של {templates.fmt_amount(amount_agorot, cur)} — "
+            "כנראה שארית עיגול. גבי לא שולחת תזכורת על יתרה של פחות מ-"
+            f"{templates.fmt_amount(NEGLIGIBLE_BALANCE_AGOROT, cur)}. אם זו שארית — סגרו את החשבונית במערכת "
+            "החשבוניות, או סמנו אותה «שולם» בטבלת החובות. אם הסכום שגוי — תקנו אותו במערכת החשבוניות, "
+            "והתזכורת תוכן לאישורכם.")
+
+
+def paid_mark_still_open_text(number: str, days: int, label: str) -> str:
+    """מנהל 763 (מבקר 326ℹ️): כרטיס לבעל העסק — טהור, בלי סכום/פרטי לקוח מעבר למספר."""
+    return (f"חשבונית {number} סומנה אצלכם «שולם» לפני {days} ימים, וב{label} היא עדיין פתוחה. "
+            f"הכסף נכנס? סגרו אותה גם ב{label} (למשל הפקת קבלה), כדי שהרישומים יתאימו. "
+            "סומנה בטעות? בטבלת החובות לחצו «↺ בטל סימון «שולם»» — היא תחזור לגבייה, ותזכורת תוכן לאישורכם. "
+            "עד אז היא נשארת סגורה אצל גבי ולא נשלחות עליה תזכורות.")
+
+
 def api_from_previous_text(number: str, old: str, new: str) -> str:
     """מנהל 495 (מבקר 311🟡 S): כרטיס לבעל העסק אחרי מעבר בין שני ספקי API — טהור, בלי סכום/פרטי לקוח."""
     return (f"חשבונית {number} הגיעה מ{old} (לפני המעבר ל{new}), ו{new} לא מכיר אותה — אז גבי לא יכולה לוודא "
@@ -685,6 +735,10 @@ class CollectService:
         self._sources: dict[str, InvoiceSource] = {source_provider(gi): gi} if gi is not None else {}
         self._source_factory = source_factory
         self.gi = gi
+        # מנהל 752 (מבקר 496): סדר הסנכרונים המקבילים — ראו `sync`
+        self._sync_gate = threading.RLock()
+        self._sync_seq = 0
+        self._sync_ingested = 0
         self.policy = Policy(frozenset(settings.holidays))
         self.clock = clock or (lambda: datetime.now(TZ))
         if gi is not None and settings.source_system != source_provider(gi):
@@ -820,6 +874,7 @@ class CollectService:
             self.sender = build_dry_sender(new) if not self.sender.sent else \
                 _rebuild_keep_log(self.sender, new)
         self._release_name_ack_holds()
+        self._release_name_blocks()
         self.audit(actor, "settings_updated", {"fields": keys})
         self._notify_sensitive_settings(old_s, new, actor)
         return self.settings_view()
@@ -828,6 +883,120 @@ class CollectService:
         """מנהל 565: שם העסק הנוכחי סומן כפרסומי ועוד לא אושר במפורש."""
         from . import settings_api
         return settings_api.promo_needs_ack(self.db, self.s.business_name)
+
+    def business_name_blocked(self) -> str | None:
+        """מנהל 734 (ℹ️ של 733): שם העסק הנוכחי נכשל בבדיקות ההגדרות של היום ⇒ הסיבה; None ⇒ תקין.
+        השם פותח כל SMS והוא שם השולח במייל. שם שנשמר לפני שבדיקה נוספה (דומיין חשוף, 733) או שהגיע מהסביבה
+        המשיך לצאת ללקוחות — נמדד: «פיצה noga.live: שלום דנה…». עכשיו: תזכורת חדשה נחסמת (compliance), תזכורת
+        שממתינה / אושרה לא מאושרת ולא יוצאת, ו-`gate` עוצר תשובות והצעות פריסה, עד שהשם מתוקן בהגדרות."""
+        from . import settings_api
+        return settings_api.business_name_error(self.s.business_name)
+
+    def _release_name_blocks(self) -> int:
+        """מנהל 734: השם תוקן (בהגדרות או בסביבה) ⇒ תזכורות שנחסמו בגללו מבוטלות, והתכנון בונה אותן מחדש
+        באותה רשומה עם השם התקין (כמו שלב שבוטל). כל עוד השם פסול — לא נוגעים."""
+        if self.business_name_blocked():
+            return 0
+        self._resolve_name_blocked_notice()
+        n = self.db.update("UPDATE reminders SET status='cancelled' WHERE status='pending_approval' "
+                           "AND block_reason=?", (NAME_BLOCK,))
+        if n:
+            self.audit("system", "business_name_block_released", {"reminders": n})
+        return n
+
+    def _name_block_key(self) -> str:
+        return "name_blocked:" + hashlib.sha256(str(self.s.business_name).encode("utf-8", "replace")).hexdigest()[:16]
+
+    def _notify_name_blocked(self) -> bool:
+        """מנהל 735 («הבא» 1א של 734): שם העסק נחסם ⇒ כרטיס «דורש טיפול שלך» אחד + מייל אחד לבעל העסק.
+        פעם אחת לכל שם פסול (המפתח = גיבוב השם, לא תלוי ב-needs_owner ⇒ «טופל» ידני לא מחזיר את הכרטיס בכל
+        תכנון). השם תוקן ⇒ `_resolve_name_blocked_notice` סוגר את הכרטיס ומשחרר את המפתח, כך שחסימה חוזרת
+        (אותו שם חזר מהסביבה) מתריעה שוב. הנוסח בלי השם עצמו ובלי פרטי לקוח. מחזיר True כשנוצר כרטיס."""
+        if not self.business_name_blocked():
+            return False
+        key = self._name_block_key()
+        card = self.db.one("SELECT needs_owner FROM messages WHERE intent=? AND message_id=?", (NAME_BLOCK_CARD, key))
+        if card:
+            if card["needs_owner"]:
+                self._retry_name_blocked_email(key)
+            return False
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)",
+                  (NAME_BLOCK_CARD_HE, NAME_BLOCK_CARD, key, _iso(self.clock())))
+        self.audit("system", "business_name_blocked_notice", {"key": key})
+        self._email_owner_name_blocked()
+        return True
+
+    def _retry_name_blocked_email(self, key: str) -> str | None:
+        """מנהל 736 («הבא» 1א של 735): המייל «השם נחסם» נכשל אצל הספק ⇒ ניסיון חוזר **פעם ביום** (יום קלנדרי,
+        שעון העסק), עד שנשלח או עד NAME_BLOCK_EMAIL_MAX_TRIES ניסיונות בסך הכול. רק כשהכרטיס עדיין פתוח
+        («טופל» ידני ⇒ בעל העסק כבר יודע). «אין כתובת» / «אין ערוץ» ⇒ נשלח כשהחסר נוסף (מנהל 771).
+        המצב נגזר מה-audit שאחרי רשומת הכרטיס של המפתח הזה. מחזיר את תוצאת הניסיון, או None כשלא נוסה."""
+        notice = self.db.one("SELECT MAX(id) AS id FROM audit WHERE action='business_name_blocked_notice' "
+                             "AND detail=?", (json.dumps({"key": key}, ensure_ascii=False),))
+        if not notice or notice["id"] is None:
+            return None
+        rows = self.db.q("SELECT at, action FROM audit WHERE id>? AND action IN ('name_blocked_email_sent',"
+                         "'name_blocked_email_failed','name_blocked_email_skipped','name_blocked_email_gave_up') "
+                         "ORDER BY id", (notice["id"],))
+        if rows and rows[-1]["action"] == "name_blocked_email_skipped":
+            # מנהל 771 (ℹ️ של 736): המייל דולג כי לא הייתה כתובת תשובות / ערוץ מייל. מה שחסר נוסף בינתיים ⇒
+            # שולחים עכשיו (לא היה ניסיון ⇒ אין המתנה ליום הבא). עדיין חסר ⇒ שקט, בלי audit «דולג» נוסף.
+            # כשל ספק בשליחה הזו נכנס למסלול הרגיל של 736 (פעם ביום, עד התקרה).
+            if (valid_email(clean_email(self.s.email_reply_to or ""))
+                    and getattr(self.sender, "email", None) is not None):
+                return self._email_owner_name_blocked()
+            return None
+        if not rows or rows[-1]["action"] != "name_blocked_email_failed":
+            return None
+        fails = sum(1 for r in rows if r["action"] == "name_blocked_email_failed")
+        if fails >= NAME_BLOCK_EMAIL_MAX_TRIES:
+            self.audit("system", "name_blocked_email_gave_up", {"key": key, "tries": fails})
+            return None
+        last = _dt(rows[-1]["at"])
+        if last is not None and last.date() >= self.clock().date():
+            return None
+        return self._email_owner_name_blocked()
+
+    def _resolve_name_blocked_notice(self) -> None:
+        rows = self.db.q("SELECT id, needs_owner FROM messages WHERE intent=? AND message_id LIKE 'name_blocked:%'",
+                         (NAME_BLOCK_CARD,))
+        if not rows:
+            return
+        for r in rows:   # המפתח משתחרר ⇒ אותו שם פסול שיחזור יתריע שוב
+            self.db.x("UPDATE messages SET needs_owner=0, message_id=? WHERE id=?", (f"name_ok:{r['id']}", r["id"]))
+        if any(r["needs_owner"] for r in rows):
+            self.audit("system", "business_name_blocked_notice_resolved", {})
+
+    def _email_owner_name_blocked(self) -> str:
+        """מייל אחד לבעל העסק (כתובת התשובות), דרך send_owner (לא נספר כפנייה ללקוח; DryRunSender עד אישור ספק).
+        **בלי שם העסק** — לא בנושא ולא בגוף: הוא הפסול. אין כתובת / אין ערוץ / כשל ספק ⇒ audit בלבד."""
+        to = clean_email(self.s.email_reply_to or "")
+        if not valid_email(to) or getattr(self.sender, "email", None) is None:
+            self.audit("system", "name_blocked_email_skipped",
+                       {"reason": "no_owner_address" if not valid_email(to) else "no_email_channel"})
+            return "skipped"
+        msg = Message("email", to,
+                      "שלום,\n\n" + NAME_BLOCK_CARD_HE + "\n\n"
+                      f"לכניסה: {self.s.public_base_url}/app/\n\n"
+                      "המייל נשלח פעם אחת. הוא לא כולל את שם העסק ולא פרטי לקוחות.",
+                      subject="גבי: ההודעות ללקוחות נעצרו — צריך לתקן את שם העסק")
+        send = getattr(self.sender, "send_owner", None) or self.sender.send
+        # שם השולח במייל (From) = שם העסק ⇒ במייל הזה בלבד הוא יוצא בלי שם תצוגה (כתובת בלבד), ומוחזר מיד אחריו
+        adapter = self.sender.email
+        had = getattr(adapter, "from_name", None)
+        try:
+            if had:
+                adapter.from_name = ""
+            mid = send(msg)
+        except IntegrationError as e:
+            self.audit("system", "name_blocked_email_failed", {"error": str(e)[:300]})
+            return "failed"
+        finally:
+            if had:
+                adapter.from_name = had
+        self.audit("system", "name_blocked_email_sent", {"message": mid})
+        return "sent"
 
     def _release_name_ack_holds(self) -> None:
         """טיוטות שהמתינו לאישור השם משתחררות (חוזרות לאישור רגיל) כשהשם כבר לא צריך אישור."""
@@ -1244,6 +1413,7 @@ class CollectService:
                              if i.status == 0 and i.amount_agorot > 0}
         self._api_contact_idx = None   # מנהל 497
         self._api_join_noted = False
+        marked_open: list[dict] = []   # מנהל 763
         for inv in invoices:
             if _missing_doc_id(inv.external_id):
                 # critic סבב 43: מסמך בלי מזהה (id=null ב-GI, doc_uuid חסר ב-EZcount) ⇒ "" / "ezcount:" /
@@ -1277,6 +1447,13 @@ class CollectService:
                 self.audit("system", "restore_hold_pending_applied", {"customer": cid})
             reopened = None
             was_open = None
+            if source != "csv":
+                # מנהל 763 (מבקר 326ℹ️): «שולם» ידני שהמקור עדיין מציג כפתוח — נאסף, הכרטיס אחרי הלולאה
+                mk = self.db.one("SELECT id, number, owner_paid_at FROM invoices WHERE external_id=? "
+                                 "AND status='closed' AND owner_paid_at IS NOT NULL AND purged_at IS NULL",
+                                 (inv.external_id,))
+                if mk:
+                    marked_open.append(dict(mk))
             if source == "csv":
                 self._csv_contact_moved(inv, cid)
                 reopened = self.db.one("SELECT id, adopted_from FROM invoices WHERE external_id=? "
@@ -1300,6 +1477,9 @@ class CollectService:
                 "VALUES(?,?,?,?,?,?,?,?, 'open', ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(external_id) DO UPDATE SET amount_agorot=excluded.amount_agorot, "
                 "currency=COALESCE(NULLIF(excluded.currency,''), invoices.currency), "
+                # מנהל 769: תאריך הנפקה שתוקן במקור (2016 ⇒ 2026) לא התעדכן אף פעם ⇒ «ישנה מ-3 שנים» נשאר לתמיד,
+                # גם אחרי שבעל העסק עשה מה שהכרטיס מבקש. מקור בלי תאריך הנפקה לא מוחק תאריך ידוע.
+                "issued=COALESCE(excluded.issued, invoices.issued), "
                 # מועד שבעל העסק תיקן ברשימת הפתוחות (due_owner_at) לא נדרס בסנכרון, וגם לא חוזר ל«מוערך»
                 "due=CASE WHEN invoices.due_owner_at IS NOT NULL THEN invoices.due ELSE excluded.due END, "
                 "due_estimated=CASE WHEN invoices.due_owner_at IS NOT NULL THEN 0 "
@@ -1348,6 +1528,7 @@ class CollectService:
         held = self._hold_for_credit_review(review)
         if no_id:
             self._notify_docs_without_id(no_id)
+        self._notify_paid_mark_still_open(marked_open, provider or source)   # מנהל 763
         closed = 0
         if not full:
             self.audit("system", "import", {"source": source, "rows": len(seen)})
@@ -1378,8 +1559,12 @@ class CollectService:
             self.audit("system", "invoices_cancelled_at_source", {"invoices": len(cancelled)})
         if source != "csv":
             self._resolve_mass_vanish()
+            self._resolve_paid_mark_cards(seen, provider)   # מנהל 763: נסגרה גם במקור ⇒ הכרטיס יורד
             self._flag_csv_unmatched(provider or source, seen)
             self._flag_other_provider(provider or source)
+        self._resolve_negligible_cards()   # מנהל 768: הסכום תוקן / נסגרה במקור ⇒ הכרטיס יורד כבר בסנכרון
+        self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards()   # מנהל 772: כרטיס «סכום חריג» שכבר לא נכון יורד
         self.audit("system", "sync", {"open": len(seen), "closed": closed, "review": held})
         out = {"open": len(seen), "closed": closed}
         if held:
@@ -1940,6 +2125,60 @@ class CollectService:
                   (cust["customer_id"] if cust else None, body, intent, key, _iso(self.clock())))
         self.audit("system", "api_invoice_reopened" if api else "csv_invoice_reopened", {"invoice": iid})
 
+    def _notify_paid_mark_still_open(self, marked: list[dict], provider: str) -> int:
+        """מנהל 763 (מבקר 326ℹ️): בעל העסק סימן «שולם מחוץ למערכת», והמקור ממשיך להחזיר את המסמך כפתוח. לפי התכנון
+        הסנכרון לא פותח אותה — אבל סימון בטעות של חשבונית לא נכונה נשאר שקט לתמיד (החוב ירד מהגבייה ונספר «נגבה»).
+        עכשיו: אחרי `PAID_MARK_STILL_OPEN_DAYS` ימים מהסימון ⇒ כרטיס אחד לסימון (המפתח כולל את רגע הסימון: ביטול
+        וסימון מחדש ⇒ ספירה חדשה). כרטיס שבעל העסק סגר ב«טופל» לא חוזר. רק סנכרון API — קובץ CSV ישן שמציג אותה
+        כפתוחה אינו אות. לא משנה סטטוס, לא פותח חשבונית, לא יוצר תזכורת."""
+        n = 0
+        now = self.clock()
+        label = _src_label(provider)
+        for m in marked:
+            try:
+                days = (now - datetime.fromisoformat(m["owner_paid_at"])).days
+            except (TypeError, ValueError):
+                continue   # זמן סימון לא קריא (naive / פגום) ⇒ לא מנחשים
+            if days < PAID_MARK_STILL_OPEN_DAYS:
+                continue
+            key = f"paid_mark_open:{m['id']}:{m['owner_paid_at']}"
+            if self.db.one("SELECT 1 FROM messages WHERE intent='paid_mark_still_open' AND message_id=?", (key,)):
+                continue
+            cust = self.db.one("SELECT customer_id FROM invoices WHERE id=?", (m["id"],))
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                      "message_id,created_at) VALUES(?,'system','owner',?,'paid_mark_still_open',1,?,?)",
+                      (cust["customer_id"] if cust else None,
+                       paid_mark_still_open_text(m["number"], days, label), key, _iso(now)))
+            self.audit("system", "paid_mark_still_open", {"invoice": m["id"], "days": days})
+            n += 1
+        return n
+
+    def _resolve_paid_mark_cards(self, seen: set | None = None, provider: str | None = None) -> int:
+        """מנהל 763: כרטיס `paid_mark_still_open` יורד לבד כשהשאלה נפתרה — (א) הסימון בוטל (`reopen_invoice`) או
+        הוחלף בסימון אחר; (ב) אחרי סנכרון API **מלא** (`seen` — המזהים שהגיעו פתוחים) המסמך כבר לא פתוח במקור.
+        חשבונית של ספק אחר — העדרה מהסנכרון אינה סגירה ⇒ נשאר. `seen=None` ⇒ רק (א)."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent='paid_mark_still_open' AND message_id IS NOT NULL"):
+            parts = m["message_id"].split(":", 2)
+            try:
+                iid, marked_at = int(parts[1]), parts[2]
+            except (IndexError, ValueError):
+                continue
+            inv = self.db.one("SELECT external_id, status, owner_paid_at FROM invoices WHERE id=?", (iid,))
+            why = None
+            if inv is None or inv["status"] != "closed" or inv["owner_paid_at"] != marked_at:
+                why = "mark_undone"
+            elif seen is not None and inv["external_id"] not in seen \
+                    and (provider is None or _closable_by(provider, inv["external_id"])):
+                why = "closed_at_source"
+            if why is None:
+                continue
+            self.db.x("UPDATE messages SET needs_owner=0 WHERE id=?", (m["id"],))
+            self.audit("system", "paid_mark_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+            n += 1
+        return n
+
     def _in_approved_plan(self, iid: int) -> bool:
         return any(iid in self._plan_invoice_ids(p) for p in self.db.q(
             "SELECT invoice_id, invoice_ids FROM plans WHERE status='approved'"))
@@ -2047,22 +2286,31 @@ class CollectService:
             raise RuntimeError(f"לא הוגדר חיבור ל-{SOURCE_SYSTEMS[self.s.source_system].label} "
                                "(שלב 1: mock בלבד)")
         provider = source_provider(self.gi)
-        self.gi.__dict__["malformed"] = 0
-        self.gi.__dict__["malformed_info"] = []
+        gi = self.gi   # מנהל 752: אותו אובייקט ספק לכל אורך הריצה, גם אם המקור הוחלף בינתיים
+        gi.__dict__["malformed"] = 0
+        gi.__dict__["malformed_info"] = []
+        # מנהל 752 (מבקר 496 · EEEEEEEEEE): המסמכים הפגומים נספרים ברשימה של הריצה הזו (ContextVar), לא במונה
+        # המשותף שעל הספק — סנכרון מקביל שמתחיל מאפס את המונה המשותף, והריצה שכבר משכה הייתה קוראת 0 וסוגרת.
+        malformed_run: list = []
+        run_token = MALFORMED_RUN.set(malformed_run)
+        with self._sync_gate:
+            self._sync_seq += 1
+            seq = self._sync_seq   # סדר תחילת המשיכה: ריצה שהתחילה מאוחר יותר מחזיקה תמונה חדשה יותר
         # הפעלה 121: "היום" של חישוב המועד = שעון השירות (הנפקה רחוקה בעתיד = טעות בשנה)
         as_of_token = AS_OF.set(self.clock().date())
         try:
-            if hasattr(self.gi, "open_debts"):   # ממצא 2.16: החוב אחרי קיזוז זיכויים והמרות 300⇒305
-                net = self.gi.open_debts()
+            if hasattr(gi, "open_debts"):   # ממצא 2.16: החוב אחרי קיזוז זיכויים והמרות 300⇒305
+                net = gi.open_debts()
                 invs, review = net.invoices, net.review
             else:
-                invs, review = list(self.gi.iter_open_invoices()), []
+                invs, review = list(gi.iter_open_invoices()), []
         except Exception as e:
             if is_page_cap(e):   # מנהל 431: כרטיס לבעל העסק — עד היום רק הניטור ידע, והממשק שתק
                 self._notify_sync_page_cap(provider)
             raise
         finally:
             AS_OF.reset(as_of_token)
+            MALFORMED_RUN.reset(run_token)
         self._resolve_sync_page_cap()
         # critic סבב 44: מסמך פגום (סכום/תאריך לא תקין) דולג. ייתכן שזה מסמך פתוח שכבר אצלנו ⇒
         # בסנכרון הזה לא סוגרים כלום (אחרת הוא ייראה «שולם»), ובעל העסק מקבל התראה.
@@ -2076,14 +2324,27 @@ class CollectService:
             if blocked:
                 self.audit("system", "api_sync_blocked", {"docs": blocked, "provider": provider})
                 raise RealDataBlocked(REAL_DATA_MSG)
-        self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
-        bad = self.gi.__dict__.get("malformed", 0)
-        if bad:
-            self._notify_malformed(bad, self.gi.__dict__.get("malformed_info") or [])
-        out = self.ingest(invs, review=review, provider=provider, full=not bad)
-        self._resolve_paid_claims_closed_at_source()   # מבקר 224
-        self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב
-        self._resolve_plan_cards()   # מבקר 237 (plan_amount_changed גם בסנכרון API)
+        bad = len(malformed_run)
+        # מנהל 752: הקליטה עצמה אחת-אחת. ריצה שמשיכתה התחילה **לפני** ריצה שכבר נקלטה מחזיקה תמונה ישנה
+        # (חשבונית חדשה שהריצה המאוחרת קלטה חסרה בה, ו-full=True היה סוגר אותה כ«שולמה»).
+        # מנהל 753 (מבקר 497 · FFFFFFFFFF): תמונה ישנה **לא נקלטת בכלל** — גם full=False היה פותח מחדש חשבונית
+        # שהריצה המאוחרת סגרה כשולמה (הלקוח ששילם חוזר לתור + כרטיס «נפתחה שוב» כוזב), ומחזיר סכום/מועד ישנים.
+        # כל מה שיש בה כבר נקלט מהתמונה החדשה יותר; מה שהשתנה מאז ייקלט בסנכרון הבא.
+        with self._sync_gate:
+            if self._sync_ingested > seq:
+                self.audit("system", "sync_stale_snapshot", {"provider": provider, "skipped": len(invs)})
+                n = self.db.one("SELECT COUNT(*) AS n FROM invoices WHERE status='open'")["n"]
+                return {"open": n, "closed": 0}
+            # מנהל 754: שם העסק מהפרופיל וכרטיס המסמכים הפגומים — רק לריצה שנקלטת, ובתוך הנעילה. ריצה ישנה
+            # הייתה דורסת שם עסק שהריצה החדשה כבר אימצה, ופותחת כרטיס «מסמכים פגומים» על מסמך שכבר תוקן במקור.
+            self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
+            if bad:
+                self._notify_malformed(bad, malformed_run)
+            out = self.ingest(invs, review=review, provider=provider, full=not bad)
+            self._sync_ingested = max(self._sync_ingested, seq)
+            self._resolve_paid_claims_closed_at_source()   # מבקר 224
+            self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב
+            self._resolve_plan_cards()   # מבקר 237 (plan_amount_changed גם בסנכרון API)
         return out
 
     CREDIT_REVIEW = "credit_review"
@@ -2168,6 +2429,7 @@ class CollectService:
         from . import csv_import
         from .morning import CSV_LAST_IMPORT_KEY
         res = csv_import.parse(raw, today=self.clock().date())
+        aliases = self._csv_leading_zero_aliases(res)   # מנהל 743 (מבקר 489)
         if not self.s.real_data_allowed:
             # גבי משפט (שער בטא 4): גם שורות **זיכוי** (968e9ee: «(500)»/«500-») נושאות שם/טלפון/מייל ונכנסות
             # ל-ingest — השער חל על כל שורה בקובץ, לא רק על חשבוניות (fail-closed, לא תלוי בשיוך הזיכוי)
@@ -2192,14 +2454,68 @@ class CollectService:
                           (CSV_LAST_IMPORT_KEY, json.dumps(_iso(self.clock())), _iso(self.clock())))
             self.audit(actor, "csv_import", {"rows": len(res.invoices), "errors": len(res.errors),
                                              "credits": len(res.credits), "closed": closed})
+            if aliases:
+                self.audit("system", "csv_number_leading_zero_matched", {"rows": len(aliases)})
         return {"imported": counts["open"], "errors": res.errors, "credits": len(res.credits),
                 "closed": closed, "date_order": res.date_order,
+                # מנהל 743: מספרים שזוהו כחשבונית קיימת למרות אפסים מובילים שונים ⇒ גלוי לבעל העסק
+                "number_aliases": [{"file": k, "existing": v} for k, v in aliases.items()],
                 # מנהל 681 (VVVVVVV): חשבוניות שנקלטו **בלי מועד** (אין עמודת מועד/תאריך מזוהה, או תא ריק) ⇒ לא
                 # תצא עליהן תזכורת. קודם הייבוא דיווח הצלחה ובעל העסק גילה רק מהתראה פר-חשבונית אחרי התכנון.
                 "no_due": [i.number for i in res.invoices if i.due is None],
                 # מנהל 681 → חיבורים: «תאריך תשלום» פורש כמועד (היו ערכים בעתיד) ⇒ שם העמודה, אחרת ""
                 "due_guessed": res.due_guessed,
                 "amount_check": self._csv_amount_check(res.invoices)}
+
+    def _csv_leading_zero_aliases(self, res) -> dict[str, str]:
+        """מנהל 743 (מבקר 489 · YYYYYYYYY): Excel מוחק אפסים מובילים ממספר מסמך («01001» ⇒ «1001»). הזיהוי היה לפי
+        המחרוזת המדויקת ⇒ חשבונית פתוחה שנייה לאותו חוב ⇒ תזכורת על סכום כפול. עכשיו, לפני הקליטה: מספר בקובץ
+        שכולו ספרות, **שאינו קיים** במאגר, ושקיים במאגר מספר **אחד** שכולו ספרות וזהה לו עד כדי אפסים מובילים ⇒
+        השורה מקבלת את המספר הקיים (משנה את `res` במקום). שמרני — לא ממזגים כש:
+          · שני המספרים מופיעים באותו קובץ (שתי חשבוניות נפרדות), או שני מספרים בקובץ מתאימים לאותו קיים;
+          · יש יותר ממספר קיים אחד מתאים;
+          · לשורת חוב / זיכוי: הלקוח של החשבונית הקיימת אינו אותו לקוח (טלפון / מייל / שם).
+        שורת «שולם» (אין בה פרטי לקוח בתוצאת הפענוח) מותאמת לפי המספר בלבד. מחזיר {מספר בקובץ: מספר קיים}."""
+        rows = {i.number: i for i in (*res.invoices, *res.credits)}
+        in_file = set(rows) | set(res.closed)
+        found: dict[str, str] = {}
+        for num in in_file:
+            if not (num.isascii() and num.isdigit()):
+                continue
+            if self.db.one("SELECT 1 FROM invoices WHERE number=?", (num,)):
+                continue
+            cands = [r["number"] for r in self.db.q(
+                "SELECT DISTINCT number FROM invoices WHERE ltrim(number,'0')=? AND number!=?",
+                (num.lstrip("0"), num)) if r["number"].isascii() and r["number"].isdigit()]
+            if len(cands) != 1 or cands[0] in in_file:
+                continue
+            inv = rows.get(num)
+            if inv is not None and not self._csv_alias_same_customer(inv, cands[0]):
+                continue
+            found[num] = cands[0]
+        targets = list(found.values())
+        found = {k: v for k, v in found.items() if targets.count(v) == 1}
+        if found:
+            def fix(i):
+                to = found.get(i.number)
+                return replace(i, number=to, external_id="csv:" + to) if to else i
+            res.invoices[:] = [fix(i) for i in res.invoices]
+            res.credits[:] = [fix(i) for i in res.credits]
+            res.closed[:] = [found.get(n, n) for n in res.closed]
+        return dict(sorted(found.items()))
+
+    def _csv_alias_same_customer(self, inv: Invoice, number: str) -> bool:
+        """האם אחת החשבוניות הקיימות במספר הזה שייכת לאותו לקוח כמו שורת הקובץ — טלפון, מייל או שם מנורמל."""
+        name = self._norm_name(inv.client_name)
+        for c in self.db.q("SELECT c.name, c.phone, c.email FROM invoices i JOIN customers c "
+                           "ON c.id=i.customer_id WHERE i.number=?", (number,)):
+            if inv.client_phone and c["phone"] == inv.client_phone:
+                return True
+            if inv.client_email and (c["email"] or "").lower() == inv.client_email.lower():
+                return True
+            if name and self._norm_name(c["name"] or "") == name:
+                return True
+        return False
 
     def _resolve_paid_claims_closed_at_source(self, customer_id: int | None = None,
                                               action: str = "paid_claim_confirmed_by_source") -> int:
@@ -2610,6 +2926,8 @@ class CollectService:
         if not isinstance(invs, (list, tuple)):
             invs = [invs]
         inv_row = invs[0]
+        if self.business_name_blocked():
+            return [], NAME_BLOCK   # מנהל 734: שם העסק עצמו פסול ⇒ אין נוסח שאפשר לשלוח
         # קישור ההסרה נכנס רק במייל (templates.render_email) ⇒ sent_to מסמן את המייל (מנהל 458)
         unsub = self.unsub_url(self.new_unsub_token(cust["id"], "email", cust["email"]))
         short = self.short_url(inv_row)
@@ -2832,6 +3150,8 @@ class CollectService:
             return "opted_out"
         if channel == "email" and self.email_bounced(to):
             return "email_bounced"
+        if self.business_name_blocked():
+            return "business_name"   # מנהל 734: השם פותח את ה-SMS / שם השולח במייל — פסול ⇒ שום הודעה לא יוצאת
         if self.policy.reason_closed(self.clock()):
             return "outside_window"
         return None
@@ -3018,6 +3338,7 @@ class CollectService:
                     "UPDATE invoices SET due=?, due_estimated=0, due_owner_at=? WHERE id=? AND status='open'",
                     (fixed[iid], now, iid)):
                 done["due_fixed"].append(iid)
+                self._resolve_date_cards(iid)   # מנהל 769: המועד הושלם בגבי ⇒ כרטיס «אין מועד» יורד מיד
             if self.db.update("UPDATE invoices SET open_reviewed_at=? WHERE id=? AND status='open'", (now, iid)):
                 done["confirmed"].append(iid)
             else:
@@ -3029,6 +3350,9 @@ class CollectService:
                 done["already_closed"].append(iid)
                 continue
             self._cancel_invoice(iid, "owner_marked_paid")
+            self._resolve_negligible_cards(iid)   # מנהל 768
+            self._resolve_date_cards(iid)   # מנהל 769
+            self._resolve_amount_check_cards(iid)   # מנהל 772
             # מנהל 591: אותו מסלול כמו «שולם» מהדשבורד — יומן השלילות (שורד שחזור, 579) + כרטיס «שילמתי» (284)
             self._ledger_paid(iid, invs[iid]["external_id"], True, actor)
             self._resolve_paid_claims_closed_at_source(invs[iid]["customer_id"], "paid_claim_confirmed_by_owner")
@@ -3073,6 +3397,9 @@ class CollectService:
                               (now, now, now, iid)):   # critic 157
             raise ValueError("החשבונית כבר לא פתוחה")
         self._cancel_invoice(iid, "owner_marked_paid")
+        self._resolve_negligible_cards(iid)   # מנהל 768: «שולם» על שארית העיגול ⇒ כרטיס «יתרה זניחה» יורד מיד
+        self._resolve_date_cards(iid)   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards(iid)   # מנהל 772
         self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
                                                   "amount_agorot": inv["amount_agorot"]})
@@ -3104,6 +3431,7 @@ class CollectService:
         self._ledger_paid(iid, inv["external_id"], False, actor)
         self._reopen_plans_completed_by_mark(iid, inv["owner_paid_at"])
         self._restore_paid_claims_resolved_by_mark(inv["customer_id"], inv["owner_paid_at"])
+        self._resolve_paid_mark_cards()   # מנהל 763: הסימון בוטל ⇒ כרטיס «עדיין פתוחה במקור» יורד
         return dict(self._invoice(iid))
 
     def _apply_pending_paid_mark(self, external_id: str) -> None:
@@ -3201,6 +3529,11 @@ class CollectService:
         # פנימית לבעל העסק בלבד (לא שליחה ללקוח) ⇒ לפני שער הניסיון/המנוי, כמו ר-10.
         from . import dsr
         dsr.sweep(self)   # בקשות עיון/תיקון/מחיקה: התראה 5 ימים לפני המועד ובאיחור
+        self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
+        self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
+        self._resolve_negligible_cards()   # מנהל 768: כרטיס «יתרה זניחה» שכבר לא נכון יורד (ניקוי פנימי, לא שליחה)
+        self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
+        self._resolve_amount_check_cards()   # מנהל 772
         if not t["active"]:
             return []
         # באג: release_expired_pauses לא נקרא מאף מקום ⇒ "אשלם בחמישי" שלא שולם השהה לנצח
@@ -3337,6 +3670,9 @@ class CollectService:
             if invoice_too_old(r, now.date()):
                 self._notify_too_old(r, cust)   # ר-7: אין שום אוטומציה, רק התראה אחת
                 continue
+            if negligible_balance(r["amount_agorot"]):
+                self._notify_negligible(r, cust)   # מנהל 765 (מבקר 340 ZZ): שארית עיגול ⇒ כרטיס, לא תזכורת
+                continue
             if r["due"]:
                 cands.append(r)
             else:   # critic סבב 25: בלי שום תאריך ⇒ לא מתזמנים, אבל גם לא שותקים
@@ -3467,6 +3803,26 @@ class CollectService:
             return {"id": mid, "done": False, "email_bounce_review": True,
                     "reason": "המיילים ללקוח עדיין מושהים. הכרטיס יורד רק בהכרעה: «המייל באמת חזר — חסום» "
                               "או «הכתובת תקינה — החזר מיילים»."}
+        held = row["intent"] == self.CREDIT_REVIEW and self.db.one(
+            "SELECT c.id FROM messages m JOIN customers c ON c.id=m.customer_id WHERE m.id=? AND c.paused_reason=?",
+            (mid, self.CREDIT_REVIEW))
+        if held and not self.db.one("SELECT 1 FROM invoices WHERE customer_id=? AND status='open'", (held["id"],)):
+            # מנהל 755 (מבקר 499 · HHHHHHHHHH): ההנחיה אומרת «או סגרו את החשבונית אם שולמה» — אבל סגירה במקור + סנכרון
+            # לא שחררו את ההשהיה, והכרטיס נתקע לתמיד. ללקוח בלי אף חשבונית פתוחה אין מה לעצור: «טופל» משחרר את
+            # השהיית credit_review (מותנה בכך שהיא עדיין זו) ויורד כרגיל — אחרת חשבונית עתידית הייתה מושהית בשקט.
+            if self.db.update("UPDATE customers SET paused_reason=NULL WHERE id=? AND paused_reason=?",
+                              (held["id"], self.CREDIT_REVIEW)):
+                self.audit(actor, "credit_review_released", {"customer": held["id"], "message": mid,
+                                                             "reason": "no_open_invoices"})
+            held = None
+        if held:
+            # מנהל 754 (מבקר 498 · GGGGGGGGGG): «טופל» הוריד את הכרטיס וההשהיה נשארה — אין תזכורות, והסנכרון הבא לא
+            # פותח כרטיס חדש (אותו מפתח). כמו 177א/192: כל עוד הלקוח מושהה לבדיקת זיכוי הכרטיס נשאר; הוא יורד
+            # ב«טופל» רק אחרי «חידוש» ללקוח (או סגירת החשבונית). כרטיס זיכוי בלי לקוח (orphan) נסגר כרגיל.
+            self.audit(actor, "owner_message_done_refused", {"message": mid, "reason": "credit_review_paused"})
+            return {"id": mid, "done": False, "credit_review": True,
+                    "reason": "התזכורות ללקוח עדיין עצורות בגלל הקבלה/הזיכוי. בדקו במערכת החשבוניות, ואז «חידוש» "
+                              "בכרטיס הלקוח (או סגרו את החשבונית אם שולמה) — אחר כך אפשר לסמן «טופל»."}
         if row["intent"] in _OWNER_ONLY_NOTICES and not self._actor_is_owner(actor):
             # מבקר 195א: התראת-הביטחון «הגדרות רגישות שונו — ודאו שזה אתם» מיועדת לבעל העסק. עובד/ת שסגר/ה אותה
             # הוריד/ה אותה מ«דורש טיפול שלך» בלי שבעל העסק ראה. עכשיו: בעל העסק בלבד (403 + audit). מנהל 422: גם
@@ -3543,14 +3899,63 @@ class CollectService:
         return any(not linked(o) for o in owners)
 
     def _notify_no_due(self, inv_row, cust) -> None:
-        key = f"nodue:{inv_row['id']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent='no_due_date' AND message_id=?", (key,)):
+        self._date_card("no_due_date", f"nodue:{inv_row['id']}", self._no_due_text(inv_row, cust), inv_row, cust)
+
+    def _date_card(self, intent: str, key: str, text: str, inv_row, cust) -> None:
+        """כרטיס אחד לחשבונית («אין מועד» / «ישנה מ-3 שנים»). מנהל 769: כרטיס פתוח ⇒ הנוסח עוקב אחרי התאריך של
+        עכשיו; כרטיס שירד **לבד** (`_resolve_date_cards`) והבעיה חזרה ⇒ נפתח מחדש — אחרת החשבונית נשארת בלי
+        תזכורת ובלי כרטיס. «טופל» של בעל העסק (בלי הסימון ב-payload) נשאר סופי, כמו קודם."""
+        old = self.db.one("SELECT id, body, needs_owner, payload FROM messages WHERE intent=? AND message_id=? "
+                          "ORDER BY id LIMIT 1", (intent, key))
+        if old:
+            if old["needs_owner"]:
+                if old["body"] != text:
+                    self.db.x("UPDATE messages SET body=? WHERE id=?", (text, old["id"]))
+            elif old["payload"] == _CARD_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", intent, {"invoice": inv_row["id"], "again": True})
             return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                  "message_id,created_at) VALUES(?,'system','owner',?,'no_due_date',1,?,?)",
-                  (cust["id"], self._no_due_text(inv_row, cust), key,
-                   _iso(self.clock())))
-        self.audit("system", "no_due_date", {"invoice": inv_row["id"]})
+                  "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
+                  (cust["id"], text, intent, key, _iso(self.clock())))
+        self.audit("system", intent, {"invoice": inv_row["id"]})
+
+    _DATE_CARD_PREFIX = {"no_due_date": "nodue", "manual_only_old": "old"}
+
+    def _resolve_date_cards(self, only: int | None = None) -> int:
+        """מנהל 769 (המשך 768): כרטיסי «אין מועד תשלום» ו«חשבונית ישנה — טיפול ידני» נפתחו פעם אחת ולא ירדו לבד —
+        גם אחרי שבעל העסק עשה בדיוק מה שהכרטיס מבקש (השלים מועד / תיקן שנה במקור), ואז «גבי לא שולחת עליה
+        תזכורות» סתר תזכורת שנבנתה. עכשיו: החשבונית כבר לא פתוחה / לא קיימת, או שהתנאי של הכרטיס כבר לא מתקיים
+        (יש מועד / כבר לא מעל 3 שנים) ⇒ `needs_owner=0` + audit. עובדות מקומיות בלבד ⇒ נכון לכל מקור. `only` —
+        חשבונית אחת."""
+        n = 0
+        today = self.clock().date()
+        for m in self.db.q("SELECT id, intent, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent IN ('no_due_date','manual_only_old') AND message_id IS NOT NULL"):
+            pre, _, tail = m["message_id"].partition(":")
+            if pre != self._DATE_CARD_PREFIX[m["intent"]] or not tail.isdigit():
+                continue
+            iid = int(tail)
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT status, issued, due FROM invoices WHERE id=?", (iid,))
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif m["intent"] == "no_due_date":
+                if not inv["due"]:
+                    continue
+                why = "date_fixed"
+            elif invoice_too_old(inv, today):
+                continue
+            else:
+                why = "date_fixed"
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (_CARD_AUTO_RESOLVED, m["id"])):
+                self.audit("system", "date_card_resolved", {"message": m["id"], "invoice": iid,
+                                                            "intent": m["intent"], "why": why})
+                n += 1
+        return n
 
     def _no_due_text(self, inv_row, cust) -> str:
         issued = date.fromisoformat(inv_row["issued"]) if inv_row["issued"] else None
@@ -3575,32 +3980,127 @@ class CollectService:
         return out
 
     def _notify_amount_check(self, inv_row, cust, usual: int) -> None:
-        """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה)."""
+        """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה). מנהל 772: כרטיס שירד **לבד** והסכום שוב חריג ⇒
+        נפתח מחדש (נוסח מעודכן); «טופל» של בעל העסק ואישור מפורש של הסכום נשארים סופיים."""
         key = f"amt:{inv_row['id']}:{inv_row['amount_agorot']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (AMOUNT_CHECK, key)):
-            return
         cur = inv_row["currency"]
+        text = (f"לחשבונית {inv_row['number']} ({cust['name'] or 'לקוח'}) סכום "
+                f"{templates.fmt_amount(inv_row['amount_agorot'], cur)} — פי "
+                f"{inv_row['amount_agorot'] // usual} ויותר מהסכום הרגיל של הלקוח "
+                f"({templates.fmt_amount(usual, cur)}). אולי הנקודה העשרונית במקום הלא נכון? "
+                "גבי לא תשלח את התזכורת עד שתאשרו במפורש שהסכום נכון. אם הוא שגוי — "
+                "תקנו אותו במערכת החשבוניות.")
+        old = self.db.one("SELECT id, needs_owner, payload FROM messages WHERE intent=? AND message_id=? "
+                          "ORDER BY id LIMIT 1", (AMOUNT_CHECK, key))
+        if old:
+            if not old["needs_owner"] and old["payload"] == _CARD_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", AMOUNT_CHECK, {"invoice": inv_row["id"], "again": True})
+            return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(?,'system','owner',?,?,1,?,?)",
-                  (cust["id"], f"לחשבונית {inv_row['number']} ({cust['name'] or 'לקוח'}) סכום "
-                   f"{templates.fmt_amount(inv_row['amount_agorot'], cur)} — פי "
-                   f"{inv_row['amount_agorot'] // usual} ויותר מהסכום הרגיל של הלקוח "
-                   f"({templates.fmt_amount(usual, cur)}). אולי הנקודה העשרונית במקום הלא נכון? "
-                   "גבי לא תשלח את התזכורת עד שתאשרו במפורש שהסכום נכון. אם הוא שגוי — "
-                   "תקנו אותו במערכת החשבוניות.", AMOUNT_CHECK, key, _iso(self.clock())))
+                  (cust["id"], text, AMOUNT_CHECK, key, _iso(self.clock())))
         self.audit("system", AMOUNT_CHECK, {"invoice": inv_row["id"]})
+
+    def _resolve_amount_check_cards(self, only: int | None = None, *, confirmed: bool = False) -> int:
+        """מנהל 772 (ה«לידיעה» של 769): כרטיס «סכום חריג» (`amt:{id}:{סכום}`) נפתח פעם אחת ולא ירד לבד — גם אחרי
+        שבעל העסק עשה בדיוק מה שהכרטיס מבקש: תיקן את הסכום במקור, או אישר במפורש שהסכום נכון (ואז «גבי לא תשלח
+        את התזכורת עד שתאשרו» נשאר מעל תזכורת שכבר אושרה), וגם אחרי שהחשבונית נסגרה. עכשיו: החשבונית לא פתוחה /
+        לא קיימת, הסכום שונה מזה שבכרטיס, או שהוא כבר לא חריג מול שאר חשבוניות הלקוח ⇒ `needs_owner=0` + audit,
+        עם סימון «ירד לבד» (מותר לפתוח מחדש). `confirmed` (רק עם `only`, מאישור התזכורת עם confirm_amount) ⇒ יורד
+        בלי הסימון — הכרעת בעל העסק סופית. עובדות מקומיות בלבד ⇒ נכון לכל מקור."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 AND intent=? "
+                           "AND message_id IS NOT NULL", (AMOUNT_CHECK,)):
+            parts = m["message_id"].split(":")
+            if len(parts) != 3 or parts[0] != "amt" or not parts[1].isdigit() or not parts[2].isdigit():
+                continue
+            iid, amount = int(parts[1]), int(parts[2])
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT * FROM invoices WHERE id=?", (iid,))
+            mark = _CARD_AUTO_RESOLVED
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif inv["amount_agorot"] != amount:
+                why = "amount_changed"
+            elif not self._amount_outliers([inv]):
+                why = "not_unusual"
+            elif confirmed and only is not None:
+                why, mark = "confirmed", None
+            else:
+                continue
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (mark, m["id"])):
+                self.audit("system", "amount_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+                n += 1
+        return n
 
     def _notify_too_old(self, inv_row, cust) -> None:
         key = f"old:{inv_row['id']}"
-        if self.db.one("SELECT 1 FROM messages WHERE intent='manual_only_old' AND message_id=?",
-                       (key,)):
+        row = self.db.one("SELECT needs_owner, payload FROM messages WHERE intent='manual_only_old' AND message_id=? "
+                          "ORDER BY id LIMIT 1", (key,))
+        if row is None or (not row["needs_owner"] and row["payload"] == _CARD_AUTO_RESOLVED):
+            # כרטיס חדש / נפתח מחדש (769: בינתיים אולי נבנתה תזכורת על התאריך המתוקן) ⇒ מבטלים את הפעילה
+            self._cancel_invoice(inv_row["id"], "manual_only_old")
+        self._date_card("manual_only_old", key, self._too_old_text(inv_row, cust), inv_row, cust)
+
+    def _notify_negligible(self, inv_row, cust) -> None:
+        """מנהל 765 (מבקר 340🟡 ZZ): חשבונית פתוחה עם יתרה מתחת ליחידת מטבע אחת (0.01 ₪ / 0.50 ₪ — שארית עיגול
+        מהמקור) קיבלה תזכורת «חשבונית 1001 ע"ס 0.01 ₪ טרם סומנה כשולמה». עכשיו: לא נכנסת לתזכורת (גם לא מאוחדת),
+        תזכורת פעילה שכוללת אותה מבוטלת (הנוסח כבר לא נכון; התכנון בונה מחדש על השאר), וכרטיס אחד לחשבונית
+        לבעל העסק. לא סוגרת את החשבונית ולא משנה סכום — ההכרעה אצל בעל העסק, במקור."""
+        self._cancel_invoice(inv_row["id"], "negligible_balance")
+        key = f"tiny:{inv_row['id']}"
+        text = negligible_balance_text(inv_row["number"], cust["name"], inv_row["amount_agorot"], inv_row["currency"])
+        old = self.db.one("SELECT id, body, needs_owner, payload FROM messages WHERE intent='negligible_balance' "
+                          "AND message_id=? ORDER BY id LIMIT 1", (key,))
+        if old:
+            # מנהל 768 (מבקר 509 NNNNNNNNNN): כרטיס פתוח ⇒ הנוסח עוקב אחרי היתרה של עכשיו (0.50 ⇒ 0.30). כרטיס שירד
+            # **לבד** (הסכום תוקן / נסגרה) והיתרה שוב זניחה ⇒ נפתח מחדש — אחרת החשבונית נשארת בלי תזכורת ובלי כרטיס.
+            # «טופל» של בעל העסק (בלי הסימון ב-payload) נשאר סופי, כמו קודם.
+            if old["needs_owner"]:
+                if old["body"] != text:
+                    self.db.x("UPDATE messages SET body=? WHERE id=?", (text, old["id"]))
+            elif old["payload"] == _NEGLIGIBLE_AUTO_RESOLVED:
+                self.db.x("UPDATE messages SET needs_owner=1, body=?, payload=NULL, created_at=? WHERE id=?",
+                          (text, _iso(self.clock()), old["id"]))
+                self.audit("system", "negligible_balance", {"invoice": inv_row["id"], "again": True,
+                                                            "amount_agorot": inv_row["amount_agorot"]})
             return
-        self._cancel_invoice(inv_row["id"], "manual_only_old")
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                  "message_id,created_at) VALUES(?,'system','owner',?,'manual_only_old',1,?,?)",
-                  (cust["id"], self._too_old_text(inv_row, cust), key,
-                   _iso(self.clock())))
-        self.audit("system", "manual_only_old", {"invoice": inv_row["id"]})
+                  "message_id,created_at) VALUES(?,'system','owner',?,'negligible_balance',1,?,?)",
+                  (cust["id"], text, key, _iso(self.clock())))
+        self.audit("system", "negligible_balance", {"invoice": inv_row["id"],
+                                                    "amount_agorot": inv_row["amount_agorot"]})
+
+    def _resolve_negligible_cards(self, only: int | None = None) -> int:
+        """מנהל 768 (מבקר 509🟡 NNNNNNNNNN): כרטיס «יתרה זניחה» נפתח פעם אחת ולא ירד לבד — גם אחרי שבעל העסק עשה
+        בדיוק מה שהכרטיס מבקש: תיקן את הסכום במקור (ואז הכרטיס «גבי לא שולחת תזכורת» סתר תזכורת שנבנתה על הסכום
+        החדש) או סגר את החשבונית. עכשיו: החשבונית כבר לא פתוחה / לא קיימת, או שהיתרה כבר לא זניחה ⇒ `needs_owner=0`
+        + audit. עובדות מקומיות בלבד (סטטוס וסכום ב-DB) ⇒ נכון לכל מקור, גם CSV. `only` — חשבונית אחת."""
+        n = 0
+        for m in self.db.q("SELECT id, message_id FROM messages WHERE needs_owner=1 "
+                           "AND intent='negligible_balance' AND message_id IS NOT NULL"):
+            try:
+                iid = int(m["message_id"].split(":", 1)[1])
+            except (IndexError, ValueError):
+                continue
+            if only is not None and iid != only:
+                continue
+            inv = self.db.one("SELECT status, amount_agorot FROM invoices WHERE id=?", (iid,))
+            if inv is None or inv["status"] != "open":
+                why = "not_open"
+            elif not negligible_balance(inv["amount_agorot"]):
+                why = "amount_changed"
+            else:
+                continue
+            if self.db.update("UPDATE messages SET needs_owner=0, payload=? WHERE id=? AND needs_owner=1",
+                              (_NEGLIGIBLE_AUTO_RESOLVED, m["id"])):
+                self.audit("system", "negligible_card_resolved", {"message": m["id"], "invoice": iid, "why": why})
+                n += 1
+        return n
 
     @staticmethod
     def _too_old_text(inv_row, cust) -> str:
@@ -3709,6 +4209,9 @@ class CollectService:
             if dr["intent"] == "wrong_person" or (addr and addr in blocked):
                 if mid:
                     third_mids.add(mid)
+                # מנהל 776: טיוטה לזר שהשליחה שלה נקטעה באמצע — אין לה message_id, רק שורת «בדרך» (מנהל 775)
+                # עם `sendref:d<id>`. גם היא התכתבות עם צד שלישי ⇒ לא נמסרת, כמו שורת ה-'out'.
+                third_mids.add(f"sendref:d{dr['id']}")
                 continue
             drafts.append(dr)
         raw_msgs = []
@@ -3716,7 +4219,7 @@ class CollectService:
                            "payload FROM messages WHERE customer_id=? ORDER BY id", (customer_id,)):
             m = dict(r)
             payload = m.pop("payload") or ""
-            if m.pop("message_id") in third_mids and m["direction"] == "out":
+            if m.pop("message_id") in third_mids and m["direction"] in ("out", self.OUT_PENDING):
                 continue
             m["_third"] = m["intent"] == "wrong_person" or (
                 m["direction"] == "in" and payload == compliance.THIRD_PARTY_PAYLOAD)
@@ -3769,6 +4272,12 @@ class CollectService:
                 m["body"] = self._EXPORT_OWNER_NOTE
                 review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"], "hidden": True,
                                    "owner_note": True, "note": self._EXPORT_OWNER_NOTE_REVIEW}
+            # מנהל 776: שורת «בדרך» שנשארה אחרי נפילה (מנהל 775) — מידע על הלקוח, נמסרת; אבל היא לא הודעה
+            # שנשלחה בוודאות ⇒ הסבר בעברית על השורה + «לבדוק לפני מסירה» (בעל העסק בודק ביומן של הספק).
+            elif m["direction"] == self.OUT_PENDING:
+                m["note"] = self._EXPORT_PENDING_NOTE
+                review[m["id"]] = {"message_id": m["id"], "created_at": m["created_at"],
+                                   "pending": True, "note": self._EXPORT_PENDING_REVIEW}
             messages.append(m)
         plans_ = [dict(r) for r in self.db.q(
             "SELECT id,invoice_id,installments,status,created_at FROM plans WHERE customer_id=? "
@@ -3808,6 +4317,10 @@ class CollectService:
                 "note": "ייצוא לפי בקשת עיון (סעיף 13). מפתחות גישה, כרטיסים משותפים עם לקוחות אחרים "
                         "ופרטים של צד שלישי (מי שענה «מספר שגוי») אינם כלולים. בקשות הפרטיות של הלקוח/ה "
                         "(privacy_requests) כלולות בלי ההערה הפנימית של העסק."}
+
+    _EXPORT_PENDING_NOTE = "ההודעה נמסרה לספק השליחה, אבל לא התקבל אישור שיצאה (השליחה נקטעה באמצע)."
+    _EXPORT_PENDING_REVIEW = ("הודעה שנמסרה לספק ולא התקבל אישור שיצאה (שליחה שנקטעה באמצע). בדקו ביומן ההודעות "
+                              "של ספק ה-SMS/המייל אם יצאה, לפני מסירת העיון.")
 
     _EXPORT_OWNER_NOTE = "הערה פנימית של בעל העסק — התוכן לא נמסר בעיון."
     _EXPORT_OWNER_NOTE_REVIEW = ("הערה פנימית שלכם (סימון/עצירת מחיקה) — הוסתרה בקובץ. אם אין בה פרטים על אנשים "
@@ -3882,7 +4395,8 @@ class CollectService:
 
     # מנהל 429 (מבקר 259🟡): ייצוא עסקי מלא — TERMS §9 / DPA 4.3 «30 יום לייצוא», «היומן מיוצא לעסק לפני המחיקה».
     # רשימת טבלאות קבועה (SQL קבוע, בלי שמות דינמיים מקלט); עמודות לפי denylist כדי שעמודה חדשה תיוצא מעצמה.
-    # לא נכללים: סודות/טוקנים (link_tokens, users, orbit_links, כספת), גיבובי הסרה/bounce, dedupe פנימי;
+    # לא נכללים: סודות/טוקנים (link_tokens, orbit_links, כספת, סיסמה/TOTP של users), גיבובי הסרה/bounce, dedupe פנימי;
+    # הצוות עצמו (בלי סודות) מיוצא בנפרד ב-_export_team (מנהל 749).
     # מצד הלקוח — טוקן הסרה וכתובות של צד שלישי («מספר שגוי»), payload גולמי של ספקים ו-to_addr של טיוטות.
     _BUSINESS_EXPORT_TABLES = (
         ("customers", "SELECT * FROM customers ORDER BY id", _EXPORT_CUSTOMER_HIDE),
@@ -3909,15 +4423,31 @@ class CollectService:
                 out[name] = []
                 continue
             out[name] = _redact_rows([{k: r[k] for k in r.keys() if k not in hide} for r in self.db.q(sql)])
+        out["users"] = self._export_team()
         self.audit(actor, "business_export", {k: len(v) for k, v in out.items()})
         out["generated_at"] = _iso(self.clock())
         # מבקר 260ℹ️ (גבי משפט): הנוסח הקודם טען ש«פרטי צד שלישי אינם כלולים» — אבל הודעת הזר («מספר שגוי») וסיכום
         # שמצטט אותה כן ב-messages/drafts (חלק מהמאגר של העסק; לא דליפה). מה שבאמת מוסתר: המספר/הכתובת שנחסמו.
-        out["note"] = ("ייצוא כל נתוני העסק (תנאי השימוש §9, DPA 4.3). לא כלולים: סודות, מפתחות גישה, טוקני הסרה, "
+        out["note"] = ("ייצוא כל נתוני העסק (תנאי השימוש §9, DPA 4.3). הצוות (users: מזהה, שם, מייל, תפקיד) כלול כדי "
+                       "לפענח «user:N» ביומן הביקורת — בלי סיסמאות וקודי אימות. "
+                       "לא כלולים: סודות, מפתחות גישה, טוקני הסרה, "
                        "גיבובי רשימת ההסרה, והטלפון/המייל של מי שענה «מספר שגוי». שימו לב: ההודעות עצמן כלולות, "
                        "כולל הודעה של אדם זר שענה «מספר שגוי» וסיכום שמצטט אותה — הן חלק מהמאגר שלכם; "
                        "שמרו את הקובץ בהתאם. רישום הייצוא עצמו נכנס ליומן אחרי הפקת הקובץ.")
         return out
+
+    def _export_team(self) -> list[dict]:
+        """מנהל 749 (מבקר 493 CCCCCCCCCC): הצוות בייצוא העסקי — כדי ש«user:N» ביומן הביקורת המיוצא ימופה לאדם.
+        allowlist של עמודות (לא denylist כמו בשאר הטבלאות): עמודה חדשה ב-users לא תיוצא מעצמה, כי בטבלה הזו
+        יושבים גיבוב הסיסמה, סוד ה-TOTP ומצב הנעילה. כולל עובדים מושבתים (הם מופיעים ביומן). SQL קבוע."""
+        if not self._table_exists("users"):
+            return []
+        has_role = any(c["name"] == "role" for c in self.db.q("PRAGMA table_info(users)"))
+        sql = ("SELECT id, email, name, role, active, created_at FROM users ORDER BY id" if has_role else
+               "SELECT id, email, name, NULL AS role, active, created_at FROM users ORDER BY id")
+        return [{"id": r["id"], "actor": f"user:{r['id']}", "email": r["email"], "name": r["name"],
+                 "role": r["role"], "active": bool(r["active"]), "created_at": r["created_at"]}
+                for r in self.db.q(sql)]
 
     def _export_reminders_by_owner(self, customer_id: int, reminders: list[dict]) -> list[dict]:
         """מבקר 240ב🟡: חשבונית שקובץ העביר ללקוח אחר (219א/396, audit `csv_contact_changed`) נושאת איתה תזכורות שנשלחו
@@ -4197,6 +4727,8 @@ class CollectService:
         msgs = parsed or []
         totals = self.reminder_totals(reminder_id, r["invoice_id"], [i["id"] for i in invs])
         return {"reminder_id": reminder_id, "status": r["status"], "corrupt": parsed is None,
+                # מנהל 789: נקטעה והספק סירב ⇒ הכותרת אומרת «לא יצאה». קיים רק כשנכון.
+                **({"send_not_sent": True} if self.reminders_cut_refused([r]) else {}),
                 # הפעלה 154: תזכורת **מאושרת** שהסכום שלה השתנה במקור לא נבנית מחדש בסנכרון (זה היה מבטל
                 # אישור קיים; נבדקת רגע לפני השליחה). עד אז הרשימה הציגה את הסכום החדש והנוסח את הישן, בלי
                 # הסבר. הממשק מציג: הנוסח לא יישלח כך, והתזכורת תחזור לאישור עם הסכום המעודכן.
@@ -4273,7 +4805,8 @@ class CollectService:
                 confirm_amount: bool = False, seen_hash: str | None = None) -> dict:
         r = self._reminder(reminder_id)
         if r["status"] != "pending_approval":
-            raise _not_pending(r["status"], "approve", self._reminder_who(reminder_id, r["status"]))
+            raise _not_pending(r["status"], "approve", self._reminder_who(reminder_id, r["status"]),
+                               not_sent=self._cut_not_sent(reminder_id, r["status"]))
         if self._reminder_messages(r["payload"]) is None:
             # מנהל 609: payload פגום ⇒ התצוגה המקדימה מציגה corrupt:true בלי הודעות (603), אבל האישור עבר ⇒ בעל העסק
             # «אישר» הודעה שלא ראה, וריצת השליחה ביטלה אותה בשקט (602). עכשיו: מבוטלת כאן (מותנה במצב), נרשמת ביומן,
@@ -4295,6 +4828,9 @@ class CollectService:
             what = "מ-CSV" if any(i["source"] == "csv" for i in invs) else "מהמקור הקודם"   # מנהל 495
             raise ValueError(f"חשבונית {what}: יש לאשר במפורש שהסכום עדיין פתוח (confirm_open). "
                              "האישור תקף 24 שעות")
+        if self.business_name_blocked():
+            # מנהל 734: תזכורת שנבנתה כשהשם עוד התקבל (לפני 733) — הנוסח שבה נושא את השם הפסול
+            raise ValueError(NAME_BLOCK_HE)
         if r["block_reason"] == BIZ_NAME_ACK and not self.business_name_needs_ack():
             self._release_name_ack_holds()   # השם אושר/הוחלף בינתיים
             r = self._reminder(reminder_id)
@@ -4308,7 +4844,15 @@ class CollectService:
                                              "לעסק — הגדירו אותה ב-/settings",
                               BIZ_NAME_ACK: "שם העסק נראה כמו פרסומת ועוד לא אושר — אשרו אותו פעם אחת "
                                             "בהגדרות (או החליפו את השם), והתזכורת תשתחרר",
+                              NAME_BLOCK: NAME_BLOCK_HE,
                               }[r["block_reason"]])
+        tiny = [i for i in invs if negligible_balance(i["amount_agorot"])]
+        if tiny:
+            # מנהל 765 (מבקר 340 ZZ): היתרה ירדה לשארית עיגול אחרי שהטיוטה נבנתה (רענון/סנכרון) — לא מאשרים דרישה
+            # על אגורות. התכנון הבא מבטל את הטיוטה, מציג כרטיס «יתרה זניחה» ובונה תזכורת על מה שנשאר.
+            raise ValueError(f"בחשבונית {tiny[0]['number']} נשארה יתרה זניחה "
+                             f"({templates.fmt_amount(tiny[0]['amount_agorot'], tiny[0]['currency'] or 'ILS')}) — "
+                             "גבי לא שולחת תזכורת על שארית עיגול. סגרו אותה במערכת החשבוניות או סמנו «שולם»")
         # הפעלה 123: נבדק מחדש על הסכומים של עכשיו (גם אחרי בנייה מחדש, כש-block_reason הוא amount_changed)
         if self._amount_outliers(invs) and not confirm_amount:
             raise ValueError("סכום חריג מאוד מהרגיל ללקוח (אולי נקודה עשרונית במקום הלא נכון?) — "
@@ -4329,6 +4873,9 @@ class CollectService:
                                       "template_version": r["template_version"],
                                       "confirm_open": bool(confirm_open),
                                       "confirm_amount": bool(confirm_amount)})
+        if confirm_amount:   # מנהל 772: בעל העסק אישר במפורש שהסכום נכון ⇒ כרטיס «סכום חריג» יורד
+            for i in invs:
+                self._resolve_amount_check_cards(i["id"], confirmed=True)
         return dict(self._reminder(reminder_id))
 
     def _reminder_who(self, reminder_id: int, status: str):
@@ -4347,12 +4894,17 @@ class CollectService:
 
     def _not_pending_now(self, reminder_id: int, action: str) -> ValueError:
         st = self._reminder(reminder_id)["status"]
-        return _not_pending(st, action, self._reminder_who(reminder_id, st))
+        return _not_pending(st, action, self._reminder_who(reminder_id, st),
+                            not_sent=self._cut_not_sent(reminder_id, st))
+
+    def _cut_not_sent(self, reminder_id: int, status: str) -> bool:
+        return status == "send_unknown" and bool(self.send_cut_not_sent([f"sendunk:{reminder_id}"]))
 
     def reject(self, reminder_id: int, actor: str = "owner") -> dict:
         r = self._reminder(reminder_id)
         if r["status"] not in ACTIVE:
-            raise _not_pending(r["status"], "reject", self._reminder_who(reminder_id, r["status"]))
+            raise _not_pending(r["status"], "reject", self._reminder_who(reminder_id, r["status"]),
+                               not_sent=self._cut_not_sent(reminder_id, r["status"]))
         if not self.db.update("UPDATE reminders SET status='rejected', decided_at=? WHERE id=? AND status=?",
                               (_iso(self.clock()), reminder_id, r["status"])):   # מבקר 275א🟠
             raise self._not_pending_now(reminder_id, "reject")
@@ -4403,6 +4955,10 @@ class CollectService:
                 if r["approved_hash"] != _sha(r["payload"]) or \
                         (r["approved_version"] or "") != templates.template_version():
                     self._invalidate(r, "approval_invalidated")
+                    continue
+                if self.business_name_blocked():
+                    # מנהל 734: אושרה כשהשם עוד התקבל ⇒ לא יוצאת. חסימה קשה (HARD_BLOCKS), לא «לאשר מחדש»
+                    self._invalidate(r, NAME_BLOCK)
                     continue
                 # critic סבב 31: אישור שחיכה (סוף ניסיון/חסימה) יצא 22 יום אחר כך, עם כל התור באותו בוקר.
                 # תקף APPROVAL_VALID_DAYS מהמאוחר מבין האישור והמועד המתוכנן (אישור מראש לעתיד נשמר).
@@ -4455,10 +5011,12 @@ class CollectService:
                     if why:
                         gated.add(why)
                         continue
+                    pend = self._log_out_begin(cust["id"], msg, now, f"sendref:r{r['id']}")
                     try:
                         mid = self.sender.send(msg)
                     except IntegrationError as e:
                         # כל ספקי הערוץ נכשלו (019 ⇒ InforU) ⇒ לא מסמנים "נשלח" ⇒ ננסה בסבב הבא
+                        self._log_out_abort(pend)
                         self.note_sms_failure(e)
                         self.audit("system", "send_failed", {"reminder": r["id"],
                                                              "channel": msg.channel,
@@ -4466,7 +5024,7 @@ class CollectService:
                         failed = True
                         continue
                     ids.append(mid)
-                    self._log_out(cust["id"], msg, mid, now)
+                    self._log_out(cust["id"], msg, mid, now, pend)
                 if failed and not ids:
                     # שום הודעה לא יצאה ⇒ משחררים את התפיסה, וננסה בסבב הבא.
                     # מנהל 471: מותנה ב-sending. אם בינתיים _recover_stuck_sends סימן send_unknown ופתח לבעל העסק
@@ -4477,6 +5035,14 @@ class CollectService:
                         cur = self.db.one("SELECT status FROM reminders WHERE id=?", (r["id"],))
                         self.audit("system", "send_release_skipped",
                                    {"reminder": r["id"], "status": cur["status"] if cur else None})
+                        if cur and cur["status"] == "send_unknown":
+                            # מנהל 777 (מבקר 516 · PPPPPPPPPP): הכרטיס שנפתח בזמן הקריאה האיטית טוען «נמסר לספק»;
+                            # הספק סירב לכל ההודעות ⇒ שום דבר לא יצא ⇒ הכרטיס אומר את זה (התזכורת נשארת send_unknown).
+                            inv = self._invoice(r["invoice_id"])
+                            self._send_cut_card_refused(
+                                f"sendunk:{r['id']}", f"sendref:r{r['id']}",
+                                f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע, "
+                                + SEND_CUT_REFUSED_HE, {"reminder": r["id"]})
                     continue
                 if stopped and ids:
                     self.audit("system", "dispatch_stopped_midway", {"reminder": r["id"], "reason": stopped,
@@ -4594,6 +5160,40 @@ class CollectService:
         n = self.db.update("UPDATE messages SET needs_owner=0 WHERE message_id=? AND intent='send_unknown' "
                            "AND needs_owner=1", (card_mid,))
         self.audit("system", "send_unknown_resolved", {**ref, "card_closed": n})
+
+    # מנהל 778: סימון על הכרטיס עצמו (payload) — «הספק סירב, ההודעה לא יצאה». ממנו נגזרים הרמזים הקצרים
+    # (טבלת החשבוניות, כותרת הכרטיס, סירוב לאישור חוזר), שהמשיכו לשלוח את בעל העסק ליומנים אחרי הסירוב.
+    SEND_CUT_NOT_SENT_PAYLOAD = '{"not_sent": true}'
+
+    def send_cut_not_sent(self, card_mids) -> set[str]:
+        """מנהל 778: אילו מכרטיסי «שליחה נקטעה» (לפי message_id) מסומנים «הספק סירב — לא יצאה». הסימון נשאר
+        גם אחרי «טופל». שאילתה אחת (json_each, בלי SQL דינמי)."""
+        mids = sorted({m for m in card_mids if m})
+        if not mids:
+            return set()
+        return {r["message_id"] for r in self.db.q(
+            "SELECT message_id FROM messages WHERE intent='send_unknown' AND payload=? "
+            "AND message_id IN (SELECT value FROM json_each(?))", (self.SEND_CUT_NOT_SENT_PAYLOAD, json.dumps(mids)))}
+
+    def reminders_cut_refused(self, rows) -> set[int]:
+        """מנהל 789: אילו מהתזכורות (שורות עם id + status) נקטעו והספק סירב להן ⇒ «לא יצאה» גם ב-`/reminders`
+        ובתצוגה המקדימה (778 סימן רק את טבלת החשבוניות). שאילתה אחת לכל הרשימה; אין `send_unknown` ⇒ בלי שאילתה."""
+        marked = self.send_cut_not_sent(f"sendunk:{r['id']}" for r in rows if r["status"] == "send_unknown")
+        return {int(m.split(":", 1)[1]) for m in marked}
+
+    def _send_cut_card_refused(self, card_mid: str, ref: str, body: str, detail: dict, *,
+                               refused: bool = True) -> None:
+        """מנהל 777 (מבקר 516 · PPPPPPPPPP): כרטיס «שליחה נקטעה באמצע» נפתח בזמן קריאה איטית לספק (עם «נמסר
+        לספק… בלי אישור שיצא», מנהל 775) — ואז הקריאה חזרה בלי שההודעה יצאה, ושורת ה«בדרך» נמחקה. הכרטיס הפתוח
+        מקבל את הנוסח הנכון (`body`). עדיין יש שורת «בדרך» של אותה שליחה ⇒ הטענה בכרטיס נכונה — לא נוגעים.
+        כרטיס שכבר נסגר / לא קיים ⇒ לא נוגעים ולא רושמים."""
+        if self.send_cut_detail(ref):
+            return
+        # מנהל 778: refused=True (הספק סירב) ⇒ הכרטיס מסומן «לא יצאה»; שגיאה אחרת ⇒ בלי סימון («ייתכן שיצאה»).
+        if self.db.update("UPDATE messages SET body=?, payload=? WHERE message_id=? AND intent='send_unknown' "
+                          "AND needs_owner=1",
+                          (body, self.SEND_CUT_NOT_SENT_PAYLOAD if refused else None, card_mid)):
+            self.audit("system", "send_unknown_not_sent", detail)
 
     def _recover_stuck_plans(self, now: datetime) -> None:
         """critic סבב 76: הסדר שנשאר `approving` (התהליך נהרג באמצע אישור; ה-finally לא רץ) היה תקוע לתמיד:
@@ -5038,7 +5638,7 @@ class CollectService:
 
     def _recover_stuck_sends(self, now: datetime) -> None:
         """תזכורת שנתפסה ולא סומנה תוך 30 דק׳ = נפילה באמצע שליחה. **לא שולחים שוב** (אולי חלק יצא):
-        send_unknown + הודעה לבעל העסק לבדוק ביומן היוצאים לפני שליחה ידנית."""
+        send_unknown + הודעה לבעל העסק לבדוק ביומן היוצאים וביומן של הספק (מנהל 774) לפני שליחה ידנית."""
         cutoff = _iso(now - self.CLAIM_STALE)
         for r in self.db.q("SELECT id FROM reminders WHERE status='sending' AND claimed_at<=?", (cutoff,)):
             if self.db.update("UPDATE reminders SET status='send_unknown' WHERE id=? AND status='sending'",
@@ -5049,7 +5649,8 @@ class CollectService:
                       "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
                       (inv["customer_id"] if inv else None,
                        f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע. ייתכן שחלק "
-                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. בדקו ב«יומן יוצאים» לפני שליחה ידנית.",
+                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                       + self.send_cut_detail(f"sendref:r{r['id']}"),
                        f"sendunk:{r['id']}", _iso(now)))
             self.audit("system", "send_unknown", {"reminder": r["id"]})
 
@@ -5250,6 +5851,9 @@ class CollectService:
             return "skipped"
         self._link_invoices(r["id"], [i["id"] for i in invs])
         self._invalidate(r, block if block in HARD_BLOCKS else why)
+        if cust:   # מנהל 772: גם הסכום החדש חריג ⇒ כרטיס על הסכום של עכשיו (הישן ירד ב-`_resolve_amount_check_cards`)
+            for i, usual in self._amount_outliers(invs):
+                self._notify_amount_check(i, cust, usual)
         self.audit("system", why, {"invoice": invs[0]["id"], "reminder": r["id"],
                                                 "to_agorot": total, "invoices": len(invs)})
         return "changed"
@@ -5454,15 +6058,27 @@ class CollectService:
             items = [i | {"pay_url": None, "amount_agorot": 0, "amount": "", "due": None} for i in items]
         total = sum(i["amount_agorot"] for i in items)
         links = {i["pay_url"] for i in items}
-        return {"code": code, "business": self.s.business_name, "number": inv["number"],
-                "amount": "" if held else templates.fmt_amount(inv["amount_agorot"], inv["currency"]),
+        # מנהל 782 (מבקר 519 SSSSSSSSSS): חשבונית הקוד נסגרה אבל נשארו חשבוניות פתוחות מאותה תזכורת מאוחדת ⇒
+        # המספר, הסכום, המועד וקישור התשלום הם של הפתוחה הראשונה — לא של זו ששולמה.
+        shown = items[0] if items and inv["status"] != "open" else None
+        if shown is not None:
+            number, amount, due, pay_url = shown["number"], shown["amount"], shown["due"], shown["pay_url"]
+            shown_agorot = shown["amount_agorot"]
+        else:
+            number = inv["number"]
+            amount = "" if held else templates.fmt_amount(inv["amount_agorot"], inv["currency"])
+            due = None if held or _estimated(inv) else inv["due"]
+            pay_url = self._payment_link(inv) if inv["status"] == "open" and not held else None
+            shown_agorot = 0 if held else inv["amount_agorot"]
+        return {"code": code, "business": self.s.business_name, "number": number,
+                "amount": amount, "amount_agorot": shown_agorot,
                 # גבי משפט (הגנת הצרכן §2): מועד **מוערך** (אין מועד במסמך; הנפקה+30) לא מוצג לחייב כמועד התשלום —
                 # הוא כלי פנימי של בעל העסק. מועד מהמסמך או שבעל העסק קבע ⇒ מוצג כרגיל.
-                "due": None if held or _estimated(inv) else inv["due"], "open": bool(items),
+                "due": due, "open": bool(items),
                 # מנהל 457: קישור שנשלח לכתובת קודמת שכבר נחסמה ⇒ «הופסקו» עבור מי שלחץ
                 "opted_out": bool(cust["opted_out"]) or self._targets_suppressed(
                     self._stale_link_targets(cust, self._code_sent_hashes(cust["id"], code))),
-                "pay_url": self._payment_link(inv) if inv["status"] == "open" and not held else None,
+                "pay_url": pay_url,
                 "held": held,
                 # critic 15.1/2.12: הודעה מאוחדת ⇒ העמוד מפרט את כל החשבוניות שבה, עם סה״כ
                 "invoices": [{k: v for k, v in i.items() if k != "pay_url"}
@@ -6516,6 +7132,7 @@ class CollectService:
                 continue
             late = _dsr.days_left(datetime.fromisoformat(r["due_at"]), self.clock()) < 0
             self.audit("system", "dsr_closed", {"dsr": r["id"], "late": late, "by_purge": True})
+            _dsr.resolve_cards(self, r["id"], "by_purge")   # מנהל 770
             n += 1
         return n
 
@@ -6643,21 +7260,65 @@ class CollectService:
                           subject=f"תשובה מ-{self.s.business_name}", unsubscribe_url=unsub)
         if self.gate(cust, channel, msg.to):
             return None
+        pend = self._log_out_begin(cust["id"], msg, now, "sendref:reply")
         try:
             mid = self.sender.send(msg)
         except IntegrationError as e:
+            self._log_out_abort(pend)
             self.note_sms_failure(e)
             raise
-        self._log_out(cust["id"], msg, mid, now)
+        self._log_out(cust["id"], msg, mid, now, pend)
         return mid
 
-    def _log_out(self, cid: int, msg: Message, mid: str, now: datetime) -> None:
+    # מנהל 775 (ה«לידיעה» של 774): ההודעה נרשמה ב-messages רק **אחרי** שהספק ענה ⇒ נפילת תהליך באמצע הקריאה
+    # לספק = ההודעה אולי יצאה ואין לה שום זכר במאגר. עכשיו נרשמת שורת «בדרך» (OUT_PENDING) **לפני** הקריאה:
+    # הספק ענה ⇒ אותה שורה הופכת לשורת 'out' הרגילה (אותם שדות בדיוק כמו קודם); הספק סירב ⇒ השורה נמחקת
+    # (לא יצאה); נפילה ⇒ השורה נשארת, וכרטיס «שליחה נקטעה באמצע» אומר לבעל העסק איזו הודעה נמסרה לספק ומתי.
+    # direction נפרד בכוונה: כל מי שקורא שורות 'out' (השבתת SMS, ערוצי «נשלח», שיוך תשובה נכנסת, DLR, bounce) לא רואה
+    # שורת «בדרך» — אחרי נפילה ההתנהגות שלהם זהה לקודם (אז לא הייתה שורה בכלל).
+    OUT_PENDING = "out_pending"
+
+    def _log_out_begin(self, cid: int, msg: Message, now: datetime, ref: str) -> int:
+        return self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,created_at) "
+                         "VALUES(?,?,?,?,?,?,?)",
+                         (cid, self.OUT_PENDING, msg.channel, redact_tokens(msg.body), ref,
+                          redact_tokens(message_to_json(msg)), _iso(max(now, self.clock()))))
+
+    def _log_out_abort(self, pending: int) -> None:
+        """הספק סירב / כל הספקים נכשלו ⇒ ההודעה לא יצאה ⇒ שורת ה«בדרך» נמחקת (רק אם היא עדיין «בדרך»)."""
+        self.db.x("DELETE FROM messages WHERE id=? AND direction=?", (pending, self.OUT_PENDING))
+
+    def send_cut_detail(self, ref: str) -> str:
+        """לכרטיס «שליחה נקטעה באמצע»: מה נמסר לספק ולא התקבל עליו אישור, לפי שורות ה«בדרך» של אותה שליחה.
+        אין שורות (נפילה בין הודעות / שליחה מלפני מנהל 775) ⇒ '' — לא טוענים כלום."""
+        parts = []
+        for m in self.db.q("SELECT channel, created_at FROM messages WHERE direction=? AND message_id=? "
+                           "ORDER BY id", (self.OUT_PENDING, ref)):
+            what = "הודעת SMS" if m["channel"] == "sms" else "מייל"
+            at = _dt(m["created_at"])
+            parts.append(f"{what} ({at.astimezone(TZ).strftime('%H:%M')})" if at else what)
+        if not parts:
+            return ""
+        return (" לפי הרישום של גבי, ברגע הקטיעה נמסר לספק: " + " · ".join(parts) +
+                " — בלי אישור שיצא. זו ההודעה לחפש ביומן של הספק.")
+
+    def _log_out(self, cid: int, msg: Message, mid: str, now: datetime, pending: int | None = None) -> None:
         provider, pid = getattr(self.sender, "provider_ids", {}).get(mid, (None, None))
-        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,"
-                  "created_at,provider,provider_id,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                  (cid, "out", msg.channel, redact_tokens(msg.body), mid,
-                   redact_tokens(message_to_json(msg)), _iso(now),
-                   provider, pid or None, "sent" if pid else None))
+        # מנהל 764 (מבקר 506 · KKKKKKKKKK): `now` הוא תחילת ריצת ה-dispatch. ריצה שנמשכת (רענון מהמקור לפני כל
+        # שליחה): כשל ספק ב-10:00:20 נרשם ב-audit בשעון האמיתי, ו-SMS שיצא ב-10:00:40 נרשם 10:00:00 — «לפני» הכשל
+        # ⇒ `sms_outage` לא נסגרה והריצה הבאה התריעה «ה-SMS לא יוצאים». ההודעה נרשמת ברגע שיצאה (לא לפני `now`).
+        sent_at = max(now, self.clock())
+        # מנהל 775: שורת ה«בדרך» של ההודעה הזאת הופכת לשורת השליחה. לא נמצאה (נמחקה / אין) ⇒ INSERT כמו קודם.
+        if pending is None or self.db.update(
+                "UPDATE messages SET direction='out', message_id=?, created_at=?, provider=?, provider_id=?, "
+                "delivery_status=? WHERE id=? AND direction=?",
+                (mid, _iso(sent_at), provider, pid or None, "sent" if pid else None,
+                 pending, self.OUT_PENDING)) != 1:
+            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,"
+                      "created_at,provider,provider_id,delivery_status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (cid, "out", msg.channel, redact_tokens(msg.body), mid,
+                       redact_tokens(message_to_json(msg)), _iso(sent_at),
+                       provider, pid or None, "sent" if pid else None))
         if pid:
             self._apply_pending_dlr(provider, pid)
 
@@ -6684,11 +7345,16 @@ class CollectService:
             return {"matched": False}
         if row["delivery_status"] == "failed" and status == "delivered":
             return self._late_delivered(row, provider)
-        if row["delivery_status"] in ("delivered", "failed"):
+        # מנהל 766 (מבקר 507 · LLLLLLLLLL): כשל זמני (747 «מחוץ לכיסוי») נרשם 'failed' בלי כרטיס — ומאז נחשב סופי,
+        # כך שכשל סופי שהגיע אחריו (המכשיר לא חזר לכיסוי) נזרק: בלי כרטיס «לא נמסר» ובלי audit. כשל זמני אינו
+        # סופי: דוח כשל לא-זמני אחריו מתקבל ופותח את הכרטיס. זמני חוזר / זמני אחרי סופי — עדיין לא משנים דבר.
+        after_transient = (row["delivery_status"] == "failed" and row["delivery_category"] == "transient"
+                           and status == "failed" and category != "transient")
+        if row["delivery_status"] in ("delivered", "failed") and not after_transient:
             return {"matched": True, "status": row["delivery_status"], "final": True}
         now = _iso(self.clock())
-        self.db.x("UPDATE messages SET delivery_status=?, delivery_at=? WHERE id=?",
-                  (status, now, row["id"]))
+        self.db.x("UPDATE messages SET delivery_status=?, delivery_at=?, delivery_category=? WHERE id=?",
+                  (status, now, (category or "recipient") if status == "failed" else None, row["id"]))
         if status == "failed" and category != "transient":   # זמני (מחוץ לכיסוי) ⇒ בלי התראה
             intent, text = {
                 "account": ("sms_account_issue", "ה-SMS לא יצא בגלל בעיה בחשבון אצל ספק ה-SMS (יתרה, הרשאה "
@@ -6710,7 +7376,8 @@ class CollectService:
         """מנהל 522: «delivered» אחרי «failed» ⇒ ההודעה הגיעה. הסטטוס מתעדכן, וכרטיס «לא נמסר»/«בעיה בחשבון» של
         ההודעה הזאת (אם עוד פתוח) נסגר. כרטיס חסימה (blocked) — נשאר: ההסרה כבר בוצעה ובעל העסק צריך לדעת."""
         now = _iso(self.clock())
-        self.db.x("UPDATE messages SET delivery_status='delivered', delivery_at=? WHERE id=?", (now, row["id"]))
+        self.db.x("UPDATE messages SET delivery_status='delivered', delivery_at=?, delivery_category=NULL "
+                  "WHERE id=?", (now, row["id"]))
         closed = 0
         for c in self.db.q("SELECT id, payload FROM messages WHERE direction='system' AND needs_owner=1 AND "
                            "customer_id IS ? AND intent IN (?,?)", (row["customer_id"], *self.DLR_CARD_INTENTS)):
@@ -6728,12 +7395,16 @@ class CollectService:
                            blacklist: bool) -> None:
         now = self.clock()
         self.db.x("DELETE FROM dlr_pending WHERE at<?", (_iso(now - timedelta(hours=self.DLR_PENDING_HOURS)),))
-        prev = self.db.one("SELECT status FROM dlr_pending WHERE provider=? AND provider_id=?", (provider, provider_id))
+        prev = self.db.one("SELECT status, category FROM dlr_pending WHERE provider=? AND provider_id=?",
+                           (provider, provider_id))
         if prev is None:
             if self.db.one("SELECT COUNT(*) n FROM dlr_pending")["n"] >= self.DLR_PENDING_MAX:
                 return
         elif prev["status"] == "delivered":     # כמו ברשומה: «נמסר» גובר — failed מאוחר לא דורס אותו
             return
+        elif (prev["status"] == "failed" and prev["category"] != "transient"
+              and status == "failed" and category == "transient"):
+            return                              # מנהל 766: כשל זמני שהגיע אחרי כשל סופי לא מוחק את הסופי
         self.db.x("INSERT OR REPLACE INTO dlr_pending(provider, provider_id, status, category, blacklist, at) "
                   "VALUES(?,?,?,?,?,?)", (provider, provider_id, status, category, int(blacklist), _iso(now)))
 
@@ -6771,11 +7442,44 @@ class CollectService:
         r = self.db.one("SELECT role, active FROM users WHERE id=?", (uid,)) if self._table_exists("users") else None
         return r is not None and bool(r["active"]) and r["role"] == "owner"
 
-    def resume_customer(self, customer_id: int, actor: str = "owner") -> dict:
+    def credit_hold_live(self, customer_id: int | None) -> bool:
+        """מנהל 757: האם «בדקתי — חדש תזכורות» על כרטיס בדיקת הזיכוי עוד רלוונטי — הלקוח מושהה **רק** בגלל
+        credit_review (אותו תנאי ש-resume_customer(expect_reason=…) בודק). חי בקריאה, לא מה-payload של הכרטיס."""
+        if customer_id is None:
+            return False
+        c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (customer_id,))
+        return bool(c and c["paused_reason"] == self.CREDIT_REVIEW and not c["disputed"])
+
+    def resume_credit_review(self, mid: int, actor: str = "owner") -> dict:
+        """מנהל 756: «בדקתי — חדש תזכורות» ישירות על כרטיס בדיקת הזיכוי. עד עכשיו הכרטיס שלח את בעל העסק לכרטיס
+        הלקוח («חידוש») ואז חזרה לכאן («טופל») — שתי תחנות להכרעה אחת. כאן: חידוש ללקוח של הכרטיס **רק** כשההשהיה
+        שלו היא עדיין credit_review (לא מחלוקת / הסרה / השהיית-בעלים שנרשמה בינתיים), וכל כרטיסי בדיקת הזיכוי
+        הפתוחים שלו יורדים. לא נוגע ב-open_reviewed_at: קבלה על חשבונית פתוחה עדיין דורשת «עדיין פתוח» / «כבר שולם»."""
+        row = self.db.one("SELECT customer_id FROM messages WHERE id=? AND needs_owner=1 AND intent=?",
+                          (mid, self.CREDIT_REVIEW))
+        if not row:
+            raise KeyError(mid)
+        if row["customer_id"] is None:
+            raise ValueError("הזיכוי בכרטיס הזה לא שויך ללקוח — אין תזכורות לחדש. אפשר לסמן «טופל».")
+        c = self.db.one("SELECT paused_reason, disputed FROM customers WHERE id=?", (row["customer_id"],))
+        if c and not c["paused_reason"] and not c["disputed"]:
+            raise ValueError("התזכורות ללקוח כבר חודשו — אפשר לסמן «טופל».")
+        self.resume_customer(row["customer_id"], actor, expect_reason=self.CREDIT_REVIEW)
+        closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND intent=? AND needs_owner=1",
+                                (row["customer_id"], self.CREDIT_REVIEW))
+        self.audit(actor, "credit_review_resumed", {"customer": row["customer_id"], "message": mid,
+                                                    "cards_closed": closed})
+        return {"id": mid, "done": True, "resumed": True, "customer": row["customer_id"]}
+
+    def resume_customer(self, customer_id: int, actor: str = "owner", expect_reason: str | None = None) -> dict:
         """בעל העסק בדק: התשלום לא התקבל ⇒ חידוש תזכורות ללקוח."""
         c = self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,))
         if not c:
             raise KeyError(customer_id)
+        if expect_reason is not None and (c["paused_reason"] != expect_reason or c["disputed"]):
+            # מנהל 756: חידוש מכרטיס ייעודי חל רק על ההשהיה שהכרטיס מדבר עליה — על **אותה קריאה** שה-CAS למטה
+            # משתמש בה (כמו 586). השהיה אחרת / מחלוקת ⇒ ההכרעה בכרטיס הלקוח, שם רואים את המצב הנוכחי.
+            raise ValueError("מצב הלקוח השתנה — ההשהיה כבר לא (רק) בגלל הקבלה/הזיכוי. בדקו בכרטיס הלקוח.")
         if not c["paused_reason"] and not c["disputed"]:
             raise ValueError("הלקוח לא מושהה")
         # מנהל 586 (מבקר 377 · VVVV): שער 191א נבדק גם כאן, על **אותה קריאה** שה-CAS למטה משתמש בה. השער ב-main
@@ -6839,6 +7543,7 @@ class CollectService:
                          "hold_with")   # סט #26 q26-10
     DASH_LIST_LAST = ("id", "step", "status", "block_reason", "amount_drift", "queued_reason",
                       "queued_since", "queued_days_left")
+    DASH_LIST_LAST_OPTIONAL = ("send_not_sent",)   # מנהל 778: קיים רק כשנכון ⇒ מועתק רק כשקיים
 
     @staticmethod
     def _queued_age(rem, now: datetime) -> dict:
@@ -6860,7 +7565,9 @@ class CollectService:
             inv = [{k: x[k] for k in self.DASH_LIST_INVOICE} for x in full["invoices"]]
             for x in inv:
                 if x["last_reminder"]:
-                    x["last_reminder"] = {k: x["last_reminder"][k] for k in self.DASH_LIST_LAST}
+                    lr = x["last_reminder"]
+                    x["last_reminder"] = {k: lr[k] for k in self.DASH_LIST_LAST} | {
+                        k: lr[k] for k in self.DASH_LIST_LAST_OPTIONAL if k in lr}
             # critic סבב 150: /ui לא ראה את פקיעת לוח החגים (send_window הושמט) — שני שדות בלבד
             sw = full["send_window"]
             return {"today": full["today"], "trial": full["trial"], "totals": full["totals"], "invoices": inv,
@@ -6898,6 +7605,9 @@ class CollectService:
         # אותו dispatch_hold כמו /dispatch → held (444). פעם אחת לכל הטבלה.
         held = self.dispatch_hold()
         now_dt = self.clock()
+        # מנהל 778: תזכורת שנקטעה והספק סירב לה ⇒ «לא יצאה» (לא «לא ידוע אם יצאה»). שאילתה אחת לכל הטבלה.
+        cut_refused = self.send_cut_not_sent(f"sendunk:{x['id']}" for xs in by_inv.values() for x in xs
+                                             if x["status"] == "send_unknown")
         for r in self.db.q("SELECT i.*, c.name cname, c.phone cphone, c.email cemail, "
                            "c.opted_out, c.disputed, c.paused_reason FROM invoices i "
                            "JOIN customers c ON c.id=i.customer_id ORDER BY i.due, i.id"):
@@ -6929,9 +7639,12 @@ class CollectService:
                 "reminders_sent": sent,
                 "last_sent": None if not ls else {
                     "sent_at": ls["sent_at"], "channels": _channels(ls["message_id"]),
-                    "unknown": ls["status"] == "send_unknown"},
+                    "unknown": ls["status"] == "send_unknown",
+                    # מנהל 778: השדה קיים רק כשנכון (שאר השורות — בלי שינוי)
+                    **({"not_sent": True} if f"sendunk:{ls['id']}" in cut_refused else {})},
                 "last_reminder": None if not last else {
                     "id": last["id"], "step": last["step"], "status": last["status"],
+                    **({"send_not_sent": True} if f"sendunk:{last['id']}" in cut_refused else {}),   # מנהל 778
                     "invoice_ids": list(rids[last["id"]]),
                     "template_key": last["template_key"], "sent_at": last["sent_at"],
                     "block_reason": last["block_reason"],
@@ -7074,7 +7787,7 @@ class CollectService:
         info = self.landing(code)
         inv = self.db.one("SELECT amount_agorot, currency FROM invoices WHERE short_code=?", (code,))
         return {"code": code, "business": info["business"], "number": info["number"],
-                "amount": info["amount"], "amount_agorot": 0 if info["held"] else inv["amount_agorot"],
+                "amount": info["amount"], "amount_agorot": info.get("amount_agorot", 0),
                 "currency": inv["currency"], "due": info["due"], "open": info["open"],
                 "opted_out": info["opted_out"], "can_pay": bool(info["pay_url"]),
                 "invoices": info["invoices"], "count": info["count"],

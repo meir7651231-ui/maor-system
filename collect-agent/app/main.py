@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import gzip
 import hmac
 import logging
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
@@ -277,8 +279,21 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     async def _validation_error(request: Request, exc: RequestValidationError):
         try:
             return await request_validation_exception_handler(request, exc)
-        except RecursionError:
-            errs = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+        except (RecursionError, ValueError):
+            # מנהל 605: קלט מקונן עמוק ⇒ RecursionError. מנהל 739 (מבקר 485 UUUUUUUUU): surrogate בודד
+            # («\ud800») ב-input ⇒ UnicodeEncodeError (תת-מחלקה של ValueError) בקידוד התשובה. ⇒ אותן שגיאות
+            # בלי input/ctx; גם loc / msg עלולים לשאת את התו (מפתח JSON) ⇒ מנוקים לפני הקידוד.
+            def _clean(v):
+                if isinstance(v, str):
+                    return v.encode("utf-8", "replace").decode("utf-8")
+                if isinstance(v, (int, float, bool)) or v is None:
+                    return v
+                return str(v).encode("utf-8", "replace").decode("utf-8")
+
+            errs = []
+            for e in exc.errors():
+                errs.append({"type": _clean(e.get("type")), "loc": [_clean(x) for x in (e.get("loc") or ())],
+                             "msg": _clean(e.get("msg"))})
             return JSONResponse(status_code=422, content={"detail": errs})
     web_dist = Path(os.environ.get("WEB_DIST", Path(__file__).resolve().parent.parent / "web" / "dist"))
     rl = limiter if limiter is not None else RateLimiter()
@@ -331,9 +346,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             retry = rl.check(group, ip)
             if retry is not None:
                 return too_many(retry)
-        if request.url.path == "/webhooks/greeninvoice" or \
-                request.url.path.startswith("/webhooks/source/"):
-            retry = rl.check("gi_webhook_global", "*")  # כל קריאה = sync מלא
+        # מבקר 501 (IIIIIIIIII): הדלי הגלובלי נצרך רק כשהמפתח נכון. קריאה עם מפתח שגוי נענית 403 בלי sync,
+        # ולכן אין לה מה לצרוך — אחרת 6 ניחושים בדקה חוסמים ב-429 את ה-webhook האמיתי. ניחושים נשארים בדלי
+        # הפר-IP "webhook".
+        if (request.url.path == "/webhooks/greeninvoice"
+                or request.url.path.startswith("/webhooks/source/")) and _webhook_key_ok(request):
+            retry = rl.check("gi_webhook_global", "*")  # הגנת עומס על קריאות מאומתות (מנהל 759: 600 לדקה)
             if retry is not None:
                 return too_many(retry)
         if group is None and request.url.path not in ("/health",):
@@ -399,6 +417,20 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if not lp.parent.is_dir() or not os.access(lp.parent, os.W_OK) or (lp.exists() and not os.access(lp, os.W_OK)):
             # תיקייה חסרה / בלי הרשאת כתיבה ⇒ כל הסרה הייתה נכשלת ביומן. עדיף לא לעלות מאשר לגלות בשחזור.
             raise SafetyError(f"OPTOUT_LEDGER לא ניתן לכתיבה ({lp.parent}) — צרו את התיקייה עם הרשאת כתיבה")
+    if built_from_env and not demo_service:
+        # מנהל 750 («הבא» של 748): יומן השלילות נוצר כבר בעלייה (עם שורת genesis), לא רק בשלילה הראשונה ⇒
+        # «מוגדר וחסר» בשחזור הוא תמיד חריג. כשל יצירה: בנתונים אמיתיים לא עולים (כל שלילה הייתה נכשלת ביומן).
+        from . import restore_guard
+        made_at = svc.clock().astimezone().isoformat(timespec="seconds")
+        made = restore_guard.revocation_ensure(made_at)
+        if made == "created":
+            svc.audit("system", "revocation_ledger_created", {})
+        elif made == "failed":
+            if getattr(svc.s, "real_data_allowed", False):
+                raise SafetyError("REVOCATION_LEDGER לא ניתן ליצירה "
+                                  f"({Path(restore_guard.revocation_path() or '').parent}) — צרו את התיקייה עם "
+                                  "הרשאת כתיבה, וודאו שהנתיב אינו תיקייה או קישור סימבולי")
+            logging.getLogger(__name__).warning("יומן השלילות (REVOCATION_LEDGER) לא נוצר — הנתיב לא ניתן לכתיבה")
     # critic סבב 8: עובד הדמו (סיסמה ידועה מהסביבה + סוד TOTP בקובץ) נוצר על **כל** שירות כש-DEMO=1,
     # גם על DB אמיתי. אם הסביבה דולפת לפרודקשן, זו דלת אחורית. וגם: הפעלה מחדש עם DB קבוע קרסה
     # («משתמש כבר קיים»). עכשיו: רק על שירות הדמו שנבנה כאן, אף פעם לא בבטא אמיתית, ורק אם לא קיים.
@@ -623,11 +655,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # החשבוניות בתזכורת (לפי מועד, העוגן ראשון), בשאילתה אחת לכל הרשימה — לא אחת לכל תזכורת.
             # הפעלה 179: כל השדות הנגזרים בשתי שאילתות (`reminder_extras_many`), לא ~3.5 שאילתות לכל תזכורת
             ex = svc.reminder_extras_many(rows)
+            # מנהל 789: נקטעה והספק סירב ⇒ `send_not_sent` (קיים רק כשנכון) — שורת התור אומרת «לא יצאה»
+            refused = svc.reminders_cut_refused(rows)
             out = []
             for r in rows:
                 e = ex[r["id"]]
                 row = {k: r[k] for k in ("id", "invoice_id", "block_reason", "status", "step", "number",
                                          "customer_name")}
+                if r["id"] in refused:
+                    row["send_not_sent"] = True
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],
                             "total_text": e["total_text"], "amount_drift": e["amount_drift"],
                             "numbers": e["numbers"] or [r["number"]]})
@@ -638,10 +674,13 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             rows = svc.db.q(q + " WHERE status=? ORDER BY id", (status,)) if status else svc.db.q(q + " ORDER BY id")
             # הפעלה 135: תור האישורים ב-`/app/` צריך לדעת שתזכורת כוללת כמה חשבוניות ומה הסה״כ שלה
             ex = svc.reminder_extras_many(rows)   # הפעלה 179: שתי שאילתות לכל הרשימה
+            refused = svc.reminders_cut_refused(rows)   # מנהל 789
             out = []
             for r in rows:
                 e = ex[r["id"]]
                 row = {k: r[k] for k in ("id", "invoice_id", "block_reason", "status")}
+                if r["id"] in refused:
+                    row["send_not_sent"] = True
                 # הפעלה 159: אותו amount_drift כמו בתצוגה המלאה (157), כדי שהתצוגה המקוצרת לא תסמן
                 # תזכורת מאושרת שהסכום שלה השתנה במקור כ«מאושרת» רגילה. מחושב רק לתזכורת מאושרת.
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],
@@ -678,7 +717,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             if d.pop("_prev_owner"):
                 d.update(body="", payload=[], previous_owner=True)
             return d
-        return [{**_row(r),
+        refused = svc.reminders_cut_refused(rows)   # מנהל 789: קיים רק כשנכון
+        return [{**_row(r), **({"send_not_sent": True} if r["id"] in refused else {}),
                  "invoice_ids": ex[r["id"]]["invoice_ids"],
                  # הפעלה 134: number/currency הם של העוגן בלבד; הרשימה מציגה כמה חשבוניות ואת הסה״כ לפי מטבע
                  "invoice_count": ex[r["id"]]["invoice_count"], "total_text": ex[r["id"]]["total_text"],
@@ -922,6 +962,52 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return svc.email_webhook(m.sender, m.text, m.message_id, auth_results=m.auth_results,
                                  subject=m.subject)
 
+    # מבקר 495 (DDDDDDDDDD): הסנכרון חוסם (רשת) — מה-webhook הוא רץ ב-threadpool, לא על ה-event loop,
+    # כך שעמוד התשלום / הכניסה / /health נענים בזמן שהוא רץ. מיזוג (coalescing): לכל היותר סנכרון אחד רץ
+    # ואחד ממתין; webhook שמגיע בזמן ההמתנה מצטרף לממתין (שיתחיל אחרי שהאירוע שלו כבר התקבל) —
+    # מאה קבלות בסוף חודש ⇒ שני סנכרונים, לא מאה. המצב נשמר לכל event loop בנפרד.
+    # מנהל 759: התקרה על העומס מול ה-API של העסק היא על *התחלות סנכרון* (gi_sync_start), לא על קריאות. כשהיא
+    # מלאה הסנכרון הממתין נדחה עד שמתפנה מקום (לא מבוטל), וה-webhooks שמחכים לו נענים מיד {"queued": true} —
+    # בלי 429 ובלי חיבור פתוח לדקה. מי שמגיע בזמן הדחייה מצטרף לאותו סנכרון נדחה.
+    _wh: dict = {"loop": None, "lock": None, "pending": None, "deferred": None}
+
+    async def _webhook_sync() -> dict | None:
+        """תוצאת הסנכרון שמכסה את האירוע, או None כשהוא נדחה בגלל התקרה (ירוץ ברקע)."""
+        loop = asyncio.get_running_loop()
+        if _wh["loop"] is not loop:
+            _wh.update(loop=loop, lock=asyncio.Lock(), pending=None, deferred=None)
+
+        async def _run(deferred: asyncio.Future) -> dict:
+            async with _wh["lock"]:
+                try:
+                    # בזמן הדחייה pending נשאר ⇒ webhook חדש מצטרף לסנכרון הזה (שיתחיל אחריו).
+                    while (retry := rl.check("gi_sync_start", "*")) is not None:
+                        if not deferred.done():
+                            deferred.set_result(None)
+                        await asyncio.sleep(retry + 0.01)
+                finally:
+                    _wh["pending"] = None      # מכאן webhook חדש דורש סנכרון חדש יותר
+                try:
+                    return await run_in_threadpool(svc.sync)
+                except Exception as e:  # noqa: BLE001
+                    if deferred.done():    # מי שחיכה כבר נענה "queued" ⇒ הכשל נרשם כאן, לא אצלו
+                        svc.audit("system", "webhook_sync_failed", {"error": type(e).__name__, "deferred": True})
+                    raise
+
+        task = _wh["pending"]
+        if task is None:
+            _wh["deferred"] = loop.create_future()
+            task = _wh["pending"] = loop.create_task(_run(_wh["deferred"]))
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        deferred = _wh["deferred"]
+        if deferred.done():
+            return None
+        # asyncio.wait לא מבטל את המשימה כשהממתין מתנתק ⇒ סנכרון שהתחיל ממשיך (כמו ה-shield של 751).
+        await asyncio.wait({task, deferred}, return_when=asyncio.FIRST_COMPLETED)
+        if task.done():
+            return task.result()
+        return None
+
     @app.post("/webhooks/greeninvoice")
     async def gi_webhook(request: Request, k: str = ""):
         """אירוע מסמך מ-morning (למשל קבלה נוצרה = שולם) ⇒ סנכרון מיידי במקום לחכות לסבב.
@@ -943,10 +1029,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         svc.audit("greeninvoice", "gi_webhook", {"document": jstr(ev.get("id"))[:64],
                                                  "type": ev.get("type")})
         try:
-            res = svc.sync()
+            res = await _webhook_sync()
         except Exception as e:  # noqa: BLE001 — morning מנסים שוב; לא חושפים פרטים
             svc.audit("system", "gi_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
+        if res is None:   # מנהל 759: התקרה על התחלות סנכרון מלאה ⇒ הסנכרון נדחה וירוץ ברקע
+            return {"ok": True, "queued": True}
         return {"ok": True, "sync": res}
 
     @app.post("/webhooks/source/{system}")
@@ -974,10 +1062,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         svc.audit(system, "source_webhook", {"system": system,
                                              "ref": str(ev.get("docnum") or ev.get("id") or "")[:64]})
         try:
-            res = svc.sync()
+            res = await _webhook_sync()
         except Exception as e:  # noqa: BLE001 — הספק ינסה שוב; לא חושפים פרטים
             svc.audit("system", "source_webhook_sync_failed", {"error": type(e).__name__})
             return {"ok": False}
+        if res is None:
+            return {"ok": True, "queued": True}
         return {"ok": True, "sync": res}
 
     @app.post("/webhooks/sms/019")
@@ -1182,6 +1272,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 # מנהל 682: `no_due` (681) נבנה בשירות אבל נשמט כאן ⇒ המסך לא קיבל אותו לעולם
                 "no_due": r.get("no_due", []),
                 "due_guessed": r.get("due_guessed", ""),                     # מנהל 681 → חיבורים
+                "number_aliases": r.get("number_aliases", []),               # מנהל 743: אפס מוביל שנמחק ב-Excel
                 "rejected": [{"row": e["row"], "reason": e["error"]} for e in r["errors"]]}
 
     @app.post("/import/csv", dependencies=auth)
@@ -1205,6 +1296,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return [dict(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
                            if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
+                # מנהל 757: כרטיס 🧾 ⇒ `credit_hold` חי — /ui מציג «בדקתי — חדש תזכורות» רק בהשהיית credit_review
+                | ({"credit_hold": svc.credit_hold_live(r["customer_id"])}
+                   if r["direction"] == "system" and r["intent"] == svc.CREDIT_REVIEW else {})
                 # מנהל 666 (המשך OOOOOOO): «🔁 שלח שוב» שיידחה ⇒ הכרטיס מציג את ההסבר במקום הכפתור
                 # מנהל 668: חסום ⇒ גם הגוף בלי «כשהתקלה תיפתר — 🔁 שלח שוב» (הכפתור לא מוצג; בלי סתירה)
                 | ({"resend_blocked": rb,
@@ -1219,6 +1313,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             return guard(svc.owner_message_done, mid, request.state.actor)
         except OwnerOnly as e:   # מבקר 195א: התראת-ביטחון של בעל העסק — עובד/ת ⇒ 403
             raise HTTPException(403, str(e)) from e
+
+    @app.post("/owner/inbox/{mid}/resume-credit-review", dependencies=auth)
+    def owner_resume_credit_review(mid: int, request: Request):
+        """מנהל 756: «בדקתי — חדש תזכורות» על כרטיס בדיקת זיכוי ⇒ חידוש ללקוח + הכרטיס יורד, בפעולה אחת."""
+        return guard(svc.resume_credit_review, mid, request.state.actor)
 
     @app.post("/owner/inbox/{mid}/accept-close", dependencies=auth)
     def owner_accept_mass_close(mid: int, request: Request):
@@ -1539,7 +1638,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             raise HTTPException(400, "JSON לא תקין") from None
         role = body.get("role") if isinstance(body, dict) else None
         if role not in ("owner", "staff"):
-            raise HTTPException(422, "role: owner / staff")
+            # מנהל 790: ההודעה מגיעה למסך «צוות ותפקידים» כמו שהיא — עברית, עם שני הערכים שהשרת מקבל
+            raise HTTPException(422, "תפקיד לא מוכר. אפשר לבחור «בעל העסק» (owner) או «עובד» (staff)")
         try:
             r = users.set_role_id(uid, role, actor=request.state.actor)
         except KeyError:

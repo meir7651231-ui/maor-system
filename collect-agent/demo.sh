@@ -165,7 +165,13 @@ for _ in range(40):
 else:
     raise AssertionError("webhook מה-mock של חשבונית ירוקה לא הגיע")
 gi = os.environ["GREENINVOICE_MOCK_URL"]
-dl = json.loads(urllib.request.urlopen(gi + "/_mock/deliveries", timeout=5).read())["deliveries"]
+# מנהל 752: מאז 751 ה-webhook עונה רק אחרי שהסנכרון שלו הסתיים (threadpool), ושורת ה-audit נכתבת לפניו ⇒ ה-mock
+# מסמן ok רק כשהתשובה חזרה. ממתינים לסימון (עד 20 שנ׳) במקום לקרוא אותו מיד — אחרת ok=None ⇒ כשל רעוע (CI, sqlcipher).
+for _ in range(80):
+    dl = json.loads(urllib.request.urlopen(gi + "/_mock/deliveries", timeout=5).read())["deliveries"]
+    if dl and dl[0]["ok"]:
+        break
+    time.sleep(0.25)
 assert dl and dl[0]["payload"]["type"] == 400 and dl[0]["ok"], dl
 print(f"✅ חשבונית ירוקה (mock HTTP): סנכרון + webhook קבלה {dl[0]['payload']['number']} התקבל")
 assert t["sent_sms"] >= 3 and t["sent_email"] >= 3 and t["pending_approval"] >= 1, t

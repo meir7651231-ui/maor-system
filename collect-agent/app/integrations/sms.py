@@ -127,7 +127,7 @@ class InforUSms(SmsAdapter):
             "Authorization": basic_auth(self.username, self.token)})
 
     def parse(self, r: httpx.Response) -> str:
-        b = loads_obj(r.content)   # מנהל 607: רשימה/מקונן-עמוק ⇒ ValueError ⇒ «תשובה לא צפויה», לא קריסה
+        b = loads_obj(r.content, scrub=True)   # מנהל 607: רשימה/מקונן-עמוק ⇒ ValueError ⇒ «תשובה לא צפויה», לא קריסה
         if b.get("StatusId") != 1:
             # StatusId שלילי = שגיאת קלט/הרשאה — לא חוזרים
             raise ProviderError(self.provider, f"StatusId={jstr(b.get('StatusId')) or '?'} "
@@ -183,7 +183,7 @@ class Sms019(SmsAdapter):
             st, msg, sid = ((root.findtext(k) or "").strip()
                             for k in ("status", "message", "shipment_id"))
         else:
-            b = loads_obj(text)   # מנהל 607: לא-אובייקט / מקונן-עמוק ⇒ ValueError
+            b = loads_obj(text, scrub=True)   # מנהל 607: לא-אובייקט / מקונן-עמוק ⇒ ValueError
             st, msg = str(b.get("status") if b.get("status") is not None else ""), str(b.get("message") or "")
             sid = str(b.get("shipment_id") or b.get("id") or "")
         if st != "0":

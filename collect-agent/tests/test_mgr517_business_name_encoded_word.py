@@ -44,8 +44,9 @@ def test_adapter_plain_name_unchanged():
     assert _from_name("סטודיו מאיר") == "סטודיו מאיר"
 
 
-def test_from_header_shows_literal_not_decoded(gi_client, clock):
-    # שם מ-env (BUSINESS_NAME — עוקף את ולידציית ההגדרות) ⇒ ה-From המפוענח עדיין לא «evil»
+def test_env_name_with_encoded_word_is_not_sent_at_all(gi_client, clock):
+    # שם מ-env (BUSINESS_NAME — עוקף את ולידציית ההגדרות). עד מנהל 734 התזכורת יצאה, וה-From נוטרל במתאם
+    # (נבדק למעלה ב-test_adapter_*). מ-734 השם נבדק מחדש לפני כל הודעה ⇒ שום תזכורת לא יוצאת עד שהוא מתוקן.
     s = load_settings({"BUSINESS_NAME": "=?utf-8?b?ZXZpbA==?=", "SMS_SENDER_ID": "StudioMeir",
                        "PAYMENT_LINK": "https://www.greeninvoice.co.il/pay/studio",
                        "PUBLIC_BASE_URL": "https://gabi.example", "EMAIL_REPLY_TO": "owner@studio.example",
@@ -53,15 +54,18 @@ def test_from_header_shows_literal_not_decoded(gi_client, clock):
     svc = CollectService(s, DB(":memory:"), gi=gi_client, clock=clock)
     svc.sync()
     svc.plan()
-    for r in svc.db.q("SELECT id FROM reminders WHERE status='pending_approval'"):
-        svc.approve(r["id"])
+    rows = svc.db.q("SELECT id, block_reason FROM reminders WHERE status='pending_approval'")
+    assert rows
+    for r in rows:
+        assert r["block_reason"] == "business_name_invalid"
+        with pytest.raises(ValueError):
+            svc.approve(r["id"])
     m = sent_mark(svc.sender.sent)
     svc.dispatch()
-    froms = [x["request"]["headers"]["From"] for x in sent_since(svc.sender.sent, m) if x["channel"] == "email"]
-    assert froms
-    for frm in froms:
-        shown = str(make_header(decode_header(frm)))
-        assert "evil" not in shown and shown.endswith("<no-reply@example.com>")
+    assert not sent_since(svc.sender.sent, m)
+    # ההגנה השנייה (המתאם) נשארת: גם אם שם כזה מגיע למתאם, ה-From לא מתפענח ל-«evil»
+    shown = str(make_header(decode_header(_from_name("=?utf-8?b?ZXZpbA==?="))))
+    assert "evil" not in shown
 
 
 def test_source_guard():

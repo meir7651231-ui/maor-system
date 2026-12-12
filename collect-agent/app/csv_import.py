@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from .contact import clean_email, normalize_il_phone
-from .greeninvoice import DEFAULT_TERMS_DAYS, MAX_TERMS_DAYS, Invoice, issued_in_far_future
+from .greeninvoice import DEFAULT_TERMS_DAYS, MAX_TERMS_DAYS, Invoice, as_of, issued_in_far_future
 from .integrations.base import parse_amount_agorot, parse_currency
 from .security import DOC_NUMBER_MAX, clean_doc_number
 
@@ -267,6 +267,88 @@ def decode(raw: bytes) -> tuple[str, str]:
 
 HEADER_SCAN = 5   # מבקר 211: ייצוא «דוח חשבוניות פתוחות» מתחיל לעיתים בשורת כותרת-דוח / שורה ריקה
 REQUIRED = ("number", "client", "amount")
+# מנהל 784: ההודעה «חסרות עמודות חובה: amount» הציגה לבעל העסק את המפתח הפנימי באנגלית, בלי לומר איזה שם עמודה
+# גבי מחפש ובלי להראות מה הוא קרא מהקובץ. עכשיו: שם עברי + דוגמאות לשמות שנקלטים + העמודות שנמצאו בקובץ.
+REQUIRED_HE = {"number": "«מספר חשבונית» (או «מספר מסמך»)",
+               "client": "«שם לקוח» (או «לקוח»)",
+               "amount": "«סכום» (או «יתרה לתשלום», «סה\"כ», «סה\"כ לתשלום»)"}
+FOUND_MAX, FOUND_NAME_MAX = 8, 30
+
+
+NO_HEADER_ROW = (". נראה שאין בקובץ שורת שמות עמודות: השורה הראשונה נראית כמו נתונים. "
+                 "הוסיפו מעליה שורה עם שמות העמודות")
+
+
+# מנהל 787 (ה«לידיעה» של 786): קובץ שמתחיל בשורת כותרת-דוח («דוח חשבוניות פתוחות») ואחריה נתונים בלי שורת
+# שמות ⇒ ההודעה הציגה את כותרת הדוח כ«עמודה שנמצאה» ולא אמרה שחסרה שורת שמות; וכששורת שמות חלקית
+# («לקוח», «0-30») הייתה מתחת לכותרת הדוח, הוצגה כותרת הדוח ולא השמות שבאמת נמצאו.
+NO_HEADER_AFTER_TITLE = (". נראה שאין בקובץ שורת שמות עמודות: אחרי שורת הכותרת מופיעים מיד הנתונים. "
+                         "הוסיפו מעליהם שורה עם שמות העמודות")
+
+
+def _best_header(text: str, first: list[str], idx: dict[str, int]) -> tuple[list[str], dict[str, int], bool]:
+    """(תאי השורה שהכי דומה לשורת שמות, העמודות שזוהו בה, האם אחרי שורת כותרת-דוח באים מיד נתונים).
+    סורק את HEADER_SCAN השורות הראשונות כמו `_find_header`; שוויון ⇒ השורה המוקדמת. שום שם לא זוהה באף
+    שורה ⇒ השורה הראשונה, והדגל אומר אם אחת השורות שאחריה דמוית-נתון."""
+    best, known, nxt = first, idx, None
+    for i, line in enumerate(text.split("\n", HEADER_SCAN)[:HEADER_SCAN]):
+        if i == 0:
+            continue
+        cells = next(csv.reader([line.rstrip("\r")], delimiter=_delim(line)), [])
+        cols = _header_cols(cells)
+        if len(cols) > len(known):
+            best, known = cells, cols
+        if nxt is None and any(c.strip() for c in cells):
+            nxt = cells
+    # שורת כותרת-דוח = לכל היותר תא אחד עם תוכן. שורה ראשונה עם כמה תאי טקסט היא שורת שמות לא מוכרים
+    # («שם», «עיר», «הערה») ⇒ מוצגת כמו ב-784, גם כשמתחתיה נתונים.
+    if known or nxt is None or sum(1 for c in first if c.strip()) > 1:
+        return best, known, False
+    if any(_data_like(re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip()) for c in nxt):
+        return best, known, True
+    # מתחת לכותרת הדוח שורת טקסט עם כמה תאים ⇒ זו שורת השמות (הלא מוכרים), והיא שמוצגת — לא כותרת הדוח
+    return (nxt if sum(1 for c in nxt if c.strip()) > 1 else best), known, False
+
+
+_AGING_RANGE = re.compile(r"^\d+\s*(?:[-\u2013\u2014]\s*\d+|\+)$")
+
+
+def _header_cols(cells: list[str], cols: dict[str, int] | None = None) -> dict[str, int]:
+    """העמודות שזוהו בשורה — לצורך הודעת «חסרות עמודות חובה» בלבד. מבקר 524 (UUUUUUUUUU): בקובץ בלי שורת
+    שמות, תא הסטטוס «שולם» / «התקבל» הוא גם שם של עמודת «שולם» ⇒ השורה נחשבה שורת שמות, ונתוני הלקוחה
+    הוצגו כ«עמודות שנמצאו». שורה שהשם היחיד שזוהה בה הוא «שולם», ויש בה תא דמוי-נתון שאינו טווח גיול
+    («0-30», «90+»), היא שורת נתונים ⇒ שום עמודה לא זוהתה."""
+    cols = _columns(cells) if cols is None else cols
+    if set(cols) == {"paid"}:
+        clean = (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells)
+        if any(_data_like(t) and not _AGING_RANGE.match(t) for t in clean):
+            return {}
+    return cols
+
+
+def _data_like(cell: str) -> bool:
+    """תא שנראה כמו נתון ולא כמו שם עמודה: מייל, או שיש בו ספרות לפחות כמספר האותיות
+    («1001», «1,200 ₪», «INV-1001», «050-1234567», «1.12.2026»). «עמודה 1» / «טלפון 2» — שם."""
+    digits = sum(ch.isdigit() for ch in cell)
+    return "@" in cell or (digits > 0 and digits >= sum(ch.isalpha() for ch in cell))
+
+
+def _found_columns(cells: list[str], recognized: bool = True) -> str:
+    """«. העמודות שנמצאו בקובץ: «א», «ב»» — עד FOUND_MAX שמות, כל אחד עד FOUND_NAME_MAX תווים; אין שמות ⇒ ''.
+    מבקר 522 (TTTTTTTTTT): בקובץ בלי שורת שמות השורה הראשונה היא חשבונית, והסינון הקודם (רק «@» ו-5+ ספרות)
+    הציג «1001», «דנה כהן», «1200» כשמות עמודות. עכשיו: שום שם עמודה לא זוהה בשורה (`recognized=False`)
+    ויש בה תא דמוי-נתון ⇒ אומרים שאין שורת שמות, ולא מציגים אף ערך ממנה. כשזוהה שם עמודה כלשהו השורה היא
+    שורת שמות (דוח גיול: «לקוח», «0-30», «31-60») ⇒ מוצגת, בלי תאי מייל / 5+ ספרות כמו קודם."""
+    names = [t for t in (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells) if t]
+    if not recognized and any(_data_like(t) for t in names):
+        return NO_HEADER_ROW
+    names = [t for t in names if "@" not in t and sum(ch.isdigit() for ch in t) < 5]
+    if not names:
+        return ""
+    shown = ", ".join(f"«{n[:FOUND_NAME_MAX]}{'…' if len(n) > FOUND_NAME_MAX else ''}»"
+                                         for n in names[:FOUND_MAX])
+    more = f" ועוד {len(names) - FOUND_MAX}" if len(names) > FOUND_MAX else ""
+    return f". העמודות שנמצאו בקובץ: {shown}{more}"
 
 
 def _delim(line: str) -> str:
@@ -292,14 +374,106 @@ def _paid_like(h: str) -> bool:
                    if k.isalpha() else k in t for k in _PAID_NOT)
 
 
+# מבקר 517 (QQQQQQQQQQ): ייצוא Excel / הנהלת חשבונות מעטר שמות עמודות — «יתרה לתשלום (₪)», «יתרה לתשלום:»,
+# רווח קשיח, רווח כפול. ההתאמה הייתה מדויקת ⇒ עמודת היתרה לא זוהתה, ו«סה"כ» (ברוטו) נקלט כחוב בשקט.
+# מנרמלים לפני ההתאמה: רווחים (כולל NBSP וסימני כיוון) מכווצים; נקודתיים / כוכבית בקצה מוסרים; סיומת מטבע
+# **שקלי בלבד** מוסרת (₪ / ש"ח / ILS / NIS). מטבע אחר («סכום ($)») נשאר לא מזוהה בכוונה — אחרת דולר היה נקלט כשקל.
+_H_MARKS = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+_H_TAIL = re.compile(r'(?:\s*[:\uff1a*]+|\s*\u20aa|(?:\s+|\s*[(\[])\s*(?:\u20aa|ב?ש["\u05f4\']?ח|ils|nis)\s*[)\]]?)$')
+
+
+def _hnorm(h: str) -> str:
+    t = re.sub(r"\s+", " ", _H_MARKS.sub("", h)).strip().lower().lstrip("* ")
+    while True:
+        cut = _H_TAIL.sub("", t).rstrip()
+        if cut == t or not cut:
+            return t
+        t = cut
+
+
+# עמודה שלא זוהתה ושמה נראה כמו יתרה — כשהסכום נלקח מעמודה שאינה יתרה, לא קולטים בשקט (ראו parse)
+_BALANCE_LIKE = re.compile(r"^יתר[הת](?![\u05d0-\u05ea])|(?<![a-z])(?:balance|outstanding|amount due)(?![a-z])")
+BALANCE_LIKE_MSG = ("בקובץ יש עמודה «{}» שנראית כמו יתרה לתשלום, אבל השם שלה לא מזוהה, והסכום היה נלקח מעמודת "
+                    "«{}» (סכום המסמך המלא). כדי שלא נדרוש מלקוחות סכום שכבר שולם — שנו את שם העמודה ל«יתרה "
+                    "לתשלום» (או מחקו אותה אם היא לא היתרה), וייבאו שוב")
+
+
+# מנהל 780 (ה«לידיעה» של 779): שמות יתרה שהרשת פספסה — «נותר לתשלום», «חוב פתוח», «סכום יתרה», «Remaining»,
+# «Amount Owed», «Unpaid», «Total Due» — נפלו ל«סה"כ» בשקט. השמות האלה עמומים יותר («לא שולם» יכול להיות דגל
+# כן/לא) ⇒ חוסמים רק כשבעמודה יש סכום ממשי בלפחות שורה אחת (`_has_amounts`). לא: «סה"כ לתשלום» (סכום המסמך).
+_BALANCE_LIKE_MORE = re.compile(
+    r"(?<![\u05d0-\u05ea])(?:יתר[הת]|(?:נותר|נשאר|נותרה|נשארה)(?: (?:לתשלום|לשלם|לגבייה|לגביה))?|טרם שולם|לא שולם"
+    r"|(?:חוב|סכום) (?:פתוח|נותר|שנותר|שנשאר)|סכום לגבייה|סכום לגביה)(?![\u05d0-\u05ea])"
+    r"|(?<![a-z])(?:remaining|remainder|owed|owing|unpaid|open amount|amount open|(?:total|net|balance) due"
+    r"|due amount)(?![a-z])")
+_NUMERIC_CELL = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+
+def _has_amounts(rows: list[list[str]], i: int) -> bool:
+    """יש בעמודה לפחות תא אחד שהוא מספר (אחרי הסרת סימן מטבע, רווחים ומפרידי אלפים). תאריך / כן-לא / טקסט ⇒ לא."""
+    for r in rows:
+        if i < len(r):
+            t = r[i].strip().translate(_MINUS_LIKE)
+            for m in _CELL_INVISIBLE:
+                t = t.replace(m, "")
+            t = _CUR_MARK_END.sub("", _CUR_MARK.sub(r"\1", t).strip()).replace(",", "").replace(" ", "")
+            if _NUMERIC_CELL.fullmatch(t.replace("\u00a0", "")):
+                return True
+    return False
+
+
+# מנהל 781 (ה«לידיעה» של 780): שתי עמודות «סכום מסמך» באותו קובץ — «סכום» לצד «סה"כ», «סה"כ» לצד «סה"כ לתשלום» /
+# «סה"כ כולל מע"מ», «Amount» לצד «Total». הסכום נלקח מהראשונה לפי סדר COLUMNS; כשהיא הסכום בלי המס, החוב נקלט
+# נמוך מדי בשקט (וכשהשנייה היא היתרה — גבוה מדי). לא מנחשים: כשהערכים שונים בשורה כלשהי ⇒ הקובץ נדחה.
+# ערכים זהים בכל השורות ⇒ אין עמימות, נקלט כמו קודם. עמודה שמסומנת במפורש «לפני / ללא מע"מ» או «מע"מ» אינה מועמדת.
+_TOTAL_LIKE = re.compile(
+    r'^(?:(?:סה["\u05f4\'\u05f3\u2019]?כ|סך ה?כו?ל|סכום)'
+    r'(?: (?:כולל|סופי|לתשלום|לחיוב|לשלם|ה?מסמך|ה?חשבונית|(?:כולל|עם|אחרי) מע["\u05f4\'\u05f3]?מ))*|לתשלום'
+    r'|(?:(?:grand |invoice |document )?total|(?:total |invoice )?amount|(?:amount|total) payable'
+    r'|(?:amount|total) to pay)(?: (?:incl\.?|including|inc\.?|with) (?:vat|tax))?)$')
+TWO_TOTALS_MSG = ("בקובץ יש שתי עמודות סכום — «{}» ו«{}» — והסכומים בהן שונים (שורה {}: {} מול {}). גבי לא יודע איזו "
+                  "מהן היא הסכום שהלקוח צריך לשלם (למשל בלי מע״מ מול כולל מע״מ, או סכום המסמך מול היתרה), ולכן "
+                  "הקובץ לא נקלט. השאירו רק את העמודה עם הסכום לתשלום — או שנו את שמה ל«יתרה לתשלום» — וייבאו שוב")
+
+
+def _total_like(h: str) -> bool:
+    return bool(_TOTAL_LIKE.fullmatch(re.sub(r"\s+", " ", re.sub(r"[()\[\]]", " ", _hnorm(h))).strip()))
+
+
+def _two_totals(rows: list[list[str]], idx: dict[str, int], skip: int, dot_dec: bool) -> None:
+    """עמודת סכום-מסמך נוספת, שלא שויכה לשום שדה, עם ערך שונה מעמודת הסכום שנבחרה בשורה כלשהי ⇒ ValueError."""
+    a, used = idx["amount"], set(idx.values())
+    for i, h in enumerate(rows[0]):
+        if i in used or not _total_like(h):
+            continue
+        for n, r in enumerate(rows[1:], start=skip + 2):
+            if a >= len(r) or i >= len(r) or not r[a].strip() or not r[i].strip():
+                continue
+            try:
+                x, y = _amount_cell(r[a].strip(), dot_dec)[0], _amount_cell(r[i].strip(), dot_dec)[0]
+            except ValueError:
+                continue
+            if x != y:
+                raise ValueError(TWO_TOTALS_MSG.format(rows[0][a].strip()[:40], h.strip()[:40], n,
+                                                       r[a].strip()[:20], r[i].strip()[:20]))
+
+
 def _columns(cells: list[str]) -> dict[str, int]:
-    head = [h.strip().lower() for h in cells]
+    head = [_hnorm(h) for h in cells]
     idx: dict[str, int] = {}
     for key, names in COLUMNS.items():
         # מבקר סבב 3: עדיפות לפי סדר השמות ב-COLUMNS (יתרה לפני סה"כ), לא לפי סדר העמודות בקובץ
         for name in names:
             if name.lower() in head:
                 idx[key] = head.index(name.lower())
+                break
+    if "amount" not in idx:
+        # מנהל 783: שם סכום-מסמך מורחב («סה"כ לתשלום», «סך הכל», «Grand Total») כשאין עמודה בשם מדויק —
+        # הראשונה לפי סדר הקובץ. כמה כאלה עם ערכים שונים ⇒ `_two_totals` דוחה. נחשבת סכום המסמך, לא יתרה.
+        used = set(idx.values())
+        for i, h in enumerate(cells):
+            if i not in used and _total_like(h):
+                idx["amount"] = i
                 break
     if "paid" not in idx:
         used = set(idx.values())
@@ -545,15 +719,30 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         idx["due"] = guessed
     missing = [k for k in REQUIRED if k not in idx]
     if missing:
-        head = {h.strip().lower() for h in rows[0]}
+        first_cols = _header_cols(rows[0], idx)
+        cells, known, later_data = _best_header(text, rows[0], first_cols)
+        if known is not first_cols:   # שורת השמות החלקית נמצאה מתחת לשורת כותרת-דוח ⇒ מה שחסר נמדד מולה
+            missing = [k for k in REQUIRED if k not in known]
+        head = {h.strip().lower() for h in cells}
         dc = "amount" in missing and ({"חובה", "debit"} & head)
-        raise ValueError(f"חסרות עמודות חובה: {', '.join(missing)} — "
+        found = _found_columns(cells, bool(known))
+        if later_data and found != NO_HEADER_ROW:
+            found = NO_HEADER_AFTER_TITLE
+        raise ValueError(f"חסרות עמודות חובה: {', '.join(REQUIRED_HE[k] for k in missing)} — "
                          f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
-                         + (DEBIT_CREDIT_HINT if dc else ""))
-    amount_is_balance = rows[0][idx["amount"]].strip().lower() in BALANCE_NAMES
+                         + found + (DEBIT_CREDIT_HINT if dc else ""))
+    amount_is_balance = _hnorm(rows[0][idx["amount"]]) in BALANCE_NAMES
+    if not amount_is_balance:
+        # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
+        used = set(idx.values())
+        for i, h in enumerate(rows[0]):
+            hn = _hnorm(h)
+            if i not in used and (_BALANCE_LIKE.search(hn)
+                                  or (_BALANCE_LIKE_MORE.search(hn) and _has_amounts(rows[1:], i))):
+                raise ValueError(BALANCE_LIKE_MSG.format(h.strip()[:40], rows[0][idx["amount"]].strip()[:40]))
     gross = "paid" in idx and not amount_is_balance
     doctype_explicit = ("doctype" in idx
-                        and rows[0][idx["doctype"]].strip().lower() not in DOCTYPE_GENERIC_HEADERS)
+                        and _hnorm(rows[0][idx["doctype"]]) not in DOCTYPE_GENERIC_HEADERS)
     # מבקר 267: התקרה סופרת שורות עם תוכן — שורות ריקות / «,,,,,,,» (שאריות עיצוב של Excel) מדולגות ממילא
     if sum(1 for r in rows[1:] if any(c.strip() for c in r)) > MAX_ROWS:
         raise ValueError(f"יותר מדי שורות (מקס׳ {MAX_ROWS})")
@@ -567,6 +756,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     out.date_order = order
     dot_dec = _file_dot_decimal([r[idx[k]] for r in rows[1:] for k in ("amount", "paid")
                                  if k in idx and idx[k] < len(r)])
+    if not amount_is_balance:
+        _two_totals(rows, idx, skip, dot_dec)
     prev: dict[str, str] = {}
     for n, row in enumerate(rows[1:], start=skip + 2):
         def cell(k: str, row=row) -> str:
@@ -641,6 +832,10 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
             if due is not None and issued is not None and (due - issued).days > MAX_TERMS_DAYS:
                 raise ValueError(f"מועד התשלום ({due:%d/%m/%Y}) יותר משנתיים אחרי תאריך המסמך"
                                  f" ({issued:%d/%m/%Y}) — אולי טעות בשנה?")
+            # מנהל 728 (מבקר 476 LLLLLLLLL): בלי תאריך מסמך אין למה להשוות ⇒ «01/12/2062» (היפוך של 2026) נקלט בשקט
+            # ⇒ «עוד לא הגיע מועדה» ל-36 שנה ⇒ אף תזכורת. מועד מעל שנתיים מהיום = טעות בשנה ⇒ שגיאת שורה גלויה.
+            if due is not None and (due - (today or as_of())).days > MAX_TERMS_DAYS:
+                raise ValueError(f"מועד התשלום ({due:%d/%m/%Y}) רחוק בעתיד (יותר משנתיים מהיום) — אולי טעות בשנה?")
             est = due is None and issued is not None
             if due is None and issued is not None:
                 due = issued + timedelta(days=DEFAULT_TERMS_DAYS)

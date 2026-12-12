@@ -111,4 +111,5 @@ def test_ui_requests_list_view_and_uses_only_its_fields():
     assert used and used <= INV, used - INV
     chip = SRC[SRC.index("const chipOf"):].split("\n", 1)[0]
     last_used = set(re.findall(r"\bL\.(\w+)", draw)) | set(re.findall(r"\br\.(\w+)", chip))
-    assert last_used and last_used <= LAST, last_used - LAST
+    opt = set(CollectService.DASH_LIST_LAST_OPTIONAL)   # מנהל 778: שדות שקיימים רק כשנכונים
+    assert last_used and last_used <= LAST | opt, last_used - LAST - opt

@@ -12,31 +12,117 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import config, legal, secretbox
+from . import codemark, config, legal, secretbox
 from .integrations import sms
 
 
-def _report_blocker(path: str | None, *, name: str, want_target: str, how: str) -> str | None:
+def _report_blocker(path: str | None, *, name: str, want_target: str, how: str,
+                    required: tuple[str, ...] = (), max_age_days: int | None = None,
+                    now: datetime | None = None, code_mark: str | None = None) -> str | None:
     if not path:
         return f"{name}: אין דוח. {how}"
     p = Path(path)
     if not p.is_file():
         return f"{name}: הקובץ {path} לא קיים. {how}"
     try:
-        rep: dict[str, Any] = json.loads(p.read_text("utf-8"))
+        rep: Any = json.loads(p.read_text("utf-8"))
     except (OSError, ValueError) as e:
         return f"{name}: הדוח לא קריא ({e})"
+    # מנהל 745 (מבקר 490 ZZZZZZZZZ): השער היה fail-open — חסם רק על «FAIL» מדויק, ולכן דוח ריק / SKIP בלבד /
+    # «fail» קטן שחרר שליחה אמיתית בלי שאף בדיקת חוזה עברה. מעכשיו משחרר רק דוח-אובייקט עם PASS אחד לפחות,
+    # אפס FAIL (בכל רישיות) ואפס סטטוס לא מוכר; כל מבנה אחר ⇒ חסם עם הסבר, לא קריסה.
+    if not isinstance(rep, dict):
+        return f"{name}: הדוח אינו במבנה הצפוי (אובייקט JSON עם target ו-checks). {how}"
     if want_target not in str(rep.get("target", "")):
         return f"{name}: הדוח רץ מול {rep.get('target')!r}, לא מול {want_target}. {how}"
-    fails = [c.get("id") for c in rep.get("checks", []) if c.get("status") == "FAIL"]
+    checks = rep.get("checks")
+    if not isinstance(checks, list) or not checks:
+        return f"{name}: אין בדוח אף בדיקה. {how}"
+    fails: list[str] = []
+    unknown: list[str] = []
+    passed = 0
+    by_id: dict[str, set[str]] = {}
+    for i, c in enumerate(checks):
+        cid = str(c.get("id", i)) if isinstance(c, dict) else str(i)
+        raw = c.get("status") if isinstance(c, dict) else None
+        status = raw.strip().upper() if isinstance(raw, str) else ""
+        by_id.setdefault(cid, set()).add(status)
+        if status == "FAIL":
+            fails.append(cid)
+        elif status == "PASS":
+            passed += 1
+        elif status not in _REPORT_NEUTRAL:
+            unknown.append(cid)
     if fails:
-        return f"{name}: יש FAIL בדוח: {', '.join(map(str, fails))}"
+        return f"{name}: יש FAIL בדוח: {', '.join(fails)}"
+    if unknown:
+        return f"{name}: בדיקות בדוח בלי סטטוס מוכר (PASS / GAP / FAIL / SKIP): {', '.join(unknown)}. {how}"
+    if not passed:
+        return f"{name}: אף בדיקה בדוח לא עברה בפועל (הכול דולג). {how}"
+    # מנהל 746: PASS יחיד על בדיקה שולית שחרר את השער גם כשבדיקת הליבה דולגה / חסרה / GAP, ודוח בן חצי שנה
+    # שחרר כמו דוח מהבוקר. מעכשיו: כל בדיקת-חובה חייבת להופיע בדוח וכל המופעים שלה PASS, ולדוח יש תוקף.
+    not_passed = [r for r in required if by_id.get(r) != {"PASS"}]
+    if not_passed:
+        return (f"{name}: בדיקות חובה שלא עברו (חסרות בדוח / דולגו / GAP): {', '.join(not_passed)}. {how}")
+    if max_age_days is not None:
+        started = _parse_started(rep.get("started"))
+        if started is None:
+            return f"{name}: אין בדוח מועד ריצה קריא (started) ⇒ אי אפשר לדעת שהוא עדכני. {how}"
+        age = (now or datetime.now()) - started
+        if age < -_CLOCK_SLACK:
+            return f"{name}: מועד הריצה בדוח ({started:%Y-%m-%d}) בעתיד ⇒ הדוח לא אמין. {how}"
+        if age > timedelta(days=max_age_days):
+            return (f"{name}: הדוח ישן מדי — רץ ב-{started:%Y-%m-%d}, לפני {age.days} ימים "
+                    f"(התוקף {max_age_days} ימים). {how}")
+    # מנהל 761 (ℹ️ של 746): הדוח לא היה קשור לקוד. דוח נקי שרץ לפני תיקון ב-client שחרר גם את הקוד המתוקן,
+    # שאף אחד לא בדק מול הספק. מעכשיו הדוח נושא טביעה של קובצי החיבור (app/codemark.py) והיא חייבת להיות
+    # זהה לקוד שעל הדיסק. None ⇒ לא נבדק (קוראים ישנים של הפונקציה).
+    if code_mark is not None:
+        got = rep.get("code")
+        if not code_mark:
+            return f"{name}: אי אפשר לחשב את טביעת הקוד המקומי (קובץ חיבור חסר או לא נקרא) ⇒ אין למה להשוות את הדוח"
+        if not isinstance(got, str) or not got.strip():
+            return f"{name}: אין בדוח טביעת קוד (code) ⇒ אי אפשר לדעת על איזה קוד הוא רץ. {how}"
+        if got.strip().lower() != code_mark:
+            return (f"{name}: קוד החיבור השתנה מאז שהדוח רץ{_commit_note(rep.get('commit'))} "
+                    f"⇒ הדוח לא מוכיח את הקוד הנוכחי. {how}")
     return None
+
+
+def _commit_note(raw: Any) -> str:
+    """« (הדוח רץ על commit abc1234…)» אם בדוח יש commit תקין; אחרת ריק. ערך מהקובץ ⇒ רק hex מודפס."""
+    if isinstance(raw, str) and re.fullmatch(r"[0-9a-fA-F]{7,64}", raw.strip()):
+        return f" (הדוח רץ על commit {raw.strip()[:12].lower()})"
+    return ""
+
+
+def _parse_started(raw: Any) -> datetime | None:
+    """מועד הריצה כפי שהסקריפטים כותבים (שעון מקומי, «YYYY-MM-DD HH:MM:SS»). כל דבר אחר ⇒ None."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.strptime(raw.strip(), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+# תוקף דוח חוזה: ספק שמשנה API בלי הודעה ⇒ דוח ישן לא מוכיח כלום על היום
+REPORT_MAX_AGE_DAYS = 30
+_CLOCK_SLACK = timedelta(days=1)          # הפרש שעונים / אזור זמן בין המכונה שהריצה למכונה שבודקת
+# בדיקות שבלעדיהן הדוח לא מוכיח את נתיב הליבה. המזהים = scripts/*_contract_check.py (נעול בבדיקה).
+REQUIRED_GI_CHECKS = ("token_ok", "search_shape", "doc_get", "map_all", "iter_open")
+REQUIRED_019_CHECKS = ("real_test_ok", "real_bad_token")
+
+
+# סטטוסים שאינם חוסמים ואינם נספרים כ«עבר» (scripts/*_contract_check.py: PASS | GAP | FAIL | SKIP)
+_REPORT_NEUTRAL = frozenset({"GAP", "SKIP"})
 
 
 SIGNOFF_PATH = Path(__file__).resolve().parents[1] / "legal" / "SIGNOFF.json"
@@ -64,13 +150,15 @@ def legal_signoff_blockers(signoff: Mapping[str, Any] | None = None) -> list[str
     return out
 
 
-def real_send_blockers(settings: config.Settings, *, gi_report: str | None = None,
+def real_send_blockers(settings: config.Settings, *, now: datetime | None = None,
+                       gi_report: str | None = None,
                        sms_report: str | None = None,
                        operator: Mapping[str, str] | None = None,
                        signoff: Mapping[str, Any] | None = None,
                        verified_019: bool | None = None,
                        allowed_send_modes: set[str] | None = None,
-                       master_keys: str | None = None) -> list[str]:
+                       master_keys: str | None = None,
+                       code_marks: Mapping[str, str] | None = None) -> list[str]:
     """רשימת החוסמים. ריקה ⇒ אפשר להתחיל את שינוי הקוד המכוון למעבר (באישור מאיר)."""
     out: list[str] = []
     modes = config.ALLOWED_SEND_MODES if allowed_send_modes is None else allowed_send_modes
@@ -128,12 +216,17 @@ def real_send_blockers(settings: config.Settings, *, gi_report: str | None = Non
     if not host or host == "smtp.example" or host.endswith(".example"):
         out.append("מייל: אין שרת SMTP אמיתי (SMTP_HOST). המשתמש והסיסמה ייכנסו דרך secretbox, "
                    "לא כמשתני סביבה גלויים")
+    marks = code_marks if code_marks is not None else {k: codemark.code_mark(k) for k in codemark.CONTRACT_CODE}
     b = _report_blocker(gi_report, name="חשבונית ירוקה", want_target="sandbox",
-                        how="מריצים scripts/gi_contract_check.py --sandbox --json <קובץ>")
+                        how="מריצים scripts/gi_contract_check.py --sandbox --json <קובץ>",
+                        required=REQUIRED_GI_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now,
+                        code_mark=marks.get("gi", ""))
     if b:
         out.append(b)
     b = _report_blocker(sms_report, name="019", want_target="019 האמיתי",
-                        how="מריצים scripts/sms019_contract_check.py --test-endpoint --json <קובץ>")
+                        how="מריצים scripts/sms019_contract_check.py --test-endpoint --json <קובץ>",
+                        required=REQUIRED_019_CHECKS, max_age_days=REPORT_MAX_AGE_DAYS, now=now,
+                        code_mark=marks.get("019", ""))
     if b:
         out.append(b)
     return out

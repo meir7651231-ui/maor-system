@@ -1,19 +1,21 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; draftId?: number; resendBlocked?: string }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string }
 
 export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
   dsr: { icon: '📄', title: 'בקשת עיון/תיקון/מחיקה — יש מועד להשיב', tone: 'warn' },
   max_reminders: { icon: '✋', title: 'נשלחו 3 תזכורות — מומלץ קשר אישי', tone: 'warn' },
   manual_only_old: { icon: '🗂️', title: 'חשבונית ישנה — טיפול ידני בלבד', tone: 'info' },
+  // מנהל 765 (מבקר 340 ZZ): יתרה פתוחה של אגורות (שארית עיגול) — אין תזכורת, בעל העסק סוגר במקור
+  negligible_balance: { icon: '🪙', title: 'יתרה זניחה בחשבונית — אין תזכורות עליה', tone: 'info' },
   no_due_date: { icon: '📅', title: 'חשבונית בלי תאריך — אין תזכורות עליה', tone: 'warn' },
   shared_contact: { icon: '👥', title: 'אותו טלפון/מייל, שמות שונים — נשמרו כלקוחות נפרדים', tone: 'info' },
   stale_draft: { icon: '⏳', title: 'הצעה שחיכתה יותר מדי — לא נשלחה', tone: 'warn' },
   plan_offer_after_decision: { icon: '🔀', title: 'הצעת פריסה יצאה על הסדר שכבר לא בתוקף', tone: 'warn' },
   landing_moved: { icon: '🔗', title: 'לחיצה בקישור ישן — החשבונית עברה ללקוח אחר', tone: 'warn' },
-  send_unknown: { icon: '⚠️', title: 'שליחה נקטעה באמצע — לבדוק ביומן היוצאים', tone: 'warn' },
+  send_unknown: { icon: '⚠️', title: 'שליחה נקטעה באמצע — לבדוק ביומן היוצאים וביומן של ספק ה-SMS/המייל', tone: 'warn' },
   send_error: { icon: '⚠️', title: 'תשובה ללקוח לא נשלחה — שגיאת שליחה', tone: 'warn' },
   // critic סבב 60: טיוטה שנעצרה כי הלקוח ביקש הסרה אחרי שנוסחה (נעלמה בשקט מהתור, גם כשכבר אושרה)
   // critic סבב 61: תשובה שאושרה ונדחתה ברגע השליחה (היתרה השתנתה / אין כתובת / חסימה בשער) — הייתה נדחית בשקט
@@ -30,6 +32,8 @@ export const KIND: Record<string, { icon: string; title: string; tone: Notice['t
   csv_reopened: { icon: '📂', title: 'חשבונית שנסגרה לפי קובץ חזרה כפתוחה — לבדוק', tone: 'warn' },
   // מנהל 415 (מבקר 248): מסמך שנסגר במערכת החשבוניות חזר פתוח (קבלה שבוטלה?) — היה שקט בסנכרון API
   api_reopened: { icon: '🧾', title: 'חשבונית שנסגרה במערכת החשבוניות חזרה כפתוחה — לבדוק', tone: 'warn' },
+  // מנהל 763 (מבקר 326): «שולם» ידני, ואחרי כמה ימים המסמך עדיין פתוח במערכת החשבוניות — סומנה בטעות?
+  paid_mark_still_open: { icon: '🧾', title: 'סומנה «שולם» אצלכם ועדיין פתוחה במערכת החשבוניות — לבדוק', tone: 'warn' },
   // מבקר 244: מטבע של חשבונית פתוחה השתנה במקור — סכומים במטבעות שונים לא מושווים
   currency_changed: { icon: '💱', title: 'מטבע של חשבונית השתנה במקור — הלקוח הושהה, לבדוק', tone: 'warn' },
   csv_balance_rose: { icon: '📂', title: 'יתרה של חשבונית עלתה בקובץ — אולי קובץ ישן, לבדוק', tone: 'warn' },
@@ -44,6 +48,8 @@ export const KIND: Record<string, { icon: string; title: string; tone: Notice['t
   // מנהל 431: יותר מ-10,000 חשבוניות פתוחות במקור ⇒ הסנכרון נעצר בלי לסגור; יורד בסנכרון הבא שמצליח
   sync_page_cap: { icon: '🧾', title: 'הסנכרון נעצר: יותר מדי חשבוניות פתוחות במקור — לא נסגר אף חוב', tone: 'warn' },
   doc_malformed: { icon: '🧾', title: 'מסמכים עם נתון לא תקין — דולגו, ולא נסגרה אף חשבונית', tone: 'warn' },
+  // מנהל 735: שם העסק נחסם בבדיקות ההגדרות ⇒ כל ההודעות ללקוחות נעצרו; נסגר לבד כשהשם מתוקן
+  business_name_blocked: { icon: '🏷️', title: 'שם העסק נחסם — ההודעות ללקוחות נעצרו עד שתתקנו אותו בהגדרות', tone: 'warn' },
   // critic 175: DB שוחזר מגיבוי — כל השליחה עצורה עד שבעל העסק מאשר (POST /owner/restore-hold/release)
   restore_hold: { icon: '🛑', title: 'המערכת שוחזרה מגיבוי — השליחה ללקוחות עצורה', tone: 'warn' },
   // מנהל 661 (מבקר 423 · FFFFFFF): השהיה מגנה חזרה מהיומן אחרי שחזור — ההודעה והכרטיס המקוריים אבדו
@@ -99,6 +105,8 @@ export const WHO_CARDS = new Set([BOUNCE_REVIEW, 'inherited_optout', 'wrong_numb
 /** גבי עיצוב 7.12 (ביקורת 390px של 🧩/⌛/🛟): כרטיסים שהגוף שלהם אומר «פנו ללקוח/ה» / «חדשו תזכורות» / «בדקו ביומן» —
  *  עד עכשיו בלי שום דרך להגיע לשם מהכרטיס (רק «✓ טופל»). נושאים `actCustomerId` ⇒ שורת פעולות: יומן הלקוח, וחידוש
  *  התזכורות כשהלקוח/ה מושהה. נפרד מ-customerId (שורת «לקוח/ה») — שם כבר בגוף ⇒ לא כופלים אותו. */
+/** מנהל 756: כרטיס «זיכוי/קבלה לבדיקה» — הלקוח מושהה עד «חידוש»; הכפתור יושב על הכרטיס עצמו. */
+export const CREDIT_REVIEW = 'credit_review';
 export const ACT_CARDS = new Set(['plan_corrupt', 'plan_proposal_expired', 'plan_missed', 'restored_hold_review']);
 /** גבי עיצוב 8.12 (/ui — כרטיסי תשומת לב): כרטיסים שנסגרים בהכרעה ולא ב«✓ טופל» (שיוך / חסימה / סגירת חשבוניות /
  *  שליחה חוזרת). /ui הפשוט לא משכפל את ההכרעות — מפנה אליהן במסך הניהול. מוזרק ל-app/ui.html (scripts/sync-ui-notices.ts). */
@@ -177,6 +185,13 @@ export function resendBlockedText(r: Pick<OwnerMsg, 'intent' | 'message_id' | 'r
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
 }
 
+/** מנהל 778: כרטיס «שליחה נקטעה» שהשרת סימן «הספק סירב — לא יצאה» (payload.not_sent) ⇒ כותרת שלא שולחת ליומנים. */
+export const CUT_NOT_SENT_TITLE = 'שליחה נקטעה באמצע — ספק השליחה סירב, ההודעה לא יצאה ללקוח';
+export function cutNotSent(r: Pick<OwnerMsg, 'intent' | 'payload'>): boolean {
+  if (r.intent !== 'send_unknown') return false;
+  try { return JSON.parse(r.payload ?? '{}')?.not_sent === true; } catch { return false; }
+}
+
 function unverifiedEmail(payload?: string | null): boolean {
   try { return JSON.parse(payload ?? '{}')?.email_verified === false; } catch { return false; }
 }
@@ -194,11 +209,12 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       const stopped = linked.length ? stoppedApprovedLine(r.payload) : '';
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
-      return { id: r.id, icon: k.icon, title: k.title, body, tone: k.tone, intent: r.intent ?? '',
+      return { id: r.id, icon: k.icon, title: cutNotSent(r) ? CUT_NOT_SENT_TITLE : k.title, body, tone: k.tone, intent: r.intent ?? '',
         ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
         // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
         ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),
         ...(ACT_CARDS.has(r.intent ?? '') && r.customer_id != null ? { actCustomerId: r.customer_id } : {}),
+        ...(r.intent === CREDIT_REVIEW && r.customer_id != null ? { creditCustomerId: r.customer_id } : {}),
         ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
         ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
     })

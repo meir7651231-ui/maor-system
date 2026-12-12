@@ -299,6 +299,21 @@ BARE_DOMAIN = re.compile(r"(?i)(?<![\w.@])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(
                          r"me|ly|il|co|biz|app|xyz|link|site|online|shop|store|to|gl|cc|tv|ai|dev|us|uk|ru|de)(?![\w])")
 
 
+# מבקר 480 PPPPPPPPP: הרשימה למעלה סגורה וחלקית («noga.live», «.club», «.pro», «pay.page» עברו), וטלפון
+# הופך לקישור כל סיומת של IANA. לכן: כל «תווית.תווית» שאחת התוויות שאחרי הראשונה היא סיומת IANA
+# (app/tlds.py) ⇒ דומיין חשוף. «Dr.Cohen» / «St.Tropez» — לא סיומות ⇒ לא נתפסים.
+_DOTTED = re.compile(r"(?i)(?<![\w.@])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?![\w])")
+
+
+def has_bare_domain(text: str) -> bool:
+    """דומיין בלי www / http בתוך טקסט — הרשימה ההיסטורית (BARE_DOMAIN) או כל סיומת IANA."""
+    from .tlds import IANA_TLDS
+    if BARE_DOMAIN.search(text or ""):
+        return True
+    return any(lab.lower() in IANA_TLDS
+               for m in _DOTTED.finditer(text or "") for lab in m.group(0).split(".")[1:])
+
+
 def despaced_variants(name: str) -> list[str]:
     """עותקים «מכווצים» של שם: רצף אותיות בודדות מחובר, מפרידים בתוך מילה מוסרים. רק לבדיקה — מחמיר, לא מקל."""
     a = _SPACED_RUN.sub(lambda m: re.sub(r"[\s.\-_]+", "", m.group(0)), name or "")
@@ -311,7 +326,7 @@ def business_name_evasions(name: str) -> list[str]:
     out: list[str] = []
     for v in despaced_variants(name):
         out += [n for n, pat in LEGAL_BLACKLIST if _hit(pat, v) and n not in out]
-    if BARE_DOMAIN.search(_qnorm(skeleton(name or ""))) or BARE_DOMAIN.search(name or ""):
+    if has_bare_domain(_qnorm(skeleton(name or ""))) or has_bare_domain(name or ""):
         out.append("foreign_link")
     return out
 

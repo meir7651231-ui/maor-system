@@ -119,17 +119,23 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
             applied = restore_guard.ledger_apply(out, rows)
             # מבקר 288א: השבתות/הורדות הרשאה מאז הגיבוי חוזרות מיומן השלילות (מחוץ ל-DB)
             # מבקר 289: + השהיות מגנות (קטין/פטירה/מחלוקת/עצירה משפטית) מאז הגיבוי — מאותו יומן
-            if restore_guard.revocation_path(e):
+            # מנהל 748 (מבקר 492 · BBBBBBBBBB): נתיב מוגדר שאין בו קובץ ⇒ כמו «אין יומן» (אזהרה), לא אפסים שקטים
+            rev_missing = restore_guard.revocation_missing(e)
+            if restore_guard.revocation_path(e) and not rev_missing:
                 rev_rows = restore_guard.revocations_read(e)
                 rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows),
                        **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
             else:
                 rev = None
+            # מנהל 750: יומן שנוצר (בעליית השירות) אחרי הפעילות האחרונה שבגיבוי ⇒ לא מכסה את מה שביניהם
+            rev_young = restore_guard.revocation_young(out, e) if rev is not None else None
             restore_guard.mark_restored(out, at=datetime.now(UTC).isoformat(timespec="seconds"), source=str(src),
-                                        ledger_rows=len(rows), applied=applied, revocations=rev)
+                                        ledger_rows=len(rows), applied=applied, revocations=rev,
+                                        revocation_missing=rev_missing, revocation_young=rev_young)
             if report is not None:
                 report.update(ledger=bool(ledger), ledger_rows=len(rows), reapplied=applied,
-                              revocations=rev, sessions_cleared=n_sess)
+                              revocations=rev, sessions_cleared=n_sess, revocation_missing=rev_missing,
+                              revocation_young=rev_young)
         finally:
             out.close()
         if enc:
@@ -144,22 +150,53 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
     return dest
 
 
-def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
+def reencrypt_backups(directory: str | Path, box: SecretBox,
+                      failures: list[tuple[str, str]] | None = None) -> dict[str, int]:
     """מבקר 296: אחרי הוספת מפתח ראשון חדש ב-COLLECT_MASTER_KEYS — כל קובץ GBK1 בתיקייה שמוצפן במפתח שאינו
     הפעיל מפוענח, נבדק (integrity_check) ומוצפן מחדש למפתח הפעיל, באותו שם (חותמת הזמן נשמרת ⇒ סבב 30 היום
     לא משתנה) ובהחלפה אטומית (קובץ זמני 0600 ⇒ אימות ⇒ ``os.replace``). אחרת הוצאת המפתח שדלף משאירה את כל
-    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח לא נוגעים בו ונספר ב-``failed``; קובץ שאינו GBK1
-    מדולג. מחזיר {"rotated": n, "current": n, "failed": n}."""
+    הגיבויים בלתי-ניתנים לשחזור. אידמפוטנטי; קובץ שלא מפוענח או שלא נקרא (מבקר 491) לא נוגעים בו ונספר
+    ב-``failed``; קובץ שאינו GBK1 מדולג. מחזיר {"rotated": n, "current": n, "failed": n}.
+
+    מנהל 760: ``failures`` (רשימה של הקורא, אופציונלי) מתמלאת ב-(שם הקובץ, סיבה) לכל קובץ שנספר ב-``failed`` —
+    כדי שהמפעיל יידע **אילו** גיבויים נשארו במפתח הישן ולא רק כמה. הסיבה היא קטגוריה קבועה (:data:`REKEY_REASONS`),
+    לא טקסט החריגה. המילון המוחזר לא השתנה."""
     out = {"rotated": 0, "current": 0, "failed": 0}
+
+    def fail(p: Path, reason: str) -> None:
+        out["failed"] += 1
+        if failures is not None:
+            failures.append((p.name, reason))
+
     d = Path(directory)
     if not d.is_dir():
         raise SecretError(f"תיקיית הגיבויים לא קיימת: {d}")
-    for p in sorted(d.glob(f"*{SUFFIX}")):
-        if p.is_symlink() or not p.is_file():
+    # מבקר 491 (AAAAAAAAAA): תיקייה שלא ניתנת לקריאה ⇒ glob מחזיר רשימה ריקה בשקט ⇒ «אפס כשלים». נכשלים בקול.
+    try:
+        names = os.listdir(d)
+    except OSError as e:
+        raise SecretError(f"תיקיית הגיבויים לא ניתנת לקריאה: {d} ({e.strerror or e})") from e
+    for p in sorted(d / n for n in names if n.endswith(SUFFIX)):
+        if p.is_symlink():
             continue
         try:
+            if not p.is_file():
+                continue
             text = p.read_text(encoding="ascii")
-        except (OSError, UnicodeDecodeError):
+        except OSError:
+            # מבקר 491 (AAAAAAAAAA): גיבוי שלא נקרא (הרשאות / דיסק) נשאר במפתח הישן ⇒ נספר failed, כדי
+            # שה-CLI יזהיר «אל תוציאו את המפתח הישן». קודם: continue שקט ⇒ המפעיל הוציא את המפתח ואיבד גיבויים.
+            fail(p, "unreadable")
+            continue
+        except UnicodeDecodeError:
+            # בייטים שאינם ASCII: קובץ שמתחיל ב-GBK1 הוא גיבוי פגום ⇒ failed; כל קובץ אחר אינו גיבוי ⇒ מדולג.
+            try:
+                with open(p, "rb") as f:
+                    is_gbk = f.read(len(MAGIC)) == MAGIC.encode("ascii")
+            except OSError:
+                is_gbk = True
+            if is_gbk:
+                fail(p, "corrupt")
             continue
         if not text.startswith(MAGIC):
             continue
@@ -167,7 +204,7 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
         try:
             stale = box.needs_rotation(token)
         except SecretError:
-            out["failed"] += 1
+            fail(p, "undecryptable")
             continue
         if not stale:
             out["current"] += 1
@@ -175,6 +212,10 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
         tmp = p.with_name(f".{p.name}.rekey")
         try:
             new = box.rotate(token, context=CONTEXT)
+        except (SecretError, ValueError):
+            fail(p, "undecryptable")   # מפתח שלא ברשימה / טוקן פגום — הקובץ לא נגעו בו, אין קובץ זמני
+            continue
+        try:
             tmp.unlink(missing_ok=True)
             fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0), 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as f:
@@ -184,19 +225,47 @@ def reencrypt_backups(directory: str | Path, box: SecretBox) -> dict[str, int]:
             os.chmod(tmp, 0o600)
             os.replace(tmp, p)
             os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
-        except (SecretError, OSError, ValueError):
-            tmp.unlink(missing_ok=True)
-            out["failed"] += 1
+        except (SecretError, OSError, ValueError) as e:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            fail(p, "write_failed" if isinstance(e, OSError) else "verify_failed")
             continue
         out["rotated"] += 1
     return out
 
+
+
+# מנהל 760: הסיבות ש-reencrypt_backups מדווח ב-``failures``, והנוסח שה-CLI מדפיס לכל אחת.
+REKEY_REASONS = {
+    "unreadable": "לא נקרא (הרשאות / דיסק)",
+    "corrupt": "גיבוי פגום (בייטים שאינם ASCII)",
+    "undecryptable": "לא מפוענח באף מפתח שברשימה",
+    "verify_failed": "פוענח, אבל בדיקת השלמות של ההעתק החדש נכשלה",
+    "write_failed": "הכתיבה למפתח החדש נכשלה (הרשאות / דיסק)",
+}
+REKEY_LIST_MAX = 50   # יותר מזה ⇒ «ועוד N» — פלט של אלפי שורות מסתיר את האזהרה עצמה
+
+
+def rekey_failure_lines(failures: list[tuple[str, str]]) -> list[str]:
+    """שורות לפלט ה-CLI: קובץ לשורה, עם הסיבה. שם הקובץ עובר ``repr``-ניקוי — תו בקרה בשם קובץ (שורה חדשה,
+    ESC) לא נכתב לטרמינל / ליומן כמו שהוא."""
+    lines = []
+    for name, reason in failures[:REKEY_LIST_MAX]:
+        safe = "".join(c if c.isprintable() else "?" for c in name)
+        lines.append(f"  - {safe}: {REKEY_REASONS.get(reason, reason)}")
+    if len(failures) > REKEY_LIST_MAX:
+        lines.append(f"  … ועוד {len(failures) - REKEY_LIST_MAX} קבצים")
+    return lines
 
 PREFIX = "gabi-"
 SUFFIX = ".gbk"
 
 
 MAX_AGE_DAYS = 30  # PRIVACY §10 / DPA §4.3: גיבויים נשמרים עד 30 יום
+# מבקר 484 (TTTTTTTTT): חותמת שם שמקדימה את השעון ביותר מזה = «מהעתיד» (שעון שקפץ / NTP שגוי), לא סטייה רגילה.
+FUTURE_SKEW_HOURS = 1
 
 
 def _stamp_dt(p: Path):
@@ -218,12 +287,17 @@ def rotate_backups(directory: str | Path, keep: int, max_age_days: int | None = 
     # כך שקובץ ידני כמו gabi-manual.gbk נחשב «החדש ביותר»: תפס מקום ב-keep, והגיבוי המתוזמן האחרון
     # נמחק לפי גיל ⇒ אפשר היה להישאר בלי אף גיבוי אמיתי. קבצים בשם אחר לא נוגעים בהם כאן
     # (מחיקתם: `app.wipe --backups`, לפי כותרת GBK1).
+    # מבקר 484 (TTTTTTTTT): גיבוי שחותמתו בעתיד (שעון שקפץ פעם אחת) נחשב «החדש ביותר» לנצח: תפס מקום ב-keep
+    # והיה הקובץ המוגן ממחיקת-הגיל, כך שהגיבוי האמיתי האחרון נמחק לפי גיל. עכשיו הוא מחוץ לסבב: לא נספר
+    # ולא נמחק כאן (אולי דווקא השעון הנוכחי שגוי והוא הגיבוי האמיתי) — `check_fresh` מתריע עליו עד טיפול ידני.
+    ref = now or datetime.now(UTC)
+    horizon = ref + timedelta(hours=FUTURE_SKEW_HOURS)
     stamped = [(t, p) for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}")
-               if p.is_file() and (t := _stamp_dt(p)) is not None]
+               if p.is_file() and (t := _stamp_dt(p)) is not None and t <= horizon]
     files = [p for _, p in sorted(stamped)]
     old = files[:-keep]
     if max_age_days is not None and files:
-        cutoff = (now or datetime.now(UTC)) - timedelta(days=max_age_days)
+        cutoff = ref - timedelta(days=max_age_days)
         for p in files[:-1]:
             t = _stamp_dt(p)
             if t is not None and t < cutoff and p not in old:
@@ -253,15 +327,25 @@ def check_fresh(directory: str | Path, max_hours: float = 48, now=None) -> tuple
     נעצר, אף אחד לא שם לב: אין גיבויים חדשים, והישן עם ה-PII נשאר לתמיד. בדיקה לניטור או ל-cron:
     האם הגיבוי האחרון (לפי חותמת השם) בן פחות מ-``max_hours``."""
     from datetime import datetime, timedelta
-    stamps = [t for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}") if p.is_file()
-              and (t := _stamp_dt(p)) is not None] if Path(directory).is_dir() else []
-    if not stamps:
+    stamped = [(t, p) for p in Path(directory).glob(f"{PREFIX}*{SUFFIX}") if p.is_file()
+               and (t := _stamp_dt(p)) is not None] if Path(directory).is_dir() else []
+    if not stamped:
         return False, "אין גיבויים בתיקייה"
-    newest = max(stamps)
-    age = (now or datetime.now(UTC)) - newest
+    ref = now or datetime.now(UTC)
+    horizon = ref + timedelta(hours=FUTURE_SKEW_HOURS)
+    # מבקר 484 (TTTTTTTTT): חותמת עתידית נתנה גיל שלילי ⇒ «טרי» לנצח, גם כשה-cron נעצר. הטריות נמדדת
+    # מהגיבוי האחרון שאינו בעתיד, וקובץ עתידי הוא התרעה בפני עצמה (הסבב לא מוחק אותו — נדרש טיפול ידני).
+    future = sorted(p.name for t, p in stamped if t > horizon)
+    past = [t for t, _ in stamped if t <= horizon]
+    if future:
+        last = (f"הגיבוי האחרון שאינו בעתיד בן {(ref - max(past)).total_seconds() / 3600:.0f} שעות" if past
+                else "אין אף גיבוי שאינו בעתיד")
+        return False, (f"גיבוי בחותמת עתידית ({future[-1]}{f' ועוד {len(future) - 1}' if len(future) > 1 else ''}) — "
+                       f"שעון המערכת קפץ? {last}. לבדוק את השעון ולהסיר / לשנות שם ידנית")
+    age = ref - max(past)
     if age > timedelta(hours=max_hours):
         return False, f"הגיבוי האחרון בן {age.total_seconds() / 3600:.0f} שעות (מעל {max_hours:g}) — ה-cron נעצר?"
-    return True, f"הגיבוי האחרון בן {age.total_seconds() / 3600:.1f} שעות"
+    return True, f"הגיבוי האחרון בן {max(age.total_seconds(), 0) / 3600:.1f} שעות"
 
 
 def _open_source_db(path: str):
@@ -288,10 +372,14 @@ def main(argv: list[str]) -> int:
         print(("ok: " if ok else "ALERT: ") + msg, file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
     if argv[1:2] == ["rekey"] and len(argv) == 3:
-        res = reencrypt_backups(argv[2], SecretBox.from_env())
+        failures: list[tuple[str, str]] = []
+        res = reencrypt_backups(argv[2], SecretBox.from_env(), failures)
         print(res)
         if res["failed"]:
-            print("ALERT: חלק מהגיבויים לא פוענחו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            print("ALERT: חלק מהגיבויים לא פוענחו או לא נקראו — אל תוציאו את המפתח הישן עד שזה מטופל", file=sys.stderr)
+            # מנהל 760: אילו קבצים — בלי זה המפעיל יודע רק «כמה» וצריך לנחש אילו גיבויים נשארו במפתח הישן.
+            for line in rekey_failure_lines(failures):
+                print(line, file=sys.stderr)
             return 1
         return 0
     if argv[1:2] == ["snapshot"] and len(argv) in (4, 5):
@@ -332,9 +420,17 @@ def main(argv: list[str]) -> int:
               + (f" (+{rv['paid_pending']} ממתינים לסנכרון — חשבוניות שנוצרו אחרי הגיבוי)"   # מנהל 580
                  if rv.get("paid_pending") else "")
               + (f", {rv['skipped']} לא הוחלו (בעל העסק האחרון)." if rv["skipped"] else ".") if rv is not None else
-              "  ⚠️ אין REVOCATION_LEDGER — עובדות שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
+              ("  ⚠️ יומן השלילות (REVOCATION_LEDGER) מוגדר אבל הקובץ לא נמצא: " + str(rep.get("revocation_missing"))
+               + " (תקין רק אם עוד לא נרשמה בו שלילה) — העתיקו אותו לשרת ושחזרו שוב; אחרת: עובדות"
+               if rep.get("revocation_missing") else   # מנהל 748
+               "  ⚠️ אין REVOCATION_LEDGER — עובדות")
+              + " שהושבתו, סודות-מסירה שהוחלפו, השהיות קטין/פטירה/מחלוקת/משפטיות "
               "וסימוני «שולם» ידניים מאז הגיבוי חזרו לקודם. בדקו ידנית.",
               file=sys.stdout if rv is not None else sys.stderr)
+        if rep.get("revocation_young"):   # מנהל 750
+            print(f"  ⚠️ יומן השלילות נוצר ב-{rep['revocation_young']}, אחרי הפעילות האחרונה שבגיבוי — שלילות שנרשמו "
+                  "בין הגיבוי ליצירת היומן לא הוחזרו (תקין רק אם לא נרשמה אף שלילה עד אז). אם זה שרת חדש, העתיקו "
+                  "אליו את היומן מהשרת הקודם ושחזרו שוב; אחרת בדקו ידנית.", file=sys.stderr)
         return 0
     print("ok")
     return 0

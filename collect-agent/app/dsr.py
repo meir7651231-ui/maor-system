@@ -221,7 +221,35 @@ def close_request(svc: Any, dsr_id: int, note: str, actor: str = "owner") -> dic
              (_iso(svc.clock()), note.strip()[:500], dsr_id))
     svc.audit(actor, "dsr_closed", {"dsr": dsr_id,
                                     "late": days_left(datetime.fromisoformat(r["due_at"]), svc.clock()) < 0})
+    resolve_cards(svc, dsr_id, "closed")   # מנהל 770: ההתראות של בקשה שנסגרה יורדות מ«דורש טיפול שלך»
     return dict(svc.db.one("SELECT * FROM dsr WHERE id=?", (dsr_id,)))
+
+
+def resolve_cards(svc: Any, dsr_id: int, why: str) -> int:
+    """מנהל 770 (מבקר 511 · OOOOOOOOOO): כרטיסי ההתראה של בקשה (`dsr:{id}:open/soon/late`) נשארו ב«דורש טיפול
+    שלך» אחרי שהבקשה נסגרה — «נותרו 3 ימים להשיב» על בקשה שכבר נענתה. בסגירה (ידנית / בהתממה) ⇒ `needs_owner=0`
+    + audit. הכרטיס עצמו נשאר בהיסטוריה (ראיה שההתראה ניתנה). why: closed / by_purge / not_open (ריפוי)."""
+    n = svc.db.update("UPDATE messages SET needs_owner=0 WHERE intent='dsr' AND needs_owner=1 "
+                      "AND message_id LIKE ?", (f"dsr:{int(dsr_id)}:%",))
+    if n:
+        svc.audit("system", "dsr_cards_resolved", {"dsr": int(dsr_id), "n": n, "why": why})
+    return n
+
+
+def _heal_closed_cards(svc: Any) -> int:
+    """ריפוי למה שנסגר לפני 770: כרטיס התראה פתוח של בקשה שכבר לא פתוחה (או שאינה במרשם) ⇒ יורד."""
+    ids = set()
+    for m in svc.db.q("SELECT message_id FROM messages WHERE intent='dsr' AND needs_owner=1 "
+                      "AND message_id LIKE 'dsr:%'"):
+        parts = (m["message_id"] or "").split(":")
+        if len(parts) == 3 and parts[1].isdigit():
+            ids.add(int(parts[1]))
+    n = 0
+    for rid in sorted(ids):
+        r = svc.db.one("SELECT status FROM dsr WHERE id=?", (rid,))
+        if r is None or r["status"] != "open":
+            n += resolve_cards(svc, rid, "not_open")
+    return n
 
 
 def listing(svc: Any) -> list[dict]:
@@ -239,6 +267,7 @@ def listing(svc: Any) -> list[dict]:
 def sweep(svc: Any) -> int:
     """נקרא בכל plan(): התראה אחת כשנותרו ≤5 ימים, ואחת כשעבר המועד."""
     ensure_schema(svc.db)
+    _heal_closed_cards(svc)   # מנהל 770: לא נספר בתוצאה (התוצאה = התראות חדשות)
     now = svc.clock()
     n = 0
     for r in svc.db.q("SELECT * FROM dsr WHERE status='open'"):

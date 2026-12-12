@@ -21,7 +21,7 @@ export interface Invoice {
   payUrl: string;       // קישור התשלום של החשבונית (למשל דף התשלום בחשבונית ירוקה)
   reminders: Reminder[];
   /** חי בלבד: התזכורת האחרונה שיצאה בפועל. at ריק ⇒ מועד השליחה לא ידוע (send_unknown). */
-  lastSent?: { at: string | null; channels: Channel[]; unknown?: boolean };
+  lastSent?: { at: string | null; channels: Channel[]; unknown?: boolean; /** מנהל 778: נקטעה והספק סירב ⇒ ידוע שלא יצאה */ notSent?: boolean };
   /** חי בלבד (הפעלה 160): התזכורת האחרונה אושרה, ומאז הסכום במקור השתנה. היא לא תישלח כך; תחזור לאישור. */
   amountDrift?: { was: string | null; now: string;
     /** הפעלה 163: מזהה התזכורת המאושרת ⇒ אפשר לפתוח את הנוסח שאושר (לקריאה בלבד). חסר בשרת ישן. */ reminderId?: number };
