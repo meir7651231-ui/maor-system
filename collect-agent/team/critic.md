@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 540 · 12.12.2026 (לולאה) · בסיס `18d358fb`
+
+- **KKKKKKKKKKK עדיין פתוח** (539 ב-origin `e80925dc`, e2e539 21✓; המנהל סימן אותו «המשימה הבאה» ב-804).
+- **סקירת 804 (`4e20935c`):** ✓ «don't call me, text me» ⇒ לא callback; «Don't call me ever again» / «אל תתקשרו אליי יותר» ⇒ הסרה; «stop texting me tonight or ever» / «for good» / «today and never again» / «today, not tomorrow, not ever» ⇒ הסרה; עברית «אל תשלחו לי הודעות היום ולא אף פעם» ⇒ הסרה. ℹ️ «אל תפנו אליי מעכשיו» / «מהיום והלאה» ⇒ UNKNOWN (גם לפני 804) — לא נרשם.
+- **🔴 LLLLLLLLLLL (גבי מנוע, תוקף 804):** «stop texting me <חלון>» ⇒ החרגת-חלון, אבל רשימת התמידיות של 799–801 לא מכירה always / from now on / beyond / onwards / henceforth / every day / every week after / for always, ולא פסוקית נפרדת («today. and forever.», «tonight - forever») ⇒ 12 ניסוחים שהיו הסרה ⇒ UNKNOWN; מקצה לקצה opted_out=0. `tests/test_critic_round540_stop_texting_window_then_always_lost.py` (xfail strict ×13; --runxfail נכשל על ה-assert).
+- קבצי מבקר 420.
+
 # סבב 539 · 12.12.2026 (לולאה) · בסיס `6ba51849`
 
 - **✓ JJJJJJJJJJJ נסגר (מנהל 803 `1ca047be` כותרות + הגנה כללית `0aeaaed4` — שורה ממייל שכבר נשלח לכתובת נמחקת; 538 ב-origin `486d09ec`, e2e538 21✓).** נתקפה ההגנה הכללית על התזכורת העברית האמיתית: RLM / RLE…PDF בכל שורה, NBSP, «—»⇒«-», «> », קישור⇒«[link]», HTML עם blockquote ⇒ thanks בלבד ✓.
@@ -5412,6 +5419,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 537 · 12.12.2026 (לולאה):** ✓ HHHHHHHHHHH (801); 🔴 IIIIIIIIIII — «ok thanks» + ציטוט בלי «>» עם כותרת רוסית/ספרדית/צרפתית/«Begin forwarded message» ⇒ הסרה לצמיתות מ-«reply STOP» שלנו. קבצי מבקר 417.
 - **סבב 538 · 12.12.2026 (לולאה):** ✓ IIIIIIIIIII (802); 🔴 JJJJJJJJJJJ — Outlook מתורגם («От:», «De :», «Исходное сообщение») ו-Gmail אוקראינית/ערבית/טורקית/סינית/צ'כית ⇒ «reply STOP» שלנו מסיר. קבצי מבקר 418.
 - **סבב 539 · 12.12.2026 (לולאה):** ✓ JJJJJJJJJJJ (803 + 0aeaaed4); 🔴 KKKKKKKKKKK — ציטוט עם «<https://…>» לא נמחק ⇒ «תודה רבה» ⇒ הבטחה + השהיה. קבצי מבקר 419.
+- **סבב 540 · 12.12.2026 (לולאה):** KKKKKKKKKKK פתוח; 🔴 LLLLLLLLLLL — «stop texting me today and always / every day / today. and forever.» כבר לא הסרה (804). קבצי מבקר 420.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
