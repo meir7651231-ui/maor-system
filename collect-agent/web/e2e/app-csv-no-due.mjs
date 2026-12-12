@@ -77,6 +77,8 @@ try {
     { const { fails } = await scan(p); ok(!fails.length, `ניגודיות < AA (due_guessed, ${tag}): ` + JSON.stringify(fails.slice(0, 3))); }
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `גלילה רוחבית (due_guessed): ${tag}`);
     if (out) await res.screenshot({ path: `${out}/csv-due-guessed-${tag}.png` });
+    // Grok 12.12: גם המסך כולו ברוחב 390 (לא רק האלמנט) — כפי שבעל העסק רואה אותו
+    if (out && tag === 'mobile') { await dg.evaluate(e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: `${out}/design-csv-due-guessed-390-screen.png` }); }
     // 3) קובץ תקין ⇒ האזהרה נעלמת
     const r3 = await upload('good.csv', GOOD, 1);
     ok(Array.isArray(r3.no_due) && r3.no_due.length === 0, 'השרת: ' + JSON.stringify(r3.no_due));
