@@ -48,12 +48,20 @@ done
 # הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
 if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   GABI_PYTHON=""
+  # גבי בדיקות 12.12: python עם pytest בלבד (למשל python3 של המערכת) נבחר ⇒ conftest נפל על «No module named httpx»
+  # והשער נראה כמו בדיקה אדומה. בוחרים רק python שיש לו גם את תלויות הפרויקט (httpx של conftest, fastapi של app).
+  GABI_PROBE="import pytest, httpx, fastapi"
+  GABI_NODEPS=""
   for cand in "$REPO/collect-agent/.venv/bin/python" "${GABI_PYTHON_BIN:-}" python3 python3.13 python3.12 python3.11; do
     [[ -n "$cand" ]] || continue
-    if "$cand" -c "import pytest" >/dev/null 2>&1; then GABI_PYTHON="$cand"; break; fi
+    if "$cand" -c "$GABI_PROBE" >/dev/null 2>&1; then GABI_PYTHON="$cand"; break; fi
+    [[ -z "$GABI_NODEPS" ]] && "$cand" -c "import pytest" >/dev/null 2>&1 && GABI_NODEPS="$cand"
   done
   command -v ruff >/dev/null 2>&1 || { echo "❌ שער גבי: ruff לא מותקן (pip install ruff) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
-  [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
+  if [[ -z "$GABI_PYTHON" && -n "$GABI_NODEPS" ]]; then
+    echo "❌ שער גבי: ל-$GABI_NODEPS יש pytest אבל חסרות תלויות הפרויקט (httpx/fastapi) — זו סביבה, לא בדיקה אדומה. pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=<venv>/bin/python · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1
+  fi
+  [[ -n "$GABI_PYTHON" ]] || { echo "❌ שער גבי: אין python עם pytest ותלויות הפרויקט (pip install -r collect-agent/requirements-dev.lock, או GABI_PYTHON_BIN=…) · עקיפה בחירום: GABI_SKIP_PYGATE=1" >&2; exit 1; }
   # מהירות השער (7.12, מקשר): pytest סדרתי ≈ 8.5 דק׳ ⇒ collect-agent זז בזמן הבדיקה ⇒ כמעט כל push נדחה («cannot lock ref»).
   # pytest-xdist (ב-requirements-dev.lock) ⇒ אותן בדיקות בדיוק, במקביל על כל הליבות. לא מדלגים ולא מצמצמים כלום.
   # בלי xdist (סביבה ישנה) ⇒ סדרתי כמו קודם, עם הודעה. GABI_PYTEST_WORKERS=1 ⇒ סדרתי בכוונה (אבחון).
