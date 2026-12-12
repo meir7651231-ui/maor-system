@@ -1598,6 +1598,20 @@ _extend(Intent.CANT_PAY,
         r"\bi\s*(?:have|'ve\s+got|got)\s+(?:no\s+(?:way|means|money|cash|funds)\s+to\s+pay|nothing\s+to\s+pay\s+with)\b",
         r"\bi\s*(?:do\s*n'?t|do\s+not|dont)\s+have\s+(?:any\s+|the\s+)?(?:money|cash|funds)\b(?!\s+(?:issues?|problems?))",
         r"\bi\s+have\s+no\s+(?:money|cash|funds)\b")
+# ═══ מנהל 798 (מבקר 533 · BBBBBBBBBBB 🟡): «Payment completed / done / made / sent», «check sent», «I sent a check» ═══
+# שם-עצם + פועל-עבר בלי נושא — הצורה הנפוצה בתשובת SMS קצרה — היה «לא ברור» ⇒ התזכורות המשיכו למי שכתב ששילם
+# («Transfer done» באותו מבנה כן זוהה, מנהל 297). לא: שאלה («payment made?»), שלילה («payment not completed» — אין
+# התאמה; «payment was not sent» מסונן ב-NEGATABLE), עתיד («payment done tomorrow» — מסונן ב-_strip_en_future / מועד),
+# «payment sent to the wrong account» נשאר טענת תשלום (בעל העסק רואה ומאמת בכל מקרה). רק בתחילת משפט / פסוקית:
+# «when is the payment done», «if payment is done…», «how do I check sent messages» ⇒ לא.
+_extend(Intent.PAID_CLAIM,
+        r"(?:^\W*|[.,!?;:\n]\s*|\b(?:ok|okay|yes|yeah|yep|hi|hello|hey|done|and|but)\W+)"
+        r"(?:the\s+|my\s+|our\s+)?(?:full\s+|whole\s+|entire\s+)?(?:payment|check|cheque)\s+"
+        r"(?:is\s+|was\s+|has\s+been\s+|'s\s+)?(?:already\s+|just\s+)?"
+        r"(?:done|sent|made|completed|complete|submitted|mailed|deposited|went\s+through|gone\s+through)\b"
+        r"(?!\s*\?)(?!\s+(?:tomorrow|next|later|soon|by\s+(?:tomorrow|next|the|end|\w+day)|on\s+\w+day|when|once|after|if)\b)(?![^.!\n]*\?)",
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+|just\s+)?(?:sent|mailed|posted|dropped\s+off|gave|deposited)\s+"
+        r"(?:(?:you|u)\s+)?(?:a|the|my|our)\s+(?:check|cheque)\b(?![^.!\n]*\?)")
 _extend(Intent.PAID_CLAIM,   # «i made a payment of 250 today», «I made the payment» (לא «payment request/plan», לא שאלה)
         r"\bi\s+(?:already\s+|just\s+)?made\s+(?:a|the|my)\s+(?:partial\s+|first\s+)?payment\b(?!\s+(?:request|plan|arrangement))")
 # לולאה 18.11 (המשך לסבב 145): «not my bill» / «this isnt my debt» / «the invoice isnt mine» ⇒ היה מספר שגוי **לצמיתות**
@@ -2112,6 +2126,30 @@ _extend(Intent.OPT_OUT,
         + _EN_CONTACT_VERB + r"\s+" + _EN_ME,
         r"\b(?:i|we)\s+(?:do\s*n[o'’]?t|do\s+not)\s+(?:want|wish)\s+(?:to\s+be\s+(?:contacted|texted|messaged|e-?mailed|bothered)"
         r"|(?:to\s+(?:receive|get)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS + r")")
+
+# ═══ מנהל 798 (מבקר 533ב · CCCCCCCCCCC 🟡): «do not contact me before Sunday» = בקשה **זמנית**, לא הסרה לצמיתות ═══
+# 797 (וגם הקיצור הוותיק של סבב 94) הסירו לצמיתות את מי שכתב במפורש «רק לא עכשיו»: «do not contact me before Sunday»,
+# «don't text me until next week», «Never text me on Shabbat». המקבילה העברית («אל תפנו אליי לפני ראשון») מעולם לא
+# הייתה הסרה. עכשיו: שלילה + פועל פנייה + me + **חלון זמן מפורש** ⇒ לא הסרה; רצפת ההגנה ב-`respond` (כוונה מגינה
+# שנפלה בעידון) נותנת השהיה + כרטיס לבעל העסק, כך שגם לא ממשיכים לשלוח בתוך החלון שהלקוח ביקש.
+# נשאר הסרה: בלי חלון («Do not contact me»), «at night» (נעול ב-797), תנאי שאינו זמן («until you fix the invoice»),
+# וכל הודעה שיש בה בקשת הסרה גם בלי הפסוקית («Stop. Do not text me before Sunday» ⇒ הסרה).
+_EN_DAYNAME = (r"(?:(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?s?|shabbat|shabbos|sabbath|"
+               r"(?:the\s+)?weekends?|(?:the\s+)?holidays?)")
+_EN_WHEN = (r"(?:" + _EN_DAYNAME + r"|tomorrow|tonight|today|(?:next|this)\s+(?:week|month|year|weekend|" + _EN_DAYNAME + r")|"
+            r"the\s+(?:end|beginning|start|middle)\s+of\s+(?:the\s+|this\s+|next\s+)?(?:week|month|year)|"
+            r"(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b|\d{1,2}[/.]\d{1,2}|\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|"
+            r"(?:after\s+)?(?:passover|pesach|sukkot|rosh\s+hashanah|yom\s+kippur|hanukkah|chanukah|purim|shavuot)|"
+            r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b)")
+_EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" + _EN_WHEN
+              + r"|on\s+(?:" + _EN_DAYNAME + r"|" + _EN_WHEN + r")"
+              r"|today|tonight|this\s+(?:week|weekend|month|morning|afternoon|evening)|for\s+now|right\s+now|at\s+the\s+moment"
+              r"|for\s+(?:a|the\s+next|the\s+coming|another)\s+(?:few\s+|couple\s+of\s+|\d+\s+)?(?:days?|weeks?|months?|while)"
+              r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours))")
+_EN_WINDOW_CLAUSE = _c(
+    r"(?:" + _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME
+    + r"|" + _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS
+    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+" + _EN_WINDOW + r"\b")
 
 # ═══ מנהל 710 (מבקר 462 · WWWWWWWW 🔴, ר-6): קטין לפי כיתה / שכבה — ניסוחים שנפלו ל-UNKNOWN ⇒ שיחת גבייה עם ילד ═══
 # «אני בכיתה יא» / «אני בי"א» (כיתה בשתי אותיות — התבנית הישנה נעצרה באות השנייה), «בכיתה שמינית» (שם הכיתה במילה),
@@ -4437,6 +4475,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     if Intent.OPT_OUT in found and _s(_OLD_DETAIL_DEL, t):
         t_od = _c(_OLD_DETAIL_DEL).sub(" ", t)
         if not (t_od.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_od, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
+    # מנהל 798 · CCCCCCCCCCC: «do not contact me before Sunday» — הסרה רק אם נשארת גם בלי הפסוקית עם חלון הזמן
+    if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_WINDOW_CLAUSE.search(t):
+        t_w = _EN_WINDOW_CLAUSE.sub(" ", t)
+        if not (t_w.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_w, ctx, _split)):
             found.discard(Intent.OPT_OUT)
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):

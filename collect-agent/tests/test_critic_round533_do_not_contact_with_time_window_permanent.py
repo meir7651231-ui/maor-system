@@ -20,8 +20,6 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="533ב: «do not contact me before Sunday» ⇒ הסרה לצמיתות (797)")
-
 
 @pytest.mark.parametrize("text", ["Do not contact me", "Never contact me again", "Do not send me messages"])
 def test_control_797_permanent_requests_opt_out(text):
@@ -32,7 +30,6 @@ def test_control_hebrew_time_window_is_not_optout():
     assert Intent.OPT_OUT not in detect("אל תפנו אליי לפני ראשון")
 
 
-@XF
 @pytest.mark.parametrize("text", ["do not contact me before Sunday", "Do not contact me until next week",
                                   "Never text me on Shabbat"])
 def test_time_window_request_is_not_permanent_optout(text):

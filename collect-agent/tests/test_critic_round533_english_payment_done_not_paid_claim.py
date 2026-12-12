@@ -20,22 +20,18 @@ import pytest
 
 from app.conversation import Intent, detect
 
-XF = pytest.mark.xfail(strict=True, reason="533: «Payment completed/done/made/sent» לא מזוהה כטענת תשלום")
-
 
 @pytest.mark.parametrize("text", ["Transfer done", "Payment has been sent", "I made the payment", "Done, paid"])
 def test_control_paid_claims(text):
     assert Intent.PAID_CLAIM in detect(text)
 
 
-@XF
 @pytest.mark.parametrize("text", ["Payment completed", "Payment done", "Payment made", "payment sent", "check sent",
                                   "I sent a check"])
 def test_noun_past_tense_payment_is_paid_claim(text):
     assert Intent.PAID_CLAIM in detect(text)
 
 
-@XF
 def test_inbound_payment_completed_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Payment completed")
