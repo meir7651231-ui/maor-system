@@ -62,6 +62,14 @@ def why_you_got_this(business: str) -> str:
             f"{b} באופן אוטומטי, אחרי שבעל העסק אישר אותה. היא אינה הודעה פרסומית.")
 
 
+def why_you_got_this_en(business: str) -> str:
+    """משפט 12.12 (`team/legal-decision-en-templates-2026-12-12.md` §4.2): תרגום של why_you_got_this לדף
+    ההסרה הדו-לשוני — אותו תוכן, לא יותר ולא פחות. שם העסק ב-<bdi> (שם עברי בשורה אנגלית)."""
+    b = f"<bdi>{escape(business)}</bdi>"
+    return (f"You received this message because <b>{b}</b> has an open invoice in your name. It was sent "
+            f"automatically on behalf of {b}, after the business owner approved it. It is not an advertisement.")
+
+
 # מנהל 316: אותו טקסט ב-/u, /p ו-/pay (מקור יחיד) — כמו PRIVACY §3 (ייצוא בלי צד שלישי) ו-§3א (השהיה מגינה)
 PRIVACY_ACCESS = ("בבקשת עיון תקבלו את כל המידע עליכם: הפרטים, החשבוניות, התזכורות וההודעות. "
                   "הייצוא לא כולל מידע על אדם אחר.")

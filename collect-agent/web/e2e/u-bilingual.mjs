@@ -1,8 +1,9 @@
 // גבי עיצוב 9.12: עמודי ההסרה /u/ דו-לשוניים. לקוח שכתב באנגלית מקבל «To opt out: <קישור>» (מנהל 698) — והעמוד
 // היה בעברית בלבד. כאן מול שרת DEMO=1 אמיתי, בלי יירוט: עמוד ההסרה (עברית ⇒ קטע אנגלי ⇒ כפתור אחד דו-לשוני) ⇒
-// לחיצה ⇒ «הוסרתם» + «You have been unsubscribed» (והלקוח באמת מוסר בשרת) ⇒ קישור לא תקף עם אנגלית.
+// לחיצה ⇒ «הוסרתם» + «You've been unsubscribed» (והלקוח באמת מוסר בשרת) ⇒ קישור לא תקף עם אנגלית.
 // לכל עמוד, 390 בהיר+כהה: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, axe WCAG 2.1 AA בלי serious/critical
-// (כולל lang על הקטע האנגלי), אפס שגיאות. הרצה: node e2e/u-bilingual.mjs [תיקיית-צילומים]
+// (כולל lang על הקטע האנגלי), אפס שגיאות. 12.12: הנוסח המחייב של משפט (team/legal-decision-en-templates-2026-12-12.md §4) +
+// «Privacy notice (Hebrew)» שמוביל באמת לקטע הפרטיות העברי. הרצה: node e2e/u-bilingual.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -52,14 +53,21 @@ try {
     await p.goto(`${base}/u/${toks[i]}`);
     const btn = p.locator('form button');
     ok((await btn.innerText()).includes('כן, הסירו אותי') && (await btn.innerText()).includes('Yes, unsubscribe me'), `${scheme}: הכפתור לא דו-לשוני`);
-    ok(/Stop payment reminders from .+/.test(await p.locator('section.en h2').innerText()), `${scheme}: כותרת אנגלית`);
+    ok(/^.+ — Stop reminders$/.test(await p.locator('section.en h2').innerText()), `${scheme}: כותרת אנגלית (§4.1)`);
+    const priv = p.locator('section.en a[href="#privacy"]');
+    ok(await priv.innerText() === 'Privacy notice (Hebrew)', `${scheme}: אין הפניה לפרטיות (§4.6)`);
     ok(await optedOut() === before, `${scheme}: GET הסיר`);
     await check(p, `${scheme} /u`);
     if (out) await p.screenshot({ path: `${out}/design-u-bilingual-390-${scheme}.png`, fullPage: true });
+    await priv.click();
+    await p.waitForFunction(() => location.hash === '#privacy', null, { timeout: 3000 });
+    const inView = () => p.evaluate(() => { const r = document.getElementById('privacy').getBoundingClientRect(); return r.top >= -1 && r.top < innerHeight; });
+    for (let t = 0; t < 20 && !(await inView()); t++) await p.waitForTimeout(100);   // גלילה חלקה, אם יש
+    ok(await inView(), `${scheme}: הקישור לא הוביל לקטע הפרטיות`);
     await p.goto(`${base}/u/${toks[i]}`);        // נקי מ-axe לפני הלחיצה
     await btn.click();
     await p.waitForURL(/\/done$/);
-    ok((await p.locator('section.en h2').innerText()) === 'You have been unsubscribed', `${scheme}: «הוסרתם» בלי אנגלית`);
+    ok((await p.locator('section.en h2').innerText()) === "You've been unsubscribed", `${scheme}: «הוסרתם» בלי אנגלית`);
     ok(await optedOut() === before + 1, `${scheme}: הלחיצה לא הסירה בשרת`);
     await check(p, `${scheme} /u/done`);
     if (out) await p.screenshot({ path: `${out}/design-u-bilingual-done-390-${scheme}.png`, fullPage: true });
