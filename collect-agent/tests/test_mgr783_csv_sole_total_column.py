@@ -42,7 +42,7 @@ def test_extended_total_name_as_the_only_amount_column_is_imported(h):
 @pytest.mark.parametrize("h", ['סה"כ ($)', "Total (USD)", 'סה"כ ללא מע"מ', 'סכום לפני מע"מ', "Subtotal", 'מע"מ',
                                "הנחה", "סכום ששולם", "הערות לתשלום", "אמצעי תשלום"])
 def test_names_that_are_not_a_document_total_are_still_not_an_amount_column(h):
-    with pytest.raises(ValueError, match="חסרות עמודות חובה: amount"):
+    with pytest.raises(ValueError, match="חסרות עמודות חובה: «סכום»"):
         _parse([h], "1180")
 
 

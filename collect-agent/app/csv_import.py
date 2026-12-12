@@ -267,6 +267,25 @@ def decode(raw: bytes) -> tuple[str, str]:
 
 HEADER_SCAN = 5   # מבקר 211: ייצוא «דוח חשבוניות פתוחות» מתחיל לעיתים בשורת כותרת-דוח / שורה ריקה
 REQUIRED = ("number", "client", "amount")
+# מנהל 784: ההודעה «חסרות עמודות חובה: amount» הציגה לבעל העסק את המפתח הפנימי באנגלית, בלי לומר איזה שם עמודה
+# גבי מחפש ובלי להראות מה הוא קרא מהקובץ. עכשיו: שם עברי + דוגמאות לשמות שנקלטים + העמודות שנמצאו בקובץ.
+REQUIRED_HE = {"number": "«מספר חשבונית» (או «מספר מסמך»)",
+               "client": "«שם לקוח» (או «לקוח»)",
+               "amount": "«סכום» (או «יתרה לתשלום», «סה\"כ», «סה\"כ לתשלום»)"}
+FOUND_MAX, FOUND_NAME_MAX = 8, 30
+
+
+def _found_columns(cells: list[str]) -> str:
+    """«. העמודות שנמצאו בקובץ: «א», «ב»» — עד FOUND_MAX שמות, כל אחד עד FOUND_NAME_MAX תווים; אין שמות ⇒ ''.
+    תא עם «@» או 5+ ספרות מושמט: בקובץ בלי שורת שמות השורה הראשונה היא נתונים (מייל / טלפון)."""
+    names = [t for t in (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells)
+             if t and "@" not in t and sum(ch.isdigit() for ch in t) < 5]
+    if not names:
+        return ""
+    shown = ", ".join(f"«{n[:FOUND_NAME_MAX]}{'…' if len(n) > FOUND_NAME_MAX else ''}»"
+                                         for n in names[:FOUND_MAX])
+    more = f" ועוד {len(names) - FOUND_MAX}" if len(names) > FOUND_MAX else ""
+    return f". העמודות שנמצאו בקובץ: {shown}{more}"
 
 
 def _delim(line: str) -> str:
@@ -639,9 +658,9 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
     if missing:
         head = {h.strip().lower() for h in rows[0]}
         dc = "amount" in missing and ({"חובה", "debit"} & head)
-        raise ValueError(f"חסרות עמודות חובה: {', '.join(missing)} — "
+        raise ValueError(f"חסרות עמודות חובה: {', '.join(REQUIRED_HE[k] for k in missing)} — "
                          f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
-                         + (DEBIT_CREDIT_HINT if dc else ""))
+                         + _found_columns(rows[0]) + (DEBIT_CREDIT_HINT if dc else ""))
     amount_is_balance = _hnorm(rows[0][idx["amount"]]) in BALANCE_NAMES
     if not amount_is_balance:
         # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
