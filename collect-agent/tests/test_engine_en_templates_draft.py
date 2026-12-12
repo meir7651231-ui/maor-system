@@ -1,8 +1,7 @@
-"""טיוטת התבניות האנגליות (Grok 9.12) עוברת את הבודק האוטומטי של legal **לפני** הפעלה, ואינה פעילה.
+"""התבניות האנגליות (Grok 9.12; הועברו ל-templates ב-12.12) עוברות את הבודק האוטומטי של legal ואינן מחוברות לשליחה.
 
-מריצים את אותן פונקציות-בדיקה של `tests/test_legal_english_templates.py` (צ'קליסט §1–§7) על `app/templates_en_draft.py`,
-דרך הזרקה זמנית ל-`templates` / `EN_APPROVED_TEMPLATES` — בלי לשנות את הנוסח החי, את `template_version()` או את
-התשובות בפועל."""
+סט התזכורות האנגלי יושב ב-`app/templates.py` (STEPS_EN / STEPS_MULTI_EN) ונכלל ב-`template_version()` (צ'קליסט §6);
+`tests/test_legal_english_templates.py` רץ עליו ישירות. תשובות השיחה עדיין טיוטה (`EN_REPLY_DRAFTS`)."""
 from __future__ import annotations
 
 import re
@@ -18,14 +17,8 @@ from tests import test_legal_english_templates as legal
 _HEB = re.compile(r"[֐-׿]")
 
 
-@pytest.fixture
-def injected(monkeypatch):
-    monkeypatch.setattr(templates, "STEPS_EN", draft.STEPS_EN, raising=False)
-    monkeypatch.setattr(templates, "STEPS_MULTI_EN", draft.STEPS_MULTI_EN, raising=False)
-
-
 @pytest.mark.parametrize("name,steps", [("STEPS_EN", draft.STEPS_EN), ("STEPS_MULTI_EN", draft.STEPS_MULTI_EN)])
-def test_reminder_drafts_pass_legal_checker(injected, name, steps):
+def test_reminder_drafts_pass_legal_checker(name, steps):
     assert [s.key for s in steps] == ["friendly", "plan_offer", "final"]
     for step in steps:
         legal.test_english_template_legal_checklist(name, step)
@@ -45,19 +38,38 @@ def test_reply_drafts_pass_legal_checker(intent, body):
     legal.test_english_reply_template_legal_checklist(intent, body)
 
 
-def test_drafts_inactive():
-    """טיוטה ⇒ לא פעילה: אין סט אנגלי ב-templates, EN_APPROVED_TEMPLATES ריק, הגרסה לא זזה, ואנגלית ⇒ כרטיס."""
-    assert not hasattr(templates, "STEPS_EN") and not hasattr(templates, "STEPS_MULTI_EN")
+def test_english_sets_live_in_templates_and_legal_checker_sees_them():
+    assert draft.STEPS_EN is templates.STEPS_EN and draft.STEPS_MULTI_EN is templates.STEPS_MULTI_EN
+    assert {n for n, _ in legal._english_sets()} == {"STEPS_EN", "STEPS_MULTI_EN"}
+
+
+def test_final_subject_is_last_automatic_reminder():
+    """legal (675f2bf4) §2: נושא התזכורת האחרונה באנגלית = «Last automatic reminder» (בלי «automatic» ⇒ warning_letter).
+    שם העסק חייב להופיע בנושא (§1), ולכן הנוסח הוא «Last automatic reminder: …»."""
+    for steps in (templates.STEPS_EN, templates.STEPS_MULTI_EN):
+        final = {s.key: s for s in steps}["final"]
+        assert final.subject.split(":")[0] == "Last automatic reminder", final.subject
+        assert "{biz}" in final.subject
+
+
+def test_english_sets_not_wired_to_sending():
+    """עדיין לא פעיל: השירות שולח רק מ-STEPS / STEPS_MULTI; EN_APPROVED_TEMPLATES ריק; אנגלית ⇒ כרטיס."""
+    import inspect
+
+    from app import service
+    assert "STEPS_EN" not in inspect.getsource(service) and "STEPS_MULTI_EN" not in inspect.getsource(service)
     assert conv.EN_APPROVED_TEMPLATES == {}
     ctx = conv.Context(today=date(2026, 12, 7), business="Studio", customer_name="Dana", payment_link="https://p.x/1")
     d = conv.respond("STOP", ctx)
     assert conv.EN_FREE_TEXT_TAG in d.tags and not d.auto_send
 
 
-def test_template_version_includes_english_once_activated(injected, monkeypatch):
-    """תזכורת להפעלה (צ'קליסט §6): היום template_version מגבבת רק את העברית — בהפעלה חייבים להכליל את האנגלית."""
-    before = templates.template_version()
-    patched = (draft.STEPS_EN[0].__class__(**{**draft.STEPS_EN[0].__dict__, "sms": draft.STEPS_EN[0].sms + " x"}),
-               *draft.STEPS_EN[1:])
-    monkeypatch.setattr(templates, "STEPS_EN", patched, raising=False)
-    assert templates.template_version() == before      # הטיוטה לא משנה גרסה — ההכללה היא שלב-הפעלה
+def test_template_version_includes_english(monkeypatch):
+    """צ'קליסט §6 (ר-12): שינוי בנוסח אנגלי ⇒ גרסה חדשה (גם הסט המרובה)."""
+    for name in ("STEPS_EN", "STEPS_MULTI_EN"):
+        steps = getattr(templates, name)
+        before = templates.template_version()
+        patched = (steps[0].__class__(**{**steps[0].__dict__, "sms": steps[0].sms + " x"}), *steps[1:])
+        monkeypatch.setattr(templates, name, patched)
+        assert templates.template_version() != before, name
+        monkeypatch.undo()

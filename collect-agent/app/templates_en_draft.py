@@ -1,11 +1,11 @@
 """טיוטה – לבדיקת עו״ד. תבניות אנגליות 1:1 מול העבריות המאושרות (הכרעת Grok 9.12; צ'קליסט:
 team/legal-checklist-english-templates.md).
 
-**לא פעיל.** שום קוד בזמן ריצה לא מייבא את הקובץ הזה: תזכורות יוצאות רק מ-`templates.STEPS` / `STEPS_MULTI`, ותשובות
-שיחה באנגלית רק מ-`conversation.EN_APPROVED_TEMPLATES` (ריק). הפעלה = אחרי אישור legal בלבד:
-  1. להעביר את `STEPS_EN` / `STEPS_MULTI_EN` ל-`app/templates.py` ולהכליל אותם ב-`template_version()` (ר-12 — שינוי
-     הגרסה מבטל אישורים קודמים, ולכן לא עכשיו, כשזו רק טיוטה).
-  2. להעתיק את הכוונות המאושרות מ-`EN_REPLY_DRAFTS` ל-`conversation.EN_APPROVED_TEMPLATES`.
+**לא פעיל.** תזכורות יוצאות רק מ-`templates.STEPS` / `STEPS_MULTI`, ותשובות שיחה באנגלית רק מ-
+`conversation.EN_APPROVED_TEMPLATES` (ריק).
+  1. ✅ (Grok 12.12, צ'קליסט legal §6) `STEPS_EN` / `STEPS_MULTI_EN` עברו ל-`app/templates.py` ונכללים ב-
+     `template_version()` — עדיין לא מחוברים לשליחה.
+  2. אחרי אישור legal: להעתיק את הכוונות המאושרות מ-`EN_REPLY_DRAFTS` ל-`conversation.EN_APPROVED_TEMPLATES`.
 הבודק האוטומטי של legal רץ על הטיוטה כבר עכשיו (`tests/test_engine_en_templates_draft.py`).
 
 סטיות מהעברית (לשאלת העו״ד):
@@ -18,66 +18,12 @@ team/legal-checklist-english-templates.md).
 """
 from __future__ import annotations
 
+from app import templates
 from app.conversation import Intent
-from app.templates import MultiStep, Step
 
-# ═══ תזכורות (מראה של templates.STEPS) — אותם מפתחות, אותם שדות, אותו סדר ═══
-STEPS_EN: tuple[Step, ...] = (
-    Step("friendly",
-         "{biz}: Hi {first}, invoice {num} for {amount} has not been marked as paid yet. "
-         "To pay: {short} {stop}",
-         "Friendly reminder: invoice {num} from {biz}",
-         "Hello {name},\n\nThis is a friendly reminder that invoice {num} for {amount} has not been marked as "
-         "paid yet.\n"
-         "You can pay here: {link}\n\nIf you've already paid — thank you, please ignore this message.\n\n"
-         "Best regards,\n{biz}"),
-    Step("plan_offer",
-         "{biz}: {first}, invoice {num} ({amount}) is still open; installments are possible. "
-         "{plan_cta}: {short} {stop}",
-         "Invoice {num} from {biz} is still open",
-         "Hello {name},\n\nInvoice {num} for {amount} is still open.\n"
-         "If it's more convenient, you can split the amount into several installments at no extra cost — "
-         "just reply \"installments\".\n"
-         "To pay in full: {link}\n\nBest regards,\n{biz}"),
-    Step("final",
-         "{biz}: {first}, last automatic reminder for invoice {num} ({amount}). "
-         "To pay: {short} {stop}",
-         "Last automatic reminder: invoice {num} from {biz}",
-         "Hello {name},\n\nThis is the last automatic reminder about invoice {num} ({amount}).\n"
-         "The business owner will contact you personally.\nTo pay: {link}\n\nBest regards,\n{biz}"),
-)
-
-# ═══ תזכורת מאוחדת (מראה של templates.STEPS_MULTI) ═══
-STEPS_MULTI_EN: tuple[MultiStep, ...] = (
-    MultiStep("friendly",
-              "{biz}: Hi {first}, invoices {nums} (total {amount}) have not been marked as paid yet. "
-              "To pay: {short} {stop}",
-              "{biz}: Hi {first}, {count} invoices (total {amount}) have not been marked as paid yet. "
-              "To pay: {short} {stop}",
-              "Friendly reminder: {count} invoices from {biz}",
-              "Hello {name},\n\nThis is a friendly reminder that {count} invoices totaling {amount} have not "
-              "been marked as paid yet:\n{lines}\nDetails and payment: {link}\n\nIf you've already paid — thank "
-              "you, please ignore this message.\n\nBest regards,\n{biz}"),
-    MultiStep("plan_offer",
-              "{biz}: {first}, invoices {nums} (total {amount}) are still open; installments are possible. "
-              "{plan_cta}: {short} {stop}",
-              "{biz}: {first}, {count} invoices (total {amount}) are still open; installments are possible. "
-              "{plan_cta}: {short} {stop}",
-              "{count} invoices from {biz} are still open",
-              "Hello {name},\n\n{count} invoices totaling {amount} are still open:\n{lines}\n"
-              "If it's more convenient, you can split the total into several installments at no extra cost — "
-              "just reply \"installments\".\n"
-              "Details and payment: {link}\n\nBest regards,\n{biz}"),
-    MultiStep("final",
-              "{biz}: {first}, last automatic reminder for invoices {nums} (total {amount}). "
-              "To pay: {short} {stop}",
-              "{biz}: {first}, last automatic reminder for {count} invoices (total {amount}). "
-              "To pay: {short} {stop}",
-              "Last automatic reminder: {count} invoices from {biz}",
-              "Hello {name},\n\nThis is the last automatic reminder about {count} invoices totaling "
-              "{amount}:\n{lines}\nThe business owner will contact you personally.\nDetails and payment: {link}"
-              "\n\nBest regards,\n{biz}"),
-)
+# ═══ תזכורות: הועברו ל-app/templates.py (STEPS_EN / STEPS_MULTI_EN, בתוך template_version) — Grok 12.12 ═══
+STEPS_EN = templates.STEPS_EN
+STEPS_MULTI_EN = templates.STEPS_MULTI_EN
 
 # ═══ תשובות שיחה (כוונה ⇒ גוף; frame מוסיף את שם העסק). מקור עברי לכל שורה בהערה ═══
 EN_REPLY_DRAFTS: dict[Intent, str] = {
