@@ -2193,7 +2193,56 @@ _EN_WINDOW_THEN_FOREVER = _c(
 _EN_WINDOW_CLAUSE = _c(
     r"(?:" + _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME
     + r"|" + _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS
-    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+" + _EN_WINDOW + r"\b")
+    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+" + _EN_WINDOW + r"\b"
+    # מנהל 804 (תצפית 800א): «stop texting me today, after that ok» / «please stop messaging me until Sunday» — אותה בקשה
+    # זמנית בפועל «stop <פועל>ing me». «stop texting me» בלי חלון, ו«… today or ever» (799) ⇒ הסרה כרגיל.
+    # «stop sending reminders until Friday» נשאר הסרה (נעול ב-299) ⇒ רק «stop <פועל>ing me».
+    r"|\b(?:please\s+|pls\s+|just\s+)?stop\s+(?:(?:messaging|texting|txting|contacting|writing(?:\s+to)?|e-?mailing|bothering"
+    r"|spamming)\s+" + _EN_ME
+    # «stop texting me right now» = «מיד», לא חלון ⇒ נשאר הסרה.
+    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+(?!right\s+now\b)" + _EN_WINDOW + r"\b")
+
+# ═══ מנהל 804 (תצפיות 797א / 797ב / 799 / 798 שנשארו פתוחות ב-BACKLOG) ═══
+# (א) «please don't stop texting me» / «feel free to never stop texting me» ⇒ היה הסרה לצמיתות של מי שביקש **להמשיך**.
+#     שלילה צמודה לפני «stop <פועל>ing» ⇒ לא הסרה (רצפת ההגנה ב-respond עדיין משהה ומעלה כרטיס — אדם מכריע).
+#     «you never stop texting me» (נושא לפני השלילה = תלונה) ו«why not stop texting me» ⇒ נשארים הסרה.
+_EN_NEG_STOP = _c(
+    r"(?<!you )(?<!u )(?<!they )(?<!ya )(?<!who )\b(?:do\s*n[o'’]?t|do\s+not|never)\s+(?:ever\s+)?(?:please\s+)?"
+    r"stop\s+(?:sending|messaging|texting|contacting|writing|emailing|calling)\b"
+    r"(?:\s+(?:to\s+)?(?:me|us)\b)?(?:\s+(?:(?:any|more|these|those|your|ur|the)\s+){0,2}" + _EN_MSGS + r")?")
+# (ב) «don't call me» / «do not call me» ⇒ היה `callback` («הלקוח ביקש שיחזרו אליו») — ההפך מהבקשה.
+#     שלילה + call/phone/ring + me ⇒ לא callback. עם מילת-תמידיות («ever», «again», «anymore», «at all») ⇒ הסרה:
+#     «don't call me tonight or ever», «never call me again». «don't call me, text me» ⇒ לא callback ולא הסרה.
+_EN_NO_CALL = _c(_EN_NOT + r"(?:call|phone|ring|dial)\s+" + _EN_ME)
+_EN_NO_CALL_FOREVER = _c(
+    _EN_NOT + r"(?:call|phone|ring|dial)\s+" + _EN_ME
+    + r"[^.!?\n]{0,40}?\b(?:(?:not\s+)?ever|again|any\s*more|at\s+all|forever|for\s+good)\b")
+#     ובעברית: «אל תתקשרו אליי» ⇒ היה `callback`; «אל תתקשרו אליי יותר / שוב / אף פעם» ⇒ הסרה.
+_HE_NO_CALL_PAT = (r"(?<![\w])(?:אל\s+(?:תתקשרו|תתקשר|תתקשרי|תחייגו|תצלצלו|תחזרו|תחזור)|(?:נא\s+|בבקשה\s+)?לא\s+להתקשר)"
+                   r"\s+(?:אליי|אלי|אלינו|לי|לנו)(?![\w])")
+_HE_NO_CALL = _c(_HE_NO_CALL_PAT)
+_HE_NO_CALL_FOREVER = _c(_HE_NO_CALL_PAT + r"[^.!?\n]{0,30}?(?<![\w])(?:יותר|שוב|ו?אפ\s+פעמ|ו?בכלל|ו?לעולמ|לתמיד)(?![\w])")
+# (ג) חלון זמן בעברית: «אל תפנו אליי לפני ראשון» / «אל תכתבו לי השבוע» ⇒ היה «לא ברור» **בלי השהיה** — התזכורות
+#     המשיכו בתוך החלון שהלקוח ביקש. עכשיו (ב-respond): השהיה + כרטיס, כמו «do not contact me before Sunday» (798).
+#     «… ואף פעם / ובכלל / לעולם» אחרי החלון ⇒ הסרה (המקבילה של 799). «אל תשלחו לי הודעות בשבת» נשאר הסרה לצמיתות
+#     (כך היה; ההכרעה ⚖️ של 798 — בקשה זמנית מול §30א — עדיין פתוחה, ולא מורידים הגנה לפניה).
+_HE_DAY = r"(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת|מוצש|מוצאי\s+שבת)"
+_HE_WHEN = (r"(?:(?:יומ\s+)?" + _HE_DAY + r"|מחר|מחרתיימ|(?:ה)?ערב|(?:ה)?לילה|סופ\s+ה?(?:שבוע|חודש|שנה)|תחילת\s+ה?(?:שבוע|חודש|שנה)"
+            r"|ה?(?:שבוע|חודש|שנה)\s+הבא(?:ה)?|(?:אחרי\s+)?(?:ה)?(?:חג|חגימ|פסח|סוכות|ראש\s+השנה|יומ\s+כיפור|כיפור|חנוכה|פורימ|שבועות)"
+            r"|ה?-?\d{1,2}(?:[/.]\d{1,2})?(?:\s+ל?חודש)?)(?![\w])")
+_HE_WINDOW = (r"(?:(?:לפני|עד(?:\s+ל)?(?:\s+אחרי)?)\s*" + _HE_WHEN
+              + r"|ב(?:יומ\s+|ימי\s+)?(?:" + _HE_DAY + r"|שבתות|חג|חגימ|סופש|סופ\s+ה?שבוע)(?![\w])"
+              r"|(?:היומ|הערב|הלילה|מחר|השבוע|החודש|כרגע|בינתיימ|לעת\s+עתה|עכשיו)(?![\w])"
+              r"|ב(?:ימימ|שבוע|שבועות|חודש|חודשימ)\s+הקרוב(?:ימ|ות)?(?![\w]))")
+_HE_NO_CONTACT = (r"(?<![\w])(?:אל\s+(?:תפנו|תפנה|תפני|תשלחו|תשלח|תשלחי|תכתבו|תכתוב|תכתבי|תסמסו|תטרידו|תטריד|תציקו|תציק"
+                  r"|תיצרו\s+(?:איתי\s+|עימי\s+)?קשר)"
+                  r"|(?:נא\s+|בבקשה\s+)?לא\s+ל(?:פנות|שלוח|כתוב|סמס|הטריד|יצור\s+(?:איתי\s+)?קשר))(?![\w])"
+                  r"(?:\s+(?:אליי|אלי|אלינו|לי|לנו|אותי|אותנו|איתי|איתנו))?"
+                  r"(?:\s+(?:עוד\s+|יותר\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת))?"
+                  r"(?:\s+(?:בבקשה|שוב|יותר))?\s+" + _HE_WINDOW)
+_HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
+_HE_WINDOW_THEN_FOREVER = _c(
+    _HE_NO_CONTACT + r"[^.!?\n]{0,30}?(?:(?<![\w])(?:ו|או\s+|וגמ\s+לא\s+|ולא\s+)(?:אפ\s+פעמ|בכלל|לעולמ|לתמיד|לצמיתות)(?![\w]))")
 
 # ═══ מנהל 710 (מבקר 462 · WWWWWWWW 🔴, ר-6): קטין לפי כיתה / שכבה — ניסוחים שנפלו ל-UNKNOWN ⇒ שיחת גבייה עם ילד ═══
 # «אני בכיתה יא» / «אני בי"א» (כיתה בשתי אותיות — התבנית הישנה נעצרה באות השנייה), «בכיתה שמינית» (שם הכיתה במילה),
@@ -4527,6 +4576,29 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_w = _EN_WINDOW_CLAUSE.sub(" ", t)
         if not (t_w.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_w, ctx, _split)):
             found.discard(Intent.OPT_OUT)
+    # מנהל 804 (א): «please don't stop texting me» — הסרה רק אם נשארת גם בלי הפסוקית השלולה
+    if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_NEG_STOP.search(t):
+        t_ns = _EN_NEG_STOP.sub(" ", t)
+        if not (t_ns.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_ns, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
+    # מנהל 804 (ב): «don't call me» אינו בקשה לשיחה; עם מילת-תמידיות ⇒ הסרה
+    if re.search(r"[a-z]", t) and _EN_NO_CALL.search(t):
+        if Intent.CALLBACK in found:
+            t_nc2 = _EN_NO_CALL.sub(" ", t)
+            if not (t_nc2.strip(" ,.;!?-") and Intent.CALLBACK in _detect(t_nc2, ctx, _split)):
+                found.discard(Intent.CALLBACK)
+        if _EN_NO_CALL_FOREVER.search(t):
+            found.add(Intent.OPT_OUT)
+    if _HE_NO_CALL.search(t):
+        if Intent.CALLBACK in found:
+            t_nc3 = _HE_NO_CALL.sub(" ", t)
+            if not (t_nc3.strip(" ,.;!?-") and Intent.CALLBACK in _detect(t_nc3, ctx, _split)):
+                found.discard(Intent.CALLBACK)
+        if _HE_NO_CALL_FOREVER.search(t):
+            found.add(Intent.OPT_OUT)
+    # מנהל 804 (ג): «אל תפנו אליי היום ואף פעם» — חלון זמן בעברית שאחריו תמידיות ⇒ הסרה
+    if Intent.OPT_OUT not in found and _HE_WINDOW_THEN_FOREVER.search(t):
+        found.add(Intent.OPT_OUT)
     # מנהל 298: «I'll pay when I get paid» / «I'll get the transfer done» — טענת תשלום רק אם נשארת בלי קטעי העתיד
     if Intent.PAID_CLAIM in found and re.search(r"[a-z]", t):
         t_nf = _strip_en_future(t)
@@ -5491,6 +5563,12 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
+    if t and d.stop == Stop.NONE and _HE_WINDOW_CLAUSE.search(t):
+        # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
+        d = replace(d, stop=Stop.PAUSE, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
+                    tags=d.tags + ("time_window",),
+                    owner_actions=d.owner_actions
+                    + ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",))
     if t and d.intent in (Intent.THANKS, Intent.PROMISE) and "detail_correction" not in d.tags \
             and _detail_fix_only(t, ctx):
         # מנהל 688: «הכתובת שלי אצלכם לא נכונה, תתקנו בבקשה תודה» ⇒ thanks («אישר/ה קבלה», בלי כרטיס) ו«…, אשלם מחר» ⇒
