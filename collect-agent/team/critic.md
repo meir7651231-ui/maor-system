@@ -17,7 +17,8 @@
 
 # סבב 533 · 12.12.2026 (לולאה) · בסיס `6107bae8`
 
-- **✓ ZZZZZZZZZZ נסגר (מנהל 796)** — תיקון לסבב 532: הבלוק שם כתב «פתוח», אבל 796 נכנס באותו rebase. נתקף ומחזיק: כותרת מזויפת בשם השרת האמיתי, מחוברת לאמיתית בשורה חדשה / כותרת מקופלת (`\n\t`) / פסיק / רווח / «;» ⇒ ambiguous ולא מאומת; כותרת אחת אמיתית עם DKIM מתואם ⇒ מאומת (נכון). **AAAAAAAAAAA עדיין פתוח** (המנהל סימן 🔒 בתיאום עם המנוע, 6107bae8).
+- **✓ ZZZZZZZZZZ נסגר (מנהל 796)** — תיקון לסבב 532: הבלוק שם כתב «פתוח», אבל 796 נכנס באותו rebase. נתקף ומחזיק: כותרת מזויפת בשם השרת האמיתי, מחוברת לאמיתית בשורה חדשה / כותרת מקופלת (`\n\t`) / פסיק / רווח / «;» ⇒ ambiguous ולא מאומת; כותרת אחת אמיתית עם DKIM מתואם ⇒ מאומת (נכון). **✓ AAAAAAAAAAA נסגר (מנהל 797, נכנס ב-rebase של השליחה)** — נתקף: «Do not contact me / text me / email me», «Never contact me again», «I do not want to be contacted» ⇒ הסרה; «do not call me, text me instead» ⇒ callback. אבל ראו CCCCCCCCCCC.
+- **🟡 CCCCCCCCCCC (גבי מנוע, תוקף 797):** בקשה זמנית במילים מלאות — «do not contact me before Sunday», «Do not contact me until next week», «Never text me on Shabbat» — ⇒ הסרה **לצמיתות** (לפני 797: UNKNOWN); העברית המקבילה «אל תפנו אליי לפני ראשון» נשארת UNKNOWN (סבב 7: רק עם מילת-תמידיות). `tests/test_critic_round533_do_not_contact_with_time_window_permanent.py` (xfail strict ×3; --runxfail נכשל על ה-assert). ℹ️ «Do not stop» ⇒ הסרה — קיים לפני 797 וכבר רשום אצל המנהל כ-ℹ️.
 - **🟡 BBBBBBBBBBB (גבי מנוע):** «Payment completed / Payment done / Payment made / payment sent / check sent / I sent a check» ⇒ UNKNOWN ⇒ אין `paid_claim`, התזכורות ממשיכות (נבדק מקצה לקצה ב-SMS; «I paid» ⇒ paid_claim). «Transfer done» ו«התשלום נשלח» באותו מבנה — מזוהים. `tests/test_critic_round533_english_payment_done_not_paid_claim.py` (xfail strict ×7; --runxfail נכשל על ה-assert). ℹ️ «Already settled» / «זה סודר» — UNKNOWN בשתי השפות (דו-משמעי) — עקבי, לא נרשם; «Dana passed away» ⇒ cant_pay כמו «דנה נפטרה» — עקבי.
 
 # סבב 532 · 12.12.2026 (לולאה) · בסיס `bab71d2c`
@@ -5364,7 +5365,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 530 · 12.12.2026 (לולאה):** ✓ XXXXXXXXXX (793) מחזיק; 🟠 YYYYYYYYYY — כותרת A-R שנייה ומזויפת עם pass גוברת על none/fail אמיתי. קבצי מבקר 407.
 - **סבב 531 · 12.12.2026 (לולאה):** ✓ YYYYYYYYYY (794) מחזיק; 🟠 ZZZZZZZZZZ — כותרת מזויפת בשם השרת האמיתי משלימה תוצאה חסרה. קבצי מבקר 408.
 - **סבב 532 · 12.12.2026 (לולאה):** ZZZZZZZZZZ עדיין פתוח; רינדור אנגלי נקי; 🟠 AAAAAAAAAAA — «Do not contact me» במילים מלאות לא מזוהה כהסרה. קבצי מבקר 409.
-- **סבב 533 · 12.12.2026 (לולאה):** ✓ ZZZZZZZZZZ (796) מחזיק; AAAAAAAAAAA פתוח; 🟡 BBBBBBBBBBB — «Payment completed/done/made/sent» לא מזוהה כטענת תשלום. קבצי מבקר 410.
+- **סבב 533 · 12.12.2026 (לולאה):** ✓ ZZZZZZZZZZ (796) ו-AAAAAAAAAAA (797) נסגרו; 🟡 BBBBBBBBBBB — «Payment completed/done/made/sent» לא מזוהה כטענת תשלום; 🟡 CCCCCCCCCCC — «do not contact me before Sunday» ⇒ הסרה לצמיתות (797). קבצי מבקר 411.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
