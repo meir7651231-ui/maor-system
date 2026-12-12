@@ -1,5 +1,12 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–796, 12.12)
 
+## 🎨 גבי עיצוב · 12.12.2026 — דף ההסרה `/u/` לפי הנוסח האנגלי המחייב של משפט + אימות חוזר (ספקי SMS, «תאריך תשלום»)
+
+- **מה:** הקטע האנגלי בעמודי `/u/` הוחלף בנוסח המחייב של משפט (`team/legal-decision-en-templates-2026-12-12.md` §4), סעיף-סעיף: §4.1 כותרת «{biz} — Stop reminders» (שם העסק ראשון) · §4.2 «למה קיבלתם» באנגלית — `legal.why_you_got_this_en` ליד המקור העברי, אותו תוכן · §4.3 גוף ההודעה מילה במילה · §4.4 כפתור יחיד (ללא שינוי; נבדק שאין «Are you sure» / «Keep me subscribed» / סימון מראש / בקשת סיבה) · §4.5 «You've been unsubscribed. You will no longer receive automatic reminders from {biz}. The business owner may contact you if needed.» · §4.6 «Privacy notice (Hebrew)» → קטע הפרטיות העברי (`#privacy`; יעד 44px, צבע המותג — הכחול של הדפדפן נתן 1.85 בכהה) · §4.7–8 `lang`/`dir`, שם העסק ב-`<bdi>`, שתי השפות גלויות. העברית לא שונתה.
+- **⚖️ ל-legal:** הצילומים לבדיקה מול 8 הסעיפים: `docs/screens/design-u-bilingual-390-{light,dark}.png`, `design-u-bilingual-done-390-{light,dark}.png`, `design-u-bilingual-invalid-390-light.png`. ℹ️ דף «קישור לא תקף» אינו בסעיפי §4 — הנוסח האנגלי שלו (9.12) לא שונה. ℹ️ בדף «הוסרתם» אין קטע פרטיות גם בעברית ⇒ אין שם הפניה.
+- **בדיקות:** `tests/test_design_unsub_legal_wording.py` — 8 (6 נכשלו על הקוד הקודם) · `test_design_unsub_bilingual.py` עודכן (3) · e2e `u-bilingual.mjs`: הכותרת, ההפניה לפרטיות שבאמת מגיעה לקטע, «You've been unsubscribed», 390 בהיר+כהה, AA, axe ✓.
+- **אימות חוזר על `1b35ed97`:** (1) שמות ספקי SMS — 0 ב-`MessagePreview.tsx` וב-`app/ui.html`; e2e mobile-390 (15 מסכים × בהיר/כהה) ✓; צילומים `design-390-preview-modal-light.png`, `design-390-ui-sms-{light,dark}.png`. (2) «תאריך תשלום» בייבוא CSV — e2e app-csv-no-due ✓; צילום מסך מלא `design-csv-due-guessed-390-screen.png`. ui-messages ✓ · web 263/263 · typecheck ✓.
+
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 796) — מבקר 531 ZZZZZZZZZZ: כותרת מזויפת בשם השרת האמיתי — כותרות אימות לא מאחדים
 
 - **צעד 0 (מיזוג):** מוזג מבקר 531 (`bab71d2c`, ראש הענף). נסרקו כל הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי. **מצב ה-CI על ראש הענף לא נבדק בהפעלה הזו** (הבדיקות הורצו מקומית, ראו למטה).

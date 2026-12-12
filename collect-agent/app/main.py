@@ -193,10 +193,12 @@ _UNSUB_INVALID = ("<h1>הקישור אינו תקף</h1><p>ייתכן שהקיש
                   "reply STOP to the message or contact the business directly.</p></section>")
 
 
-def _unsub_en(title: str, text: str) -> str:
+def _unsub_en(title: str, *paras: str) -> str:
     """גבי עיצוב 9.12: לקוח שכתב באנגלית מקבל «To opt out: <קישור>» (מנהל 698) ונוחת כאן — העמוד היה בעברית
-    בלבד. קטע אנגלי קצר אחרי העברית (lang/dir משלו). הטקסט המשפטי (פרטיות, «למה קיבלתם») נשאר בעברית."""
-    return f'<section class="en" lang="en" dir="ltr"><h2>{title}</h2><p>{text}</p></section>'
+    בלבד. קטע אנגלי אחרי העברית (lang/dir משלו). הנוסח = הנוסח המחייב של משפט 12.12
+    (`team/legal-decision-en-templates-2026-12-12.md` §4)."""
+    return (f'<section class="en" lang="en" dir="ltr"><h2>{title}</h2>'
+            + "".join(f"<p>{p}</p>" for p in paras) + "</section>")
 
 
 def _unsub_page(body: str, status: int = 200) -> HTMLResponse:
@@ -1169,10 +1171,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             f"<p>{legal.why_you_got_this(biz)}</p>"
             "<p>להפסיק לקבל תזכורות אוטומטיות על חשבוניות? ההסרה חלה על כל הערוצים (SMS ומייל). "
             "החשבונית עצמה לא נמחקת, ובעל העסק עשוי לפנות אליכם אישית.</p>"
-            + _unsub_en(f"Stop payment reminders from <bdi>{html_escape(biz)}</bdi>",
-                        "Do you want to stop receiving automated reminders about invoices? This applies to all "
-                        "channels (SMS and email). The invoice itself is not deleted, and the business may still "
-                        "contact you personally.")
+            + _unsub_en(f"<bdi>{html_escape(biz)}</bdi> — Stop reminders",                       # §4.1
+                        legal.why_you_got_this_en(biz),                                              # §4.2
+                        "Stop receiving automatic reminders about invoices? This applies to all channels "
+                        "(SMS and email). The invoice itself is not deleted, and the business owner may "
+                        "contact you personally.",                                                   # §4.3
+                        '<a href="#privacy">Privacy notice (Hebrew)</a>')                            # §4.6
             + '<form method="post"><button type="submit" class="b p">כן, הסירו אותי'
             '<span lang="en" dir="ltr" style="display:block;font-weight:600">Yes, unsubscribe me</span>'
             '</button></form>'
@@ -1205,9 +1209,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         biz = html_escape(svc.s.business_name)
         return _unsub_page(f"<h1 style='font-size:20px'>הוסרתם</h1><p>לא יישלחו אליכם עוד "
                            f"תזכורות אוטומטיות מטעם {biz}. בעל העסק ייצור קשר במידת הצורך.</p>"
-                           + _unsub_en("You have been unsubscribed",
-                                       f"<bdi>{biz}</bdi> will not send you any more automated reminders. "
-                                       "The business will contact you personally if needed.")
+                           + _unsub_en("You've been unsubscribed",                                       # §4.5
+                                       "You will no longer receive automatic reminders from "
+                                       f"<bdi>{biz}</bdi>. The business owner may contact you if needed.")
                            + legal.draft_footer())
 
     # ---------- הגדרות עסק (תיאום עם web/: מסך הגדרות) ----------
@@ -1803,6 +1807,8 @@ _PAGE = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">'
          # גבי עיצוב 9.12: קטע אנגלי בעמודי /u/ (ללקוח שקיבל «To opt out:») — שמאל-לימין, מופרד בקו
          '.en{{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);text-align:left}}'
          '.en h2{{font-size:17px;margin:0 0 4px}}.en p{{margin:0 0 8px}}'
+         # 12.12: «Privacy notice (Hebrew)» (משפט §4.6) — יעד 44px, צבע המותג (AA גם בכהה; כחול הדפדפן 1.85)
+         '.en a{{display:inline-flex;align-items:center;min-height:44px;color:var(--brand)}}'
          # הפעלה 188: קישור «לתשלום» לכל חשבונית בהודעה מאוחדת — יעד-לחיצה 40px במובייל (היה 17)
          '.l{{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;color:var(--brand)}}'
          # הפעלה 207 (בדיקת עין של server-p-mobile.png): ב-390px השורה נשברה באמצע («· לתשלום» בשורה לבד,
