@@ -1,5 +1,14 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–790, 12.12)
 
+## 🎨 גבי עיצוב · 12.12.2026 — דחיפה ומיזוג ל-collect-agent (הוראת Grok) + אימות חוזר של 3 המשימות על `05ebf307`
+
+- **מוזג:** הענף `claude/dazzling-archimedes-66mq2d-2` (כולל עמוד ההסרה `/u/` הדו-לשוני ותגי הכרטיס ב-/ui) ל-collect-agent, אחרי מיזוג `05ebf307` בלי קונפליקטים.
+- **⚖️ ממתין לבדיקת legal:** הנוסח האנגלי בעמוד ההסרה `/u/` (Grok העביר ל-legal). העברית לא שונתה.
+- **(1) שמות ספקי SMS** — אפס ב-`MessagePreview.tsx` וב-`app/ui.html` (נוקה ב-`36fd3599`, אומת שוב בסריקה). צילומים: `docs/screens/design-390-preview-modal-light.png`, `design-390-ui-sms-light.png`, `design-390-ui-sms-dark.png`.
+- **(2) «תאריך תשלום» בייבוא CSV** — השורה מוצגת במסך הייבוא. נוסף צילום **של המסך כולו** ברוחב 390 (לא רק של האלמנט): `docs/screens/design-csv-due-guessed-390-screen.png` (`e2e/app-csv-no-due.mjs`).
+- **(3) «איפוס כניסה» במסך הצוות** (`1e71efbe`) — צילומים מחודשים: `design-team-reset-confirm-390.png`, `design-team-reset-creds-390.png`, `design-team-reset-creds-desktop.png`.
+- **בדיקות שהורצו:** build ✓ · web 263/263 ✓ · e2e: mobile-390 (15 מסכים × בהיר/כהה), app-csv-no-due, team-reset, ui-card-tags, u-bilingual, ui-notices-lists, ui-messages — כולם ✓. pre-push מריץ ruff + pytest מלא + build.
+
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 790) — תפקיד לא מוכר ב-`POST /team/{uid}/role`: ההודעה בעברית (ה«הבא» של 789 ל-backend)
 
 - **צעד 0 (CI + מיזוג):** הריצות על `16a2c685` (789) ועל `c15f7101` (מבקר 526, ראש הענף) **ירוקות**. מבקר 526: 789 מחזיק, webhook SMS נכנס נקי, **אין ממצא חדש** ⇒ אין ממצא מבקר פתוח. נסרקו כל הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` קיים ורץ על `collect-agent/` בלבד — ללא שינוי. `demo.sh` — ללא שינוי.
