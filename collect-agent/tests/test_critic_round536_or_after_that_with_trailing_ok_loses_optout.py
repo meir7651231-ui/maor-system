@@ -36,7 +36,6 @@ def test_control_800_window_then_permission():
     assert Intent.OPT_OUT not in detect("Do not text me this week, after that you can")
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHH: «or anytime after that» + ok/fine בהמשך ⇒ הסרה אובדת (800)")
 @pytest.mark.parametrize("text", ["Do not contact me today or anytime after that, okay",
                                   "Do not contact me today or anytime after that, ok?",
                                   "Do not text me today or any time after that, you can email me",
@@ -46,7 +45,6 @@ def test_or_after_that_is_optout_despite_trailing_ok(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHH: מקצה לקצה — opted_out=0")
 def test_inbound_or_anytime_after_that_okay_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Do not contact me today or anytime after that, okay")

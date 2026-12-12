@@ -2172,15 +2172,19 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
 _EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
                     r"[^.!?\n]*\b(?:(?:you|u|ya)\s+(?:can|may|could)\b|fine\b|ok\b|okay\b|alright\b"
                     r"|works\b|again\b|feel\s+free\b|go\s+ahead\b|(?:is|are|you['’]?re)\s+welcome\b)")
+_EN_AFTER_THAT = r"(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b)"
 # מנהל 799 (מבקר 534ב · EEEEEEEEEEE 🟡, תוקף 798): מילת-תמידיות **אחרי** חלון הזמן גוברת עליו — «tonight or ever again»,
 # «today or ever», «today, tomorrow or ever», «on Shabbat or any other day», «this week or after that» ⇒ הסרה (כמו לפני 798).
 # «never» שפותח חלון נוסף («today, and never on Shabbat») אינו תמידיות; «don't ever text me on Shabbat» (לפני החלון) ⇒ חלון.
 _EN_WINDOW_THEN_FOREVER = _c(
-    _EN_WINDOW + r"\b[^.!?\n]{0,40}?(?:\b(?:or|and|nor|not|&)\s+|,\s*)(?:(?:not\s+)?ever\b|never\b(?!\s+(?:on|before|until|till?|during)\b)"
-    r"|any\s+other\s+(?:day|time|date)s?\b|at\s+all\b|forever\b|for\s+good\b|permanently\b|in\s+the\s+future\b"
-    # מנהל 800 (מבקר 535 · FFFFFFFFFFF 🔴, תוקף 799): «after that» / «anytime» אחרי חלון הם תמידיות רק כשאין אחריהם היתר —
+    _EN_WINDOW + r"\b[^.!?\n]{0,40}?(?:(?:\b(?:or|and|nor|not|&)\s+|,\s*)(?:(?:not\s+)?ever\b|never\b(?!\s+(?:on|before|until|till?|during)\b)"
+    r"|any\s+other\s+(?:day|time|date)s?\b|at\s+all\b|forever\b|for\s+good\b|permanently\b|in\s+the\s+future\b)"
+    # מנהל 801 (מבקר 536 · HHHHHHHHHHH 🔴, תוקף 800): «after that» / «anytime» שמחובר בברירה/שלילה («or / nor / not (any time)
+    # after that» = גם אחר כך לא) הוא תמידיות בלי קשר להמשך המשפט — «today or anytime after that, okay», «… you can email me».
+    r"|\b(?:or|nor|not)\s+" + _EN_AFTER_THAT +
+    # מנהל 800 (מבקר 535 · FFFFFFFFFFF 🔴, תוקף 799): אחרי פסיק / «and» — תמידיות רק כשאין אחריהם היתר:
     # «this week, after that you can», «today, after that it's fine», «tonight, any time after that works» ⇒ חלון (כמו 798).
-    r"|(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b)(?!" + _EN_AFTER_PERMIT + r"))")
+    r"|(?:\b(?:and|&)\s+|,\s*)" + _EN_AFTER_THAT + r"(?!" + _EN_AFTER_PERMIT + r"))")
 _EN_WINDOW_CLAUSE = _c(
     r"(?:" + _EN_NOT + _EN_CONTACT_VERB + r"\s+" + _EN_ME
     + r"|" + _EN_NOT + r"send\s+(?:(?:me|us)\s+)?(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS

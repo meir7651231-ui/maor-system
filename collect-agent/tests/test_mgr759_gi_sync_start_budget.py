@@ -63,7 +63,7 @@ def test_month_end_burst_of_sequential_webhooks_is_never_429(svc, monkeypatch):
 def test_deferred_sync_runs_once_budget_frees_and_covers_all_queued(svc, monkeypatch):
     calls = []
     app = _app(svc, monkeypatch, lambda: calls.append(time.monotonic()) or {"n": len(calls)},
-               gi_sync_start=Rule(1, 0.4))
+               gi_sync_start=Rule(1, 1.0))   # מנהל 801: חלון רחב — בלי רעד תזמון ב-CI (3 == 2)
 
     async def run():
         async with _client(app) as c:
@@ -72,7 +72,7 @@ def test_deferred_sync_runs_once_budget_frees_and_covers_all_queued(svc, monkeyp
             queued = [await c.post(GI, json={"id": f"q{i}"}) for i in range(5)]
             answered = time.monotonic() - t0
             n_before = len(calls)
-            await asyncio.sleep(0.7)
+            await asyncio.sleep(1.3)
             after = await c.post(GI, json={"id": "z"})
             return first, queued, answered, n_before, after
 
@@ -82,7 +82,7 @@ def test_deferred_sync_runs_once_budget_frees_and_covers_all_queued(svc, monkeyp
     assert answered < 0.35, "הנדחים נענו מיד, בלי להחזיק חיבור עד שמתפנה מקום"
     assert n_before == 1
     # הסנכרון הנדחה רץ פעם אחת בלבד עבור חמשת הנדחים, ורק אחרי שהחלון התפנה
-    assert len(calls) == 2 and calls[1] - calls[0] >= 0.4
+    assert len(calls) == 2 and calls[1] - calls[0] >= 1.0
     assert after.json() == {"ok": True, "queued": True}   # התקרה נצרכה ע״י הסנכרון הנדחה
 
 

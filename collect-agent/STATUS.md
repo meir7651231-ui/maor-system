@@ -1,4 +1,16 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–800, 12.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–801, 12.12)
+
+## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 801) — מבקר 536: «today or anytime after that, okay» חוזר להיות הסרה · תיקון בדיקת תזמון רועדת ב-CI
+
+- **צעד 0 (CI + מיזוג):** הריצה על `bdde3217` (800) **נכשלה ב-`test (3.11)` בלבד** — `tests/test_mgr759_gi_sync_start_budget.py::test_deferred_sync_runs_once_budget_frees_and_covers_all_queued` (`3 == 2`); שאר ה-jobs (3.13, sqlcipher, demo-clean, security, web) ירוקים. הריצה על ראש הענף `60f2ed76` (מבקר 536) עוד רצה בזמן הבדיקה. נסרקו כל 454 הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי.
+- **בחירת המשימה:** (א) ה-CI האדום; (ב) הממצא הפתוח היחיד של המבקר — 🔴 HHHHHHHHHHH (רגרסיה של 800: הסרה מפורשת שלא מכובדת).
+- **CI — הסיבה:** רעד תזמון בבדיקה, לא באג במוצר. חלון התקרה היה 0.4 שנ׳ וההמתנה 0.7 שנ׳ ⇒ מרווח של 0.1 שנ׳ בלבד: ברץ איטי הבקשה האחרונה הגיעה אחרי שהחלון התפנה שוב והתחילה סנכרון שלישי. **התיקון (בבדיקה בלבד):** חלון 1.0 שנ׳ + המתנה 1.3 שנ׳ ⇒ מרווח 0.7 שנ׳. הקוד ב-`app/` לא נגע.
+- **HHHHHHHHHHH — הבאג:** 800 בדק היתר («ok», «fine», «you can …») בכל שארית המשפט, גם כש-«after that» מחובר ב-«or» (= גם אחר כך לא) ⇒ «Do not contact me today or anytime after that, okay», «… you can email me», «… thanks, I am fine», «… - you can call my lawyer» ⇒ `opted_out=0`.
+- **התיקון (`app/conversation.py`, `_EN_AFTER_THAT` חדש + `_EN_WINDOW_THEN_FOREVER`):** «or / nor / not (any time) after that» = תמידיות **בלי קשר להמשך**. בדיקת ההיתר של 800 נשארת רק כש-«after that» בא אחרי פסיק או «and» (פותח פסוקית היתר): «this week, after that you can», «this week and after that you can» ⇒ חלון.
+- **בדיקות:** קובץ מבקר 536 — 6 ה-xfail הוסרו ועוברים · `tests/test_mgr801_or_after_that_forever.py` חדש — 9 מקרים (5 תמידיות ⇒ הסרה · 4 היתר ⇒ חלון). pytest מלא ב-xdist: **23,082 ✓ · 22 דילוגים · 2 xfail · 0 ✗**. `ruff` נקי · `evals.harness` + `evals.sequences` עברו (יציאה 0) · `./demo.sh --check` ✅ (`SKIP_WEB=1`). **לא הורץ:** בדיקת מוטציות, `web/` (אין שינוי שם), e2e דפדפן, Python 3.11 מקומית (הסביבה 3.13 — האימות ל-3.11 הוא ריצת ה-CI על ה-commit הזה).
+- **נצפה ולא תוקן:** «this week, or after that you can» ⇒ הסרה (דו-משמעי; הצד הבטוח). · «this week and after that» בלי המשך נשאר הסרה (כמו 800). · התצפיות של 798–800 («stop texting me <חלון>», «don't call me», חלון זמן בעברית) עדיין פתוחות ב-BACKLOG.
+- **הבא לכל תפקיד:** מבקר — תקיפת 801 («or after that» שהוא בעצם היתר: «today, or after that if you must»; «not after that» בתוך שאלה; «or anytime» בלי חלון לפניו) + מעקב אם `test_mgr759` חוזר לרעוד ב-3.11. backend — «stop texting me <חלון>» + «don't call me» + חלון הזמן בעברית. QA — סריקת בדיקות תזמון נוספות עם מרווח < 0.3 שנ׳ (אותו דפוס כמו 759). משפטי — ההכרעה ⚖️ של 798 (בקשה זמנית מול §30א) עדיין פתוחה. שיווק / מכירות — אין שינוי; ממתינים להחלטת תמחור.
+- **חסמים (כולם אצל מאיר):** מפתחות חשבונית ירוקה / ספק SMS אמיתיים · בחירת ספק מייל נכנס · אישור נוסחים משפטיים · החלטת תמחור. אין חסם טכני פתוח.
 
 ## 🧭 הפעלת מנהל · 12.12.2026 (הפעלה 800) — מבקר 535: «this week, after that you can» כבר לא הסרה לצמיתות · «you billed me the wrong amount» = מחלוקת
 
