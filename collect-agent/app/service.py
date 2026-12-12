@@ -8225,13 +8225,16 @@ class CollectService:
 _PUBLIC_2LD = frozenset({"co.il", "org.il", "net.il", "ac.il", "gov.il", "muni.il", "k12.il", "idf.il",
                          "co.uk", "org.uk", "ac.uk", "com.au", "co.nz", "co.za", "com.br", "co.jp", "co.in"})
 _AUTH_DOMAIN = {"spf": ("smtp.mailfrom", "smtp.helo"), "dkim": ("header.d", "header.i")}
-_AUTH_RESULT = re.compile(r"(spf|dkim|dmarc)=([a-z]+)")
+_AUTH_RESULT = re.compile(r"(spf|dkim|dmarc)(?:/[0-9]+)?=([a-z]+)")
+# מנהל 795: מילה שמתחילה כמו תוצאה אבל אינה תקינה (`dmarc=pass2`, `dmarc=fail/1`, `spf=`) — תוצאה «invalid»,
+# לא מילה שמדלגים עליה
+_AUTH_RESULT_ANY = re.compile(r"(spf|dkim|dmarc)(?:/[^=]*)?=.*")
+_AUTH_FIELD = re.compile(r"[ \t]*([a-z0-9-]+)[ \t]*:")     # שם שדה בתחילת שורה, כשהספק מעביר כותרות גולמיות
 _AUTH_PROP = re.compile(r"((?:smtp|header)\.[a-z]+)=(.*)")
 # מנהל 794: רווח שאינו רווח/טאב/שורה חדשה (NBSP, U+2028, \x0b, \x1c…) ותווי בקרה — אין להם מקום בכותרת
 _AUTH_BAD_CHAR = re.compile(r"[^\S \t\r\n]|[\x00-\x08\x0e-\x1f\x7f-\x9f]")
-_AUTH_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _AUTH_PLAIN = re.compile(r"[a-z0-9.@_+-]+")
-_AUTH_OPEN = re.compile(r"[a-z.]+=")     # «שם=» בלי ערך: הערך במילה הבאה (לא `header.b=ab==`)
+_AUTH_OPEN = re.compile(r"[a-z.]+(?:/[0-9]+)?=")     # «שם=» בלי ערך: הערך במילה הבאה (לא `header.b=ab==`)
 _AUTH_OPAQUE = "\x00"     # ערך במירכאות שאינו כתובת/דומיין פשוטים: «יש ערך, אבל הוא לא מתאים לאף דומיין»
 
 
@@ -8272,45 +8275,97 @@ def _auth_results(header: str) -> list[tuple[str, str, dict[str, str]]] | None:
 
 def _auth_segments(clean: str) -> list[tuple[str, list[tuple[str, str, dict[str, str]]]]]:
     """מנהל 794 (מבקר 530): הטקסט הנקי של `_auth_results` ⇒ [(authserv-id, תוצאות)] — פריט לכל כותרת.
-    כותרת חדשה = שורה שלא מתחילה ברווח (שורת המשך של כותרת מקופלת מתחילה ברווח/טאב)."""
-    segments = []
+    כותרת חדשה = שורה שלא מתחילה ברווח (שורת המשך של כותרת מקופלת מתחילה ברווח/טאב).
+    מנהל 795 (תקיפה עצמית של 794):
+    (א) ספק שמעביר כותרות **גולמיות** (`Authentication-Results: mx…`): שם השדה נקרא כ-authserv-id, ולכן שתי
+        כותרות משני שרתים נראו כשרת אחד (אין `ambiguous`) ו-`ARC-Authentication-Results` שהשולח צירף נספרה.
+        עכשיו שם השדה מוסר, ושורה של שדה אחר (ARC, Received-SPF…) אינה נספרת.
+    (ב) מילה חשופה (בלי «=») באמצע כותרת אינה חוקית ב-RFC 8601 — כך נראית כותרת שנייה שחוברה לראשונה בלי
+        שורה חדשה (רווח / פסיק / שורת המשך). היא פותחת פריט חדש עם authserv-id משלה.
+    (ג) כותרת בלי תוצאות (`mx.example.net; none`) נשמרת כפריט ריק — היא עדיין «שרת נוסף» לעניין `ambiguous`.
+    (ד) גרסת שיטה (`dmarc/1=fail`, חוקי ב-RFC 8601) נקראת; מילה שמתחילה בשם שיטה ואינה תקינה ⇒ תוצאה `invalid`."""
+    segments: list[tuple[str, list[tuple[str, str, dict[str, str]]]]] = []
     for part in re.split(r"[\r\n]+(?=[^ \t\r\n])", clean):
+        field = _AUTH_FIELD.match(part)
+        if field:
+            if field.group(1) != "authentication-results":
+                continue
+            part = part[field.end():]
         words: list[str] = []
-        for word in re.sub(r"\s+=", "=", part.replace(";", " ; ")).split():
+        for word in re.sub(r"\s*/\s*(?=[0-9]+\s*=)", "/", re.sub(r"\s+=", "=", part.replace(";", " ; "))).split():
             prev = words[-1] if words else ""
-            if _AUTH_OPEN.fullmatch(prev) and word != ";" and not _AUTH_RESULT.fullmatch(word):
+            if _AUTH_OPEN.fullmatch(prev) and word != ";" and not _AUTH_RESULT_ANY.fullmatch(word):
                 words[-1] = prev + word
             else:
                 words.append(word)
-        server = words[0] if words and "=" not in words[0] and words[0] != ";" else ""
+        server, has_server = "", False
         results: list[tuple[str, str, dict[str, str]]] = []
         current: dict[str, str] | None = None
-        for word in words:
-            m = _AUTH_RESULT.fullmatch(word)
-            if m:
+        for i, word in enumerate(words):
+            if _AUTH_RESULT_ANY.fullmatch(word):
+                m = _AUTH_RESULT.fullmatch(word)
                 current = {}
-                results.append((m.group(1), m.group(2), current))
+                results.append((m.group(1), m.group(2), current) if m
+                               else (word.split("=", 1)[0].split("/", 1)[0], "invalid", current))
             elif word == ";":
                 current = None
-            elif current is not None and (p := _AUTH_PROP.fullmatch(word)):
-                current.setdefault(p.group(1), p.group(2))
-        if results:
+            elif "=" in word:
+                if current is not None and (p := _AUTH_PROP.fullmatch(word)):
+                    current.setdefault(p.group(1), p.group(2))
+            elif i == 0:
+                server, has_server = word.rstrip("."), True
+            elif (word.isdigit() and i == 1 and has_server) or (word == "none" and words[i - 1] == ";"):
+                continue     # גרסת authserv (`mx 1;`) / «none» = לא בוצע אימות
+            else:
+                if results or has_server:
+                    segments.append((server, results))
+                server, has_server, results, current = word.rstrip(".,"), True, [], None
+        if results or has_server:
             segments.append((server, results))
     return segments
 
 
 def _auth_clean(header: str) -> str | None:
-    """הכותרת באותיות קטנות, בלי הערות, עם מירכאות פתוחות/אטומות; None = שבורה (ראו `_auth_results`)."""
+    """הכותרת באותיות קטנות, בלי הערות, עם מירכאות פתוחות/אטומות; None = שבורה (ראו `_auth_results`).
+    מנהל 795: קריאה **לפי הסדר** (כמו ב-RFC 5322) במקום «קודם כל המירכאות, אחר כך הסוגריים»: מירכאה בתוך הערה
+    היא תו רגיל. לפני כן שתי הערות עם מירכאה בודדת בכל אחת (`(a " b) … dmarc=fail (c " d)`) נקראו כמחרוזת אחת
+    במירכאות, וכל מה שביניהן — כולל `dmarc=fail` אמיתי — נעלם."""
     h = (header or "").lower()
     if _AUTH_BAD_CHAR.search(h):
         return None
-    h = _AUTH_QUOTED.sub(lambda m: m.group(1) if _AUTH_PLAIN.fullmatch(m.group(1)) else _AUTH_OPAQUE, h)
-    while True:
-        stripped = re.sub(r"\([^()]*\)", " ", h)
-        if stripped == h:
-            break
-        h = stripped
-    return None if re.search(r'["()]', h) else h
+    out: list[str] = []
+    i, n = 0, len(h)
+    while i < n:
+        c = h[i]
+        if c == '"':
+            j = i + 1
+            while j < n and h[j] != '"':
+                j += 2 if h[j] == "\\" else 1
+            if j >= n:
+                return None
+            inner = h[i + 1:j]
+            out.append(inner if _AUTH_PLAIN.fullmatch(inner) else _AUTH_OPAQUE)
+            i = j + 1
+        elif c == "(":
+            depth, j = 1, i + 1
+            while j < n and depth:
+                if h[j] == "\\":
+                    j += 1
+                elif h[j] == "(":
+                    depth += 1
+                elif h[j] == ")":
+                    depth -= 1
+                j += 1
+            if depth:
+                return None
+            out.append(" ")
+            i = j
+        elif c == ")":
+            return None
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def _auth_pass_counts(results: list, kind: str, from_domain: str) -> bool:
@@ -8321,6 +8376,9 @@ def _auth_pass_counts(results: list, kind: str, from_domain: str) -> bool:
     mine = [(result, next((props[k] for k in _AUTH_DOMAIN[kind] if k in props), None), props)
             for method, result, props in results if method == kind]
     if not from_domain:
+        # מנהל 795: בלי דומיין שולח (מסלול ה-bounce) — `spf=pass; spf=fail` אינו «עבר» (למייל יש מעטפה אחת)
+        if kind == "spf" and any(result in ("fail", "softfail", "invalid") for result, _, _ in mine):
+            return False
         return any(result == "pass" for result, _, _ in mine)
 
     def relevant(domain: str | None) -> bool:
@@ -8350,11 +8408,14 @@ def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = ""
     if clean is None:
         return {"spf": "none", "dkim": "none", "dmarc": "none", "verified": False, "malformed": True}
     segments = _auth_segments(clean)
-    want = (authserv_id or "").lower().strip()
+    want = (authserv_id or "").lower().strip().rstrip(".")
     if want:
         segments = [(server, rs) for server, rs in segments if server == want]
     results = [r for _, rs in segments for r in rs]
-    res = {k: next((r for m, r, _ in results if m == k), "none") for k in ("spf", "dkim")}
+    # מנהל 795: מדווחים את התוצאה הגרועה ולא את הראשונה — `spf=pass` שהשולח צירף לפני `spf=fail` האמיתי
+    # הסתיר את ה-fail ממסלול ה-bounce (שם fail = «החזק לבדיקה» ולא «חסום כתובת»)
+    res = {k: "fail" if any(m == k and r == "fail" for m, r, _ in results)
+           else next((r for m, r, _ in results if m == k), "none") for k in ("spf", "dkim")}
     fd = (from_domain or "").lower().strip()
     every = [(r, props) for m, r, props in results if m == "dmarc"]
     dmarc = [(r, props) for r, props in every if r != "none"]
