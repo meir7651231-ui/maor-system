@@ -5,7 +5,8 @@
 פורמט שורה: {id, critical, observe?, steps:[{csv:[שורות], header?} | {plan:true} | {inbound:{from,text,channel?}} |
 {decide_promise:{customer,approve}} | {assign_shared:{intent,customer|null}} | {approve_plan:שם} | {approve_draft:שם} |
 {advance_days:n}] — לכל צעד expect? אופציונלי}.
-ציפיות: imported · errors (מספר מדויק) · errors_min · open {מספר: bool} · absent [מספרים] · amount {מספר: אגורות} ·
+ציפיות: imported · errors (מספר מדויק) · errors_min · errors_has / errors_not ·
+open {מספר: bool} · absent [מספרים] · amount {מספר: אגורות} ·
 customers · name_of {מספר: שם} · same_customer [[א,ב]] · diff_customer [[א,ב]] · cards {intent: n פתוחים} ·
 cards_min {intent: n} · open_cards (כל הכרטיסים הפתוחים) · draft · new_card_intent_not_prefix ·
 new_card_body_has / new_card_body_not · new_draft_body_has / new_draft_body_not · plan_status {מספר: סטטוס} ·
@@ -32,7 +33,8 @@ from pathlib import Path
 
 HEADER = "מספר חשבונית,שם לקוח,טלפון,מייל,סכום,תאריך לתשלום"
 LIVE = ("pending_approval", "approved", "sent_dry_run")
-_CHECKED = {"imported", "errors", "errors_min", "open", "absent", "amount", "customers", "name_of", "same_customer",
+_CHECKED = {"imported", "errors", "errors_min", "errors_has", "errors_not",
+            "open", "absent", "amount", "customers", "name_of", "same_customer",
             "diff_customer", "cards", "cards_min", "reminder_alive", "not_same_reminder", "new_cards", "new_cards_min",
             "draft", "new_card_intent_not_prefix", "new_card_body_has", "new_card_body_not", "open_cards",
             "paused_until", "not_promise_paused", "ok", "no_live_reminder", "plan_status", "plans_of",
@@ -236,6 +238,15 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
                 fails.append(f"{tag} errors {n_err}≠{e['errors']}")
             if "errors_min" in e and n_err < e["errors_min"]:
                 fails.append(f"{tag} errors {n_err}<{e['errors_min']}")
+            # גבי בדיקות 12.12 (סט #30): טקסט הודעות השגיאה של הייבוא — חייב להכיל / אסור שיכיל (למשל נתוני לקוחה)
+            err_txt = " | ".join(str(x.get("error", x)) if isinstance(x, dict) else str(x)
+                                 for x in out.get("errors", []))
+            for txt in e.get("errors_has", []):
+                if txt not in err_txt:
+                    fails.append(f"{tag} הודעת השגיאה לא מכילה «{txt}»: {err_txt[:160]}")
+            for txt in e.get("errors_not", []):
+                if txt in err_txt:
+                    fails.append(f"{tag} הודעת השגיאה מכילה «{txt}» (אסור): {err_txt[:160]}")
             for num, want in e.get("open", {}).items():
                 inv = _inv(svc, num)
                 got = bool(inv) and inv["status"] == "open"

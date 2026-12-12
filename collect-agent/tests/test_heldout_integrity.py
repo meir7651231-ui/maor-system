@@ -96,6 +96,8 @@ SEALED = {
                                                 "2bc8e334d97e1f353da0eaab214e8a92679d1763f255a67795e3d4f556076ec3"),
     "external-2026-12-09-qa29.jsonl": ("גבי בדיקות", "(this)",
                                        "5d2ea595b14c896af3eca01bf249a75f957696422a9c5c43e0b107846993c7be"),
+    "external-2026-12-12-qa30-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                "b2584a765f13e1ed64a94cf42b771446fd4b6955666bf1f6a488a3fc11b198dd"),
 }
 
 
