@@ -105,8 +105,17 @@ test('סטטיסטיקה על נתוני הדמו', () => {
 
 test('הנוסחים בממשק זהים אות-באות ל-app/templates.py (הבקאנד = מקור האמת)', () => {
   const py = readFileSync(new URL('../../app/templates.py', import.meta.url), 'utf8');
-  const steps = [...py.matchAll(/\bStep\("(\w+)",([\s\S]*?)\)(?:,\n|\n\))/g)];
+  // מנהל 792 · מבקר 528: מאז 7b6b82ca יש ב-templates.py גם STEPS_EN — הממשק משקף רק את הסט העברי (STEPS),
+  // ולכן משווים מול הבלוק שלו בלבד (עדיין בדיוק 3, לא «לפחות»). הסט האנגלי נספר בנפרד: 3, אותם מפתחות.
+  const block = (name: string) => {
+    const m = py.match(new RegExp(`^${name}: tuple\\[Step, \\.\\.\\.\\] = \\(\\n([\\s\\S]*?\\n)\\)\\n`, 'm'));
+    assert.ok(m, `${name} לא נמצא ב-templates.py`);
+    return [...(m![0]).matchAll(/\bStep\("(\w+)",([\s\S]*?)\)(?:,\n|\n\))/g)];
+  };
+  const steps = block('STEPS');
   assert.equal(steps.length, 3);
+  assert.deepEqual(block('STEPS_EN').map(m => m[1]), steps.map(m => m[1]), 'הסט האנגלי: אותם שלבים באותו סדר');
+  assert.equal([...py.matchAll(/\bStep\("/g)].length, 6, 'סט תבניות חדש ב-templates.py — להחליט אם הממשק משקף אותו');
   for (const [, key, body] of steps) {
     // כל ארגומנט = רצף מחרוזות פייתון סמוכות ⇒ משרשרים
     const lits = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]);

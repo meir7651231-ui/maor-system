@@ -6316,7 +6316,7 @@ class CollectService:
             if addr:
                 self._email_no_text_notice(addr, key)
             return {"ok": True, "ignored": True}
-        auth = email_auth_verdict(auth_results)
+        auth = email_auth_verdict(auth_results, addr.rsplit("@", 1)[-1])   # מבקר 528: התאמה לדומיין השולח
         if auth["verified"] and self._table_exists("email_bounces"):
             # critic 188: מייל מאומת מהכתובת = היא חיה ⇒ מסירים את סימון ה-bounce (לא על מייל שאולי מזויף)
             self.db.x("DELETE FROM email_bounces WHERE hash=?", (self.addr_hash("email", addr),))
@@ -8218,15 +8218,47 @@ class CollectService:
                   "WHERE invoice_id=?))", (reason, *ACTIVE, iid, iid))
 
 
-def email_auth_verdict(header: str) -> dict:
+# מנהל 792 · מבקר 528 WWWWWWWWWW: סיומות ציבוריות דו-חלקיות — «co.il» אינו דומיין-אב של אף שולח
+_PUBLIC_2LD = frozenset({"co.il", "org.il", "net.il", "ac.il", "gov.il", "muni.il", "k12.il", "idf.il",
+                         "co.uk", "org.uk", "ac.uk", "com.au", "co.nz", "co.za", "com.br", "co.jp", "co.in"})
+_AUTH_DOMAIN = {"spf": r"smtp\.mailfrom=([^\s;]+)", "dkim": r"header\.(?:d|i)=([^\s;]+)"}
+
+
+def _auth_aligned(domain: str, from_domain: str) -> bool:
+    """relaxed alignment: אותו דומיין, תת-דומיין של השולח, או דומיין-אב אמיתי שלו (לא סיומת ציבורית)."""
+    d, f = domain.strip(".\"'<>"), from_domain.strip(".")
+    if d == f or d.endswith("." + f):
+        return True
+    return f.endswith("." + d) and "." in d and d not in _PUBLIC_2LD
+
+
+def _auth_pass_counts(header: str, kind: str, from_domain: str) -> bool:
+    """האם יש תוצאת pass של spf/dkim שנחשבת לאימות **של השולח**. תוצאה שמציינת דומיין אחר ⇒ לא; תוצאה בלי
+    דומיין, או קריאה בלי from_domain ⇒ כמו לפני 528 (לא מחמירים בלי מידע)."""
+    for seg in header.split(";"):
+        if not re.search(rf"\b{kind}=pass\b", seg):
+            continue
+        m = re.search(_AUTH_DOMAIN[kind], seg)
+        if not m or not from_domain:
+            return True
+        if _auth_aligned(m.group(1).rsplit("@", 1)[-1], from_domain):
+            return True
+    return False
+
+
+def email_auth_verdict(header: str, from_domain: str = "") -> dict:
     """טהור. Authentication-Results ⇒ {spf, dkim, dmarc, verified}. verified רק כש-DMARC עבר, או
-    (בלי DMARC) SPF או DKIM עברו. כותרת חסרה ⇒ לא מאומת (לא מניחים שעבר)."""
+    (בלי DMARC) SPF או DKIM עברו **על דומיין שתואם לדומיין השולח** (מבקר 528: DMARC הוא בדיקת ההתאמה —
+    כשהוא חסר, pass של `smtp.mailfrom=attacker.example` אינו אימות של `From: c1@example.com`).
+    כותרת חסרה ⇒ לא מאומת (לא מניחים שעבר)."""
     h = (header or "").lower()
     res = {}
     for k in ("spf", "dkim", "dmarc"):
         m = re.search(rf"\b{k}=([a-z]+)", h)
         res[k] = m.group(1) if m else "none"
-    ok = res["dmarc"] == "pass" or (res["dmarc"] == "none" and "pass" in (res["spf"], res["dkim"]))
+    fd = (from_domain or "").lower().strip()
+    ok = res["dmarc"] == "pass" or (res["dmarc"] == "none"
+                                    and (_auth_pass_counts(h, "spf", fd) or _auth_pass_counts(h, "dkim", fd)))
     return {**res, "verified": ok}
 
 
