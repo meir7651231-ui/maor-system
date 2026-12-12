@@ -65,13 +65,11 @@ def test_control_customer_stop_kept(text):
     assert Intent.OPT_OUT in detect(strip_reply(text))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJ: Outlook מתורגם / כותרות Gmail נוספות ⇒ ציטוט התזכורת מסווג")
 @pytest.mark.parametrize("hdr", HEADERS)
 def test_localized_quote_not_classified(hdr):
     assert Intent.OPT_OUT not in detect(strip_reply("ok thanks\n\n" + hdr + "\n" + BODY))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJ: מקצה לקצה — opted_out=1 על «ok thanks»")
 @pytest.mark.parametrize("i", [0, 7])
 def test_inbound_localized_ok_thanks_not_opted_out(svc, i):
     assert _mail(svc, HEADERS[i], f"x{i}") == 0

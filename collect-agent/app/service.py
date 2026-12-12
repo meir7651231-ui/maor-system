@@ -6306,8 +6306,7 @@ class CollectService:
                       " VALUES(NULL,'webhook','email','bounce',?,?)", (key, _iso(self.clock())))
             return {"ok": True, **self._email_bounce(bounce)}
         addr, body = parse_address(sender), strip_reply(text)
-        if addr and body:   # IIIIIIIIIII-כללי (המשך 537/538): ציטוט של מייל שלנו בכל כותרת/שפה ⇒ לא כוונת הלקוח
-            body = self._drop_our_quoted_lines(addr, body, key)
+        body = self._drop_own_echo(addr, body)   # מנהל 803: משפט שאנחנו שלחנו אינו דברי הלקוח
         if not body and subject:   # critic סבב 125: «הסר» בשורת הנושא עם גוף ריק/ציטוט בלבד נבלע בשקט
             body = self._email_subject_text(subject)
         elif body and subject:
@@ -6340,85 +6339,18 @@ class CollectService:
                       (_unverified_note(), out["draft_id"]))
         return {"ok": True, **out, "email_verified": auth["verified"]}
 
-    _QUOTE_MIN = 20          # שורה קצרה («STOP», «הסר», «תודה») לעולם לא נמחקת — רק משפטים מהמייל שלנו
-    _QUOTE_SOURCES = 30      # כמה מיילים אחרונים שנשלחו לכתובת נבדקים (תזכורות + תשובות)
+    def _drop_own_echo(self, addr: str | None, body: str) -> str:
+        """מנהל 803 (מבקר 538 · JJJJJJJJJJJ): ציטוט של ההודעה שלנו בלי «>» ועם כותרת שלא ברשימה ⇒ «reply STOP» שלנו
+        סווג כבקשת הלקוח ⇒ הסרה לצמיתות על «ok thanks». משפטים שזהים למה ששלחנו ללקוחות של הכתובת הזו יורדים
+        מהטקסט המסווג (`channels.drop_echoed`); שולח לא מוכר / שום הודעה יוצאת ⇒ הגוף לא משתנה."""
+        from .channels import drop_echoed
 
-    @staticmethod
-    def _quote_norm(text: str) -> str:
-        """נרמול להשוואת ציטוט: בלי «>» בתחילת שורה, קישורים ⇒ מציין (טוקן ההסרה מושחר אחרי שליחה), רווחים
-        מכווצים, אותיות קטנות. כל ה-whitespace (כולל שבירת שורה) = רווח אחד ⇒ ציטוט שתוכנת המייל עטפה מחדש
-        עדיין תת-מחרוזת של הטקסט המקורי."""
-        t = re.sub(r"(?m)^[ \t]*(?:>[ \t]?)+", "", text or "")
-        t = re.sub(r"https?://\S+", "<url>", t)
-        return re.sub(r"\s+", " ", t).strip().casefold()
-
-    def _sent_email_texts(self, addr: str) -> list[str]:
-        """הטקסט של מיילים שכבר יצאו לכתובת הזו (לכל הלקוחות שלה): תזכורות (`reminders.payload`, sent_at) ותשובות
-        שאושרו (`drafts`, channel=email). מנורמל (`_quote_norm`)."""
-        custs = [c["id"] for c in self._find_customers("email", addr)]
-        want = (clean_email(addr) or addr or "").strip().lower()
-        out: list[str] = []
-        for cid in custs:
-            for r in self.db.q(
-                    "SELECT DISTINCT r.id, r.payload FROM reminders r LEFT JOIN reminder_invoices x ON "
-                    "x.reminder_id=r.id JOIN invoices i ON i.id=COALESCE(x.invoice_id, r.invoice_id) "
-                    "WHERE i.customer_id=? AND r.sent_at IS NOT NULL ORDER BY r.id DESC LIMIT ?",
-                    (cid, self._QUOTE_SOURCES)):
-                msgs = _stored_json(r["payload"])
-                for m in msgs if isinstance(msgs, list) else []:
-                    if isinstance(m, dict) and m.get("channel") == "email" and isinstance(m.get("body"), str) \
-                            and (clean_email(str(m.get("to") or "")) or "").lower() in (want, ""):
-                        out.append(self._quote_norm(m["body"]))
-            if self._table_exists("drafts"):
-                for d in self.db.q("SELECT body FROM drafts WHERE customer_id=? AND channel='email' "
-                                   "AND status IN ('approved','sending','sent_dry_run','sent','send_unknown') "
-                                   "ORDER BY id DESC LIMIT ?",
-                                   (cid, self._QUOTE_SOURCES)):
-                    out.append(self._quote_norm(d["body"]))
-        return [t for t in out if t]
-
-    def _drop_our_quoted_lines(self, addr: str, body: str, key: str) -> str:
-        """IIIIIIIIIII-כללי (מנהל 802, המשך למבקר 537/538 · גבי backend): ההגנה של 802 היא רשימת כותרות ציטוט, ותמיד
-        תהיה כותרת/שפה שלא ברשימה (538: Outlook מתורגם, ערבית, טורקית…) ⇒ «To stop reminders reply STOP» **שלנו**
-        שנשאר בגוף מסווג ככוונת הלקוח ⇒ «ok thanks» + ציטוט = הסרה לצמיתות. כאן הגנה כללית, בלי תלות בכותרת: שורה
-        (≥ `_QUOTE_MIN` תווים אחרי נרמול) שהיא קטע מטקסט מייל **שכבר שלחנו לכתובת הזו** — ציטוט שלנו, לא כוונה ⇒
-        נמחקת. שורה קצרה של הלקוח (STOP/הסר/שילמתי) לעולם לא נמחקת; שורה ארוכה שהלקוח כתב בעצמו לא תהיה קטע מהמייל.
-        כל השורות ציטוט ⇒ גוף ריק ⇒ כמו מייל בלי טקסט (נושא / כרטיס «בלי טקסט»). audit בלי תוכן."""
-        sent = self._sent_email_texts(addr)
-        if not sent:
+        if not addr or not body:
             return body
-        # רצף שורות (שורות ריקות שקופות) שהחיבור שלו קטע מהמייל — ציטוט שתוכנת המייל עטפה מחדש משאיר שבר קצר
-        # («STOP.») בשורה משלו, ושורות קצרות מהתבנית («שלום דנה,» / «בברכה,»); הן נמחקות **כחלק מהרצף** בלבד.
-        lines = body.split("\n")
-        norms = [self._quote_norm(ln) for ln in lines]
-        drop = [False] * len(lines)
-        i = 0
-        while i < len(lines):
-            if not norms[i]:
-                i += 1
-                continue
-            best, acc, j = -1, "", i
-            while j < len(lines):
-                if norms[j]:
-                    cand = f"{acc} {norms[j]}".strip()
-                    if not any(cand in t for t in sent):
-                        break
-                    acc = cand
-                    if len(acc) >= self._QUOTE_MIN:
-                        best = j
-                j += 1
-            if best < 0:
-                i += 1
-                continue
-            for k in range(i, best + 1):
-                drop[k] = True
-            i = best + 1
-        dropped = sum(1 for k, d in enumerate(drop) if d and norms[k])
-        kept = [ln for ln, d in zip(lines, drop, strict=True) if not d]
-        if not dropped:
-            return body
-        self.audit("system", "email_own_quote_dropped", {"message": key[:80], "lines": dropped})
-        return "\n".join(kept).strip()
+        sent = [m["body"] for c in self._find_customers("email", addr)
+                for m in self.db.q("SELECT body FROM messages WHERE direction='out' AND customer_id=? "
+                                   "ORDER BY id DESC LIMIT 200", (c["id"],))]
+        return drop_echoed(body, sent) if sent else body
 
     EMAIL_NO_TEXT = "email_no_text"
 

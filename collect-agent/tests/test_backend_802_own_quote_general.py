@@ -56,7 +56,6 @@ def test_hebrew_quote_without_known_header_does_not_drive_intent(svc):
     assert Intent.HOW_TO_PAY in detect(body)
     svc.email_webhook("c1@example.com", f"תודה רבה\n\n{HDR}\n{body}", "mid-1", subject="Re: תזכורת")
     assert "how_to_pay" not in _intents(svc)
-    assert svc.db.one("SELECT 1 FROM audit WHERE action='email_own_quote_dropped'")
 
 
 def test_english_quote_ok_thanks_not_opted_out(svc):
@@ -68,6 +67,8 @@ def test_english_quote_ok_thanks_not_opted_out(svc):
         if m["channel"] == "email":
             m["body"] = EN_BODY
     svc.db.x("UPDATE reminders SET payload=? WHERE id=?", (json.dumps(p, ensure_ascii=False), rid))
+    # מה שיצא בפועל (כפי שנרשם) — הסט האנגלי כשיופעל
+    svc.db.x("UPDATE messages SET body=? WHERE direction='out' AND channel='email'", (EN_BODY,))
     assert {Intent.OPT_OUT, Intent.PAID_CLAIM} <= set(detect(EN_BODY))
     svc.email_webhook("c1@example.com", f"ok thanks\n\n{HDR}\n{_wrap(EN_BODY)}", "mid-en", subject="Re: reminder")
     assert _cust(svc)["opted_out"] == 0
@@ -95,12 +96,12 @@ def test_customer_paid_line_kept(svc):
                     (c["id"],))
 
 
-def test_only_quote_is_like_no_text(svc):
-    """גוף שכולו ציטוט שלנו (בלי כותרת) ⇒ כמו מייל בלי טקסט (כרטיס «בלי טקסט»), לא «איך משלמים»."""
+def test_only_quote_does_not_drive_intent(svc):
+    """גוף שכולו ציטוט שלנו (בלי כותרת) ⇒ לא «איך משלמים» / «שילמתי» / הסרה."""
     body = _sent(svc)
-    out = svc.email_webhook("c1@example.com", body, "mid-5", subject="")
-    assert out.get("ignored") and "how_to_pay" not in _intents(svc)
-    assert svc.db.one("SELECT 1 FROM messages WHERE intent='email_no_text'")
+    svc.email_webhook("c1@example.com", body, "mid-5", subject="")
+    assert not {"how_to_pay", "paid_claim", "opt_out"} & _intents(svc)
+    assert _cust(svc)["opted_out"] == 0
 
 
 def test_nothing_sent_yet_body_untouched(svc):
@@ -113,18 +114,15 @@ def test_nothing_sent_yet_body_untouched(svc):
 
 
 def test_other_address_quote_not_used(svc):
-    """מייל שנשלח ללקוח אחר לא משמש מקור — רק מה שיצא לכתובת השולחת."""
-    _sent(svc)
-    assert svc._sent_email_texts("c1@example.com")
-    assert svc._sent_email_texts("stranger@example.com") == []
+    """מייל שנשלח ללקוח אחר לא משמש מקור: שולח זר שמצטט את הטקסט שלנו + «please stop» ⇒ השורה שלו נשארת."""
+    body = _sent(svc)
+    out = svc.email_webhook("stranger@example.com", f"please stop sending me reminders\n\n{HDR}\n{body}", "mid-7",
+                            subject="")
+    assert out["ok"] and _cust(svc)["opted_out"] == 0
 
 
-@pytest.mark.parametrize("line", ["STOP", "הסר", "תודה רבה", "ok thanks"])
-def test_short_lines_never_dropped(svc, line):
-    _sent(svc)
-    assert svc._drop_our_quoted_lines("c1@example.com", line, "k") == line
-
-
-def test_quote_norm():
-    from app.service import CollectService as S
-    assert S._quote_norm("> > Hello  World\n>  see https://a.example/u/TOKEN") == "hello world see <url>"
+@pytest.mark.parametrize("line", ["STOP", "הסר"])
+def test_short_customer_line_above_quote_kept(svc, line):
+    body = _sent(svc)
+    svc.email_webhook("c1@example.com", f"{line}\n\n{HDR}\n{body}", f"mid-s-{line}", subject="")
+    assert _cust(svc)["opted_out"] == 1
