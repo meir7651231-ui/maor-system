@@ -780,7 +780,7 @@ async function show(id,info,stale){
       הסכום נכון, בדקתי: ${odd.map(o=>`חשבונית ${esc(o.number)} על ${esc(fmtCur(o.amount_agorot,o.currency))} (בדרך כלל ${esc(fmtCur(o.usual_agorot,o.currency))})`).join(" · ")}</label>`:"")
     +(p.needs_confirm_open?`<label class="confirm" id="openBox"><input type="checkbox" id="cOpen">
       בדקתי: הסכום עדיין פתוח (חשבונית מקובץ CSV, לא מסתנכרנת אוטומטית)</label>`:""):"";
-  $("#detail").innerHTML=`<div class="row"><h2>תצוגה מקדימה · ${esc(STATUS[p.status]||p.status)}</h2>
+  $("#detail").innerHTML=`<div class="row"><h2>תצוגה מקדימה · ${esc(p.status==="send_unknown"&&p.send_not_sent?CUT_NOT_SENT:STATUS[p.status]||p.status)}</h2>
     <span class="chip">מתוזמנת: ${esc(new Date(p.scheduled_for).toLocaleString("he-IL",{timeZone:"Asia/Jerusalem",dateStyle:"short",timeStyle:"short"}))}</span></div>
     ${p.block_reason&&!(REAPPROVE[p.block_reason]&&p.status!=="pending_approval")?(REAPPROVE[p.block_reason]?`<div class="note" id="blockNote">לבדיקתך: ${esc(REAPPROVE[p.block_reason])}</div>`
       :`<div class="err" id="blockNote">חסום: ${esc(pause(p.block_reason))}</div>`):""}

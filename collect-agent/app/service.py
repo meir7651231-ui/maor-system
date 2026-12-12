@@ -4727,6 +4727,8 @@ class CollectService:
         msgs = parsed or []
         totals = self.reminder_totals(reminder_id, r["invoice_id"], [i["id"] for i in invs])
         return {"reminder_id": reminder_id, "status": r["status"], "corrupt": parsed is None,
+                # מנהל 789: נקטעה והספק סירב ⇒ הכותרת אומרת «לא יצאה». קיים רק כשנכון.
+                **({"send_not_sent": True} if self.reminders_cut_refused([r]) else {}),
                 # הפעלה 154: תזכורת **מאושרת** שהסכום שלה השתנה במקור לא נבנית מחדש בסנכרון (זה היה מבטל
                 # אישור קיים; נבדקת רגע לפני השליחה). עד אז הרשימה הציגה את הסכום החדש והנוסח את הישן, בלי
                 # הסבר. הממשק מציג: הנוסח לא יישלח כך, והתזכורת תחזור לאישור עם הסכום המעודכן.
@@ -5172,6 +5174,12 @@ class CollectService:
         return {r["message_id"] for r in self.db.q(
             "SELECT message_id FROM messages WHERE intent='send_unknown' AND payload=? "
             "AND message_id IN (SELECT value FROM json_each(?))", (self.SEND_CUT_NOT_SENT_PAYLOAD, json.dumps(mids)))}
+
+    def reminders_cut_refused(self, rows) -> set[int]:
+        """מנהל 789: אילו מהתזכורות (שורות עם id + status) נקטעו והספק סירב להן ⇒ «לא יצאה» גם ב-`/reminders`
+        ובתצוגה המקדימה (778 סימן רק את טבלת החשבוניות). שאילתה אחת לכל הרשימה; אין `send_unknown` ⇒ בלי שאילתה."""
+        marked = self.send_cut_not_sent(f"sendunk:{r['id']}" for r in rows if r["status"] == "send_unknown")
+        return {int(m.split(":", 1)[1]) for m in marked}
 
     def _send_cut_card_refused(self, card_mid: str, ref: str, body: str, detail: dict, *,
                                refused: bool = True) -> None:

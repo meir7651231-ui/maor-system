@@ -646,11 +646,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # החשבוניות בתזכורת (לפי מועד, העוגן ראשון), בשאילתה אחת לכל הרשימה — לא אחת לכל תזכורת.
             # הפעלה 179: כל השדות הנגזרים בשתי שאילתות (`reminder_extras_many`), לא ~3.5 שאילתות לכל תזכורת
             ex = svc.reminder_extras_many(rows)
+            # מנהל 789: נקטעה והספק סירב ⇒ `send_not_sent` (קיים רק כשנכון) — שורת התור אומרת «לא יצאה»
+            refused = svc.reminders_cut_refused(rows)
             out = []
             for r in rows:
                 e = ex[r["id"]]
                 row = {k: r[k] for k in ("id", "invoice_id", "block_reason", "status", "step", "number",
                                          "customer_name")}
+                if r["id"] in refused:
+                    row["send_not_sent"] = True
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],
                             "total_text": e["total_text"], "amount_drift": e["amount_drift"],
                             "numbers": e["numbers"] or [r["number"]]})
@@ -661,10 +665,13 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             rows = svc.db.q(q + " WHERE status=? ORDER BY id", (status,)) if status else svc.db.q(q + " ORDER BY id")
             # הפעלה 135: תור האישורים ב-`/app/` צריך לדעת שתזכורת כוללת כמה חשבוניות ומה הסה״כ שלה
             ex = svc.reminder_extras_many(rows)   # הפעלה 179: שתי שאילתות לכל הרשימה
+            refused = svc.reminders_cut_refused(rows)   # מנהל 789
             out = []
             for r in rows:
                 e = ex[r["id"]]
                 row = {k: r[k] for k in ("id", "invoice_id", "block_reason", "status")}
+                if r["id"] in refused:
+                    row["send_not_sent"] = True
                 # הפעלה 159: אותו amount_drift כמו בתצוגה המלאה (157), כדי שהתצוגה המקוצרת לא תסמן
                 # תזכורת מאושרת שהסכום שלה השתנה במקור כ«מאושרת» רגילה. מחושב רק לתזכורת מאושרת.
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],
@@ -701,7 +708,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             if d.pop("_prev_owner"):
                 d.update(body="", payload=[], previous_owner=True)
             return d
-        return [{**_row(r),
+        refused = svc.reminders_cut_refused(rows)   # מנהל 789: קיים רק כשנכון
+        return [{**_row(r), **({"send_not_sent": True} if r["id"] in refused else {}),
                  "invoice_ids": ex[r["id"]]["invoice_ids"],
                  # הפעלה 134: number/currency הם של העוגן בלבד; הרשימה מציגה כמה חשבוניות ואת הסה״כ לפי מטבע
                  "invoice_count": ex[r["id"]]["invoice_count"], "total_text": ex[r["id"]]["total_text"],
