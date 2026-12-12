@@ -11,12 +11,11 @@
 """
 from __future__ import annotations
 
-import pytest
+import pytest  # נסגר במנהל 786 (xfail הוסר)
 
 from app.csv_import import parse
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTT: קובץ בלי כותרות ⇒ שם הלקוחה מוצג כ«עמודה שנמצאה»")
 def test_headerless_file_does_not_list_customer_data_as_columns():
     raw = "1001,דנה כהן,050-1234567,1200\n1002,משה לוי,052-7654321,300\n".encode()
     with pytest.raises(ValueError) as ei:

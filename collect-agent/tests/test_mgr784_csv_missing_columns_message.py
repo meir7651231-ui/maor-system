@@ -59,7 +59,8 @@ def test_long_name_is_cut_and_many_names_are_counted():
 def test_headerless_file_does_not_echo_phone_or_email():
     m = _err("1001,דנה כהן,0501234567,dana@example.com,1180\n1002,יוסי לוי,0527654321,y@example.com,300\n")
     assert "0501234567" not in m and "dana@example.com" not in m
-    assert "«1001», «דנה כהן», «1180»" in m
+    # מבקר 522 / מנהל 786: גם מספר המסמך, שם הלקוחה והסכום לא מוצגים — ההודעה אומרת שאין שורת שמות
+    assert "דנה כהן" not in m and "1001" not in m and "1180" not in m and "העמודות שנמצאו" not in m
 
 
 def test_empty_header_row_adds_no_found_sentence():

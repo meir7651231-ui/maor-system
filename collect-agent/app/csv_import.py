@@ -275,11 +275,27 @@ REQUIRED_HE = {"number": "«מספר חשבונית» (או «מספר מסמך�
 FOUND_MAX, FOUND_NAME_MAX = 8, 30
 
 
-def _found_columns(cells: list[str]) -> str:
+NO_HEADER_ROW = (". נראה שאין בקובץ שורת שמות עמודות: השורה הראשונה נראית כמו נתונים. "
+                 "הוסיפו מעליה שורה עם שמות העמודות")
+
+
+def _data_like(cell: str) -> bool:
+    """תא שנראה כמו נתון ולא כמו שם עמודה: מייל, או שיש בו ספרות לפחות כמספר האותיות
+    («1001», «1,200 ₪», «INV-1001», «050-1234567», «1.12.2026»). «עמודה 1» / «טלפון 2» — שם."""
+    digits = sum(ch.isdigit() for ch in cell)
+    return "@" in cell or (digits > 0 and digits >= sum(ch.isalpha() for ch in cell))
+
+
+def _found_columns(cells: list[str], recognized: bool = True) -> str:
     """«. העמודות שנמצאו בקובץ: «א», «ב»» — עד FOUND_MAX שמות, כל אחד עד FOUND_NAME_MAX תווים; אין שמות ⇒ ''.
-    תא עם «@» או 5+ ספרות מושמט: בקובץ בלי שורת שמות השורה הראשונה היא נתונים (מייל / טלפון)."""
-    names = [t for t in (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells)
-             if t and "@" not in t and sum(ch.isdigit() for ch in t) < 5]
+    מבקר 522 (TTTTTTTTTT): בקובץ בלי שורת שמות השורה הראשונה היא חשבונית, והסינון הקודם (רק «@» ו-5+ ספרות)
+    הציג «1001», «דנה כהן», «1200» כשמות עמודות. עכשיו: שום שם עמודה לא זוהה בשורה (`recognized=False`)
+    ויש בה תא דמוי-נתון ⇒ אומרים שאין שורת שמות, ולא מציגים אף ערך ממנה. כשזוהה שם עמודה כלשהו השורה היא
+    שורת שמות (דוח גיול: «לקוח», «0-30», «31-60») ⇒ מוצגת, בלי תאי מייל / 5+ ספרות כמו קודם."""
+    names = [t for t in (re.sub(r"\s+", " ", _H_MARKS.sub("", c)).strip() for c in cells) if t]
+    if not recognized and any(_data_like(t) for t in names):
+        return NO_HEADER_ROW
+    names = [t for t in names if "@" not in t and sum(ch.isdigit() for ch in t) < 5]
     if not names:
         return ""
     shown = ", ".join(f"«{n[:FOUND_NAME_MAX]}{'…' if len(n) > FOUND_NAME_MAX else ''}»"
@@ -660,7 +676,7 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
         dc = "amount" in missing and ({"חובה", "debit"} & head)
         raise ValueError(f"חסרות עמודות חובה: {', '.join(REQUIRED_HE[k] for k in missing)} — "
                          f"שורת שמות העמודות צריכה להיות באחת מ-{HEADER_SCAN} השורות הראשונות בקובץ"
-                         + _found_columns(rows[0]) + (DEBIT_CREDIT_HINT if dc else ""))
+                         + _found_columns(rows[0], bool(idx)) + (DEBIT_CREDIT_HINT if dc else ""))
     amount_is_balance = _hnorm(rows[0][idx["amount"]]) in BALANCE_NAMES
     if not amount_is_balance:
         # מבקר 517: עמודה דמוית-יתרה שלא זוהתה (ולא שויכה לשום שדה) + סכום מעמודת ברוטו ⇒ שגיאה גלויה, לא חוב מלא
