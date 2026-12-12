@@ -186,7 +186,7 @@ def test_two_servers_are_ambiguous_without_setting_and_resolved_with_it():
     "mx; spf=none; dkim=pass header.d=example.com",
     "mx; dmarc=none; spf=pass smtp.mailfrom=example.com",
     "mx;\r\n spf=pass smtp.mailfrom=example.com;\r\n\tdkim=none",                    # מקופלת = כותרת אחת
-    "mx; dmarc=pass header.from=example.com\nmx; dkim=pass header.d=example.com",    # אותו שרת פעמיים
+    # מנהל 796 (מבקר 531): «אותו שרת פעמיים» הוסר מכאן — שתי כותרות שונות מאותו שרת ⇒ ambiguous
 ])
 def test_legit_multi_result_headers_still_verify(hdr):
     v = email_auth_verdict(hdr, FROM)

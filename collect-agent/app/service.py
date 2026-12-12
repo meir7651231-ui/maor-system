@@ -8403,7 +8403,8 @@ def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = ""
     מנהל 794 (מבקר 530 YYYYYYYYYY): כותרת שנייה שהשולח צירף בעצמו (`mx.attacker.example; dmarc=pass …`) גברה
     על האמיתית. עכשיו: (1) `authserv_id` (ההגדרה INBOUND_AUTHSERV_ID) ⇒ נספרות רק כותרות של השרת הזה;
     (2) בלי ההגדרה, כותרות מכמה שרתים שונים ⇒ לא מאומת (`ambiguous`) — אי אפשר לדעת איזו אמיתית;
-    (3) `dmarc=none` לצד `dmarc=pass` ⇒ לא מאומת; (4) SPF/DKIM סותרים ⇒ ראו `_auth_pass_counts`."""
+    (3) `dmarc=none` לצד `dmarc=pass` ⇒ לא מאומת; (4) SPF/DKIM סותרים ⇒ ראו `_auth_pass_counts`.
+    מנהל 796 (מבקר 531): כמה כותרות שונות **מאותו שרת** ⇒ גם `ambiguous` (ראו בגוף הפונקציה)."""
     clean = _auth_clean(header)
     if clean is None:
         return {"spf": "none", "dkim": "none", "dmarc": "none", "verified": False, "malformed": True}
@@ -8411,7 +8412,15 @@ def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = ""
     want = (authserv_id or "").lower().strip().rstrip(".")
     if want:
         segments = [(server, rs) for server, rs in segments if server == want]
-    results = [r for _, rs in segments for r in rs]
+    # מנהל 796 (מבקר 531 ZZZZZZZZZZ): ה-authserv-id ציבורי — המתחזה מצרף כותרת **בשם השרת האמיתי** שמשלימה
+    # שיטה שהאמיתית לא דיווחה (`dkim=pass header.d=…` כשאין `dkim=` אמיתי) ⇒ אין סתירה, וה-pass נספר.
+    # לכן כותרות לא מאחדים: יותר מכותרת אחת (אחרי הסינון לפי השרת) ⇒ `ambiguous`, לא מאומת. לא «רק הראשונה»:
+    # סדר הכותרות אצל ספק ה-inbound אינו מובטח. עותק זהה של אותה כותרת אינו מוסיף מידע ואינו נספר.
+    distinct: list = []
+    for seg in segments:
+        if seg not in distinct:
+            distinct.append(seg)
+    results = [r for _, rs in distinct for r in rs]
     # מנהל 795: מדווחים את התוצאה הגרועה ולא את הראשונה — `spf=pass` שהשולח צירף לפני `spf=fail` האמיתי
     # הסתיר את ה-fail ממסלול ה-bounce (שם fail = «החזק לבדיקה» ולא «חסום כתובת»)
     res = {k: "fail" if any(m == k and r == "fail" for m, r, _ in results)
@@ -8421,7 +8430,7 @@ def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = ""
     dmarc = [(r, props) for r, props in every if r != "none"]
     bad = next((r for r, _ in dmarc if r != "pass"), None)
     res["dmarc"] = bad or ("pass" if dmarc else "none")
-    if not want and len({server for server, _ in segments}) > 1:
+    if len(distinct) > 1:
         return {**res, "verified": False, "ambiguous": True}
     if dmarc:
         ok = bad is None and len(dmarc) == len(every) and all(

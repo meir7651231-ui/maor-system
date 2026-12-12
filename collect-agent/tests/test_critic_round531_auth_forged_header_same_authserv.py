@@ -21,7 +21,6 @@ import pytest
 
 from app.service import email_auth_verdict
 
-XF = pytest.mark.xfail(strict=True, reason="531: כותרת מזויפת עם אותו authserv-id משלימה תוצאה חסרה")
 SERVER = "mx.gabi.example"
 REAL = f"{SERVER}; spf=pass smtp.mailfrom=attacker.example; dmarc=none header.from=example.com"
 REAL_NO_DMARC = f"{SERVER}; spf=pass smtp.mailfrom=attacker.example"
@@ -34,14 +33,12 @@ def test_control_794_holds(hdr):
     assert email_auth_verdict(hdr, "example.com")["verified"] is False
 
 
-@XF
 @pytest.mark.parametrize("authserv", ["", SERVER])
 @pytest.mark.parametrize("hdr", [REAL + "\n" + FORGED_DKIM, REAL_NO_DMARC + "\n" + FORGED_DMARC])
 def test_same_authserv_forged_header_not_verified(hdr, authserv):
     assert email_auth_verdict(hdr, "example.com", authserv)["verified"] is False
 
 
-@XF
 def test_webhook_same_authserv_forged_paid_claim_flagged(svc):
     svc.sync()
     out = svc.email_webhook("c1@example.com", "שילמתי", "", auth_results=REAL + "\n" + FORGED_DKIM)
