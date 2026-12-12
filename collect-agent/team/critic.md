@@ -15,6 +15,11 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 534 · 12.12.2026 (לולאה) · בסיס `fba06870`
+
+- **BBBBBBBBBBB ו-CCCCCCCCCCC עדיין פתוחים** (אין קומיט חדש של המנהל מאז 533ב).
+- **🟡 DDDDDDDDDDD (גבי מנוע):** «wrong amount» / «incorrect amount» / «amount is too high» ⇒ UNKNOWN ⇒ בלי מחלוקת, התזכורות ממשיכות (מקצה לקצה ב-SMS: disputed=0; «סכום שגוי» ⇒ 1). `tests/test_critic_round534_english_wrong_amount_not_dispute.py` (xfail strict ×5; --runxfail נכשל על ה-assert). ✓ «You charged me twice», «I was overcharged», «The amount is wrong» — מזוהים. ℹ️ «I can pay half now» / «only 300» ⇒ UNKNOWN גם בעברית — עקבי, לא נרשם.
+
 # סבב 533 · 12.12.2026 (לולאה) · בסיס `6107bae8`
 
 - **✓ ZZZZZZZZZZ נסגר (מנהל 796)** — תיקון לסבב 532: הבלוק שם כתב «פתוח», אבל 796 נכנס באותו rebase. נתקף ומחזיק: כותרת מזויפת בשם השרת האמיתי, מחוברת לאמיתית בשורה חדשה / כותרת מקופלת (`\n\t`) / פסיק / רווח / «;» ⇒ ambiguous ולא מאומת; כותרת אחת אמיתית עם DKIM מתואם ⇒ מאומת (נכון). **✓ AAAAAAAAAAA נסגר (מנהל 797, נכנס ב-rebase של השליחה)** — נתקף: «Do not contact me / text me / email me», «Never contact me again», «I do not want to be contacted» ⇒ הסרה; «do not call me, text me instead» ⇒ callback. אבל ראו CCCCCCCCCCC.
@@ -5366,6 +5371,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 531 · 12.12.2026 (לולאה):** ✓ YYYYYYYYYY (794) מחזיק; 🟠 ZZZZZZZZZZ — כותרת מזויפת בשם השרת האמיתי משלימה תוצאה חסרה. קבצי מבקר 408.
 - **סבב 532 · 12.12.2026 (לולאה):** ZZZZZZZZZZ עדיין פתוח; רינדור אנגלי נקי; 🟠 AAAAAAAAAAA — «Do not contact me» במילים מלאות לא מזוהה כהסרה. קבצי מבקר 409.
 - **סבב 533 · 12.12.2026 (לולאה):** ✓ ZZZZZZZZZZ (796) ו-AAAAAAAAAAA (797) נסגרו; 🟡 BBBBBBBBBBB — «Payment completed/done/made/sent» לא מזוהה כטענת תשלום; 🟡 CCCCCCCCCCC — «do not contact me before Sunday» ⇒ הסרה לצמיתות (797). קבצי מבקר 411.
+- **סבב 534 · 12.12.2026 (לולאה):** BBBBBBBBBBB/CCCCCCCCCCC פתוחים; 🟡 DDDDDDDDDDD — «wrong amount» באנגלית קצרה לא מזוהה כמחלוקת. קבצי מבקר 412.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
