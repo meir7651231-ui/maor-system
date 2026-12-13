@@ -36,7 +36,6 @@ def test_control_806_permission_window():
     assert Intent.OPT_OUT not in detect("stop texting me tonight, beyond that you can")
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNN: «and every day/always» + היתר לערוץ אחר ⇒ ההסרה אובדת (806)")
 @pytest.mark.parametrize("text", ["stop texting me today and every day, you can email me",
                                   "stop texting me today and from now on, you can email me instead",
                                   "Do not text me today and every day after, you can send a letter",
@@ -48,7 +47,6 @@ def test_and_always_with_other_channel_permit_is_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNN: מקצה לקצה — opted_out=0 (לפני 806: 1)")
 def test_inbound_and_every_day_email_me_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "stop texting me today and every day, you can email me")

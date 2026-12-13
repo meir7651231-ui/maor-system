@@ -2199,12 +2199,23 @@ _EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|e
 # onwards …) משמשות גם לניסוח **היתר** אחרי החלון — «tonight, beyond that you can», «today, every day after that is fine»,
 # «today - always available tomorrow», «from now on only after 5pm» ⇒ היו הסרה לצמיתות של מי שהתיר במפורש. היתר באותו
 # משפט (בלי שלילה) ⇒ לא תמידיות ⇒ חלון. «today and always, ok?» (ok כשאלת-אישור, לא נשוא) נשאר הסרה.
+# מנהל 808 (מבקר 542 · NNNNNNNNNNN 🔴, רגרסיה מ-806): היתר **לערוץ אחר** («you can email me», «feel free to email», «you can
+# send a letter», «email works», «you can call my lawyer», «you can write to him») אינו היתר לחזור ולשלוח SMS — הסירוב
+# התמידי נשאר הסרה. היתר סתמי («beyond that you can», «is fine», «works») ממשיך להיחשב חלון (806).
+_EN_OTHER_CHANNEL = (r"(?:e-?mail|mail|call|phone|ring|fax|post|whats?app"
+                     r"|write\s+to\s+(?:him|her|them|my|the|our)|talk\s+to|speak\s+(?:to|with)|reach\s+(?:out\s+to\s+)?(?:him|her|them|my)"
+                     r"|contact\s+(?:him|her|them|my)"
+                     r"|send\s+(?:(?:me|us|him|her|them)\s+)?(?:an?\s+|the\s+)?(?:letter|e-?mail|mail|fax|invoice\s+by)"
+                     r"|(?:\w+\s+){1,3}(?:by|via|through|over)\s+(?:e-?mail|mail|post|letter|phone|fax|whats?app))\b")
+_EN_YOU_CAN_805 = (r"(?:you|u|ya)\s+(?:can|may|could)\b(?!\s+(?:always\s+|still\s+|just\s+|only\s+|instead\s+)?" + _EN_OTHER_CHANNEL + r")")
+_EN_WORKS_805 = (r"(?<!mail )(?<!letter )(?<!phone )(?<!post )(?<!fax )(?<!whatsapp )(?<!calling )(?<!mailing )(?<!call )works\b")
+_EN_FEEL_FREE_805 = (r"(?:feel\s+free|go\s+ahead)\b(?!\s+(?:to\s+|and\s+)?" + _EN_OTHER_CHANNEL + r")")
 _EN_PERMIT_805 = (r"(?!\s+(?:ok|okay|fine|alright|available|happy|glad|free|welcome)\b)"
                   r"(?!(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
-                  r"[^.!?\n]*\b(?:(?:you|u|ya)\s+(?:can|may|could)\b"
+                  r"[^.!?\n]*\b(?:" + _EN_YOU_CAN_805 +
                   r"|(?:is|are|am|be)\s+(?:totally\s+|perfectly\s+|all\s+)?(?:fine|ok|okay|alright|good|welcome|available)\b"
                   r"|(?:i|that|it|you|we)['’]?(?:s|m|re)\s+(?:totally\s+|perfectly\s+|all\s+)?(?:fine|ok|okay|alright|good|welcome|available)\b"
-                  r"|works\b|feel\s+free\b|go\s+ahead\b|only\s+(?:after|before|at|from|between|on|in|by|when|if|via)\b))")
+                  r"|" + _EN_WORKS_805 + r"|" + _EN_FEEL_FREE_805 + r"|only\s+(?:after|before|at|from|between|on|in|by|when|if|via)\b))")
 _EN_AFTER_THAT = r"(?:any\s*time\b|(?:any\s+(?:day|time)\s+)?after\s+(?:that|it|this)\b)"
 # מנהל 799 (מבקר 534ב · EEEEEEEEEEE 🟡, תוקף 798): מילת-תמידיות **אחרי** חלון הזמן גוברת עליו — «tonight or ever again»,
 # «today or ever», «today, tomorrow or ever», «on Shabbat or any other day», «this week or after that» ⇒ הסרה (כמו לפני 798).
