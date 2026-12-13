@@ -36,6 +36,7 @@ import {
   initializeFirestore,
   onSnapshot,
   persistentLocalCache,
+  memoryLocalCache,
   persistentMultipleTabManager,
   query,
   runTransaction,
@@ -255,10 +256,12 @@ export function initCloud(fb: FirebaseOrgConfig): { auth: Auth; db: Firestore } 
     // התמדה לא-מקוונת + תיאום בין טאבים — Firestore מתזמר תור כתיבות בעצמו
     // 🛜 מצב-תאימות לאינטרנט מסונן (13.12, פר-מכשיר, opt-in): ערוץ-חי בבקשות רגילות (Long-Polling)
     // במקום זרם — סינון שמחזיק/סורק תשובות-זרם תוקע את הסנכרון ב"connecting". חסר-המפתח ⇒ ביט-זהה.
-    fsDb = initializeFirestore(app, {
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-      ...(compatModeOn() ? { experimentalForceLongPolling: true } : {}),
-    });
+    // המשך 13.12 (דוח-שני): גם עם Long-Polling, meta נתקע לסירוגין (309ms ⇒ 20s timeout) בזמן
+    // שספירות (עוקפות-מטמון) ו-HTTPS תקינים ⇒ החשוד = המטמון-המתמיד (IndexedDB של 21K מסמכים /
+    // תיאום-לשוניות). במצב-תאימות: מטמון-זיכרון בלבד — הנתונים המקומיים נשמרים ממילא בשכבות שלנו.
+    fsDb = initializeFirestore(app, compatModeOn()
+      ? { localCache: memoryLocalCache(), experimentalForceLongPolling: true }
+      : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
   } catch {
     /* דפדפן ללא IndexedDB / initializeFirestore כבר נקרא — נמשיך בלי cache מתמיד */
     fsDb = getFirestore(app);

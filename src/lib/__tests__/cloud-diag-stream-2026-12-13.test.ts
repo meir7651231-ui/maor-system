@@ -70,7 +70,8 @@ describe('מתג מצב-תאימות (פר-מכשיר)', () => {
     expect(localStorage.getItem(COMPAT_KEY)).toBeNull();
   });
   it('הגנת-מקור: Long-Polling רק כשהמתג דלוק (אחרת initializeFirestore ביט-זהה)', () => {
-    expect(CLOUD).toMatch(/\.\.\.\(compatModeOn\(\) \? \{ experimentalForceLongPolling: true \} : \{\}\)/);
+    // המשך 13.12: מצב-תאימות = Long-Polling + מטמון-זיכרון (בלי IndexedDB/תיאום-לשוניות); אחרת ביט-זהה
+    expect(CLOUD).toMatch(/compatModeOn\(\)\s*\? \{ localCache: memoryLocalCache\(\), experimentalForceLongPolling: true \}\s*: \{ localCache: persistentLocalCache\(\{ tabManager: persistentMultipleTabManager\(\) \}\) \}/);
     expect(CLOUD.match(/experimentalForceLongPolling/g)?.length).toBe(1);
   });
   it('הגנת-מקור: המסך מציע את המתג וטוען-מחדש אחרי החלפה', () => {
