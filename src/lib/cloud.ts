@@ -29,6 +29,8 @@ import {
   deleteField,
   doc,
   getDoc,
+  getCountFromServer,
+  getDocFromServer,
   getDocs,
   getFirestore,
   initializeFirestore,
@@ -856,4 +858,81 @@ export async function fetchOutboxIssues(): Promise<{ issues: OutboxIssue[]; pend
 export async function retryOutboxItem(box: 'sms' | 'mail', id: string): Promise<void> {
   const colName = box === 'sms' ? 'smsOutbox' : 'mailOutbox';
   await updateDoc(doc(requireDb(), scopedCol(colName), id), { status: 'pending', error: deleteField() });
+}
+
+
+/* ── 🩺 אבחון-ענן (13.12.2026, «תפעיל לה אבחון, שתוכל לראות מה נרשם») ──────────────
+ * מנהל הלקוח החי נכנס ורואה 0 בכל המסך, בלי שום הודעה. Firestore עם מטמון-מקומי מחזיר
+ * "ריק" בשקט כשהשרת לא נגיש (סינון/רשת) — לכן כאן כל בדיקה **מול השרת בלבד**
+ * (FromServer/Count) + קריאת-HTTPS רגילה, כדי להבדיל: רשת/סינון · הרשאה · ענן-ריק · תקין.
+ * קריאה-בלבד, ספירות בלבד — לא מוצג שום תוכן של רשומה ולא מייל של אדם אחר. */
+export interface CloudProbeRow { name: string; path: string; ok: boolean; count?: number; exists?: boolean; code?: string; ms: number }
+export interface CloudProbe {
+  slug: string; cloudRoot: boolean; projectId: string; email: string; emailVerified: boolean;
+  https: { status: number | string; ms: number };
+  org?: { code?: string; exists?: boolean; inMembersExact?: boolean; inMembersLoose?: boolean; managerExact?: boolean; managerLoose?: boolean; designations?: number };
+  rows: CloudProbeRow[];
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), ms))]);
+}
+const errCode = (e: unknown): string => String((e as { code?: string } | undefined)?.code ?? (e as Error | undefined)?.message ?? e).replace(/^firestore\//, '').slice(0, 60);
+
+export async function probeCloud(projectId: string): Promise<CloudProbe> {
+  const db = requireDb();
+  const u = requireAuth().currentUser;
+  const email = (u?.email ?? '').trim();
+  const out: CloudProbe = { slug: scope.slug, cloudRoot: scope.cloudRoot, projectId, email, emailVerified: !!u?.emailVerified, https: { status: '-', ms: 0 }, rows: [] };
+  // 1) HTTPS רגיל ל-Firestore (בלי ה-SDK) — סינון/רשת שחוסמים את הערוץ החי עדיין נראים כאן
+  {
+    const t = Date.now();
+    try {
+      const tok = u ? await u.getIdToken() : '';
+      const r = await withTimeout(fetch('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) + '/databases/(default)/documents/' + scopedMeta(), { headers: tok ? { Authorization: 'Bearer ' + tok } : {}, cache: 'no-store' }), 20000);
+      out.https = { status: r.status, ms: Date.now() - t };
+    } catch (e) {
+      out.https = { status: errCode(e), ms: Date.now() - t };
+    }
+  }
+  // 2) מסמך-הארגון (ארגון-פלטפורמה בלבד) — האם המייל רשום **בדיוק** כמו שהענן משווה
+  if (!scope.cloudRoot && scope.slug !== 'default') {
+    try {
+      const snap = await withTimeout(getDocFromServer(doc(db, 'platformOrgs', scope.slug)), 20000);
+      const d = (snap.data() ?? {}) as { members?: unknown; manager?: unknown; memberConfigs?: Record<string, { designations?: unknown }> };
+      const lower = email.toLowerCase();
+      const members = Array.isArray(d.members) ? d.members.map(String) : [];
+      const mgr = typeof d.manager === 'string' ? d.manager : '';
+      const cfgKey = Object.keys(d.memberConfigs ?? {}).find((k) => k.trim().toLowerCase() === lower);
+      const des = cfgKey ? d.memberConfigs?.[cfgKey]?.designations : undefined;
+      out.org = {
+        exists: snap.exists(),
+        inMembersExact: members.includes(lower),
+        inMembersLoose: members.some((m) => m.trim().toLowerCase() === lower),
+        managerExact: mgr === lower,
+        managerLoose: mgr.trim().toLowerCase() === lower,
+        designations: Array.isArray(des) ? des.length : 0,
+      };
+    } catch (e) {
+      out.org = { code: errCode(e) };
+    }
+  }
+  // 3) meta + כל אוסף — ספירה מהשרת (לא מהמטמון)
+  const probe = async (name: string, path: string, isDoc: boolean): Promise<CloudProbeRow> => {
+    const t = Date.now();
+    try {
+      if (isDoc) {
+        const snap = await withTimeout(getDocFromServer(doc(db, path)), 20000);
+        return { name, path, ok: true, exists: snap.exists(), ms: Date.now() - t };
+      }
+      const c = await withTimeout(getCountFromServer(collection(db, path)), 25000);
+      return { name, path, ok: true, count: c.data().count, ms: Date.now() - t };
+    } catch (e) {
+      return { name, path, ok: false, code: errCode(e), ms: Date.now() - t };
+    }
+  };
+  out.rows.push(await probe('meta', scopedMeta(), true));
+  const cols = [...ENTITY_COLLECTIONS, 'donations'];
+  out.rows.push(...(await Promise.all(cols.map((c) => probe(c, c === 'donations' ? scopedDonations() : scopedCol(c), false)))));
+  return out;
 }

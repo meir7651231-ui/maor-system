@@ -16,9 +16,10 @@
       // מי שנכנס ממועדף ישן ל-github.io/maor-system מועבר לאותו מקום ב-orbit-il.com — אותה שאילתה
       // (?org=…, ?join=…) ואותו hash. רק המארח הזה: הדומיין-הציבורי (meorhachessed.com) מוגש מאותה בנייה
       // ולא מועבר; localhost/תצוגה-מקדימה לא מועברים. orbit-il.com לא מועבר ⇒ אין לולאה.
+      // ‏#diag (אבחון-ענן) נשאר כאן — זמין מיד אחרי פריסה, בלי לחכות לבניית orbit-il.com.
       (function () {
         try {
-          if (location.hostname === 'meir7651231-ui.github.io' && location.pathname.indexOf('/maor-system') === 0) {
+          if (location.hostname === 'meir7651231-ui.github.io' && location.pathname.indexOf('/maor-system') === 0 && location.hash !== '#diag') {
             location.replace('https://orbit-il.com/' + location.search + location.hash);
           }
         } catch (e) { /* לא מעבירים — האתר ממשיך כמו היום */ }
