@@ -2207,9 +2207,16 @@ _EN_OTHER_CHANNEL = (r"(?:e-?mail|mail|call|phone|ring|fax|post|whats?app"
                      r"|contact\s+(?:him|her|them|my)"
                      r"|send\s+(?:(?:me|us|him|her|them)\s+)?(?:an?\s+|the\s+)?(?:letter|e-?mail|mail|fax|invoice\s+by)"
                      r"|(?:\w+\s+){1,3}(?:by|via|through|over)\s+(?:e-?mail|mail|post|letter|phone|fax|whats?app))\b")
-_EN_YOU_CAN_805 = (r"(?:you|u|ya)\s+(?:can|may|could)\b(?!\s+(?:always\s+|still\s+|just\s+|only\s+|instead\s+)?" + _EN_OTHER_CHANNEL + r")")
+# מנהל 809 (מבקר 543ב · PPPPPPPPPPP 🔴, רגרסיה מ-808): 808 בדק רק את המילה הראשונה אחרי «you can» ⇒ «you can email or text
+# me», «you can call or text», «you can email, text, whatever», «you can call me anytime» נמחקו כהיתר ⇒ הסרה לצמיתות של
+# מי שהתיר SMS במפורש. היתר לערוץ אחר נפסל רק כש**שארית המשפט** לא מזכירה SMS (text / message / sms) ולא היתר גורף
+# (anytime / whatever / any way / both).
+_EN_SMS_TOO_809 = (r"(?![^.!?\n]*\b(?:te?xt(?:s|ing)?|messag(?:e|es|ing)|msgs?|sms|any\s*time|whatever|whichever"
+                   r"|any\s*(?:way|how)|both|anything)\b)")
+_EN_YOU_CAN_805 = (r"(?:you|u|ya)\s+(?:can|may|could)\b(?!\s+(?:always\s+|still\s+|just\s+|only\s+|instead\s+)?" + _EN_OTHER_CHANNEL
+                   + _EN_SMS_TOO_809 + r")")
 _EN_WORKS_805 = (r"(?<!mail )(?<!letter )(?<!phone )(?<!post )(?<!fax )(?<!whatsapp )(?<!calling )(?<!mailing )(?<!call )works\b")
-_EN_FEEL_FREE_805 = (r"(?:feel\s+free|go\s+ahead)\b(?!\s+(?:to\s+|and\s+)?" + _EN_OTHER_CHANNEL + r")")
+_EN_FEEL_FREE_805 = (r"(?:feel\s+free|go\s+ahead)\b(?!\s+(?:to\s+|and\s+)?" + _EN_OTHER_CHANNEL + _EN_SMS_TOO_809 + r")")
 _EN_PERMIT_805 = (r"(?!\s+(?:ok|okay|fine|alright|available|happy|glad|free|welcome)\b)"
                   r"(?!(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
                   r"[^.!?\n]*\b(?:" + _EN_YOU_CAN_805 +
@@ -2326,6 +2333,18 @@ _HE_NO_CONTACT = (r"(?<![\w])(?:אל\s+(?:תפנו|תפנה|תפני|תשלחו|
                   r"(?:\s+(?:עוד\s+|יותר\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת))?"
                   r"(?:\s+(?:בבקשה|שוב|יותר))?\s+" + _HE_WINDOW)
 _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
+# מנהל 809 (מבקר 543 · OOOOOOOOOOO 🟡, תוקף 804ג): «אל תשלחו לי הודעות היום, מחר אפשר» — הדפוס הבסיסי («אל תשלחו») תפס
+# קודם ⇒ הסרה לצמיתות של מי שכתב שמחר מותר, בעוד «אל תפנו אליי היום, אחרי זה אפשר» ⇒ חלון. חלון **חד-פעמי** (לא «בשבת» /
+# «בלילה» החוזרים — ⚖️ של 798 עדיין פתוח) + **היתר מפורש** בהמשך המשפט, בלי שלילה ⇒ לא הסרה (ב-respond: השהיה + כרטיס).
+_HE_WINDOW_ONCE = (r"(?:(?:לפני|עד(?:\s+ל)?(?:\s+אחרי)?)\s*" + _HE_WHEN
+                   + r"|(?:היומ|הערב|הלילה|מחר|השבוע|החודש|כרגע|בינתיימ|לעת\s+עתה|עכשיו)(?![\w])"
+                   r"|ב(?:ימימ|שבוע|שבועות|חודש|חודשימ)\s+הקרוב(?:ימ|ות)?(?![\w]))")
+_HE_WINDOW_ONCE_PERMIT = _c(
+    _HE_NO_CONTACT[:-len(_HE_WINDOW)] + _HE_WINDOW_ONCE
+    + r"(?![^.!?\n]*(?<![\w])(?:לא|אל|אסור|אי\s+אפשר|בלי|אפ\s+פעמ|לעולמ|לתמיד|לצמיתות|בכלל|יותר)(?![\w]))"
+    # היתר לערוץ אחר («אפשר במייל», «בטלפון בסדר») אינו היתר לחזור ולשלוח הודעות — כמו 808 באנגלית
+    r"(?![^.!?\n]*(?<![\w])[בלוה]{0,2}(?:מייל|אימייל|דוא\W?ל|טלפונ|טלפונית|להתקשר|תתקשרו|לצלצל|דואר|ווטסאפ|וואטסאפ|מכתב|פקס)(?![\w]))"
+    r"[^.!?\n]*(?<![\w])(?:אפשר|בסדר|מותר|תשלחו|תשלח|תשלחי|תפנו|תכתבו|תחזרו|אינ\s+בעיה|סבבה|מוזמנימ)(?![\w])")
 _HE_WINDOW_THEN_FOREVER = _c(
     _HE_NO_CONTACT + r"[^.!?\n]{0,30}?(?:(?<![\w])(?:ו|או\s+|וגמ\s+לא\s+|ולא\s+)(?:אפ\s+פעמ|בכלל|לעולמ|לתמיד|לצמיתות)(?![\w]))")
 
@@ -4681,6 +4700,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
                 found.discard(Intent.CALLBACK)
         if _HE_NO_CALL_FOREVER.search(t):
             found.add(Intent.OPT_OUT)
+    # מנהל 809 · OOOOOOOOOOO: «אל תשלחו לי הודעות היום, מחר אפשר» — הסרה רק אם נשארת גם בלי הפסוקית עם החלון וההיתר
+    if Intent.OPT_OUT in found and _HE_WINDOW_ONCE_PERMIT.search(t) and not _HE_WINDOW_THEN_FOREVER.search(t):
+        t_hw = _HE_WINDOW_ONCE_PERMIT.sub(" ", t)
+        if not (t_hw.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_hw, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
     # מנהל 804 (ג): «אל תפנו אליי היום ואף פעם» — חלון זמן בעברית שאחריו תמידיות ⇒ הסרה
     if Intent.OPT_OUT not in found and _HE_WINDOW_THEN_FOREVER.search(t):
         found.add(Intent.OPT_OUT)

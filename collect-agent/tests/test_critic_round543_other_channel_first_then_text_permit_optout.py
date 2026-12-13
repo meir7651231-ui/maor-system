@@ -32,7 +32,6 @@ def test_control_808_window(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPP: ערוץ אחר ראשון ואז text ⇒ ההיתר נמחק ⇒ הסרה (808)")
 @pytest.mark.parametrize("text", ["stop texting me tonight, beyond that you can email or text me",
                                   "stop texting me tonight, beyond that you can call or text",
                                   "Do not text me today, every day after that you can email me or text me",
@@ -43,7 +42,6 @@ def test_permit_listing_text_after_other_channel_not_optout(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPP: מקצה לקצה — opted_out=1")
 def test_inbound_email_or_text_me_not_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "stop texting me tonight, beyond that you can email or text me")

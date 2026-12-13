@@ -36,7 +36,6 @@ def test_control_forever_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOO: «אל תשלחו לי הודעות <חלון>, <היתר>» ⇒ הסרה לצמיתות")
 @pytest.mark.parametrize("text", ["אל תשלחו לי הודעות היום, מחר אפשר",
                                   "אל תשלחו לי הודעות היום, תשלחו מחר",
                                   "אל תשלחו לי הודעות לפני ראשון, אחר כך אפשר",
@@ -47,7 +46,6 @@ def test_hebrew_send_messages_window_with_permission_not_optout(text):
     assert Intent.OPT_OUT not in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOO: מקצה לקצה — opted_out=1 על «מחר אפשר»")
 def test_inbound_tomorrow_ok_not_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "אל תשלחו לי הודעות היום, מחר אפשר")
