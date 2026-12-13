@@ -17,10 +17,12 @@
 
 # סבב 546 · 13.12.2026 (לולאה) · בסיס `c8dadef0`
 
-- 545ב ב-origin `c8dadef0` (כולל SSS), e2e545b 21✓ DONE. אין קומיט מנהל חדש ⇒ SSSSSSSSSSS 🔴 ו-TTTTTTTTTTT 🔴 עדיין פתוחים.
+- 545ב ב-origin `c8dadef0` (כולל SSS), e2e545b 21✓ DONE. ship546 ⇒ REBASE_CONFLICT ב-BACKLOG מול מנהל 811 — נפתר בלי amend.
+- **✓ SSSSSSSSSSS + ✓ TTTTTTTTTTT (מנהל 811 `a02b4ad1`, ה-xfail הוסרו).** נתקף: «שבוע מיום שישי», «שבוע אחרי ה-15», «חודש מהיום», «חודש מיום שישי», «יום אחרי שישי», «a week after Friday», «a month from the 15th», «3 weeks from Friday», «a week from Friday the 25th», «a month after tomorrow» ⇒ תקינים; «a week from next Monday» ⇒ מעורפל ✓. ℹ️ «אשלם לפני שבוע מיום שישי» ⇒ 25.12 (לא חד-משמעי — לא נרשם).
+- **🔴 VVVVVVVVVVV (גבי מנוע, תוקף 811):** «a year from today» ⇒ היום, «a fortnight from Friday» ⇒ שישי הקרוב, «two days before the 20th» ⇒ 20, «the day after Friday» ⇒ שישי, «the day after the 15th» ⇒ 15, «a week and a half / a week or two from today» ⇒ היום — בביטחון; מקצה לקצה במייל promise:until=היום. `tests/test_critic_round546_en_offset_year_fortnight_before_dayafter_anchor.py` (xfail strict ×8; --runxfail נכשל על ה-assert).
 - **תחום: סכומים בהודעה הנכנסת (`extract_paid_amount` דרך respond).** ✓ «שילמתי 2 אלף», «1.5 אלף», «1,5 אלף», «2.5 אלף», «שני אלף», «שלושת אלפים», «אלף ומאתיים», «אלף שלוש מאות וחמישים», «אלף וחמש מאות», «fifteen hundred», «one thousand five hundred», «1.2k», «1,500 ועוד 1,500» ⇒ תקינים. ℹ️ «paid 1,500 minus 200 fee» ⇒ 1,500; «שילמתי חצי» / «one and a half thousand» ⇒ None — לא נרשם.
 - **🔴 UUUUUUUUUUU (גבי מנוע):** «שילמתי אלף וחצי» ⇒ 1,000 ⇒ ללקוחה «רשמנו שהעברתם חלק מהסכום (1,000 ₪)… לגבי היתרה»; «paid 3 x 500» ⇒ 3 ₪; «שילמתי 2 פעמים 300» ⇒ 2 ₪; «500 פעמיים» / «500 twice» ⇒ 500; «500 אתמול ו-300 היום» ⇒ 500. `tests/test_critic_round546_paid_amount_half_and_multiplier_misread.py` (xfail strict ×7; --runxfail נכשל על ה-assert).
-- קבצי מבקר 429.
+- קבצי מבקר 430.
 
 # סבב 545 · 13.12.2026 (לולאה) · בסיס `de97ec70`
 
@@ -5472,7 +5474,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 543 · 13.12.2026 (לולאה):** ✓ NNNNNNNNNNN (808); 🔴 PPPPPPPPPPP — «beyond that you can email or text me» ⇒ הסרה לצמיתות (808); 🟡 OOOOOOOOOOO — «אל תשלחו לי הודעות היום, מחר אפשר» ⇒ הסרה לצמיתות (ענף החלון של 804ג לא רץ). קבצי מבקר 424.
 - **סבב 544 · 13.12.2026 (לולאה):** ✓ OOOOOOOOOOO + ✓ PPPPPPPPPPP (809); 🔴 RRRRRRRRRRR — «אל תשלחו לי הודעות כרגע, תכתבו לבעלי» / «email me instead of texting» ⇒ לא הסרה (809); 🔴 QQQQQQQQQQQ — «I'll pay a week from today» ⇒ הבטחה עד היום (היסט מעוגן נבלע, גם «Monday after next»). קבצי מבקר 426.
 - **סבב 545 · 13.12.2026 (לולאה):** ✓ QQQQQQQQQQQ + ✓ RRRRRRRRRRR (810); 🔴 TTTTTTTTTTT — «a week after Friday» / «a week from the 15th» / «a month from today» ⇒ העוגן (810 חלקי); 🔴 SSSSSSSSSSS — «אשלם שבוע מיום שישי» ⇒ הבטחה עד שישי הקרוב (היסט מעוגן בעברית נבלע, גם «בשני שאחרי הבא»). קבצי מבקר 428.
-- **סבב 546 · 13.12.2026 (לולאה):** SSSSSSSSSSS/TTTTTTTTTTT פתוחים (אין קומיט מנהל); 🔴 UUUUUUUUUUU — «שילמתי אלף וחצי» ⇒ «חלק מהסכום (1,000 ₪)»; «paid 3 x 500» ⇒ 3 ₪. קבצי מבקר 429.
+- **סבב 546 · 13.12.2026 (לולאה):** ✓ SSSSSSSSSSS + ✓ TTTTTTTTTTT (811); 🔴 VVVVVVVVVVV — «a year from today» / «the day after Friday» / «two days before the 20th» ⇒ העוגן (811 חלקי); 🔴 UUUUUUUUUUU — «שילמתי אלף וחצי» ⇒ «חלק מהסכום (1,000 ₪)»; «paid 3 x 500» ⇒ 3 ₪. קבצי מבקר 430.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
