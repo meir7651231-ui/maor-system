@@ -66,6 +66,7 @@ const VIEW_LOADERS = {
   reports: () => import('./components/reports/ReportsView'),
   settings: () => import('./components/settings/SettingsView'),
 } as const;
+const CloudDiagPage = lazy(() => import('./components/cloud/CloudDiagPage'));
 const FamiliesView = lazy(async () => ({ default: (await VIEW_LOADERS.families()).FamiliesView }));
 const CoursesView = lazy(async () => ({ default: (await VIEW_LOADERS.courses()).CoursesView }));
 const ReenrollView = lazy(VIEW_LOADERS.reenroll);
@@ -389,6 +390,13 @@ export default function App() {
   const [tourOpen, setTourOpen] = useState(() => window.location.hash === '#tour');
   // לוח הבקרה של הפלטפורמה — #platform, למיילי-על בלבד (CLOUD2 ענן 4)
   const [platformOpen, setPlatformOpen] = useState(() => window.location.hash === '#platform');
+  // 🩺 אבחון-ענן (13.12.2026) — ‏#diag לכל מחובר, לפני שער-החברות (גם מי שתקוע רואה למה)
+  const [diagOpen, setDiagOpen] = useState(() => window.location.hash === '#diag');
+  useEffect(() => {
+    const onHash = () => setDiagOpen(window.location.hash === '#diag');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   // פאנל-המנהל (ORGADMIN) — #manage, למנהל-הארגון בלבד (cloud.isManager)
   const [managerOpen, setManagerOpen] = useState(() => window.location.hash === '#manage');
   // כניסת-הניהול (ADMINHUB) — בורר קטן; נפתח מכפתור 🛠 (מנהל-על בלבד), לא מ-hash
@@ -700,6 +708,16 @@ export default function App() {
       <>
         <Suspense fallback={<div className="empty">טוען…</div>}>
           <LoginScreen />
+        </Suspense>
+        {toastsEl}
+      </>
+    );
+  }
+  if (cloud.enabled && cloud.user && diagOpen) {
+    return (
+      <>
+        <Suspense fallback={<div className="empty">טוען…</div>}>
+          <CloudDiagPage onClose={() => { setDiagOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* */ } }} />
         </Suspense>
         {toastsEl}
       </>
