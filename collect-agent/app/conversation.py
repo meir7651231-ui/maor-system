@@ -2211,8 +2211,13 @@ _EN_OTHER_CHANNEL = (r"(?:e-?mail|mail|call|phone|ring|fax|post|whats?app"
 # me», «you can call or text», «you can email, text, whatever», «you can call me anytime» נמחקו כהיתר ⇒ הסרה לצמיתות של
 # מי שהתיר SMS במפורש. היתר לערוץ אחר נפסל רק כש**שארית המשפט** לא מזכירה SMS (text / message / sms) ולא היתר גורף
 # (anytime / whatever / any way / both).
-_EN_SMS_TOO_809 = (r"(?![^.!?\n]*\b(?:te?xt(?:s|ing)?|messag(?:e|es|ing)|msgs?|sms|any\s*time|whatever|whichever"
-                   r"|any\s*(?:way|how)|both|anything)\b)")
+# מנהל 810 (מבקר 544ב · RRRRRRRRRRR 🔴, רגרסיה מ-809): «you can email me instead of texting» / «rather than text» — אזכור
+# SMS אחרי «instead of / rather than / in place of» הוא היפוך ההיתר, לא היתר; «anything» («email me the invoice and
+# anything») אינו היתר גורף לערוץ ⇒ הוסר מהרשימה.
+_EN_SMS_TOO_809 = (r"(?![^.!?\n]*\b(?<!instead of )(?<!instead of a )(?<!rather than )(?<!rather than a )(?<!in place of )"
+                   r"(?<!than )(?<!instead of the )"
+                   r"(?:te?xt(?:s|ing)?|messag(?:e|es|ing)|msgs?|sms|any\s*time|whatever|whichever"
+                   r"|any\s*(?:way|how)|both)\b)")
 _EN_YOU_CAN_805 = (r"(?:you|u|ya)\s+(?:can|may|could)\b(?!\s+(?:always\s+|still\s+|just\s+|only\s+|instead\s+)?" + _EN_OTHER_CHANNEL
                    + _EN_SMS_TOO_809 + r")")
 _EN_WORKS_805 = (r"(?<!mail )(?<!letter )(?<!phone )(?<!post )(?<!fax )(?<!whatsapp )(?<!calling )(?<!mailing )(?<!call )works\b")
@@ -2339,12 +2344,20 @@ _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
 _HE_WINDOW_ONCE = (r"(?:(?:לפני|עד(?:\s+ל)?(?:\s+אחרי)?)\s*" + _HE_WHEN
                    + r"|(?:היומ|הערב|הלילה|מחר|השבוע|החודש|כרגע|בינתיימ|לעת\s+עתה|עכשיו)(?![\w])"
                    r"|ב(?:ימימ|שבוע|שבועות|חודש|חודשימ)\s+הקרוב(?:ימ|ות)?(?![\w]))")
+_HE_PERMIT_REDIRECT_810 = (
+    r"(?![^.!?\n]*(?<![\w])(?:תכתבו|תכתוב|תכתבי|תפנו|תפנה|תפני|תשלחו|תשלח|תשלחי|תחזרו|תסמסו|לשלוח|לכתוב|לפנות|לחזור|לסמס)"
+    r"(?:\s+(?:את\s+זה|את\s+ההודעות|הודעות|הודעה|תזכורות|תזכורת|מחר|אז|רק|ישר|ישירות))*\s+"
+    r"ל(?:[וה](?![\w])|ה[מנ](?![\w])"
+    r"|(?!נו(?![\w])|אחר(?![\w])|פני(?![\w])|מחרת|קראת|פחות|פעמימ|נייד|פלאפונ|סלולרי|מספר|כאנ|שמ(?![\w]))\w{2,}))")
 _HE_WINDOW_ONCE_PERMIT = _c(
     _HE_NO_CONTACT[:-len(_HE_WINDOW)] + _HE_WINDOW_ONCE
     + r"(?![^.!?\n]*(?<![\w])(?:לא|אל|אסור|אי\s+אפשר|בלי|אפ\s+פעמ|לעולמ|לתמיד|לצמיתות|בכלל|יותר)(?![\w]))"
     # היתר לערוץ אחר («אפשר במייל», «בטלפון בסדר») אינו היתר לחזור ולשלוח הודעות — כמו 808 באנגלית
     r"(?![^.!?\n]*(?<![\w])[בלוה]{0,2}(?:מייל|אימייל|דוא\W?ל|טלפונ|טלפונית|להתקשר|תתקשרו|לצלצל|דואר|ווטסאפ|וואטסאפ|מכתב|פקס)(?![\w]))"
-    r"[^.!?\n]*(?<![\w])(?:אפשר|בסדר|מותר|תשלחו|תשלח|תשלחי|תפנו|תכתבו|תחזרו|אינ\s+בעיה|סבבה|מוזמנימ)(?![\w])")
+    # מנהל 810 (מבקר 544ב · RRRRRRRRRRR 🔴, רגרסיה מ-809): היתר שמופנה **לנמען אחר** («תכתבו לבעלי», «תפנו לבעלי»,
+    # «תשלחו לבן שלי», «אפשר לשלוח לאשתי») אינו היתר לחזור ולשלוח אליי; מילת היתר כתג-שאלה («בסדר?») אינה היתר.
+    + _HE_PERMIT_REDIRECT_810 +
+    r"[^.!?\n]*(?<![\w])(?:אפשר|בסדר|מותר|תשלחו|תשלח|תשלחי|תפנו|תכתבו|תחזרו|אינ\s+בעיה|סבבה|מוזמנימ)(?![\w])(?!\s*\?)")
 _HE_WINDOW_THEN_FOREVER = _c(
     _HE_NO_CONTACT + r"[^.!?\n]{0,30}?(?:(?<![\w])(?:ו|או\s+|וגמ\s+לא\s+|ולא\s+)(?:אפ\s+פעמ|בכלל|לעולמ|לתמיד|לצמיתות)(?![\w]))")
 
@@ -3363,11 +3376,33 @@ def _named_month_en(t: str, today: date) -> tuple[date | None, bool] | None:
     return None
 
 
+_EN_NUM_810_MAP = {**_EN_NUM, "an": 1, "eight": 8, "nine": 9, "twelve": 12, "fourteen": 14, "fifteen": 15,
+                   "twenty": 20, "thirty": 30}
+_EN_NUM_810 = "(?:" + "|".join(sorted((k.replace(" ", r"\s+") for k in _EN_NUM_810_MAP), key=len, reverse=True)) + ")"
+
+
 def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if not re.search(r"[a-z]", t):
         return None
     if re.search(r"\bday\s+after\s+tomorrow\b", t):
         return today + timedelta(days=2), False
+    # מנהל 810 (מבקר 544 · QQQQQQQQQQQ 🔴): היסט מעוגן — «a week from today / tomorrow / now / Friday», «ten days from
+    # today» — נרשם לתאריך העוגן עצמו (ההיסט נבלע ⇒ ההבטחה «פגה» שבוע לפני המועד). עכשיו: עוגן + N. «Monday after next»
+    # ⇒ המופע השני. עוגן שלא נפתר («a week from next Friday» כשהשישי הזה עוד לפנינו) ⇒ מעורפל (שואלים), לא העוגן.
+    m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(days?|weeks?)\s+from\s+"
+                  r"(today|tonight|now|tomorrow|tmrw|tmr|2morrow"
+                  r"|(?:(this|next)\s+)?(?:coming\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", t)
+    if m:
+        g = m.group(1)
+        off = timedelta(days=(int(g) if g.isdigit() else _EN_NUM_810_MAP[re.sub(r"\s+", " ", g)])
+                        * (7 if m.group(2).startswith("week") else 1))
+        if m.group(5):
+            base, vague = _next_weekday_he(today, _EN_WD[m.group(5)], "next" if m.group(4) == "next" else "")
+            return (None, True) if base is None else (base + off, vague)
+        return today + off + timedelta(days=1 if m.group(3) in ("tomorrow", "tmrw", "tmr", "2morrow") else 0), False
+    m = re.search(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+after\s+(?:next|this(?:\s+one)?)\b", t)
+    if m:
+        return _next_weekday(today, _EN_WD[m.group(1)]) + timedelta(days=7), False
     if re.search(r"\b(?:tomorrow|tmrw|tmr|2morrow)\b", t):
         return today + timedelta(days=1), False
     if re.search(r"\b(?:today|tonight|this\s+(?:evening|afternoon)|later\s+today|right\s+now|by\s+end\s+of\s+day)\b", t):

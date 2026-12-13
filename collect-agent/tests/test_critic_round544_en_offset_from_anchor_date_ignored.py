@@ -42,7 +42,6 @@ def test_control_plain_offsets(text, want):
     assert extract_date(text, TODAY) == (want, False)
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQ: offset from anchor ignored ⇒ anchor date (544)")
 @pytest.mark.parametrize("text,want", CASES)
 def test_offset_from_anchor_not_anchor(text, want):
     d, vague = extract_date(text, TODAY)
@@ -59,6 +58,5 @@ def test_control_e2e_in_7_days(svc):
     assert "until=2026-11-16" in _promise(svc, "I'll pay in 7 days")
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQ: «a week from today» ⇒ promise until today (544)")
 def test_e2e_week_from_today_not_until_today(svc):
     assert "until=2026-11-09" not in _promise(svc, "I'll pay a week from today")

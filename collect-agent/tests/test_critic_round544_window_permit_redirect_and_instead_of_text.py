@@ -36,7 +36,6 @@ def test_control_optout_kept(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRR: permit to another person / tag question cancels opt-out (809)")
 @pytest.mark.parametrize("text", ["אל תשלחו לי הודעות כרגע, תכתבו לבעלי",
                                   "אל תשלחו לי הודעות היום, תפנו לבעלי",
                                   "אל תשלחו לי הודעות עכשיו, תשלחו לבן שלי",
@@ -46,7 +45,6 @@ def test_hebrew_redirect_permit_still_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRR: «instead of texting» counted as SMS permit (809)")
 @pytest.mark.parametrize("text", ["stop texting me tonight, beyond that you can email me instead of texting",
                                   "stop texting me tonight, beyond that you can email me rather than text",
                                   "stop texting me tonight, beyond that you can email me the invoice and anything"])
@@ -54,7 +52,6 @@ def test_english_instead_of_text_still_optout(text):
     assert Intent.OPT_OUT in detect(text)
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRR: E2E opted_out=0 (809)")
 def test_inbound_write_to_husband_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "אל תשלחו לי הודעות כרגע, תכתבו לבעלי")
