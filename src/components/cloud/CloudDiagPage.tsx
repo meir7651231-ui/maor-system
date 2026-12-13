@@ -8,6 +8,7 @@ import { Btn } from '../ui';
 import type { CloudProbe } from '../../lib/cloud';
 import { diagReport, diagVerdict, type DiagVerdict } from '../../lib/cloudDiag';
 import { guardDemo } from '../../lib/exportGate';
+import { compatModeOn, setCompatMode } from '../../lib/fsCompat';
 
 export default function CloudDiagPage({ onClose }: { onClose: () => void }) {
   const config = useApp((s) => s.config);
@@ -37,12 +38,15 @@ export default function CloudDiagPage({ onClose }: { onClose: () => void }) {
   };
   const verdict: DiagVerdict | null = probe ? diagVerdict(probe, { families, supporters }) : null;
   const report = probe && verdict ? diagReport(probe, verdict, extra) : '';
+  const compat = compatModeOn();
+  // החלפת-המצב נכנסת לתוקף רק באתחול-Firestore ⇒ טעינה-מחדש (נשארים על ‎#diag‎ לבדיקה חוזרת)
+  const toggleCompat = () => { setCompatMode(!compat); location.reload(); };
   const color = verdict?.kind === 'ok' ? 'var(--green, #15803d)' : 'var(--danger, #c0392b)';
   return (
     <div style={{ maxWidth: 720, margin: '24px auto', padding: '0 16px' }}>
       <h2 style={{ marginBottom: 4 }}>🩺 אבחון חיבור לענן</h2>
       <div style={{ color: 'var(--ink-soft)', fontSize: 13.5, marginBottom: 14 }}>
-        בודק מול השרת עצמו (לא מהזיכרון של המחשב) האם הנתונים מגיעים, ולמה לא. קריאה בלבד — לא משנה כלום.
+        בודק מול השרת עצמו (לא מהזיכרון של המחשב) האם הנתונים מגיעים, ולמה לא. הבדיקה קוראת בלבד ולא משנה נתונים.
       </div>
       {!probe && !err && <div className="empty">בודק… (עד חצי דקה)</div>}
       {err && <div style={{ color: 'var(--danger, #c0392b)', fontWeight: 700 }}>הבדיקה נכשלה: {err}</div>}
@@ -62,6 +66,9 @@ export default function CloudDiagPage({ onClose }: { onClose: () => void }) {
           </Btn>
         )}
         <Btn onClick={() => setRun((n) => n + 1)}>🔄 בדיקה חוזרת</Btn>
+        <Btn kind={verdict?.kind === 'stream' && !compat ? 'primary' : 'plain'} onClick={toggleCompat}>
+          {compat ? '↩ כיבוי מצב תאימות' : '🛜 הפעלת מצב תאימות לאינטרנט מסונן'}
+        </Btn>
         <Btn kind="plain" onClick={onClose}>חזרה למערכת</Btn>
       </div>
     </div>

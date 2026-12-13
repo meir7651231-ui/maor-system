@@ -56,6 +56,7 @@ import { SUP_KEYED_COLS, docSkey, stripAuditMeta, supAllowedKeys, supKeyMapOf, s
 import type { Supporter } from '../types/domain';
 import { decryptDoc, encryptDoc } from './cloudCrypto';
 import type { EncEnvelope } from './crypto';
+import { compatModeOn } from './fsCompat';
 
 // ה-diff עצמו טהור וחי ב-cloud-diff.ts (כדי שהבדיקות לא ייגעו ב-firebase) —
 // יצוא-מחדש כאן משלים את ה-API של מנוע הענן.
@@ -252,8 +253,11 @@ export function initCloud(fb: FirebaseOrgConfig): { auth: Auth; db: Firestore } 
   auth.useDeviceLanguage();
   try {
     // התמדה לא-מקוונת + תיאום בין טאבים — Firestore מתזמר תור כתיבות בעצמו
+    // 🛜 מצב-תאימות לאינטרנט מסונן (13.12, פר-מכשיר, opt-in): ערוץ-חי בבקשות רגילות (Long-Polling)
+    // במקום זרם — סינון שמחזיק/סורק תשובות-זרם תוקע את הסנכרון ב"connecting". חסר-המפתח ⇒ ביט-זהה.
     fsDb = initializeFirestore(app, {
       localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      ...(compatModeOn() ? { experimentalForceLongPolling: true } : {}),
     });
   } catch {
     /* דפדפן ללא IndexedDB / initializeFirestore כבר נקרא — נמשיך בלי cache מתמיד */
@@ -869,7 +873,9 @@ export async function retryOutboxItem(box: 'sms' | 'mail', id: string): Promise<
 export interface CloudProbeRow { name: string; path: string; ok: boolean; count?: number; exists?: boolean; code?: string; ms: number }
 export interface CloudProbe {
   slug: string; cloudRoot: boolean; projectId: string; email: string; emailVerified: boolean;
-  https: { status: number | string; ms: number };
+  https: { status: number | string; ms: number; bytes?: number };
+  /** מצב-תאימות (Long-Polling) דלוק במכשיר הזה? */
+  compat?: boolean;
   org?: { code?: string; exists?: boolean; inMembersExact?: boolean; inMembersLoose?: boolean; managerExact?: boolean; managerLoose?: boolean; designations?: number };
   rows: CloudProbeRow[];
 }
@@ -883,14 +889,17 @@ export async function probeCloud(projectId: string): Promise<CloudProbe> {
   const db = requireDb();
   const u = requireAuth().currentUser;
   const email = (u?.email ?? '').trim();
-  const out: CloudProbe = { slug: scope.slug, cloudRoot: scope.cloudRoot, projectId, email, emailVerified: !!u?.emailVerified, https: { status: '-', ms: 0 }, rows: [] };
+  const out: CloudProbe = { slug: scope.slug, cloudRoot: scope.cloudRoot, projectId, email, emailVerified: !!u?.emailVerified, https: { status: '-', ms: 0 }, compat: compatModeOn(), rows: [] };
   // 1) HTTPS רגיל ל-Firestore (בלי ה-SDK) — סינון/רשת שחוסמים את הערוץ החי עדיין נראים כאן
   {
     const t = Date.now();
     try {
       const tok = u ? await u.getIdToken() : '';
       const r = await withTimeout(fetch('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(projectId) + '/databases/(default)/documents/' + scopedMeta(), { headers: tok ? { Authorization: 'Bearer ' + tok } : {}, cache: 'no-store' }), 20000);
-      out.https = { status: r.status, ms: Date.now() - t };
+      // גודל מסמך-ה-meta (גוף-התשובה) — מסמך ענק נתקע בערוץ-החי גם כשהקריאה הרגילה עוברת
+      let bytes: number | undefined;
+      try { bytes = (await withTimeout(r.text(), 20000)).length; } catch { /* גוף לא נקרא — לא חוסם */ }
+      out.https = { status: r.status, ms: Date.now() - t, ...(bytes !== undefined ? { bytes } : {}) };
     } catch (e) {
       out.https = { status: errCode(e), ms: Date.now() - t };
     }
