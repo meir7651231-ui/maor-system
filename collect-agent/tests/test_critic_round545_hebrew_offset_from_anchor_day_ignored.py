@@ -36,7 +36,6 @@ def test_control_plain(text, want):
     assert extract_date(text, TODAY) == (want, False)
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSS: Hebrew offset from anchor ignored ⇒ anchor date (545)")
 @pytest.mark.parametrize("text,ok", [
     ("אשלם שבוע מיום שישי", {date(2026, 12, 25)}),
     ("אשלם שבוע אחרי יום שישי", {date(2026, 12, 25)}),
@@ -62,7 +61,6 @@ def test_control_e2e_in_two_weeks(svc):
     assert _until(svc, "אשלם בעוד שבועיים") == date(2026, 11, 23)
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSS: E2E promise until the anchor Friday (545)")
 def test_e2e_week_from_friday_not_this_friday(svc):
     u = _until(svc, "אשלם שבוע מיום שישי")
     assert u is None or u >= date(2026, 11, 20), u

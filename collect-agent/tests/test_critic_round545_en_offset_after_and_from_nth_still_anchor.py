@@ -35,7 +35,6 @@ def test_control_810_fixed(text, want):
     assert extract_date(text, TODAY) == (want, False)
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTT: anchored offset (after / from the Nth / a month) ⇒ anchor (545b)")
 @pytest.mark.parametrize("text,want", [
     ("i'll pay a week from the 15th", date(2026, 12, 22)),
     ("i'll pay 10 days from the 15th", date(2026, 12, 25)),
@@ -62,7 +61,6 @@ def test_control_e2e_week_from_today(svc):
     assert _until(svc, "I'll pay a week from today") == date(2026, 11, 16)
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTT: E2E «a week after Friday» ⇒ this Friday (545b)")
 def test_e2e_week_after_friday(svc):
     u = _until(svc, "I'll pay a week after Friday")
     assert u is None or u >= date(2026, 11, 20), u

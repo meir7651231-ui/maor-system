@@ -3381,6 +3381,73 @@ _EN_NUM_810_MAP = {**_EN_NUM, "an": 1, "eight": 8, "nine": 9, "twelve": 12, "fou
 _EN_NUM_810 = "(?:" + "|".join(sorted((k.replace(" ", r"\s+") for k in _EN_NUM_810_MAP), key=len, reverse=True)) + ")"
 
 
+_EN_ANCHOR_811 = (r"(?:today|tonight|now|tomorrow|tmrw|tmr|2morrow"
+                  r"|(?:(?:this|next)\s+)?(?:coming\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+                  r"|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)|(?:" + _EN_MON + r")\.?\s+(?:the\s+)?\d{1,2})\b")
+
+
+def _add_offset_811(base: date, n: int, unit: str) -> date:
+    """עוגן + N ימים / שבועות / חודשים (חודש קלנדרי; יום שלא קיים ⇒ סוף החודש)."""
+    if unit.startswith(("month", "חודש")):
+        k = base.month - 1 + n
+        y, mo = base.year + k // 12, k % 12 + 1
+        return date(y, mo, min(base.day, calendar.monthrange(y, mo)[1]))
+    return base + timedelta(days=n * (7 if unit.startswith(("week", "שבוע")) else 1))
+
+
+# מנהל 811 (מבקר 545 · SSSSSSSSSSS 🔴): המקבילה העברית — «שבוע מיום שישי», «שבוע אחרי מחר», «שבועיים מיום ראשון»,
+# «בעוד שבוע ממחר» ⇒ היה העוגן לבדו (או היום + N), בביטחון. משך + «מ» / «אחרי» + עוגן צמוד (מחר / היום / עכשיו /
+# יום בשבוע / יום בחודש / D.M) ⇒ עוגן + משך. «מיום קבלת החשבונית», «אחרי שאקבל» — אינם עוגן ⇒ ללא שינוי.
+_HE_WD_811 = r"(?:ראשון|שני|שלישי|רביעי|חמישי|שישי)"
+_HE_OFFSET_811 = _c(
+    r"(?<![\w])(?:(?P<n>\d{1,2}|" + _NUMW + r")\s+(?P<u>ימים|יום|שבועות|שבוע|חודשים)"
+    r"|(?P<w>יומיים|שבועיים|חודשיים|שבוע|חודש|יום))\s+"
+    r"(?:(?:אחרי|לאחר)\s+(?:ה)?|מ(?=יום\s|מחר|היום|עכשיו|ה?-?\s*\d))"
+    r"(?:(?P<tom>מחר)|(?P<now>היום|עכשיו)"
+    r"|(?:יום\s+)?(?P<wd>" + _HE_WD_811 + r")(?![\w])(?:\s+(?:ה)?(?P<nx>הבא|הקרוב)(?![\w]))?"
+    r"|(?:ה)?-?\s*(?P<dm>\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?)(?!\d)"
+    r"|(?:ה)?-?\s*(?P<d>\d{1,2})(?![\d.,/:]|\s*(?:תשלומ|ש\"?ח|₪|שקל|אלפ|ימימ|יומ|שבוע|חודש|%)))")
+_HE_WD_AFTER_NEXT_811 = _c(r"(?:(?:ב|ל|עד )?יום |ב|עד ה?|ל)-?(" + _HE_WD_811 + r")\s+ש?אחרי\s+הבא(?![\w])")
+_HE_DUAL_811 = {"יומיים": (2, "יום"), "שבועיים": (2, "שבוע"), "חודשיים": (2, "חודש"), "שבוע": (1, "שבוע"),
+                "חודש": (1, "חודש"), "יום": (1, "יום")}
+_HE_DUAL_811 = {k.translate(_FINALS): v for k, v in _HE_DUAL_811.items()}
+
+
+def _extract_offset_he_811(t: str, today: date) -> tuple[date | None, bool] | None:
+    m = _HE_WD_AFTER_NEXT_811.search(t)
+    if m:   # «בשני שאחרי הבא» ⇒ המופע השני (כמו «Monday after next»)
+        return _next_weekday(today, _WEEKDAYS[m.group(1)]) + timedelta(days=7), False
+    m = _HE_OFFSET_811.search(t)
+    if not m:
+        return None
+    if m.group("w"):
+        n, unit = _HE_DUAL_811[m.group("w")]
+    else:
+        g = m.group("n")
+        n, unit = (int(g) if g.isdigit() else _NUM_WORDS.get(g, 0)), m.group("u")
+    if not n:
+        return None
+    vague = False
+    if m.group("tom"):
+        base = today + timedelta(days=1)
+    elif m.group("now"):
+        base = today
+    elif m.group("wd"):
+        # «שני» לבד (בלי «יום») הוא גם מספר («יום אחרי שני תשלומים») ⇒ רק בסוף ההודעה / לפני פיסוק
+        if m.group("wd") == "שני" and "יומ" not in m.group(0).split()[-2:][0] and not m.group("nx") \
+                and re.match(r"\s*\w", t[m.end():]):
+            return None
+        base, vague = _next_weekday_he(today, _WEEKDAYS[m.group("wd")], m.group("nx") or "")
+    elif m.group("dm"):
+        base, vague = _extract_date_core("ב-" + m.group("dm"), today)
+    else:
+        day = int(m.group("d"))
+        base = _month_day(today, day) if 1 <= day <= 31 else None
+    if base is None:
+        return None, True
+    return _add_offset_811(base, n, unit), vague
+
+
 def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if not re.search(r"[a-z]", t):
         return None
@@ -3391,7 +3458,8 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     # ⇒ המופע השני. עוגן שלא נפתר («a week from next Friday» כשהשישי הזה עוד לפנינו) ⇒ מעורפל (שואלים), לא העוגן.
     m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(days?|weeks?)\s+from\s+"
                   r"(today|tonight|now|tomorrow|tmrw|tmr|2morrow"
-                  r"|(?:(this|next)\s+)?(?:coming\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b", t)
+                  r"|(?:(this|next)\s+)?(?:coming\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"
+                  r"(?!\s*,?\s*(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b)", t)   # 811: «Monday the 21st» ⇒ הכלל הבא
     if m:
         g = m.group(1)
         off = timedelta(days=(int(g) if g.isdigit() else _EN_NUM_810_MAP[re.sub(r"\s+", " ", g)])
@@ -3403,6 +3471,20 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     m = re.search(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+after\s+(?:next|this(?:\s+one)?)\b", t)
     if m:
         return _next_weekday(today, _EN_WD[m.group(1)]) + timedelta(days=7), False
+    # מנהל 811 (מבקר 545ב · TTTTTTTTTTT 🔴): 810 כיסה רק «N days/weeks from today / tomorrow / <weekday>». «a week after
+    # Friday», «a week from the 15th», «10 days from Monday the 21st», «two days after tomorrow», «a month from today» ⇒
+    # עדיין העוגן לבדו, בביטחון. עכשיו: «N days/weeks/months from|after <עוגן>» לכל עוגן שמתחיל מיד אחרי מילת היחס
+    # (יום בחודש, יום בשבוע ± יום בחודש, חודש בשמו, today / tomorrow) ⇒ עוגן + N; עוגן שלא נפתר ⇒ מעורפל (שואלים).
+    # מה שאחרי מילת היחס אינו עוגן («a week after i get paid», «from yesterday») ⇒ ללא שינוי.
+    m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(days?|weeks?|months?)\s+(?:from|after)\s+(?=" + _EN_ANCHOR_811 + r")", t)
+    if m:
+        g = m.group(1)
+        n = int(g) if g.isdigit() else _EN_NUM_810_MAP[re.sub(r"\s+", " ", g)]
+        anchor = " ".join(re.split(r"[,;!?]", t[m.end():])[0].split()[:5])
+        got = _extract_date_en(anchor, today)
+        if got is None or got[0] is None:
+            return None, True
+        return _add_offset_811(got[0], n, m.group(2)), got[1]
     if re.search(r"\b(?:tomorrow|tmrw|tmr|2morrow)\b", t):
         return today + timedelta(days=1), False
     if re.search(r"\b(?:today|tonight|this\s+(?:evening|afternoon)|later\s+today|right\s+now|by\s+end\s+of\s+day)\b", t):
@@ -3794,6 +3876,9 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # לא מועד תשלום (כמו «עכשיו» של מנהל 260). «I will pay today» לא נוגע.
     t = re.sub(_c(_ABSENT_TODAY), " ", t)
     t = _strip_neg_now(t)   # מנהל 484 (מבקר 302🟠 F)
+    he_off = _extract_offset_he_811(t, today)   # מנהל 811 (SSSSSSSSSSS): היסט מעוגן בעברית — לפני כללי העוגן עצמם
+    if he_off is not None:
+        return he_off
     en = _extract_date_en(t, today)
     if en is not None and en[0] is not None:
         return en
