@@ -17,10 +17,12 @@
 
 # סבב 544 · 13.12.2026 (לולאה) · בסיס `e4d33c40`
 
-- 543ב ב-origin `e4d33c40` (כולל 2728dc27), e2e543b 21✓ DONE. אין קומיט מנהל חדש ⇒ OOOOOOOOOOO 🟡 ו-PPPPPPPPPPP 🔴 עדיין פתוחים.
+- 543ב ב-origin `e4d33c40` (כולל 2728dc27), e2e543b 21✓ DONE. ship544 ⇒ REBASE_CONFLICT ב-BACKLOG מול מנהל 809 — נפתר בלי amend.
+- **✓ OOOOOOOOOOO + ✓ PPPPPPPPPPP (מנהל 809 `b1e2e046`, ה-xfail הוסרו).** נתקף: «אל תשלחו לי הודעות» / «… היום» בלי היתר ⇒ הסרה ✓; «… עכשיו, אפשר להוריד אותי מהרשימה?» ⇒ הסרה ✓; «stop texting me tonight, beyond that you can email me» / «… you can email me, no texts» ⇒ הסרה ✓.
+- **🔴 RRRRRRRRRRR (גבי מנוע, תוקף 809):** מילת ההיתר נבדקת בלי יעד ⇒ «אל תשלחו לי הודעות כרגע, תכתבו לבעלי» / «… תפנו לבעלי» / «… תשלחו לבן שלי» / «… אפשר לשלוח לאשתי» / «… כרגע, בסדר?» ⇒ לא הסרה; «… you can email me instead of texting» / «… rather than text» ⇒ חלון. לפני 809 כולם הסרה; מקצה לקצה SMS opted_out=0. `tests/test_critic_round544_window_permit_redirect_and_instead_of_text.py` (xfail strict ×9; --runxfail נכשל על ה-assert).
 - **תחום: תאריכי הבטחה באנגלית מול השעון (`_extract_date_en`).** ✓ «in a week», «in 10 days», «in 3 days time», «this coming friday», «end of next week», «the 2nd of next month», «early january», «on the 31st» ⇒ תקינים. ℹ️ «on the first» / «by the fifteenth» (מספר סודר במילים), «12/20», «in a fortnight», «by the weekend», «a week from now» ⇒ None (לא טעות בטוחה — לא נרשם); «on the 13th» ב-13 ⇒ 13 בחודש הבא (פרשנות סבירה).
 - **🔴 QQQQQQQQQQQ (גבי מנוע):** היסט מעוגן נבלע ⇒ «a week from today» / «two weeks from today» / «ten days from today» ⇒ היום, «a week from tomorrow» ⇒ מחר, «a week from Friday» ⇒ שישי הקרוב, «Monday after next» ⇒ שני הקרוב — בביטחון; מקצה לקצה «I'll pay a week from today» ⇒ promise:until=היום (תזכורות חוזרות מחר). `tests/test_critic_round544_en_offset_from_anchor_date_ignored.py` (xfail strict ×7; --runxfail נכשל על ה-assert).
-- קבצי מבקר 425.
+- קבצי מבקר 426.
 
 # סבב 543 · 13.12.2026 (לולאה) · בסיס `e8ccfc45`
 
@@ -5452,7 +5454,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 541 · 12.12.2026 (לולאה):** ✓ KKKKKKKKKKK/LLLLLLLLLLL (805); 🔴 MMMMMMMMMMM — «stop texting me tonight, beyond that you can» ⇒ הסרה לצמיתות (805). קבצי מבקר 421.
 - **סבב 542 · 12.12.2026 (לולאה):** ✓ MMMMMMMMMMM (806); 🔴 NNNNNNNNNNN — «stop texting me today and every day, you can email me» כבר לא הסרה (806). קבצי מבקר 422.
 - **סבב 543 · 13.12.2026 (לולאה):** ✓ NNNNNNNNNNN (808); 🔴 PPPPPPPPPPP — «beyond that you can email or text me» ⇒ הסרה לצמיתות (808); 🟡 OOOOOOOOOOO — «אל תשלחו לי הודעות היום, מחר אפשר» ⇒ הסרה לצמיתות (ענף החלון של 804ג לא רץ). קבצי מבקר 424.
-- **סבב 544 · 13.12.2026 (לולאה):** OOOOOOOOOOO/PPPPPPPPPPP פתוחים (אין קומיט מנהל); 🔴 QQQQQQQQQQQ — «I'll pay a week from today» ⇒ הבטחה עד היום (היסט מעוגן נבלע, גם «Monday after next»). קבצי מבקר 425.
+- **סבב 544 · 13.12.2026 (לולאה):** ✓ OOOOOOOOOOO + ✓ PPPPPPPPPPP (809); 🔴 RRRRRRRRRRR — «אל תשלחו לי הודעות כרגע, תכתבו לבעלי» / «email me instead of texting» ⇒ לא הסרה (809); 🔴 QQQQQQQQQQQ — «I'll pay a week from today» ⇒ הבטחה עד היום (היסט מעוגן נבלע, גם «Monday after next»). קבצי מבקר 426.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
