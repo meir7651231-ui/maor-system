@@ -4,7 +4,7 @@
  */
 import type { CloudProbe } from './cloud';
 
-export type DiagKind = 'network' | 'permission' | 'membership' | 'empty' | 'not-loaded' | 'ok' | 'unknown';
+export type DiagKind = 'network' | 'stream' | 'permission' | 'membership' | 'empty' | 'not-loaded' | 'ok' | 'unknown';
 export interface DiagVerdict { kind: DiagKind; title: string; detail: string }
 
 const NET_CODES = new Set(['unavailable', 'timeout', 'deadline-exceeded', 'Failed to fetch', 'TypeError: Failed to fetch']);
@@ -33,6 +33,21 @@ export function diagVerdict(p: CloudProbe, localCounts: { families: number; supp
         : 'המייל לא מופיע ברשימת החברים ולא כמנהל. תיקון: לוח בקרה ← הארגון ← הוספה כחבר/ה או «עדכון מנהל».',
     };
   }
+  // ערוץ-חי תקוע (13.12, דוח-אמת מהלקוח החי): ספירות ו-HTTPS עוברים מהר, אבל קריאת meta מהערוץ-החי
+  // נתקעת ⇒ הסנכרון נשאר "connecting" והמסך ריק/איטי. לא הרשאה ולא נתונים — דרך-ההעברה.
+  const meta = rows.find((r) => r.name === 'meta');
+  if (meta && !meta.ok && isNet(meta.code) && okRows.length >= rows.length - 1 && okRows.length > 0) {
+    const kb = p.https.bytes !== undefined ? Math.round(p.https.bytes / 1024) : undefined;
+    const big = kb !== undefined && kb > 400;
+    return {
+      kind: 'stream',
+      title: 'הנתונים בענן תקינים — אבל החיבור החי למחשב הזה נתקע',
+      detail: (big ? 'קובץ ההגדרות של הארגון גדול מאוד (' + kb + 'KB) — זו כנראה הסיבה. ' : '')
+        + (p.compat
+          ? 'מצב התאימות כבר דלוק במחשב הזה ועדיין נתקע — יש לשלוח את הדוח הזה.'
+          : 'הסיבה השכיחה: סינון אינטרנט שמעכב חיבור חי. פתרון: ללחוץ למטה על «🛜 הפעלת מצב תאימות לאינטרנט מסונן» (משפיע רק על המחשב הזה), ואז לחכות שהמערכת תיטען מחדש.'),
+    };
+  }
   if (denied.length) {
     return { kind: 'permission', title: 'הענן מסרב לתת נתונים לחשבון הזה', detail: 'נחסמו: ' + denied.map((r) => r.name).join(', ') + '. אם יש לחשבון הגבלת ייעודים בכרטיס-העובד — לבטל אותה, או להגדיר אותו כמנהל.' };
   }
@@ -54,7 +69,8 @@ export function diagReport(p: CloudProbe, v: DiagVerdict, extra: Record<string, 
     '',
     'ארגון: ' + p.slug + (p.cloudRoot ? ' (שורש)' : ''),
     'חשבון: ' + p.email + (p.emailVerified ? ' · מאומת' : ' · לא מאומת'),
-    'HTTPS לענן: ' + p.https.status + ' (' + p.https.ms + 'ms)',
+    'HTTPS לענן: ' + p.https.status + ' (' + p.https.ms + 'ms)' + (p.https.bytes !== undefined ? ' · גודל meta ' + Math.round(p.https.bytes / 1024) + 'KB' : ''),
+    'מצב תאימות: ' + (p.compat ? 'דלוק' : 'כבוי'),
   ];
   if (p.org) {
     lines.push(p.org.code
