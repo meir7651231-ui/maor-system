@@ -17,11 +17,12 @@
 
 # סבב 543 · 13.12.2026 (לולאה) · בסיס `e8ccfc45`
 
-- **NNNNNNNNNNN עדיין פתוח** (אין קומיט מנהל חדש; 542 ב-origin `e8ccfc45`, e2e542 21✓).
+- **✓ NNNNNNNNNNN נסגר (מנהל 808 `df19c1a8` — `_EN_OTHER_CHANNEL`; נכנס ב-rebase של השליחה — REBASE_CONFLICT ב-BACKLOG נפתר בלי amend).** 542 ב-origin `e8ccfc45`, e2e542 21✓. נתקף: «stop texting me today and every day, you can email me» ⇒ הסרה ✓; «beyond that you can» / «… you can text or email me» ⇒ חלון ✓.
+- **🔴 PPPPPPPPPPP (גבי מנוע, תוקף 808):** רק המילה הראשונה אחרי «you can» נבדקת ⇒ «stop texting me tonight, beyond that you can email or text me», «… call or text», «… phone or message me», «… email, text, whatever», «… call me anytime» ⇒ הסרה לצמיתות (לפני 808 — חלון); מקצה לקצה opted_out=1. `tests/test_critic_round543_other_channel_first_then_text_permit_optout.py` (xfail strict ×7; --runxfail נכשל על ה-assert).
 - **תחום: דדופ מייל נכנס (`_email_key`)** — המפתח «mail:»+message_id גולמי, בלי message_id ⇒ hash של שולח|גוף|נושא; ניסיונות חוזרים מאותו ספק זהים ⇒ לא נמצא ממצא בר-תקיפה. ℹ️ המפתח לא מוגבל לשולח (message_id גלובלי) — לא נרשם.
 - **תחום: חלון זמן בעברית (804ג).** ✓ «אל תשלחו לי הודעות היום ולתמיד / ולעולם / ואף פעם / - לתמיד / . לתמיד.», «נא לא לפנות אליי היום ולעולם», «אל תפנו אליי היום ובכלל» ⇒ הסרה; «אל תפנו אליי לפני ראשון, אחרי זה אפשר» ⇒ חלון.
 - **🟡 OOOOOOOOOOO (גבי מנוע, תוקף 804ג):** «אל תשלחו לי הודעות <חלון>, <היתר>» — הדפוס הבסיסי תופס קודם וענף החלון רץ רק כש-stop=NONE ⇒ «… היום, מחר אפשר», «… לפני ראשון, אחר כך אפשר», «… השבוע, בשבוע הבא תשלחו» ⇒ הסרה לצמיתות (opted_out=1), בעוד «אל תפנו אליי …» והאנגלית ⇒ חלון. `tests/test_critic_round543_hebrew_send_messages_window_permission_permanent.py` (xfail strict ×7; --runxfail נכשל על ה-assert). ℹ️ «אל תפנו אליי היום. בכלל.» / «… וגם בשבועות הבאים» / «… ובכל יום אחר» ⇒ UNKNOWN (גם לפני 804) — לא נרשם.
-- קבצי מבקר 423.
+- קבצי מבקר 424.
 
 # סבב 542 · 12.12.2026 (לולאה) · בסיס `d8b81cbd`
 
@@ -5443,7 +5444,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 540 · 12.12.2026 (לולאה):** KKKKKKKKKKK פתוח; 🔴 LLLLLLLLLLL — «stop texting me today and always / every day / today. and forever.» כבר לא הסרה (804). קבצי מבקר 420.
 - **סבב 541 · 12.12.2026 (לולאה):** ✓ KKKKKKKKKKK/LLLLLLLLLLL (805); 🔴 MMMMMMMMMMM — «stop texting me tonight, beyond that you can» ⇒ הסרה לצמיתות (805). קבצי מבקר 421.
 - **סבב 542 · 12.12.2026 (לולאה):** ✓ MMMMMMMMMMM (806); 🔴 NNNNNNNNNNN — «stop texting me today and every day, you can email me» כבר לא הסרה (806). קבצי מבקר 422.
-- **סבב 543 · 13.12.2026 (לולאה):** NNNNNNNNNNN פתוח; 🟡 OOOOOOOOOOO — «אל תשלחו לי הודעות היום, מחר אפשר» ⇒ הסרה לצמיתות (ענף החלון של 804ג לא רץ). קבצי מבקר 423.
+- **סבב 543 · 13.12.2026 (לולאה):** ✓ NNNNNNNNNNN (808); 🔴 PPPPPPPPPPP — «beyond that you can email or text me» ⇒ הסרה לצמיתות (808); 🟡 OOOOOOOOOOO — «אל תשלחו לי הודעות היום, מחר אפשר» ⇒ הסרה לצמיתות (ענף החלון של 804ג לא רץ). קבצי מבקר 424.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
