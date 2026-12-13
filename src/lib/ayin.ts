@@ -272,7 +272,9 @@ export function planAddName(
   if (a.names.some((x) => normName(x.name) === key)) {
     return { ok: false, error: `השם "${nm}" כבר ברשימה` };
   }
-  const names = [...a.names, { id, name: nm, eyes, done: false }];
+  // 🧬 (13.12.2026): מגן אחרון — מזהה שכבר ברשימה (מונה שחזר אחורה) מקבל סיומת, אחרת שני פריטים "תאומים"
+  const safeId = id && a.names.some((x) => x.id === id) ? id + '~' + a.names.length : id;
+  const names = [...a.names, { id: safeId, name: nm, eyes, done: false }];
   if (eyes !== '' && eyes != null) {
     return { ok: true, names, log: [{ date: isoToday(), eyes: +eyes, name: nm }, ...a.log] };
   }

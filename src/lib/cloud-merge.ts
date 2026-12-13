@@ -6,6 +6,7 @@
 import { emptyAyin, mergeDelLogs, type AyinCase, type DelEntry, type Db } from '../types/domain';
 import { ENTITY_COLLECTIONS, type EntityCol } from './cloud-diff';
 import { AYIN_STAGES } from './ayin';
+import { healFamilyIds, healSupporterIds } from './dupIds';
 
 /**
  * חיזוק מסמך ישות מרוחק: מסמך שנכתב בגרסה ישנה / נערך ידנית ב-Firestore עלול
@@ -46,7 +47,8 @@ function healRecord(col: string, item: Record<string, unknown>): Record<string, 
     const cred = out.cred as { score?: unknown; log?: unknown } | undefined;
     if (!cred || typeof cred !== 'object' || typeof cred.score !== 'number') out = { ...out, cred: { score: typeof cred?.score === 'number' ? cred.score : 700, log: Array.isArray(cred?.log) ? cred.log : [] } };
     else if (!Array.isArray(cred.log)) out = { ...out, cred: { ...cred, log: [] } };
-    return out;
+    // 🧬 (13.12.2026): בני-משפחה עם מזהה כפול ⇒ אותו ריפוי דטרמיניסטי כמו ב-migrate (dupIds)
+    return healFamilyIds(out as { members?: Array<{ id?: unknown }> }) as Record<string, unknown>;
   }
   if (col === 'events' && !EVENT_TYPES.has(String(item.type))) return { ...item, type: 'custom' };
   if (col === 'tasks' && ![1, 2, 3].includes(item.pri as number)) return { ...item, pri: 2 };
@@ -58,8 +60,10 @@ function healRecord(col: string, item: Record<string, unknown>): Record<string, 
     if (ayin && typeof ayin === 'object') {
       const stageOk = (AYIN_STAGES as readonly string[]).includes(String(ayin.stage));
       const listsOk = Array.isArray(ayin.names) && Array.isArray(ayin.log) && Array.isArray(ayin.answers);
-      if (!stageOk || !listsOk) return { ...item, ayin: { ...emptyAyin(), ...ayin, stage: stageOk ? ayin.stage : 'new' } };
+      if (!stageOk || !listsOk) return healSupporterIds({ ...item, ayin: { ...emptyAyin(), ...ayin, stage: stageOk ? ayin.stage : 'new' } } as Record<string, unknown> & { ayin?: { names?: Array<{ id?: unknown }> } });
     }
+    // 🧬 (13.12.2026): שמות-לטיפול/לתפילה עם מזהה כפול ⇒ אותו ריפוי כמו ב-migrate (dupIds)
+    return healSupporterIds(item as Record<string, unknown> & { ayin?: { names?: Array<{ id?: unknown }> } });
   }
   return item;
 }

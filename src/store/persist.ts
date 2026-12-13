@@ -6,6 +6,8 @@
  *
  * אין שרת. הנתונים חיים אצל הלקוח — ולכן כל שכבה כאן קריטית.
  */
+import { deviceTag } from '../lib/ids';
+import { allNestedIds, healFamilyIds, healSupporterIds, ownSeqFloor } from '../lib/dupIds';
 import { openDB, type IDBPDatabase } from 'idb';
 import { isoLocal } from '../lib/date-util';
 import { diffDb, type DbDiff } from '../lib/cloud-diff';
@@ -504,14 +506,15 @@ export function migrate(raw: unknown): Db | null {
       const full = AYIN_STAGES.includes(ayin.stage) && Object.keys(base).every((k) => k in ayin!);
       if (!full) ayin = { ...base, ...ayin, stage: AYIN_STAGES.includes(ayin.stage) ? ayin.stage : 'new' };
     }
-    if (donations === s.donations && photos === s.photos && hist === s.hist && ayin === s.ayin) return s;
-    return {
+    // 🧬 (13.12.2026, מירי): מזהים כפולים בשמות-לטיפול/שמות-לתפילה ⇒ עריכה של אחד שינתה את כולם (dupIds)
+    if (donations === s.donations && photos === s.photos && hist === s.hist && ayin === s.ayin) return healSupporterIds(s);
+    return healSupporterIds({
       ...s,
       donations,
       ...(photos !== undefined ? { photos } : {}),
       hist,
       ...(ayin && typeof ayin === 'object' ? { ayin } : {}),
-    };
+    });
   });
   // key = מזהה-התומכ/ת + סכום/מטבע/קטגוריה — זהות יציבה בלי תלות בסדר-המערך (swarm-audit)
   const donCoords = merged.supporters.flatMap((s, si) =>
@@ -694,7 +697,9 @@ export function migrate(raw: unknown): Db | null {
   merged.families = merged.families
     .filter(Boolean)
     .map((f, i) => {
-      const members = (Array.isArray(f.members) ? f.members : []).map((m, j) => {
+      // 🧬 (13.12.2026): כפילות **בתוך** המשפחה מרופאת דטרמיניסטית (`id~j`, dupIds) — אותו ריפוי כמו בעדכון-החי
+      // מהענן (cloud-merge), כדי שהטעינה והסנכרון יגיעו לאותם מזהים. המעבר הגלובלי למטה נשאר לכפילות בין-משפחות.
+      const members = (Array.isArray(f.members) ? healFamilyIds(f).members! : []).map((m, j) => {
         let id = m?.id || 'fm' + i + '_' + j;
         // מזהה אמיתי: id===m.id, וכל האמיתיים כבר ב-allMemberIds — לכן פוסחים על
         // הבדיקה מולו. מזהה מסונתז ('fm'…): m?.id שקרי → נבדק גם מול allMemberIds
@@ -744,6 +749,10 @@ export function migrate(raw: unknown): Db | null {
     for (const x of arr) scanId(x?.id);
   }
   if (maxIdNum >= merged.seq) { merged.seq = maxIdNum + 1; migrateHealed = true; }
+  // 🧬 (13.12.2026): מזהים שהמכשיר הזה הנפיק (`prefix+seq+tag`) לא נספרו בסריקה למעלה (לא מסתיימים בספרה) —
+  // כשה-meta (שמחזיק את seq) לא נטען, nextId חזר על מזהים קיימים ⇒ פריטים "תאומים". רצפה לפי התג של המכשיר.
+  const ownFloor = ownSeqFloor(allNestedIds(merged as unknown as Record<string, unknown>), deviceTag());
+  if (ownFloor > merged.seq) { merged.seq = ownFloor; migrateHealed = true; }
   return merged;
 }
 

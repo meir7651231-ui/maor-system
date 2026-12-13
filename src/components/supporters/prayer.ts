@@ -20,7 +20,9 @@ export function planAddPrayerName(list: readonly PrayerName[], id: string, name:
   if (!nm) return { list: [...list], dup: false };
   const key = normPrayerName(nm);
   if (list.some((p) => normPrayerName(p.name) === key)) return { list: [...list], dup: true };
-  return { list: [...list, { id, name: nm, note: note.trim(), addedAt: todayIso, done: false }], dup: false };
+  // 🧬 (13.12.2026): מזהה שכבר ברשימה (מונה שחזר אחורה) ⇒ סיומת — אחרת הערה על אחד מופיעה אצל השני
+  const safeId = list.some((p) => p.id === id) ? id + '~' + list.length : id;
+  return { list: [...list, { id: safeId, name: nm, note: note.trim(), addedAt: todayIso, done: false }], dup: false };
 }
 
 export function setPrayerNote(list: readonly PrayerName[], id: string, note: string): PrayerName[] {

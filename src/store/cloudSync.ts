@@ -10,6 +10,8 @@
  * 3. cloudOnDbChange(prev, next) — נקרא מנתיב setDb של ה-store, debounce
  *    800ms, מחשב diffDb ודוחף. תור לא-מקוון מנוהל ע"י Firestore עצמו.
  */
+import { allNestedIds, ownSeqFloor } from '../lib/dupIds';
+import { deviceTag } from '../lib/ids';
 import { mergeDonationsPreserving } from '../lib/cloud-merge';
 import { mergeDelLogs, type AuditEntry, type Db } from '../types/domain';
 import { diffDb, emptyDiff, ENTITY_COLLECTIONS, fullDbDiff, stripSupporterDonations, type DbDiff } from '../lib/cloud-diff';
@@ -153,11 +155,17 @@ function onRemote(partial: RemotePartial): void {
   // applyingRemote=true — snapshot מרוחק שמגיע תוך-כדי הוא מרוץ ומחיה נמחקים; מדלגים.
   if (applyingRemote) return;
   const db = h.getDb();
-  const next =
+  let next =
     'meta' in partial
       ? applyMetaPartial(db, partial.meta)
       : applyEntityPartial(db, partial.col, partial.docs);
   if (next === db) return;
+  // 🧬 (13.12.2026): רשומות שהגיעו מהענן עשויות לשאת מזהים שהמכשיר הזה כבר הנפיק מעל המונה המקומי (כשה-meta
+  // לא נטען) — מרימים את seq מעליהם, אחרת nextId יחזור עליהם ("תאומים" שנערכים יחד).
+  if (!('meta' in partial)) {
+    const floor = ownSeqFloor(allNestedIds({ [partial.col]: partial.docs.filter((d) => !d.deleted).map((d) => ({ ...(d.data as Record<string, unknown>), id: d.id })) }), deviceTag());
+    if (floor > next.seq) next = { ...next, seq: floor };
+  }
   withRemoteFlag(() => h.setDbFromRemote(next));
 }
 
