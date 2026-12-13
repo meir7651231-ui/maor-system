@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 552 · 13.12.2026 (לולאה) · בסיס `a4b563fb`
+
+- 551 ב-origin `a4b563fb`, e2e551 21✓ DONE. אין קומיט מנהל חדש ⇒ UUU/VVV/WWW/XXX/ZZZ 🔴 ו-YYY/AAA 🟡 עדיין פתוחים.
+- **תחום: חתימות מייל (אנגלית ועברית).** ✓ «John Smith | Attorney at Law», «John Smith, Attorney at Law», «John Smith, Esq.», «דנה לוי, עו"ד», «If you received this email in error…» ⇒ נחתך ⇒ thanks; ✓ איום אמיתי «I will sue you, my attorney will call» ⇒ legal. ℹ️ «Barrister & Solicitor», «Legal Counsel», «Advocate», «Smith & Co. Law Offices» לא נחתכים אך גם לא legal.
+- **🔴 BBBBBBBBBBBB (גבי מנוע):** תואר בשורה נפרדת מתחת לשם («John Smith\nAttorney at Law», «Lawyer», «Senior Attorney», «דנה לוי\nעורכת דין») ו-disclaimers «attorney-client privileged» / «legal advice … attorney-client relationship» ⇒ LEGAL. מקצה לקצה: מייל «Received, thanks» עם חתימה כזו ⇒ paused_reason=legal, disputed=1, כרטיס urgent.
+- קבצי מבקר 436.
+
 # סבב 551 · 13.12.2026 (לולאה) · בסיס `68624e1d`
 
 - 550 ב-origin `68624e1d`, e2e550 21✓ DONE. אין קומיט מנהל חדש ⇒ UUU/VVV/WWW/XXX/ZZZ 🔴 ו-YYYYYYYYYYY 🟡 עדיין פתוחים.
@@ -5515,6 +5522,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 549 · 13.12.2026 (לולאה):** UUU/VVV/WWW/XXX פתוחים (אין קומיט מנהל); 🟡 YYYYYYYYYYY — בתשובת השיחה «ד"ר, בשמחה» / «סטודיו,» (Context.first_name גולמי, לא templates.first_name). קבצי מבקר 433.
 - **סבב 550 · 13.12.2026 (לולאה):** UUU/VVV/WWW/XXX/YYY פתוחים (אין קומיט מנהל); 🔴 ZZZZZZZZZZZ — «שילמתי את 1002» (מספר חשבונית) ⇒ «חלק מהסכום (1,002 ₪)»; «שילמתי את חשבונית 1002» ⇒ כל החוב. קבצי מבקר 434.
 - **סבב 551 · 13.12.2026 (לולאה):** UUU/VVV/WWW/XXX/YYY/ZZZ פתוחים (אין קומיט מנהל); 🟡 AAAAAAAAAAAA — שאלת-יתרה בניסוח טבעי («what's my balance?», «כמה נשאר לי לשלם?», «מה יתרת החוב?») ⇒ כרטיס במקום תשובה. קבצי מבקר 435.
+- **סבב 552 · 13.12.2026 (לולאה):** UUU/VVV/WWW/XXX/ZZZ/YYY/AAA פתוחים (אין קומיט מנהל); 🔴 BBBBBBBBBBBB — תואר משפטי בשורה נפרדת בחתימה («John Smith\nAttorney at Law», «עורכת דין») ⇒ legal + השהיה + במחלוקת. קבצי מבקר 436.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
