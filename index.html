@@ -12,6 +12,19 @@
          עם hash שכבר נמחקו → 404 → מסך לבן. מאזין ללחיצת-כשל של סקריפט ה-assets
          ומרענן פעם אחת (שומר-ריצה מונע לולאה) כדי למשוך את ה-index.html הטרי. -->
     <script>
+      // 🔀 הכתובת הישנה (13.12.2026, «לתקן את הכתובת הישנה, שגם יעבוד לה»): המשרדים עברו ל-orbit-il.com.
+      // מי שנכנס ממועדף ישן ל-github.io/maor-system מועבר לאותו מקום ב-orbit-il.com — אותה שאילתה
+      // (?org=…, ?join=…) ואותו hash. רק המארח הזה: הדומיין-הציבורי (meorhachessed.com) מוגש מאותה בנייה
+      // ולא מועבר; localhost/תצוגה-מקדימה לא מועברים. orbit-il.com לא מועבר ⇒ אין לולאה.
+      (function () {
+        try {
+          if (location.hostname === 'meir7651231-ui.github.io' && location.pathname.indexOf('/maor-system') === 0) {
+            location.replace('https://orbit-il.com/' + location.search + location.hash);
+          }
+        } catch (e) { /* לא מעבירים — האתר ממשיך כמו היום */ }
+      })();
+    </script>
+    <script>
       // רוצח service-worker זר: אם SW ישן מפרויקט אחר באותו origin שולט בעמוד —
       // הוא מגיש assets ישנים מהמטמון ומשאיר מסך לבן. מבטלים כל רישום זר.
       // ‏PWA (6.8): ל-מאור יש עכשיו SW משלה (sw.js) — הוא פטור מהרוצח; ההגנה

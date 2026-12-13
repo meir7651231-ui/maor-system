@@ -33,7 +33,7 @@ import { isDemoSession } from '../../lib/demoLock';
 import { emptyTelephonyConfig } from '../telephony/lib';
 import { siteLiveFromDb } from '../../lib/siteLive';
 
-const DEFAULT_APP_URL = 'https://meir7651231-ui.github.io/maor-system/';
+const DEFAULT_APP_URL = 'https://orbit-il.com/';
 
 /**
  * "פלטפורמה אחת — אלפי עמותות" (רצועת ה-white-label ממוקאפ צֹהַר):
