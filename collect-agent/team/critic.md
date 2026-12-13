@@ -17,10 +17,12 @@
 
 # סבב 545 · 13.12.2026 (לולאה) · בסיס `de97ec70`
 
-- 544ב ב-origin `de97ec70` (כולל QQQ 70c016b7), e2e544b 21✓ DONE. אין קומיט מנהל חדש ⇒ QQQQQQQQQQQ 🔴 ו-RRRRRRRRRRR 🔴 עדיין פתוחים.
+- 544ב ב-origin `de97ec70` (כולל QQQ 70c016b7), e2e544b 21✓ DONE. ship545 ⇒ REBASE_CONFLICT ב-BACKLOG מול מנהל 810 — נפתר בלי amend.
+- **✓ QQQQQQQQQQQ + ✓ RRRRRRRRRRR (מנהל 810 `e9b02f10`, ה-xfail הוסרו).** נתקף: «a week from today / tomorrow», «two weeks from Monday», «the Friday after next», «3 days from today» ⇒ תקינים; «a week from yesterday» / «I will not pay a week from today» ⇒ None ✓; «אל תשלחו לי הודעות כרגע, תכתבו לבעלי» ⇒ הסרה ✓; «… תכתבו לי מחר» / «… מחר תשלחו לי» ⇒ חלון ✓; «… email me instead of texting» ⇒ הסרה ✓. ℹ️ «… תפנו לבעלי, ולי רק מחר» / «… מחר בסדר?» ⇒ הסרה (שמרני — לא נרשם).
+- **🔴 TTTTTTTTTTT (גבי מנוע, תוקף 810):** «a week from the 15th» / «10 days from the 15th» ⇒ 15, «a week from Monday the 21st» ⇒ 21, «a week after Friday» ⇒ שישי הקרוב, «a week after the 20th» ⇒ 20, «two days after tomorrow» ⇒ מחר, «a month from today» ⇒ היום — בביטחון; מקצה לקצה במייל promise:until=שישי הקרוב. `tests/test_critic_round545_en_offset_after_and_from_nth_still_anchor.py` (xfail strict ×8; --runxfail נכשל על ה-assert).
 - **תחום: תאריכי הבטחה בעברית עם היסט מעוגן.** ✓ «בעוד שבוע», «בעוד שבוע מהיום», «בעוד שבועיים», «בעוד 10 ימים», «מחרתיים», «בעוד יומיים» ⇒ תקינים. ℹ️ «שבוע מהיום» / «שבועיים מהיום» / «שבוע ממחר» / «שבוע מעכשיו» / «שבוע אחרי ה-15» / «בשבוע שאחרי הבא» / «בחודש שאחרי הבא» ⇒ None (לא טעות בטוחה — לא נרשם).
 - **🔴 SSSSSSSSSSS (גבי מנוע):** «אשלם שבוע מיום שישי» / «שבוע אחרי יום שישי» ⇒ שישי הקרוב; «שבוע אחרי מחר» ⇒ מחר; «בשני שאחרי הבא» ⇒ שני הקרוב; «שבועיים מיום ראשון» ⇒ ראשון הבא; «בעוד שבוע ממחר» ⇒ +7 — כולם בביטחון; מקצה לקצה SMS promise:until=שישי הקרוב. `tests/test_critic_round545_hebrew_offset_from_anchor_day_ignored.py` (xfail strict ×7; --runxfail נכשל על ה-assert).
-- קבצי מבקר 427.
+- קבצי מבקר 428.
 
 # סבב 544 · 13.12.2026 (לולאה) · בסיס `e4d33c40`
 
@@ -5462,7 +5464,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 542 · 12.12.2026 (לולאה):** ✓ MMMMMMMMMMM (806); 🔴 NNNNNNNNNNN — «stop texting me today and every day, you can email me» כבר לא הסרה (806). קבצי מבקר 422.
 - **סבב 543 · 13.12.2026 (לולאה):** ✓ NNNNNNNNNNN (808); 🔴 PPPPPPPPPPP — «beyond that you can email or text me» ⇒ הסרה לצמיתות (808); 🟡 OOOOOOOOOOO — «אל תשלחו לי הודעות היום, מחר אפשר» ⇒ הסרה לצמיתות (ענף החלון של 804ג לא רץ). קבצי מבקר 424.
 - **סבב 544 · 13.12.2026 (לולאה):** ✓ OOOOOOOOOOO + ✓ PPPPPPPPPPP (809); 🔴 RRRRRRRRRRR — «אל תשלחו לי הודעות כרגע, תכתבו לבעלי» / «email me instead of texting» ⇒ לא הסרה (809); 🔴 QQQQQQQQQQQ — «I'll pay a week from today» ⇒ הבטחה עד היום (היסט מעוגן נבלע, גם «Monday after next»). קבצי מבקר 426.
-- **סבב 545 · 13.12.2026 (לולאה):** QQQQQQQQQQQ/RRRRRRRRRRR פתוחים (אין קומיט מנהל); 🔴 SSSSSSSSSSS — «אשלם שבוע מיום שישי» ⇒ הבטחה עד שישי הקרוב (היסט מעוגן בעברית נבלע, גם «בשני שאחרי הבא»). קבצי מבקר 427.
+- **סבב 545 · 13.12.2026 (לולאה):** ✓ QQQQQQQQQQQ + ✓ RRRRRRRRRRR (810); 🔴 TTTTTTTTTTT — «a week after Friday» / «a week from the 15th» / «a month from today» ⇒ העוגן (810 חלקי); 🔴 SSSSSSSSSSS — «אשלם שבוע מיום שישי» ⇒ הבטחה עד שישי הקרוב (היסט מעוגן בעברית נבלע, גם «בשני שאחרי הבא»). קבצי מבקר 428.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
