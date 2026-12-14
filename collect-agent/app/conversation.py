@@ -33,6 +33,7 @@ from .confusables import fold as _fold
 from .confusables import skeleton as _skeleton
 from .plans import Installment, _add_months
 from .security import customer_doc_number
+from .templates import first_name as _tpl_first_name
 from .templates import fmt_amount
 
 log = logging.getLogger(__name__)
@@ -161,7 +162,8 @@ class Context:
 
     @property
     def first_name(self) -> str:
-        return (self.customer_name or "").split()[0] if self.customer_name.strip() else ""
+        # מבקר 549 (YYYYYYYYYYY): אותו כלל כמו בתזכורת (templates.first_name) — לא «ד"ר,» / «מר,» / «סטודיו,» / «כהן,,»
+        return _tpl_first_name(self.customer_name or "")
 
 
 @dataclass(frozen=True)

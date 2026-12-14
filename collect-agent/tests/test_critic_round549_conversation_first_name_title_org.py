@@ -33,7 +33,6 @@ def test_control_template_rule():
     assert first_name('ד"ר משה כהן') == "משה" and first_name('סטודיו גל בע"מ') == 'סטודיו גל בע"מ'
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYY: conversation addresses customer by title/org word (549)")
 @pytest.mark.parametrize("name,bad", [
     ('ד"ר משה כהן', 'ד"ר, '), ("מר דוד כהן", "מר, "), ("Mr. John Smith", "Mr., "), ("Dr. Sarah Lee", "Dr., "),
     ('סטודיו גל בע"מ', "מאיר: סטודיו, "), ("משפחת לוי", "משפחת, "), ("הורי איתי", "הורי, "), ("כהן, דנה", "כהן,, "),

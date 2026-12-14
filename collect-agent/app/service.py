@@ -6864,7 +6864,8 @@ class CollectService:
             return None
         requested = date.fromisoformat(info["requested"])
         cap = date.fromisoformat(info["until"]) - timedelta(days=1)
-        first = (cust["name"] or "").split()[0] if (cust["name"] or "").strip() else ""
+        from .templates import first_name as _tpl_first_name
+        first = _tpl_first_name(cust["name"] or "")   # מבקר 549: אותו כלל כמו בתזכורת
         today = self.clock().date()
 
         def _body(hi: str, dt, tail: bool) -> str:
