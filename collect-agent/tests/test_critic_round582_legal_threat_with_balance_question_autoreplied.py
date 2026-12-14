@@ -32,7 +32,6 @@ def test_control_lawyer_said_pay_is_not_legal():
     assert _d("רואה החשבון ועורכת הדין שלי אמרו לי לשלם, תשלחו קישור").intent != Intent.LEGAL
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEE: איום/ייצוג + שאלת יתרה ⇒ LEGAL נמחק ⇒ תשובת סכום אוטומטית")
 @pytest.mark.parametrize("text", ["אני פונה לעורך דין. מה גובה החוב?", "כמה אני חייב? אני פונה לעורך דין",
                                   "כמה אני חייב? עורך הדין שלי יחזור אליכם",
                                   "הנושא אצל עורך הדין שלי. כמה נשאר לשלם?"])
