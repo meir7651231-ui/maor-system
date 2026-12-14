@@ -68,7 +68,7 @@ def test_refresh(ez, mock):
     mock.pay("ez-0001")
     assert ez.get_document("ezcount:ez-0001").amount_agorot == 0
     mock.cancel("ez-0001")
-    assert ez.get_document("ezcount:ez-0001").status == 1
+    assert ez.get_document("ezcount:ez-0001").status == 4   # מבקר 565: ביטול ⇒ 4 (cancelled), לא 1 («נגבה»)
     with pytest.raises(KeyError):
         ez.get_document("ezcount:nope")
     with pytest.raises(IntegrationError):

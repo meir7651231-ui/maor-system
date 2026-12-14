@@ -47,6 +47,7 @@ from .base import (
     ProviderError,
     classify_status,
     ext_id,
+    flag_true,
     guard_transport,
     jstr,
     parse_currency,
@@ -108,7 +109,8 @@ def map_icount_doc(d: dict[str, Any]) -> Invoice:
     due, estimated = due_or_estimate(
         parse_il_date(d.get("duedate")) or parse_il_date(d.get("due_date")), issued)
     # 0 פתוח ו-2 «נסגר חלקית» = עדיין חוב (היתרה בסכום). 1 סגור · מבוטל ⇒ לא חוב.
-    status = 4 if d.get("is_cancelled") else (1 if raw_status == STATUS_CLOSED else 0)
+    # מבקר 566 (OOOOOOOOOOOO): "0"/"false" (מחרוזת) אינו ביטול
+    status = 4 if flag_true(d.get("is_cancelled")) else (1 if raw_status == STATUS_CLOSED else 0)
     return Invoice(
         external_id=f"{PREFIX}{ext}",
         number=docnum,

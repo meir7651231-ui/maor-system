@@ -35,7 +35,16 @@ import httpx
 from ..config import SafetyError
 from ..greeninvoice import TYPE_CREDIT, Invoice, Netting, _to_agorot, net_credits
 from ..jsonsafe import loads_obj
-from .base import IntegrationError, ProviderError, classify_status, guard_transport, jstr, parse_currency, safe_map
+from .base import (
+    IntegrationError,
+    ProviderError,
+    classify_status,
+    flag_true,
+    guard_transport,
+    jstr,
+    parse_currency,
+    safe_map,
+)
 from .sources import credits_on_doc, due_or_estimate, parse_il_date
 
 EZCOUNT_DEMO_BASE = "https://demo.ezcount.co.il"
@@ -46,7 +55,7 @@ READ_API_DOCUMENTED = False
 
 
 def _flag(d: dict[str, Any], *keys: str) -> bool:
-    return any(d.get(k) in (True, 1, "1", "true") for k in keys)
+    return any(flag_true(d.get(k)) for k in keys)
 
 
 def _links(d: dict[str, Any]) -> tuple[str, ...]:
@@ -61,8 +70,10 @@ def map_ezcount_doc(d: dict[str, Any]) -> Invoice:
                None)
     if dtype == TYPE_CREDIT:      # בזיכוי: הסכום הוא סכום המסמך
         bal = abs(float(d.get("price_total") or 0))
-    closed = _flag(d, "is_cancelled", "cancelled", "is_closed", "closed") or \
-        jstr(d.get("status")).lower() in ("closed", "cancelled", "paid")
+    # מבקר 565 (NNNNNNNNNNNN): ביטול ⇒ 4 (cancelled — לא «נגבה»), נפרד מסגור/שולם ⇒ 1
+    st = jstr(d.get("status")).lower()
+    cancelled = _flag(d, "is_cancelled", "cancelled") or st in ("cancelled", "canceled", "void")
+    closed = _flag(d, "is_closed", "closed") or st in ("closed", "paid")
     issued = parse_il_date(d.get("date"))
     due, estimated = due_or_estimate(parse_il_date(d.get("pay_until")), issued)
     return Invoice(
@@ -78,7 +89,7 @@ def map_ezcount_doc(d: dict[str, Any]) -> Invoice:
         client_name=str(d.get("customer_name") or ""),
         client_phone=str(d.get("customer_phone") or ""),
         client_email=str(d.get("customer_email") or ""),
-        status=1 if closed else 0,
+        status=4 if cancelled else (1 if closed else 0),
         due_estimated=estimated,
         linked_ids=_links(d) if dtype == TYPE_CREDIT else (),
         gross_agorot=_to_agorot(d["price_total"]) if dtype in DEBT_TYPES and bal is not None
@@ -148,7 +159,8 @@ class EZcountClient:
                 inv = safe_map(self, map_ezcount_doc, d)
                 if inv is None:
                     continue
-                if inv.status == 0 and inv.amount_agorot > 0 and d.get("doc_uuid"):
+                # מבקר 568 (QQQQQQQQQQQQ): זיכוי «סגור»/«שולם» עדיין זיכוי — מסננים רק ביטול (כמו iCount, סבב 21)
+                if inv.status != 4 and inv.amount_agorot > 0 and d.get("doc_uuid"):
                     yield inv
             if len(rows) < self.page_size:
                 return

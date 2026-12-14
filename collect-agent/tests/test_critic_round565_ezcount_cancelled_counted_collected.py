@@ -13,7 +13,6 @@ status «cancelled» יחד עם «closed»/«paid» ל-`status=1 if closed` ⇒
 from __future__ import annotations
 
 import httpx
-import pytest
 
 from app.ezcount_mock import EZcountMock, demo_docs
 from app.integrations.ezcount import EZcountClient, map_ezcount_doc
@@ -43,7 +42,6 @@ def test_control_icount_cancel_maps_to_4():
     assert map_icount_doc({"doctype": "invoice", "docnum": 1, "is_cancelled": True}).status in CANCELLED_STATUSES
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNN: EZcount is_cancelled ⇒ status 1 ⇒ נספר «נגבה»")
 def test_ezcount_cancelled_not_collected(svc):
     assert map_ezcount_doc({**demo_docs()[0], "is_cancelled": True}).status in CANCELLED_STATUSES
     assert _ez(svc, "cancel") == ("closed", "cancelled", 0)

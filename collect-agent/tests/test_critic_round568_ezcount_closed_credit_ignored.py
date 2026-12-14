@@ -30,7 +30,6 @@ def test_control_cancelled_credit_ignored(clock):
     assert _open(svc) == {"ezcount:ez-0001": 180_000}
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQ: זיכוי EZcount «סגור» לא-מבוטל נזרק ⇒ אין קיזוז ואין review")
 @pytest.mark.parametrize("mark", [{"is_closed": True}, {"status": "closed"}, {"status": "paid"}])
 def test_closed_not_cancelled_credit_still_nets(clock, mark):
     svc, m = _ezcount(clock)

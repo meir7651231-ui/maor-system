@@ -34,9 +34,22 @@ def test_control_true_is_cancelled():
     assert map_icount_doc({"doctype": "invoice", "docnum": 1, "is_cancelled": True}).status == 4
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOO: is_cancelled \"0\" (מחרוזת) ⇒ truthy ⇒ כל מסמך «מבוטל»")
 @pytest.mark.parametrize("flag", ["0", "false"])
 def test_string_false_flag_not_cancelled(svc, flag):
     d = {**demo_docs()[0], "is_cancelled": flag}
     assert map_icount_doc(d).status == 0
     assert _sync(svc, flag) == 2
+
+
+@pytest.mark.parametrize("v,want", [(True, True), (1, True), ("1", True), ("true", True), ("TRUE", True), ("yes", True),
+                                    (False, False), (0, False), ("0", False), ("false", False), ("", False),
+                                    (None, False), ("no", False), (2, False)])
+def test_flag_true(v, want):
+    """גבי backend (14.12): פענוח דגל משותף (base.flag_true) ל-iCount ול-EZcount."""
+    from app.integrations.base import flag_true
+    assert flag_true(v) is want
+
+
+@pytest.mark.parametrize("flag", ["1", "true", 1])
+def test_string_true_flag_cancelled(flag):
+    assert map_icount_doc({"doctype": "invoice", "docnum": 1, "is_cancelled": flag}).status == 4

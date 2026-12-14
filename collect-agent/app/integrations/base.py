@@ -37,6 +37,18 @@ _INVISIBLE = ("\u20aa", " ", "\u00a0", "\u202f", "\u200f", "\u200e")
 _NO_ID = ("", "0", "0.0", "none", "null", "-")
 
 
+_TRUE_FLAGS = ("1", "true", "yes", "y", "t", "on")
+
+
+def flag_true(v: Any) -> bool:
+    """מבקרים 565/566: דגל מספק (bool / 0/1 / "0"/"1" / "false"/"true") — "0" / "false" אינם אמת (PHP)."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v == 1
+    return isinstance(v, str) and v.strip().lower() in _TRUE_FLAGS
+
+
 def ext_id(v: Any) -> str:
     """מבקר 567 PPPPPPPPPPPP: מזהה לקוח מהמקור ⇒ מחרוזת, או "" כשאין מזהה אמיתי. 0 / "0" / "0.0" / ריק / null
     = «לקוח מזדמן» בהנהלת חשבונות — **אין** מזהה (אחרת כל הלקוחות המזדמנים מתמזגים ל-`<prefix>0`: שמות נדרסים
