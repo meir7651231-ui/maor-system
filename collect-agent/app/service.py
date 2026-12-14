@@ -2758,8 +2758,10 @@ class CollectService:
             if not row:
                 continue
             # מנהל 482: מותנה — נסגרה בינתיים במסלול אחר ⇒ לא נדרסת ולא נספרת
-            if self.db.update("UPDATE invoices SET status='closed', closed_at=? WHERE id=? AND status='open'",
-                              (now, row["id"])):
+            # מבקר 557 (GGGGGGGGGGGG): «מבוטל» בקובץ ⇒ close_reason='cancelled' (כמו API, מנהל 496) — לא «נגבה»
+            reason = "cancelled" if num in set(getattr(res, "cancelled", ()) or ()) else None
+            if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? WHERE id=? "
+                              "AND status='open'", (now, reason, row["id"])):
                 n += 1
             self._cancel_invoice(row["id"], "invoice_closed")
         return n

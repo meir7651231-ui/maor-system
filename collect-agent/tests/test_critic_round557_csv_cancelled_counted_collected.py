@@ -38,7 +38,6 @@ def test_control_api_cancelled_not_collected(svc, fake_gi):
     assert svc.dashboard()["totals"]["collected_agorot"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGG: CSV «מבוטל» נסגר בלי close_reason ⇒ נספר «נגבה»")
 @pytest.mark.parametrize("status", ["מבוטל", "בוטלה", "cancelled"])
 def test_csv_cancelled_not_collected(svc, status):
     st, reason, collected = _csv_then(svc, status)

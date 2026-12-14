@@ -53,6 +53,8 @@ CLOSED_STATUSES = {"סגור", "שולם", "נסגר", "מבוטל", "closed", "
                    # מנהל 372: נקבה/מלא/void — היו נקלטים כחוב פתוח ⇒ תזכורת על חשבונית ששולמה
                    "סגורה", "נסגרה", "שולמה", "מבוטלת", "בוטל", "בוטלה", "שולם במלואו", "שולמה במלואה",
                    "שולם במלואה", "paid in full", "fully paid", "paid-in-full", "void", "voided", "settled"}
+# מבקר 557 (GGGGGGGGGGGG): סטטוסי ביטול (תת-קבוצה של CLOSED_STATUSES) — לא נספרים «נגבה»
+CANCELLED_STATUSES = {"מבוטל", "מבוטלת", "בוטל", "בוטלה", "cancelled", "canceled", "void", "voided"}
 PARTIAL_MSG = ("החשבונית מסומנת «{}» ועמודת הסכום היא סכום המסמך, לא היתרה — לא נקלטה, כדי לא לדרוש"
                " סכום ששולם. ייצאו עם עמודת «יתרה לתשלום»")
 
@@ -65,6 +67,7 @@ class CsvResult:
     date_order: str = "dmy"                                # הפעלה 112: dmy / mdy / mixed (זוהה מהקובץ)
     # מנהל 374 (מבקר 217): מספרי מסמך שהקובץ מסמן סגורים («שולם»/«מבוטל») או ביתרה 0 ⇒ הייבוא סוגר את הקיימת
     closed: list[str] = field(default_factory=list)
+    cancelled: list[str] = field(default_factory=list)   # מבקר 557: תת-קבוצה של closed — ביטול, לא תשלום
     # מנהל 681 → חיבורים (הכרעה 8.12): שם העמודה העמומה שפורשה כמועד («תאריך תשלום»), או "" ⇒ גלוי לבעל העסק
     due_guessed: str = ""
 
@@ -802,6 +805,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
                     raise ValueError(DOCTYPE_CODE_MSG.format(_status_norm(cell("doctype"))[:10]))
             if _status_norm(cell("status")) in CLOSED_STATUSES:
                 out.closed.append(num)                     # מסמך סגור/מבוטל ⇒ לא חוב (וסוגר קיימת)
+                if _status_norm(cell("status")) in CANCELLED_STATUSES:
+                    out.cancelled.append(num)              # מבקר 557: ביטול ⇒ close_reason='cancelled' (לא «נגבה»)
                 continue
             amount, cell_cur = _amount_cell(cell("amount"), dot_dec)
             currency = parse_currency(cell("currency")) if cell("currency").strip() else (cell_cur or "ILS")
