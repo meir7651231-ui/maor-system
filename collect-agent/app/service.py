@@ -5983,6 +5983,10 @@ class CollectService:
             why = receipts_for(inv["external_id"], since=doc.issued, doc=doc)
             if why and self._hold_customer_for_credit(self._customer_row(inv["customer_id"]), why):
                 raise _CreditHeld
+        if credit > 0 and doc.amount_agorot - credit <= 0:
+            # מבקר 575 · XXXXXXXXXXXX: זוכה במלואו (כמו Netting.credited בסנכרון) ⇒ ביטול, לא תשלום — שתי נקודות
+            # הסגירה (_refresh_invoice / refresh_customer) רושמות close_reason='cancelled' ⇒ לא «נגבה».
+            return replace(doc, amount_agorot=doc.amount_agorot - credit, status=4)
         return replace(doc, amount_agorot=doc.amount_agorot - credit)
 
     def refresh_customer(self, cid: int) -> bool:

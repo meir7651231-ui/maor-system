@@ -11,7 +11,6 @@
 CANCELLED_STATUSES else None`) מול `_fresh_doc` (מחסר זיכויים). תיקון מוצע: `_fresh_doc` מסמן שהיתרה התאפסה בגלל
 זיכוי ⇒ close_reason='cancelled' (כמו בסנכרון).
 """
-import pytest
 
 from tests.test_credit_all_sources import _icount, _reminder_for
 
@@ -31,7 +30,6 @@ def test_control_full_credit_seen_at_sync_is_cancelled(clock):
     assert svc.dashboard()["totals"]["collected_agorot"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXX: זיכוי מלא ברענון לפני שליחה ⇒ close_reason None ⇒ «נגבה» 1,500")
 def test_full_credit_seen_before_send_not_collected(clock):
     svc, m = _icount(clock)
     svc.sync()
