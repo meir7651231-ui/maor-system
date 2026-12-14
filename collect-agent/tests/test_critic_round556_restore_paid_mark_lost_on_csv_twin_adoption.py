@@ -21,8 +21,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
-
 from app import restore_guard
 from app.backup import create_backup, restore_backup
 from app.db import DB
@@ -77,7 +75,6 @@ def test_control_backup_after_adoption_keeps_mark(svc, clock, tmp_path):
     assert _state(_restore_and_resync(svc, clock, tmp_path, box, led, bk)) == ("closed", 0)
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFF: אימוץ-תאום csv⇒API לא צורך את «שולם» הממתין ⇒ החשבונית נפתחת")
 def test_paid_mark_after_adoption_survives_restore(svc, clock, tmp_path):
     box, led = _csv_business(svc, tmp_path)
     bk = create_backup(svc.db.conn, tmp_path / "b.gbk", box)

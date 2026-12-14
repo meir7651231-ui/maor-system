@@ -1501,7 +1501,11 @@ class CollectService:
                  inv.due.isoformat() if inv.due else None, cid, inv.payment_url, now, source,
                  inv.credit_agorot, int(bool(getattr(inv, "due_estimated", False))),
                  getattr(inv, "contact_name", "") or None))
-            if prev_cur is None:
+            # מבקר 556 (FFFFFFFFFFFF): גם אימוץ-תאום csv⇒API — השורה קיימת (prev_cur), אבל «שולם» שסומן על המזהה של
+            # ה-API אחרי הגיבוי ממתין בדיוק לה; בלי זה הממתין לא נצרך והחשבונית ששולמה חוזרת לתזכורות.
+            adopted = inv.external_id in getattr(self, "_twin_adopted", ())
+            if prev_cur is None or adopted:
+                self._twin_adopted = getattr(self, "_twin_adopted", set()) - {inv.external_id}
                 self._apply_pending_paid_mark(inv.external_id)   # מנהל 580
             cur_changed = prev_cur is not None and self._note_currency_change(
                 prev_cur["id"], prev_cur["currency"], inv.currency, prev_cur["amount_agorot"], inv.amount_agorot)
@@ -2277,6 +2281,7 @@ class CollectService:
             self.db.x("UPDATE invoices SET external_id=?, source=? WHERE id=?",
                       (inv.external_id, source, twin["id"]))
             self.audit("system", "csv_invoice_adopted_by_api", {"invoice": twin["id"]})
+            self._twin_adopted = getattr(self, "_twin_adopted", set()) | {inv.external_id}   # מבקר 556
         return True
 
     def _adopt_closed_for_csv(self, inv: Invoice) -> None:
