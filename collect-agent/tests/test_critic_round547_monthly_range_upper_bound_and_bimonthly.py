@@ -30,14 +30,29 @@ def test_control_single_amount(text):
     assert "4 תשלומים חודשיים של 300 ₪" in _reply(text)
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWW: range ⇒ upper bound in the plan draft (547)")
 @pytest.mark.parametrize("text", ["אוכל 300-400 לחודש", "300 או 400 לחודש", "בין 300 ל-400 לחודש",
                                   "300 to 400 per month", "i can do 300 or 400 a month"])
 def test_range_not_upper_bound(text):
     assert UPPER not in _reply(text)
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWW: «לחודשיים» read as monthly (547)")
 @pytest.mark.parametrize("text", ["אוכל 300 לחודשיים", "אוכל 300 כל חודשיים"])
 def test_bimonthly_not_monthly(text):
     assert "4 תשלומים חודשיים של 300 ₪" not in _reply(text)
+
+
+@pytest.mark.parametrize("text", ["אוכל 300-400 לחודש", "בין 300 ל-400 לחודש", "i can do 300 or 400 a month"])
+def test_range_lower_bound_in_draft(text):
+    """גבי backend (14.12): טווח ⇒ הגבול התחתון."""
+    assert "4 תשלומים חודשיים של 300 ₪" in _reply(text)
+
+
+@pytest.mark.parametrize("text", ["אוכל 300 לחודשיים", "אוכל 300 כל חודשיים"])
+def test_bimonthly_goes_to_owner(text):
+    r = respond(text, build_ctx({}))
+    assert "plan_start_requested" in r.tags and "מאשר" not in (r.reply or "") and "חודשיים" in r.owner_summary
+
+
+def test_bimonthly_english_no_monthly_draft():
+    r = respond("i can pay 300 every two months", build_ctx({}))
+    assert "תשלומים חודשיים" not in (r.reply or "") and "every two months" in r.owner_summary

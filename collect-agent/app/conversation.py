@@ -2832,7 +2832,12 @@ def extract_installments(t: str) -> int | None:
 # המפריד נקראו כסכום; הצעה של 24 תשלומים במקום 4). שבר = נקודה/פסיק + 2 ספרות בדיוק; «1.200» / «1,200» = אלפים כמו קודם.
 _MON_FRAC = r"(?:[.,](\d{2})(?!\d))?"
 _MON_NUM = r"(\d{1,3}(?:,\d{3})+|\d{1,3}(?:[. ]\d{3})+(?!\d|[.,]\d(?!\d(?!\d)))|\d{2,})" + _MON_FRAC
-_MONTHLY_RX = _c(_MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))")
+# מבקר 547 (WWWWWWWWWWW): «לחודשיים» / «כל חודשיים» אינם חודשי (היה: «לחודש» כתחילית ⇒ קצב כפול)
+_MONTHLY_RX = _c(_MON_NUM + r"\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:כל חודש|בכל חודש|לחודש|בחודש(?! ה))(?!יי?ם)")
+_BIMONTHLY_RX = (r"\d{2,}\s*(?:₪|ש\"ח|שח|שקל\w*)?\s*(?:ל|כל |בכל )חודשיים|\b(?:every\s+(?:two|2|other)\s+months?"
+                 r"|bi-?monthly)\b")
+# מבקר 547: טווח «300-400 לחודש» / «300 או 400» / «בין 300 ל-400» / «300 to 400» ⇒ הגבול התחתון (לא מעל מה שהובטח)
+_RANGE_LOW_RX = _c(r"(\d{2,7})(?:[.,](\d{2}))?\s*(?:₪|ש\"ח|שקל\w*|nis|ils)?\s*(?:-|–|—|או|עד|ל-?|to|or|up\s+to)\s*(?:₪|\$)?\s*$")
 
 
 # מנהל 268: סכום חודשי באנגלית — «200 a month», «200 per month», «₪200/month», «200 monthly». היה: לא זוהה בכלל
@@ -2853,7 +2858,11 @@ def extract_monthly_amount(t: str) -> int | None:
     if not m:
         return None
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
-    return v * 100 + int(m.group(2) or 0) if 10 <= v <= 1_000_000 else None
+    cents = int(m.group(2) or 0)
+    lo = _RANGE_LOW_RX.search(t[max(0, m.start() - 30):m.start()])
+    if lo and 10 <= int(lo.group(1)) < v:   # מבקר 547: טווח ⇒ הגבול התחתון
+        v, cents = int(lo.group(1)), int(lo.group(2) or 0)
+    return v * 100 + cents if 10 <= v <= 1_000_000 else None
 
 
 _AMOUNT_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils)?")
@@ -6829,6 +6838,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 # מבקר 548 (XXXXXXXXXXX): הלקוחה ביקשה מועד התחלה שאי אפשר לכבד לבד (מעבר לגבול / לא מזוהה) ⇒
                 # לא טיוטה עם ברירת מחדל בשקט — כרטיס לבעל העסק עם הבקשה.
                 start_card = True
+        card_why = f"עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה)"
+        if not monthly and _s(_BIMONTHLY_RX, t):
+            # מבקר 547 (WWWWWWWWWWW): «300 לחודשיים» / «כל חודשיים» ⇒ לא מנחשים לוח חודשי (היה: ברירת מחדל 400/חודש)
+            start_card = True
+            card_why = "בקצב שאינו חודשי (כל חודשיים)"
         if requested is None and start is not None and not monthly and _plan_ctx(ctx) and ctx.offered_plan:
             # מנהל 268: «אפשר ב-20 לחודש?» באמצע הצעה = רק המועד זז; מספר התשלומים נשאר (היה: ברירת המחדל, 3 במקום 4)
             requested = len(ctx.offered_plan)
@@ -6874,10 +6888,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             state = ctx.state
         elif start_card and not sensitive and p.auto_offer_plan and ctx.invoices:
             tags.append("plan_start_requested")
-            reply = f"{hi}קיבלנו את הבקשה לפריסה. בעל העסק יבדוק את מועד ההתחלה שביקשתם ויחזור אליכם.{sig}"
+            reply = f"{hi}קיבלנו את הבקשה לפריסה. בעל העסק יבדוק את מה שביקשתם ויחזור אליכם.{sig}"
             summary = (f"🗓 {name} ביקש/ה פריסה" + (f" ל-{requested} תשלומים" if requested else "")
-                       + f" עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה): "
-                       f"\"{_clip(t)}\". לא נשלחה הצעה.")
+                       + f" {card_why}: \"{_clip(t)}\". לא נשלחה הצעה.")
             actions.append("לקבוע מועד התחלה ולשלוח הצעה (ב«הסדרים») או לענות אישית")
             state = State.AWAITING_OWNER
         elif chg_card and not sensitive:
