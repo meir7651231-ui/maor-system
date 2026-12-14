@@ -2357,7 +2357,7 @@ class CollectService:
         השהיה של אף לקוח (לא מנחשים למי הוא שייך)."""
         by_cust: dict[str, dict[str, str]] = {}
         for doc, why in review:
-            by_cust.setdefault(self.customer_key(doc), {})[doc.external_id] = why
+            by_cust.setdefault(self._credit_customer_key(doc), {})[doc.external_id] = why
         held = 0
         for key, docs in by_cust.items():
             cust = self.db.one("SELECT * FROM customers WHERE external_id=?", (key,))
@@ -2366,6 +2366,30 @@ class CollectService:
                 continue
             held += self._hold_customer_for_credit(cust, docs)
         return held
+
+    def _credit_customer_key(self, doc: Invoice) -> str:
+        """מבקר 561 KKKKKKKKKKKK 🔴 + 562 LLLLLLLLLLLL: הזיכוי משויך **באותו מפתח שהקליטה נותנת לחשבונית** של אותו
+        אדם (`_customer_key_db`), לא ב-`customer_key` הגולמי. היה: (561) בלי מזהה לקוח, דנה ויוסי באותו טלפון נקלטו
+        בנפרד (`phone:…` / `phone:…|name:יוסי לוי`, critic 26), וזיכוי של יוסי מופה ל-`phone:…` ⇒ **דנה** הושהתה
+        («לדנה יש זיכוי») ויוסי קיבל תזכורת על מלוא החוב; (562) אחרי מעבר API ⇒ CSV דנה שמורה כ-`cl1` ושורת הזיכוי
+        מהקובץ מופתה ל-`phone:…` ⇒ כרטיס «אין לקוח תואם» כוזב ודנה לא הושהתה. כאן אותם כללים **בלי תופעות-לוואי**
+        (בלי כרטיס shared_contact / audit — זה תפקיד הקליטה): שם אחר באותו קשר ⇒ הלקוח בשם הזה, ואם אין — מפתח
+        שאינו קיים ⇒ התראה כללית בלי השהיית אדם אחר (לא מנחשים)."""
+        key = self.customer_key(doc)
+        if doc.client_external_id or key.startswith("doc:"):
+            return key
+        name = self._norm_name(doc.client_name)
+        row = self.db.one("SELECT name FROM customers WHERE external_id=?", (key,))
+        if row is None:
+            if name and doc.external_id.startswith("csv:"):
+                api = self._api_customer_for_csv(key, name)
+                if api is not None:
+                    return api
+            return key
+        if not name or not self._norm_name(row["name"]) or self._norm_name(row["name"]) == name:
+            return key
+        same = self._same_contact_by_name(key, name)
+        return same if same is not None else f"{key}|name:{name}"
 
     def _hold_customer_for_credit(self, cust, docs: dict[str, str]) -> int:
         """1 ⇒ הלקוח הושהה עכשיו (חדש). 0 ⇒ אין חוב פתוח, או שבעל העסק כבר קיבל התראה על אותם

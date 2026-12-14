@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 H = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך לתשלום,סטטוס\n"
 ROWS = "1001,דנה כהן,050-1234567,1200,2026-10-01,פתוח\n9001,דנה כהן,050-1234567,-500,2026-11-01,פתוח\n"
 
@@ -32,7 +30,6 @@ def test_control_csv_from_birth_holds_dana(svc):
     assert _import(svc) == (1, "credit_review", False)
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLL: זיכוי CSV של לקוח API ⇒ orphan כוזב, אין השהיה")
 def test_csv_credit_after_api_holds_dana(svc):
     svc.sync()   # דנה נשמרת כ-cl1 מה-API
     assert _import(svc) == (1, "credit_review", False)

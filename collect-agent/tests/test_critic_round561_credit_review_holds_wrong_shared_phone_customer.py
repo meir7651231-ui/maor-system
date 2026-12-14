@@ -45,8 +45,19 @@ def test_control_two_customers_split_by_name(svc, shared):
     assert len(keys) == 2 and keys[1].startswith(keys[0] + "|name:")
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKK: זיכוי של יוסי משהה את דנה (customer_key גולמי)")
 def test_credit_review_holds_the_credit_owner(svc, shared):
     out, paused = _paused(svc, shared)
     assert out.get("review") == 1
     assert paused == {"דנה כהן": None, "יוסי לוי": "credit_review"}
+
+
+def test_credit_for_unknown_name_on_shared_phone_holds_nobody(svc, shared):
+    """גבי backend 14.12: זיכוי בשם שאין לו לקוח באותו טלפון ⇒ לא משהים את דנה/יוסי (לא מנחשים) ⇒ התראה כללית."""
+    svc.sync()
+    shared.docs.append({"id": "cr2", "number": "9002", "type": 330, "status": 0, "amount": "300.00",
+                        "currency": "ILS", "documentDate": "2026-11-08",
+                        "client": {"name": "רינה אחרת", "phone": "050-1234567"}})
+    svc.sync()
+    assert all(r["paused_reason"] is None for r in svc.db.q("SELECT paused_reason FROM customers"))
+    assert svc.db.one("SELECT 1 FROM messages WHERE intent=? AND customer_id IS NULL", (svc.CREDIT_REVIEW,)) \
+        or svc.db.one("SELECT 1 FROM messages WHERE needs_owner=1 AND body LIKE '%זיכוי%'")
