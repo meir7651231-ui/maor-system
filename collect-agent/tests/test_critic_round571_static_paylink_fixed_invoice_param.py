@@ -11,7 +11,6 @@
 תיקון מוצע: להחליף `invoice` הקיים במספר של המסמך (ולהסיר אותו כשהמספר מוסתר), או לדחות בטעינה PAYMENT_LINK
 עם `invoice=`; לשמור את שאר הפרמטרים כפי שהם (keep_blank_values, רשימת זוגות).
 """
-import pytest
 
 from app import paylinks
 
@@ -25,7 +24,6 @@ def test_control_plain_static_gets_own_number():
     assert a.endswith("invoice=2002")
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTT: invoice= קבוע בקישור העסק דורס את מספר החשבונית של כל לקוח")
 def test_static_with_fixed_invoice_param_is_not_shared():
     a = paylinks.resolve(doc_link="", static_link=STATIC, number="2002", allowed=ALLOWED)
     b = paylinks.resolve(doc_link="", static_link=STATIC, number="3003", allowed=ALLOWED)
@@ -33,7 +31,15 @@ def test_static_with_fixed_invoice_param_is_not_shared():
     assert a != b and "1001" not in a and "1001" not in b and "1001" not in hidden
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTT: dict(parse_qsl) מוחק פרמטר כפול/ריק בקישור העסק")
 def test_business_params_preserved():
     out = paylinks.with_invoice_param("https://www.greeninvoice.co.il/pay/abc?item=a&item=b&ref=", "2002")
     assert "item=a" in out and "item=b" in out and "ref=" in out
+
+
+def test_fixed_invoice_replaced_and_hidden_removed():
+    """גבי backend (14.12): invoice קבוע מוחלף במספר הלקוח; מספר מוסתר ⇒ בלי invoice; שאר הפרמטרים נשמרים."""
+    base = "https://www.greeninvoice.co.il/pay/abc?ref=x&invoice=1001"
+    assert paylinks.with_invoice_param(base, "2002") == "https://www.greeninvoice.co.il/pay/abc?ref=x&invoice=2002"
+    assert paylinks.with_invoice_param(base, "") == "https://www.greeninvoice.co.il/pay/abc?ref=x"
+    assert paylinks.with_invoice_param("https://www.greeninvoice.co.il/pay/abc", "") == \
+        "https://www.greeninvoice.co.il/pay/abc"

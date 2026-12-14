@@ -83,12 +83,16 @@ def domain_allowed(url: str, allowed: tuple[str, ...]) -> bool:
 
 def with_invoice_param(url: str, number: str) -> str:
     # critic סבב 47: מספר ריק (נוקה בהפעלה 116) ⇒ בלי `invoice=` ריק — העמוד הכללי של העסק
-    if not (number or "").strip():
-        return url
+    # מבקר 571 (TTTTTTTTTTTT): `invoice=` קבוע שהועתק לקישור העסק (מעמוד של חשבונית אחת) ⇒ היה נשמר לכל לקוח
+    # (setdefault) ⇒ הלקוח הגיע למסמך של לקוח אחר. עכשיו: `invoice` הקיים מוסר תמיד ומוחלף במספר של הלקוח (או לא
+    # מוחלף כשהמספר מוסתר); שאר הפרמטרים של העסק נשמרים כמו שהם — כולל כפולים וריקים (היה: dict ⇒ נמחקו).
     u = urlparse(url)
-    q = dict(parse_qsl(u.query))
-    q.setdefault("invoice", number)
-    return urlunparse(u._replace(query=urlencode(q)))
+    pairs = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k.lower() != "invoice"]
+    if len(pairs) == len(parse_qsl(u.query, keep_blank_values=True)) and not (number or "").strip():
+        return url
+    if (number or "").strip():
+        pairs.append(("invoice", number))
+    return urlunparse(u._replace(query=urlencode(pairs)))
 
 
 def resolve(*, doc_link: str, static_link: str, number: str,
