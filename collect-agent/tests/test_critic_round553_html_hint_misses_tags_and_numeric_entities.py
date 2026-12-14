@@ -37,7 +37,6 @@ def test_control_recognized_html_decoded(body, intent):
     assert intent in detect(strip_reply(body))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCC: תג/ישות שאינם ב-_HTML_HINT ⇒ טקסט גולמי ⇒ הכוונה נבלעת")
 @pytest.mark.parametrize("body,intent", [("<strong>Please don&#39;t contact me again</strong>", Intent.OPT_OUT),
                                          ("<em>don&rsquo;t contact me again</em>", Intent.OPT_OUT),
                                          ("<strong>don&apos;t contact me</strong>", Intent.OPT_OUT),
@@ -56,7 +55,6 @@ def test_control_inbound_div_optout(svc):
     assert svc.db.one("SELECT opted_out FROM customers WHERE email='c1@example.com'")["opted_out"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCC: <strong> + &#39; ⇒ unknown, לא הסרה")
 def test_inbound_strong_numeric_entity_optout(svc):
     svc.sync()
     svc.email_webhook("c1@example.com", "<strong>Please don&#39;t contact me again</strong>", "mid-x",

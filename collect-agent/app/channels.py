@@ -502,8 +502,13 @@ def _is_signature_line(s: str) -> bool:
 # לא הוסר ⇒ «השיבו "פריסה"» מהתזכורת שלנו ⇒ «ok» סווג plan_request. מזהים HTML רק לפי תגים מוכרים.
 # critic סבב 129: תג אמיתי = שם-תג ואחריו מיד «>» / «/>» או מאפיין (x=) — אחרת «אם a<b אז b>a» זוהה כ-HTML
 # והטקסט שבין «<b» ל-«>» נמחק.
-_HTML_HINT = re.compile(r"</?\s*(?:br|div|p|blockquote|html|body|span|b|i|hr|table|font)(?:\s*/?>|\s+[a-z-]+\s*=)"
-                        r"|&(?:gt|lt|amp|quot|nbsp);", re.I)
+# מבקר 553 (CCCCCCCCCCCC): גם strong/em/u/center/h1-6/ul/ol/li/td/tr/a/img/section… וישויות מספריות (&#39; &#x2019;)
+# ו-&rsquo;/&apos;/… — אחרת «<strong>don&#39;t contact me</strong>» סווג גולמי ⇒ ההסרה נבלעה.
+_HTML_HINT = re.compile(r"</?\s*(?:br|div|p|blockquote|html|body|span|b|i|u|s|em|strong|small|big|sub|sup|hr|table"
+                        r"|thead|tbody|tr|td|th|font|center|h[1-6]|ul|ol|li|dl|dt|dd|a|img|section|article|header"
+                        r"|footer|pre|code|tt|mark|del|ins|strike|label|meta|title|head|o:p)(?:\s*/?>|\s+[a-z:-]+\s*=)"
+                        r"|&(?:gt|lt|amp|quot|nbsp|apos|[lr][sd]quo|[sl]aquo|[nm]dash|hellip|shy|zwn?j|lrm|rlm"
+                        r"|#\d{1,7}|#x[0-9a-f]{1,6});", re.I)
 _HTML_QUOTE_START = re.compile(
     r"<blockquote\b|<div[^>]*\bclass=[\"']?[^\"'>]*\b(?:gmail_quote|yahoo_quoted|moz-cite-prefix)\b"
     r"|<div[^>]*\bid=[\"']?(?:divRplyFwdMsg|appendonsend|mail-editor-reference-message-container)\b"
