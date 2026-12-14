@@ -469,7 +469,16 @@ def drop_echoed(body: str, sent_bodies) -> str:
 _SIG_DISCLAIMER = re.compile(
     r"(?:הודעה|הודעת|מייל|דוא\"?ל|דואר)\s+(?:\S+\s+){0,3}?(?:זו|זה|זאת)\s+(?:\S+\s+){0,2}?(?:חסוי|חסויה|סודי|סודית)"
     r"|מיועד\w*\s+(?:\S+\s+){0,2}?לנמען|\bconfidentiality\s+notice\b|\bprivileged\s+and\s+confidential\b"
-    r"|\bif\s+you\s+(?:have\s+)?received\s+this\s+(?:e-?mail|message|communication)\s+in\s+error\b", re.I)
+    r"|\bif\s+you\s+(?:have\s+)?received\s+this\s+(?:e-?mail|message|communication)\s+in\s+error\b"
+    # מבקר 552 (BBBBBBBBBBBB): הודעות-סודיות משפטיות סטנדרטיות
+    r"|\battorney[\s-]+client\s+(?:privileged?|privilege|communication|relationship)\b"
+    r"|\b(?:does\s+not|shall\s+not|nothing\s+in\s+this\s+\S+)\s+(?:\S+\s+){0,2}?constitutes?\s+legal\s+advice\b", re.I)
+# מבקר 552 (BBBBBBBBBBBB): תואר משפטי **בשורה משלו** מתחת לשורת שם («John Smith\nAttorney at Law», «דנה לוי\nעורכת דין»)
+_SIG_TITLE_ALONE = re.compile(
+    r"^(?:(?:senior|associate|managing|of)\s+)?(?:attorney(?:[\s-]+at[\s-]+law)?|lawyer|esq\.?|counsel(?:or)?)"
+    r"(?:\s*(?:\||,|&|and)\s*(?:notary(?:\s+public)?|mediator|counsel(?:or)?))?\s*$"
+    r"|^(?:עוה?[\"״'׳”“„″]?ד|עורכ[^\s-]*[\s-]+דינ?)(?:\s+ו\S+){0,2}(?:\s*(?:\||,)\s*\S+(?:\s+\S+)?)?\s*$", re.I)
+_SIG_NAME_LINE = re.compile(r"^[^\W\d_][\w'’.\-״׳\"]*(?:\s+[^\W\d_][\w'’.\-״׳\"]*){0,3}$")
 _SIG_TITLE = re.compile(
     # critic סבב 139: גם מקף רגיל עם רווחים («דנה לוי - משרד עורכי דין»)
     r"^[^.!?]{0,40}(?:\||–|\s-\s)\s*(?:עוה?[\"״'׳”“„″]?ד|עורכ[^\s-]*[\s-]+דינ?|משרד\s+עורכי[\s-]+דינ?|י?יעוצ\s+משפטי|יועצ\S*\s+משפטי\S*"
@@ -496,6 +505,14 @@ def _is_signature_line(s: str) -> bool:
         return True
     s = s.translate(_SIG_FINALS)   # מנהל 280: כל האותיות הסופיות — ה-ך חסר ⇒ «| עורך דין» לא נחתך ⇒ legal
     return len(s) <= 70 and bool(_SIG_TITLE.search(s)) and not _SIG_MINE.search(s)
+
+
+def _is_title_under_name(s: str, prev: list[str]) -> bool:
+    """מבקר 552: שורה שכולה תואר משפטי, ומעליה (השורה הלא-ריקה האחרונה) שורת שם קצרה בלי פועל/בעלות."""
+    name = next((_BIDI.sub("", x).strip() for x in reversed(prev) if x.strip()), "")
+    t = s.translate(_SIG_FINALS)
+    return (bool(name) and len(name) <= 40 and bool(_SIG_NAME_LINE.match(name)) and not _SIG_MINE.search(name)
+            and bool(_SIG_TITLE_ALONE.match(t)) and not _SIG_MINE.search(t))
 
 
 # critic סבב 128: ספק inbound שמעביר HTML (מייל HTML-only) — הציטוט שלנו ב-<blockquote>/«&gt;»/divRplyFwdMsg
@@ -552,7 +569,7 @@ def _below_quote(text: str) -> str:
             break
         if s.startswith(">") or _is_quote_header(s):
             continue
-        if s and any(o.strip() for o in out) and _is_signature_line(s):
+        if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):
             break
         out.append(line)
     return "\n".join(out).strip()
@@ -578,7 +595,7 @@ def _strip_top(text: str) -> str:
             wrapped = bool(_QUOTE_HDR_LOCALE.match(s + " " + nxt) and not _QUOTE_HDR_LOCALE.search(s))
         if _is_quote_header(s) or wrapped or _outlook_bare_from(s, nxt):
             break
-        if s and any(o.strip() for o in out) and _is_signature_line(s):   # critic סבב 124: חתימת הלקוח
+        if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):   # 124/552
             out.extend(_protective_tail(lines[i + 1:]))
             break
         out.append(line)

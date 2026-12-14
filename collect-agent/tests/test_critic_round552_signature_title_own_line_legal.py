@@ -40,7 +40,6 @@ def test_control_real_legal_threat_still_legal():
     assert Intent.LEGAL in detect(strip_reply("I will sue you, my attorney will call.\n\nJohn Smith"))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBB: תואר בשורה נפרדת / disclaimer ⇒ legal")
 @pytest.mark.parametrize("tail", ["Attorney at Law", "Attorney-at-Law", "Attorney", "Lawyer", "Senior Attorney",
                                   "Attorney at Law\nTel: 03-5551234", "Attorney at Law | Notary",
                                   "This message may contain attorney-client privileged information.",
@@ -50,7 +49,6 @@ def test_signature_title_own_line_not_legal(tail):
     assert Intent.LEGAL not in detect(strip_reply(_BASE + tail))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBB: «עורכת דין» בשורה נפרדת ⇒ legal")
 def test_hebrew_signature_title_own_line_not_legal():
     assert Intent.LEGAL not in detect(strip_reply("קיבלתי, תודה.\n\nבברכה,\nדנה לוי\nעורכת דין"))
 
@@ -63,9 +61,17 @@ def test_control_inbound_email_separator_signature_not_paused(svc):
     assert row["paused_reason"] != "legal" and row["disputed"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBB: חתימה «Attorney at Law» בשורה נפרדת ⇒ השהיה legal + במחלוקת")
 def test_inbound_email_title_own_line_not_paused(svc):
     svc.sync()
     svc.email_webhook("c1@example.com", _BASE + "Attorney at Law", "mid-x", subject="Re: reminder")
     row = svc.db.one("SELECT paused_reason, disputed FROM customers WHERE email='c1@example.com'")
     assert row["paused_reason"] != "legal" and row["disputed"] == 0
+
+
+@pytest.mark.parametrize("body", ["Thanks.\nJohn Smith\nmy lawyer will call you",
+                                  "Thanks.\nJohn Smith\nAttorney - I will sue you",
+                                  "I will see you in court.\nJohn Smith\nAttorney at Law",
+                                  "קיבלתי.\nדנה לוי\nעורך הדין שלי יתקשר"])
+def test_control_threat_near_title_still_legal(body):
+    """בקרת גבי backend (14.12): שורת-תואר בודדת נחתכת — אבל איום/בעלות נשארים legal."""
+    assert Intent.LEGAL in detect(strip_reply(body))
