@@ -6609,7 +6609,7 @@ class CollectService:
         import json as _json
         from urllib.parse import parse_qs
 
-        from .integrations.sms import parse_inforu_dlr
+        from .integrations.sms import inforu_dlr_category, parse_inforu_dlr
 
         key = "inforu:" + hashlib.sha256(raw).hexdigest()
         if not self._claim_webhook(key) or self.db.one("SELECT 1 FROM messages WHERE message_id=?", (key,)):
@@ -6622,17 +6622,19 @@ class CollectService:
             f = {}
         f = f if isinstance(f, dict) else {}
         pid, ours, st = parse_inforu_dlr(f)
+        icat = inforu_dlr_category(f)   # מבקר 569: «Blocked» ⇒ blocked, לא «לבדוק את המספר»
         if not pid and ours:
             row = self.db.one("SELECT provider_id FROM messages WHERE direction='out' AND "
                               "provider='inforu' AND message_id=?", (ours,))
             pid = (row["provider_id"] or "") if row else ""
-        res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", pid, st)} if pid \
+        res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", pid, st, category=icat)} if pid \
             else {"ok": True, "kind": "dlr", "ignored": True}
         if res.get("matched") is False and ours:
             row = self.db.one("SELECT provider_id FROM messages WHERE direction='out' AND "
                               "provider='inforu' AND message_id=?", (ours,))
             if row and row["provider_id"]:
-                res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", row["provider_id"], st)}
+                res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", row["provider_id"], st,
+                                                                          category=icat)}
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,created_at)"
                   " VALUES(NULL,'webhook','sms','dlr',?,?)", (key, _iso(self.clock())))
         return res

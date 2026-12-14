@@ -265,6 +265,15 @@ def parse_019_dlr(fields: dict[str, str]) -> tuple[str, str]:
     return pid, st
 
 
+def inforu_dlr_category(fields: dict[str, Any]) -> str | None:
+    """מבקר 569 (RRRRRRRRRRRR): DLR «Blocked» של InforU = הנמען חסם — לא מספר שגוי (כמו 019 קוד 201 ⇒ blocked)."""
+    for k, v in fields.items():
+        if k.lower() in ("statustext", "statusdescription", "status", "deliverystatus") and \
+                isinstance(v, str) and v.strip().lower() in ("blocked", "block", "blacklisted", "blacklist"):
+            return "blocked"
+    return None
+
+
 def parse_inforu_dlr(fields: dict[str, Any]) -> tuple[str, str, str]:
     """דוח מסירה של InforU (גיבוי) ⇒ (מזהה אצל InforU, המזהה שלנו מ-CustomerMessageId, מצב).
 

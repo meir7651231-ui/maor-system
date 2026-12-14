@@ -10,6 +10,7 @@ InforU נרשם `delivery_category='recipient'` והכרטיס אומר «ה-SMS
 (`delivery_report("inforu", pid, st)` בלי category). תיקון מוצע: קטגוריה מהמילה (blocked ⇒ blocked) ומעבר ל-
 `delivery_report(..., category=...)`.
 """
+
 import pytest
 
 from app.inforu_mock import InforUMock
@@ -27,10 +28,17 @@ def test_control_failed_is_recipient_card(api, svc, via_backup):  # noqa: F811
     assert c is not None and "לבדוק את המספר" in c["body"]
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRR: InforU «Blocked» ⇒ קטגוריה recipient + «לבדוק את המספר»")
 def test_blocked_is_not_wrong_number(api, svc, via_backup):  # noqa: F811
     api.post(URL, content=InforUMock.dlr(via_backup["provider_id"], "Blocked"))
     cat = svc.db.one("SELECT delivery_category FROM messages WHERE id=?", (via_backup["id"],))[0]
     c = _card(svc, via_backup["customer_id"])
     assert c is not None
     assert cat == "blocked" and "לבדוק את המספר" not in c["body"]
+
+
+@pytest.mark.parametrize("f,want", [({"Status": "Blocked"}, "blocked"), ({"StatusText": "blacklisted"}, "blocked"),
+                                    ({"Status": "Failed"}, None), ({"Status": "Delivered"}, None)])
+def test_inforu_dlr_category(f, want):
+    """גבי backend (14.12): הקטגוריה נגזרת ממילת הסטטוס."""
+    from app.integrations.sms import inforu_dlr_category
+    assert inforu_dlr_category(f) == want
