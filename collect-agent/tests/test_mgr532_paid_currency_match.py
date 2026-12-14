@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 from dataclasses import replace
 
 import pytest
@@ -90,5 +91,6 @@ def test_mixed_currency_ctx_amount_in_its_currency():
 
 def test_source_guard_respond_passes_debt_currency():
     src = inspect.getsource(c)
-    assert "extract_paid_in_debt(t, tuple(i.currency for i in ctx.invoices)" in src   # מנהל 534 (YY)
+    # מנהל 534 (YY); מבקר 550: הטקסט עם מספרי-חשבוניות ממוסכים (t_amt) — אותה העברת מטבעות החוב
+    assert re.search(r"extract_paid_in_debt\(t(?:_amt)?, tuple\(i\.currency for i in ctx\.invoices\)", src)
     assert "def foreign(" in inspect.getsource(c.extract_paid_amount)

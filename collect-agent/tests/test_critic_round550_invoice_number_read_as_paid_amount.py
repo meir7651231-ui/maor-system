@@ -38,14 +38,28 @@ def test_control_paid_all():
     assert _r("שילמתי את הכל").paid_agorot == 200000
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZ: open-invoice number read as paid amount (550)")
 @pytest.mark.parametrize("text", ["שילמתי את 1002", "שילמתי 1001 ו-1002", "paid 1002 and 1003"])
 def test_invoice_number_not_amount(text):
     r = _r(text)
     assert r.paid_agorot not in (100100, 100200, 100300), (text, r.paid_agorot)
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZ: «invoice 1002» claim recorded as the whole debt (550)")
 @pytest.mark.parametrize("text", ["שילמתי את חשבונית 1002", "I paid invoice 1002"])
 def test_named_invoice_not_whole_debt(text):
     assert "ששילם/ה 2,000 ₪" not in _r(text).owner_summary
+
+
+@pytest.mark.parametrize("text", ["שילמתי את חשבונית 1002", "I paid invoice 1002", "שילמתי את 1002"])
+def test_named_invoice_amount_in_summary(text):
+    """גבי backend (14.12): החשבונית שנקבה ⇒ הסכום שלה (300 ₪) + מספרה בכרטיס."""
+    r = _r(text)
+    assert r.paid_agorot == 30000 and "חשבונית 1002" in r.owner_summary, (text, r.owner_summary)
+
+
+def test_two_invoices_sum():
+    assert _r("paid 1002 and 1003").paid_agorot == 80000
+
+
+@pytest.mark.parametrize("text,amt", [("שילמתי 1002 ₪", 100200), ("שילמתי ₪1002", 100200), ("שילמתי 300", 30000)])
+def test_control_currency_marked_stays_amount(text, amt):
+    assert _r(text).paid_agorot == amt

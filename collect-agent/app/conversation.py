@@ -3009,6 +3009,33 @@ def _cur_at(t: str, s: int, e: int) -> str | None:
     return _cur_kind(_CUR_AFTER_RX.match(t, e))
 
 
+_INV_WORD_BEFORE = re.compile(r"(?:חשבונית|חשבוניות|חש['׳]?|מס['׳]?|מספר|invoices?|inv\.?|no\.?|#)\s*(?:מס['׳]?\s*|מספר\s*|no\.?\s*|#\s*)?$", re.I)
+_CUR_NEAR = re.compile(r"^\s*(?:₪|ש[\"״]?ח|שקל|nis\b|ils\b|\$|usd\b|dollars?\b|דולר|€|eur\b|יורו|אל[פף]|k\b)", re.I)
+
+
+def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
+    """מבקר 550 (ZZZZZZZZZZZ): מספרים בהודעה שהם מספרי חשבוניות פתוחות ⇒ מוסרים לפני קריאת הסכום.
+    מספר עם מטבע צמוד («1002 ₪») נשאר סכום; מספר קצר (<4 ספרות) נחשב חשבונית רק עם «חשבונית/invoice/#» לפניו."""
+    by_num = {re.sub(r"\D", "", i.number): i for i in invoices or () if re.fullmatch(r"\D{0,4}\d+", i.number or "")}
+    by_num.pop("", None)
+    if not by_num:
+        return t, []
+    refs: list = []
+    out, last = [], 0
+    for m in re.finditer(r"(?<![\d.,])\d+(?![\d.,]*\d)", t):
+        inv = by_num.get(m.group())
+        if inv is None or _CUR_NEAR.match(t[m.end():]) or re.search(r"[₪$€]\s*$", t[:m.start()]):
+            continue
+        if len(m.group()) < 4 and not _INV_WORD_BEFORE.search(t[:m.start()]):
+            continue
+        out.append(t[last:m.start()] + " ")
+        last = m.end()
+        if inv not in refs:
+            refs.append(inv)
+    out.append(t[last:])
+    return "".join(out), refs
+
+
 def extract_paid_in_debt(t: str, currencies: tuple[str, ...]) -> tuple[int | None, str]:
     """מבקר 340 YY: הסכום ששולם + המטבע שלו, מול חוב שעשוי להיות מעורב (₪ + $).
     חוב במטבע יחיד ⇒ בדיוק extract_paid_amount. חוב מעורב: הלקוח ציין מטבע אחד מבין מטבעות החוב שאינו שקל
@@ -6506,7 +6533,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         actions.append("לבדוק את הטענה ולחזור ללקוח אישית")
         state = State.AWAITING_OWNER
     elif primary == Intent.PAID_CLAIM:
-        paid, pcur = extract_paid_in_debt(t, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
+        # מבקר 550 (ZZZZZZZZZZZ): מספר של חשבונית פתוחה («שילמתי את 1002», «invoice 1002») אינו סכום ⇒ ממסכים אותו;
+        # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
+        t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
+        paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
+        if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
+            paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
@@ -6562,7 +6594,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         elif partial:
             tags.append("partial")
             got = f" ({fmt_amount(paid, pcur)})" if paid else ""
-            if ctx.mixed_currency and paid:
+            if inv_refs and paid == sum(i.amount_agorot for i in inv_refs):   # מבקר 550: החשבונית שנקבה
+                got = f" ({fmt_amount(paid, pcur)} — חשבונית {', '.join(i.number for i in inv_refs)})"
+            elif ctx.mixed_currency and paid:
                 # מבקר 341 AAA: שני מטבעות בהודעה ⇒ שני הסכומים בתצוגה («500 ₪ + $300»), לא רק הראשון
                 parts = extract_paid_parts(t, tuple(i.currency for i in ctx.invoices))
                 if len(parts) > 1:
