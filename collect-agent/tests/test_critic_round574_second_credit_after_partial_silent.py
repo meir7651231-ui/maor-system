@@ -10,7 +10,6 @@ e.certain = 0` ⇒ התזכורת יוצאת על היתרה המלאה, בלי 
 app/greeninvoice.py → `net_credits` (`review.append((d, "credit_after_partial"))`) ; app/service.py →
 `_hold_customer_for_credit` (מפתח לפי מזהי ה-review). תיקון מוצע: לרשום את מזהה הזיכוי (או זוג חוב+זיכוי) במפתח.
 """
-import pytest
 
 from tests.test_credit_all_sources import _cid, _icount, _notes, _reminder_for
 
@@ -38,7 +37,6 @@ def test_control_resume_after_review_sends_owner_decision(clock):
     assert svc._reminder(rid2)["status"].startswith("sent") and len(_notes(svc)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWW: זיכוי שני על חוב «נסגר חלקית» ⇒ אותו מפתח ⇒ בלי השהיה ובלי התראה")
 def test_second_new_credit_holds_again(clock):
     svc, m, cid = _reviewed_first_credit(clock)
     rid2 = _reminder_for(svc, DEAL)

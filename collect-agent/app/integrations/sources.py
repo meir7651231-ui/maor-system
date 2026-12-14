@@ -86,7 +86,7 @@ def credits_on_doc(credits: Iterable[Invoice], doc: Invoice | str) -> int:
             # מבקר 570 (SSSSSSSSSSSS): אותו כלל כמו net_credits — היתרה כבר ירדה (amount < gross, אולי הזיכוי כבר
             # נכלל) ⇒ לא מקזזים בעיוורון; בדיקת בעל העסק
             if not isinstance(doc, str) and doc.gross_agorot and doc.amount_agorot < doc.gross_agorot:
-                unsure.append((doc, "credit_after_partial"))
+                unsure.append((c, "credit_after_partial"))   # מבקר 574: פריט = הזיכוי ⇒ זיכוי חדש = התראה חדשה
             else:
                 total += c.amount_agorot
         elif doc_id in links:

@@ -299,7 +299,7 @@ def net_credits(debts: list[Invoice], credits: list[Invoice],
             continue
         d = by_id[hit[0]]
         if d.gross_agorot and d.amount_agorot < d.gross_agorot:
-            review.append((d, "credit_after_partial"))
+            review.append((c, "credit_after_partial"))   # מבקר 574 · WWWWWWWWWWWW: הזיכוי, לא החוב (מפתח ההתראה)
             continue
         credit_on[d.external_id] = credit_on.get(d.external_id, 0) + c.amount_agorot
     # קבלות: מקושרת לחוב פתוח ⇒ review (שולם, המסמך לא נסגר). לא מקושרת, אבל אותו לקוח ואותו
