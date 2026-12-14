@@ -14,8 +14,6 @@ app/restore_guard.py → `revocations_apply`.
 """
 from __future__ import annotations
 
-import pytest
-
 from app.backup import create_backup, restore_backup
 from app.db import DB
 from app.users import Users
@@ -53,7 +51,6 @@ def test_control_live_reactivate_is_staff(tmp_path, clock):
     assert db.one("SELECT role FROM users WHERE id=?", (bid,))["role"] == "staff"
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEE: השבתה+הפעלה-מחדש (⇒ staff) לא נרשמת כהורדה ⇒ שחזור מחזיר owner")
 def test_reactivated_former_owner_stays_staff_after_restore(tmp_path, clock):
     db, u, box, out, bid = _two_owners(tmp_path, clock)
     u.deactivate_id(bid, actor="user:1")
@@ -61,3 +58,25 @@ def test_reactivated_former_owner_stays_staff_after_restore(tmp_path, clock):
     row = _b_after_restore(tmp_path, clock, box, out)
     assert row["active"] == 1
     assert row["role"] == "staff"
+
+
+def test_reactivated_staff_not_marked_demoted(tmp_path, clock):
+    """גבי backend 14.12: עובד/ת רגיל/ה שהושבת/ה והופעל/ה — אין `user_demote` (לא הייתה הורדה)."""
+    from app import restore_guard
+    db, u, box, out, bid = _two_owners(tmp_path, clock)
+    u.create("s@s.example", "ס", PW, role="staff")
+    sid = db.one("SELECT id FROM users WHERE email='s@s.example'")["id"]
+    u.deactivate_id(sid, actor="user:1")
+    u.reactivate_id(sid, actor="user:1")
+    k = restore_guard.user_key("s@s.example")
+    assert not [r for r in restore_guard.revocations_read() if r["key"] == k and r["kind"] == "user_demote"]
+
+
+def test_reactivated_then_promoted_again_is_owner_after_restore(tmp_path, clock):
+    """קידום מחדש אחרי ההפעלה (user_promote אחרון) ⇒ owner גם אחרי שחזור — המצב האחרון ביומן קובע."""
+    db, u, box, out, bid = _two_owners(tmp_path, clock)
+    u.deactivate_id(bid, actor="user:1")
+    u.reactivate_id(bid, actor="user:1")
+    u.set_role_id(bid, "owner", actor="user:1")
+    row = _b_after_restore(tmp_path, clock, box, out)
+    assert row["active"] == 1 and row["role"] == "owner"

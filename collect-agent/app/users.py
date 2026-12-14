@@ -323,6 +323,10 @@ class Users:
         if not self.db.update("UPDATE users SET active=1, role='staff' WHERE id=? AND active=0", (u["id"],)):
             return {"name": u["name"], "was_active": True}
         self._audit(actor, "team_reactivated", {"user": u["id"], "role": "staff"})
+        if u["role"] == "owner":
+            # מבקר 555 EEEEEEEEEEEE 🔴: בעלים לשעבר חוזר/ת **כעובד/ת** — זו הורדה בפועל. בלי `user_demote` ביומן,
+            # שחזור גיבוי מלפני ההשבתה החזיר את B כבעלים פעיל/ה (יכול/ה לשחרר עצירת שחזור), בלי שום סימן.
+            self._revoke("user_demote", u["email"], actor, u["id"])
         self._revoke("user_on", u["email"], actor, u["id"])
         return {"name": u["name"], "was_active": False}
 
