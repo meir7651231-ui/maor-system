@@ -40,7 +40,7 @@ import httpx
 from ..config import SafetyError
 from ..greeninvoice import TYPE_CREDIT, Invoice, Netting, _to_agorot, net_credits
 from ..jsonsafe import loads_obj
-from .base import IntegrationError, ProviderError, classify_status, guard_transport, jstr, safe_map
+from .base import IntegrationError, ProviderError, classify_status, ext_id, guard_transport, jstr, safe_map
 from .sources import CreditAmbiguous, due_or_estimate, parse_il_date
 
 RIVHIT_BASE = "https://api.rivhit.co.il/online/RivhitOnlineAPI.svc"
@@ -87,7 +87,7 @@ def map_rivhit_open_doc(d: dict[str, Any], customer: dict[str, Any] | None = Non
         currency="ILS",
         issued=issued,
         due=due,
-        client_external_id=f"{PREFIX}{cid}" if cid not in (None, "", 0) else "",
+        client_external_id=f"{PREFIX}{ext_id(cid)}" if ext_id(cid) else "",   # מבקר 567: "0" ⇒ אין מזהה
         client_name=name,
         client_phone=str(c.get("phone") or c.get("phone2") or ""),
         client_email=str(c.get("email") or ""),
@@ -162,7 +162,7 @@ class RivhitClient:
         for d in self._open_docs():
             cid = d.get("customer_id")
             inv = safe_map(self, map_rivhit_open_doc, d,
-                           self._customer(cid) if cid not in (None, "", 0) else None)
+                           self._customer(cid) if ext_id(cid) else None)
             if inv is not None and inv.amount_agorot > 0:
                 yield inv
 
@@ -173,7 +173,7 @@ class RivhitClient:
         debts, credits = [], []
         for d in self._open_docs():
             cid = d.get("customer_id")
-            c = self._customer(cid) if cid not in (None, "", 0) else None
+            c = self._customer(cid) if ext_id(cid) else None
             if is_rivhit_credit(d):
                 cr = safe_map(self, map_rivhit_credit, d, c)
                 if cr is not None:

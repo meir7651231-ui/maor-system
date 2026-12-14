@@ -42,7 +42,16 @@ import httpx
 from ..config import SafetyError
 from ..greeninvoice import TYPE_CREDIT, Invoice, Netting, _to_agorot, net_credits
 from ..jsonsafe import loads_obj
-from .base import IntegrationError, ProviderError, classify_status, guard_transport, jstr, parse_currency, safe_map
+from .base import (
+    IntegrationError,
+    ProviderError,
+    classify_status,
+    ext_id,
+    guard_transport,
+    jstr,
+    parse_currency,
+    safe_map,
+)
 from .sources import credits_on_doc, due_or_estimate, parse_il_date
 
 ICOUNT_BASE = "https://api.icount.co.il/api/v3.php"
@@ -108,7 +117,8 @@ def map_icount_doc(d: dict[str, Any]) -> Invoice:
         currency=parse_currency(d.get("currency_code") or d.get("currency")),
         issued=issued,
         due=due,
-        client_external_id=f"{PREFIX}{d['client_id']}" if d.get("client_id") else "",
+        # מבקר 567: "0" (מחרוזת, לקוח מזדמן) ⇒ אין מזהה — לא `icount:0` משותף לכולם
+        client_external_id=f"{PREFIX}{ext_id(d.get('client_id'))}" if ext_id(d.get("client_id")) else "",
         client_name=str(d.get("client_name") or ""),
         client_phone=str(phone),
         client_email=str(email),
@@ -207,7 +217,7 @@ class ICountClient:
         """doc_info לא כולל טלפון/מייל של הלקוח (לפי התיעוד) ⇒ משלימים מ-client/info, במטמון."""
         has = d.get("client_email") or d.get("email") or d.get("client_mobile") \
             or d.get("client_phone") or d.get("mobile") or d.get("phone")
-        if has or not d.get("client_id") or self._http is None:
+        if has or not ext_id(d.get("client_id")) or self._http is None:
             return d
         ci = self._client_info(str(d["client_id"]))
         return {**d, "client_email": ci.get("email") or "",
