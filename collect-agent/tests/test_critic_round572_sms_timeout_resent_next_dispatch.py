@@ -12,7 +12,6 @@
 + כרטיס (כמו `_recover_stuck_sends`), או לפחות מפתח idempotency יציב לתזכורת.
 """
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 from app.channels import DryRunSender
@@ -52,7 +51,6 @@ def test_control_certain_failure_503_retries(svc, fake_gi):
     assert len(calls) == 2 and st == "sent_dry_run"      # 503 = לא נשלח ⇒ ניסיון חוזר תקין
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUU: timeout («ייתכן שנשלח») ⇒ approved ⇒ נשלח שוב בסבב הבא")
 def test_timeout_is_not_resent_automatically(svc, fake_gi):
     calls, st = _setup(svc, fake_gi, httpx.ReadTimeout)
     assert len(calls) == 1 and st == "send_unknown"

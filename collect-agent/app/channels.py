@@ -215,6 +215,9 @@ class DryRunSender:
                                                for a in rep.attempts))
             err.sms_account_blocked = err.sms_provider_outage and any(getattr(a, "account", False)
                                                                       for a in rep.attempts)
+            # מבקר 572 · UUUUUUUUUUUU: timeout = «ייתכן שנשלח» (רק התשובה אבדה) — לא כשל ודאי. השירות לא משחרר
+            # ל-approved (אחרת הסבב הבא שולח שוב) אלא מסמן send_unknown + כרטיס לבעל העסק.
+            err.maybe_sent = any(not a.ok and "Timeout" in (a.error or "") for a in rep.attempts)
             raise err
         self.sent.append(rec)
         # לקישור דוח מסירה (DLR) שיגיע מהספק אל ההודעה שלנו

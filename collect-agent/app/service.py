@@ -5061,6 +5061,7 @@ class CollectService:
                     continue   # critic סבב 39: ריצה אחרת כבר תפסה אותה (אין שליחה כפולה במקביל)
                 ids = []
                 failed = False
+                maybe_pend: list[int] = []   # מבקר 572: timeout ⇒ ייתכן שיצאה
                 gated: set[str] = set()
                 stopped = None
                 for n, msg in enumerate(msgs):
@@ -5081,7 +5082,10 @@ class CollectService:
                         mid = self.sender.send(msg)
                     except IntegrationError as e:
                         # כל ספקי הערוץ נכשלו (019 ⇒ InforU) ⇒ לא מסמנים "נשלח" ⇒ ננסה בסבב הבא
-                        self._log_out_abort(pend)
+                        if getattr(e, "maybe_sent", False):
+                            maybe_pend.append(pend)   # מבקר 572: שורת ה«בדרך» נשמרת לפירוט בכרטיס
+                        else:
+                            self._log_out_abort(pend)
                         self.note_sms_failure(e)
                         self.audit("system", "send_failed", {"reminder": r["id"],
                                                              "channel": msg.channel,
@@ -5090,6 +5094,15 @@ class CollectService:
                         continue
                     ids.append(mid)
                     self._log_out(cust["id"], msg, mid, now, pend)
+                if failed and not ids and maybe_pend:
+                    # מבקר 572 · UUUUUUUUUUUU: timeout («ייתכן שנשלח») ⇒ לא משחררים ל-approved (הסבב הבא היה שולח
+                    # שוב — כפילות ללקוח) אלא send_unknown + כרטיס «לא תישלח שוב אוטומטית», כמו _recover_stuck_sends.
+                    if self.db.update("UPDATE reminders SET status='send_unknown' WHERE id=? AND status='sending'",
+                                      (r["id"],)) == 1:
+                        self._open_send_unknown_card(r["id"], now)
+                    continue
+                for pend_id in maybe_pend:
+                    self._log_out_abort(pend_id)   # הודעה אחרת של אותה תזכורת יצאה בוודאות ⇒ נספרת כנשלחה
                 if failed and not ids:
                     # שום הודעה לא יצאה ⇒ משחררים את התפיסה, וננסה בסבב הבא.
                     # מנהל 471: מותנה ב-sending. אם בינתיים _recover_stuck_sends סימן send_unknown ופתח לבעל העסק
@@ -5709,15 +5722,19 @@ class CollectService:
             if self.db.update("UPDATE reminders SET status='send_unknown' WHERE id=? AND status='sending'",
                               (r["id"],)) != 1:
                 continue
-            inv = self._invoice(self._reminder(r["id"])["invoice_id"])
-            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                      "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
-                      (inv["customer_id"] if inv else None,
-                       f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע. ייתכן שחלק "
-                       "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
-                       + self.send_cut_detail(f"sendref:r{r['id']}"),
-                       f"sendunk:{r['id']}", _iso(now)))
-            self.audit("system", "send_unknown", {"reminder": r["id"]})
+            self._open_send_unknown_card(r["id"], now)
+
+    def _open_send_unknown_card(self, rid: int, now: datetime) -> None:
+        """כרטיס «נקטעה, ייתכן שיצאה — לא תישלח שוב אוטומטית» (תקיעה / timeout אצל הספק — מבקר 572)."""
+        inv = self._invoice(self._reminder(rid)["invoice_id"])
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                  "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
+                  (inv["customer_id"] if inv else None,
+                   f"שליחת תזכורת לחשבונית {inv['number'] if inv else ''} נקטעה באמצע. ייתכן שחלק "
+                   "מההודעות יצא — היא לא תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                   + self.send_cut_detail(f"sendref:r{rid}"),
+                   f"sendunk:{rid}", _iso(now)))
+        self.audit("system", "send_unknown", {"reminder": rid})
 
     @staticmethod
     def _reminder_messages(payload) -> list[Message] | None:
