@@ -527,12 +527,26 @@ def collected_of(row) -> int:
 
 
 CANCELLED_STATUSES = frozenset({3, 4})   # GI: 3 מבטל · 4 מבוטל; iCount is_cancelled ⇒ 4 (מיפוי המחבר)
+NOT_COLLECTED_REASONS = ("cancelled", "unverified", "moved")   # close_reason שאינו «נגבה»
+
+
+def moved_at_source(doc, external_id: str) -> bool:
+    """מבקר 576: המקור החזיר את המסמך **במזהה אחר** (רווחית: הלקוח חלק מהמזהה) ופתוח ⇒ עבר לקוח, לא שולם."""
+    return doc is not None and doc.external_id != external_id and doc.status == 0 and doc.amount_agorot > 0
+
+
+def _refresh_close_why(doc, external_id: str) -> str | None:
+    """סיבת סגירה ברענון: בוטלה במקור ⇒ cancelled (מנהל 496); עברה ללקוח אחר ⇒ moved (מבקר 576); אחרת ⇒ «שולם»."""
+    if doc is not None and doc.status in CANCELLED_STATUSES:
+        return "cancelled"
+    return "moved" if moved_at_source(doc, external_id) else None
 
 
 def is_cancelled_close(row) -> bool:
     """מנהל 496: שורת חשבונית סגורה שבוטלה במקור. שורה בלי העמודה (שאילתה ישנה) ⇒ False (ביט-זהה)."""
     try:
-        return row["close_reason"] in ("cancelled", "unverified")   # מבקר 558: unverified גם לא «נגבה»
+        # מבקר 558: unverified גם לא «נגבה»; מבקר 576: moved (המסמך עבר ללקוח אחר במקור) — החוב לא שולם
+        return row["close_reason"] in NOT_COLLECTED_REASONS
     except (KeyError, IndexError):
         return False
 
@@ -1555,14 +1569,15 @@ class CollectService:
         self._credited_full = set()
         ext_of = {row["id"]: row["external_id"] for row in base}
         credited = {iid for iid in gone if ext_of.get(iid) in credited_full}
-        cancelled, still_open, unverified = self._cancelled_at_source(
-            [iid for iid in gone if iid not in credited]) if source != "csv" else (set(), set(), set())
+        cancelled, still_open, unverified, moved = self._cancelled_at_source(
+            [iid for iid in gone if iid not in credited]) if source != "csv" else (set(), set(), set(), set())
         for iid in gone:
             if iid in still_open:
                 continue   # מבקר 559 (IIIIIIIIIIII): המקור אומר «פתוחה» — החיפוש החסיר אותה, היא לא שולמה
             # מנהל 482 (המשך 477): «שולם» של בעל העסק בין ה-SELECT לסגירה ⇒ closed_at שלו לא נדרס ולא נספר פעמיים
             # מבקר 560: זוכתה במלואה ⇒ cancelled; מבקר 558: מעבר לתקרת הבדיקה ⇒ unverified (לא נספרת «נגבה»)
-            reason = "cancelled" if iid in cancelled or iid in credited else "unverified" if iid in unverified else None
+            reason = "cancelled" if iid in cancelled or iid in credited else "unverified" if iid in unverified \
+                else "moved" if iid in moved else None   # מבקר 576: עבר ללקוח אחר במקור ⇒ לא «נגבה»
             if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
                               "WHERE id=? AND status='open'", (now, reason, iid)):
                 closed += 1
@@ -1592,7 +1607,7 @@ class CollectService:
     # ⇒ close_reason='unverified' (לא «נגבה»), לא «שולם» בשקט.
     CANCEL_CHECK_MAX = 500
 
-    def _cancelled_at_source(self, gone: list[int]) -> tuple[set[int], set[int], set[int]]:
+    def _cancelled_at_source(self, gone: list[int]) -> tuple[set[int], set[int], set[int], set[int]]:
         """מנהל 496 (מבקר 310🟡 R): חשבונית שנעלמה מחיפוש הפתוחות — שולמה, או **בוטלה** במקור (GI status 4,
         iCount is_cancelled). החיפוש לא מבחין, ולכן בוטלה נספרה «נגבה» ו«שיעור החזר» דיווח הכנסה שלא הייתה.
         שואלים את המקור על כל נעלמת (`get_document`): סטטוס 3/4 ⇒ 'cancelled'. כשל/404/מקור בלי get_document ⇒
@@ -1601,9 +1616,10 @@ class CollectService:
         # מבקר 558 (HHHHHHHHHHHH): מעבר לתקרה ⇒ «לא נבדקה» (unverified) — נסגרת אבל לא נספרת «נגבה».
         get = getattr(self.gi, "get_document", None) if self.gi is not None else None
         if get is None or not gone:
-            return set(), set(), set()
+            return set(), set(), set(), set()
         out: set[int] = set()
         still_open: set[int] = set()
+        moved: set[int] = set()   # מבקר 576
         unverified = set(gone[self.CANCEL_CHECK_MAX:])
         for iid in gone[: self.CANCEL_CHECK_MAX]:
             row = self.db.one("SELECT external_id FROM invoices WHERE id=?", (iid,))
@@ -1620,10 +1636,12 @@ class CollectService:
                 continue
             if doc is not None and getattr(doc, "status", 0) in CANCELLED_STATUSES:
                 out.add(iid)
+            elif moved_at_source(doc, row["external_id"]):
+                moved.add(iid)
             elif getattr(self, "_sync_verify_open", False) and doc is not None and getattr(doc, "status", None) == 0 \
                     and (getattr(doc, "amount_agorot", 0) or 0) > 0:
                 still_open.add(iid)
-        return out, still_open, unverified
+        return out, still_open, unverified, moved
 
     def _flag_csv_unmatched(self, provider: str, seen: set) -> int:
         """מנהל 493 (מבקר 309🟠 P): מעבר CSV ⇒ API. חשבונית פתוחה מהקובץ שהמקור החדש לא מכיר **לא נסגרת** (היא לא
@@ -5900,9 +5918,9 @@ class CollectService:
             # בעל העסק מכריע בכרטיס. מסמך שנמצא ונסגר במקור (שולם באמת, מאומת) — נסגר כרגיל.
             self._mark_refresh_failed(r, "refresh_failed", "mass_vanish_hold")
             return "failed"
-        if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
+        if doc is None or doc.status != 0 or doc.amount_agorot <= 0 or moved_at_source(doc, inv["external_id"]):
             # מנהל 482: הרענון יוצא לרשת; «שולם» של בעל העסק בינתיים ⇒ closed_at/owner_paid_at שלו נשמרים
-            why = "cancelled" if doc is not None and doc.status in CANCELLED_STATUSES else None   # מנהל 496
+            why = _refresh_close_why(doc, inv["external_id"])   # מנהל 496 · מבקר 576
             if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
                               "WHERE id=? AND status='open'",
                               (_iso(self.clock()), why, inv["id"])):   # critic 157
@@ -5964,8 +5982,8 @@ class CollectService:
             doc = self.gi.get_document(inv["external_id"])
         except KeyError:
             return None
-        if doc.status != 0 or doc.amount_agorot <= 0:
-            return doc
+        if doc.status != 0 or doc.amount_agorot <= 0 or moved_at_source(doc, inv["external_id"]):
+            return doc   # מבקר 576: עבר ללקוח אחר ⇒ לא שולחים על המזהה הישן (הקורא סוגר 'moved')
         credits_for = getattr(self.gi, "credits_for", None)
         if credits_for is None:
             raise IntegrationError(f"credits_unverifiable: {source_provider(self.gi)}")
@@ -6012,8 +6030,8 @@ class CollectService:
                 # מנהל 417 (ביקורת 250🟠): כמו ב-_refresh_invoice — 404 על חשבונית מוחזקת אינו «שולם»
                 self.audit("system", "refresh_failed", {"invoice": inv["id"], "error": "mass_vanish_hold"})
                 return False
-            if doc is None or doc.status != 0 or doc.amount_agorot <= 0:
-                why = "cancelled" if doc is not None and doc.status in CANCELLED_STATUSES else None   # מנהל 496
+            if doc is None or doc.status != 0 or doc.amount_agorot <= 0 or moved_at_source(doc, inv["external_id"]):
+                why = _refresh_close_why(doc, inv["external_id"])   # מנהל 496 · מבקר 576
                 self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
                                "WHERE id=? AND status='open'",
                                (_iso(self.clock()), why, inv["id"]))   # critic 157 · מנהל 482: מותנה

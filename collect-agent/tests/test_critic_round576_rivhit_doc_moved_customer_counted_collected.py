@@ -11,7 +11,6 @@
 הלקוח הישן). תיקון מוצע: מזהה לפי `document_type:document_number` (או ב-get_document חיפוש בלי customer_id ⇒ «עבר»,
 לא «שולם»).
 """
-import pytest
 
 from tests.test_credit_all_sources import _open, _rivhit
 
@@ -30,11 +29,25 @@ def test_control_really_paid_is_collected(clock):
     assert svc.dashboard()["totals"]["collected_agorot"] == 220_000
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYY: מסמך שעבר לקוח ברווחית ⇒ הישן נסגר «נגבה» 2,200")
 def test_moved_doc_is_not_collected(clock):
     svc, m = _rivhit(clock)
     svc.sync()
     _move_7001_to_22(m)
     svc.sync()
     assert "rivhit:22:1:7001" in _open(svc)          # החוב עדיין פתוח (אצל הלקוח החדש)
+    assert svc.dashboard()["totals"]["collected_agorot"] == 0
+
+
+def test_moved_before_send_not_sent_to_old_customer(clock):
+    """גבי backend (14.12): אותו מעבר ברענון שלפני שליחה ⇒ התזכורת לשירה לא יוצאת, נסגרת 'moved' (לא «נגבה»)."""
+    from tests.test_credit_all_sources import _reminder_for
+    svc, m = _rivhit(clock)
+    svc.sync()
+    rid = _reminder_for(svc, "rivhit:21:1:7001")
+    svc.approve(rid)
+    _move_7001_to_22(m)
+    svc.dispatch()
+    assert not svc._reminder(rid)["status"].startswith("sent")
+    row = svc.db.one("SELECT status, close_reason FROM invoices WHERE external_id='rivhit:21:1:7001'")
+    assert tuple(row) == ("closed", "moved")
     assert svc.dashboard()["totals"]["collected_agorot"] == 0

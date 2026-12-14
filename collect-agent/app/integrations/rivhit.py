@@ -214,6 +214,13 @@ class RivhitClient:
             if _int(d.get("document_number")) == dnum and \
                     _int(d.get("document_type")) in (dtype, None) and not is_rivhit_credit(d):
                 return map_rivhit_open_doc(d, self._customer(cid))
+        # מבקר 576 · YYYYYYYYYYYY: הלקוח הוא חלק מהמזהה ⇒ חשבונית שהועברה ללקוח אחר «נעלמת» אצל הישן. לפני «שולם» —
+        # מחפשים את אותו מסמך אצל כל הלקוחות; נמצא אצל אחר ⇒ מחזירים אותו (במזהה החדש) = «עבר», לא «שולם».
+        for d in self._open_docs(document_type=dtype):
+            other = d.get("customer_id")
+            if _int(d.get("document_number")) == dnum and _int(d.get("document_type")) in (dtype, None) \
+                    and not is_rivhit_credit(d) and ext_id(other) and _int(other) != cid:
+                return map_rivhit_open_doc(d, self._customer(other))
         return Invoice(external_id=external_id, number=str(dnum), doc_type=0, amount_agorot=0,
                        currency="ILS", issued=None, due=None,
                        client_external_id=f"{PREFIX}{cid}", client_name="", client_phone="",
