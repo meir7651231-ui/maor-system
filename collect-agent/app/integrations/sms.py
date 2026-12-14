@@ -265,11 +265,15 @@ def parse_019_dlr(fields: dict[str, str]) -> tuple[str, str]:
     return pid, st
 
 
+# מבקר 573 · VVVVVVVVVVVV: מקור אמת אחד למילות החסימה — גם הקטגוריה (blocked) וגם המצב (failed) של parse_inforu_dlr
+_INFORU_BLOCK_WORDS = frozenset({"blocked", "block", "blacklisted", "blacklist"})
+
+
 def inforu_dlr_category(fields: dict[str, Any]) -> str | None:
     """מבקר 569 (RRRRRRRRRRRR): DLR «Blocked» של InforU = הנמען חסם — לא מספר שגוי (כמו 019 קוד 201 ⇒ blocked)."""
     for k, v in fields.items():
         if k.lower() in ("statustext", "statusdescription", "status", "deliverystatus") and \
-                isinstance(v, str) and v.strip().lower() in ("blocked", "block", "blacklisted", "blacklist"):
+                isinstance(v, str) and v.strip().lower() in _INFORU_BLOCK_WORDS:
             return "blocked"
     return None
 
@@ -290,7 +294,7 @@ def parse_inforu_dlr(fields: dict[str, Any]) -> tuple[str, str, str]:
     raw = pick("StatusText", "StatusDescription", "Status", "DeliveryStatus").lower()
     if raw in _DLR_DELIVERED:
         st = "delivered"
-    elif raw in _DLR_FAILED:
+    elif raw in _DLR_FAILED or raw in _INFORU_BLOCK_WORDS:
         st = "failed"
     elif raw in _DLR_PENDING:
         st = "pending"

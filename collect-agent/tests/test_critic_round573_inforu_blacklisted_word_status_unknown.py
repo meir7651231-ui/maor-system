@@ -28,7 +28,6 @@ def test_control_blocked_word_fixed(api, svc, via_backup):  # noqa: F811
     assert (st, cat) == ("failed", "blocked") and card is not None
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVV: Blacklisted/Block ⇒ unknown ⇒ בלי כרטיס")
 @pytest.mark.parametrize("word", ["Blacklisted", "Block", "blacklist"])
 def test_other_block_words_open_blocked_card(api, svc, via_backup, word):  # noqa: F811
     api.post(URL, content=InforUMock.dlr(via_backup["provider_id"], word))
