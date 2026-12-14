@@ -2560,6 +2560,8 @@ class CollectService:
             res.invoices[:] = [fix(i) for i in res.invoices]
             res.credits[:] = [fix(i) for i in res.credits]
             res.closed[:] = [found.get(n, n) for n in res.closed]
+            # מבקר 579 · BBBBBBBBBBBBB: גם רשימת המבוטלים — אחרת «123 מבוטל» סוגר את «0123» כ«נגבה»
+            res.cancelled[:] = [found.get(n, n) for n in res.cancelled]
         return dict(sorted(found.items()))
 
     def _csv_alias_same_customer(self, inv: Invoice, number: str) -> bool:

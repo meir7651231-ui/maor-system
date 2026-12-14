@@ -10,8 +10,6 @@ res.cancelled`. אבל `_csv_leading_zero_aliases` (מנהל 743) ממפה לפ�
 """
 from __future__ import annotations
 
-import pytest
-
 H = "מספר חשבונית,שם לקוח,טלפון,סכום,תאריך לתשלום,סטטוס\n"
 
 
@@ -29,7 +27,6 @@ def test_control_same_number_cancelled_not_collected(svc):
     assert _csv_then(svc, "0123", "0123") == ("closed", "cancelled", 0)
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBB: alias אפס-מוביל לא משכתב res.cancelled ⇒ «נגבה»")
 def test_leading_zero_alias_cancelled_not_collected(svc):
     st, reason, collected = _csv_then(svc, "0123", "123")
     assert st == "closed"   # הכינוי עבד — החשבונית הקיימת נסגרה
