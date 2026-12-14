@@ -542,6 +542,15 @@ def _refresh_close_why(doc, external_id: str) -> str | None:
     return "moved" if moved_at_source(doc, external_id) else None
 
 
+def _audit_addr(v):
+    """מבקר 577: כתובת מייל ב-audit (הוספה-בלבד, שורד wipe) ⇒ `***@דומיין#גיבוב` — מזהה שינוי בלי PII.
+    ערך שאינו מייל (קישור/שם שולח) ⇒ כפי שהוא."""
+    if not isinstance(v, str) or "@" not in v:
+        return v
+    norm = v.strip().lower()
+    return f"***@{norm.rsplit('@', 1)[1]}#{hashlib.sha256(norm.encode()).hexdigest()[:10]}"
+
+
 def is_cancelled_close(row) -> bool:
     """מנהל 496: שורת חשבונית סגורה שבוטלה במקור. שורה בלי העמודה (שאילתה ישנה) ⇒ False (ביט-זהה)."""
     try:
@@ -1067,7 +1076,8 @@ class CollectService:
         changed = [(k, getattr(old_s, k), getattr(new, k)) for k in self._SENSITIVE_SETTINGS
                    if getattr(old_s, k) != getattr(new, k)]
         for k, a, b in changed:
-            self.audit(actor, "settings_sensitive_changed", {"field": k, "from": a, "to": b})
+            # מבקר 577 · ZZZZZZZZZZZZ: audit שורד wipe ⇒ כתובת מייל נרשמת מסוכה (דומיין + גיבוב), לא גולמית
+            self.audit(actor, "settings_sensitive_changed", {"field": k, "from": _audit_addr(a), "to": _audit_addr(b)})
         if changed:
             lines = "; ".join(f"{self._SENSITIVE_SETTINGS[k]}: «{a or '—'}» ⇒ «{b or '—'}»" for k, a, b in changed)
             # הפעלה 199: מי ששינה נשמר ב-message_id ⇒ owner_message_done לא נותן לו לסמן «טופל» בעצמו
@@ -1099,9 +1109,9 @@ class CollectService:
         try:
             mid = send(msg)
         except IntegrationError as e:
-            self.audit("system", "settings_changed_email_failed", {"to": to, "error": str(e)[:300]})
+            self.audit("system", "settings_changed_email_failed", {"to": _audit_addr(to), "error": str(e)[:300]})
             return
-        self.audit("system", "settings_changed_email_sent", {"to": to, "message": mid})
+        self.audit("system", "settings_changed_email_sent", {"to": _audit_addr(to), "message": mid})
 
     # ---------- התראת מייל לבעלים על כרטיס דחוף (מבקר סבב 99 🟡) ----------
     URGENT_EMAIL_MIN_GAP = timedelta(minutes=30)   # throttle: לכל היותר מייל אחד בחצי שעה

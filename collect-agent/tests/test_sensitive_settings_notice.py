@@ -23,7 +23,8 @@ def test_payment_link_change_is_audited_with_values_and_owner_is_told(svc):
     rows = [json.loads(a["detail"]) for a in svc.db.q("SELECT * FROM audit WHERE action='settings_sensitive_changed'")]
     by = {d["field"]: d for d in rows}
     assert by["payment_link"]["from"] == old and by["payment_link"]["to"] == NEW_LINK, rows
-    assert by["email_reply_to"]["to"] == "x@evil.example"
+    # מבקר 577: הכתובת נרשמת מסוכה (audit שורד wipe) — הדומיין נשאר לזיהוי, החלק המקומי לא
+    assert by["email_reply_to"]["to"].startswith("***@evil.example#") and "x@" not in by["email_reply_to"]["to"]
     notes = [m for m in api.get("/owner/inbox").json() if m["intent"] == "settings_changed"]
     assert len(notes) == 1, api.get("/owner/inbox").json()
     assert "קישור התשלום" in notes[0]["body"] and NEW_LINK in notes[0]["body"] and "owner" in notes[0]["body"]

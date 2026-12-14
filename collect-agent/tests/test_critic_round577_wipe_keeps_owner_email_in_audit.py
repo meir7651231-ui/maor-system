@@ -10,7 +10,6 @@
 app/wipe.py (ההבטחה «ללא PII»). תיקון מוצע: ב-audit לרשום גיבוב/מסוכה של כתובות (כמו suppressions), או לשמור את
 הערכים בטבלה שנמחקת ולהשאיר ב-audit רק הפניה.
 """
-import pytest
 
 from app.wipe import wipe_all
 
@@ -23,7 +22,6 @@ def test_control_wipe_removes_settings_table(svc):
     assert svc.db.one("SELECT COUNT(*) c FROM business_settings")["c"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZ: מייל בעל העסק נשאר ב-audit אחרי wipe (ערכי הגדרות גולמיים)")
 def test_owner_email_gone_after_wipe(svc):
     svc.update_settings({"email_reply_to": OWNER}, actor="owner")
     svc.update_settings({"payment_link": "https://www.greeninvoice.co.il/pay/other"}, actor="user:7")
