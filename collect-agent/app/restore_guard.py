@@ -128,8 +128,10 @@ def ledger_apply(conn, rows: list[dict]) -> int:
 #                             מזהה החשבונית; בלי סכום/מספר/PII
 # בשחזור — השבתות/הורדות מוחלות מחדש; סודות וזכאויות נבדקים מול היומן בזמן ריצה (verify / ingest).
 REVOCATION_ENV = "REVOCATION_LEDGER"
+#   cust_wn_lift              מבקר 554 (DDDDDDDDDDDD): בעל העסק חידש לקוחה שהוסרה מ«מספר שגוי» של זר
+#                             (מפתח = customer_key); בשחזור, הסרות wrong_number שקדמו לחידוש לא מסירות אותה שוב
 _REV_KINDS = ("user_off", "user_on", "user_demote", "user_promote", "handoff_secret", "ent_iat", "cust_hold",
-              "inv_paid", "user_creds")
+              "inv_paid", "user_creds", "cust_wn_lift")
 CREDS_STALE = "!reset-required"   # pw_hash שאף סיסמה לא תואמת (check_pw ⇒ False) — חובה `python -m app.users reset`
 
 
@@ -376,6 +378,38 @@ LEGAL_RESTORED = "עצירה משפטית שהוצבה אחרי הגיבוי —
 
 _HOLD_SEL = {True: "SELECT id, external_id, paused_reason, disputed, legal_hold FROM customers",
              False: "SELECT id, external_id, paused_reason, disputed FROM customers"}
+
+
+def wn_lifts_apply(conn, rows: list[dict], optout_rows: list[dict]) -> dict:
+    """מבקר 554 (DDDDDDDDDDDD): `ledger_apply` מסיר שוב לקוחה שבעל העסק חידש אחרי «מספר שגוי» של זר (המייל שלה נכנס
+    ליומן ההסרות יחד עם הטלפון הישן). חידוש שנרשם ביומן השלילות ⇒ אם **כל** שורות ההסרה שתואמות לכתובות הנוכחיות שלה
+    הן wrong_number שקדמו לחידוש, ויש לה לפחות כתובת נוכחית אחת שלא ביומן — opted_out חוזר ל-0 (כמו
+    `lift_wrong_number_optout`). הסרה של הלקוחה עצמה / הסרה מאוחרת יותר ⇒ נשארת מוסרת. מחזיר {wn_lifted}."""
+    from .service import CollectService  # מאוחר: service מייבא את המודול הזה
+    res = {"wn_lifted": 0}
+    lifts: dict[str, str] = {}
+    for r in rows:
+        if r.get("kind") == "cust_wn_lift" and isinstance(r.get("at"), str):
+            lifts[r["key"]] = max(lifts.get(r["key"], ""), r["at"])
+    if not lifts:
+        return res
+    by_hash: dict[tuple[str, str], list[dict]] = {}
+    for r in optout_rows:
+        by_hash.setdefault((r["channel"], r["hash"]), []).append(r)
+    for cid, ext, phone, email in conn.execute(
+            "SELECT id, external_id, phone, email FROM customers WHERE opted_out=1").fetchall():
+        at = lifts.get(customer_key(ext, cid))
+        if not at:
+            continue
+        addrs = [(ch, CollectService.addr_hash(ch, a)) for ch, a in (("sms", phone), ("email", email)) if a]
+        hits = [r for a in addrs for r in by_hash.get(a, [])]
+        clean = [a for a in addrs if a not in by_hash]
+        if not clean or any(_txt(r.get("reason")) != "wrong_number" or _txt(r.get("at")) > at for r in hits):
+            continue
+        conn.execute("UPDATE customers SET opted_out=0 WHERE id=?", (cid,))
+        res["wn_lifted"] += 1
+    conn.commit()
+    return res
 
 
 def holds_apply(conn, rows: list[dict]) -> dict:

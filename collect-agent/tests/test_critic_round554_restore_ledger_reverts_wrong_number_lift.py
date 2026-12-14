@@ -20,8 +20,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-import pytest
-
 from tests.test_mgr579_restore_paid_marks import _noop, _restore
 
 
@@ -47,9 +45,30 @@ def test_control_stranger_without_lift_stays_stopped(svc, fake_gi, clock, tmp_pa
     assert s2.db.one("SELECT opted_out FROM customers WHERE id=1")["opted_out"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDD: ledger_apply מסיר שוב לקוחה שבעל העסק חידש אחרי «מספר שגוי»")
 def test_restore_keeps_owner_wrong_number_lift(svc, fake_gi, clock, tmp_path):
     s2 = _restore(svc, clock, tmp_path, _stranger(fake_gi, clock, lift=True), _noop)
     row = s2.db.one("SELECT opted_out, phone FROM customers WHERE id=1")
     assert row["phone"] == "052-1111111"
     assert row["opted_out"] == 0
+
+
+def test_wn_lift_does_not_override_own_optout_after_lift():
+    """גבי backend (14.12): הסרה שאינה wrong_number (או מאוחרת לחידוש) ⇒ נשארת מוסרת."""
+    import sqlite3
+
+    from app import restore_guard
+    from app.service import CollectService
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE customers(id INTEGER PRIMARY KEY, external_id TEXT, phone TEXT, email TEXT, "
+                 "opted_out INT)")
+    conn.execute("INSERT INTO customers VALUES(1,'cl1','052-1111111','d@example.com',1)")
+    key = restore_guard.customer_key("cl1", 1)
+    em = CollectService.addr_hash("email", "d@example.com")
+    lift = [{"kind": "cust_wn_lift", "key": key, "at": "2026-11-10T10:00:00"}]
+    wn = [{"hash": em, "channel": "email", "reason": "wrong_number", "at": "2026-11-09T10:00:00"}]
+    own = [{"hash": em, "channel": "email", "reason": "keyword", "at": "2026-11-09T10:00:00"}]
+    late = [{"hash": em, "channel": "email", "reason": "wrong_number", "at": "2026-11-11T10:00:00"}]
+    for rows, want in ((own, 1), (late, 1), (wn, 0)):
+        conn.execute("UPDATE customers SET opted_out=1")
+        restore_guard.wn_lifts_apply(conn, lift, rows)
+        assert conn.execute("SELECT opted_out FROM customers").fetchone()[0] == want, rows

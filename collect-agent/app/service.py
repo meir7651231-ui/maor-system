@@ -7083,6 +7083,11 @@ class CollectService:
         self.db.x("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND intent=? AND needs_owner=1",
                   (customer_id, self.WRONG_NUMBER_NEW_CONTACT))
         self.audit(actor, "wrong_number_optout_lifted", {"customer": customer_id})
+        # מבקר 554 (DDDDDDDDDDDD): גם ביומן השלילות — שחזור גיבוי לא מסיר אותה שוב מהסרת ה-wrong_number שקדמה
+        ext = self.db.one("SELECT external_id FROM customers WHERE id=?", (customer_id,))["external_id"]
+        if restore_guard.revoke("cust_wn_lift", restore_guard.customer_key(ext, customer_id),
+                                at=_iso(self.clock())) == "failed":
+            self.audit(actor, "revocation_ledger_failed", {"customer": customer_id, "kind": "cust_wn_lift"})
         return dict(self.db.one("SELECT * FROM customers WHERE id=?", (customer_id,)))
 
     def _own_optout(self, cid: int, c) -> bool:

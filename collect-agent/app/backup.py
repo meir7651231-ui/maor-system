@@ -124,7 +124,8 @@ def restore_backup(src: str | Path, dest: str | Path, box: SecretBox, *, env=Non
             if restore_guard.revocation_path(e) and not rev_missing:
                 rev_rows = restore_guard.revocations_read(e)
                 rev = {**restore_guard.revocations_apply(out, rev_rows), **restore_guard.holds_apply(out, rev_rows),
-                       **restore_guard.paid_marks_apply(out, rev_rows)}   # מנהל 579 (מבקר 372 NNNN)
+                       **restore_guard.paid_marks_apply(out, rev_rows),   # מנהל 579 (מבקר 372 NNNN)
+                       **restore_guard.wn_lifts_apply(out, rev_rows, rows)}   # מבקר 554
             else:
                 rev = None
             # מנהל 750: יומן שנוצר (בעליית השירות) אחרי הפעילות האחרונה שבגיבוי ⇒ לא מכסה את מה שביניהם
