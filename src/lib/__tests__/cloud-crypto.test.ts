@@ -59,7 +59,8 @@ describe('🔐 ratchet — הצפנת-ענן doc-level', () => {
   it('🛡 הגנת-מקור: נתיב ה-dek-נעדר בסנכרון ביט-זהה להיום', () => {
     // pushDiff/pullAll/subscribeAll מקבלים dek אופציונלי
     expect(cloudSrc).toMatch(/pushDiff\(diff: DbDiff, dek\?: CryptoKey \| null/);
-    expect(cloudSrc).toMatch(/pullAll\(dek\?: CryptoKey \| null\)/);
+    // 14.12.2026: נוסף onMeta אופציונלי (טיימר מצב-תאימות) — ה-dek נשאר אופציונלי כמקודם
+    expect(cloudSrc).toMatch(/pullAll\(dek\?: CryptoKey \| null(, onMeta\?: \(\) => void)?\)/);
     expect(cloudSrc).toMatch(/dek\?: CryptoKey \| null,/); // subscribeAll
     // כשאין dek — הנתיב הישן: toPlain בכתיבה, data() גולמי בקריאה, early-return בהאזנה
     expect(cloudSrc).toContain('dek ? await encryptDoc(toPlain(s.data), dek) : toPlain(s.data)');

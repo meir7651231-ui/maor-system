@@ -79,3 +79,42 @@ describe('מתג מצב-תאימות (פר-מכשיר)', () => {
     expect(PAGE).toMatch(/setCompatMode\(!compat\); location\.reload\(\)/);
   });
 });
+
+/* ── 14.12.2026: «תגמור את הכול» — מצב-תאימות אוטומטי + כפילות-מזהה ברשומות-שלמות ── */
+import { planAutoCompat } from '../fsCompat';
+import { migrate } from '../../store/persist';
+import { emptyDb } from '../../types/domain';
+import SYNC from '../../store/cloudSync.ts?raw';
+
+describe('מצב-תאימות אוטומטי', () => {
+  it('מחמש רק כשכבוי ולא נוסה (ניסיון אחד למכשיר, כיבוי-ידני מכובד)', () => {
+    expect(planAutoCompat(false, null)).toBe('arm');
+    expect(planAutoCompat(true, null)).toBe('skip');
+    expect(planAutoCompat(false, '2026-12-14')).toBe('skip');
+  });
+  it('הגנת-מקור: הטיימר מבוטל ברגע שה-meta הגיע (לא על כל המשיכה), ביציאה ובכשל', () => {
+    expect(SYNC).toMatch(/pullAll\(cloudDek, compatWatch\)/);
+    expect(CLOUD).toMatch(/getDoc\(doc\(db, scopedMeta\(\)\)\);\n\s*onMeta\?\.\(\);/);
+    expect(SYNC).toMatch(/stopCloudSync\(\): void \{\n\s*cancelCompatWatch\(\);/);
+    expect(SYNC).toMatch(/catch \(e\) \{\n\s*compatWatch\(\);/);
+  });
+});
+
+describe('«מוחקים אחד והכול נמחק» — שתי רשומות-שלמות עם אותו מזהה', () => {
+  it('migrate מפריד: הראשונה שומרת, השנייה id~1; בלי כפילות ⇒ אותם מזהים', () => {
+    const raw = { ...emptyDb(), supporters: [
+      { ...(emptyDb().supporters[0] ?? {}), id: 's7', name: 'אברהם', donations: [] },
+      { id: 's7', name: 'יצחק', donations: [] },
+      { id: 's8', name: 'יעקב', donations: [] },
+    ] };
+    const db = migrate(raw)!;
+    expect(db.supporters.map((x) => x.id)).toEqual(['s7', 's7~1', 's8']);
+    expect(db.supporters.map((x) => x.name)).toEqual(['אברהם', 'יצחק', 'יעקב']);
+    // מחיקה של אחת לא נוגעת בשנייה
+    expect(db.supporters.filter((x) => x.id !== 's7').map((x) => x.name)).toEqual(['יצחק', 'יעקב']);
+  });
+  it('אין כפילות ⇒ המזהים לא משתנים', () => {
+    const db = migrate({ ...emptyDb(), families: [{ id: 'f1', name: 'כהן', members: [] }, { id: 'f2', name: 'לוי', members: [] }] })!;
+    expect(db.families.map((f) => f.id)).toEqual(['f1', 'f2']);
+  });
+});
