@@ -7,10 +7,10 @@
  * אין שרת. הנתונים חיים אצל הלקוח — ולכן כל שכבה כאן קריטית.
  */
 import { deviceTag } from '../lib/ids';
-import { allNestedIds, healFamilyIds, healSupporterIds, ownSeqFloor } from '../lib/dupIds';
+import { allNestedIds, dedupeIds, healFamilyIds, healSupporterIds, ownSeqFloor } from '../lib/dupIds';
 import { openDB, type IDBPDatabase } from 'idb';
 import { isoLocal } from '../lib/date-util';
-import { diffDb, type DbDiff } from '../lib/cloud-diff';
+import { diffDb, ENTITY_COLLECTIONS, type DbDiff } from '../lib/cloud-diff';
 import { supporterAggregates } from '../lib/supporterAgg';
 import { sanitizePhotos } from '../lib/photoGallery';
 import { AYIN_STAGES } from '../lib/ayin';
@@ -741,6 +741,14 @@ export function migrate(raw: unknown): Db | null {
     const m = typeof id === 'string' ? id.match(/^[A-Za-z_]+(\d+)$/) : null;
     if (m && +m[1] > maxIdNum) maxIdNum = +m[1];
   };
+  // 🧬 (14.12.2026, «מוחקים אחד והכול נמחק»): שתי רשומות-שלמות (משפחה/תורם/אירוע…) עם אותו מזהה — המחיקה מסננת
+  // לפי id ⇒ שתיהן נעלמות; העריכה פוגעת בראשונה בלבד. ריפוי דטרמיניסטי כמו בפריטים-הפנימיים (dupIds): הראשונה
+  // שומרת, הבאה `id~j` — ותיכתב לענן כמסמך נפרד (בענן מזהה=מסמך, כך שהכפולה הייתה נבלעת). אין כפילות ⇒ אותה הפניה.
+  for (const col of ENTITY_COLLECTIONS) {
+    const list = merged[col] as unknown as Array<{ id?: unknown }>;
+    const healed = dedupeIds(list, col);
+    if (healed !== list) { (merged as unknown as Record<string, unknown>)[col] = healed; migrateHealed = true; }
+  }
   for (const f of merged.families) {
     scanId(f.id);
     for (const m of f.members) scanId(m.id);

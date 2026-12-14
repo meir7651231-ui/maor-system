@@ -512,9 +512,10 @@ export async function encryptExistingCloud(db: Db, dek: CryptoKey): Promise<void
  * משיכת כל הנתונים מהענן והרכבת Db תקין דרך persist.migrate.
  * null = פרויקט ריק (אין מסמך meta/org). ענן קיים אך פגום → זריקה (לא נדרוס).
  */
-export async function pullAll(dek?: CryptoKey | null): Promise<Db | null> {
+export async function pullAll(dek?: CryptoKey | null, onMeta?: () => void): Promise<Db | null> {
   const db = requireDb();
   const metaSnap = await getDoc(doc(db, scopedMeta()));
+  onMeta?.(); // 🛜 (14.12) הערוץ עובד — מבטל את טיימר מצב-התאימות-האוטומטי (המשך-המשיכה רשאי להיות ארוך)
   if (!metaSnap.exists()) return null;
   // dek קיים ⇒ פענוח בגבול-הקריאה, לפני migrate/merge (הם נשארים על plaintext).
   const metaData = dek ? await decryptDoc(metaSnap.data(), dek) : metaSnap.data();

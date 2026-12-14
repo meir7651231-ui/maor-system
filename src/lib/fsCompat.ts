@@ -12,3 +12,11 @@ export function compatModeOn(): boolean {
 export function setCompatMode(on: boolean): void {
   try { if (on) localStorage.setItem(COMPAT_KEY, '1'); else localStorage.removeItem(COMPAT_KEY); } catch { /* חסום — אין מה לעשות */ }
 }
+
+/** חותמת "כבר הודלק אוטומטית במכשיר הזה" — כדי שלא תהיה לולאת-רענון, וכדי שכיבוי-ידני יכובד. */
+export const AUTO_COMPAT_TRIED_KEY = 'maor_fs_longpoll_auto';
+
+/** טהור: לחמש טיימר-הדלקה? רק כשהמצב כבוי ועוד לא נוסה אוטומטית במכשיר הזה. */
+export function planAutoCompat(on: boolean, tried: string | null): 'arm' | 'skip' {
+  return !on && !tried ? 'arm' : 'skip';
+}

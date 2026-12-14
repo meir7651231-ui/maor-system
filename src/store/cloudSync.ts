@@ -11,6 +11,7 @@
  *    800ms, מחשב diffDb ודוחף. תור לא-מקוון מנוהל ע"י Firestore עצמו.
  */
 import { allNestedIds, ownSeqFloor } from '../lib/dupIds';
+import { AUTO_COMPAT_TRIED_KEY, compatModeOn, planAutoCompat, setCompatMode } from '../lib/fsCompat';
 import { deviceTag } from '../lib/ids';
 import { mergeDonationsPreserving } from '../lib/cloud-merge';
 import { mergeDelLogs, type AuditEntry, type Db } from '../types/domain';
@@ -169,6 +170,24 @@ function onRemote(partial: RemotePartial): void {
   withRemoteFlag(() => h.setDbFromRemote(next));
 }
 
+export const AUTO_COMPAT_MS = 25000;
+let cancelCompatWatch: () => void = () => undefined;
+
+/** טיימר מצב-תאימות-אוטומטי; מחזיר ביטול. ניסיון אחד לכל מכשיר (planAutoCompat). */
+function armAutoCompat(): () => void {
+  let t: ReturnType<typeof setTimeout> | null = null;
+  try {
+    if (planAutoCompat(compatModeOn(), localStorage.getItem(AUTO_COMPAT_TRIED_KEY)) === 'arm') {
+      t = setTimeout(() => {
+        try { localStorage.setItem(AUTO_COMPAT_TRIED_KEY, new Date().toISOString()); } catch { /* חסום */ }
+        setCompatMode(true);
+        location.reload();
+      }, AUTO_COMPAT_MS);
+    }
+  } catch { /* בלי DOM/אחסון — אין מה לחמש */ }
+  return () => { if (t) clearTimeout(t); t = null; };
+}
+
 /**
  * הפעלת הסנכרון אחרי התחברות מוצלחת. כל כשל → טוסט + status 'error',
  * והעבודה המקומית ממשיכה כרגיל.
@@ -176,8 +195,15 @@ function onRemote(partial: RemotePartial): void {
 export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
   hooks = h;
   setStat(h, 'connecting');
+  // 🛜 (14.12.2026) מצב-תאימות אוטומטי: סינון-אינטרנט תוקע את הערוץ-החי ⇒ המשיכה הראשונית לא מסתיימת לעולם.
+  // לא מסתיימת תוך AUTO_COMPAT_MS והמצב כבוי ⇒ מדליקים פעם אחת ומרעננים (בלי לבקש מהמשתמש ללחוץ בכל מחשב).
+  // מכשיר שמתחבר רגיל ⇒ הטיימר מבוטל, אפס-השפעה.
+  cancelCompatWatch();
+  const compatWatch = armAutoCompat();
+  cancelCompatWatch = compatWatch;
   try {
-    const cloudDb = await pullAll(cloudDek);
+    const cloudDb = await pullAll(cloudDek, compatWatch);
+    compatWatch();
     // לוג-מנהל מסונכרן: כשאכיפה דלוקה, הלוג לא רוכב על meta — מנהל/מייל-על ממזג
     // את כל טבעות-auditlog; עובד/ת ⇒ null (בלי גישה, נשאר עם הלוג המקומי).
     if (cloudDb && supEnforceActive()) {
@@ -284,6 +310,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     lastError = null; hooks?.setLastError?.(null);
     setStat(h, 'synced');
   } catch (e) {
+    compatWatch();
     active = false;
     lastError = describeErr(e).msg; hooks?.setLastError?.(lastError);
     setStat(h, 'error');
@@ -293,6 +320,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
 
 /** עצירת הסנכרון (יציאה מהחשבון) — הנתונים המקומיים נשארים. */
 export function stopCloudSync(): void {
+  cancelCompatWatch(); // יציאה באמצע-משיכה ⇒ לא מרעננים אחריה
   active = false;
   unsubAll?.();
   unsubAll = null;
