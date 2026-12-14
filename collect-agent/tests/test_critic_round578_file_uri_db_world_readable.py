@@ -32,7 +32,6 @@ def test_control_plain_path_is_owner_only(tmp_path, umask022):
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAA: DB_PATH=file:... נוצר לפי umask (0644), לא 0600")
 def test_file_uri_db_path_is_owner_only(tmp_path, umask022):
     p = tmp_path / "uri.db"
     DB("file:" + str(p)).conn.close()

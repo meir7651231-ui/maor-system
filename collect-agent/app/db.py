@@ -8,6 +8,7 @@ import hashlib
 import os
 import sqlite3
 import threading
+import urllib.parse
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
@@ -127,20 +128,40 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+
+def _disk_path(path: str) -> str | None:
+    """נתיב הקובץ בדיסק ש-SQLite יפתח, או None ל-DB בזיכרון. `file:` URI (uri=True) ⇒ הנתיב שבתוכו
+    (מבקר 578: קודם URI נחשב «לא בדיסק» ⇒ נוצר לפי umask 0644 ובלי אימות-הצפנה)."""
+    if path == ":memory:" or path == "":
+        return None
+    if not path.startswith("file:"):
+        return path
+    parsed = urllib.parse.urlsplit(path)
+    if "memory" in urllib.parse.parse_qs(parsed.query).get("mode", []):
+        return None
+    p = urllib.parse.unquote(parsed.path)
+    if parsed.netloc not in ("", "localhost"):
+        p = urllib.parse.unquote(path[len("file:"):].split("?", 1)[0].split("#", 1)[0])
+    if p in ("", ":memory:"):
+        return None
+    return p
+
 class DB:
     def __init__(self, path: str = ":memory:", *, env: Mapping[str, str] | None = None) -> None:
         # שער 5 (ADR שלב 2): DB_ENCRYPTION=sqlcipher ⇒ SQLCipher עם מפתח נגזר מ-COLLECT_MASTER_KEYS.
         # נכשל סגור לפני כל נגיעה בקובץ: דגל לא מוכר / מודול חסר ⇒ שגיאה, לא plaintext.
         enc = dbcrypt.mode(env) == dbcrypt.SQLCIPHER
-        on_disk = path != ":memory:" and not path.startswith("file:")
+        # מבקר 578 · AAAAAAAAAAAAA: גם URI (`file:…`) פותח קובץ אמיתי ⇒ אותו 0600 + אימות-הצפנה על הנתיב שבו
+        disk_path = _disk_path(path)
+        on_disk = disk_path is not None
         if enc:
             dbcrypt.load_module()
             if on_disk:
                 dbcrypt.candidate_keys(env)   # COLLECT_MASTER_KEYS חסר ⇒ שגיאה לפני יצירת קובץ
         if on_disk:
             # ה-DB מכיל PII (שמות/טלפונים/סכומים) ⇒ קריאה/כתיבה לבעלים בלבד (0600)
-            os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
-            os.chmod(path, 0o600)
+            os.close(os.open(disk_path, os.O_CREAT | os.O_RDWR, 0o600))
+            os.chmod(disk_path, 0o600)
         opened = dbcrypt.open_db(path, env=env, check_same_thread=False)
         self.conn = opened.conn
         self.key_id = opened.kid          # None = לא מוצפן
@@ -314,7 +335,7 @@ class DB:
             self.conn.execute("ALTER TABLE link_tokens ADD COLUMN sent_to TEXT")
         self.conn.commit()
         if enc and on_disk:   # אימות אמיתי: הקובץ שנכתב אינו SQLite גלוי
-            dbcrypt.assert_encrypted_file(path)
+            dbcrypt.assert_encrypted_file(disk_path)
         self.lock = threading.RLock()
         self._batch_depth = 0
 
