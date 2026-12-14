@@ -53,7 +53,8 @@ def beta_metrics(db) -> dict:
 
     closed_after, days, agorot = 0, [], 0
     for r in db.q("SELECT id, amount_agorot, paid_before_agorot, currency, closed_at FROM invoices "
-                  "WHERE status='closed' AND close_reason IS NOT 'cancelled' "   # מנהל 496 (310 R): בוטלה ≠ נגבתה
+                  # מנהל 496 (310 R): בוטלה ≠ נגבתה; מבקר 558: גם «לא נבדקה»
+                  "WHERE status='closed' AND COALESCE(close_reason, '') NOT IN ('cancelled', 'unverified') "
                   "AND closed_at IS NOT NULL"):
         s = first_sent.get(r["id"])
         c = _dt(r["closed_at"])

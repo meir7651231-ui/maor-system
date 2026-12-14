@@ -256,6 +256,7 @@ class Netting:
     """תוצאת קיזוז: החוב הנטו + מה שלא ניתן לשייך בביטחון (⇒ בדיקת בעל העסק, לא ניחוש)."""
     invoices: list[Invoice]
     review: list[tuple[Invoice, str]] = field(default_factory=list)   # (מסמך הלקוח, סיבה)
+    credited: list[str] = field(default_factory=list)   # מבקר 560: חובות שזוכו במלואם (external_id) — לא «נגבו»
 
 
 def net_credits(debts: list[Invoice], credits: list[Invoice],
@@ -318,6 +319,7 @@ def net_credits(debts: list[Invoice], credits: list[Invoice],
                     and _same_client(d, rc) and (not d.issued or not rc.issued or rc.issued >= d.issued):
                 review.append((d, "receipt_unlinked_match"))
     out: list[Invoice] = []
+    credited: list[str] = []
     for d in debts:
         if d.external_id in replaced:
             continue
@@ -328,7 +330,9 @@ def net_credits(debts: list[Invoice], credits: list[Invoice],
             d = replace(d, amount_agorot=max(0, d.amount_agorot - cr), credit_agorot=cr)
         if d.amount_agorot > 0:
             out.append(d)
-    return Netting(out, review)
+        elif cr:
+            credited.append(d.external_id)   # מבקר 560 (JJJJJJJJJJJJ): זוכה במלואו ⇒ נסגר כ-cancelled, לא «נגבה»
+    return Netting(out, review, credited)
 
 
 def _same_client(a: Invoice, b: Invoice) -> bool:

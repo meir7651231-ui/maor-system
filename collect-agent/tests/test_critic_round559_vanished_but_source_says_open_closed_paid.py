@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import httpx
-import pytest
 
 from tests.conftest import gi_doc
 
@@ -44,7 +43,6 @@ def test_control_vanished_paid_is_counted(svc, fake_gi):
     assert _vanish_doc1(svc, fake_gi, 1) == ("closed", 1, 120000)
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIII: get_document אומר «פתוחה» ⇒ נסגרת כשולמה בכל זאת")
 def test_vanished_but_source_open_stays_open(svc, fake_gi):
     status, asked, collected = _vanish_doc1(svc, fake_gi, 0)
     assert asked == 1   # המקור נשאל — והשיב status=0

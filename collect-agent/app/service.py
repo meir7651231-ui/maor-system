@@ -532,7 +532,7 @@ CANCELLED_STATUSES = frozenset({3, 4})   # GI: 3 מבטל · 4 מבוטל; iCoun
 def is_cancelled_close(row) -> bool:
     """מנהל 496: שורת חשבונית סגורה שבוטלה במקור. שורה בלי העמודה (שאילתה ישנה) ⇒ False (ביט-זהה)."""
     try:
-        return row["close_reason"] == "cancelled"
+        return row["close_reason"] in ("cancelled", "unverified")   # מבקר 558: unverified גם לא «נגבה»
     except (KeyError, IndexError):
         return False
 
@@ -1547,16 +1547,29 @@ class CollectService:
             if held:
                 out["review"] = held
             return out
-        cancelled = self._cancelled_at_source(gone) if source != "csv" else set()
+        credited_full = set(getattr(self, "_credited_full", ()) or ()) if source != "csv" else set()
+        self._credited_full = set()
+        ext_of = {row["id"]: row["external_id"] for row in base}
+        credited = {iid for iid in gone if ext_of.get(iid) in credited_full}
+        cancelled, still_open, unverified = self._cancelled_at_source(
+            [iid for iid in gone if iid not in credited]) if source != "csv" else (set(), set(), set())
         for iid in gone:
+            if iid in still_open:
+                continue   # מבקר 559 (IIIIIIIIIIII): המקור אומר «פתוחה» — החיפוש החסיר אותה, היא לא שולמה
             # מנהל 482 (המשך 477): «שולם» של בעל העסק בין ה-SELECT לסגירה ⇒ closed_at שלו לא נדרס ולא נספר פעמיים
+            # מבקר 560: זוכתה במלואה ⇒ cancelled; מבקר 558: מעבר לתקרת הבדיקה ⇒ unverified (לא נספרת «נגבה»)
+            reason = "cancelled" if iid in cancelled or iid in credited else "unverified" if iid in unverified else None
             if self.db.update("UPDATE invoices SET status='closed', closed_at=?, close_reason=? "
-                              "WHERE id=? AND status='open'",
-                              (now, "cancelled" if iid in cancelled else None, iid)):
+                              "WHERE id=? AND status='open'", (now, reason, iid)):
                 closed += 1
             self._cancel_invoice(iid, "invoice_closed")
-        if cancelled:
-            self.audit("system", "invoices_cancelled_at_source", {"invoices": len(cancelled)})
+        if cancelled or credited:
+            self.audit("system", "invoices_cancelled_at_source",
+                       {"invoices": len(cancelled), "credited": len(credited)})
+        if still_open:
+            self.audit("system", "vanished_but_open_at_source", {"invoices": len(still_open)})
+        if unverified:
+            self.audit("system", "vanished_unverified", {"invoices": len(unverified)})
         if source != "csv":
             self._resolve_mass_vanish()
             self._resolve_paid_mark_cards(seen, provider)   # מנהל 763: נסגרה גם במקור ⇒ הכרטיס יורד
@@ -1571,17 +1584,23 @@ class CollectService:
             out["review"] = held   # לקוחות שהושהו לבדיקת זיכוי (2.16) — רק כשיש
         return out
 
-    CANCEL_CHECK_MAX = 50   # מנהל 496: בדיקת ביטול לכל היותר ל-50 נעלמות בסנכרון (מעבר לזה ⇒ «לא ידוע», כמו קודם)
+    # מנהל 496: תקרת בדיקת ביטול לנעלמות בסנכרון. מבקר 558: 50 ⇒ 500 (ממילא חסום בסף ההיעלמות ההמונית), ומעבר לה
+    # ⇒ close_reason='unverified' (לא «נגבה»), לא «שולם» בשקט.
+    CANCEL_CHECK_MAX = 500
 
-    def _cancelled_at_source(self, gone: list[int]) -> set[int]:
+    def _cancelled_at_source(self, gone: list[int]) -> tuple[set[int], set[int], set[int]]:
         """מנהל 496 (מבקר 310🟡 R): חשבונית שנעלמה מחיפוש הפתוחות — שולמה, או **בוטלה** במקור (GI status 4,
         iCount is_cancelled). החיפוש לא מבחין, ולכן בוטלה נספרה «נגבה» ו«שיעור החזר» דיווח הכנסה שלא הייתה.
         שואלים את המקור על כל נעלמת (`get_document`): סטטוס 3/4 ⇒ 'cancelled'. כשל/404/מקור בלי get_document ⇒
         «לא ידוע» ⇒ נסגרת ונספרת כמו קודם (לא חוסמים סגירה בגלל תקלת רשת)."""
+        # מבקר 559 (IIIIIIIIIIII): מחזיר גם «עדיין פתוחה במקור» (status 0 עם יתרה) — לא נסגרת.
+        # מבקר 558 (HHHHHHHHHHHH): מעבר לתקרה ⇒ «לא נבדקה» (unverified) — נסגרת אבל לא נספרת «נגבה».
         get = getattr(self.gi, "get_document", None) if self.gi is not None else None
         if get is None or not gone:
-            return set()
+            return set(), set(), set()
         out: set[int] = set()
+        still_open: set[int] = set()
+        unverified = set(gone[self.CANCEL_CHECK_MAX:])
         for iid in gone[: self.CANCEL_CHECK_MAX]:
             row = self.db.one("SELECT external_id FROM invoices WHERE id=?", (iid,))
             if not row or not self._source_owns(row["external_id"]):
@@ -1592,7 +1611,10 @@ class CollectService:
                 doc = None
             if doc is not None and getattr(doc, "status", 0) in CANCELLED_STATUSES:
                 out.add(iid)
-        return out
+            elif getattr(self, "_sync_verify_open", False) and doc is not None and getattr(doc, "status", None) == 0 \
+                    and (getattr(doc, "amount_agorot", 0) or 0) > 0:
+                still_open.add(iid)
+        return out, still_open, unverified
 
     def _flag_csv_unmatched(self, provider: str, seen: set) -> int:
         """מנהל 493 (מבקר 309🟠 P): מעבר CSV ⇒ API. חשבונית פתוחה מהקובץ שהמקור החדש לא מכיר **לא נסגרת** (היא לא
@@ -2302,8 +2324,10 @@ class CollectService:
             if hasattr(gi, "open_debts"):   # ממצא 2.16: החוב אחרי קיזוז זיכויים והמרות 300⇒305
                 net = gi.open_debts()
                 invs, review = net.invoices, net.review
+                self._credited_full = set(getattr(net, "credited", ()) or ())   # מבקר 560
             else:
                 invs, review = list(gi.iter_open_invoices()), []
+                self._credited_full = set()
         except Exception as e:
             if is_page_cap(e):   # מנהל 431: כרטיס לבעל העסק — עד היום רק הניטור ידע, והממשק שתק
                 self._notify_sync_page_cap(provider)
@@ -2340,7 +2364,12 @@ class CollectService:
             self.adopt_source_business_name()   # מנהל 565: שם העסק מהפרופיל (אם לא נערך ידנית)
             if bad:
                 self._notify_malformed(bad, malformed_run)
-            out = self.ingest(invs, review=review, provider=provider, full=not bad)
+            # מבקר 559: רק בסנכרון אמיתי (תמונת חיפוש טרייה) «פתוחה במקור» מונעת סגירה; ingest ישיר = תמונת הקורא
+            self._sync_verify_open = True
+            try:
+                out = self.ingest(invs, review=review, provider=provider, full=not bad)
+            finally:
+                self._sync_verify_open = False
             self._sync_ingested = max(self._sync_ingested, seq)
             self._resolve_paid_claims_closed_at_source()   # מבקר 224
             self._resolve_csv_cards()   # מנהל 415: כרטיס api_reopened יורד כשהמסמך נסגר שוב

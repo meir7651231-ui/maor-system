@@ -12,8 +12,6 @@ close_reason=None, כלומר «שולמו». אין רישום ביומן שח�
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.conftest import gi_doc
 
 
@@ -33,8 +31,14 @@ def test_control_up_to_cap_all_cancelled(svc, fake_gi):
     assert out["closed"] == 50 and reasons == ["cancelled"] * 50 and collected == 0
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHH: מעל CANCEL_CHECK_MAX ⇒ מבוטלות נסגרות כ«שולמו» בשקט")
 def test_over_cap_cancelled_not_collected(svc, fake_gi):
     out, reasons, collected = _cancel(svc, fake_gi, 55)
     assert out["closed"] == 55
     assert reasons.count("cancelled") == 55 and collected == 0
+
+
+def test_beyond_cap_unverified_not_collected(svc, fake_gi, monkeypatch):
+    """גבי backend (14.12): מעבר לתקרה ⇒ close_reason='unverified' — נסגרת אבל לא «נגבה»."""
+    monkeypatch.setattr(type(svc), "CANCEL_CHECK_MAX", 10)
+    out, reasons, collected = _cancel(svc, fake_gi, 15)
+    assert out["closed"] == 15 and sorted(reasons) == ["cancelled"] * 10 + ["unverified"] * 5 and collected == 0

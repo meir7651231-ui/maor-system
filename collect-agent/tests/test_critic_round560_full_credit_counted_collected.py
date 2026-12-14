@@ -12,8 +12,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 
 def _credit(svc, fake_gi, amount):
     svc.sync()
@@ -29,8 +27,23 @@ def test_control_partial_credit_stays_open(svc, fake_gi):
     assert _credit(svc, fake_gi, "500.00") == ("open", 70000, 0)
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJ: זיכוי מלא ⇒ נסגרת כשולמה ⇒ נספרת «נגבה»")
 def test_full_credit_not_collected(svc, fake_gi):
     status, _, collected = _credit(svc, fake_gi, "1200.00")
     assert status == "closed"
     assert collected == 0
+
+
+def test_netting_reports_fully_credited():
+    """גבי backend (14.12): net_credits מדווח חוב שזוכה במלואו (credited), חלקי — לא."""
+    from datetime import date
+
+    from app.greeninvoice import Invoice, net_credits
+    d = Invoice(external_id="d1", number="1", doc_type=305, amount_agorot=120000, currency="ILS",
+                issued=date(2026, 11, 1), due=None, client_external_id="c", client_name="x", client_phone="",
+                client_email="", status=0)
+    c = Invoice(external_id="c1", number="9", doc_type=330, amount_agorot=120000, currency="ILS",
+                issued=date(2026, 11, 2), due=None, client_external_id="c", client_name="x", client_phone="",
+                client_email="", status=0, linked_ids=("d1",))
+    net = net_credits([d], [c])
+    assert net.invoices == [] and net.credited == ["d1"]
+    assert net_credits([d], [c.__class__(**{**c.__dict__, "amount_agorot": 50000})]).credited == []
