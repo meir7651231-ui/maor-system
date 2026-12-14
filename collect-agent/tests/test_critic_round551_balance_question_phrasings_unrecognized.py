@@ -34,7 +34,6 @@ def test_control_balance_question_answered(text):
     assert "1,200" in (d.reply or "")
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAA: ניסוח יתרה טבעי לא מזוהה ⇒ כרטיס לבעלים")
 @pytest.mark.parametrize("text", ["כמה נשאר לי לשלם?", "כמה עוד צריך לשלם?", "כמה עוד אני צריכה לשלם?",
                                   "מה יתרת החוב?", "what's my balance?", "what is my current balance?",
                                   "how much do I still owe?", "how much is left to pay?",
@@ -53,7 +52,6 @@ def test_control_inbound_how_much_owe(svc):
     assert row["intent"] == "how_to_pay" and row["needs_owner"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAA: «what's my balance?» ⇒ unknown + כרטיס")
 def test_inbound_whats_my_balance_answered(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "what's my balance?")

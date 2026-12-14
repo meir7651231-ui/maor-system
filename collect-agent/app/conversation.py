@@ -1666,6 +1666,15 @@ _extend(Intent.HOW_TO_PAY,
         r"^\W*(?:אני\s+|אנחנו\s+)?(?:רוצה|רוצים|רוצָה|מעוניינ\w*|מבקש\w*)\s+(?:ל)?שלם(?:\s+(?:את\s+)?(?:זה|החוב|החשבונית|הכל|הכול))?"
         r"(?:\W+(?:איכ|איך|תודה|בבקשה))?\W*$",
         r"^\W*i\s+(?:want|wanna|would\s+like|'d\s+like)\s+to\s+pay(?:\s+(?:it|this|the\s+bill|now|today))?(?:\W+(?:how|thanks|please))?\W*$")
+# מבקר 551 (AAAAAAAAAAAA): שאלת-יתרה בניסוח טבעי ⇒ HOW_TO_PAY (תשובה עם הסכום), לא «לא זיהיתי»
+_extend(Intent.HOW_TO_PAY,
+        r"כמה\s+(?:עוד\s+)?(?:נשאר|נותר)\s+(?:לי\s+|לנו\s+)?(?:עוד\s+)?(?:לשלם|לתשלום)(?![\w])",
+        r"כמה\s+עוד\s+(?:אני\s+|אנחנו\s+)?(?:צריך|צריכה|צריכים|חייב|חייבת|חייבים)\s+(?:ל)?שלם(?![\w])",
+        r"(?:מה|מהי|מהו)\s+(?:ה)?(?:יתרת|גובה)\s+(?:ה)?(?:חוב|תשלומ|חשבונ)",
+        r"\bwhat(?:'s|’s|\s+is)\s+(?:my|the)\s+(?:current\s+|outstanding\s+|remaining\s+|total\s+)?"
+        r"(?:balance|amount\s+(?:due|owed)|remaining\s+(?:amount|balance)|amount)\b",
+        r"\bhow\s+much\s+do\s+i\s+still\s+owe\b", r"\bhow\s+much\s+(?:is|do\s+i\s+have)\s+(?:still\s+)?(?:left|remaining|outstanding)\b",
+        r"\bwhat\s+do\s+i\s+(?:still\s+)?owe(?:\s+you)?\b")
 # STATUS 297 «הבא» AI: עתיד של העברה = הבטחה — «I'll make the transfer tomorrow», «I will do the bank transfer on Sunday»,
 # «ill send the transfer friday», «אעשה את ההעברה מחר», «אבצע העברה ביום ראשון» ⇒ היו UNKNOWN (בלי השהיה, בלי מועד).
 # מנהל 298 (איחוד): האנגלית עברה ל-_EN_FUT_XFER (מסלול אחד, עם שומרי שאלה/שלילה/מושא-לא-כסף); כאן רק העברית.
