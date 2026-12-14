@@ -1611,8 +1611,13 @@ class CollectService:
                 continue
             try:
                 doc = get(row["external_id"])
-            except Exception:  # noqa: BLE001 — כל כשל ⇒ «לא ידוע», הסגירה ממשיכה כרגיל
+            except KeyError:   # המסמך לא קיים במקור (404 מפורש) ⇒ כמו קודם: נסגרת ונספרת
                 doc = None
+            except Exception:  # noqa: BLE001 — תקלה ⇒ «לא ידוע», הסגירה ממשיכה כרגיל
+                # מבקר 580 · CCCCCCCCCCCCC: «לא נבדקה בגלל תקלה» (timeout/5xx) = אותה אי-ודאות כמו «מעבר לתקרה» ⇒
+                # unverified (נסגרת, לא נספרת «נגבה»). קודם: close_reason=None ⇒ «נגבה» לתמיד (אין בדיקה חוזרת).
+                unverified.add(iid)
+                continue
             if doc is not None and getattr(doc, "status", 0) in CANCELLED_STATUSES:
                 out.add(iid)
             elif getattr(self, "_sync_verify_open", False) and doc is not None and getattr(doc, "status", None) == 0 \

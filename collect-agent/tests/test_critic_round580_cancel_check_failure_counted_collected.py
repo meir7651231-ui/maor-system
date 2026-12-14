@@ -10,8 +10,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.conftest import gi_doc
 
 
@@ -33,7 +31,6 @@ def test_control_check_succeeds_cancelled(svc, fake_gi, monkeypatch):
     assert _cancel_one(svc, fake_gi, monkeypatch, fail=False) == (1, ["cancelled"], 0)
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCC: כשל get_document ⇒ close_reason=None ⇒ «נגבה» (לא unverified)")
 def test_check_failure_not_counted_collected(svc, fake_gi, monkeypatch):
     closed, reasons, collected = _cancel_one(svc, fake_gi, monkeypatch, fail=True)
     assert closed == 1   # נסגרת (לא חוסמים סגירה בגלל תקלה) — רק לא נספרת

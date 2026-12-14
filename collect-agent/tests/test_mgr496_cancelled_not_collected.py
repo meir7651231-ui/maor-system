@@ -63,14 +63,15 @@ def test_paid_in_source_still_counted(svc, fake_gi):
 
 
 def test_lookup_failure_counts_as_before(svc, fake_gi):
-    """רענון המסמך נכשל (500) ⇒ «לא ידוע» ⇒ נסגרת ונספרת (לא חוסמים סגירה בגלל תקלה)."""
+    """רענון המסמך נכשל (500) ⇒ «לא ידוע» ⇒ נסגרת (לא חוסמים סגירה בגלל תקלה). מבקר 580: אבל **לא** נספרת
+    «נגבה» — close_reason='unverified', כמו נעלמת מעבר לתקרת הבדיקה."""
     svc.sync()
     fake_gi.docs[0]["status"] = 4
     fake_gi.fail_refresh = True
     svc.sync()
     row = _row(svc)
-    assert row["status"] == "closed" and row["close_reason"] is None
-    assert _totals(svc)["collected_agorot"] == 120000
+    assert row["status"] == "closed" and row["close_reason"] == "unverified"
+    assert _totals(svc)["collected_agorot"] == 0
 
 
 def test_reopen_clears_reason(svc, fake_gi):
