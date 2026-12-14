@@ -3447,6 +3447,10 @@ _EN_ANCHOR_811 = (r"(?:today|tonight|now|tomorrow|tmrw|tmr|2morrow"
 
 def _add_offset_811(base: date, n: int, unit: str) -> date:
     """עוגן + N ימים / שבועות / חודשים (חודש קלנדרי; יום שלא קיים ⇒ סוף החודש)."""
+    if unit.startswith("year"):   # מבקר 546ב
+        n, unit = n * 12, "month"
+    if unit.startswith("fortnight"):
+        n, unit = n * 2, "week"
     if unit.startswith(("month", "חודש")):
         k = base.month - 1 + n
         y, mo = base.year + k // 12, k % 12 + 1
@@ -3512,6 +3516,26 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         return None
     if re.search(r"\bday\s+after\s+tomorrow\b", t):
         return today + timedelta(days=2), False
+    # מבקר 546ב (VVVVVVVVVVV): «a week or two from today» ⇒ מעורפל (שואלים), לא העוגן
+    if re.search(r"\b(?:a|an|one|\d{1,2})\s+(?:days?|weeks?|months?)\s+or\s+(?:two|three|\d{1,2})(?:\s+(?:days?|weeks?|months?))?"
+                 r"\s+(?:from|after)\b", t):
+        return None, True
+    # «a week and a half from today» ⇒ עוגן + 10 ימים; «a month and a half» ⇒ מעורפל
+    m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(weeks?|months?)\s+and\s+a\s+half\s+(?:from|after)\s+(?=" + _EN_ANCHOR_811 + r")", t)
+    if m:
+        g = m.group(1)
+        n = int(g) if g.isdigit() else _EN_NUM_810_MAP[re.sub(r"\s+", " ", g)]
+        got = _extract_date_en(" ".join(re.split(r"[,;!?]", t[m.end():])[0].split()[:5]), today)
+        if got is None or got[0] is None or m.group(2).startswith("month"):
+            return None, True
+        return got[0] + timedelta(days=n * 7 + 3), got[1]
+    # «the day after Friday» / «the day before the 20th» ⇒ עוגן ± יום
+    m = re.search(r"\bthe\s+day\s+(after|before)\s+(?=" + _EN_ANCHOR_811 + r")", t)
+    if m:
+        got = _extract_date_en(" ".join(re.split(r"[,;!?]", t[m.end():])[0].split()[:5]), today)
+        if got is None or got[0] is None:
+            return None, True
+        return got[0] + timedelta(days=1 if m.group(1) == "after" else -1), got[1]
     # מנהל 810 (מבקר 544 · QQQQQQQQQQQ 🔴): היסט מעוגן — «a week from today / tomorrow / now / Friday», «ten days from
     # today» — נרשם לתאריך העוגן עצמו (ההיסט נבלע ⇒ ההבטחה «פגה» שבוע לפני המועד). עכשיו: עוגן + N. «Monday after next»
     # ⇒ המופע השני. עוגן שלא נפתר («a week from next Friday» כשהשישי הזה עוד לפנינו) ⇒ מעורפל (שואלים), לא העוגן.
@@ -3535,10 +3559,14 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     # עדיין העוגן לבדו, בביטחון. עכשיו: «N days/weeks/months from|after <עוגן>» לכל עוגן שמתחיל מיד אחרי מילת היחס
     # (יום בחודש, יום בשבוע ± יום בחודש, חודש בשמו, today / tomorrow) ⇒ עוגן + N; עוגן שלא נפתר ⇒ מעורפל (שואלים).
     # מה שאחרי מילת היחס אינו עוגן («a week after i get paid», «from yesterday») ⇒ ללא שינוי.
-    m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(days?|weeks?|months?)\s+(?:from|after)\s+(?=" + _EN_ANCHOR_811 + r")", t)
+    # מבקר 546ב: גם years / fortnights, וגם «N days before <עוגן>» (היסט שלילי)
+    m = re.search(r"\b(\d{1,2}|" + _EN_NUM_810 + r")\s+(days?|weeks?|months?|years?|fortnights?)\s+(from|after|before)\s+(?="
+                  + _EN_ANCHOR_811 + r")", t)
     if m:
         g = m.group(1)
         n = int(g) if g.isdigit() else _EN_NUM_810_MAP[re.sub(r"\s+", " ", g)]
+        if m.group(3) == "before":
+            n = -n
         anchor = " ".join(re.split(r"[,;!?]", t[m.end():])[0].split()[:5])
         got = _extract_date_en(anchor, today)
         if got is None or got[0] is None:

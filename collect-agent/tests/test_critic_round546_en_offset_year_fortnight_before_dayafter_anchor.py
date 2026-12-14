@@ -34,7 +34,6 @@ def test_control_811_fixed(text, want):
     assert extract_date(text, TODAY) == (want, False)
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVV: year/fortnight/before/day-after offsets ⇒ anchor (546b)")
 @pytest.mark.parametrize("text,ok", [
     ("i'll pay a year from today", {date(2027, 12, 13)}),
     ("i'll pay a fortnight from friday", {date(2027, 1, 1)}),
@@ -62,6 +61,5 @@ def test_control_e2e_week_after_friday(svc):
     assert u is not None and u >= date(2026, 11, 20), u
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVV: E2E «a year from today» ⇒ promise until today (546b)")
 def test_e2e_year_from_today_not_today(svc):
     assert _until(svc, "I'll pay a year from today") != date(2026, 11, 9)
