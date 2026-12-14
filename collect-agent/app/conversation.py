@@ -3013,6 +3013,29 @@ _INV_WORD_BEFORE = re.compile(r"(?:חשבונית|חשבוניות|חש['׳]?|מ
 _CUR_NEAR = re.compile(r"^\s*(?:₪|ש[\"״]?ח|שקל|nis\b|ils\b|\$|usd\b|dollars?\b|דולר|€|eur\b|יורו|אל[פף]|k\b)", re.I)
 
 
+# מבקר 548 (XXXXXXXXXXX): ביקשה מפורשת למועד התחלת הפריסה
+_START_HINT = (r"(?<![\w])(?:החל\s+מ|להתחיל|שיתחיל|שנתחיל|נתחיל|אתחיל|מתחיל\w*\s+(?:מ|ב)|התחלה\s+(?:מ|ב))"
+               r"|\b(?:start(?:ing)?\s+(?:in|on|from|at|next|after)|begin(?:ning)?\s+(?:in|on|from|next|after)|from\s+next)\b")
+
+
+def _start_day_of_month(t: str, today: date) -> date | None:
+    """«החל מה-20» / «להתחיל ב-25» ⇒ היום הקרוב בחודש עם המספר הזה (החודש אם עוד לא עבר, אחרת הבא)."""
+    m = _s(r"(?:החל|להתחיל|מתחיל\w*|התחלה)\s+(?:מ|ב)ה?[-־]?\s*(\d{1,2})(?![\d./:])(?!\s*(?:לחודש\s+הבא|ל?חודש|תשלומ))", t)
+    if not m:
+        return None
+    d = int(m.group(1))
+    y, mo = today.year, today.month
+    for _ in range(2):
+        try:
+            cand = date(y, mo, d)
+        except ValueError:
+            cand = None
+        if cand and cand > today:
+            return cand
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return None
+
+
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
     """מבקר 550 (ZZZZZZZZZZZ): מספרים בהודעה שהם מספרי חשבוניות פתוחות ⇒ מוסרים לפני קריאת הסכום.
     מספר עם מטבע צמוד («1002 ₪») נשאר סכום; מספר קצר (<4 ספרות) נחשב חשבונית רק עם «חשבונית/invoice/#» לפניו."""
@@ -6787,6 +6810,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if requested is None and monthly and ctx.total_agorot:
             requested = -(-ctx.total_agorot // monthly)  # עיגול למעלה
         start = None
+        start_card = False
         if chg is not None and chg[1] == "date" and not chg_card:
             dd = change_date(t, ctx.today)
             # גבול: המועד הרגיל של התשלום הראשון + הדחייה המותרת (מדיניות בעל העסק). מעבר ⇒ בעל העסק מחליט
@@ -6797,8 +6821,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 start = dd
         else:
             dd, _ = extract_date(t, ctx.today)
+            if dd is None:
+                dd = _start_day_of_month(t, ctx.today)   # מבקר 548: «החל מה-20» (יום-בחודש עברי)
             if dd and (dd - ctx.today).days <= p.max_defer_days and dd > ctx.today:
                 start = dd
+            elif _s(_START_HINT, t):
+                # מבקר 548 (XXXXXXXXXXX): הלקוחה ביקשה מועד התחלה שאי אפשר לכבד לבד (מעבר לגבול / לא מזוהה) ⇒
+                # לא טיוטה עם ברירת מחדל בשקט — כרטיס לבעל העסק עם הבקשה.
+                start_card = True
         if requested is None and start is not None and not monthly and _plan_ctx(ctx) and ctx.offered_plan:
             # מנהל 268: «אפשר ב-20 לחודש?» באמצע הצעה = רק המועד זז; מספר התשלומים נשאר (היה: ברירת המחדל, 3 במקום 4)
             requested = len(ctx.offered_plan)
@@ -6819,7 +6849,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             and ((monthly and monthly == _plan_monthly(ctx) and requested in (None, n_cur))
                  or (not monthly and requested == n_cur
                      and _s(r"(?:\d{1,2}|" + _NUMW + r")\s*(?:תשלומ|פעמימ|payments|installments|instalments)", t))))
-        if p.auto_offer_plan and ctx.invoices and not sensitive and not chg_card and not same_plan:
+        if p.auto_offer_plan and ctx.invoices and not sensitive and not chg_card and not same_plan and not start_card:
             plan = propose_plan(ctx, requested, start)
             if plan and approved_owner and not counter_pending:
                 counter_pending = True
@@ -6842,6 +6872,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = f"{name} כתב/ה \"{_clip(t)}\" — {what} ({cur}). לא נוצר הסדר חדש."
             esc = Escalation.NONE
             state = ctx.state
+        elif start_card and not sensitive and p.auto_offer_plan and ctx.invoices:
+            tags.append("plan_start_requested")
+            reply = f"{hi}קיבלנו את הבקשה לפריסה. בעל העסק יבדוק את מועד ההתחלה שביקשתם ויחזור אליכם.{sig}"
+            summary = (f"🗓 {name} ביקש/ה פריסה" + (f" ל-{requested} תשלומים" if requested else "")
+                       + f" עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה): "
+                       f"\"{_clip(t)}\". לא נשלחה הצעה.")
+            actions.append("לקבוע מועד התחלה ולשלוח הצעה (ב«הסדרים») או לענות אישית")
+            state = State.AWAITING_OWNER
         elif chg_card and not sensitive:
             # מנהל 264: שינוי שאי אפשר לחשב בבטחה (תשלום שאינו הראשון, מועד מחוץ לגבולות, «בתחילת החודש»)
             # ⇒ לא מנחשים לוח חדש וגם לא שואלים «עד מתי?» — כרטיס לבעל העסק עם ההסדר הנוכחי והבקשה.

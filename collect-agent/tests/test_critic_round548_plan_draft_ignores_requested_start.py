@@ -35,9 +35,20 @@ def test_control_english_day_start():
     assert "החל מ-20.11" in _reply("can i do 4 payments starting on the 20th")
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXX: requested start silently replaced by default (548)")
 @pytest.mark.parametrize("text", ["אפשר 4 תשלומים החל מה-20", "אפשר 4 תשלומים החל מה-25",
                                   "אפשר 4 תשלומים החל מ-15.1", "can i do 4 payments but start in february",
                                   "אפשר 4 תשלומים, להתחיל רק בעוד חודשיים", "אפשר 4 תשלומים החל מה-1 לחודש הבא"])
 def test_requested_start_not_silently_default(text):
     assert DEFAULT not in _reply(text)
+
+
+def test_hebrew_day_of_month_within_limit_in_draft():
+    """גבי backend (14.12): «החל מה-20» (12 יום) ⇒ בטיוטה."""
+    assert "החל מ-20.11" in _reply("אפשר 4 תשלומים החל מה-20")
+
+
+@pytest.mark.parametrize("text", ["אפשר 4 תשלומים החל מה-25", "can i do 4 payments but start in february",
+                                  "אפשר 4 תשלומים, להתחיל רק בעוד חודשיים"])
+def test_beyond_limit_goes_to_owner(text):
+    r = respond(text, build_ctx({}))
+    assert "plan_start_requested" in r.tags and "מאשר" not in (r.reply or "") and text[:10] in r.owner_summary
