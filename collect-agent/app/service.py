@@ -2425,6 +2425,10 @@ class CollectService:
                 if api is not None:
                     return api
             return key
+        if not name and len(self._same_contact_customers(key)) > 1:
+            # מבקר 581 · DDDDDDDDDDDDD: זיכוי **בלי שם** בקשר שמשותף לכמה לקוחות ⇒ לא מנחשים (קודם: הראשון שנקלט
+            # בטלפון — דנה — הושהה, ויוסי שאולי הזיכוי שלו המשיך לקבל תזכורת). מפתח שאינו קיים ⇒ התראה כללית.
+            return f"{key}|name:"
         if not name or not self._norm_name(row["name"]) or self._norm_name(row["name"]) == name:
             return key
         same = self._same_contact_by_name(key, name)

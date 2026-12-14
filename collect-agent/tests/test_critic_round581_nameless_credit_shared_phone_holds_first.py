@@ -10,8 +10,6 @@
 """
 from __future__ import annotations
 
-import pytest
-
 from tests.conftest import gi_doc
 
 
@@ -43,7 +41,6 @@ def test_control_single_customer_nameless_credit_held(svc, fake_gi):
     assert _credit(svc, fake_gi, "", [_noid(gi_doc(1, name="דנה כהן"))]) == {"דנה כהן": "credit_review"}
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDD: זיכוי בלי שם בטלפון משותף ⇒ דנה מושהית (ניחוש)")
 def test_nameless_credit_on_shared_phone_holds_nobody(svc, fake_gi):
     paused = _credit(svc, fake_gi, "", _shared())
     assert paused == {"דנה כהן": None, "יוסי לוי": None}, paused
