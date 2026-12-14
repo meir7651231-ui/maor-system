@@ -39,10 +39,25 @@ def test_control_sync_holds_same_credit(clock):
     assert svc._customer_block(cid) == "credit_review"
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSS: רענון לפני שליחה מקזז זיכוי על חוב «נסגר חלקית» בלי review")
 def test_presend_credit_after_partial_holds_like_sync(clock):
     svc, m, cid, rid = _approved_deal(clock)
     m.credit("deal", 3002, 300, links=[("deal", 3002)])
     svc.dispatch()
     r = svc._reminder(rid)
     assert svc._customer_block(cid) == "credit_review" and r["amount_agorot"] != 10_000
+
+
+def test_credits_on_doc_after_partial_ambiguous():
+    """גבי backend (14.12): credits_on_doc — יתרה מתחת לברוטו + זיכוי מקושר ⇒ CreditAmbiguous(credit_after_partial)."""
+    from datetime import date
+
+    from app.greeninvoice import Invoice
+    from app.integrations.sources import CreditAmbiguous, credits_on_doc
+    base = dict(number="1", doc_type=305, currency="ILS", issued=date(2026, 11, 1), due=None, client_external_id="c",
+                client_name="x", client_phone="", client_email="", status=0)
+    full = Invoice(external_id="d1", amount_agorot=90000, gross_agorot=90000, **base)
+    part = Invoice(external_id="d1", amount_agorot=40000, gross_agorot=90000, **base)
+    cr = Invoice(external_id="c1", amount_agorot=30000, linked_ids=("d1",), **{**base, "doc_type": 330})
+    assert credits_on_doc([cr], full) == 30000
+    with pytest.raises(CreditAmbiguous):
+        credits_on_doc([cr], part)

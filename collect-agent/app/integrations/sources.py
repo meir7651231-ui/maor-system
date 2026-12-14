@@ -83,7 +83,12 @@ def credits_on_doc(credits: Iterable[Invoice], doc: Invoice | str) -> int:
             continue
         links = tuple(dict.fromkeys(c.linked_ids))
         if links == (doc_id,):
-            total += c.amount_agorot
+            # מבקר 570 (SSSSSSSSSSSS): אותו כלל כמו net_credits — היתרה כבר ירדה (amount < gross, אולי הזיכוי כבר
+            # נכלל) ⇒ לא מקזזים בעיוורון; בדיקת בעל העסק
+            if not isinstance(doc, str) and doc.gross_agorot and doc.amount_agorot < doc.gross_agorot:
+                unsure.append((doc, "credit_after_partial"))
+            else:
+                total += c.amount_agorot
         elif doc_id in links:
             unsure.append((c, "credit_multi_invoice"))
         elif not links and not isinstance(doc, str) and same_client(c, doc):
