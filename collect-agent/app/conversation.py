@@ -3194,11 +3194,58 @@ def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
         pos = e
 
 
+def _ci(pat: str, flags: int = 0) -> re.Pattern[str]:
+    """כמו _c, עם re.I (טקסט מנורמל: אותיות סופיות ⇒ רגילות)."""
+    return re.compile(pat.translate(_FINALS), flags | re.I)
+
+
+# מבקר 546 (UUUUUUUUUUU): צורות שנקראו כמספר בודד — «אלף וחצי» ⇒ 1,000; «3 x 500» / «2 פעמים 300» ⇒ 3 / 2;
+# «500 פעמיים» / «500 twice» ⇒ 500; «500 אתמול ו-300 היום» ⇒ 500. עכשיו: 1,500 / מכפלה / סכום.
+_PAID_NUMTOK = r"(\d{1,3}(?:,\d{3})+|\d+)"
+_PAID_MULT_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:x|×|\*|פעמים|times)\s*(?:של\s*|of\s*)?" + _PAID_NUMTOK
+                           + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|payments?|installments?))", re.I)
+_PAID_TWICE_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils)?\s+(?:פעמיים|twice)(?![\w])", re.I)
+_PAID_THOUSAND_HALF_RX = _ci(r"(?<![\w\d])(?<!\d\s)(?:אלף|אלפ|a\s+thousand|one\s+thousand)\s+(?:וחצי|and\s+a\s+half)(?![\w])", re.I)
+_PAID_K_HALF_RX = _ci(r"(?<![\d.,])([1-9]\d?)000\s+(?:וחצי|and\s+a\s+half)(?![\w])")
+_PAID_WHEN = r"(?:אתמול|היום|שלשום|הבוקר|בשבוע\s+שעבר|בחודש\s+שעבר|yesterday|today|this\s+morning|last\s+week)"
+_PAID_TWO_DAYS_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+" + _PAID_WHEN
+                               + r"\s+(?:ו-?|and\s+)\s*" + _PAID_NUMTOK + r"(?![\d.,]*\d)\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+"
+                               + _PAID_WHEN + r"(?![\w])", re.I)
+
+
+def _paid_compound(t: str) -> int | None:
+    t = t.translate(_FINALS)
+
+    def n(g: str) -> int:
+        return int(g.replace(",", ""))
+    if _PAID_THOUSAND_HALF_RX.search(t):
+        return 150000
+    m = _PAID_K_HALF_RX.search(t)   # «אלף וחצי» אחרי המרת מילים ⇒ «1000 וחצי»
+    if m:
+        return (int(m.group(1)) * 1000 + 500) * 100
+    m = _PAID_MULT_RX.search(t)
+    if m and 1 <= n(m.group(1)) <= 36 < n(m.group(2)):
+        return n(m.group(1)) * n(m.group(2)) * 100
+    if m and 1 <= n(m.group(2)) <= 36 < n(m.group(1)):
+        return n(m.group(1)) * n(m.group(2)) * 100
+    m = _PAID_TWICE_RX.search(t)
+    if m and n(m.group(1)) >= 10:
+        return n(m.group(1)) * 200
+    m = _PAID_TWO_DAYS_RX.search(t)
+    if m:
+        return (n(m.group(1)) + n(m.group(2))) * 100
+    return None
+
+
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
     own = currency if currency in _PAID_CUR_RX else "ILS"
     said = {c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)}
     if said and own not in said:
         return None
+    if not said or said == {own}:
+        comp = _paid_compound(t)
+        if comp is not None:
+            return comp
 
     def foreign(s: int, e: int) -> bool:
         c = _cur_at(t, s, e)

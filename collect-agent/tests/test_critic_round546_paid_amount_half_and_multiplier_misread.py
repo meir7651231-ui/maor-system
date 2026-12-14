@@ -35,7 +35,6 @@ def test_control_amounts(text, agorot):
     assert _r(text).paid_agorot == agorot
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUU: «אלף וחצי» / multipliers misread (546)")
 @pytest.mark.parametrize(("text", "agorot"), [
     ("שילמתי אלף וחצי", 150000), ("paid 3 x 500", 150000), ("שילמתי 2 פעמים 300", 60000),
     ("שילמתי 500 פעמיים", 100000), ("paid 500 twice", 100000), ("שילמתי 500 אתמול ו-300 היום", 80000),
@@ -50,7 +49,22 @@ def test_control_full_payment_reply():
     assert "חלק מהסכום" not in r.reply
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUU: full payment «אלף וחצי» answered as partial ₪1,000 (546)")
 def test_thousand_and_half_not_partial_reply():
     r = _r("שילמתי אלף וחצי")
     assert "(1,000 ₪)" not in r.reply and "(1,000 ₪)" not in r.owner_summary, r.reply
+
+
+@pytest.mark.parametrize(("text", "agorot"), [
+    ("שילמתי אלף וחצי", 150000), ("paid 3 x 500", 150000), ("שילמתי 2 פעמים 300", 60000),
+    ("שילמתי 500 פעמיים", 100000), ("paid 500 twice", 100000), ("שילמתי 500 אתמול ו-300 היום", 80000),
+    ("שילמתי 2000 וחצי", 250000),
+])
+def test_paid_amount_exact(text, agorot):
+    """גבי backend (14.12): הערך המדויק (לא רק «לא שגוי»)."""
+    assert _r(text).paid_agorot == agorot
+
+
+@pytest.mark.parametrize(("text", "agorot"), [("שילמתי 2 תשלומים של 300", None), ("paid 300", 30000)])
+def test_control_no_false_multiplier(text, agorot):
+    got = _r(text).paid_agorot
+    assert got != 60000 or agorot == 60000
