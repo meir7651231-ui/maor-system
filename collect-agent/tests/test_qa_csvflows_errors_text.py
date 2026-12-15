@@ -60,3 +60,29 @@ def test_email_in_customer_stop_still_removes():
                                               {"email_in": {"from": "dana@example.com", "text": "STOP"},
                                                "expect": {"intent": "opt_out", "opted_out": {"דנה כהן": True}}}]})
     assert fails == []
+
+
+# גבי בדיקות 15.12 (סט #33): contact_stopped = הוסרה או מושהית; נבדק בשני הכיוונים, כדי שלא יעבור «ירוק» בלי לבדוק
+_ROW33 = ["4417,רונית לוי,052-3456789,ronit@example.org,850,2026-10-20"]
+
+
+def _flow(text: str, expect: dict) -> list[str]:
+    fails, _notes = run_flow({"id": "t", "steps": [
+        {"csv": _ROW33, "expect": {"imported": 1}},
+        {"inbound": {"channel": "sms", "from": "052-3456789", "text": text}, "expect": expect}]})
+    return fails
+
+
+def test_contact_stopped_keys_registered():
+    assert {"contact_stopped", "contact_not_stopped"} <= _CHECKED
+
+
+def test_contact_stopped_true_on_opt_out_and_on_promise_pause():
+    assert _flow("STOP", {"contact_stopped": ["4417"]}) == []            # הסרה (paused_reason ריק)
+    assert _flow("אשלם ביום ראשון", {"contact_stopped": ["4417"]}) == []   # השהיית הבטחה
+    assert _flow("STOP", {"contact_not_stopped": ["4417"]})
+
+
+def test_contact_stopped_false_when_nothing_changed():
+    assert _flow("מה שלומכם", {"contact_stopped": ["4417"]})
+    assert _flow("מה שלומכם", {"contact_not_stopped": ["4417"]}) == []
