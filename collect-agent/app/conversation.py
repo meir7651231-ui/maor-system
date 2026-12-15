@@ -4629,10 +4629,50 @@ def _strip_ref_dates(t: str, today: date) -> str:
     return re.sub(_c(_REF_DATED), sub, t)
 
 
-def extract_date_ctx(t: str, ctx: Context | None) -> tuple[date | None, bool]:
+# מנהל 814 (מבקר 604 · AAAAAAAAAAAAAA): עוגן רחוק / לא מפוענח (חג, חודש עברי, «בשנה הבאה», «after Purim», «next year»)
+# יחד עם יום בשבוע — «אשלם אחרי פסח, ביום ראשון», «אשלם בשנה הבאה ביום שישי», «I'll pay after Purim, on a Monday» ⇒
+# היום-בשבוע נפתר ליום **הקרוב** (השבוע), והעוגן נבלע: הבטחה «עד 15.11» ללקוחה שאמרה «אחרי פסח», בלי כרטיס, ותזכורות
+# חודשים לפני המועד. היום-בשבוע מתאר יום **אחרי** העוגן ⇒ מפענחים את ההודעה בלי היום-בשבוע: חג קרוב מהטבלה ⇒ המועד
+# של `holiday_after` (481); תאריך מפורש באותה הודעה («ביום ראשון 12.4») ⇒ הוא; אחרת ⇒ מעורפל (שואלים, לא מנחשים).
+# חריג: «ביום ראשון לפני פסח» כשהחג קרוב והיום-בשבוע באמת לפניו ⇒ היום-בשבוע נשאר (502).
+_FAR_ANCHOR_604 = (r"(?:" + _HOLIDAY_VAGUE + r")"
+                   r"|(?<![\w])(?:ב|ל|עד\s+|אחרי\s+|רק\s+)?(?:ה)?שנה\s+(?:ה)?(?:הבאה|חדשה)(?![\w])"
+                   r"|\b(?:after|before|by|until|till|on|at|around|for)\s+(?:the\s+)?(?:next\s+)?"
+                   r"(?:purim|passover|pesach|pessach|hanukkah|hanukah|chanukah|chanukkah|sukkot|succot|sukkos|shavuot"
+                   r"|rosh\s+hashanah?|yom\s+kippur|lag\s+b[a']?omer|tu\s+b[i']?shvat|holidays?|chagim|hagim"
+                   r"|christmas|xmas|easter|new\s+year'?s?(?:\s+(?:eve|day))?)\b"
+                   r"|\b(?:next|(?:in|after|by|until|till)\s+the\s+(?:new|next|coming))\s+year\b")
+_WEEKDAY_STRIP_604 = (r"(?<![\w])(?:עד\s+|רק\s+)?(?:ב|ל)?-?(?:יומ\s+)?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?![\w])"
+                      r"(?:\s+(?:ה)?(?:הבא|הקרוב)(?![\w]))?"
+                      r"|\b(?:(?:on|by|until|till|this|next|coming)\s+)?(?:an?\s+|the\s+)?"
+                      r"(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b")
+
+
+def far_anchor_with_weekday(t: str) -> bool:
+    """עוגן רחוק / לא מפוענח + יום בשבוע באותה הודעה (`t` מנורמל)."""
+    t = t.translate(_FINALS)
+    return bool(_s(_FAR_ANCHOR_604, t)) and bool(_s(_NEAR_WEEKDAY_812, t))
+
+
+def _far_anchor_guard_604(t: str, ctx: Context) -> tuple[date | None, bool]:
+    d, vague = extract_date_ctx(t, ctx, _guard=False)
+    if d is None or not far_anchor_with_weekday(t):
+        return d, vague
+    hb = holiday_before(t, ctx.today)
+    if hb is not None and ctx.today <= d <= hb[0]:
+        return d, vague
+    d2, _ = extract_date_ctx(re.sub(_c(_WEEKDAY_STRIP_604), " ", t.translate(_FINALS)), ctx, _guard=False)
+    if d2 is not None and d2 >= d:
+        return d2, False
+    return None, True
+
+
+def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[date | None, bool]:
     """extract_date + יום בחודש לבד כשההקשר הוא תשובה ל«עד מתי?» (או עדכון מועד אחרי הבטחה)."""
     if ctx is None:
         return None, False
+    if _guard:
+        return _far_anchor_guard_604(t, ctx)   # מנהל 814: עוגן רחוק + יום בשבוע
     t = _promise_prep(t)   # מנהל 263
     t = _bare_next_unit(t, t)   # מנהל 505: «not this week but next» ⇒ «next week» (רק כששלילת שבוע/חודש קרוב)
     t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
@@ -7348,7 +7388,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 summary = (f"{name} ענה/תה «{_clip(t)}» — {_far[1]} רחוק (עד {_he_date(_far[0], ctx.today)} בערך), "
                            f"מעבר ל-{p.max_defer_days} הימים שמותר לי לאשר לבד. שאלתי שוב עד מתי; הושהה ל-3 ימים.")
                 actions.append(f"לאשר דחייה עד אחרי {_far[1]} — או לחדש את התזכורות")
-            elif vague and ctx.state == State.AWAITING_DATE and not _s(_NEAR_WEEKDAY_812, t):
+            elif vague and ctx.state == State.AWAITING_DATE and (not _s(_NEAR_WEEKDAY_812, t)
+                                                             or far_anchor_with_weekday(t)):   # מנהל 814: עוגן רחוק ⇒ כרטיס
                 # מנהל 812 (מבקר 602 · YYYYYYYYYYYYY): רשימת החגים של `holiday_after` לעולם לא תהיה שלמה — «אחרי פורים»,
                 # «אחרי ל״ג בעומר», «בפסח» ⇒ אותה שאלה שוב ושוב בלי כרטיס (הלולאה של 592). לא רשימה: כבר שאלנו «עד
                 # מתי?» והתשובה שוב מועד שלא הצלחתי לפענח ⇒ השאלה נשארת, ובעל העסק רואה את התשובה ומחליט.

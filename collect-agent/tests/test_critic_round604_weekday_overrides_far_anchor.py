@@ -24,20 +24,17 @@ FAR = ["אשלם אחרי פסח, ביום ראשון", "אשלם ביום שנ�
        "אשלם בשנה הבאה ביום שישי", "אשלם אחרי החגים ביום חמישי"]
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAA: יום-בשבוע דורס עוגן רחוק ⇒ הבטחה לשבוע הזה")
 @pytest.mark.parametrize("t", FAR)
 def test_weekday_does_not_override_far_anchor(t):
     d = _d(t)
     assert d.promise_date is None or d.promise_date > date(2026, 12, 31), (d.promise_date, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAA: ב-AWAITING_DATE יום-בשבוע עוקף את vague_again")
 def test_awaiting_date_far_holiday_with_weekday_escalates():
     d = _d("אחרי פורים, ביום ראשון", "awaiting_date")
     assert d.escalate != Escalation.NONE, (d.promise_date, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAA: מקצה לקצה — «רשמנו עד 15.11» ללקוחה שאמרה אחרי פסח")
 def test_inbound_after_passover_sunday_not_recorded_this_week(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", FAR[0])
