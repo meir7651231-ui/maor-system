@@ -25,14 +25,12 @@ PREF = ["מייל עדיף לי.", "וואטסאפ זה הכי נוח לי.", "�
         "I'd like to get these by email."]
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBB: העדפת ערוץ טבעית + שאלה ⇒ how_to_pay נקי")
 @pytest.mark.parametrize("t", PREF)
 def test_natural_channel_pref_with_question_not_clean(t):
     d = _d(t + Q)
     assert d.escalate != Escalation.NONE, (d.intent, d.escalate, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBB: מקצה לקצה — needs_owner=0, קישור ב-SMS")
 def test_inbound_email_better_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", PREF[0] + Q)
