@@ -9,6 +9,7 @@ PROTECTED="main|master|production"
 REPO=$(git rev-parse --show-toplevel)
 GABI_SHAS=""      # מבקר 369 · GGGG: ה-commit שנדחף (לא עץ העבודה) הוא מה שנבדק · מבקר 370 · JJJJ: כל ref שנוגע — לא רק האחרון
 GABI_TOUCHED=""   # מבקר 368 · FFFF: האם הדחיפה נוגעת ב-collect-agent/ (גבי)
+GABI_TEAM_ONLY=""  # הכרעת Grok 15.12: הטווח נוגע רק ב-collect-agent/team/ (מסמכים) ⇒ בלי pytest
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # חסום push לענף מוגן ללא קובץ אישור מפורש
@@ -40,12 +41,20 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     else
       CHANGED="collect-agent/?"   # אין בסיס לחישוב ⇒ שמרני: מריצים את השער
     fi
-    echo "$CHANGED" | grep -q '^collect-agent/' && { GABI_TOUCHED=1; case " $GABI_SHAS " in *" $local_sha "*) ;; *) GABI_SHAS="$GABI_SHAS $local_sha";; esac; }
+    # הכרעת Grok 15.12 (בקשת סשן ה-AI): טווח שנוגע **רק** ב-collect-agent/team/ (דוחות/BACKLOG/מסמכים) ⇒ אין קוד
+    # ואין בדיקות שמשתנות ⇒ לא מריצים את pytest (‏~6 דק׳ ⇒ דחיית «cannot lock ref»). קובץ אחד מחוץ ל-team/ ⇒ השער המלא.
+    if echo "$CHANGED" | grep -q '^collect-agent/' && ! echo "$CHANGED" | grep '^collect-agent/' | grep -vq '^collect-agent/team/'; then
+      GABI_TEAM_ONLY=1
+    fi
+    echo "$CHANGED" | grep '^collect-agent/' | grep -vq '^collect-agent/team/' && { GABI_TOUCHED=1; case " $GABI_SHAS " in *" $local_sha "*) ;; *) GABI_SHAS="$GABI_SHAS $local_sha";; esac; }
   fi
 done
 
 # ═══ שער גבי (collect-agent/) — ruff + pytest לפני היציאה מהדלת (מבקר 368 · FFFF) ═══
 # הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
+if [[ -z "$GABI_TOUCHED" && -n "${GABI_TEAM_ONLY:-}" ]]; then
+  echo "ℹ️ שער גבי: הדחיפה נוגעת רק ב-collect-agent/team/ ⇒ דילוג על ruff+pytest (הכרעת Grok 15.12)"
+fi
 if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
   GABI_PYTHON=""
   # גבי בדיקות 12.12: python עם pytest בלבד (למשל python3 של המערכת) נבחר ⇒ conftest נפל על «No module named httpx»

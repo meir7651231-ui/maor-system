@@ -4966,6 +4966,21 @@ _THIRD_PARTY_594 = (r"(?<![\w])(?:אליו|אליה|אליהמ|איתו|איתה
                     r"|\b(?:him|her|them|my\s+(?:husband|wife|dad|father|mom|mother|son|daughter|brother|sister|partner|accountant|boss))\b")
 
 
+
+# הכרעת Grok 15.12: «אל תפנו אליי» בניסוח מסויג (לא ציווי מפורש — אלה כבר OPT_OUT) ⇒ השהיה מיידית + כרטיס
+_SOFT_NO_CONTACT = (
+    r"\b(?:i'?d|i\s+would|i)\s+(?:rather|prefer(?:red)?)\s+(?:you\s+)?not\s+(?:to\s+)?(?:be\s+)?"
+    r"(?:contact(?:ed)?|text(?:ed)?|messag\w*|email(?:ed)?|call(?:ed)?|hear\s+from\s+you|get\s+(?:these|your|any))"
+    r"|\b(?:i\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?want\s+(?:you\s+)?(?:to\s+)?(?:be\s+)?"
+    r"(?:contact(?:ing|ed)?|text(?:ing|ed)?|messag\w*|email(?:ing|ed)?|call(?:ing|ed)?)\s+(?:me|anymore|again)"
+    r"|\bleave\s+me\s+alone\b"
+    r"|(?<![\w])(?:מעדיפ\w*|עדיפ\w*|עדיף)\s+(?:\w+\s+)?שלא\s+(?:\w+\s+)?(?:ת|י)(?:פנו|פנה|תקשרו|תקשר|כתבו|כתוב|שלחו|שלח)"
+    r"\s+(?:אלי|אליי|לי|אלינו|לנו)(?![\w])"
+    r"|(?<![\w])(?:לא|אינני|איני)\s+(?:מעוניינ\w*|רוצה|רוצימ|רוצות)\s+(?:ש(?:ת|י)(?:פנו|פנה|תקשרו|תקשר|כתבו|כתוב|שלחו|שלח)"
+    r"\s+(?:אלי|אליי|לי|אלינו|לנו)|שיפנו\s+(?:אלי|אליי)|בפניות|בהודעות\s+(?:מכמ|מכם|שלכמ|שלכם))(?![\w])"
+    r"|(?<![\w])תעזבו\s+אותי(?![\w])"
+)
+
 def _third_party_redirect(t: str) -> str | None:
     """מבקר 594: המספר שהלקוח/ה ביקש/ה לפנות אליו (צד שלישי), או None."""
     if not (_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t)):
@@ -7552,6 +7567,22 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = (f"{name} ביקש/ה לפנות לצד שלישי שישלם, במספר {_redir}: \"{_clip(t)}\". "
                    f"לא פניתי אליו — פנייה לצד שלישי היא החלטה שלך.")
         actions.append(f"להחליט אם לפנות ל-{_redir} (צד שלישי שאמור לשלם) — או לחדש תזכורות ללקוח/ה")
+
+    # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
+    # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
+    # אבל **השהיה מיידית של כל התזכורות** עד ההכרעה — ברירת מחדל שמרנית; legal יאשר מול 30א, ואם יפסוק אחרת נשנה.
+    if stop != Stop.PERMANENT and _s(_SOFT_NO_CONTACT, t):
+        bump(Escalation.NORMAL, Stop.PAUSE)
+        pause_until = None
+        promise_date = requested_date = None
+        state = State.AWAITING_OWNER
+        if "soft_no_contact" not in tags:
+            tags.append("soft_no_contact")
+            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}, קיבלנו. עצרנו את התזכורות "
+                     f"והעברנו את הבקשה לבעל העסק.{sig}")
+            summary = (f"{name} ביקש/ה שלא יפנו אליו/ה (בניסוח מסויג): \"{_clip(t)}\". "
+                       f"השהיתי את כל התזכורות עד שתחליט/י.")
+            actions.append("להחליט: הסרה לצמיתות / חידוש תזכורות / פנייה בערוץ אחר")
 
     # סבב 10: העדפת ערוץ ("אל תכתבו במייל, רק בסמס") בלי בקשת הסרה מלאה ⇒ השהיה + כרטיס עם הערוץ.
     # אין במנוע עצירה פר-ערוץ; עדיף להשהות הכול עד שבעל העסק מעדכן, מאשר להמשיך בערוץ שהלקוח דחה.
