@@ -6151,17 +6151,12 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     return _unread_sentence_gate_605(text, ctx, d)
 
 
-# מבקר 605 · BBBBBBBBBBBBBB (שורש משותף ל-589 / 598 / 603): שאלת תשלום («איך משלמים?», «כמה אני חייבת?») לצד משפט
-# שהמנוע **לא מסווג** ⇒ היה how_to_pay נקי: בלי כרטיס, וטיוטת קישור ב-SMS — המשפט השני נמחק, אף שלבדו היה מגיע לבעל
-# העסק. כל תיקון קודם היה רשימת ניסוחים. הכלל המבני: בתשובת how_to_pay נקייה עוברים משפט-משפט; משפט שלבדו =
-# unknown + כרטיס ⇒ גם ההודעה כולה מקבלת כרטיס (הטיוטה נשארת, לא נשלחת לבד). אם באותו משפט יש מילת ערוץ (מייל /
-# וואטסאפ / SMS / email) ⇒ כנראה העדפת ערוץ: channel_pref + השהיה, כמו ב-603. רק מחמיר — לא משנה כוונה ולא מוחק תשובה.
+# מנהל 815 · השורש המשותף ל-589 / 598 / 603 / 605: שאלת תשלום («איך משלמים?», «כמה אני חייבת?») לצד משפט שהמנוע
+# **לא מסווג** ⇒ היה how_to_pay נקי: בלי כרטיס, וטיוטת קישור — המשפט השני נמחק, אף שלבדו היה מגיע לבעל העסק.
+# רשת כללית (אחרי כל הכללים): בתשובת how_to_pay נקייה עוברים משפט-משפט; משפט שלבדו = unknown + כרטיס ⇒ גם ההודעה
+# כולה מקבלת כרטיס עם הציטוט (הטיוטה נשארת, לא נשלחת לבד). העדפת ערוץ עצמה מטופלת קודם, ב-`channel_pref_605` של
+# גבי מנוע (השהיה + הערוץ המבוקש, בלי קישור) — לכאן מגיע רק מה שאף כלל לא תפס. רק מחמיר: לא משנה כוונה ולא מוחק תשובה.
 _SENT_SPLIT_605 = re.compile(r"(?<=[.!?\n\u05c3])\s*")
-_CH_WORD_605 = re.compile(
-    r"מייל|דוא\"ל|סמס|מסרונ|וואטסאפ|ווטסאפ|ואטסאפ|\b(?:e-?mails?|sms|whats?app|texts?|text\s+messages?)\b", re.I)
-# «קיבלתי רק מייל אחד», «I only got an email yesterday» — דיווח על מה שהתקבל, לא העדפה ⇒ כרטיס רגיל בלי השהיה
-_CH_REPORT_605 = re.compile(
-    r"קיבל(?:תי|נו)|הגיע|ראיתי|שלחתמ|\b(?:got|received|saw|seen|you\s+sent|says?)\b", re.I)
 
 
 def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
@@ -6185,11 +6180,6 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     if not unread:
         return d
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
-    if any(_CH_WORD_605.search(n) and not _CH_REPORT_605.search(n) for n in map(normalize, unread)) and ctx.state != State.OPTED_OUT:
-        return replace(d, stop=Stop.PAUSE, escalate=Escalation.NORMAL, auto_send=False,
-                       tags=tuple(dict.fromkeys(d.tags + ("channel_pref", "unread_sentence"))),
-                       owner_actions=d.owner_actions + (
-                           f"בהודעה יש גם משפט על ערוץ הפנייה: {quote} — לעדכן ערוץ מועדף אם זו הבקשה, ואז לחדש תזכורות",))
     return replace(d, escalate=Escalation.NORMAL, auto_send=False,
                    tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
                    owner_actions=d.owner_actions + (

@@ -1,8 +1,8 @@
-"""מנהל 815 · מבקר 605 (BBBBBBBBBBBBBB): שער מבני — משפט שלבדו = unknown + כרטיס לא נמחק ע״י שאלת תשלום.
+"""מנהל 815 · רשת כללית לשורש של 589 / 598 / 603 / 605: משפט שלבדו = unknown + כרטיס לא נמחק ע״י שאלת תשלום.
 
-לפני: «מייל עדיף לי. איך משלמים?» ⇒ how_to_pay נקי, קישור ב-SMS, בלי כרטיס. כל תיקון קודם (589 / 603) היה רשימה.
-עכשיו: בתשובת how_to_pay נקייה כל משפט נבדק לבדו; לא-מסווג ⇒ כרטיס (הטיוטה נשארת, לא נשלחת לבד); עם מילת ערוץ
-שאינה דיווח-קבלה ⇒ channel_pref + השהיה.
+לפני: «יש לי לוקמיה. כמה אני חייבת?» / «מייל עדיף לי. איך משלמים?» ⇒ how_to_pay נקי, קישור, בלי כרטיס.
+עכשיו: בתשובת how_to_pay נקייה כל משפט נבדק לבדו; לא-מסווג ⇒ כרטיס עם הציטוט (הטיוטה נשארת, לא נשלחת לבד).
+העדפת ערוץ עצמה נתפסת קודם ב-`channel_pref_605` (גבי מנוע, `tests/test_engine_605_…`) — כאן רק נעילה שהשניים חיים יחד.
 """
 import pytest
 
@@ -17,16 +17,19 @@ def _d(t, **kw):
 
 
 CHANNEL = ["מייל עדיף לי.", "וואטסאפ זה הכי נוח לי.", "תעברו למייל בבקשה.", "email works better for me.",
-           "WhatsApp is easier for me.", "I'd like to get these by email.", "הסמסים האלה לא מתאימים לי."]
+           "WhatsApp is easier for me.", "I'd like to get these by email."]
 
 
 @pytest.mark.parametrize("t", CHANNEL)
 def test_channel_sentence_pauses_with_card(t):
     d = _d(t + Q)
-    assert d.intent == Intent.HOW_TO_PAY
-    assert "channel_pref" in d.tags and "unread_sentence" in d.tags, d.tags
-    assert d.stop == Stop.PAUSE and d.escalate == Escalation.NORMAL and not d.auto_send
-    assert any("ערוץ" in a for a in d.owner_actions), d.owner_actions
+    assert "channel_pref" in d.tags, d.tags
+    assert d.stop == Stop.PAUSE and d.escalate != Escalation.NONE and not d.auto_send
+
+
+def test_channel_mention_outside_the_rules_still_reaches_owner():
+    d = _d("הסמסים האלה לא מתאימים לי." + Q)
+    assert d.escalate != Escalation.NONE and not d.auto_send, (d.intent, d.tags)
 
 
 GENERIC = ["אני סובלת מאלימות. כמה אני חייבת?", "יש לי לוקמיה. כמה אני חייבת?", "אני בדיאליזה. איך משלמים?"]
