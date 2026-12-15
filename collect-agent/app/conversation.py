@@ -6197,8 +6197,34 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
 _SENT_SPLIT_605 = re.compile(r"(?<=[.!?\n\u05c3])\s*")
 
 
-def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
-    sents = [x.strip() for x in _SENT_SPLIT_605.split(_fold(text or "")) if x and x.strip()]
+# מבקר 607 (DDDDDDDDDDDDDD): כתיב ה-SMS לא קובע אם הגילוי מגיע לבעל העסק. כשפיצול הנקודות לא מצא דבר, מנסים
+# פיצול עדין יותר: (א) גם לפי פסיק / נקודה-פסיק / נקודתיים / מקף מוקף רווחים (לא בתוך מספר, «e-mail» או טלפון);
+# (ב) בלי סימן בכלל — חיתוך לפני מילת שאלה («… כמה אני חייבת?», «… how do I pay?»): הזנב לבדו שאלת תשלום נקייה,
+# והרישא לבדה unknown + כרטיס. רישא שהיא רק פתיח לשאלה («רציתי לשאול», «can you tell me») לא נספרת.
+_CLAUSE_SPLIT_607 = re.compile(r"(?<=[.!?\n\u05c3;])\s*|(?<!\d),(?!\d)\s*|:\s+|\s+[-\u2013\u2014]+\s+")
+_Q_OPEN_607 = re.compile(r"(?<![\w])(?=(?:ו)?(?:כמה|אי[ךכ]|איפה|מתי|לא[ןנ]|כיצד|אפשר|הא[םמ]|מה)(?![\w]))"
+                         r"|\b(?=(?:and\s+)?(?:how|what|where|when|can|could|which)\b)", re.I)
+_LEAD_IN_607 = re.compile(r"(?<![\w])(?:לשאול|לדעת|לברר|להבי[ןנ]|לבדוק|תגידו|תגיד|תגידי|שאלה|שואל\w*|תוכלו|אפשר|בבקשה|סליחה)(?![\w])"
+                          r"|\b(?:ask\w*|know|tell|wonder\w*|question|check\w*|confirm|let\s+me|please|sorry|remind\s+me)\b", re.I)
+
+
+# רעש ידוע שלא שווה כרטיס בפיצול העדין: ברכה, אישור, «קיבלתי את ההודעה», «אני לא זוכרת» — התאמה מלאה בלבד.
+_BENIGN_607 = re.compile(
+    r"(?:(?:שלו[םמ]|היי|הי|אהל[ןנ])(?:\s+(?:רב|לכ[םמ]|ל[ךכ]|ש[םמ]|לכול[םמ]))?|(?:בוקר|ערב|לילה)\s+טוב|צהריי[םמ]\s+טובי[םמ]|שבוע\s+טוב"
+    r"|אי[ןנ]\s+בעיה|בסדר(?:\s+גמור)?|תודה(?:\s+רבה)?|אוקיי?(?:\s+תודה)?"
+    r"|(?:(?:רק\s+)?(?:עכשיו\s+)?(?:קיבלתי|קיבלנו|ראיתי|ראינו))\s+(?:את\s+)?ה(?:הודעה|תזכורת|מייל|חשבונית|סמס|מסרו[ןנ])(?:\s+(?:שלכ[םמ]|עכשיו))?"
+    r"|(?:אני\s+)?לא\s+(?:זוכר\w*|יודע\w*|בטוח\w*)"
+    r"|(?:hi|hello|hey|hiya)(?:\s+(?:there|all|team|guys))?|good\s+(?:morning|afternoon|evening)"
+    r"|ok(?:ay)?(?:\s+(?:thanks|thank\s+you))?|thanks(?:\s+a\s+lot)?|thank\s+you|no\s+problem|sure"
+    r"|(?:i\s+)?(?:just\s+)?(?:got|received|saw|have)\s+(?:the|your|this)(?:\s+(?:message|invoice|reminder|text|e-?mail|sms))?"
+    r"|just\s+saw\s+this|(?:i\s+)?(?:don'?t|do\s+not)\s+(?:remember|know)|(?:i'?m\s+)?not\s+sure)", re.I)
+
+
+def _noise_607(x: str) -> bool:
+    return bool(_LEAD_IN_607.search(x) or _BENIGN_607.fullmatch(x.strip(" ,;:.!?-\u2013\u2014")))
+
+
+def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:
     if not 2 <= len(sents) <= 6:
         return []
     out = []
@@ -6209,6 +6235,34 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
         if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
             out.append(x)
     return out if len(out) < len(sents) else []
+
+
+def _unread_before_question_607(folded: str, ctx: Context) -> list[str]:
+    for m in list(_Q_OPEN_607.finditer(folded))[:4]:
+        head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip()
+        if len(re.findall(r"\w+", head)) < 2 or _noise_607(head):
+            continue
+        q = respond(tail, ctx)
+        if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
+            continue
+        solo = respond(head, ctx)
+        if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
+            return [head]
+    return []
+
+
+def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
+    folded = _fold(text or "")
+    sents = [x.strip() for x in _SENT_SPLIT_605.split(folded) if x and x.strip()]
+    out = _unread_among_605(sents, ctx)
+    if out:
+        return out
+    clauses = [x.strip() for x in _CLAUSE_SPLIT_607.split(folded) if x and x.strip()]
+    if len(clauses) > len(sents):
+        out = [x for x in _unread_among_605(clauses, ctx) if not _noise_607(x)]
+        if out:
+            return out
+    return _unread_before_question_607(folded, ctx)
 
 
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:

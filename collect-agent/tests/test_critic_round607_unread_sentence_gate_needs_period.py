@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDD: בלי נקודה — משפט אחד, השער לא רץ")
 @pytest.mark.parametrize("sep", SEPS)
 @pytest.mark.parametrize("body", BODY)
 def test_disclosure_without_period_still_reaches_owner(body, sep):
@@ -43,7 +42,6 @@ def test_control_plain_question_clean(text):
     assert d.intent == Intent.HOW_TO_PAY and d.escalate == Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDD: מקצה לקצה — needs_owner=0 בגרסת הפסיק")
 @pytest.mark.parametrize("text", ["יש לי לוקמיה, כמה אני חייבת?", "we got a demolition order - how do I pay?"])
 def test_end_to_end_comma_reaches_owner(svc, text):
     svc.sync()
