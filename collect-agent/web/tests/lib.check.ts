@@ -1727,6 +1727,13 @@ test('מבקר 195ג (+194): פעולות בעל העסק בלבד — עובד/
   for (const p of ['paid_claim', 'distress', 'legal', '', null]) assert.equal(isOwnerHold(p), false, String(p));
   assert.equal(resumeLocked(staff, 'deceased'), true);
   assert.equal(resumeLocked(staff, 'paid_claim'), false, 'השהיה רגילה — עובד/ת ממשיך/ה לחדש');
+  // מנהל 815 (משפט 15.12 §2): «אל תפנו אליי» מסויג — חידוש לבעל העסק בלבד, אותה רשימה כמו app/policy.py OWNER_RESUME_ONLY
+  const { OWNER_RESUME_ONLY, isOwnerResumeOnly } = await import('../src/lib/roles.ts');
+  assert.match(readFileSync(new URL('../../app/policy.py', import.meta.url), 'utf8'), /^SOFT_NO_CONTACT = "soft_no_contact"\nOWNER_RESUME_ONLY = \(\*OWNER_HOLDS, SOFT_NO_CONTACT\)/m);
+  assert.deepEqual([...OWNER_RESUME_ONLY], [...OWNER_HOLDS, 'soft_no_contact']);
+  assert.equal(isOwnerResumeOnly('soft_no_contact'), true); assert.equal(isOwnerHold('soft_no_contact'), false);
+  assert.equal(resumeLocked(staff, 'soft_no_contact'), true);
+  for (const m of [ownerUser, ownerTok, null]) assert.equal(resumeLocked(m, 'soft_no_contact'), false);
   assert.equal(resumeLocked(ownerUser, 'deceased'), false);
   assert.equal(exportLocked(staff), true); assert.equal(exportLocked(ownerTok), false);
   assert.equal(dsrCloseLocked(staff, 'deletion'), true);

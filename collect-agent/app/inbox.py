@@ -903,7 +903,8 @@ class ConversationInbox:
             lawyer = "lawyer_declared" in d.tags
             auto_release = d.intent == Intent.PROMISE and d.pause_until and not lawyer
             base = "legal" if lawyer else next(
-                (t for t in ("minor", "deceased", "insolvency", "channel_pref", "foreign_language") if t in d.tags),
+                (t for t in ("minor", "deceased", "insolvency", "soft_no_contact", "channel_pref", "foreign_language")
+                 if t in d.tags),
                 d.intent.value)
             reason = base + (f":until={d.pause_until.isoformat()}" if auto_release else "")
             # מנהל 482: השוואה-והחלפה — השהיה שנרשמה בין הקריאה לעדכון (בעל העסק/מסלול מקביל) נשקלת מחדש
@@ -1947,6 +1948,10 @@ def _keeps_old_pause(old: str, new: str) -> bool:
         return False
     old_base, new_base = old.split(":", 1)[0], new.split(":", 1)[0]
     if old_base in _HARD_PAUSES and new_base not in _HARD_PAUSES:
+        return True
+    # מנהל 815 (משפט 15.12 §2): «אל תפנו אליי» מסויג לא מוחלף בסיבה רכה («שילמתי» / «אשלם בחמישי») — אחרת ההשהיה
+    # משתחררת לבד במועד ההבטחה, או שעובד/ת מחדש/ת אותה; החידוש הוא של בעל העסק בלבד
+    if old_base == "soft_no_contact" and new_base not in _HARD_PAUSES:
         return True
     return ":until=" not in old and ":until=" in new
 

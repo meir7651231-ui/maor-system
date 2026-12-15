@@ -12,8 +12,13 @@ export const OWNER_HOLDS = ['minor', 'deceased', 'insolvency'] as const;
 export const isOwnerHold = (paused: string | null | undefined) =>
   (OWNER_HOLDS as readonly string[]).includes((paused ?? '').split(':', 1)[0]);
 
-/** «↻ חידוש» על השהיית-בעלים — נעול לעובד/ת. */
-export const resumeLocked = (me: Me | null | undefined, paused: string | null | undefined) => isStaff(me) && isOwnerHold(paused);
+/** מנהל 815 (משפט 15.12 §2): חידוש אחרי «אל תפנו אליי» מסויג = הכרעת בעל העסק — app/policy.py OWNER_RESUME_ONLY. */
+export const OWNER_RESUME_ONLY = [...OWNER_HOLDS, 'soft_no_contact'] as const;
+export const isOwnerResumeOnly = (paused: string | null | undefined) =>
+  (OWNER_RESUME_ONLY as readonly string[]).includes((paused ?? '').split(':', 1)[0]);
+
+/** «↻ חידוש» על השהיית-בעלים / «אל תפנו אליי» — נעול לעובד/ת. */
+export const resumeLocked = (me: Me | null | undefined, paused: string | null | undefined) => isStaff(me) && isOwnerResumeOnly(paused);
 /** שם היסטורי (מבקר 195, Dashboard) — מנהל 348: lib/ownerOnly.ts אוחד לכאן, מקור יחיד. */
 export const resumeOwnerOnly = resumeLocked;
 /** מבקר 195א: «✓ טופל» על התראת-הביטחון «הגדרות רגישות שונו» — בעל העסק בלבד (השרת: 403 OwnerOnly).

@@ -7671,9 +7671,11 @@ class CollectService:
             raise ValueError("הלקוח לא מושהה")
         # מנהל 586 (מבקר 377 · VVVV): שער 191א נבדק גם כאן, על **אותה קריאה** שה-CAS למטה משתמש בה. השער ב-main
         # קרא מצב בקריאה נפרדת ⇒ בעל העסק שסימן «נפטר/ה» בין שתי הקריאות ⇒ «חידוש» של עובד/ת מחק את השהיית-הבעלים.
-        from .policy import OWNER_HOLDS
-        if (c["paused_reason"] or "").split(":", 1)[0] in OWNER_HOLDS and not self._actor_is_owner(actor):
-            raise OwnerOnly("רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
+        from .policy import OWNER_RESUME_ONLY, OWNER_RESUME_ONLY_HE, SOFT_NO_CONTACT
+        base = (c["paused_reason"] or "").split(":", 1)[0]
+        if base in OWNER_RESUME_ONLY and not self._actor_is_owner(actor):   # מנהל 815: גם soft_no_contact (משפט §2)
+            raise OwnerOnly(OWNER_RESUME_ONLY_HE if base == SOFT_NO_CONTACT else
+                            "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
         # critic סבב 66: מחלוקת מסמנת גם disputed=1, ושום מסלול לא ניקה אותו ⇒ «חודשו» ב-200 והלקוח נשאר חסום
         # לתמיד. «חידוש» = בעל העסק סגר את העניין ⇒ משחרר גם את המחלוקת.
         # מנהל 483 (המשך 482): השוואה-והחלפה מול המצב שנקרא — הלקוח כתב בינתיים «אני חולק» / «הסר» (מחלוקת או

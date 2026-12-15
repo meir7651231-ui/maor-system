@@ -374,6 +374,7 @@ const PAUSE_LABEL: Record<string, string> = {
   shared_contact_plan_request: 'ביקשו הסדר תשלומים מכתובת של כמה לקוחות. שייכו בכרטיס «כתובת משותפת»',
   sensitive: 'כתב/ה על מצב רגיש (מחלה, אשפוז, אבל). כדאי לפנות אישית',
   // גבי מנוע סבב 10: סיבות שהמנוע מזהה מתשובת הלקוח
+  soft_no_contact: 'ביקש/ה שלא יפנו אליו/ה. רק בעל העסק מחליט: הסרה או חידוש',   // מנהל 815 (משפט 15.12 §2)
   channel_pref: 'ביקש/ה ערוץ אחר (מייל/SMS). עדכנו ערוץ ואז חדשו', foreign_language: 'כתב/ה בשפה זרה. כדאי לענות אישית',
 };
 /** critic סבב 155: סיבות שבהן חידוש עלול לשלוח תזכורת תשלום לקטין, לנפטר או למי שבהליך — אזהרה לפני החידוש. */
@@ -562,7 +563,7 @@ function NeedsYou() {
             {resumeOwnerOnly(me, c.paused) ? (
               // מבקר 195: השהיה שבעל העסק סימן — עובד/ת לא מחדש/ת (השרת: 403, critic 191א) ⇒ כפתור נעול + תג
               <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="resume-locked">
-                <Button size="sm" variant="outline" disabled aria-disabled="true" title="רק בעל העסק מחדש השהיה שהוא סימן">↻ חידוש תזכורות</Button>
+                <Button size="sm" variant="outline" disabled aria-disabled="true" title="רק בעל העסק יכול לחדש את התזכורות ללקוח הזה">↻ חידוש תזכורות</Button>
                 <span data-testid="owner-only-badge" className="whitespace-nowrap rounded-full bg-ink-100 px-2 py-0.5 text-xs font-bold text-ink-700">{OWNER_ONLY_TAG}</span>
               </div>
             ) : (

@@ -173,6 +173,33 @@ try {
   ok(fresh.reviews === 0, 'העדכון ללקוח מציג שוב «בדוק ואשר»');
   if (out) await q.screenshot({ path: `${out}/promise-decision-update-card.png` });
   await q.close();
+  // מנהל 815 (משפט 15.12 §2): «אל תפנו אליי» בניסוח מסויג ⇒ השהיה soft_no_contact — עובדת לא מחדשת (403 + נעול ב-/app/ וב-/ui);
+  // בעל העסק מחדש. לקוח שלישי, כדי לא לגעת בתרחישים שלמעלה.
+  const soft = withPhone.find(c => c.id !== dead.id && c.id !== prom.id);
+  ok(soft, 'אין לקוח דמו שלישי עם טלפון');
+  const sr = await fetch(`${base}/inbound`, { method: 'POST', headers: H,
+    body: JSON.stringify({ channel: 'sms', sender: soft.phone, text: 'אני מעדיפה שלא תפנו אליי' }) });
+  ok(sr.ok && (await sr.json()).tags?.includes('soft_no_contact'), 'הבקשה המסויגת לא סומנה soft_no_contact');
+  const staffResume = () => fetch(`${base}/customers/${soft.id}/resume`, { method: 'POST', headers: { Authorization: `Bearer ${staffTok}` } });
+  ok((await staffResume()).status === 403, 'עובדת חידשה תזכורות אחרי «אל תפנו אליי»');
+  const SOFT_LABEL = 'ביקש/ה שלא יפנו אליו/ה';
+  const sp = await page({ width: 390, height: 844 }, 'dashboard', staffTok);
+  const softLi = sp.locator('li', { hasText: SOFT_LABEL }).first();
+  await softLi.waitFor();
+  ok(await softLi.getByTestId('resume-locked').getByRole('button').isDisabled(), '/app/: חידוש אחרי «אל תפנו אליי» פתוח לעובדת');
+  if (out) { await softLi.scrollIntoViewIfNeeded(); await sp.screenshot({ path: `${out}/staff-soft-no-contact-locked-390.png` }); }
+  await sp.close();
+  const sctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
+  await sctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, staffTok);
+  const su = await sctx.newPage();
+  su.on('pageerror', e => errors.push(String(e)));
+  await su.goto(base + '/ui');
+  const softRow = su.locator('#debts tr', { hasText: SOFT_LABEL }).first();
+  await softRow.waitFor();
+  ok(await softRow.getByTestId('resume-owner-only').locator('button').isDisabled(), '/ui: חידוש אחרי «אל תפנו אליי» פתוח לעובדת');
+  await sctx.close();
+  const or = await fetch(`${base}/customers/${soft.id}/resume`, { method: 'POST', headers: H });
+  ok(or.ok, `בעל העסק לא הצליח לחדש: ${or.status}`);
   const audit = await (await fetch(`${base}/audit`, { headers: H })).json();
   ok(audit.some(a => a.action === 'promise_request_approved'), 'האישור לא נרשם');
   ok(!errors.length, 'שגיאות: ' + errors.join(' | '));

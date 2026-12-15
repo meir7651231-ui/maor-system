@@ -870,13 +870,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
     def resume(cid: int, request: Request):
         # critic סבב 191א: השהיה שבעל העסק סימן (OWNER_HOLDS — קטין/פטירה/חדלות פירעון, ר-6 «השהיה קשה») בוטלה ע״י
         # עובד/ת בשקט ⇒ תזכורות למשפחת נפטר/ת. ביטול השהיית-בעלים = בעל העסק בלבד; השהיות אחרות — כמו קודם
-        from .policy import OWNER_HOLDS
+        from .policy import OWNER_RESUME_ONLY, OWNER_RESUME_ONLY_HE, SOFT_NO_CONTACT
         c = svc.db.one("SELECT paused_reason FROM customers WHERE id=?", (cid,))
         # 5.12: גם השהיית-הבדיקה אחרי העברת חשבונית (inherited_optout) — רק בעל העסק משחרר (כמו lift, q27-11)
-        if c and (c["paused_reason"] or "").split(":", 1)[0] in (*OWNER_HOLDS, "inherited_optout") \
-                and not request.state.is_owner:
+        # מנהל 815 (משפט 15.12 §2): גם «אל תפנו אליי» מסויג (soft_no_contact) — חידוש = הכרעת בעל העסק
+        base = ((c["paused_reason"] if c else "") or "").split(":", 1)[0]
+        if base in (*OWNER_RESUME_ONLY, "inherited_optout") and not request.state.is_owner:
             svc.audit(request.state.actor, "owner_hold_resume_refused", {"customer": cid})
-            raise HTTPException(403, "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
+            raise HTTPException(403, OWNER_RESUME_ONLY_HE if base == SOFT_NO_CONTACT else
+                                "רק בעל העסק יכול לבטל השהיה שהוא סימן (קטין / פטירה / חדלות פירעון)")
         try:   # מנהל 586 (VVVV): השירות בודק שוב על הקריאה שה-CAS משתמש בה (בעלים סימן השהיה באמצע הבקשה)
             return guard(svc.resume_customer, cid, request.state.actor)
         except OwnerOnly as e:
