@@ -1,3 +1,4 @@
+import { cpLen } from './textLength.ts';
 // critic סבב 172ב: מרשם בקשות העיון/התיקון/המחיקה (חוק הגנת הפרטיות §13–14) — היה רק API (GET /dsr, POST /dsr/{id}/done).
 // «✓ טופל» על כרטיס ההתראה סוגר רק את ההודעה ⇒ הבקשה נשארה פתוחה, ו-sweep התריע «באיחור» לנצח.
 // כאן: תצוגה טהורה של שורה במרשם + כלל הסגירה (תיעוד ≥5 תווים, כמו השרת — DsrDoneIn.min_length=5).
@@ -17,7 +18,7 @@ export const DSR_DELETE_NOTE = 'שימו לב: גבי לא מוחקת לקוח �
 export const DSR_NOTE_MIN = 5;
 const ddmm = (iso: string | null) => (iso ?? '').slice(0, 10).split('-').reverse().join('.');
 
-export const dsrCanClose = (note: string) => note.trim().length >= DSR_NOTE_MIN;
+export const dsrCanClose = (note: string) => cpLen(note.trim()) >= DSR_NOTE_MIN;   // code points, כמו השרת
 
 export interface DsrView { id: number; who: string; kind: string; due: string; state: string; tone: 'late' | 'soon' | 'ok' | 'done'; open: boolean }
 export function dsrView(r: DsrRow): DsrView {

@@ -1,9 +1,10 @@
+import { cpLen } from './textLength.ts';
 // critic סבב 177: עצירת שליחה אחרי שחזור מגיבוי (app/restore_guard.py). טהור — נבדק ב-tests/lib.check.ts.
 import type { Me, RestoreHold } from '../api.ts';
 
 /** כמו restore_guard.NOTE_MIN — השרת דוחה (422) תיעוד קצר יותר */
 export const HOLD_NOTE_MIN = 5;
-export const holdCanRelease = (note: string) => note.trim().length >= HOLD_NOTE_MIN;
+export const holdCanRelease = (note: string) => cpLen(note.trim()) >= HOLD_NOTE_MIN;   // code points, כמו השרת
 /** רק בעל העסק משחרר: הטוקן המשותף, או (critic 179) עובד מחובר בתפקיד בעלים — השרת מחזיר 403 לשאר.
  *  me=null (מוק/לפני טעינה) ⇒ לא חוסמים בממשק; השרת אוכף. */
 export const holdOwnerOnly = (me: Me | null) => me?.kind === 'user' && me.owner !== true;

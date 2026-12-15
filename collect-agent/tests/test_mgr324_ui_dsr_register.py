@@ -27,7 +27,8 @@ def test_dashboard_loads_dsr_register():
 def test_close_posts_note_and_requires_min_length():
     assert "/dsr/${id}/done" in UI and "JSON.stringify({note})" in UI
     m = re.search(r"function btnsDsr\(\)\{(.*?)\n\$\(", UI, re.S)
-    assert m and ".trim().length<DSR_MIN" in m.group(1), "«סגירה» לא כבויה בלי תיעוד"
+    # גבי עיצוב 15.12: הסף ב-code points כמו בשרת (cpLen), לא .length של UTF-16
+    assert m and "cpLen((dsNote[li.dataset.sid]??\"\").trim())<DSR_MIN" in m.group(1), "«סגירה» לא כבויה בלי תיעוד"
     assert re.search(r"DSR_MIN=5\b", UI)
 
 

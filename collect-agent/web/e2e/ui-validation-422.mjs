@@ -1,6 +1,7 @@
 // גבי עיצוב 15.12 (ה«הבא» של מנהל 785 ל-frontend): 422 של בדיקת הקלט בשרת מגיע כרשימה. /ui הציג «לא נסגרה: הבקשה
 // נכשלה (שגיאה 422)» — בלי הסבר. עכשיו הסבר שדה-שדה, כמו /app/ (validationText). מול שרת DEMO=1 אמיתי, בלי יירוט:
-// מרשם הבקשות ב-/ui · תיעוד «👍👍👍» — בדפדפן 6 יחידות (≥5, הכפתור נפתח), בשרת 3 תווים (<5) ⇒ 422 אמיתי ⇒
+// מרשם הבקשות ב-/ui · 15.12: הספירה בממשק יושרה לשרת (code points, e2e/emoji-length.mjs) ⇒ «👍👍👍» כבר לא פותח את הכפתור.
+// ה-422 נשאר נתיב גיבוי (ממשק ישן / שדה שהממשק לא בודק) ⇒ נשלח «👍👍👍» דרך אותו api()+failed() שהכפתור מריץ ⇒ 422 אמיתי ⇒
 // «לא נסגרה: ההערה: קצר מדי (לפחות 5 תווים)» — בלי «422», בלי אנגלית ובלי מה שהוקלד · הבקשה נשארת פתוחה בשרת ·
 // תיעוד תקין ⇒ נסגרת. 390px בהיר+כהה, בלי גלישה, AA, 0 שגיאות (חוץ מה-422 הצפוי). הרצה: node e2e/ui-validation-422.mjs [צילומים]
 import { createRequire } from 'node:module';
@@ -38,9 +39,14 @@ try {
     await row.waitFor();
     const btn = row.getByRole('button', { name: 'סגירת הבקשה' });
     await row.locator('textarea').fill('👍👍👍');
-    ok(!(await btn.isDisabled()), 'הכפתור כבוי — אין דרך להגיע ל-422');
+    ok(await btn.isDisabled(), 'הכפתור נפתח על 3 תווים (הספירה לא כמו בשרת)');
     const before = got422;
-    await btn.click();
+    // אותו קוד שהכפתור מריץ (ui.html: api(`/dsr/${id}/done`) ⇒ catch ⇒ failed(err, show)), בלי לעקוף את השרת
+    await p.evaluate(async i => {
+      const li = document.querySelector(`#ds li[data-sid="${i}"]`);
+      try { await api(`/dsr/${i}/done`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: '👍👍👍' }) }); }
+      catch (err) { failed(err, m => { li.querySelector('[data-e]').textContent = 'לא נסגרה: ' + m; }); }
+    }, id);
     const err = row.locator('[data-e]');
     await p.waitForFunction(i => document.querySelector(`#ds li[data-sid="${i}"] [data-e]`)?.textContent, id);
     const t = (await err.textContent()).trim();
