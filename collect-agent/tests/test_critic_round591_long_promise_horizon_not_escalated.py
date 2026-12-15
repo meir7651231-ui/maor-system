@@ -35,7 +35,6 @@ def test_control_two_weeks_within_limit():
     assert "promise_over_limit" not in d.tags and str(d.pause_until) == "2026-11-23"
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNN: אופק ארוך מהתקרה לא מפוענח ⇒ 3 ימים בלי הסלמה")
 @pytest.mark.parametrize("text", _LONG)
 def test_long_horizon_escalates_like_two_months(text):
     d = _d(text)
@@ -48,7 +47,6 @@ def test_control_inbound_two_months_card(svc):
     assert svc.db.one("SELECT needs_owner FROM messages WHERE direction='in'")["needs_owner"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNN: «בעוד שנה» ⇒ needs_owner=0 + השהיה 3 ימים")
 def test_inbound_one_year_reaches_owner(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "אשלם בעוד שנה")

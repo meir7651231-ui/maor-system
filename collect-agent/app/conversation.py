@@ -3682,6 +3682,18 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         g = m.group(1)
         n = int(g) if g.isdigit() else _EN_NUM[g]
         return today + timedelta(days=n * (7 if m.group(2).startswith("week") else 1)), False
+    # מבקר 591 · NNNNNNNNNNNNN: אופק ארוך — «in 3 months», «in two years», «in half a year», «in 400 days» — היה לא מפוענח
+    # ⇒ שאלת «עד מתי?» והשהיה 3 ימים בלי הסלמה. מפוענח ⇒ promise_over_limit (בעל העסק מאשר).
+    m = re.search(r"\b(?:in|within)\s+(\d{1,3}|a couple of|couple of|a couple|a|one|two|three|four|five|six|seven|ten)\s+"
+                  r"(months?|years?)\b", t)
+    if m:
+        g = m.group(1)
+        return _add_offset_811(today, int(g) if g.isdigit() else _EN_NUM[g], m.group(2)), False
+    if re.search(r"\b(?:in|within)\s+(?:about\s+)?(?:half\s+a\s+year|six\s+months)\b", t):
+        return _add_offset_811(today, 6, "month"), False
+    m = re.search(r"\b(?:in|within)\s+(\d{3})\s+days?\b", t)
+    if m:
+        return today + timedelta(days=int(m.group(1))), False
     named = _named_month_en(t, today)
     if named is not None and not named[1]:
         return named
@@ -4080,13 +4092,28 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         return today, False
     if _s(r"(?<![\w])(?:עוד |עד |כבר )?היום(?![\w])|(?<![\w])עוד מעט|בשעות הקרובות|הערב(?![\w])", t):
         return today, False
-    m = _s(r"(?:בעוד|תוך|עוד)\s+(\d{1,2}|" + _NUMW + r")\s*(ימים|יום|שבועות|שבוע)", t)
+    m = _s(r"(?:בעוד|תוך|עוד)\s+(\d{1,3}|" + _NUMW + r")\s*(ימים|יום|שבועות|שבוע)", t)
     if m:
         g = m.group(1)
         n = int(g) if g.isdigit() else _NUM_WORDS.get(g, 0)
         return today + timedelta(days=n * (7 if m.group(2).startswith("שבוע") else 1)), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?חודשיים", t):
         return today + timedelta(days=60), False
+    # מבקר 591 · NNNNNNNNNNNNN: «בעוד 3 חודשים / חצי שנה / שנה / שנה וחצי / שנתיים» — היה לא מפוענח ⇒ 3 ימים בלי הסלמה
+    m = _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?(\d{1,2}|" + _NUMW + r")\s*(?:חודשימ|חודשים)(?![\w])", t)
+    if m:
+        g = m.group(1)
+        n = int(g) if g.isdigit() else _NUM_WORDS.get(g, 0)
+        if n:
+            return _add_offset_811(today, n, "month"), False
+    if _s(r"(?:בעוד|תוך)\s+(?:כ)?(?:חצי\s+שנה|שישה\s+חודשימ)(?![\w])", t):
+        return _add_offset_811(today, 6, "month"), False
+    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה\s+וחצי(?![\w])", t):
+        return _add_offset_811(today, 18, "month"), False
+    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנתיימ(?![\w])", t):
+        return _add_offset_811(today, 24, "month"), False
+    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה(?![\w])", t):
+        return _add_offset_811(today, 12, "month"), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?יומיים", t):
         return today + timedelta(days=2), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שבועיים", t):
