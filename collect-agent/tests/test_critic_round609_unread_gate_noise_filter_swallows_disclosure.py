@@ -22,7 +22,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFF: מסנן הרעש בולע גילוי / גילוי אחרי השאלה")
 @pytest.mark.parametrize("text", MISSED)
 def test_disclosure_reaches_owner(text):
     d = _d(text)
@@ -41,7 +40,6 @@ def test_control_pure_lead_in_clean(text):
     assert d.intent == Intent.HOW_TO_PAY and d.escalate == Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFF: מקצה לקצה — needs_owner=0")
 @pytest.mark.parametrize("text", ["סליחה יש לי לוקמיה כמה אני חייבת?", "how do I pay I'm on dialysis"])
 def test_end_to_end_reaches_owner(svc, text):
     svc.sync()

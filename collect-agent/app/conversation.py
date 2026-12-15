@@ -6256,8 +6256,33 @@ _BENIGN_607 = re.compile(
     r"|just\s+saw\s+this|(?:i\s+)?(?:don'?t|do\s+not)\s+(?:remember|know)|(?:i'?m\s+)?not\s+sure)", re.I)
 
 
+# מבקר 609 (FFFFFFFFFFFFFF): מילת פתיח / נימוס בתוך הפסוקית לא הופכת אותה לרעש. פסוקית עם פתיח היא רעש רק אם
+# אחרי הסרת מילות הפתיח ומילות התפקוד לא נשארה אף מילת תוכן («רציתי לשאול», «can you tell me», «יש לי שאלה»);
+# «סליחה יש לי לוקמיה» משאירה «לוקמיה» ⇒ לא רעש ⇒ כרטיס.
+_FUNC_609 = frozenset("""
+אני אנחנו את אתה אתמ אתנ רק רציתי רצינו רוצה רוצימ רוצות יש לי לנו זה זאת קטנה קצרה אחת עוד גמ אז פשוט בגלל בעצמ
+אפשר אולי רגע שניה בקשר לגבי על של עמ את החשבונית חשבונית התשלומ תשלומ החוב חוב ההודעה הודעה התזכורת תזכורת שלכמ שלי
+i i'm im i'd i've we we're you u me us my a an the to do did would could can will want wanted wanna like need needed
+just quick one more also so and is it this that have had got was am are be about regarding on of for with your our
+invoice payment bill balance debt message reminder text something thing
+how what where when which why much if whether כמה איכ איפה מתי מה האמ אמ
+""".split())
+
+
+def _has_content_609(x: str) -> bool:
+    for w in re.findall(r"[\w']+", x.lower()):
+        w = normalize(w) or w
+        if not (w in _FUNC_609 or (w[:1] in "וש" and w[1:] in _FUNC_609)):
+            return True
+    return False
+
+
 def _noise_607(x: str) -> bool:
-    return bool(_LEAD_IN_607.search(x) or _BENIGN_607.fullmatch(x.strip(" ,;:.!?-\u2013\u2014")))
+    if _BENIGN_607.fullmatch(x.strip(" ,;:.!?-\u2013\u2014")):
+        return True
+    if not _LEAD_IN_607.search(x):
+        return False
+    return not _has_content_609(_LEAD_IN_607.sub(" ", x))
 
 
 def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:
@@ -6287,6 +6312,26 @@ def _unread_before_question_607(folded: str, ctx: Context) -> list[str]:
     return []
 
 
+# מבקר 609: השאלה **לפני** הגילוי, בלי סימן («כמה אני חייבת אני בדיאליזה», «how do I pay I'm on dialysis»).
+# חותכים רק לפני פתיחת משפט חדש בגוף ראשון — זנב רגיל של שאלה («… על החשבונית האחרונה») לא נחתך.
+_STMT_OPEN_609 = re.compile(r"(?<![\w])(?=(?:ו)?(?:אני|אנחנו|יש\s+לי|אי[ןנ]\s+לי|יש\s+לנו)(?![\w]))"
+                            r"|\b(?=(?:and\s+)?(?:i'?m|i\s+am|i'?ve|i\s+have|i\s+had|i\s+was|we'?re|we\s+are|we\s+have)\b)", re.I)
+
+
+def _unread_after_question_609(folded: str, ctx: Context) -> list[str]:
+    for m in list(_STMT_OPEN_609.finditer(folded))[:4]:
+        head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip(" ,;:.!?-\u2013\u2014")
+        if len(re.findall(r"\w+", head)) < 2 or len(re.findall(r"\w+", tail)) < 2 or _noise_607(tail) or not _has_content_609(tail):
+            continue
+        q = respond(head, ctx)
+        if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
+            continue
+        solo = respond(tail, ctx)
+        if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
+            return [tail]
+    return []
+
+
 def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
     folded = _fold(text or "")
     sents = [x.strip() for x in _SENT_SPLIT_605.split(folded) if x and x.strip()]
@@ -6298,7 +6343,7 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
         out = [x for x in _unread_among_605(clauses, ctx) if not _noise_607(x)]
         if out:
             return out
-    return _unread_before_question_607(folded, ctx)
+    return _unread_before_question_607(folded, ctx) or _unread_after_question_609(folded, ctx)
 
 
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
