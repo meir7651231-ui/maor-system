@@ -30,14 +30,12 @@ def test_control_third_party_promise_without_redirect():
     assert _d("בעלי ישלם מחר").intent == Intent.PROMISE
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQ: בקשת פנייה לצד שלישי עם מספר ⇒ promise נקי, escalate=none")
 @pytest.mark.parametrize("text", _REDIRECT)
 def test_redirect_with_number_escalates(text):
     d = _d(text)
     assert d.escalate != Escalation.NONE, (d.intent, d.escalate)
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQ: מקצה לקצה — needs_owner=0, המספר לא בתקציר")
 def test_inbound_redirect_reaches_owner_with_number(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אבא שלי ישלם, תפנו אליו 052-7654321")

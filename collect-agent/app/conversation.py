@@ -4843,6 +4843,23 @@ _DISCOUNT_ASK_593 = (r"(?<![\w])(?:אמ|רק\s+אמ|בתנאי\s+ש)\s*(?:\w+\s+
                      r"|\b(?:discount|knock\s+(?:\w+\s+)?off|waive|write\s+off)\b|\b\d{1,3}\s*%\s*off\b"
                      r"|\b(?:reduce|lower|cut)\s+(?:it|the\s+(?:amount|bill|debt|price|balance))\b")
 
+
+# מבקר 594: בקשה לפנות לצד שלישי (פועל פנייה + מספר טלפון), עם משלם אחר או כינוי גוף שלישי
+_REDIRECT_VERB_594 = (r"(?<![\w])(?:תפנו|תפנה|תפני|פנו|תתקשרו|תתקשר|תתקשרי|התקשרו|תכתבו|תכתוב|תכתבי|כתבו|תשלחו|שלחו|"
+                      r"תדברו|דברו|צרו\s+קשר|תיצרו\s+קשר)(?![\w])"
+                      r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b")
+_THIRD_PARTY_594 = (r"(?<![\w])(?:אליו|אליה|אליהמ|איתו|איתה|לו|לה|ישלמ|ישלמו|יעביר|תעביר|יסדר|תסדר)(?![\w])"
+                    r"|(?<![\w])(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|הבנ|הבת|בני|בתי|השותפ|הרואה\s+חשבונ|רואת\s+החשבונ|המנהל|הבוס)(?![\w])"
+                    r"|\b(?:him|her|them|my\s+(?:husband|wife|dad|father|mom|mother|son|daughter|brother|sister|partner|accountant|boss))\b")
+
+
+def _third_party_redirect(t: str) -> str | None:
+    """מבקר 594: המספר שהלקוח/ה ביקש/ה לפנות אליו (צד שלישי), או None."""
+    if not (_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t)):
+        return None
+    m = _PHONE_RX.search(t)
+    return re.sub(r"[\s-]", "", m.group(0)) if m else None
+
 # כוונות מגינות — כשהן בהודעה, לא מוסיפים פרשנות של הצעה נגדית (מנהל 267)
 _PROTECTIVE = frozenset({Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON, Intent.LEGAL,
                          Intent.DISPUTE, Intent.PAID_CLAIM})
@@ -7391,6 +7408,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         tags.append("conditional_discount")
         summary = f"{name} מוכן/ה לשלם בתנאי של הנחה/ויתור: \"{_clip(t)}\". לא אישרתי מועד ולא הנחה — מה עונים?"
         actions.append("להחליט על ההנחה המבוקשת: לאשר / לסרב / להציע פריסה")
+
+    # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
+    # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
+    # לצד שלישי בענייני חוב = הכרעת בעל העסק ⇒ לא פונים אוטומטית; כרטיס עם המספר, השהיה עד הכרעה.
+    _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) else None
+    if _redir:
+        primary = Intent.CALLBACK
+        reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
+                 f"והוא יחליט איך להמשיך.{sig}")
+        bump(Escalation.NORMAL, Stop.PAUSE)
+        state = State.AWAITING_OWNER
+        promise_date = requested_date = None
+        pause_until = None
+        tags.append("third_party_redirect")
+        summary = (f"{name} ביקש/ה לפנות לצד שלישי שישלם, במספר {_redir}: \"{_clip(t)}\". "
+                   f"לא פניתי אליו — פנייה לצד שלישי היא החלטה שלך.")
+        actions.append(f"להחליט אם לפנות ל-{_redir} (צד שלישי שאמור לשלם) — או לחדש תזכורות ללקוח/ה")
 
     # סבב 10: העדפת ערוץ ("אל תכתבו במייל, רק בסמס") בלי בקשת הסרה מלאה ⇒ השהיה + כרטיס עם הערוץ.
     # אין במנוע עצירה פר-ערוץ; עדיף להשהות הכול עד שבעל העסק מעדכן, מאשר להמשיך בערוץ שהלקוח דחה.
