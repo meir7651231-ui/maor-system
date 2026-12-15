@@ -44,7 +44,6 @@ def test_control_to_field_masked(svc):
     assert "o'brien" not in row["detail"].split('"error"')[0]
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJ: כתובת גולמית ב-error של *_email_failed שורדת wipe")
 @pytest.mark.parametrize("owner", [OWNER, "dana.private@gmail.co1"])
 def test_owner_email_gone_after_wipe_even_when_send_failed(svc, owner):
     _change_then_wipe(svc, owner)

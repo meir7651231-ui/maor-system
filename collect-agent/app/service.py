@@ -551,6 +551,16 @@ def _audit_addr(v):
     return f"***@{norm.rsplit('@', 1)[1]}#{hashlib.sha256(norm.encode()).hexdigest()[:10]}"
 
 
+# מבקר 587: מייל בתוך טקסט שגיאה (כולל גרש בחלק המקומי, TLD לא-אותיות) — מאמת המייל מחזיר את הכתובת בהודעה
+_AUDIT_EMAIL_IN_TEXT = re.compile(r"[\w.+%-]+(?:'[\w.+%-]+)*@[\w-]+(?:\.[\w-]+)+")
+
+
+def _audit_err(e) -> str:
+    """מבקר 587: `error` ל-audit (הוספה-בלבד, שורד wipe) ⇒ כל מייל בטקסט ממוסך כמו `_audit_addr`, ובלי שמות ספקים."""
+    text = owner_safe(str(e))
+    return _AUDIT_EMAIL_IN_TEXT.sub(lambda m: _audit_addr(m.group(0)), text)[:300]
+
+
 def is_cancelled_close(row) -> bool:
     """מנהל 496: שורת חשבונית סגורה שבוטלה במקור. שורה בלי העמודה (שאילתה ישנה) ⇒ False (ביט-זהה)."""
     try:
@@ -1013,7 +1023,7 @@ class CollectService:
                 adapter.from_name = ""
             mid = send(msg)
         except IntegrationError as e:
-            self.audit("system", "name_blocked_email_failed", {"error": str(e)[:300]})
+            self.audit("system", "name_blocked_email_failed", {"error": _audit_err(e)})
             return "failed"
         finally:
             if had:
@@ -1109,7 +1119,7 @@ class CollectService:
         try:
             mid = send(msg)
         except IntegrationError as e:
-            self.audit("system", "settings_changed_email_failed", {"to": _audit_addr(to), "error": str(e)[:300]})
+            self.audit("system", "settings_changed_email_failed", {"to": _audit_addr(to), "error": _audit_err(e)})
             return
         self.audit("system", "settings_changed_email_sent", {"to": _audit_addr(to), "message": mid})
 
@@ -1172,7 +1182,7 @@ class CollectService:
         try:
             mid = send(msg)
         except IntegrationError as e:
-            self.audit("system", "urgent_owner_email_failed", {"intent": intent, "error": str(e)[:300]})
+            self.audit("system", "urgent_owner_email_failed", {"intent": intent, "error": _audit_err(e)})
             return "failed"
         self.audit("system", "urgent_owner_email_sent", {"intent": intent, "waiting": waiting,
                                                           "message": mid})
@@ -5266,7 +5276,7 @@ class CollectService:
                 mail = "sent"
             except IntegrationError as e:
                 mail = "failed"
-                self.audit("system", "sms_outage_email_failed", {"error": owner_safe(str(e))[:300]})
+                self.audit("system", "sms_outage_email_failed", {"error": _audit_err(e)})
         self.audit("system", "sms_outage_alert", {"since": o["since"], "failures": o["failures"], "email": mail,
                                                   "account": bool(o.get("account"))})
         return "alerted"
