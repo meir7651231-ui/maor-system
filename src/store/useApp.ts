@@ -872,6 +872,14 @@ export function reconcileNedarimApply(live: Supporter[], planned: Supporter[]): 
   return born.length ? [...merged, ...born] : merged;
 }
 
+/** ⚡ (15.12) שחזור/איפוס/ייבוא-מלא מחליף את הנתונים ⇒ סימן טעינת-השינויים כבר לא מתאר אותם ⇒ משיכה-מלאה הבאה. */
+function dropSyncMark(db: Db): Db {
+  if (!db.syncMark) return db;
+  const { syncMark: _sm, ...rest } = db;
+  void _sm;
+  return rest as Db;
+}
+
 function withRemovalTombstones(prev: Db, next: Db): Db {
   const dels: DelEntry[] = [];
   const at = new Date().toISOString();
@@ -880,7 +888,8 @@ function withRemovalTombstones(prev: Db, next: Db): Db {
     for (const x of prev[col] as Array<{ id: string }>) if (!nextIds.has(x.id)) dels.push({ at, col, id: x.id });
   }
   const base = mergeDelLogs(prev.delLog ?? [], next.delLog ?? []);
-  return { ...next, delLog: dels.length ? pushDelLog(base, dels) : base };
+  // ⚡ (15.12) כל המסלולים כאן (שחזור/איפוס/הסרת-דמו) מחליפים נתונים ⇒ סימן-הדלתא בטל ⇒ משיכה-מלאה הבאה
+  return dropSyncMark({ ...next, delLog: dels.length ? pushDelLog(base, dels) : base });
 }
 
 export const useApp = create<AppState>()((set, get) => {

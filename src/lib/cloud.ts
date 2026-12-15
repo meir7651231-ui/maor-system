@@ -49,7 +49,7 @@ import {
   type WriteBatch,
 } from 'firebase/firestore';
 import type { FirebaseOrgConfig } from '../types/config';
-import { AUDIT_CAP, DB_VERSION, type AuditEntry, type Db, type Donation } from '../types/domain';
+import { AUDIT_CAP, DB_VERSION, type AuditEntry, type Db, type DelEntry, type Donation } from '../types/domain';
 import { migrate } from '../store/persist';
 import { ENTITY_COLLECTIONS, colPath, donationsPath, envPath, fullDbDiff, metaPath, type DbDiff } from './cloud-diff';
 import { donAllowedKeys, type DonationCloudDiff } from './donationPartition';
@@ -58,6 +58,7 @@ import type { Supporter } from '../types/domain';
 import { decryptDoc, encryptDoc } from './cloudCrypto';
 import type { EncEnvelope } from './crypto';
 import { compatModeOn } from './fsCompat';
+import { STAMP, mergeDeltaList, stripStamp, tombIdsFor } from './deltaSync';
 
 // ה-diff עצמו טהור וחי ב-cloud-diff.ts (כדי שהבדיקות לא ייגעו ב-firebase) —
 // יצוא-מחדש כאן משלים את ה-API של מנוע הענן.
@@ -83,6 +84,12 @@ let scope: { slug: string; cloudRoot: boolean } = { slug: 'default', cloudRoot: 
 /** קביעת תחום הארגון — נקרא מ-connectCloud עם ה-config הטעון. */
 export function setCloudScope(slug: string, cloudRoot: boolean): void {
   scope = { slug, cloudRoot };
+}
+
+/** ⚡ מפתח סימן-הדלתא: ארגון|משתמש (סימן של ארגון/חשבון אחר במכשיר אינו תקף). '' בלי משתמש. */
+export function cloudMarkKey(): string {
+  const uid = auth?.currentUser?.uid;
+  return uid ? scope.slug + (scope.cloudRoot ? '@root' : '') + '|' + uid : '';
 }
 
 /** נתיב אוסף/מטא בתחום הנוכחי — עטיפות דקות על ה-helpers הטהורים. */
@@ -447,14 +454,17 @@ async function pushMetaCounterSafe(meta: Record<string, unknown>, dek?: CryptoKe
 export async function pushDiff(diff: DbDiff, dek?: CryptoKey | null, supKeyBySpId: Map<string, string> = new Map()): Promise<void> {
   const db = requireDb();
   const ops: Array<(b: WriteBatch) => void> = [];
+  // ⚡ (15.12.2026) חותמת `_u` לכל מסמך-ישות — טעינת-שינויים-בלבד (deltaSync). שעון-הכותב, לא serverTimestamp
+  // (חותמת-שרת הייתה מחזירה הד של כל כתיבה-שלנו במאזין ודורסת עריכה-מקומית חדשה יותר). מחוץ למעטפה (כמו skey).
+  const stamp = Date.now();
   for (const s of diff.sets) {
     const inner = dek ? await encryptDoc(toPlain(s.data), dek) : toPlain(s.data);
     // אכיפת-נתונים (dormant): מסמך באוסף-נאכף (supporters/events) נושא `skey` plaintext
     // מחוץ למעטפה, כדי ש-Rules ושאילתת-where יבחנו אותו גם בארגון-מוצפן. כבוי ⇒ ביט-זהה.
     const keyed = supEnforceOn && (SUP_KEYED_COLS as readonly string[]).includes(s.col);
     const body = keyed
-      ? ({ skey: docSkey(s.col, s.data as Record<string, unknown>, supKeyBySpId), ...(inner as Record<string, unknown>) } as DocumentData)
-      : (inner as DocumentData);
+      ? ({ skey: docSkey(s.col, s.data as Record<string, unknown>, supKeyBySpId), ...(inner as Record<string, unknown>), [STAMP]: stamp } as DocumentData)
+      : ({ ...(inner as Record<string, unknown>), [STAMP]: stamp } as DocumentData);
     ops.push((b) => b.set(doc(db, scopedCol(s.col), s.id), body));
   }
   for (const d of diff.deletes) {
@@ -512,7 +522,17 @@ export async function encryptExistingCloud(db: Db, dek: CryptoKey): Promise<void
  * משיכת כל הנתונים מהענן והרכבת Db תקין דרך persist.migrate.
  * null = פרויקט ריק (אין מסמך meta/org). ענן קיים אך פגום → זריקה (לא נדרוס).
  */
-export async function pullAll(dek?: CryptoKey | null, onMeta?: () => void): Promise<Db | null> {
+/** ⚡ תוצאת המשיכה האחרונה — למנגנון טעינת-השינויים (cloudSync קורא אחרי pullAll). */
+export interface PullInfo { mode: 'full' | 'delta'; maxStamp: number | undefined; fullCols: string[]; changed: number }
+let lastPull: PullInfo = { mode: 'full', maxStamp: undefined, fullCols: [], changed: 0 };
+export function lastPullInfo(): PullInfo { return lastPull; }
+
+/** האם המשיכה יכולה לעבוד בדלתא בארגון/חשבון הזה (אין פיצול-תרומות, אין עובד/ת מוגבל/ת). */
+export function deltaCapable(): boolean {
+  return !splitOn && !allowedPurposes;
+}
+
+export async function pullAll(dek?: CryptoKey | null, onMeta?: () => void, delta?: { local: Db; since: number }): Promise<Db | null> {
   const db = requireDb();
   const metaSnap = await getDoc(doc(db, scopedMeta()));
   onMeta?.(); // 🛜 (14.12) הערוץ עובד — מבטל את טיימר מצב-התאימות-האוטומטי (המשך-המשיכה רשאי להיות ארוך)
@@ -520,27 +540,52 @@ export async function pullAll(dek?: CryptoKey | null, onMeta?: () => void): Prom
   // dek קיים ⇒ פענוח בגבול-הקריאה, לפני migrate/merge (הם נשארים על plaintext).
   const metaData = dek ? await decryptDoc(metaSnap.data(), dek) : metaSnap.data();
   const raw: Record<string, unknown> = { ...metaData, v: DB_VERSION };
-  const snaps = await Promise.all(
-    ENTITY_COLLECTIONS.map((col) => {
-      // אכיפת-נתונים (dormant): עובד/ת מוגבל/ת ⇒ שאילתת אוסף-נאכף (supporters/events)
-      // מסוננת ב-skey (Rules דוחים list לא-מסונן). מנהל/בעלים (null) / כבוי ⇒ קריאה מלאה.
-      if (supEnforceOn && (SUP_KEYED_COLS as readonly string[]).includes(col) && allowedPurposes) {
-        return getDocs(query(collection(db, scopedCol(col)), where('skey', 'in', supAllowedKeys(allowedPurposes))));
-      }
-      return getDocs(collection(db, scopedCol(col)));
-    }),
-  );
-  for (let i = 0; i < ENTITY_COLLECTIONS.length; i++) {
-    const col = ENTITY_COLLECTIONS[i];
+  let maxStamp: number | undefined;
+  // ⚡ קילוף `_u` (לעולם לא נכנס למסד-המקומי) + מעקב אחרי החותמת-הגבוהה; אחר-כך פענוח וקילוף skey כמקודם.
+  const decode = async (col: string, d: { id: string; data: () => DocumentData }): Promise<Record<string, unknown>> => {
+    const { data: rawData, stamp } = stripStamp(d.data() as Record<string, unknown>);
+    if (stamp !== undefined && (maxStamp === undefined || stamp > maxStamp)) maxStamp = stamp;
+    const data = dek ? await decryptDoc(rawData, dek) : rawData;
     const keyed = (SUP_KEYED_COLS as readonly string[]).includes(col);
-    raw[col] = await Promise.all(
-      snaps[i].docs.map(async (d) => {
-        const data = dek ? await decryptDoc(d.data(), dek) : d.data();
-        // קילוף skey (plaintext, לא-מוצפן) רק מאוספים-נאכפים — no-op בשאר.
-        return { ...(keyed ? stripSupKey(data as Record<string, unknown>) : data), id: d.id };
+    return { ...(keyed ? stripSupKey(data as Record<string, unknown>) : data), id: d.id };
+  };
+  const fullQuery = (col: string) =>
+    // אכיפת-נתונים (dormant): עובד/ת מוגבל/ת ⇒ שאילתת אוסף-נאכף (supporters/events)
+    // מסוננת ב-skey (Rules דוחים list לא-מסונן). מנהל/בעלים (null) / כבוי ⇒ קריאה מלאה.
+    supEnforceOn && (SUP_KEYED_COLS as readonly string[]).includes(col) && allowedPurposes
+      ? getDocs(query(collection(db, scopedCol(col)), where('skey', 'in', supAllowedKeys(allowedPurposes))))
+      : getDocs(collection(db, scopedCol(col)));
+  const fullCols: string[] = [];
+  let changed = 0;
+  if (delta && deltaCapable()) {
+    // ⚡ דלתא: רק מה שנכתב מאז הסימן + ספירה-מהשרת (בקשה קצרה). אי-התאמה ⇒ משיכה-מלאה לאוסף הזה בלבד.
+    const cloudDel = (metaData as { delLog?: DelEntry[] }).delLog;
+    await Promise.all(
+      ENTITY_COLLECTIONS.map(async (col) => {
+        const [snap, cnt] = await Promise.all([
+          getDocs(query(collection(db, scopedCol(col)), where(STAMP, '>', delta.since))),
+          getCountFromServer(collection(db, scopedCol(col))),
+        ]);
+        const changedDocs = (await Promise.all(snap.docs.map((d) => decode(col, d)))) as Array<{ id: string }>;
+        changed += changedDocs.length;
+        const local = (delta.local[col] as unknown as Array<{ id: string }>) ?? [];
+        const list = mergeDeltaList(local, changedDocs, tombIdsFor(col, cloudDel, delta.local.delLog));
+        if (list.length === cnt.data().count) {
+          raw[col] = list;
+          return;
+        }
+        fullCols.push(col);
+        raw[col] = await Promise.all((await fullQuery(col)).docs.map((d) => decode(col, d)));
       }),
     );
+  } else {
+    const snaps = await Promise.all(ENTITY_COLLECTIONS.map((col) => fullQuery(col)));
+    for (let i = 0; i < ENTITY_COLLECTIONS.length; i++) {
+      const col = ENTITY_COLLECTIONS[i];
+      raw[col] = await Promise.all(snaps[i].docs.map((d) => decode(col, d)));
+    }
   }
+  lastPull = { mode: delta && deltaCapable() ? 'delta' : 'full', maxStamp, fullCols, changed };
   // מסלול-B: התרומות באוסף-נפרד — קוראים ומרכיבים חזרה לתומכים **לפני migrate**,
   // כדי ש-supporterAggregates (ריפוי-המונים ב-migrate) יראה תרומות מלאות (סיכון-#1).
   if (splitOn) {
@@ -583,11 +628,17 @@ export function subscribeAll(
   onRemote: (partial: RemotePartial) => void,
   onError?: (e: unknown) => void,
   dek?: CryptoKey | null,
+  since?: number,
 ): () => void {
   const db = requireDb();
-  // אכיפת-נתונים (dormant): קילוף skey מאוספים-נאכפים; no-op בשאר האוספים.
-  const clean = (col: string, data: Record<string, unknown>) =>
-    (SUP_KEYED_COLS as readonly string[]).includes(col) ? stripSupKey(data) : data;
+  // אכיפת-נתונים (dormant): קילוף skey מאוספים-נאכפים; no-op בשאר האוספים. ⚡ קילוף `_u` תמיד (לא נכנס למסד).
+  const clean = (col: string, data: Record<string, unknown>) => {
+    const d = stripStamp(data).data;
+    return (SUP_KEYED_COLS as readonly string[]).includes(col) ? stripSupKey(d) : d;
+  };
+  // ⚡ דלתא (15.12): מאזין רק למה שנכתב מאז `since` — בלי snapshot-ראשון של כל 21K הרשומות. במצב הזה
+  // 'removed' **אינו** מחיקה (מסמך שנכתב בלי `_u` יוצא מהשאילתה) — מתעלמים; מחיקות מגיעות ממצבות ה-meta.
+  const deltaMode = typeof since === 'number' && deltaCapable();
   const unsubs = ENTITY_COLLECTIONS.map((col) => {
     // נחיל ב׳ (3.9): בנתיב-המוצפן שני snapshots סמוכים פוענחו במקביל (Promise.all חופשי) ⇒ onRemote
     // עלול היה להגיע בסדר הפוך והישן דרס את החדש. שרשרת-promise פר-אוסף שומרת על סדר-ההגעה.
@@ -597,12 +648,14 @@ export function subscribeAll(
       // עובד/ת מוגבל/ת ⇒ מנוי אוסף-נאכף מסונן ב-skey (Rules דוחים list לא-מסונן).
       supEnforceOn && (SUP_KEYED_COLS as readonly string[]).includes(col) && allowedPurposes
         ? query(collection(db, scopedCol(col)), where('skey', 'in', supAllowedKeys(allowedPurposes)))
-        : collection(db, scopedCol(col)),
+        : deltaMode
+          ? query(collection(db, scopedCol(col)), where(STAMP, '>', since))
+          : collection(db, scopedCol(col)),
       (snap) => {
         // ביקורת-עומק 2.9: דילוג על **כל** ה-snapshot כשיש כתיבה-מקומית-ממתינה הפיל
         // שינויים-מרוחקים שהגיעו באותו snapshot — ו-docChanges() לא מחזיר אותם שוב
         // (סטייה שקטה עד רענון). מסננים פר-מסמך: ההד-המקומי מדולג, המרוחקים מוחלים.
-        const changes = snap.docChanges().filter((ch) => !ch.doc.metadata.hasPendingWrites);
+        const changes = snap.docChanges().filter((ch) => !ch.doc.metadata.hasPendingWrites).filter((ch) => !(deltaMode && ch.type === 'removed'));
         if (!changes.length) return;
         // dek נעדר ⇒ נתיב ביט-זהה להיום. קיים ⇒ פענוח לפני onRemote (מחוקים אין מה לפענח).
         if (!dek) {

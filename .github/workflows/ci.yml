@@ -57,6 +57,9 @@ jobs:
         run: npm ci
       - name: Firestore Rules red-team (emulator)
         run: npm run test:rules
+      # ⚡ 15.12.2026 — טעינת-שינויים-בלבד מול Firestore אמיתי (שאילתת `_u` + ספירת-שרת + מאזין-דלתא)
+      - name: Delta sync (emulator)
+        run: npm run test:delta-emu
 
   # סריקת-תלויות מדווחת (לא-חוסמת בשלב זה — ביקורת-האמון 24.8): מציפה CVEs
   # בלוג-הריצה; החמרה לחוסם = החלטת-בעלים בהמשך.

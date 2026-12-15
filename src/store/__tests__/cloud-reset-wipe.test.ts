@@ -18,6 +18,10 @@ import viewSrc from '../useApp.ts?raw';
 const pushed: DbDiff[] = [];
 
 vi.mock('../../lib/cloud', () => ({
+  // ⚡ (15.12) deltaSync — בלי מצב-תאימות אין דלתא; הבדיקות האלה בודקות את המשיכה-המלאה כמקודם
+  cloudMarkKey: () => '',
+  deltaCapable: () => false,
+  lastPullInfo: () => ({ mode: 'full', maxStamp: undefined, fullCols: [], changed: 0 }),
   pullAll: () => Promise.resolve(null),
   pushDiff: (d: DbDiff) => { pushed.push(d); return Promise.resolve(); },
   subscribeAll: () => () => {},

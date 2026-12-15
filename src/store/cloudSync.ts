@@ -17,7 +17,8 @@ import { mergeDonationsPreserving } from '../lib/cloud-merge';
 import { mergeDelLogs, type AuditEntry, type Db } from '../types/domain';
 import { diffDb, emptyDiff, ENTITY_COLLECTIONS, fullDbDiff, stripSupporterDonations, type DbDiff } from '../lib/cloud-diff';
 import { applyEntityPartial, applyMetaPartial } from '../lib/cloud-merge';
-import { auditWriterEmail, donationSplitActive, pullAll, pullAuditRing, pushAuditRing, pushDiff, pushDonations, subscribeAll, supEnforceActive, type RemotePartial } from '../lib/cloud';
+import { auditWriterEmail, cloudMarkKey, deltaCapable, donationSplitActive, lastPullInfo, pullAll, pullAuditRing, pushAuditRing, pushDiff, pushDonations, subscribeAll, supEnforceActive, type RemotePartial } from '../lib/cloud';
+import { addDirty, deltaSince, dirtyDiff, dirtyKeysOf, isMark, newTombs, nextMark, parseDirty, planPullMode, removeDirty, type DirtyKey } from '../lib/deltaSync';
 import { donationPartitionDiff } from '../lib/donationPartition';
 import { supKeyMapOf } from '../lib/supporterPartition';
 
@@ -160,6 +161,22 @@ function onRemote(partial: RemotePartial): void {
     'meta' in partial
       ? applyMetaPartial(db, partial.meta)
       : applyEntityPartial(db, partial.col, partial.docs);
+  // ⚡ דלתא: המאזינים לא רואים מחיקה של רשומה ישנה ⇒ מצבות חדשות שהגיעו ב-meta מורידות אותה גם כאן.
+  if ('meta' in partial && deltaLive) {
+    const tombs = newTombs(db.delLog, next.delLog);
+    if (tombs.length) {
+      const byCol = new Map<string, Set<string>>();
+      for (const t of tombs) (byCol.get(t.col) ?? byCol.set(t.col, new Set()).get(t.col)!).add(t.id);
+      const patch: Record<string, unknown> = {};
+      for (const [col, ids] of byCol) {
+        if (!(ENTITY_COLLECTIONS as readonly string[]).includes(col)) continue;
+        const list = next[col as keyof Db] as unknown as Array<{ id: string }>;
+        const kept = list.filter((x) => !ids.has(x.id));
+        if (kept.length !== list.length) patch[col] = kept;
+      }
+      if (Object.keys(patch).length) next = { ...next, ...patch } as Db;
+    }
+  }
   if (next === db) return;
   // 🧬 (13.12.2026): רשומות שהגיעו מהענן עשויות לשאת מזהים שהמכשיר הזה כבר הנפיק מעל המונה המקומי (כשה-meta
   // לא נטען) — מרימים את seq מעליהם, אחרת nextId יחזור עליהם ("תאומים" שנערכים יחד).
@@ -172,6 +189,32 @@ function onRemote(partial: RemotePartial): void {
 
 export const AUTO_COMPAT_MS = 25000;
 let cancelCompatWatch: () => void = () => undefined;
+
+/* ── ⚡ טעינת-שינויים-בלבד (15.12.2026, deltaSync) — פעיל רק במצב-תאימות (מכשירים מאחורי סינון) ── */
+/** המאזינים החיים רצים בדלתא ⇒ מחיקות מגיעות ממצבות ה-meta (לא מ-'removed'). */
+let deltaLive = false;
+const DIRTY_BASE = 'maor_sync_dirty:';
+/** מעקב "נכתב-מקומית-ולא-אושר" — רק במצב-תאימות (שם אין תור-כתיבה מתמיד ב-SDK שישרוד רענון). */
+function trackDirty(): boolean {
+  return compatModeOn() && cloudMarkKey() !== '';
+}
+function readDirtyList(): DirtyKey[] {
+  try { return parseDirty(localStorage.getItem(DIRTY_BASE + cloudMarkKey())); } catch { return []; }
+}
+function writeDirtyList(v: DirtyKey[]): void {
+  try {
+    if (v.length) localStorage.setItem(DIRTY_BASE + cloudMarkKey(), JSON.stringify(v));
+    else localStorage.removeItem(DIRTY_BASE + cloudMarkKey());
+  } catch { /* אחסון חסום — לא חוסם סנכרון */ }
+}
+/** עוטף דחיפה: מסמן לפני, מנקה רק אחרי אישור-שרת. כשל ⇒ נשאר מסומן ויידחף בלחיצת-היד הבאה. */
+async function withDirty(diff: DbDiff, push: () => Promise<void>): Promise<void> {
+  if (!trackDirty()) return push();
+  const keys = dirtyKeysOf(diff);
+  writeDirtyList(addDirty(readDirtyList(), keys));
+  await push();
+  writeDirtyList(removeDirty(readDirtyList(), keys));
+}
 
 /** טיימר מצב-תאימות-אוטומטי; מחזיר ביטול. ניסיון אחד לכל מכשיר (planAutoCompat). */
 function armAutoCompat(): () => void {
@@ -201,8 +244,14 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
   cancelCompatWatch();
   const compatWatch = armAutoCompat();
   cancelCompatWatch = compatWatch;
+  // ⚡ דלתא (15.12): מכשיר במצב-תאימות עם סימן תקף ⇒ מושכים רק מה שהשתנה (בדיקת-ספירה מהשרת לכל אוסף).
+  const markKey = cloudMarkKey();
+  const eligible = compatModeOn() && deltaCapable() && markKey !== '';
+  const local0 = h.getDb();
+  const pullMode = planPullMode({ eligible, mark: local0.syncMark, key: markKey, now: Date.now() });
+  let liveSince: number | undefined;
   try {
-    const cloudDb = await pullAll(cloudDek, compatWatch);
+    const cloudDb = await pullAll(cloudDek, compatWatch, pullMode === 'delta' && isMark(local0.syncMark) ? { local: local0, since: deltaSince(local0.syncMark) } : undefined);
     compatWatch();
     // לוג-מנהל מסונכרן: כשאכיפה דלוקה, הלוג לא רוכב על meta — מנהל/מייל-על ממזג
     // את כל טבעות-auditlog; עובד/ת ⇒ null (בלי גישה, נשאר עם הלוג המקומי).
@@ -258,12 +307,28 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
       merged.receiptSeq = Math.max(local.receiptSeq, cloudDb.receiptSeq);
       merged.donationSeq = Math.max(local.donationSeq, cloudDb.donationSeq);
       merged.shopReceiptSeq = Math.max(local.shopReceiptSeq ?? 0, cloudDb.shopReceiptSeq ?? 0);
+      // ⚡ סימן-הדלתא נשמר בתוך המסד (אטומי עם הנתונים שהוא מתאר). לא-זכאי ⇒ אין סימן (משיכה-מלאה כמקודם).
+      const info = lastPullInfo();
+      if (eligible) {
+        merged.syncMark = nextMark(isMark(local.syncMark) ? local.syncMark : null, { key: markKey, maxSeen: info.maxStamp, now: Date.now(), full: info.mode === 'full' });
+        liveSince = deltaSince(merged.syncMark);
+      } else delete merged.syncMark;
       withRemoteFlag(() => h.setDbFromRemote(merged));
       syncedBaseline = merged;
       // diffDb(cloudDb, merged) = רק התוספות המקומיות (merged ⊇ ישויות הענן, אין
       // מחיקות), וללא שינוי meta (merged שומר את meta של הענן) → הענן נשאר סמכותי.
       const additions = diffDb(cloudDb, merged);
       await pushSplitAware(cloudDb.supporters, merged.supporters, additions);
+      // ⚡ דלתא: עריכות-מקומיות שלא אושרו בענן (נסגר הדפדפן לפני האישור) — הגרסה המקומית נדחפת עכשיו.
+      // משיכה-מלאה ⇒ הענן ניצח (כמו תמיד) ⇒ הרשימה מתאפסת.
+      if (trackDirty()) {
+        const dirty = readDirtyList();
+        if (info.mode === 'delta' && dirty.length) {
+          const dd = dirtyDiff(dirty, merged as unknown as Record<string, unknown>, ENTITY_COLLECTIONS);
+          if (dd.sets.length || dd.deletes.length) await pushSplitAware(merged.supporters, merged.supporters, { ...dd, meta: null });
+        }
+        writeDirtyList([]);
+      }
     }
     // התנתקות (logout) יכולה לרוץ סינכרונית במהלך ה-push-ים למעלה; אז hooks אופס
     // ו-stopCloudSync כבר סיים. בלי שער נוסף כאן היינו מחיים active=true, מתקינים
@@ -276,6 +341,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     // ומחזיר אותו — טוקן-blip/רשת-חלשה מתאוששים בשקט. attemptResubscribe מגודר
     // ב-active/hooks כדי לא להריץ אחרי stopCloudSync (יציאה מהחשבון).
     let recoverTimer: ReturnType<typeof setTimeout> | null = null;
+    deltaLive = liveSince !== undefined && deltaCapable();
     const subscribe = () => {
       unsubAll = subscribeAll(
         onRemote,
@@ -299,6 +365,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
           }, 3000);
         },
         cloudDek,
+        deltaLive ? liveSince : undefined,
       );
     };
     subscribe();
@@ -321,6 +388,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
 /** עצירת הסנכרון (יציאה מהחשבון) — הנתונים המקומיים נשארים. */
 export function stopCloudSync(): void {
   cancelCompatWatch(); // יציאה באמצע-משיכה ⇒ לא מרעננים אחריה
+  deltaLive = false;
   active = false;
   unsubAll?.();
   unsubAll = null;
@@ -350,7 +418,7 @@ async function flushPush(): Promise<void> {
     return; // כל שינוי-תרומה משנה גם את מסמך-התומך ⇒ diff לא-ריק (גם בפיצול)
   }
   try {
-    await pushSplitAware(base.supporters, latest.supporters, diff);
+    await withDirty(diff, () => pushSplitAware(base.supporters, latest.supporters, diff));
     pushFails = 0;
     if (active) { lastError = null; hooks?.setLastError?.(null); setStat(hooks, 'synced'); }
   } catch (e) {
@@ -418,7 +486,7 @@ export async function cloudReplaceNow(prev: Db, next: Db): Promise<void> {
   applyingRemote = true; // חוסם flushPush/מיזוג-מרוחק מלרוץ תוך-כדי הכתיבה הסמכותית
   try {
     // מסלול-B: reset/restore בפיצול מוחק/כותב גם את מסמכי-אוסף-התרומות (מונע קבלות-יתומות).
-    await pushSplitAware(prev.supporters, next.supporters, diff);
+    await withDirty(diff, () => pushSplitAware(prev.supporters, next.supporters, diff));
     // 🐛 נחיל-עמוק (13.8): עריכת-משתמש בזמן חלון-הדחיפה (applyingRemote חסם את
     // cloudOnDbChange) לא נדחפה ונבלעה עד העריכה הבאה. דחיפת-השלמה: diff מול המצב
     // החי אם השתנה מ-next.
