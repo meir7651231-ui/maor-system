@@ -36,14 +36,12 @@ def test_control_alone_not_how_to_pay(text):
     assert _d(text).intent != Intent.HOW_TO_PAY
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMM: מחלה/כשירות + שאלת-יתרה ⇒ how_to_pay נקי")
 @pytest.mark.parametrize("text", _FORMS)
 def test_with_balance_question_not_plain_how_to_pay(text):
     d = _d(text + ". כמה אני חייבת?")
     assert d.intent != Intent.HOW_TO_PAY, (d.intent, d.stop)
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMM: «יש לי סרטן. כמה אני חייבת?» ⇒ בלי כרטיס ובלי השהיה")
 def test_inbound_cancer_with_balance_question_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "יש לי סרטן. כמה אני חייבת?")
