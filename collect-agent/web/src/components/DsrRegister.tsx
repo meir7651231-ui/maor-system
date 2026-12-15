@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { cpClamp } from '../lib/textLength.ts';
 import { useApp } from '../store.tsx';
 import { api } from '../api.ts';
 import { Button, Card, OwnerBadge, ShowMore } from './ui.tsx';
@@ -81,7 +82,7 @@ function DsrItem({ r, onDone }: { r: DsrRow; onDone: () => Promise<void> }) {
       {r.kind === 'deletion' && <p className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900" data-testid="dsr-delete-note">{DSR_DELETE_NOTE}</p>}
       <label className="block mt-2">
         <span className="text-xs font-bold">תיעוד הטיפול (לפחות {DSR_NOTE_MIN} תווים)</span>
-        <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={500} data-testid="dsr-note"
+        <textarea value={note} onChange={e => setNote(cpClamp(e.target.value, 500))} rows={2} data-testid="dsr-note"
           placeholder="למשל: נשלח ללקוח קובץ הייצוא במייל ב-19.11" aria-label={`תיעוד סגירת בקשת ה${v.kind} של ${v.who}`}
           className="mt-1 w-full rounded-xl border border-ink-200 p-2.5 text-sm focus:border-brand focus:ring-2 focus:ring-brand/30 outline-none" />
       </label>

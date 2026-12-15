@@ -12,6 +12,7 @@ import { systemNotices, type Notice } from './lib/notices.ts';
 import { ALREADY_APPROVED, alreadyDone, failPrefix, refreshOnReturn, retryDelayMs } from './lib/failure.ts';
 import { settingsDraft } from './lib/settings.ts';
 import { toastMs } from './lib/toast.ts';
+import { cpLen } from './lib/textLength.ts';
 import { reminderQueuedText } from './lib/draftQueue.ts';
 
 /** locked = שרת חי שדורש קוד גישה (401) — לא נופלים למוק בשקט.
@@ -146,7 +147,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // היה רואה שם של עסק אחר. נפילה לקידומת ההודעות רק כשההגדרות לא זמינות.
     const fromSettings = st?.business_name?.trim();
     const biz = fromSettings || o.messages.find(x => x.channel === 'sms')?.body.split(':')[0];
-    if (biz && biz.length <= 40) setBusiness(b => ({ ...b, name: biz, ownerName: st?.owner_name?.trim() || biz }));
+    if (biz && cpLen(biz) <= 40) setBusiness(b => ({ ...b, name: biz, ownerName: st?.owner_name?.trim() || biz }));
     // מנהל 488 (מבקר 305🟡 I): מקור העסק מהשרת ⇒ כותרת מסך החשבוניות לפי המקור (עסק CSV לא «מחשבונית ירוקה»)
     const src = st?.source;
     if (src?.system || src?.type) setBusiness(b => ({ ...b, ...(src.system ? { sourceSystem: src.system } : {}),

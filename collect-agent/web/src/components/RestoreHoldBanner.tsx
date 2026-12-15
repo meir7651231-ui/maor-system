@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cpClamp } from '../lib/textLength.ts';
 import { useApp } from '../store.tsx';
 import { api } from '../api.ts';
 import { failPrefix } from '../lib/failure.ts';
@@ -33,7 +34,7 @@ export function RestoreHoldBanner() {
         <>
           <label className="block">
             <span className="text-xs font-bold">מה החלתם מחדש? (לפחות {HOLD_NOTE_MIN} תווים, נשמר בתיעוד)</span>
-            <textarea value={note} onChange={e => setNote(e.target.value)} rows={2} maxLength={500} data-testid="restore-hold-note"
+            <textarea value={note} onChange={e => setNote(cpClamp(e.target.value, 500))} rows={2} data-testid="restore-hold-note"
               placeholder="למשל: עברתי על בקשות ההסרה מאז 12.11 והסרתי שוב את דנה ואת יוסי"
               aria-label="תיעוד ההסרות והמחיקות שהוחלו מחדש מאז הגיבוי"
               className="mt-1 w-full rounded-xl border border-ink-200 bg-white p-2.5 text-sm focus:border-brand focus:ring-2 focus:ring-brand/30 outline-none" />
