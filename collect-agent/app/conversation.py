@@ -4833,6 +4833,16 @@ def _pay_means_beyond_balance(t: str, found) -> bool:
     rest = _c(_BALANCE_Q_585).sub(" ", t)
     return bool(RX[Intent.HOW_TO_PAY].search(rest))
 
+
+# מבקר 593: בקשת הנחה / ויתור כתנאי לתשלום
+_DISCOUNT_ASK_593 = (r"(?<![\w])(?:אמ|רק\s+אמ|בתנאי\s+ש)\s*(?:\w+\s+){0,2}?(?:תורידו|תוריד|תורידי|תוותרו|תוותר|תוותרי|תבטלו|תבטל)(?![\w])"
+                     r"|(?<![\w])(?:תורידו|תוריד|תורידי)\s+(?:לי\s+)?(?:ל-?\s*\d|\d|את\s+(?:ה)?(?:ריבית|קנס|עמלה|תוספת|הפרש))"
+                     r"|(?<![\w])(?:תוותרו|תוותר|תוותרי)\s+(?:לי\s+)?(?:על\s+)"
+                     r"|(?<![\w])(?:תעשו|תעשה|תעשי|תנו|תני|תנ)\s+(?:לי\s+|לנו\s+)?(?:\w+\s+)?הנחה(?![\w])"
+                     r"|(?<![\w])(?:עמ|ב)\s*הנחה(?![\w])"
+                     r"|\b(?:discount|knock\s+(?:\w+\s+)?off|waive|write\s+off)\b|\b\d{1,3}\s*%\s*off\b"
+                     r"|\b(?:reduce|lower|cut)\s+(?:it|the\s+(?:amount|bill|debt|price|balance))\b")
+
 # כוונות מגינות — כשהן בהודעה, לא מוסיפים פרשנות של הצעה נגדית (מנהל 267)
 _PROTECTIVE = frozenset({Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON, Intent.LEGAL,
                          Intent.DISPUTE, Intent.PAID_CLAIM})
@@ -7367,6 +7377,20 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                                f"\"{_clip(t)}\".")
                     actions[:] = ["בדוק ואשר את התשובה"]
                     break
+
+    # מבקר 593 · PPPPPPPPPPPPP: הבטחה **מותנית בהנחה** («אם תורידו ל-1000 אשלם מחר», «I'll pay today if you give me a
+    # discount») הייתה promise רגיל: «רשמנו שהתשלום צפוי…» (כאילו התנאי התקבל), בלי כרטיס. הנחה = הכרעת בעל העסק ⇒
+    # לא מאשרים מועד ולא מתחייבים להנחה; כרטיס עם הבקשה, השהיה עד הכרעה.
+    if primary == Intent.PROMISE and _s(_DISCOUNT_ASK_593, t):
+        reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
+                 f"ונחזור אליכם עם תשובה.{sig}")
+        bump(Escalation.NORMAL, Stop.PAUSE)
+        state = State.AWAITING_OWNER
+        promise_date = requested_date = None
+        pause_until = None
+        tags.append("conditional_discount")
+        summary = f"{name} מוכן/ה לשלם בתנאי של הנחה/ויתור: \"{_clip(t)}\". לא אישרתי מועד ולא הנחה — מה עונים?"
+        actions.append("להחליט על ההנחה המבוקשת: לאשר / לסרב / להציע פריסה")
 
     # סבב 10: העדפת ערוץ ("אל תכתבו במייל, רק בסמס") בלי בקשת הסרה מלאה ⇒ השהיה + כרטיס עם הערוץ.
     # אין במנוע עצירה פר-ערוץ; עדיף להשהות הכול עד שבעל העסק מעדכן, מאשר להמשיך בערוץ שהלקוח דחה.
