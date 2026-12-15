@@ -4981,6 +4981,44 @@ _SOFT_NO_CONTACT = (
     r"|(?<![\w])תעזבו\s+אותי(?![\w])"
 )
 
+# מבקר 606 (CCCCCCCCCCCCCC): לא עוד רשימת ניסוחים — הרכבה של שלושה חלקים צמודים:
+# [רצון מסויג] + [שלילה / הפסקה] + [פנייה אליי / קבלת הודעות]. מילות המילוי ביניהם הן קבוצה סגורה, כדי ש-
+# «I'd rather not call, can you text me the link?» לא ייבלע. פועל פנייה חייב מושא בגוף ראשון («לא רוצה שתתקשרו לבעלי» לא נוגע).
+_NC_MSGS_EN = r"(?:messages?|texts?|e-?mails?|reminders?|sms|calls?|notifications?|notices?)"
+_NC_TARGET_EN = (
+    r"(?:(?:contact|text|messag|e-?mail|call|phon|ring|writ|bother|remind|ping|sms|whatsapp|pester|chas|hassl)\w*\s+(?:me|us)\b"
+    r"|reach(?:ing)?\s+out(?:\s+to\s+(?:me|us))?\b"
+    r"|(?:contacted|texted|messaged|e-?mailed|called|phoned|reminded|bothered|pestered|chased)\b"
+    r"|hear(?:ing)?\s+from\s+(?:you|u|ya|y'?all)\b"
+    r"|(?:receiv\w*|get(?:ting)?|see(?:ing)?)\s+(?:(?:these|those|your|the|any|more|further|such)\s+){0,2}" + _NC_MSGS_EN + r"\b"
+    r"|(?:these|those|your|any\s+more|more|further)\s+" + _NC_MSGS_EN + r"\b)")
+_NC_FILL_EN = r"(?:(?:it|if|that|you|u|guys|y'?all|would|could|did|do|to|be|being|just|really|please|kindly|ever|keep|kept|have|having)\s+){0,4}"
+_NC_NEG_EN = r"(?:not|\w*n'?t|never|stop(?:ped|ping)?|quit|ceased?|no\s+(?:more|longer)\s+be)\s+"
+_SOFT_NO_CONTACT_606 = (
+    r"\b(?:rather|prefer(?:red|ably)?|like|love|wish|appreciate|grateful|better|nice|great)\s+"
+    + _NC_FILL_EN + _NC_NEG_EN + _NC_FILL_EN + _NC_TARGET_EN
+    + r"|\b(?:not|no\s+longer)\s+(?:really\s+)?(?:interested\s+in|keen\s+on|comfortable\s+with)\s+(?:you\s+)?" + _NC_TARGET_EN
+    + r"|\bno\s+longer\s+(?:want|wish|care)\s+(?:you\s+)?(?:to\s+)?(?:be\s+)?" + _NC_TARGET_EN
+)
+_NC_ME_HE = r"(?:אלי|אליי|לי|אלינו|לנו|אותי|אותנו|איתי|איתנו)"
+_NC_VERB_HE = r"(?:(?:ת|י)(?:פנו|פנה|תקשרו|תקשר|כתבו|כתוב|שלחו|שלח|טרידו|טריד|סמסו|זכירו)|(?:ת|י)(?:י)?צרו\s+קשר)"
+_NC_MSGS_HE = r"(?:הודעות|פניות|תזכורות|מסרונימ|סמסימ|מיילימ|שיחות|טלפונימ)"
+_NC_TARGET_HE = (
+    r"(?:ש" + _NC_VERB_HE + r"\s+(?:\w+\s+)?" + _NC_ME_HE + r"(?![\w])"
+    r"|(?:ב|ל)" + _NC_MSGS_HE + r"(?![\w])"
+    r"|לקבל\s+(?:(?:עוד|יותר|את|מכמ|שומ)\s+){0,2}(?:ה)?" + _NC_MSGS_HE + r"(?![\w])"
+    r"|לשמוע\s+מכמ(?![\w]))")
+_SOFT_NO_CONTACT_606_HE = (
+    r"(?<![\w])(?:לא|אינני|איני)\s+(?:(?:כל\s+ככ|ממש|כבר|באמת)\s+)?"
+    r"(?:בא\s+לי|מתאימ\s+לי|נוח\s+לי|נעימ\s+לי|מעוניינ\w*|רוצה|רוצימ|רוצות|מעדיפ\w*|חפצ\w*)\s+"
+    r"(?:(?:יותר|עוד|בכלל|כבר)\s+)?" + _NC_TARGET_HE
+)
+
+
+def _soft_no_contact(t: str) -> bool:
+    """בקשה מסויגת שלא יפנו אליי: רשימת הכרעת Grok, או ההרכבה המבנית של מבקר 606."""
+    return bool(_s(_SOFT_NO_CONTACT, t) or _s(_SOFT_NO_CONTACT_606, t) or _s(_SOFT_NO_CONTACT_606_HE, t))
+
 
 def _third_party_contact(t: str) -> bool:
     """הלקוח/ה מבקש/ת לפנות לצד שלישי (פועל פנייה + צד שלישי), עם או בלי מספר."""
@@ -7626,7 +7664,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
     # אבל **השהיה מיידית של כל התזכורות** עד ההכרעה — ברירת מחדל שמרנית; legal יאשר מול 30א, ואם יפסוק אחרת נשנה.
-    if stop != Stop.PERMANENT and _s(_SOFT_NO_CONTACT, t):
+    if stop != Stop.PERMANENT and _soft_no_contact(t):
         bump(Escalation.NORMAL, Stop.PAUSE)
         pause_until = None
         promise_date = requested_date = None

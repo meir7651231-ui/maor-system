@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCC: ניסוח מסויג מחוץ לרשימה — כרטיס בלי השהיה")
 @pytest.mark.parametrize("text", MISSED)
 def test_soft_no_contact_variants_pause(text):
     d = _d(text)
@@ -43,7 +42,6 @@ def test_control_unrelated_preference_untouched():
     assert d.stop != Stop.PAUSE or "soft_no_contact" not in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCC: מקצה לקצה — כרטיס נפתח אבל paused_reason ריק")
 @pytest.mark.parametrize("text", ["לא בא לי שתפנו אליי", "I'd rather you didn't contact me"])
 def test_end_to_end_card_but_not_paused(svc, text):
     svc.sync()
