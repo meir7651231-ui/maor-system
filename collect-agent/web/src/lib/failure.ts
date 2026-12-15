@@ -59,7 +59,8 @@ export function failureText(status: number, detail?: string | null, write = fals
  *  הוצגה למשתמש כ-JSON גולמי באנגלית, כולל מה שהוא הקליד («הבקשה לא נסגרה: [{"type":"string_too_short",…}]»).
  *  כאן: משפט עברי קצר לכל שדה (עד 3), בלי `input` ובלי הטקסט האנגלי. שדה או סוג לא מוכרים ⇒ נוסח כללי. טהור. */
 export const INVALID_INPUT = 'הפרטים שהוזנו לא תקינים. בדקו ונסו שוב';
-const VALIDATION_FIELD_HE: Record<string, string> = {
+/** גבי עיצוב 15.12: מיוצא — /ui מקבל את אותה טבלה (NT.validation, scripts/sync-ui-notices.ts) */
+export const VALIDATION_FIELD_HE: Record<string, string> = {
   note: 'ההערה', reason: 'הסיבה', body: 'הנוסח', kind: 'סוג הבקשה', text: 'הטקסט', sender: 'השולח',
   email: 'המייל', password: 'הסיסמה', code: 'קוד האימות', org: 'שם הארגון', role: 'התפקיד', confirm: 'האישור',
 };

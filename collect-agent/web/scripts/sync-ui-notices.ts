@@ -5,13 +5,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES } from '../src/lib/cardTags.ts';
+import { INVALID_INPUT, VALIDATION_FIELD_HE } from '../src/lib/failure.ts';
 
 export const BEGIN = '/*NOTICES:BEGIN*/';
 export const END = '/*NOTICES:END*/';
 export function noticesData() {
   return { kind: KIND, act: [...ACT_CARDS], orphans: [...INBOUND_ORPHANS], urgent: [...URGENT_ORPHANS],
     decide: [...UI_DECIDE_IN_APP], ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE, cutNotSent: CUT_NOT_SENT_TITLE,
-    badges: BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })) };
+    badges: BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })),
+    // גבי עיצוב 15.12 (מנהל 785): הסבר שדה-שדה ל-422 של בדיקת הקלט — אותה טבלה כמו validationText ב-/app/
+    validation: { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT } };
 }
 export const block = () => `${BEGIN}\n// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית\nconst NT=${JSON.stringify(noticesData())};\n${END}`;
 

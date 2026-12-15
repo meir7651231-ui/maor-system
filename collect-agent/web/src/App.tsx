@@ -122,7 +122,7 @@ function Routed() {
               <button type="button" data-testid="toast-close" aria-label="סגירת ההודעה" onClick={closeToast}
                 className="shrink-0 size-11 grid place-items-center rounded-lg cursor-pointer hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">✕</span></button>
             </div>
-          : <div data-testid="toast" className="bg-ink-900 text-white rounded-xl px-5 py-3 shadow-pop font-medium">{toast}</div>)}
+          : <div data-testid="toast" className="bg-ink-900 text-white rounded-xl px-5 py-3 shadow-pop font-medium max-w-full min-w-0 break-words">{toast}</div>)}{/* גבי עיצוב 15.12 (784): הודעה בלי רווחים (שמות עמודה ארוכים) גלשה מהמסך ב-360px — כמו ה-toast הדביק */}
       </div>
     </>
   );

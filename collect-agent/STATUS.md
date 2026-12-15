@@ -1,5 +1,13 @@
 # STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–811, 13.12)
 
+## 🎨 גבי עיצוב · 15.12.2026 — 784 (הודעת «חסרות עמודות חובה» ב-360px) + 785 (הסבר שדה-שדה ל-422 גם ב-`/ui`)
+
+- **784 — נמצא באג ותוקן:** ההודעה הארוכה (עד 8 שמות עמודה של עד 30 תווים + «ועוד N») **גלשה** ב-360px כשהשמות בלי רווחים — גם בשורת השגיאה (`csv-error`, `textOverflow`) וגם בהודעה הקופצת (ה-toast הלא-דביק יצא מהמסך). תיקון: `break-words` בשורת השגיאה (`web/src/pages/Settings.tsx`) ו-`max-w-full min-w-0 break-words` ב-toast הלא-דביק (`web/src/App.tsx`, כמו הדביק). e2e חדש `web/e2e/app-csv-missing-cols.mjs` (שרת אמיתי, 10 שמות ארוכים בלי רווחים, 360+390, בהיר+כהה, AA) — נכשל לפני התיקון בשני האלמנטים, עובר אחריו; ב-CI.
+- **785 — `/ui`:** 422 של בדיקת הקלט (רשימת pydantic) הוצג «לא נסגרה: הבקשה נכשלה (שגיאה 422)». עכשיו `vText` ב-`app/ui.html` — משפט עברי לכל שדה מוכר (עד 3), בלי הקלט ובלי האנגלית; שדה לא מוכר ⇒ «הפרטים שהוזנו לא תקינים». **מקור יחיד:** טבלת השדות מ-`failure.ts` (`VALIDATION_FIELD_HE`, יוצאה) מוזרקת ל-`NT.validation` ע״י `sync-ui-notices.ts`; `web/tests/ui-notices.check.ts` משווה את `vText` ל-`validationText` על 11 קלטים (כולל `constructor`/`__proto__`, `ctx` לא מספרי, מבנה שבור). טקסט (גם 422 של ההגדרות) לא שונה. e2e חדש `web/e2e/ui-validation-422.mjs`: תיעוד «👍👍👍» במרשם הבקשות — בדפדפן 6 יחידות (הכפתור נפתח), בשרת 3 תווים ⇒ **422 אמיתי** ⇒ «לא נסגרה: ההערה: קצר מדי (לפחות 5 תווים)»; נכשל על `ui.html` הקודם; ב-CI.
+- **ℹ️ לידיעה (לא תוקן):** הספירה ב-`/ui` (וגם ב-/app/) היא ביחידות UTF-16, בשרת בתווים — אימוג׳י «נחשב כפול» ופותח את הכפתור מוקדם. עכשיו ההסבר ברור; יישור הספירה (`[...note].length`) — הצעה ל-frontend/backend.
+- **צילומים (`docs/screens/`):** `design-csv-missing-cols-390-{light,dark}.png` · `design-csv-missing-cols-360-toast-light.png` · `design-ui-validation-422-390-{light,dark}.png`.
+- **בדיקות:** web 268/268 · typecheck ✓ · build ✓ · e2e ✓: app-csv-missing-cols, ui-validation-422, ui-dsr, ui-notices-lists, ui-card-tags, ui-messages, app-csv-no-due, app-csv-excel, mobile-390 (15 מסכים), app-promo-ack. pre-push: ruff + pytest מלא + build.
+
 ## 🧭 הפעלת מנהל · 13.12.2026 (הפעלה 811) — מבקר 545: היסט מעוגן נרשם לעוגן לבדו — «אשלם שבוע מיום שישי» (SSSSSSSSSSS 🔴) ו-«a week after Friday» / «a week from the 15th» / «a month from today» (TTTTTTTTTTT 🔴)
 
 - **צעד 0 (CI + מיזוג):** הריצה על ראש הענף `c8dadef0` (מבקר 545ב) **ירוקה**, וכך ארבע הקודמות. נסרקו כל 454 הענפים המרוחקים: רק `gabi-019-inbound` (מכוסה) ו-`stoic-mccarthy-23f03p` (נדחה ב-107) נושאים commits על `collect-agent/` שאינם בענף — אין מה למזג. ה-workflow `collect-agent.yml` וה-`demo.sh` — ללא שינוי.

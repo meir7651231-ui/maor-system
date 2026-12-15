@@ -215,7 +215,8 @@ export function Settings() {
           </span>
         </Field>
         {!live && <p className="text-xs text-ink-500">ייבוא CSV זמין בחיבור לשרת.</p>}
-        {csvErr && <p role="alert" className="mt-2 text-sm text-critical-ink" data-testid="csv-error">⚠️ {csvErr}</p>}
+        {/* גבי עיצוב 15.12 (784): ההודעה מצטטת עד 8 שמות עמודה של עד 30 תווים בלי רווחים — בלי break-words היא גלשה ב-360px */}
+        {csvErr && <p role="alert" className="mt-2 text-sm text-critical-ink break-words" data-testid="csv-error">⚠️ {csvErr}</p>}
         {csv && (
           <div className="rounded-xl bg-white border border-ink-200 p-3 text-sm" data-testid="csv-result">
             ✓ יובאו <b className="num">{csv.imported}</b> חשבוניות{csv.rejected.length ? ` · ${csv.rejected.length} שורות נדחו:` : ''}
