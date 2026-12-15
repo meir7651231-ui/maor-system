@@ -11,7 +11,6 @@ timeout ⇒ `_log_out_abort` (שורת ה«בדרך» נמחקת — העקבה 
 «ייתכן שיצאה», בלי `_log_out_abort` ובלי RESEND_HINT; `resend_block_reason` חוסם).
 """
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 from app.channels import DryRunSender
@@ -55,14 +54,12 @@ def test_control_503_is_not_sent_and_resend_sends_once(svc, fake_gi):
     assert len(calls) == 2 and _status(svc, did)[0] == "sent_dry_run"
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKK: timeout בתשובה ⇒ «לא נשלחה» + שלח-שוב (לא send_unknown)")
 def test_timeout_draft_marked_maybe_sent(svc, fake_gi):
     _api, did, calls = _setup(svc, fake_gi, httpx.ReadTimeout)
     assert len(calls) == 1
     assert _status(svc, did)[0] == "send_unknown", _status(svc, did)
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKK: «שלח שוב» אחרי timeout ⇒ קישור התשלום יוצא פעם שנייה")
 def test_timeout_draft_resend_does_not_call_provider_again(svc, fake_gi):
     api, did, calls = _setup(svc, fake_gi, httpx.ReadTimeout)
     api.post(f"/conversation/drafts/{did}/approve")

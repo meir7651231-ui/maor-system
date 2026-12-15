@@ -1683,16 +1683,21 @@ class ConversationInbox:
         cutoff = _iso(self.svc.clock() - self.svc.CLAIM_STALE)
         for r in self.db.q("SELECT id, customer_id FROM drafts WHERE status='sending' AND claimed_at<=?",
                            (cutoff,)):
-            if self.db.update("UPDATE drafts SET status='send_unknown' WHERE id=? AND status='sending'",
-                              (r["id"],)) != 1:
-                continue
-            self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
-                      "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
-                      (r["customer_id"], "שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא "
-                       "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
-                       + self.svc.send_cut_detail(f"sendref:d{r['id']}"),
-                       f"sendunk-draft:{r['id']}", _iso(self.svc.clock())))
-            self.svc.audit("system", "send_unknown", {"draft": r["id"]})
+            self._mark_draft_send_unknown(r["id"], r["customer_id"])
+
+    def _mark_draft_send_unknown(self, draft_id: int, customer_id) -> bool:
+        """sending ⇒ send_unknown + כרטיס «ייתכן שיצאה — לא תישלח שוב אוטומטית» (תקיעה / timeout — מבקר 588)."""
+        if self.db.update("UPDATE drafts SET status='send_unknown' WHERE id=? AND status='sending'",
+                          (draft_id,)) != 1:
+            return False
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
+                  "message_id,created_at) VALUES(?,'system','owner',?,'send_unknown',1,?,?)",
+                  (customer_id, "שליחת תשובה ללקוח נקטעה באמצע. ייתכן שהיא יצאה — היא לא "
+                   "תישלח שוב אוטומטית. " + SEND_CUT_CHECK_HE
+                   + self.svc.send_cut_detail(f"sendref:d{draft_id}"),
+                   f"sendunk-draft:{draft_id}", _iso(self.svc.clock())))
+        self.svc.audit("system", "send_unknown", {"draft": draft_id})
+        return True
 
     def _try_send(self, draft_id: int) -> bool:
         dr = self._get(draft_id)
@@ -1733,6 +1738,17 @@ class ConversationInbox:
         try:
             mid = self.svc.sender.send(msg)
         except Exception as e:  # noqa: BLE001 — מבקר סבב 3: IntegrationError (ארוך מדי) קרס ונעל את הלקוח
+            if getattr(e, "maybe_sent", False):
+                # מבקר 588 · KKKKKKKKKKKKK: timeout אצל הספק = רק התשובה אבדה, ייתכן שההודעה יצאה. כמו תזכורות (572):
+                # לא «לא נשלחה» + «שלח שוב» (קישור התשלום היה יוצא פעמיים) אלא send_unknown + כרטיס, ושורת ה«בדרך»
+                # נשמרת לפירוט. «שלח שוב» נחסם ב-resend_block_reason (send_unknown = מאושרת).
+                self.svc.note_sms_failure(e)
+                self._mark_draft_send_unknown(draft_id, cust["id"])
+                logging.getLogger("gabi.sms").warning("draft_send_maybe_sent %s: %s", draft_id,
+                                                      internal_error(e)[:500])
+                self.svc.audit("system", "draft_send_maybe_sent", {"draft": draft_id,
+                                                                   "error": owner_safe(str(e))[:200]})
+                return False
             self.svc._log_out_abort(pend)
             self.svc.note_sms_failure(e)   # מבקר 422: השבתת ספקי SMS נספרת גם בתשובות
             # הכרעת ראש צוות 8.12: לבעל העסק (כרטיס + audit) בלי שמות ספקים; השמות — ביומן השרת בלבד
