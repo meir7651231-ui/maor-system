@@ -35,14 +35,12 @@ def test_control_positive_alone_goes_to_owner(svc):
     assert svc.db.one("SELECT needs_owner FROM messages WHERE direction='in'")["needs_owner"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLL: «רק במייל» חיובי + שאלה ⇒ בלי channel_pref ובלי השהיה")
 @pytest.mark.parametrize("text", _POSITIVE)
 def test_positive_channel_pref_with_question(text):
     d = _d(text)
     assert "channel_pref" in d.tags and d.stop != Stop.NONE, (d.intent, d.tags, d.stop)
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLL: מקצה לקצה — לא מושהה, טיוטת SMS בלי כרטיס")
 def test_inbound_positive_channel_pref_paused(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "תשלחו לי רק במייל. איך משלמים?")
