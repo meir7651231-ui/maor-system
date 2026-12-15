@@ -150,3 +150,44 @@ def test_prepush_clears_git_env_for_gabi_tools():
     # נמצא בדחיפה של 573 עצמה: מ-worktree ה-hook רץ עם GIT_DIR ⇒ tracked_sh() (git ls-files) נפל ב-pytest
     s = HOOK.read_text(encoding="utf-8")
     assert s.count("git rev-parse --local-env-vars") >= 2
+
+
+# ═══ הכרעת Grok 15.12 (בקשת סשן ה-AI): דחיפה שנוגעת רק ב-collect-agent/team/ ⇒ בלי ruff/pytest ═══
+def test_team_only_push_skips_pytest(repo, tmp_path):
+    r, b = repo
+    log = tmp_path / "calls.log"
+    base = _git(r, "rev-parse", "HEAD")
+    (r / "collect-agent" / "team").mkdir()
+    _commit(r, "collect-agent/team/BACKLOG.md", "- [ ] x\n")
+    _fake(b, "ruff", 1, log)   # היה חוסם אילו רץ
+    _fake(b, "fakepy", 1, log)
+    res = _push(r, b, base)
+    assert res.returncode == 0, res.stderr
+    assert not log.exists()
+    assert "רק ב-collect-agent/team/" in res.stdout
+
+
+def test_team_plus_code_still_runs_full_gate(repo, tmp_path):
+    r, b = repo
+    log = tmp_path / "calls.log"
+    base = _git(r, "rev-parse", "HEAD")
+    (r / "collect-agent" / "team").mkdir()
+    (r / "collect-agent" / "team" / "BACKLOG.md").write_text("- [ ] x\n", encoding="utf-8")
+    _commit(r, "collect-agent/a.py", "X = 5\n")
+    _fake(b, "ruff", 0, log)
+    _fake(b, "fakepy", 0, log)
+    res = _push(r, b, base)
+    assert res.returncode == 0, res.stderr
+    assert "-m pytest -q -x" in log.read_text(encoding="utf-8")
+
+
+def test_team_lookalike_path_is_not_skipped(repo, tmp_path):
+    r, b = repo
+    log = tmp_path / "calls.log"
+    base = _git(r, "rev-parse", "HEAD")
+    (r / "collect-agent" / "teams").mkdir()
+    _commit(r, "collect-agent/teams/x.py", "Y = 1\n")
+    _fake(b, "ruff", 1, log)
+    _fake(b, "fakepy", 0, log)
+    res = _push(r, b, base)
+    assert res.returncode == 1, res.stderr   # «teams/» אינו team/ ⇒ השער רץ (ruff אדום חוסם)
