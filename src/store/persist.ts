@@ -1607,7 +1607,10 @@ export async function loadSnapshot(key: string): Promise<Db | null> {
  * הפורמט הקומפקטי זמין כ-opt-in (`compact`) ואינו מחובר. הריצה האוטומטית נדחתה ל-idle (App).
  */
 export async function backupFileContent(db: Db, opts?: { compact?: boolean }): Promise<string> {
-  const doc = { ...db, savedAt: new Date().toISOString() };
+  // ⚡ syncMark מקומי-למכשיר — לא נכנס לקובץ-גיבוי (שחזור על מכשיר אחר היה "מדלג" על שינויים)
+  const { syncMark: _sm, ...rest } = db;
+  void _sm;
+  const doc = { ...rest, savedAt: new Date().toISOString() };
   const ser = (v: unknown): string => (opts?.compact ? JSON.stringify(v) : JSON.stringify(v, null, 1));
   // הצפנה פעילה → הגיבוי יורד מוצפן (שחזור ידרוש סיסמה/מפתח שחזור)
   return dek && envelope ? ser((envelope = await reencryptDb(envelope, dek, JSON.stringify(doc)))) : ser(doc);
@@ -1647,6 +1650,8 @@ export function parseBackupFile(text: string): Db {
   }
   const db = migrate(raw);
   if (!db) throw new Error('הקובץ אינו קובץ גיבוי של מאור החסד (או גרסה חדשה מדי)');
+  // ⚡ גיבוי ישן/ערוך עלול לשאת syncMark — לא תקף לנתונים המשוחזרים
+  if (db.syncMark) delete db.syncMark;
   return db;
 }
 

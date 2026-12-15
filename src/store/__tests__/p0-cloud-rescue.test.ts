@@ -25,6 +25,10 @@ function cloudAsDb(): Db {
   return db;
 }
 vi.mock('../../lib/cloud', () => ({
+  // ⚡ (15.12) deltaSync — בלי מצב-תאימות אין דלתא; הבדיקות האלה בודקות את המשיכה-המלאה כמקודם
+  cloudMarkKey: () => '',
+  deltaCapable: () => false,
+  lastPullInfo: () => ({ mode: 'full', maxStamp: undefined, fullCols: [], changed: 0 }),
   pullAll: () => Promise.resolve(cloud.size ? cloudAsDb() : null),
   pushDiff: (d: DbDiff) => { applyDiff(d); return Promise.resolve(); },
   subscribeAll: () => () => {},

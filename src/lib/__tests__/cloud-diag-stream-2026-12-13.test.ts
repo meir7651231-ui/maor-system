@@ -93,7 +93,7 @@ describe('מצב-תאימות אוטומטי', () => {
     expect(planAutoCompat(false, '2026-12-14')).toBe('skip');
   });
   it('הגנת-מקור: הטיימר מבוטל ברגע שה-meta הגיע (לא על כל המשיכה), ביציאה ובכשל', () => {
-    expect(SYNC).toMatch(/pullAll\(cloudDek, compatWatch\)/);
+    expect(SYNC).toMatch(/pullAll\(cloudDek, compatWatch[,)]/);
     expect(CLOUD).toMatch(/getDoc\(doc\(db, scopedMeta\(\)\)\);\n\s*onMeta\?\.\(\);/);
     expect(SYNC).toMatch(/stopCloudSync\(\): void \{\n\s*cancelCompatWatch\(\);/);
     expect(SYNC).toMatch(/catch \(e\) \{\n\s*compatWatch\(\);/);

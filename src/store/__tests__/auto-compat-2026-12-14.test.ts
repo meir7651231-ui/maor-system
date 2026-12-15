@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let metaArrives = false;
 vi.mock('../../lib/cloud', () => ({
+  // ⚡ (15.12) deltaSync — בלי מצב-תאימות אין דלתא; הבדיקות האלה בודקות את המשיכה-המלאה כמקודם
+  cloudMarkKey: () => '',
+  deltaCapable: () => false,
+  lastPullInfo: () => ({ mode: 'full', maxStamp: undefined, fullCols: [], changed: 0 }),
   pullAll: vi.fn((_dek: unknown, onMeta?: () => void) => {
     if (!metaArrives) return new Promise(() => undefined); // הסינון תוקע — לעולם לא חוזר
     onMeta?.();
