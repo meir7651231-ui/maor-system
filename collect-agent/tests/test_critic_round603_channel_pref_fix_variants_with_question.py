@@ -23,14 +23,12 @@ PREF = ["רק מייל בבקשה. איך משלמים?", "אני מעדיפה �
         "from now on email me instead. what's the balance?"]
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZ: העדפת ערוץ מחוץ לתבנית + שאלה ⇒ how_to_pay נקי ב-SMS")
 @pytest.mark.parametrize("t", PREF)
 def test_channel_pref_with_question_not_clean(t):
     d = _d(t)
     assert d.escalate != Escalation.NONE, (d.intent, d.escalate, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZ: מקצה לקצה — needs_owner=0, קישור ב-SMS")
 def test_inbound_prefer_email_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", PREF[1])

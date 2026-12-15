@@ -7525,6 +7525,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             or _s(r"(?:תשלחו|תשלח|תכתבו|תכתוב|תפנו|תפנה|תעדכנו|תעדכן|שלחו|כתבו|לשלוח|לכתוב)(?:\s+(?:לי|אליי|אלי|לנו))?"
                   r"\s+(?:מעכשיו\s+|מעתה\s+|מהיומ\s+|בבקשה\s+)?רק\s+(?:ב|ל|דרך\s+)" + _CH, t)
             or _s(r"(?:^|\W)(?:מעכשיו|מעתה|מהיומ|מהיום\s+והלאה|מעכשיו\s+והלאה)(?:\s+(?:זה|הכל|הכול|בבקשה))?\s+רק\s+(?:ב|ל|דרך\s+)" + _CH, t)
+            # מבקר 603 · ZZZZZZZZZZZZZ: העדפת ערוץ בניסוח אחר («אני מעדיפה מייל», «please only email me»)
+            or _channel_pref_603(t)
             # critic סבב 91: OPT_OUT שהורד בגלל «רק <ערוץ>» ⇒ לפחות השהיה + כרטיס, לעולם לא «כלום»
             or _hits(RX[Intent.OPT_OUT], t) and _s(r"(?:^|\W)רק\s+(?:ב|ל|דרך\s+)?" + _CH, t)):
         bump(Escalation.NORMAL, Stop.PAUSE)
@@ -7555,6 +7557,44 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
         promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, owner_summary=summary,
         owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
+
+
+# מבקר 603 · ZZZZZZZZZZZZZ (תקיפת 589): העדפת ערוץ מחוץ לתבנית «תשלחו לי רק ב<ערוץ>». עם שאלה («איך משלמים?») היה
+# how_to_pay נקי: בלי כרטיס, בלי השהיה, וטיוטת קישור ב-SMS — הערוץ שהלקוחה ביקשה לעזוב. הכלל: מילת ערוץ + סמן
+# העדפה צמוד (רק / מעדיפ / עדיף / «ולא ל<ערוץ>» / להעביר את התקשורת / only / prefer / instead / from now on).
+# הסמן צמוד לערוץ בכוונה: «קיבלתי רק מייל אחד», «מעדיפה לשלם בטלפון», «I only got an email» — לא העדפת ערוץ.
+_CH_603 = r"(?:מיילימ|אימייל|מייל|דוא\"ל|סמס|SMS|מסרונ\w*|הודעה לנייד|נייד|טלפונ|וואטסאפ|ווטסאפ|ואטסאפ)"
+_CH_SEND_603 = r"(?:תשלחו|תשלח|תכתבו|תכתוב|תפנו|תפנה|תעדכנו|תעדכנ|שלחו|כתבו|לשלוח|לכתוב)"
+_CH_PREF_HE_603 = (
+    # «רק מייל בבקשה» — בתחילת משפט / פסוקית, והערוץ סוגר אותה
+    r"(?:^|[.,!?;:\n]\s*)(?:אז\s+|בבקשה\s+|ו)?רק\s+(?:ב|ל|דרך\s+)?" + _CH_603 + r"(?:\s+(?:בבקשה|בלבד|תודה))?\s*(?:[.,!?;:\n]|$)",
+    # «אני מעדיפה מייל» / «מעדיף לקבל הודעות בוואטסאפ» (לא «מעדיפה לשלם ב…»)
+    r"(?:מעדיפ\w*|עדיפ(?:\s+לי)?)\s+(?:(?:לקבל|שתכתבו|שתשלחו|שתפנו|שתעדכנו|לתקשר|להתכתב|תקשורת|הודעות|תזכורות|עדכונימ|לי|אליי|רק)\s+)*"
+    r"(?:ב|ל|דרך\s+|את\s+ה)?" + _CH_603,
+    # «תכתבו לי למייל ולא לנייד»
+    r"(?:^|\W)ו(?:לא|אל)\s+(?:ב|ל|דרך\s+)" + _CH_603,
+    # «מעכשיו תכתבו לי למייל»
+    r"(?:^|\W)(?:מעכשיו|מעתה|מהיומ)(?:\s+והלאה)?\s+(?:בבקשה\s+)?" + _CH_SEND_603 + r"(?:\s+(?:לי|אליי|אלי|לנו))?\s+(?:ב|ל|דרך\s+)" + _CH_603,
+    # «תעבירו את התקשורת למייל»
+    r"(?:תעבירו|תעביר|להעביר|העבירו)\s+(?:את\s+)?(?:כל\s+)?ה?(?:תקשורת|הודעות|תזכורות|התכתבות|פניות)\s+(?:ל|ב)" + _CH_603,
+)
+_EN_CH_VERB_603 = r"(?:e-?mail|text|sms|whats?app|message|call|phone|contact)"
+_EN_CH_NOUN_603 = r"(?:e-?mails?|texts?|sms|whats?app|text\s+messages?|phone)"
+_CH_PREF_EN_603 = re.compile(
+    r"\bonly\s+" + _EN_CH_VERB_603 + r"\s+(?:me|us)\b"
+    r"|\b" + _EN_CH_VERB_603 + r"\s+(?:me|us)\s+only\b"
+    r"|\b(?:e-?mails?|sms|whats?app|texts?)\s+only\s*(?:please\b|thanks\b|[.,!?;:\n]|$)"
+    r"|\b(?:only|just)\s+(?:by|via|through|on|over)\s+" + _EN_CH_NOUN_603 + r"\b"
+    r"|\b(?:prefer|rather)\s+(?:(?:to\s+be\s+contacted|(?:to\s+)?(?:get|receive|hear|communicate)|you\s+(?:contact|reach|message)\s+me"
+    r"|messages?|reminders?|updates?|it|them|this)\s+)*(?:(?:by|via|through|on|over|in)\s+)?" + _EN_CH_NOUN_603 + r"\b"
+    r"|\b" + _EN_CH_VERB_603 + r"\s+(?:me|us)\s+(?:\w+\s+){0,3}?instead\b"
+    r"|\bfrom\s+now\s+on,?\s+(?:please\s+)?(?:just\s+|only\s+)?" + _EN_CH_VERB_603 + r"\s+(?:me|us)\b"
+    r"|\b(?:switch|move)\s+(?:(?:me|us|this|it|everything|all\s+(?:communication|messages))\s+)?to\s+" + _EN_CH_NOUN_603 + r"\b",
+    re.I)
+
+
+def _channel_pref_603(t: str) -> bool:
+    return any(_s(p, t) for p in _CH_PREF_HE_603) or bool(_CH_PREF_EN_603.search(t))
 
 
 _DISPUTE_SCOPE_MAX = 5
