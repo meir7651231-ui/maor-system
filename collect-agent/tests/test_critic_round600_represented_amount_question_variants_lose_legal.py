@@ -20,14 +20,12 @@ BYPASS = ["יש לי עורך דין. מה הסכום?", "יש לי עורך ד�
           "יש לי עורך דין. כמה עולה לי כל הסיפור?", "I have a lawyer now. how much is it?"]
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWW: שאלת-סכום מחוץ ל-_BALANCE_Q_585 מוחקת את LEGAL")
 @pytest.mark.parametrize("t", BYPASS)
 def test_represented_amount_question_stays_legal(t):
     d = _d(t)
     assert d.intent == Intent.LEGAL and d.escalate == Escalation.URGENT, (d.intent, d.escalate, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWW: מקצה לקצה — לא מושהה, תקציר בלי עורך הדין")
 def test_inbound_represented_amount_question_paused(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", BYPASS[0])

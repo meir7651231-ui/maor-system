@@ -899,9 +899,12 @@ class ConversationInbox:
             self.svc._ledger_hold(cid, "customer", disputed=True)   # מבקר 289: שורד שחזור מגיבוי
         if d.stop == Stop.PAUSE:
             # רק הבטחה משתחררת לבד ⇒ רק לה יש תאריך בסיבה; השאר נקי לדשבורד ("paid_claim")
-            auto_release = d.intent == Intent.PROMISE and d.pause_until
-            base = next((t for t in ("minor", "deceased", "insolvency", "channel_pref", "foreign_language")
-                         if t in d.tags), d.intent.value)
+            # מבקר 600 · WWWWWWWWWWWWW: הצהרת ייצוג ⇒ השהיית «legal» קשה, בלי שחרור אוטומטי במועד ההבטחה
+            lawyer = "lawyer_declared" in d.tags
+            auto_release = d.intent == Intent.PROMISE and d.pause_until and not lawyer
+            base = "legal" if lawyer else next(
+                (t for t in ("minor", "deceased", "insolvency", "channel_pref", "foreign_language") if t in d.tags),
+                d.intent.value)
             reason = base + (f":until={d.pause_until.isoformat()}" if auto_release else "")
             # מנהל 482: השוואה-והחלפה — השהיה שנרשמה בין הקריאה לעדכון (בעל העסק/מסלול מקביל) נשקלת מחדש
             # מול `_keeps_old_pause` ולא נדרסת בעיוור (חזקה נשמרת; חלשה מוחלפת בסיבוב הבא)

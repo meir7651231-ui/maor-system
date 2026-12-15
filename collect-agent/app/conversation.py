@@ -4826,6 +4826,56 @@ _BALANCE_Q_585 = (r"כמה\s+(?:עוד\s+)?(?:אני\s+|אנחנו\s+)?(?:נשא
                   r"|\bhow\s+much\s+(?:is|do\s+i\s+have)\s+(?:still\s+)?(?:left|remaining|outstanding)\b")
 
 
+# גבי מנוע (מבקר 600 · WWWWWWWWWWWWW, הכרעה טכנית של Grok 15.12): רשימת שאלות-היתרה של 585 סגורה ולעולם לא תהיה
+# שלמה — «יש לי עורך דין, תגידו לי כמה זה יוצא» ⇒ HOW_TO_PAY ⇒ «payer_only» ⇒ כרטיס בלי השהיה, והתזכורות ממשיכות
+# למי שהודיע שהוא מיוצג. fail-safe: הצהרת ייצוג (יש לי / שלי / מיוצג) ⇒ כל פנייה באותה הודעה משהה (גם שאלה, גם
+# הבטחה). הכוונה עצמה לא משתנה (בעל העסק רואה «איך משלמים»), רק שהגבייה עוצרת עד שהוא מחליט.
+_LAWYER_DECLARED_600 = (
+    r"(?<![\w])(?:יש|ויש)\s+(?:לי|לנו)\s+(?:\S+\s+){0,2}?(?:עורכ|עורכת|עו\"ד|יועצ\S*\s+משפטי|ייצוג)(?![\w])"
+    r"|(?:עורכ|עורכת|עו\"ד)\s+(?:ה)?(?:דינ\s+)?(?:שלי|שלנו)(?![\w])|(?<![\w])(?:עורכ|עורכת)\s+(?:ה)?דינ\s+(?:שלי|שלנו)"
+    r"|(?<![\w])(?:אני\s+|אנחנו\s+)?מיוצג(?:ת|ימ|ות)?(?![\w])|(?<![\w])(?:בא|באת)\s+כוח(?:י|נו)(?![\w])|(?<![\w])ב\"כ\s+(?:שלי|שלנו)"
+    r"|(?<![\w])(?:דרכ|באמצעות|דרך)\s+(?:ה)?(?:עורכ|עורכת|עו\"ד)"
+    r"|\b(?:i|we)\s+(?:have|got|hired|retained)\s+(?:a|an|my|our)?\s*(?:own\s+)?(?:lawyer|attorney|solicitor|counsel|legal\s+(?:counsel|representation))\b"
+    r"|\b(?:my|our)\s+(?:lawyer|attorney|solicitor|counsel)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:legally\s+)?represented\b"
+    r"|\bthrough\s+(?:my|our|a)\s+(?:lawyer|attorney|solicitor)\b")
+
+
+# חריג מכוון (הכרעות קודמות, נעולות ב-evals: round4 / qa18 rm299-07 / rm261-09 / xq48): עו״ד ש**ממליץ לשלם** / **אישר
+# את הסכום** / «בסדר לשלם בתשלומים» — זו לא יריבות משפטית, ולא משהים. רק כשהעצה עצמה מופיעה; «יש לי עו״ד» + שאלה ⇒ משהה.
+_LAWYER_SAYS_PAY_600 = (
+    r"(?:אמר|אמרה|אמרו|המליצ|המליצה|המליצו|ייעצ|יעצ|יעצה|אישר|אישרה|אישרו)\w*\s+(?:לי\s+|לנו\s+)?(?:ש)?(?:זה\s+|זאת\s+)?"
+    r"(?:כדאי\s+|בסדר\s+|אפשר\s+|מותר\s+|הגיוני\s+|נכונ\S*\s+|תקינ\S*\s+)?(?:לי\s+|לנו\s+)?(?:פשוט\s+)?(?:ל)?(?:שלמ|לשלמ|לפרוס|לחלק|הסכומ|החשבונ)"
+    r"|\b(?:said|says|told\s+(?:me|us)|advised(?:\s+(?:me|us))?|recommended|suggested)\s+(?:to\s+|that\s+)?(?:i|we)?\s*"
+    r"(?:should\s+|can\s+|could\s+|just\s+|to\s+)*(?:pay|settle)\b"
+    # «עו״ד שלי אמר שהכל בסדר, משלם עכשיו» / «my lawyer said the invoice is fine, paying now» (x6-40 / x7-39)
+    r"|(?:אמר|אמרה|אמרו|אישר|אישרה|אישרו)\w*\s+(?:לי\s+)?ש(?:הכל|הכול|זה|החשבונית|החשבונ|הסכומ|החוב)\s+(?:\S+\s+)?(?:בסדר|תקינ\S*|נכונ\S*|תקפ\S*|צודק\S*)"
+    r"|\b(?:said|says|told\s+(?:me|us))\s+(?:that\s+)?(?:the\s+|your\s+)?(?:it|it's|its|everything|invoice|bill|amount|charge)"
+    r"(?:\s+(?:is|was|looks|seems))?\s+(?:fine|ok|okay|correct|right|legit|valid|in\s+order)\b"
+    r"|\b(?:confirmed|verified|agreed|checked)\b[^.!?]{0,40}\b(?:amount|invoice|bill|balance|charge)s?\b[^.!?]{0,20}"
+    r"\b(?:is|are|was|were)\s+(?:correct|right|fine|valid|legit)")
+
+
+def lawyer_declared(t: str) -> bool:
+    """הלקוח הודיע שיש לו עורך דין / שהוא מיוצג (מבקר 600)."""
+    return bool(_s(_LAWYER_DECLARED_600, t))
+
+
+def _lawyer_gate(text: str, d: Decision) -> Decision:
+    """מבקר 600 · WWWWWWWWWWWWW (Grok 15.12): הצהרת ייצוג ⇒ השהיה מסוג «עו״ד» + כרטיס, יהיה הסיווג אשר יהיה
+    (fail-safe) — גם שאלה, גם הבטחה (בלי שחרור אוטומטי במועד ההבטחה). הסרה (PERMANENT) נשמרת כמות שהיא; LEGAL
+    שכבר זוהה משהה ממילא ⇒ ביט-זהה. ער״ן לא מושפע (CRISIS_TAG יוצא בנתיב משלו)."""
+    t = normalize(text or "")
+    if d.stop is Stop.PERMANENT or Intent.LEGAL in d.all_intents or not lawyer_declared(t) \
+            or _s(_LAWYER_SAYS_PAY_600, t):
+        return d
+    return replace(d, stop=Stop.PAUSE, auto_send=False,
+                   secondary=d.secondary + (Intent.LEGAL,),
+                   escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                   tags=d.tags + ("lawyer_declared",),
+                   owner_actions=d.owner_actions + (
+                       "הלקוח/ה הודיע/ה שיש לו/ה עורך דין — התזכורות הושהו; לבדוק לפני כל פנייה ישירה",))
+
+
 def _pay_means_beyond_balance(t: str, found) -> bool:
     """HOW_TO_PAY שאינו רק שאלת-יתרה (מבקר 585)."""
     if Intent.HOW_TO_PAY not in found:
@@ -5473,7 +5523,10 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             r"(?:אמר|אמרה|אמרו|המליץ|המליצה)\w* (?:לי )?(?:ש)?(?:כדאי )?(?:לי )?(?:פשוט )?לשלם", t)
             # מנהל 261 (q13-05): «עורך הדין שלי אמר שזה בסדר לשלם בתשלומים, אפשר לחלק ל-4?» = בקשת פריסה
             or _s(r"(?:אמר|אמרה|אמרו|המליצ|המליצה)\w* (?:לי )?ש(?:זה |זאת )?(?:בסדר|אפשר|מותר|כדאי|הגיוני) (?:לי )?(?:ל)?(?:שלמ|לשלמ|לפרוס|לחלק)", t)) \
-            and not _s(_KEEPS_LEGAL, t) and not _s(_LEGAL_REPRESENTED_582, t):  # critic סבב 79: ייצוג ⇒ נשאר legal (לא פונים ישירות למיוצג)
+            and not _s(_KEEPS_LEGAL, t) and not _s(_LEGAL_REPRESENTED_582, t) \
+            and not (lawyer_declared(t) and not _s(_LAWYER_SAYS_PAY_600, t)):
+        # critic סבב 79: ייצוג ⇒ נשאר legal (לא פונים ישירות למיוצג). מבקר 600 · WWWWWWWWWWWWW: הצהרת ייצוג
+        # («יש לי עו״ד» / «my lawyer» / «מיוצג») בלי עצה-לשלם ⇒ LEGAL נשאר, יהיה ניסוח השאלה אשר יהיה (fail-safe)
         found.discard(Intent.LEGAL)
     # critic סבב 79: «don't remove me / no need to remove» ⇒ לא הסרה (כמו «לא צריך להסיר» בעברית) — רק אם אין הסרה אחרת
     if Intent.OPT_OUT in found:
@@ -6009,7 +6062,7 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
-    d = _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter))
+    d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
 
 
