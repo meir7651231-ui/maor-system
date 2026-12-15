@@ -36,14 +36,12 @@ def test_control_unrecognized_answer_escalates():
     assert _ask("בעוד שנה").escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOO: חג רחוק ב-AWAITING_DATE ⇒ אותה שאלה, escalate=none")
 @pytest.mark.parametrize("text", ["אחרי פסח", "אמרתי כבר, אחרי פסח", "אחרי החגים"])
 def test_far_holiday_answer_escalates(text):
     r = _ask(text)
     assert r.escalate != Escalation.NONE, (r.tags, r.escalate, r.pause_until)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOO: מקצה לקצה — 3 תורות, אותה שאלה, needs_owner=0")
 def test_inbound_repeated_far_holiday_reaches_owner(svc):
     svc.sync()
     for t in ["אשלם", "אחרי פסח", "אמרתי כבר, אחרי פסח"]:

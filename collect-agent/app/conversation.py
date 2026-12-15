@@ -3823,7 +3823,7 @@ def _holiday_spans() -> tuple[tuple[str, date, date], ...]:
     return tuple(sorted(out, key=lambda x: (x[1], x[2])))
 
 
-def holiday_after(t: str, today: date) -> tuple[date, str] | None:
+def holiday_after(t: str, today: date, horizon: int | None = None) -> tuple[date, str] | None:
     """«אחרי פסח» / «after the holidays» ⇒ (מועד מבוקש, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל).
     `t` מנורמל (normalize)."""
     # מבקר 301🟠 E: «לא אחרי פסח» / «אי אפשר אחרי פסח» / «not after Passover» = ההפך. שלילה **צמודה** לביטוי ⇒ המופע
@@ -3861,7 +3861,7 @@ def holiday_after(t: str, today: date) -> tuple[date, str] | None:
                 continue
         elif k != kind:
             continue
-        if (start - today).days > _HOLIDAY_AFTER_HORIZON:
+        if (start - today).days > (_HOLIDAY_AFTER_HORIZON if horizon is None else horizon):
             return None
         return end + timedelta(days=_HOLIDAY_AFTER_SLACK), _HOLIDAY_LABEL[k]
     return None
@@ -7236,6 +7236,15 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = f"{name} אמר/ה שישלם/תשלם (בלי תאריך). שאלתי עד מתי; הושהה ל-3 ימים."
             if vague:
                 tags.append("vague_date")
+            _far = holiday_after(t, ctx.today, horizon=400) if ctx.state == State.AWAITING_DATE else None
+            if _far is not None:
+                # מבקר 592 · OOOOOOOOOOOOO: כבר שאלנו «עד מתי?» והתשובה חג רחוק (מעבר ל-60 יום, «אחרי פסח») ⇒ היה אותה
+                # שאלה שוב ושוב, בלי כרטיס. השאלה נשארת (מנהל 253/481/512/523), אבל בעל העסק רואה את בקשת הדחייה.
+                bump(Escalation.NORMAL)
+                tags.append("far_holiday")
+                summary = (f"{name} ענה/תה «{_clip(t)}» — {_far[1]} רחוק (עד {_he_date(_far[0], ctx.today)} בערך), "
+                           f"מעבר ל-{p.max_defer_days} הימים שמותר לי לאשר לבד. שאלתי שוב עד מתי; הושהה ל-3 ימים.")
+                actions.append(f"לאשר דחייה עד אחרי {_far[1]} — או לחדש את התזכורות")
     elif primary == Intent.COPY_REQUEST and _s(_RECEIPT, t):
         # critic סבב 102: בקשת *קבלה* רומזת שהלקוח שילם ⇒ לא "נשלח חשבונית"; השהיה עד שבעל העסק בודק
         reply = f"תודה! נבדוק את התשלום אצלנו ונשלח לכם קבלה ברגע שהוא יאומת.{sig}"
