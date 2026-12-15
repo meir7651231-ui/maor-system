@@ -393,7 +393,7 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
 - **מה תוקן:** גוף כרטיס ומייל ההשבתה · `_attempts_text` (טקסט השגיאה לפי תפקיד, ותחילית «019:» מוסרת מהסיבה) · `owner_safe()` לכל טקסט שגיאה שיוצא לבעלים (כרטיס «הטיוטה לא נשלחה», audit של send_failed, sms_providers_failed, draft_send_error, sms_outage_email_failed) · `_sms_role()` ב-audit של DLR (sms_account_issue, sms_undelivered, sms_late_delivered, dlr_pending_applied).
 - **`owner_safe`:** מחליף «019» רק כשהוא מילה בפני עצמה. ספרות בתוך מספר טלפון (0191234567) לא נוגעות.
 - **שמירה:** `tests/test_owner_no_sms_provider_names.py` מריץ תרחיש תקלה מלא (send_failed, טיוטה שנכשלה, השבתה מעל שעה). אחר כך סורק את הכרטיסים, המיילים לבעלים, `/dashboard` (מלא + רשימה), `/owner/inbox` ו-`/audit`, ובודק שהשמות כן נמצאים ביומן השרת. מוטציות 5/5. מנהל 478/668 עודכנו לנוסח החדש.
-- **לעיצוב (ממשק, לא שלי):** בממשק עדיין מוצג שדה `provider`: תצוגת ההודעה ב-/app (`MessagePreview.tsx` — «ספק {provider}» במצב dry-run) ותצוגת ה-SMS ב-/ui (`ui.html` — `sms.provider`). `/health.sms_provider` הוא נתון הגדרה.
+- ✅ **נסגר בעיצוב (`d4b2d527`, 8.12; אומת שוב 15.12 — 0 התאמות ל-`019|inforu|אינפורו` + `provider` לא מוצג בשום משטח; `web/tests/no-sms-provider-names.check.ts` + `tests/test_design_owner_inbox_provider_names.py` + e2e mobile-390):** ~~בממשק עדיין מוצג שדה `provider`: תצוגת ההודעה ב-/app (`MessagePreview.tsx` — «ספק {provider}» במצב dry-run) ותצוגת ה-SMS ב-/ui (`ui.html` — `sms.provider`). `/health.sms_provider` הוא נתון הגדרה.~~
 
 ## 30. «תאריך תשלום» ככותרת CSV (מנהל 681 → אינטגרציות) — `3a8f8b1a`
 - **הבעיה:** הכותרת עמומה — מועד התשלום, או היום שבו שולם? מאז 681 היא לא מופתה בכלל. לכן קובץ שבו היא **כן** המועד נקלט בלי מועד ובלי תזכורות (רק `no_due`).

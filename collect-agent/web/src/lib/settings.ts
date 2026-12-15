@@ -1,5 +1,6 @@
 // מסך ההגדרות מול השרת (GET/PUT /settings, חוזה DESIGN.md §3ב). טהור — נבדק ב-tests.
 import type { SourceSystem } from './domain.ts';
+import { cpLen } from './textLength.ts';
 import type { Me } from '../api.ts';
 export type PayProvider = 'greeninvoice' | 'meshulam' | 'bit';
 export type { SourceSystem };
@@ -148,9 +149,9 @@ export function diffPatch(a: SettingsForm, b: SettingsForm): Record<string, unkn
 export function validate(f: SettingsForm): Partial<Record<keyof SettingsForm, string>> {
   const e: Partial<Record<keyof SettingsForm, string>> = {};
   const name = f.business_name.trim();
-  if (name.length < 2 || name.length > 40) e.business_name = '2–40 תווים';
+  if (cpLen(name) < 2 || cpLen(name) > 40) e.business_name = '2–40 תווים';   // code points, כמו SettingsIn
   else if (/[<>{}\\]|https?:\/\//.test(name)) e.business_name = 'בלי קישורים או תווים מיוחדים';
-  if (f.owner_name && (f.owner_name.trim().length < 2 || /[<>{}\\]|https?:\/\//.test(f.owner_name))) e.owner_name = 'שם לא תקין';
+  if (f.owner_name && (cpLen(f.owner_name.trim()) < 2 || /[<>{}\\]|https?:\/\//.test(f.owner_name))) e.owner_name = 'שם לא תקין';
   if (f.vat_id && !vatOk(f.vat_id)) e.vat_id = '9 ספרות עם ספרת ביקורת תקינה';
   if (f.reply_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.reply_email)) e.reply_email = 'כתובת מייל לא תקינה';
   if (!/^[A-Za-z0-9]{1,11}$/.test(f.sender)) e.sender = 'עד 11 אותיות לועזיות/ספרות, בלי רווחים';

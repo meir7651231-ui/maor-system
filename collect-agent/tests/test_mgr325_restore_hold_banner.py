@@ -79,7 +79,8 @@ def test_ui_release_posts_note_with_min():
     assert 'api("/owner/restore-hold/release",{method:"POST"' in UI and "JSON.stringify({note})" in UI
     assert re.search(r"RH_MIN=5\b", UI)
     m = re.search(r"function btnHold\(\)\{(.*?)\}\n", UI)
-    assert m and ".trim().length<RH_MIN" in m.group(1)
+    # גבי עיצוב 15.12: הסף ב-code points כמו בשרת (cpLen), לא .length של UTF-16
+    assert m and "cpLen($(\"#rhNote\").value.trim())<RH_MIN" in m.group(1)
 
 
 def test_ui_lock_clears_hold():
