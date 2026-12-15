@@ -1,8 +1,10 @@
 // גבי QA (מנהל 438, «הבא» של QA מאז 435): תקלת ספק **חלקית** (`/_mock/outage` mode=hide) בדפדפן, בלי יירוט.
 // app-mass-vanish.mjs בדק רק רשימה ריקה/חשבון אחר — שם «כולן שולמו» סוגר את **כל** הפתוחות, ולכן לא הוכח שהכפתור סוגר
 // רק את מה שנעלם. כאן המקור מחזיר חלק מהמסמכים:
-//  1) מתחת לסף (2 נעלמו, השאר חזרו) ⇒ נסגרות כרגיל — אין כרטיס «נעלמו» (לא חוסמים סגירה לגיטימית), ב-/app/ אין כרטיס.
-//  2) מעל הסף (5 מתוך 6 נעלמו, 1 חזר) ⇒ 0 נסגרו, כרטיס אחד «1 מסמכים… 5 מתוך 6» בלי PII, 390px בלי גלילה רוחבית,
+//  1) מתחת לסף (2 נעלמו מהחיפוש, השאר חזרו) ⇒ **לא נסגרות**: המסמך עצמו עדיין פתוח במקור (`get_document` status 0,
+//     מבקר 559 · IIIIIIIIIIII, 0dc9cd3e — קודם נסגרו ונספרו «נגבה» בלי שנגבו); אין כרטיס «נעלמו», גם ב-/app/.
+//     (מנהל 812: הציפייה הישנה «נסגרות כרגיל» החזיקה את ה-CI אדום מ-14.12.)
+//  2) מעל הסף (כולן חוץ מאחת נעלמו, 1 חזר) ⇒ 0 נסגרו, כרטיס אחד «1 מסמכים… 5 מתוך 6» בלי PII, 390px בלי גלילה רוחבית,
 //     כפתורים ≥40px. «כולן באמת שולמו» (2 לחיצות) ⇒ טוסט «5 חשבוניות סומנו כשולמו» ⇒ בדיוק 5 נסגרו — החשבונית שחזרה
 //     מהמקור **נשארת פתוחה**; לחשבוניות שנסגרו — אין תזכורת פעילה; תזכורת מאוחדת שכללה גם אותה בוטלה, והתכנון
 //     הבא בונה תזכורת רק עליה.
@@ -71,13 +73,13 @@ try {
   const ALL = await openExt();
   ok(ALL.length >= 7, `צריך ≥7 פתוחות לתרחיש, יש ${ALL.length}`);
 
-  // 1) מתחת לסף: 2 נעלמו ⇒ נסגרות כרגיל, בלי כרטיס
+  // 1) מתחת לסף: 2 נעלמו מהחיפוש אבל פתוחות במקור ⇒ לא נסגרות (מבקר 559), בלי כרטיס
   const small = ALL.slice(0, 2);
   await outage({ mode: 'hide', ids: small });
   const s1 = await post('/sync');
-  ok(s1.closed === 2 && !s1.vanish_held, 'מתחת לסף לא נסגר כרגיל: ' + JSON.stringify(s1));
+  ok(s1.closed === 0 && !s1.vanish_held, 'מתחת לסף: נסגרו חשבוניות שעדיין פתוחות במקור: ' + JSON.stringify(s1));
   const after1 = await openExt();
-  ok(after1.length === ALL.length - 2 && small.every(x => !after1.includes(x)), 'אחרי 2 נעלמו: ' + after1);
+  ok(after1.length === ALL.length && small.every(x => after1.includes(x)), 'אחרי 2 נעלמו מהחיפוש: ' + after1);
   ok((await inboxCards('api_mass_vanish')).length === 0, 'כרטיס «נעלמו» על 2 חשבוניות (מתחת לסף)');
 
   b = await launchChromium(chromium);
@@ -96,7 +98,7 @@ try {
   const KEEP = after1[after1.length - 1];
   const big = after1.filter(x => x !== KEEP);
   ok(big.length >= 5, `צריך ≥5 להסתרה, יש ${big.length}`);
-  await outage({ mode: 'hide', ids: [...small, ...big] });
+  await outage({ mode: 'hide', ids: big });
   const s2 = await post('/sync');
   ok(s2.closed === 0 && s2.vanish_held === big.length && s2.open === 1, 'מעל הסף: ' + JSON.stringify(s2));
   ok((await openExt()).length === after1.length, 'חשבוניות נסגרו בתקלה חלקית');
@@ -150,7 +152,7 @@ try {
   if (out) { await reo.first().scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-24-mass-vanish-hide-reopened-390.png` }); }
 
   ok(errors.length === 0, 'שגיאות:\n' + errors.join('\n'));
-  console.log(`✓ /app/ תקלה חלקית (mode=hide): 2 נעלמו ⇒ נסגרו כרגיל, אין כרטיס · ${big.length} מתוך ${after1.length} נעלמו ⇒ ` +
+  console.log(`✓ /app/ תקלה חלקית (mode=hide): 2 נעלמו מהחיפוש ופתוחות במקור ⇒ לא נסגרו, אין כרטיס · ${big.length} מתוך ${after1.length} נעלמו ⇒ ` +
     `0 נסגרו, כרטיס אחד, 390px · «כולן שולמו» ⇒ בדיוק ${big.length} נסגרו, זו שחזרה מהמקור נשארה פתוחה (+תזכורת רק עליה בתכנון) · ` +
     `סוף התקלה ⇒ ${ALL.length} פתוחות + «חזרה כפתוחה» · 0 שגיאות`);
 } finally { if (b) await b.close(); if (srv) srv.kill(); mock.kill(); }
