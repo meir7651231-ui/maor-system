@@ -310,6 +310,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟡 NNNNNNNNNNNNN (מבקר 591): הבטחה רחוקה ⇒ פחות הגנה — «בעוד חודשיים» ⇒ promise_over_limit + כרטיס, אבל «בעוד 3 חודשים / חצי שנה / שנה / שנתיים / 400 ימים / in two years» לא מפוענח ⇒ השהיה רכה 3 ימים, escalate=none, needs_owner=0, טיוטה ששואלת «עד איזה תאריך». app/conversation.py → פענוח מועד ההבטחה (אופק יחסי ארוך). בדיקה: tests/test_critic_round591_long_promise_horizon_not_escalated.py
 - [ ] 🟡 MMMMMMMMMMMMM (מבקר 590): מחלה קשה / חוסר-כשירות בעברית + «כמה אני חייבת?» ⇒ how_to_pay נקי, needs_owner=0, בלי השהיה — «יש לי סרטן», «חליתי בסרטן», «שמירת הריון», «גמילה», «כיסא גלגלים אחרי תאונה», «אבא שלי עם אלצהיימר, אני מטפלת בו» (רק «חולה אונקולוגית» מזוהה). app/conversation.py → `_RULES[CANT_PAY]` + sensitive. בדיקה: tests/test_critic_round590_medical_capacity_balance_question.py
 - [ ] 🟡 LLLLLLLLLLLLL (מבקר 589): העדפת ערוץ חיובית («תשלחו לי רק במייל», «מעכשיו רק בוואטסאפ») + שאלה ⇒ how_to_pay נקי, needs_owner=0, בלי השהיה, טיוטת קישור-תשלום ב-SMS (כלל channel_pref דורש «לא/אל» בהודעה). app/conversation.py → בלוק «סבב 10: העדפת ערוץ». בדיקה: tests/test_critic_round589_positive_channel_pref_with_question_lost.py
 - [ ] 🟡 IIIIIIIIIIIII (מבקר 586): מצוקה חריפה בעברית (אלימות במשפחה/מקלט לנשים · טיל פגע בבית · צו פינוי · תיק הוצל"פ נפתח) + «כמה אני חייבת?» ⇒ how_to_pay נקי, needs_owner=0, בלי השהיה; תקציר «שאל/ה איך משלמים» מסתיר את המצוקה (לבדן ⇒ unknown+כרטיס). app/conversation.py → `_RULES[CANT_PAY]`. בדיקה: tests/test_critic_round586_hebrew_violence_rocket_eviction_balance_question.py
