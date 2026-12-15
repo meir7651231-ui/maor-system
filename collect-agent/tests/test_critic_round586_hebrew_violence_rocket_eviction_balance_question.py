@@ -35,7 +35,6 @@ def test_control_distress_alone_goes_to_owner(text):
     assert _d(text).intent != Intent.HOW_TO_PAY
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIII: מצוקה חריפה בעברית + שאלת-יתרה ⇒ HOW_TO_PAY נקי")
 @pytest.mark.parametrize("text", _DISTRESS)
 def test_distress_with_balance_question_not_plain_how_to_pay(text):
     d = _d(text + ". כמה אני חייבת?")
@@ -54,7 +53,6 @@ def test_control_inbound_violence_alone_card(svc):
     assert svc.db.one("SELECT needs_owner FROM messages WHERE direction='in'")["needs_owner"] == 1
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIII: נפגעת אלימות + שאלת-יתרה ⇒ בלי כרטיס, תקציר «שאל/ה איך משלמים»")
 def test_inbound_violence_with_balance_question_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "בעלי מכה אותי ואני במקלט לנשים. כמה אני חייבת?")
