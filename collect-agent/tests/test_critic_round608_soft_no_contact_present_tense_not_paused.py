@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEE: הווה/תלונה מחוץ להרכבה — כרטיס בלי השהיה")
 @pytest.mark.parametrize("text", MISSED)
 def test_present_tense_soft_no_contact_pauses(text):
     d = _d(text)
@@ -47,7 +46,6 @@ def test_control_card_exists(text):
     assert _d(text).escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEE: מקצה לקצה — paused_reason ריק")
 @pytest.mark.parametrize("text", ["מפריע לי שאתם פונים אליי", "I don't like getting these messages"])
 def test_end_to_end_not_paused(svc, text):
     svc.sync()

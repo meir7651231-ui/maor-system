@@ -5014,10 +5014,46 @@ _SOFT_NO_CONTACT_606_HE = (
     r"(?:(?:יותר|עוד|בכלל|כבר)\s+)?" + _NC_TARGET_HE
 )
 
+# מבקר 608 (EEEEEEEEEEEEEE): אותה בקשה בהווה / כתלונה — «מפריע לי שאתם פונים אליי», «I don't like getting these
+# messages», «Could you not text me anymore?». הרכבה: [אי-נוחות / תלונה / בקשה מנומסת] + [פנייה אליי בהווה / קבלת הודעות].
+# היעד כאן צר מ-606: סביל רק אחרי be / being / get («being contacted»), כדי ש-«I don't like that you called my
+# husband» לא ייבלע; פועל פנייה בעברית חייב מושא בגוף ראשון.
+_NC_TARGET_608_EN = (
+    r"(?:(?:contact|text|messag|e-?mail|call|phon|ring|writ|bother|remind|ping|sms|whatsapp|pester|chas|hassl)\w*\s+(?:me|us)\b"
+    r"|reach(?:ing)?\s+out(?:\s+to\s+(?:me|us))?\b"
+    r"|(?:be|being|get|getting)\s+(?:contacted|texted|messaged|e-?mailed|called|phoned|reminded|bothered|pestered|chased)\b"
+    r"|hear(?:ing)?\s+from\s+(?:you|u|ya|y'?all)\b"
+    r"|(?:receiv\w*|get(?:ting)?|see(?:ing)?)\s+(?:(?:these|those|your|the|any|more|further|such)\s+){0,2}" + _NC_MSGS_EN + r"\b"
+    r"|(?:these|those|your|any\s+more|more|further)\s+" + _NC_MSGS_EN + r"\b)")
+_NC_FILL_608_EN = r"(?:(?:it|when|that|how|you|u|guys|y'?all|keep|kept|are|the|fact|always|constantly|just|really|to)\s+){0,4}"
+_SOFT_NO_CONTACT_608 = (
+    r"\b(?:don'?t|do\s+not|didn'?t|never)\s+(?:really\s+)?(?:like|love|enjoy|appreciate)\s+" + _NC_FILL_608_EN + _NC_TARGET_608_EN
+    + r"|\b(?:happier|better\s+off|rather\s+(?:be|go|do|live)|prefer\s+(?:to\s+(?:be|go|do|live)\s+)?)\s*without\s+"
+      r"(?:(?:these|those|your|the|any|more|further|such)\s+){0,2}" + _NC_MSGS_EN + r"\b"
+    + r"|\b(?:(?:not|\w+n'?t)\s+(?:really\s+|very\s+|too\s+|so\s+)?(?:comfortable|happy|ok|okay|fine|pleased|thrilled)|uncomfortable|unhappy)\s+"
+      r"(?:(?:with|about|that)\s+)?" + _NC_FILL_608_EN + _NC_TARGET_608_EN
+    + r"|\b(?:could|can|would|will)\s+(?:you|u)\s+(?:(?:please|kindly|maybe|possibly|just)\s+){0,2}not\s+"
+      r"(?:(?:keep|be)\s+)?" + _NC_TARGET_608_EN
+)
+_NC_PRES_HE = r"(?:(?:אתמ|אתנ|אתה|את)\s+)?(?:(?:כל\s+הזמנ|תמיד|שוב|עוד)\s+)?(?:פונימ|פונה|כותבימ|כותב|שולחימ|שולח|מתקשרימ|מתקשר|מטרידימ|מטריד|מסמסימ|מזכירימ|מציקימ|מציק)"
+_NC_TARGET_608_HE = (
+    r"(?:(?:ש|כש|אמ\s+|כאשר\s+)" + _NC_PRES_HE + r"\s+(?:\w+\s+)?" + _NC_ME_HE + r"(?![\w])"
+    r"|(?:ש|כש)" + _NC_VERB_HE + r"\s+(?:\w+\s+)?" + _NC_ME_HE + r"(?![\w])"
+    r"|(?:ש|כש)(?:אני\s+)?(?:מקבל\w*)\s+(?:\w+\s+)?(?:ה)?" + _NC_MSGS_HE + r"(?![\w]))")
+_SOFT_NO_CONTACT_608_HE = (
+    r"(?<![\w])(?:(?:לא|אינני|איני)\s+(?:(?:כל\s+ככ|ממש|כבר|באמת)\s+)?"
+    r"(?:נוח\s+לי|נעימ\s+לי|מתאימ\s+לי|בא\s+לי|אוהב\w*|מחבב\w*|נהנ\w*|מרוצ\w*)"
+    r"|(?:מפריע|מציק|מטריד|מעיק|מעצבנ|מלחיצ)\s+(?:לי|אותי|לנו|אותנו))\s+"
+    r"(?:(?:מאוד|מאד|ממש|קצת|יותר|עוד|בכלל|כבר|זה)\s+){0,2}" + _NC_TARGET_608_HE
+    + r"|(?<![\w])(?:עדיפ|מעדיפ\w*)\s+(?:אמ|ש|אילו|לו)\s*לא\s+(?:היית(?:מ|נ)?\s+)?"
+      r"(?:פונימ|פונה|כותבימ|כותב|שולחימ|שולח|מתקשרימ|מתקשר|מטרידימ|מטריד)\s+(?:\w+\s+)?" + _NC_ME_HE + r"(?![\w])"
+)
+
 
 def _soft_no_contact(t: str) -> bool:
-    """בקשה מסויגת שלא יפנו אליי: רשימת הכרעת Grok, או ההרכבה המבנית של מבקר 606."""
-    return bool(_s(_SOFT_NO_CONTACT, t) or _s(_SOFT_NO_CONTACT_606, t) or _s(_SOFT_NO_CONTACT_606_HE, t))
+    """בקשה מסויגת שלא יפנו אליי: רשימת הכרעת Grok, ההרכבה המבנית של מבקר 606, או הווה / תלונה (מבקר 608)."""
+    return bool(_s(_SOFT_NO_CONTACT, t) or _s(_SOFT_NO_CONTACT_606, t) or _s(_SOFT_NO_CONTACT_606_HE, t)
+                or _s(_SOFT_NO_CONTACT_608, t) or _s(_SOFT_NO_CONTACT_608_HE, t))
 
 
 def _third_party_contact(t: str) -> bool:
