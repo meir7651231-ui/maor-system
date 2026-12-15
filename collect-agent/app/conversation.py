@@ -2087,6 +2087,15 @@ _GARNISH_EN = (r"\bgarnish(?:ed|ee|ment|ing)?\b|\bwage\s+garnish|\b(?:account|sa
 _extend(Intent.CANT_PAY, _GARNISH_EN)
 _INSOLVENCY_TAG = _INSOLVENCY_TAG + "|" + _GARNISH_EN
 
+
+# מבקר 584 · GGGGGGGGGGGGG: מילואים / כימותרפיה / לידה באנגלית היו unknown ⇒ עם שאלת-יתרה how_to_pay בלי השהיה.
+_RESERVIST_EN = r"\breserv(?:e|es)\s+duty\b|\bi\s*(?:['’]?m|\s+am)\s+(?:a\s+)?reservist\b|\bin\s+the\s+reserves\b"
+_SENSITIVE_EN = (r"\bchemo(?:therapy)?\b|\bradiation\s+(?:therapy|treatment)\b|\bcancer\b"
+                 r"|\b(?:just\s+|recently\s+)?gave\s+birth\b|\bjust\s+had\s+(?:a|the|my)\s+baby\b|\bmaternity\s+leave\b")
+_extend(Intent.CANT_PAY, _RESERVIST_EN, _SENSITIVE_EN)
+_RESERVIST_NOW = _RESERVIST_NOW + "|" + _RESERVIST_EN
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SENSITIVE_EN
+
 # ═══ מבקר 213🟠: המראה באנגלית של 212 — קטין / מצוקה (אבל וחדלות פירעון: _EN_BEREAVE / _INSOLVENCY_TAG) ═══
 _extend(Intent.MINOR,
         r"\bi\s*(?:['’]?m|\s+am)\s+(?:still\s+|only\s+|just\s+)?under\s+(?:18|eighteen|age)\b",

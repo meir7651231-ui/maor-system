@@ -35,7 +35,6 @@ def test_control_hebrew_reservist_tagged():
     assert "reservist" in _d("אני במילואים. כמה אני חייב?").tags
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGG: מילואים/כימו/לידה באנגלית ⇒ HOW_TO_PAY בלי השהיה")
 @pytest.mark.parametrize("text", ["I'm on reserve duty. how much do I owe?",
                                   "I'm a reservist, called up since October. how much do I owe?",
                                   "I'm going through chemo. what's my balance?",
@@ -51,7 +50,6 @@ def test_control_inbound_hebrew_reservist_paused(svc):
     assert svc.db.one("SELECT paused_reason FROM customers WHERE phone LIKE '%1234567'")["paused_reason"]
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGG: reserve duty באנגלית ⇒ לא מושהה, בלי כרטיס")
 def test_inbound_english_reservist_paused(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "I'm on reserve duty. how much do I owe?")
