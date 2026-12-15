@@ -20,14 +20,12 @@ def _d(t):
 FAR = ["אחרי פורים", "אחרי ל\"ג בעומר", "אחרי ט\"ו בשבט", "בפסח"]
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYY: חג רחוק שלא ב-holiday_after ⇒ vague_date בלי כרטיס")
 @pytest.mark.parametrize("t", FAR)
 def test_far_holiday_answer_escalates(t):
     d = _d(t)
     assert d.escalate != Escalation.NONE, (d.intent, d.escalate, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYY: מקצה לקצה — 3 תורות «אחרי פורים» בלי כרטיס")
 def test_inbound_purim_loop_reaches_owner(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "אשלם")

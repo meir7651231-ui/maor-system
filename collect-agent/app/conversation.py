@@ -3823,6 +3823,11 @@ def _holiday_spans() -> tuple[tuple[str, date, date], ...]:
     return tuple(sorted(out, key=lambda x: (x[1], x[2])))
 
 
+# מנהל 812: יום בשבוע בשמו — מועד מעורפל שהוא ספק בין שני ימים קרובים (מנהל 262), לא בקשת דחייה ארוכה.
+_NEAR_WEEKDAY_812 = (r"(?<![\w])(?:ב)?(?:יומ\s+)?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?![\w])"
+                     r"|\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b")
+
+
 def holiday_after(t: str, today: date, horizon: int | None = None) -> tuple[date, str] | None:
     """«אחרי פסח» / «after the holidays» ⇒ (מועד מבוקש, שם החג לתצוגה), או None (לא נפתר ⇒ נשאר מעורפל).
     `t` מנורמל (normalize)."""
@@ -4837,7 +4842,11 @@ _LAWYER_DECLARED_600 = (
     r"|(?<![\w])(?:דרכ|באמצעות|דרך)\s+(?:ה)?(?:עורכ|עורכת|עו\"ד)"
     r"|\b(?:i|we)\s+(?:have|got|hired|retained)\s+(?:a|an|my|our)?\s*(?:own\s+)?(?:lawyer|attorney|solicitor|counsel|legal\s+(?:counsel|representation))\b"
     r"|\b(?:my|our)\s+(?:lawyer|attorney|solicitor|counsel)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:legally\s+)?represented\b"
-    r"|\bthrough\s+(?:my|our|a)\s+(?:lawyer|attorney|solicitor)\b")
+    r"|\bthrough\s+(?:my|our|a)\s+(?:lawyer|attorney|solicitor)\b"
+    # מנהל 812 (מבקר 601 · XXXXXXXXXXXXX): «פניתי לעורך דין» (לבדו = legal, xq2-12) ו-«the matter is now with legal
+    # counsel» לא היו ברשימה ⇒ שאלת-סכום מחקה את LEGAL. «התייעצתי / דיברתי עם עו״ד» + «איך משלמים» נשאר לא-משפטי (נעול).
+    r"|(?<![\w])(?:פניתי|פנינו)\s+(?:ל|אל\s+)(?:ה)?(?:עורכ|עורכת|עו\"ד)"
+    r"|\blegal\s+counsel\b|\b(?:is|are|it'?s)\s+(?:now\s+|already\s+)?with\s+(?:my|our|the|a)\s+(?:lawyer|attorney|solicitor)s?\b")
 
 
 # חריג מכוון (הכרעות קודמות, נעולות ב-evals: round4 / qa18 rm299-07 / rm261-09 / xq48): עו״ד ש**ממליץ לשלם** / **אישר
@@ -4855,6 +4864,20 @@ _LAWYER_SAYS_PAY_600 = (
     r"\b(?:is|are|was|were)\s+(?:correct|right|fine|valid|legit)")
 
 
+# מנהל 812 (מבקר 601 · XXXXXXXXXXXXX): החריג «עו״ד ממליץ לשלם» הופעל הפוך — «my lawyer said I should pay nothing
+# until this is resolved» תופס «should pay». עצה שלילית / מותנית (לא לשלם · pay nothing · רק אחרי …) אינה עצה לשלם.
+_LAWYER_PAY_NEGATED_601 = (
+    r"\b(?:pay|settle)\s+(?:nothing|none|zero|no\s+more|only\s+(?:after|once|when|if)|after|once)\b"
+    r"|\b(?:not|never|shouldn'?t|don'?t|won'?t|can'?t|cannot|mustn'?t|needn'?t)\s+(?:to\s+|have\s+to\s+|need\s+to\s+)?(?:pay|settle)\b"
+    r"|(?<![\w])(?:ש)?(?:לא|אל|אסור|אינ\S*\s+צריכ\S*)\s+(?:לי\s+|לנו\s+)?(?:ל)?(?:שלמ|לשלמ|אשלמ|נשלמ|תשלמ\S*)(?![\w])"
+    r"|(?:לשלמ|שלמ|אשלמ|נשלמ)\s+(?:כלומ|שומ\s+דבר|רק\s+(?:אחרי|לאחר|כש\S*|אמ|אחר))")
+
+
+def lawyer_says_pay(t: str) -> bool:
+    """עו״ד שממליץ לשלם / אישר את הסכום — ולא עצה שלילית או מותנית (מבקר 601)."""
+    return bool(_s(_LAWYER_SAYS_PAY_600, t)) and not _s(_LAWYER_PAY_NEGATED_601, t)
+
+
 def lawyer_declared(t: str) -> bool:
     """הלקוח הודיע שיש לו עורך דין / שהוא מיוצג (מבקר 600)."""
     return bool(_s(_LAWYER_DECLARED_600, t))
@@ -4866,7 +4889,7 @@ def _lawyer_gate(text: str, d: Decision) -> Decision:
     שכבר זוהה משהה ממילא ⇒ ביט-זהה. ער״ן לא מושפע (CRISIS_TAG יוצא בנתיב משלו)."""
     t = normalize(text or "")
     if d.stop is Stop.PERMANENT or Intent.LEGAL in d.all_intents or not lawyer_declared(t) \
-            or _s(_LAWYER_SAYS_PAY_600, t):
+            or lawyer_says_pay(t):
         return d
     return replace(d, stop=Stop.PAUSE, auto_send=False,
                    secondary=d.secondary + (Intent.LEGAL,),
@@ -5524,7 +5547,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             # מנהל 261 (q13-05): «עורך הדין שלי אמר שזה בסדר לשלם בתשלומים, אפשר לחלק ל-4?» = בקשת פריסה
             or _s(r"(?:אמר|אמרה|אמרו|המליצ|המליצה)\w* (?:לי )?ש(?:זה |זאת )?(?:בסדר|אפשר|מותר|כדאי|הגיוני) (?:לי )?(?:ל)?(?:שלמ|לשלמ|לפרוס|לחלק)", t)) \
             and not _s(_KEEPS_LEGAL, t) and not _s(_LEGAL_REPRESENTED_582, t) \
-            and not (lawyer_declared(t) and not _s(_LAWYER_SAYS_PAY_600, t)):
+            and not (lawyer_declared(t) and not lawyer_says_pay(t)):
         # critic סבב 79: ייצוג ⇒ נשאר legal (לא פונים ישירות למיוצג). מבקר 600 · WWWWWWWWWWWWW: הצהרת ייצוג
         # («יש לי עו״ד» / «my lawyer» / «מיוצג») בלי עצה-לשלם ⇒ LEGAL נשאר, יהיה ניסוח השאלה אשר יהיה (fail-safe)
         found.discard(Intent.LEGAL)
@@ -7325,6 +7348,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 summary = (f"{name} ענה/תה «{_clip(t)}» — {_far[1]} רחוק (עד {_he_date(_far[0], ctx.today)} בערך), "
                            f"מעבר ל-{p.max_defer_days} הימים שמותר לי לאשר לבד. שאלתי שוב עד מתי; הושהה ל-3 ימים.")
                 actions.append(f"לאשר דחייה עד אחרי {_far[1]} — או לחדש את התזכורות")
+            elif vague and ctx.state == State.AWAITING_DATE and not _s(_NEAR_WEEKDAY_812, t):
+                # מנהל 812 (מבקר 602 · YYYYYYYYYYYYY): רשימת החגים של `holiday_after` לעולם לא תהיה שלמה — «אחרי פורים»,
+                # «אחרי ל״ג בעומר», «בפסח» ⇒ אותה שאלה שוב ושוב בלי כרטיס (הלולאה של 592). לא רשימה: כבר שאלנו «עד
+                # מתי?» והתשובה שוב מועד שלא הצלחתי לפענח ⇒ השאלה נשארת, ובעל העסק רואה את התשובה ומחליט.
+                # חריג נעול (מנהל 262): «שלישי הבא» / «next tuesday» — ספק בין שני ימים קרובים, לא דחייה ⇒ רק שואלים.
+                bump(Escalation.NORMAL)
+                tags.append("vague_again")
+                summary = (f"{name} ענה/תה «{_clip(t)}» לשאלה עד מתי — לא הצלחתי להבין מזה תאריך. "
+                           f"שאלתי שוב; הושהה ל-3 ימים.")
+                actions.append("לקבוע מועד מול הלקוח/ה — או לחדש את התזכורות")
     elif primary == Intent.COPY_REQUEST and _s(_RECEIPT, t):
         # critic סבב 102: בקשת *קבלה* רומזת שהלקוח שילם ⇒ לא "נשלח חשבונית"; השהיה עד שבעל העסק בודק
         reply = f"תודה! נבדוק את התשלום אצלנו ונשלח לכם קבלה ברגע שהוא יאומת.{sig}"

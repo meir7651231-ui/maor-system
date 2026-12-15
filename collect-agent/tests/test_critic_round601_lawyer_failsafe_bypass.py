@@ -26,14 +26,12 @@ BYPASS = ["my lawyer said I should pay nothing until this is resolved. how much 
           "the matter is now with legal counsel, what's the amount?"]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXX: הצהרת עו״ד + שאלת-סכום עוקפת את ה-fail-safe של 600")
 @pytest.mark.parametrize("t", BYPASS)
 def test_lawyer_mention_with_amount_question_pauses(t):
     d = _d(t)
     assert d.stop == Stop.PAUSE and Intent.LEGAL in d.all_intents, (d.intent, d.stop, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXX: מקצה לקצה — legal counsel + שאלה ⇒ בלי כרטיס ובלי השהיה")
 def test_inbound_legal_counsel_question_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", BYPASS[2])
