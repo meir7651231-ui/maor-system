@@ -359,4 +359,22 @@ def template_version() -> str:
     # §6 צ'קליסט legal: גם הסטים האנגליים — שינוי נוסח אנגלי ⇒ גרסה חדשה ⇒ אישורים קודמים בטלים.
     src = json.dumps([s.__dict__ for s in (*STEPS, *STEPS_MULTI, *STEPS_EN, *STEPS_MULTI_EN)],
                      ensure_ascii=False, sort_keys=True)
+    # חוסם משפט D (Grok 15.12): גם מה שהמנוע מוסיף סביב הנוסח — הוראת הסרה, ברירת מחדל לשם חסר, שורת הסרה,
+    # כפתור ופוטר במייל, בעברית ובאנגלית — חלק מהנוסח שאושר. רינדור-דוגמה דטרמיניסטי של כל שלב בשתי השפות
+    # ובשני סוגי השולח ⇒ שינוי באחת המחרוזות האלה ⇒ גרסה חדשה ⇒ אישורים קודמים בטלים (ר-12).
+    src += json.dumps(_render_fingerprint_samples(), ensure_ascii=False)
     return hashlib.sha256(src.encode()).hexdigest()[:12]
+
+
+def _render_fingerprint_samples() -> list:
+    out = []
+    for lang, single, multi in (("he", STEPS, STEPS_MULTI), ("en", STEPS_EN, STEPS_MULTI_EN)):
+        for two_way in (False, True):
+            for name in ("Dana Cohen", ""):
+                base = {"biz": "BIZ", "name": name, "currency": "ILS", "link": "https://pay.example/p",
+                        "unsub": "https://pay.example/u", "two_way": two_way, "lang": lang}
+                f1 = fields(num="1001", amount_agorot=123456, **base)
+                fm = fields_multi(invoices=[("1001", 100000), ("1002", 23456)], **base)
+                out += [[lang, two_way, name, st.key, render_sms(st, f1), *render_email(st, f1)] for st in single]
+                out += [[lang, two_way, name, st.key, render_sms(st, fm), *render_email(st, fm)] for st in multi]
+    return out
