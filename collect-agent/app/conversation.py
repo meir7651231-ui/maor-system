@@ -4785,6 +4785,27 @@ _LEGAL_REPRESENTED_582 = (r"(?:פונה|פונים|פונות|הולך|הולכ�
                           r"|(?:אצל|בידי|בטיפול) (?:ה)?(?:עורך|עורכת|עו\"ד)")
 
 
+
+# מבקר 585 · HHHHHHHHHHHHH (תקיפת 582): שאלת-יתרה («כמה אני חייב?», «מה גובה החוב?», «what do I owe?») מדליקה
+# HOW_TO_PAY — אבל היא **שאלה**, לא כוונת תשלום. רשימת ניסוחי-ייצוג (582) לא תסגור את זה לעולם; לכן בכלל «עו"ד
+# שממליץ לשלם» HOW_TO_PAY נספר רק אם הוא נשאר אחרי הסרת שאלות-היתרה (בקשת קישור / «איך משלמים» / «תשלחו»).
+_BALANCE_Q_585 = (r"כמה\s+(?:עוד\s+)?(?:אני\s+|אנחנו\s+)?(?:נשאר|נותר|חייב|חייבת|חייבימ|צריכ|צריכה|צריכימ)"
+                  r"(?:\s+(?:לי|לנו))?(?:\s+עוד)?(?:\s+(?:ל)?(?:שלמ|תשלומ))?(?![\w])"
+                  r"|(?:מה|מהי|מהו)\s+(?:ה)?(?:יתרת|גובה|סכומ)\s+(?:ה)?(?:חוב|תשלומ|חשבונ)\w*|(?:מה|מהי)\s+(?:ה)?יתרה(?![\w])"
+                  r"|\bhow\s+much\s+(?:do|does|did)\s+(?:i|we)\s+(?:still\s+)?owe(?:\s+you)?\b"
+                  r"|\bwhat\s+do\s+(?:i|we)\s+(?:still\s+)?owe(?:\s+you)?\b"
+                  r"|\bwhat(?:'s|’s|\s+is)\s+(?:my|the|our)\s+(?:current\s+|outstanding\s+|remaining\s+|total\s+)?"
+                  r"(?:balance|amount(?:\s+(?:due|owed))?)\b"
+                  r"|\bhow\s+much\s+(?:is|do\s+i\s+have)\s+(?:still\s+)?(?:left|remaining|outstanding)\b")
+
+
+def _pay_means_beyond_balance(t: str, found) -> bool:
+    """HOW_TO_PAY שאינו רק שאלת-יתרה (מבקר 585)."""
+    if Intent.HOW_TO_PAY not in found:
+        return False
+    rest = _c(_BALANCE_Q_585).sub(" ", t)
+    return bool(RX[Intent.HOW_TO_PAY].search(rest))
+
 # כוונות מגינות — כשהן בהודעה, לא מוסיפים פרשנות של הצעה נגדית (מנהל 267)
 _PROTECTIVE = frozenset({Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON, Intent.LEGAL,
                          Intent.DISPUTE, Intent.PAID_CLAIM})
@@ -5394,7 +5415,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             and not _s(r"מספר|טלפון|בטעות|לא מכיר|רק אם|תוכיח|הוכח|לא אשלם", t):  # critic סבב 79: התניה ≠ הכרה
         found.discard(Intent.WRONG_PERSON)
     # עו"ד שממליץ לשלם / "דיברתי עם עו"ד" + כוונת תשלום, בלי מילות הליך ⇒ לא איום
-    if Intent.LEGAL in found and (Intent.HOW_TO_PAY in found or Intent.PROMISE in found or _s(
+    if Intent.LEGAL in found and (_pay_means_beyond_balance(t, found) or Intent.PROMISE in found or _s(
             r"(?:אמר|אמרה|אמרו|המליץ|המליצה)\w* (?:לי )?(?:ש)?(?:כדאי )?(?:לי )?(?:פשוט )?לשלם", t)
             # מנהל 261 (q13-05): «עורך הדין שלי אמר שזה בסדר לשלם בתשלומים, אפשר לחלק ל-4?» = בקשת פריסה
             or _s(r"(?:אמר|אמרה|אמרו|המליצ|המליצה)\w* (?:לי )?ש(?:זה |זאת )?(?:בסדר|אפשר|מותר|כדאי|הגיוני) (?:לי )?(?:ל)?(?:שלמ|לשלמ|לפרוס|לחלק)", t)) \

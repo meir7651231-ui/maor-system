@@ -36,7 +36,6 @@ def test_control_582_forms_fixed(text):
     assert _d(text).intent == Intent.LEGAL
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHH: ייצוג בניסוח אחר + שאלת יתרה ⇒ LEGAL נמחק, בלי השהיה")
 @pytest.mark.parametrize("text", ["עורכת הדין שלי תיצור איתכם קשר. כמה אני חייבת?", "יש לי עורך דין. כמה אני חייב?",
                                   "שכרתי עורך דין. כמה אני חייב?", "I've hired an attorney, what do I owe?",
                                   "I have a lawyer now. how much do I owe?"])
@@ -45,7 +44,6 @@ def test_represented_with_balance_question_stays_legal(text):
     assert d.intent == Intent.LEGAL and d.stop != Stop.NONE, (d.intent, d.stop)
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHH: «יש לי עורך דין. כמה אני חייב?» ⇒ לא מושהה")
 def test_inbound_represented_with_balance_question_paused(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "יש לי עורך דין. כמה אני חייב?")
