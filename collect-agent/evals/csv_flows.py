@@ -41,7 +41,7 @@ _CHECKED = {"imported", "errors", "errors_min", "errors_has", "errors_not", "int
             "paused_until", "not_promise_paused", "ok", "no_live_reminder", "plan_status", "plans_of",
             "new_draft_body_has", "new_draft_body_not", "paused", "not_paused", "cards_opened_since", "dash",
             "status", "body_has", "body_not", "opted_out", "suppressed_phone", "anonymized", "not_anonymized",
-            "audit_has", "plan_status_cust", "audit_new_min"}
+            "audit_has", "plan_status_cust", "audit_new_min", "contact_stopped", "contact_not_stopped"}
 
 
 @contextmanager
@@ -377,6 +377,17 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
                     got = bool(c and c["paused_reason"])
                     if got != want:
                         fails.append(f"{tag} {key}[{num}]: paused_reason={c['paused_reason'] if c else None}")
+            # גבי בדיקות 15.12 (סט #33): «הפסקת פנייה» = הוסרה (opted_out) או מושהית (paused_reason) — שתי
+            # תגובות תקינות לבקשת סירוב מסויגת; הסרה לבדה לא ממלאת paused_reason, ולכן «paused» לא מספיק
+            for key, want in (("contact_stopped", True), ("contact_not_stopped", False)):
+                for num in e.get(key, []):
+                    inv = _inv(svc, num)
+                    c = svc.db.one("SELECT opted_out, paused_reason FROM customers WHERE id=?",
+                                   (inv["customer_id"],)) if inv else None
+                    got = bool(c and (c["opted_out"] or c["paused_reason"]))
+                    if got != want:
+                        fails.append(f"{tag} contact_stopped[{num}] {got}≠{want} "
+                                     f"({dict(c) if c else None})")
             live = _live_reminders(svc) if {"reminder_alive", "not_same_reminder", "no_live_reminder"} & set(e) else []
             for num in e.get("reminder_alive", []):
                 if not any(num in grp for grp in live):
