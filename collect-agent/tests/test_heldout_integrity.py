@@ -102,6 +102,9 @@ SEALED = {
                                                 "7f5f2299fd874ce8153a4023a32906cdc505c306e7ea4bf0640026db69ff1662"),
     "external-2026-12-15-qa32-csvflows.jsonl": ("גבי בדיקות", "(this)",
                                                 "863d8b3587ec224a538271b713b1d6ae63950df4ae09237f8643e3ca23bf22ff"),
+    # סט משלים ל-#31: תיקון הציפייה של q31-b-5 ו-q31-u3 (הסט המקורי נעול)
+    "external-2026-12-15-qa31b-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                 "c60f001963f6a81316343a74bb0f5f8802a57c0c8d02a344457bd4d30f45eaff"),
 }
 
 
