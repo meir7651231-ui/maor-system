@@ -4981,9 +4981,15 @@ _SOFT_NO_CONTACT = (
     r"|(?<![\w])תעזבו\s+אותי(?![\w])"
 )
 
+
+def _third_party_contact(t: str) -> bool:
+    """הלקוח/ה מבקש/ת לפנות לצד שלישי (פועל פנייה + צד שלישי), עם או בלי מספר."""
+    return bool(_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t))
+
+
 def _third_party_redirect(t: str) -> str | None:
     """מבקר 594: המספר שהלקוח/ה ביקש/ה לפנות אליו (צד שלישי), או None."""
-    if not (_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t)):
+    if not _third_party_contact(t):
         return None
     m = _PHONE_RX.search(t)
     return re.sub(r"[\s-]", "", m.group(0)) if m else None
@@ -7601,6 +7607,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
     # לצד שלישי בענייני חוב = הכרעת בעל העסק ⇒ לא פונים אוטומטית; כרטיס עם המספר, השהיה עד הכרעה.
     _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) else None
+    # QA סט 32 · c-mixed (Grok 15.12): הלקוח/ה גם מבטיח/ה בעצמו/ה («אשלם מחר, אחרת תתקשרו לבעלי …») — ההבטחה לא נבלעת:
+    # מסומנת בכרטיס (עם המועד) לצד המספר של הצד השלישי.
+    _own_promise = promise_date if _redir and primary == Intent.PROMISE else None
     if _redir:
         primary = Intent.CALLBACK
         reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
@@ -7613,6 +7622,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = (f"{name} ביקש/ה לפנות לצד שלישי שישלם, במספר {_redir}: \"{_clip(t)}\". "
                    f"לא פניתי אליו — פנייה לצד שלישי היא החלטה שלך.")
         actions.append(f"להחליט אם לפנות ל-{_redir} (צד שלישי שאמור לשלם) — או לחדש תזכורות ללקוח/ה")
+        if _own_promise:
+            tags.append("promise_with_third_party")
+            summary += f" {name} גם אמר/ה שישלם/תשלם בעצמו/ה עד {_own_promise.strftime('%d/%m/%Y')}."
+            actions.append(f"הלקוח/ה הבטיח/ה לשלם עד {_own_promise.strftime('%d/%m/%Y')} — הצד השלישי הוא גיבוי")
+    elif primary == Intent.PROMISE and _third_party_contact(t):
+        # QA סט 32 · c-mixed בלי מספר: הבטחה + «אחרת תתקשרו לבעלי» ⇒ ההבטחה נשארת (מסומנת), אבל בעל העסק מקבל כרטיס —
+        # פנייה לצד שלישי היא החלטה שלו, וצריך לבקש מספר. לא היה: הבטחה נקייה, בלי כרטיס.
+        bump(Escalation.NORMAL)
+        tags.append("promise_with_third_party")
+        actions.append("הלקוח/ה ביקש/ה לפנות גם לצד שלישי (בלי מספר) — לבקש פרטי קשר אם ההבטחה לא תתקיים")
 
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
@@ -7645,11 +7664,22 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             or _s(r"(?:^|\W)(?:מעכשיו|מעתה|מהיומ|מהיום\s+והלאה|מעכשיו\s+והלאה)(?:\s+(?:זה|הכל|הכול|בבקשה))?\s+רק\s+(?:ב|ל|דרך\s+)" + _CH, t)
             # מבקר 603 · ZZZZZZZZZZZZZ: העדפת ערוץ בניסוח אחר («אני מעדיפה מייל», «please only email me»)
             or _channel_pref_603(t)
+            # מבקר 605 · BBBBBBBBBBBBBB: משפט עצמאי שמזכיר ערוץ אחר (מבני, לא רשימת סמנים)
+            # — רק כשהשאלה היא שמחקה את ההעדפה (שאלת תשלום / העתק); שאר המסלולים מטופלים בכללים שלהם
+            or primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST) and channel_pref_605(t, ctx.channel) is not None
             # critic סבב 91: OPT_OUT שהורד בגלל «רק <ערוץ>» ⇒ לפחות השהיה + כרטיס, לעולם לא «כלום»
             or _hits(RX[Intent.OPT_OUT], t) and _s(r"(?:^|\W)רק\s+(?:ב|ל|דרך\s+)?" + _CH, t)):
         bump(Escalation.NORMAL, Stop.PAUSE)
         tags.append("channel_pref")
-        actions.append("לעדכן ערוץ פנייה מועדף לפי בקשת הלקוח, ואז לחדש תזכורות")
+        _pref = channel_pref_605(t, ctx.channel)
+        actions.append("לעדכן ערוץ פנייה מועדף לפי בקשת הלקוח, ואז לחדש תזכורות"
+                       + (f" (הלקוח/ה ביקש/ה: {_CH_LABEL_605[_pref]})" if _pref else ""))
+        # מבקר 605 · BBBBBBBBBBBBBB (Grok 15.12): לקוח/ה שביקש/ה ערוץ אחר — לא שולחים לו/ה קישור תשלום בערוץ הנוכחי.
+        # בלי טיוטה; בעל העסק שולח בערוץ המבוקש (הכרטיס אומר איזה).
+        if reply and (primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST)
+                      or (ctx.payment_link and ctx.payment_link in reply)):
+            reply = None
+            actions.append("הלקוח/ה שאל/ה איך משלמים אבל ביקש/ה ערוץ אחר — לשלוח את פרטי התשלום בערוץ המבוקש")
     if stop == Stop.PERMANENT:
         pause_until = None
         state = State.OPTED_OUT
@@ -7713,6 +7743,42 @@ _CH_PREF_EN_603 = re.compile(
 
 def _channel_pref_603(t: str) -> bool:
     return any(_s(p, t) for p in _CH_PREF_HE_603) or bool(_CH_PREF_EN_603.search(t))
+
+
+# גבי מנוע (מבקר 605 · BBBBBBBBBBBBBB, Grok 15.12): 603 עדיין רשימת סמנים צמודים — «מייל עדיף לי.», «וואטסאפ זה הכי
+# נוח לי.», «תשתמשו במייל מעכשיו.», «email works better for me.» + «איך משלמים?» ⇒ how_to_pay נקי וקישור ב-SMS.
+# מבני (הצעת המבקר): **משפט** שמזכיר ערוץ ולבדו אינו בקשה מוכרת (detect ⇒ unknown) הוא העדפת ערוץ — שאלת התשלום
+# שלצידו לא מוחקת אותו. חריגים: דיווח על מה שכבר קרה («שלחתי/קיבלתי מייל», «I got an email»), או שהערוץ
+# שמוזכר הוא הערוץ שבו הלקוח כותב עכשיו (אין מה להעביר). טעות אפשרית רק לכיוון הבטוח: כרטיס + השהיה.
+_CH_KIND_605 = (("email", r"(?:מיילימ|אימייל|מייל|דוא\"ל|\be-?mails?\b|\binbox\b)"),
+                ("whatsapp", r"(?:וואטסאפ|ווטסאפ|ואטסאפ|\bwhats?app\b)"),
+                ("sms", r"(?:סמס|מסרונ\w*|\bsms\b|\btexts?\b|\btext\s+messages?\b)"),
+                ("phone", r"(?:טלפונ\w*|שיחה|\bphone\b|\bcall\b)"))
+_CH_PAST_605 = (r"(?<![\w])(?:שלחת\w*|שלחו\s+לי|שלחנו|קיבלתי|קיבלנו|ראיתי|ראינו|הגיע|הגיעה|הגיעו|עניתי|כתבתי|פתחתי|לא\s+קיבלתי)(?![\w])"
+                r"|\b(?:sent|got|received|saw|opened|replied|answered|wrote|didn'?t\s+(?:get|receive))\b"
+                # תקלה, לא העדפה («הקישור במייל לא עובד»)
+                r"|(?<![\w])(?:לא\s+(?:עובד|עובדת|נפתח|נפתחת|מגיע|מגיעה)|תקול\w*|שגיאה)(?![\w])"
+                r"|\b(?:doesn'?t|does\s+not|isn'?t|won'?t)\s+(?:work|open|load|arrive)|\bbroken\b|\berror\b")
+_CH_SENT_SPLIT = _c(r"(?<=[.!?\n;,])\s*|\s+(?=(?:איך|כמה|מה|where|how|what|can|could)\b)")
+# שלילה (מטופלת בכללים של סבב 10/806/726) ותיקון פרט אישי (443/688/696) — לא העדפה
+_CH_NOT_PREF_605 = (r"(?<![\w])(?:לא|אל|בלי)(?![\w])|\b(?:no|not|don'?t|do\s+not|never|stop|no\s+more|mas)\b"
+                    r"|(?<![\w])(?:שגוי\w*|ישנ\w*|חדש\w*|תתקנו|תעדכנו|לתקנ|לעדכנ|תמחקו|השתנה|התחלף|טעות)(?![\w])"
+                    r"|\b(?:wrong|incorrect|old|new|changed|update|correct|fix|delete)\b")
+_CH_LABEL_605 = {"email": "מייל", "whatsapp": "וואטסאפ", "sms": "SMS", "phone": "טלפון"}
+
+
+def channel_pref_605(t: str, channel: str = "sms") -> str | None:
+    """הערוץ שהלקוח/ה מעדיף/ה (email / whatsapp / sms / phone) לפי משפט עצמאי שמזכיר ערוץ, או None."""
+    for sent in _CH_SENT_SPLIT.split(t or ""):
+        sent = (sent or "").strip(" .,!?;:-–—")
+        if not sent or _s(_CH_PAST_605, sent) or _s(_CH_NOT_PREF_605, sent):
+            continue
+        kinds = [k for k, rx in _CH_KIND_605 if _s(rx, sent)]
+        kinds = [k for k in kinds if k != channel]
+        if not kinds or detect(sent) != [Intent.UNKNOWN]:
+            continue
+        return kinds[0]
+    return None
 
 
 _DISPUTE_SCOPE_MAX = 5
