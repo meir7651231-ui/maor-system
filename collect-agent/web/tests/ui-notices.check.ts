@@ -54,3 +54,25 @@ test('/ui: NT.badges ≡ BADGES של cardTags.ts (סדר, נוסח, גוון) ו
   assert.match(ui, /class="tag \$\{b\.tone\}" data-tag=/);
   assert.match(ui, /class="tagwhy"/);
 });
+
+test('/ui (מנהל 785): vText ≡ validationText של /app/ — אותה טבלה (NT.validation) ואותו פלט על קלטים רגילים ועוינים', async () => {
+  const { validationText, INVALID_INPUT, VALIDATION_FIELD_HE } = await import('../src/lib/failure.ts');
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  const nt = JSON.parse(ui.match(/const NT=(\{.*\});\n/)![1]);
+  assert.deepEqual(nt.validation, { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT });
+  const src = ui.slice(ui.indexOf('function vText('), ui.indexOf('\n// כשל של פעולת כתיבה'));
+  const vText = new Function('NT', `${src};return vText`)(nt) as (d: unknown) => string;
+  const cases: unknown[] = [
+    [{ type: 'string_too_short', loc: ['body', 'note'], msg: 'String should have at least 5 characters', input: '👍👍👍', ctx: { min_length: 5 } }],
+    [{ type: 'missing', loc: ['body', 'reason'] }, { type: 'string_too_long', loc: ['body', 'body'], ctx: { max_length: 4000 } }, { type: 'enum', loc: ['body', 'kind'] }, { type: 'x', loc: ['body', 'email'] }],
+    [{ type: 'missing', loc: ['body', 'note'] }, { type: 'missing', loc: ['body', 'note'] }],
+    [{ type: 'string_too_short', loc: ['body', 'note'], ctx: { min_length: '5' } }],
+    [{ type: 'missing', loc: ['body', 'constructor'] }, { type: 'missing', loc: ['body', '__proto__'] }],
+    [{ type: 'missing', loc: ['body', 'secret_field'] }], [], 'oops', null, [null, 7, 'x'], [{ loc: 'note' }],
+  ];
+  for (const c of cases) assert.equal(vText(c), validationText(c), JSON.stringify(c));
+  assert.equal(vText(cases[0]), 'ההערה: קצר מדי (לפחות 5 תווים)');
+  assert.doesNotMatch(vText(cases[0]), /👍|String should|string_too_short/);
+  // החיווט: רק 422 עם רשימה; טקסט (גם 422 של ההגדרות) נשאר כמו שהוא
+  assert.match(ui, /typeof j\.detail==="string"\?j\.detail:r\.status===422&&Array\.isArray\(j\.detail\)\?vText\(j\.detail\):""/);
+});
