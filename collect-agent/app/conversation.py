@@ -6126,7 +6126,53 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
-    return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
+    d = _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
+    return _unread_sentence_gate_605(text, ctx, d)
+
+
+# מבקר 605 · BBBBBBBBBBBBBB (שורש משותף ל-589 / 598 / 603): שאלת תשלום («איך משלמים?», «כמה אני חייבת?») לצד משפט
+# שהמנוע **לא מסווג** ⇒ היה how_to_pay נקי: בלי כרטיס, וטיוטת קישור ב-SMS — המשפט השני נמחק, אף שלבדו היה מגיע לבעל
+# העסק. כל תיקון קודם היה רשימת ניסוחים. הכלל המבני: בתשובת how_to_pay נקייה עוברים משפט-משפט; משפט שלבדו =
+# unknown + כרטיס ⇒ גם ההודעה כולה מקבלת כרטיס (הטיוטה נשארת, לא נשלחת לבד). אם באותו משפט יש מילת ערוץ (מייל /
+# וואטסאפ / SMS / email) ⇒ כנראה העדפת ערוץ: channel_pref + השהיה, כמו ב-603. רק מחמיר — לא משנה כוונה ולא מוחק תשובה.
+_SENT_SPLIT_605 = re.compile(r"(?<=[.!?\n\u05c3])\s*")
+_CH_WORD_605 = re.compile(
+    r"מייל|דוא\"ל|סמס|מסרונ|וואטסאפ|ווטסאפ|ואטסאפ|\b(?:e-?mails?|sms|whats?app|texts?|text\s+messages?)\b", re.I)
+# «קיבלתי רק מייל אחד», «I only got an email yesterday» — דיווח על מה שהתקבל, לא העדפה ⇒ כרטיס רגיל בלי השהיה
+_CH_REPORT_605 = re.compile(
+    r"קיבל(?:תי|נו)|הגיע|ראיתי|שלחתמ|\b(?:got|received|saw|seen|you\s+sent|says?)\b", re.I)
+
+
+def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
+    sents = [x.strip() for x in _SENT_SPLIT_605.split(_fold(text or "")) if x and x.strip()]
+    if not 2 <= len(sents) <= 6:
+        return []
+    out = []
+    for x in sents:
+        if len(re.findall(r"\w+", x)) < 2:
+            continue
+        solo = respond(x, ctx)
+        if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
+            out.append(x)
+    return out if len(out) < len(sents) else []
+
+
+def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent != Intent.HOW_TO_PAY or d.escalate != Escalation.NONE or d.stop != Stop.NONE or d.secondary:
+        return d
+    unread = _unread_sentences_605(text, ctx)
+    if not unread:
+        return d
+    quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
+    if any(_CH_WORD_605.search(n) and not _CH_REPORT_605.search(n) for n in map(normalize, unread)) and ctx.state != State.OPTED_OUT:
+        return replace(d, stop=Stop.PAUSE, escalate=Escalation.NORMAL, auto_send=False,
+                       tags=tuple(dict.fromkeys(d.tags + ("channel_pref", "unread_sentence"))),
+                       owner_actions=d.owner_actions + (
+                           f"בהודעה יש גם משפט על ערוץ הפנייה: {quote} — לעדכן ערוץ מועדף אם זו הבקשה, ואז לחדש תזכורות",))
+    return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+                   tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
+                   owner_actions=d.owner_actions + (
+                       f"בהודעה יש גם משפט שלא זוהה: {quote} — לקרוא לפני ששולחים את התשובה",))
 
 
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
