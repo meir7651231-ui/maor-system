@@ -30,7 +30,6 @@ def test_control_known_forms_protective(text):
     assert d.intent == Intent.CANT_PAY and d.stop != Stop.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFF: garnish/consolidation באנגלית ⇒ HOW_TO_PAY בלי השהיה")
 @pytest.mark.parametrize("text", ["my bank account is garnished. how much do I owe?",
                                   "my salary is garnished, what's my balance?",
                                   "I'm in a debt consolidation order, how much do I owe?"])

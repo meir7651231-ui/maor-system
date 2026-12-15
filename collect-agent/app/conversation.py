@@ -2079,6 +2079,14 @@ _extend(Intent.CANT_PAY,
         r"(?<![\w])נקלע(?:תי|נו)\s+ל(?:קשיימ|קושי|מצוקה|חובות|משבר|מצב\s+(?:כלכלי\s+)?(?:קשה|לא\s+פשוט))(?![\w])",
         r"(?<![\w])(?:בקושי|לא)\s+(?:גומר|גומרת|גומרימ|סוגר|סוגרת|סוגרימ|מסיימ|מסיימת|מסיימימ)\s+את\s+החודש(?![\w])")
 
+
+# מבקר 583 · FFFFFFFFFFFFF: עיקול / תיק איחוד באנגלית («my bank account is garnished», «debt consolidation order»)
+# היו unknown ⇒ עם שאלת-יתרה how_to_pay נקי, בלי השהיה. עכשיו cant_pay + תגית insolvency (כמו «מעוקל»/«תיק איחוד»).
+_GARNISH_EN = (r"\bgarnish(?:ed|ee|ment|ing)?\b|\bwage\s+garnish|\b(?:account|salary|wages?|pay(?:check)?)\s+(?:is\s+|are\s+|was\s+|got\s+)?(?:frozen|seized|levied)\b"
+               r"|\bdebt\s+consolidation\s+(?:order|case|file|proceedings?)\b|\bconsolidation\s+order\b")
+_extend(Intent.CANT_PAY, _GARNISH_EN)
+_INSOLVENCY_TAG = _INSOLVENCY_TAG + "|" + _GARNISH_EN
+
 # ═══ מבקר 213🟠: המראה באנגלית של 212 — קטין / מצוקה (אבל וחדלות פירעון: _EN_BEREAVE / _INSOLVENCY_TAG) ═══
 _extend(Intent.MINOR,
         r"\bi\s*(?:['’]?m|\s+am)\s+(?:still\s+|only\s+|just\s+)?under\s+(?:18|eighteen|age)\b",
