@@ -181,6 +181,8 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
+- [ ] 🔒 (Grok 15.12, גבי עיצוב — בעבודה) (מנהל 784) הודעת «חסרות עמודות חובה» בייבוא CSV — נשברת ולא גולשת ב-360px; צילום 390.
+- [ ] 🔒 (Grok 15.12, גבי עיצוב — בעבודה) (מנהל 785) שגיאת 422 של בדיקת הקלט — אותו הסבר שדה-שדה גם ב-`/ui` (היום «הבקשה נכשלה (שגיאה 422)»); צילום 390.
 - [x] ✅ (גבי עיצוב 12.12: `_UNSUB_EN_FOOTER` בשלושת עמודי /u אחרי הפוטר העברי, נוסח משפט מדויק; N1 — כותרת «הפסקת תזכורות · Stop reminders»; ה-xfail הוסר; /p ללא שינוי; צילומים מחודשים) 🟡 **(משפט 12.12 · G1) `/u` — אזהרת «הקישור אישי — אל תעבירו אותו» בעברית בלבד** (`app/main.py:1820–1821`, פוטר `_PAGE` המשותף עם /p). תיקון: ב-`_unsub_page` (`app/main.py:204–206`) להוסיף `<p class="f" lang="en" dir="ltr">Automated message on behalf of the business. This link is personal — do not forward it.</p>`. xfail strict: `tests/test_legal_unsub_bilingual.py::test_s4_point6_personal_link_warning_also_in_english`. ℹ️ N1: `title` (`main.py:206`) ⇒ «הפסקת תזכורות · Stop reminders». `team/legal-review-u-bilingual-2026-12-12.md`.
 - [x] ✅ (גבי עיצוב 12.12, ה«הבא» של מנהל 789 ל-frontend) `/app/`: מקום שמציג `send_unknown` בלי `send_not_sent` — **אין**: תא «נשלחו» (`cutSentCell`) וכרטיס «שליחה נקטעה» (`cutNotSent`) כבר מכבדים; /app/ מושך רק `pending_approval`. ננעל ב-`web/tests/send-not-sent.check.ts` (4). תוך כדי: «אינפורו» נוסף לסריקת שמות הספקים בממשק.
 - [x] ✅ (Grok 12.12, גבי עיצוב) דף ההסרה `/u/`: הקטע האנגלי לפי הנוסח המחייב של משפט (`team/legal-decision-en-templates-2026-12-12.md` §4, 8 סעיפים) — `tests/test_design_unsub_legal_wording.py` (8) + e2e `u-bilingual.mjs`; צילומי 390 ב-`docs/screens/design-u-bilingual-*` **לבדיקת legal**. אימות חוזר: שמות ספקי SMS (03d3a268) 0 · «תאריך תשלום» ב-CSV (3a8f8b1a) ✓, צילומי 390.
