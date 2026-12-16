@@ -5049,11 +5049,41 @@ _SOFT_NO_CONTACT_608_HE = (
       r"(?:פונימ|פונה|כותבימ|כותב|שולחימ|שולח|מתקשרימ|מתקשר|מטרידימ|מטריד)\s+(?:\w+\s+)?" + _NC_ME_HE + r"(?![\w])"
 )
 
+# מבקר 610 (GGGGGGGGGGGGGG): תלונה שבה **ההודעות עצמן הן הנושא** או ביטוי «נמאס» באנגלית — «I'm sick of these texts»,
+# «fed up with these reminders», «enough with the messages already», «your messages are annoying», «ההודעות שלכם
+# מציקות לי», «אתם מציפים אותי בהודעות». שלוש הרכבות: [נמאס / די] + [הודעות], [הודעות] + [תואר מטרד], [הצפה] + [אותי].
+# הנושא חייב להיות שם-עצם של הודעה (או פנייה אליי) — «tired of your excuses», «the amount is ridiculous» לא נוגעים;
+# שלילה («not annoying», «לא מציקות») לא נתפסת. התוצאה כמו 606 / 608: השהיה בלי מועד + כרטיס, לא הסרה.
+_NC_DET_610_EN = (r"(?:(?:all|of|these|those|your|the|this|that|constant|endless|daily|nonstop|non-stop|damn|stupid|bloody|payment)"
+                  r"\s+){0,4}")
+_NC_NUIS_610_EN = (
+    r"(?:annoying|irritating|bothersome|bothering\s+(?:me|us)|harassing|harassment|intrusive|excessive|overwhelming|ridiculous"
+    r"|exhausting|stressing\s+(?:me|us)|stressful|a\s+nuisance|a\s+pain|too\s+(?:much|many|frequent)|out\s+of\s+(?:control|hand)"
+    r"|getting\s+(?:old|annoying|ridiculous|out\s+of\s+hand)|driving\s+(?:me|us)\s+(?:crazy|nuts|mad|insane|up\s+the\s+wall))")
+_SOFT_NO_CONTACT_610 = (
+    r"\b(?:(?:sick|tired|weary)(?:\s+and\s+tired)?\s+of|fed\s+up\s+(?:with|of|by)|had\s+enough\s+of|had\s+it\s+with"
+    r"|(?<!not\s)(?<!n't\s)enough\s+(?:already\s+)?(?:with|of))\s+"
+    r"(?:(?:" + _NC_DET_610_EN + _NC_MSGS_EN + r"\b)|(?:(?:you|u|guys|y'?all|all|always|constantly)\s+){0,3}" + _NC_TARGET_608_EN + r")"
+    + r"|\b(?:these|those|your|the|all\s+(?:these|those|your|the))\s+(?:(?:constant|endless|daily|payment)\s+){0,2}" + _NC_MSGS_EN
+    + r"\s+(?:are|r|is|have\s+(?:become|been|gotten)|has\s+(?:become|been|gotten)|keep\s+being|got|became)\s+(?!not\b|n't\b|never\b)"
+      r"(?:(?:so|really|very|just|super|quite|pretty|way|becoming|getting|kind\s+of|kinda|a\s+bit|bit|extremely|incredibly|"
+      r"honestly|frankly|seriously)\s+){0,3}" + _NC_NUIS_610_EN + r"(?![\w])"
+    + r"|\b(?:flood|bombard|swamp|inundat|overwhelm|drown)\w*\s+(?:me|us)\s+(?:with|in)\b"
+)
+_NC_NUIS_610_HE = r"(?:מציק|מעצבנ|מטריד|מפריע|מעיק|מלחיצ|משגע|מוגזמ|מיותר|מתיש|מעייפ|מציפ|מייגע)\w*"
+_SOFT_NO_CONTACT_610_HE = (
+    r"(?<![\w])(?:כל\s+)?ה" + _NC_MSGS_HE + r"\s+(?:(?:שלכמ|שלכנ|שלכ|האלה|האלו|הללו|האלה\s+שלכמ)\s+)?"
+    r"(?!לא\s|אינ)(?:(?:כבר|ממש|מאוד|מאד|פשוט|כל\s+ככ|נורא|קצת|די|באמת|כל\s+הזמנ)\s+){0,3}" + _NC_NUIS_610_HE + r"(?![\w])"
+    + r"|(?<![\w])(?:מציפ|מפציצ|מפגיז|מטביע|מפוצצ)\w*\s+(?:אותי|אותנו|לי|לנו)\s+(?:(?:כל\s+הזמנ|כבר|שוב)\s+)?"
+      r"(?:ב|עמ\s+(?:ה)?)" + _NC_MSGS_HE + r"(?![\w])"
+)
+
 
 def _soft_no_contact(t: str) -> bool:
-    """בקשה מסויגת שלא יפנו אליי: רשימת הכרעת Grok, ההרכבה המבנית של מבקר 606, או הווה / תלונה (מבקר 608)."""
+    """בקשה מסויגת שלא יפנו אליי: רשימת הכרעת Grok, ההרכבה המבנית של מבקר 606, הווה / תלונה (מבקר 608), או תלונה על ההודעות עצמן (מבקר 610)."""
     return bool(_s(_SOFT_NO_CONTACT, t) or _s(_SOFT_NO_CONTACT_606, t) or _s(_SOFT_NO_CONTACT_606_HE, t)
-                or _s(_SOFT_NO_CONTACT_608, t) or _s(_SOFT_NO_CONTACT_608_HE, t))
+                or _s(_SOFT_NO_CONTACT_608, t) or _s(_SOFT_NO_CONTACT_608_HE, t)
+                or _s(_SOFT_NO_CONTACT_610, t) or _s(_SOFT_NO_CONTACT_610_HE, t))
 
 
 def _third_party_contact(t: str) -> bool:

@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGG: תלונה על ההודעות — כרטיס בלי השהיה")
 @pytest.mark.parametrize("text", MISSED)
 def test_fed_up_with_messages_stops_reminders(text):
     d = _d(text)
@@ -37,7 +36,6 @@ def test_control_608_variants_pause(text):
     assert _d(text).stop == Stop.PAUSE
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGG: מקצה לקצה — paused_reason ריק, לא הוסר")
 @pytest.mark.parametrize("text", ["I'm sick of these texts", "ההודעות שלכם מציקות לי"])
 def test_end_to_end_stopped(svc, text):
     svc.sync()
