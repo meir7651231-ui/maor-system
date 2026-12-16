@@ -6548,6 +6548,56 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
     return _unread_before_question_607(folded, ctx) or _unread_after_question_609(folded, ctx)
 
 
+# מבקר 617 (NNNNNNNNNNNNNN 🔴): השער ספר רק חלק שלבדו UNKNOWN. חלק שלבדו DISTRESS + URGENT («I'm depressed»,
+# «I can't take it anymore», «אני לא יכולה יותר» — תבניות שמזוהות רק כמשפט שלם, כדי לא לבלוע «לא יכול יותר מ-300»)
+# לא נספר ⇒ «I'm depressed, how do I pay?» יצא how_to_pay נקי, בלי כרטיס ובלי התראה דחופה. עכשיו: חלק שלבדו
+# מצוקה דחופה מכריע את ההודעה כולה — אותה החלטה כמו למצוקה לבדה (השהיה + דחוף + «לא לדבר על כסף»), עם שאלת התשלום
+# ככוונה משנית, כמו «אני בדיכאון, כמה אני חייבת?». החלקים = אותם חיתוכים של השער (משפטים, פסוקיות, רישא לפני מילת
+# שאלה, זנב אחרי פתיחת משפט בגוף ראשון), עד _MAX_PARTS_614 חלקים שונים; הזיכרון של 613 משותף ⇒ בלי קריאות כפולות.
+# רק מחמיר: רץ רק כשההודעה כולה יצאה שאלת תשלום נקייה. מוגבל ל-DISTRESS — שאר הכוונות המגינות לא נבדקו כאן.
+DISTRESS_PART_TAG_617 = "distress_part"
+
+
+def _gate_parts_617(folded: str) -> list[str]:
+    parts = [x.strip() for x in _SENT_SPLIT_605.split(folded) if x and x.strip()]
+    parts += [x.strip() for x in _CLAUSE_SPLIT_607.split(folded) if x and x.strip()]
+    for m in list(_Q_OPEN_607.finditer(folded))[:4]:
+        parts.append(folded[:m.start()].strip(" ,;:-\u2013\u2014"))
+    for m in list(_STMT_OPEN_609.finditer(folded))[:4]:
+        parts.append(folded[m.start():].strip(" ,;:.!?-\u2013\u2014"))
+    full = folded.strip()
+    return [x for x in dict.fromkeys(parts) if x and x != full and re.search(r"\w", x)][:_MAX_PARTS_614]
+
+
+# «I cant take this anymore, the app keeps crashing, how do I pay?» (מלכודת של מבקר 111): «לא יכול יותר» / «can't take
+# it anymore» בלי מילת מצוקה מפורשת הוא דו-משמעי — משפט נוסף בהודעה יכול להסביר שמדובר בתסכול מהאפליקציה.
+# לכן: מילה מפורשת (דיכאון / מצוקה / depressed / distress) מכריעה תמיד; ניסוח דו-משמעי מכריע רק כשכל שאר ההודעה היא
+# שאלת תשלום נקייה. אחרת לא מתעלמים: כרטיס רגיל לבעל העסק עם הציטוט (לעולם לא פחות מכרטיס).
+_EXPLICIT_DISTRESS_617 = re.compile(r"דיכאו[ןנ]|מצוקה|depress|distress", re.I)
+
+
+def _rest_is_clean_question_617(folded: str, part: str, ctx: Context) -> bool:
+    rest = folded.replace(part, " ", 1).strip(" ,;:.!?-\u2013\u2014\n")
+    if not re.search(r"\w", rest):
+        return True
+    q = _solo_613(rest, ctx)
+    return q.intent == Intent.HOW_TO_PAY and q.escalate == Escalation.NONE and not _unread_sentences_605(rest, ctx)
+
+
+def _distress_part_617(text: str, ctx: Context) -> tuple[Decision | None, str | None]:
+    """(החלטת המצוקה שמכריעה, None) · (None, ציטוט דו-משמעי שמקבל כרטיס רגיל) · (None, None)."""
+    folded = _fold(text or "")
+    ambiguous = None
+    for x in _gate_parts_617(folded):
+        solo = _solo_613(x, ctx)
+        if solo.intent != Intent.DISTRESS or solo.escalate != Escalation.URGENT:
+            continue
+        if _EXPLICIT_DISTRESS_617.search(x) or _rest_is_clean_question_617(folded, x, ctx):
+            return solo, None
+        ambiguous = ambiguous or x
+    return None, ambiguous
+
+
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent != Intent.HOW_TO_PAY or d.escalate != Escalation.NONE or d.stop != Stop.NONE or d.secondary:
         return d
@@ -6555,9 +6605,15 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
         return d    # בדיקת חלק מתוך השער עצמו: לא מריצים אותו שוב (מבקר 613)
     token = _GATE_MEMO_613.set({})
     try:
-        unread = _unread_sentences_605(text, ctx)
+        distress, ambiguous = _distress_part_617(text, ctx)
+        unread = [] if distress is not None else _unread_sentences_605(text, ctx)
+        if ambiguous and unread != [_TOO_MANY_614] and ambiguous not in unread:
+            unread = [ambiguous, *unread]
     finally:
         _GATE_MEMO_613.reset(token)
+    if distress is not None:
+        return replace(distress, secondary=tuple(dict.fromkeys(distress.secondary + (Intent.HOW_TO_PAY,))),
+                       auto_send=False, tags=tuple(dict.fromkeys(distress.tags + (DISTRESS_PART_TAG_617,))))
     if not unread:
         return d
     if unread == [_TOO_MANY_614]:

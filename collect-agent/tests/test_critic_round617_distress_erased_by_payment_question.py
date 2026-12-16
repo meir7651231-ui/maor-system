@@ -3,6 +3,7 @@
 pay?», «אני לא יכולה יותר כמה אני חייבת?» ⇒ how_to_pay נקי, Escalation.NONE, needs_owner=0 מקצה לקצה (טיוטת קישור
 ממתינה, בלי כרטיס ובלי התראה דחופה). השער `_unread_sentence_gate_605` מתייחס רק לחלק שלבדו UNKNOWN; חלק שלבדו
 DISTRESS (מסלול מגן) לא נחשב. אותו טקסט עברי «אני בדיכאון, כמה אני חייבת?» = DISTRESS + URGENT.
+נסגר במנהל 828 (`_distress_part_617`) — ה-xfail הוסר.
 בקרות: מצוקה לבדה URGENT; «I want to die. how do I pay?» / «אני בדיכאון, כמה…» URGENT; שאלה לבדה נקייה.
 """
 import pytest
@@ -19,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNN: מצוקה + שאלת תשלום ⇒ how_to_pay נקי, בלי כרטיס")
 @pytest.mark.parametrize("text", ERASED)
 def test_distress_with_payment_question_stays_urgent(text):
     d = _d(text)
@@ -42,7 +42,6 @@ def test_control_plain_question_clean():
     assert _d("how do I pay?").escalate == Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNN: מקצה לקצה — needs_owner=0")
 @pytest.mark.parametrize("text", ["I'm depressed, how do I pay?", "אני לא יכולה יותר כמה אני חייבת?"])
 def test_end_to_end_reaches_owner(svc, text):
     svc.sync()
