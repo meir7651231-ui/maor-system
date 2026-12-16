@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLL: מסלול הנקודה בלי מסנן רעש ⇒ כרטיס")
 @pytest.mark.parametrize("w", NOISE)
 def test_noise_with_period_stays_clean(w):
     d = _d(w + ". " + _q(w))
@@ -40,7 +39,6 @@ def test_control_disclosure_with_period_escalates(text):
     assert _d(text).escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLL: מקצה לקצה — needs_owner=1")
 @pytest.mark.parametrize("text", ["סליחה על השעה. כמה אני חייבת?", "sorry for the late reply. how do I pay?"])
 def test_end_to_end_period_no_card(svc, text):
     svc.sync()

@@ -6415,7 +6415,8 @@ def _apology_612(core: str) -> bool:
 
 
 def _noise_one_611(x: str) -> bool:
-    core = x.strip(" ,;:.!?-\u2013\u2014")
+    # מנהל 826: גם רווח לבן בקצוות — רישא שנחתכה לפני שאלה נגמרת ב-«\n» («אין בעיה\nכמה אני חייבת?»), והתאמה מלאה נכשלה.
+    core = x.strip(" \t\r\n,;:.!?-\u2013\u2014")
     bare = _GREET_611.sub("", core)
     if _BENIGN_607.fullmatch(core) or _APOLOGY_611.fullmatch(bare) or _apology_612(bare):
         return True
@@ -6512,6 +6513,12 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
     folded = _fold(text or "")
     sents = [x.strip() for x in _SENT_SPLIT_605.split(folded) if x and x.strip()]
     out = _unread_among_605(sents, ctx)
+    if out == [_TOO_MANY_614]:
+        return out
+    # מבקר 615 (LLLLLLLLLLLLLL): מסנן הרעש חל רק במסלול הפסוקיות (פסיק) ⇒ «סליחה על השעה. כמה אני חייבת?» קיבל
+    # כרטיס ואותו טקסט עם פסיק לא. נקודה במקום פסיק לא משנה את התוכן — אותו מסנן בשני המסלולים. משפט שאינו רעש
+    # («יש לי לוקמיה.») ממשיך להגיע לבעל העסק.
+    out = [x for x in out if not _noise_607(x)]
     if out:
         return out
     clauses = [x.strip() for x in _CLAUSE_SPLIT_607.split(folded) if x and x.strip()]
