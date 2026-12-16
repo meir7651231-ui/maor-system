@@ -86,3 +86,28 @@ def test_contact_stopped_true_on_opt_out_and_on_promise_pause():
 def test_contact_stopped_false_when_nothing_changed():
     assert _flow("מה שלומכם", {"contact_stopped": ["4417"]})
     assert _flow("מה שלומכם", {"contact_not_stopped": ["4417"]}) == []
+
+
+# גבי בדיקות 16.12 (סט #33b): צעד sent_out — הודעה יוצאת אמיתית בטבלה, כך שהגנת-ההד (`_drop_own_echo`) נבדקת
+_EN33B = ("Avi Plumbing: Hi Ronit, friendly reminder - invoice 4417 for 850 ILS is still open. "
+          "Pay online: https://pay.example/r7 Reply STOP to opt out.")
+
+
+def _echo_flow(with_sent: bool) -> list[str]:
+    steps = [{"csv": _ROW33, "expect": {"imported": 1}}]
+    if with_sent:
+        steps.append({"sent_out": {"customer": "רונית לוי", "body": _EN33B}, "expect": {"ok": True}})
+    steps.append({"email_in": {"from": "ronit@example.org", "text": "ok thanks\n\n" + _EN33B},
+                  "expect": {"opted_out": {"רונית לוי": False}}})
+    fails, _notes = run_flow({"id": "t", "steps": steps})
+    return fails
+
+
+def test_sent_out_feeds_echo_guard():
+    assert _echo_flow(with_sent=True) == []   # ההד מזוהה ⇒ «ok thanks» לא מסיר
+
+
+def test_sent_out_unknown_customer_is_not_ok():
+    bad = {"sent_out": {"customer": "אין כזו", "body": "x"}, "expect": {"ok": True}}
+    fails, _ = run_flow({"id": "t", "steps": [{"csv": _ROW33, "expect": {"imported": 1}}, bad]})
+    assert fails

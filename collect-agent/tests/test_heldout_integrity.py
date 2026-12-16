@@ -108,6 +108,9 @@ SEALED = {
     # נחתם מראש (לפני התיקונים) — מדידה חוזרת של c-mixed / BBBBBBBBBBBBBB / «אל תפנו אליי»⇒השהיה
     "external-2026-12-15-qa33-csvflows.jsonl": ("גבי בדיקות", "(this)",
                                                 "da702342f7355d522e25e70ef4f35a8472b6d5044277e6bf9186aa89c2839acc"),
+    # משלים ל-#33 (נחתם מראש): q32-a-noheader + MMMMMMMMMMMMMM (חתימות מייל / שורות סודיות)
+    "external-2026-12-16-qa33b-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                 "4bf353f6516b03b75ea6667e7e94bff96c4f9da78b5503b6882e972b6540d536"),
 }
 
 

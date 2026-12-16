@@ -185,6 +185,14 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
                 out = svc._email_webhook(m["from"], m["text"], m.get("message_id", f"qa-{flow.get('id', 'x')}-{i}"),
                                          subject=m.get("subject", ""))
                 notes.append(f"{tag} email_in ⇒ intent={out.get('intent')} stop={out.get('stop')}")
+            elif "sent_out" in st:   # גבי בדיקות 16.12 (#33b): יוצאת שכבר «נשלחה» ללקוח (לפי שם), להגנת-ההד
+                m = st["sent_out"]
+                c = svc.db.one("SELECT id FROM customers WHERE name=? ORDER BY id LIMIT 1", (m["customer"],))
+                if c:
+                    svc.db.x("INSERT INTO messages(customer_id,direction,channel,body,created_at) VALUES(?,?,?,?,?)",
+                             (c["id"], "out", m.get("channel", "email"), m["body"],
+                              m.get("at", "2026-11-01T09:00:00")))
+                out = {"ok": bool(c)}
             elif "decide_promise" in st:   # הכרעת בעל העסק על מועד-הבטחה מעבר ל-14 יום, ללקוח לפי שם
                 d = st["decide_promise"]
                 c = svc.db.one("SELECT id FROM customers WHERE name=? ORDER BY id LIMIT 1", (d["customer"],))
