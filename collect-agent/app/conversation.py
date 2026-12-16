@@ -1703,6 +1703,23 @@ _extend(Intent.HOW_TO_PAY,
         r"^\W*(?:אני\s+|אנחנו\s+)?(?:רוצה|רוצים|רוצָה|מעוניינ\w*|מבקש\w*)\s+(?:ל)?שלם(?:\s+(?:את\s+)?(?:זה|החוב|החשבונית|הכל|הכול))?"
         r"(?:\W+(?:איכ|איך|תודה|בבקשה))?\W*$",
         r"^\W*i\s+(?:want|wanna|would\s+like|'d\s+like)\s+to\s+pay(?:\s+(?:it|this|the\s+bill|now|today))?(?:\W+(?:how|thanks|please))?\W*$")
+# מנהל 833 (מבקר 622 · SSSSSSSSSSSSSS 🟠): רצון / מוכנות לשלם עם מילה נוספת — «אני רוצה לשלם עכשיו», «…בכרטיס»,
+# «אני מוכנה לשלם», «בא לי לשלם», «אני רוצה לסגור את החוב», «I'm ready to pay», «I want to settle the debt» — היו UNKNOWN
+# וטיוטה ריקה, בעוד «אני רוצה לשלם» / «I want to pay now» / «…by card» כבר קיבלו קישור. ההודעה כולה חייבת להיות
+# ההצהרה (עוגן מלא): «מוכנה לשלם חצי», «רוצה לשלם מחר», «…במזומן», «לסגור את החשבון» לא נתפסים. אמצעי תשלום — רק
+# כרטיס / אשראי (מה שהקישור מציע); מזומן / צ׳ק / העברה נשארים אצל בעל העסק (BACKLOG 832).
+_READY_PAY_TAIL_833 = (r"(?:\s+(?:עכשיו|כעת|מיד|מייד|כבר))?(?:\s+ב(?:כרטיס(?:\s+(?:ה)?אשראי)?|אשראי))?"
+                       r"(?:\s+(?:עכשיו|כעת|מיד|מייד))?(?:\W+(?:איכ|איך|תודה|בבקשה))?\W*$")
+_extend(Intent.HOW_TO_PAY,
+        r"^\W*(?:אני\s+|אנחנו\s+)?(?:(?:רוצה|רוצים|רוצות|מעוניינ\w*|מבקש\w*|מוכן|מוכנה|מוכנים|מוכנות)|בא\s+(?:לי|לנו))"
+        r"\s+(?:(?:ל)?שלם(?:\s+(?:את\s+)?(?:זה|החוב|החשבונית|הכל|הכול))?"
+        r"|(?:ל)?(?:סגור|הסדיר)\s+(?:את\s+)?(?:זה|החוב|החשבונית))" + _READY_PAY_TAIL_833,
+        r"^\W*(?:i\s*(?:'|’)?\s*a?m|i\s+am|we\s*(?:'|’)?\s*re|we\s+are)\s+ready\s+to\s+(?:pay|settle)"
+        r"(?:\s+(?:up|it|this|the\s+(?:bill|debt|invoice|balance)|my\s+(?:bill|debt|invoice|balance)))?"
+        r"(?:\s+(?:now|right\s+now))?(?:\s+(?:by|with)\s+(?:credit\s+)?card)?(?:\W+(?:how|thanks|please))?\W*$",
+        r"^\W*i(?:\s+(?:want|wanna|would\s+like)|\s*(?:'|’)?\s*d\s+like)\s+to\s+(?:pay|settle)"
+        r"(?:\s+(?:up|it|this|the\s+(?:bill|debt|invoice|balance)|my\s+(?:bill|debt|invoice|balance)))?"
+        r"(?:\s+(?:now|right\s+now))?(?:\s+(?:by|with)\s+(?:credit\s+)?card)?(?:\W+(?:how|thanks|please))?\W*$")
 # מבקר 551 (AAAAAAAAAAAA): שאלת-יתרה בניסוח טבעי ⇒ HOW_TO_PAY (תשובה עם הסכום), לא «לא זיהיתי»
 _extend(Intent.HOW_TO_PAY,
         r"כמה\s+(?:עוד\s+)?(?:נשאר|נותר)\s+(?:לי\s+|לנו\s+)?(?:עוד\s+)?(?:לשלם|לתשלום)(?![\w])",

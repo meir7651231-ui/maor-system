@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSS: רצון/מוכנות לשלם ⇒ UNKNOWN, בלי קישור")
 @pytest.mark.parametrize("text", READY)
 def test_ready_to_pay_is_how_to_pay(text):
     assert _d(text).intent == Intent.HOW_TO_PAY
@@ -35,7 +34,6 @@ def _draft(svc, text):
     return svc.db.one("SELECT status, body FROM drafts LIMIT 1")
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSS: מקצה לקצה — טיוטה ריקה needs_owner במקום קישור")
 @pytest.mark.parametrize("text", ["אני רוצה לשלם עכשיו", "I'm ready to pay"])
 def test_end_to_end_link_draft(svc, text):
     assert _draft(svc, text)["status"] == "pending_approval"
