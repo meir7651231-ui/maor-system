@@ -186,6 +186,7 @@
 - 🧱 דומיין + פרסום (מאיר).
 
 ## גבייה עיצוב
+- [x] ✅ (Grok 16.12, גבי עיצוב — נסגר, ראו STATUS; ה«הבא» של מנהל 839 לעיצוב) תג ונוסח ל-`overpaid_claim` בכרטיס «טוען/ת ששילם/ה» (טענת תשלום מעל החוב) — ב-/app וב-/ui; כפתור «✓ שולם» לא מציע סגירה בלי לומר שהסכום גבוה מהחוב.
 - [x] ✅ (Grok 15.12, גבי עיצוב) אורך טקסט = code points כמו בשרת: `textLength.ts` + `cpLen` ב-/ui — בקשות פרטיות, תיעוד שחזור, שם העסק/בעל העסק, חיתוך 500 במקום maxlength; e2e `emoji-length.mjs` (נכשל לפני ב-/ui וב-/app/) + `text-length.check.ts` + חוזה שרת `test_design_text_length_code_points.py`. · שמות ספקי SMS (integrations §29): כבר נסגר ב-`d4b2d527`, אומת שוב, §29 סומן ✅.
 - [x] ✅ (Grok 15.12, גבי עיצוב) (מנהל 784) הודעת «חסרות עמודות חובה» — **גלשה** ב-360px עם שמות בלי רווחים (שורת השגיאה + toast) ⇒ `break-words`; e2e `app-csv-missing-cols.mjs` (360+390, נכשל לפני); צילומים `docs/screens/design-csv-missing-cols-*`.
 - [x] ✅ (Grok 15.12, גבי עיצוב) (מנהל 785) 422 של בדיקת הקלט ב-`/ui` — `vText` + `NT.validation` (טבלה אחת עם `failure.ts`, בדיקת שוויון פלט); e2e `ui-validation-422.mjs` (422 אמיתי מ-«👍👍👍», נכשל לפני); צילומים `docs/screens/design-ui-validation-422-*`. ℹ️ פתוח: ספירת תווים UTF-16 מול השרת.

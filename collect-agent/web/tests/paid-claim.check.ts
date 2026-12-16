@@ -28,6 +28,47 @@ test('הגנת-מקור: הכרטיס מציג תווית+הערה ומעביר 
   assert.match(src, /const foreign = isForeignPaid\(d\)/);
   assert.match(src, /data-testid="draft-foreign"/);
   assert.match(src, /data-testid="draft-foreign-note"/);
-  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} \/>/);
-  assert.match(src, /armLabel\(i\.number, foreign\)/);
+  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} /);
+  assert.match(src, /armLabel\(i\.number, foreign/);
+});
+
+// גבי עיצוב 16.12 (מנהל 839 א): «שילמתי 2400» על 1,200 ₪ — הכרטיס היה זהה לתשלום מדויק והכפתור הציע לסגור.
+import { isOverPaid, OVER_TAG, PAID_HEAD_OVER } from '../src/lib/paidClaim.ts';
+import { cardBadges, OVER_TAG as BADGE_OVER_TAG } from '../src/lib/cardTags.ts';
+
+test('839: isOverPaid רק על התג; חסר/null ⇒ false', () => {
+  assert.equal(OVER_TAG, BADGE_OVER_TAG);
+  assert.equal(isOverPaid({ tags: [OVER_TAG] }), true);
+  assert.equal(isOverPaid({ tags: ['partial'] }), false);
+  assert.equal(isOverPaid({}), false);
+  assert.equal(isOverPaid({ tags: null }), false);
+});
+
+test('839: כותרת וחימוש אומרים «סכום החשבונית בלבד»; בלי התג — ביט-זהה', () => {
+  assert.equal(paidClaimHead(false, true), PAID_HEAD_OVER);
+  assert.match(PAID_HEAD_OVER, /גבוה מהחוב/);
+  assert.match(PAID_HEAD_OVER, /רק את סכום החשבונית/);
+  assert.equal(armLabel('1001', false, true), 'לאשר: #1001 שולם — סכום החשבונית בלבד?');
+  assert.equal(paidClaimHead(false, false), PAID_HEAD);
+  assert.equal(armLabel('1001', false, false), 'לאשר: #1001 שולם?');
+  assert.match(paidClaimHead(true, true), /אחרי ההמרה/);   // מטבע זר קודם
+});
+
+test('839: צ׳יפ ⚠️ warn בכרטיס (טבלה משותפת ל-/ui)', () => {
+  const [b] = cardBadges({ tags: [OVER_TAG] });
+  assert.equal(b.tone, 'warn');
+  assert.match(b.label, /^⚠️ סכום גבוה מהחוב$/);
+  assert.match(b.title, /בדקו בבנק/);
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /"tag":"overpaid_claim","label":"⚠️ סכום גבוה מהחוב"/);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  assert.match(py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1], /"overpaid_claim"/);
+});
+
+test('839 הגנת-מקור: הכרטיס מעביר over לאזור הסימון', () => {
+  const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
+  assert.match(src, /const over = isOverPaid\(d\)/);
+  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} \/>/);
+  assert.match(src, /paidClaimHead\(foreign, over\)/);
+  assert.match(src, /armLabel\(i\.number, foreign, over\)/);
 });

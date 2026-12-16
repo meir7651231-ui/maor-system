@@ -9,12 +9,23 @@ export const FOREIGN_NOTE =
 export const PAID_HEAD = 'בדקת והכסף נכנס? סמנו «שולם» — החשבונית נסגרת והתזכורות שלה מתבטלות.';
 export const PAID_HEAD_FOREIGN = 'נכנס הסכום המלא אחרי ההמרה? רק אז סמנו «שולם» — החשבונית נסגרת והתזכורות שלה מתבטלות.';
 
+/** גבי עיצוב 16.12 (מנהל 839 א): הלקוח נקב בסכום מעל החוב ⇒ הכותרת והחימוש אומרים שהסימון סוגר את סכום
+ *  החשבונית בלבד, לא את מה שנכתב. */
+export const OVER_TAG = 'overpaid_claim';
+export const PAID_HEAD_OVER = 'הלקוח/ה כתב/ה סכום גבוה מהחוב. בדקו בבנק כמה נכנס: «שולם» סוגר רק את סכום החשבונית — עודף או תשלום על חוב אחר מטפלים בנפרד.';
+
+export const isOverPaid = (d: { tags?: readonly string[] | null }): boolean =>
+  Array.isArray(d.tags) && d.tags.includes(OVER_TAG);
+
 export const isForeignPaid = (d: { tags?: readonly string[] | null }): boolean =>
   Array.isArray(d.tags) && d.tags.includes(FOREIGN_TAG);
 
-/** כותרת אזור הסימון: מטבע זר ⇒ «הסכום המלא אחרי ההמרה», אחרת הנוסח הקיים (ביט-זהה). */
-export const paidClaimHead = (foreign: boolean): string => (foreign ? PAID_HEAD_FOREIGN : PAID_HEAD);
+/** כותרת אזור הסימון: מטבע זר ⇒ «הסכום המלא אחרי ההמרה»; סכום מעל החוב ⇒ «סוגר רק את סכום החשבונית»;
+ *  אחרת הנוסח הקיים (ביט-זהה). מטבע זר קודם — שני התגים לא נוצרים יחד במנוע, אבל ההמרה היא הבדיקה הראשונה. */
+export const paidClaimHead = (foreign: boolean, over = false): string =>
+  (foreign ? PAID_HEAD_FOREIGN : over ? PAID_HEAD_OVER : PAID_HEAD);
 
 /** תווית הכפתור בשלב החימוש: מטבע זר ⇒ מזכירים שהסכום שנכתב אינו מטבע החוב. */
-export const armLabel = (number: string, foreign: boolean): string =>
-  foreign ? `לאשר: #${number} שולם במלואו (אחרי המרה)?` : `לאשר: #${number} שולם?`;
+export const armLabel = (number: string, foreign: boolean, over = false): string =>
+  foreign ? `לאשר: #${number} שולם במלואו (אחרי המרה)?`
+    : over ? `לאשר: #${number} שולם — סכום החשבונית בלבד?` : `לאשר: #${number} שולם?`;
