@@ -322,7 +322,12 @@ _NEVER_SENT_825 = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, 
 def transport_maybe_sent(exc: BaseException) -> bool:
     """מנהל 825: כשל תעבורה ⇒ האם ייתכן שהספק קיבל את הבקשה. רק כשל שקדם לכתיבת הבקשה הוא «ודאי לא נשלח»;
     כל השאר (ReadTimeout, WriteTimeout, ReadError, WriteError, RemoteProtocolError, CloseError, סוג לא מוכר)
-    עמום ⇒ True. ברירת המחדל לסוג חדש היא True: עדיף «ייתכן שיצאה» משליחה כפולה."""
+    עמום ⇒ True. ברירת המחדל לסוג חדש היא True: עדיף «ייתכן שיצאה» משליחה כפולה.
+
+    הכרעה (המשך 825, גבי חיבורים 16.12): WriteError / WriteTimeout / LocalProtocolError נשארים «ייתכן שיצאה».
+    WriteTimeout/WriteError יכולים לקרות בכתיבת הנתח האחרון, אחרי שכל הבקשה כבר במאגר ה-TCP של השרת (או
+    כשהשרת ענה וסגר מוקדם); LocalProtocolError של h11 נזרק גם באמצע הגוף (אי-התאמת Content-Length), אחרי
+    שהכותרות יצאו. הסיווג ההפוך היה גורם לגיבוי לשלוח שוב ⇒ SMS כפול לחייב — גרוע מעיכוב + כרטיס לבעלים."""
     return not isinstance(exc, _NEVER_SENT_825)
 
 
