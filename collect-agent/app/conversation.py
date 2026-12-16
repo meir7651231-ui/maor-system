@@ -934,7 +934,11 @@ CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders �
 _PASSIVE_IDEATION_618 = (
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were)\s+(?:just\s+|already\s+)?dead\b",
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:could|would)\s+(?:just\s+)?die\b",
-    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were|had)\s+never\s+(?:been\s+)?born\b",
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?(?:i\s+(?:was|were|had)|i['’]?d)\s+never\s+(?:been\s+)?born\b",
+    # מנהל 832 (מבקר 620 · QQQQQQQQQQQQQQ 🔴, החלק שאינו הגזמה): אותה משאלה בשלילה — «I wish I wasn't alive»,
+    # «I wish I didn't exist», «I wish I'd never been born», «הלוואי שלא הייתי חיה / בחיים / קיימת». לא «…חיה בדירה הזו».
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:(?:was|were)\s*n[o'’]?t|(?:was|were)\s+not)\s+(?:even\s+)?alive\b(?!\s+(?:to|in|on|at|for|when|during)\b)",
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:did\s*n[o'’]?t|did\s+not)\s+(?:even\s+)?exist\b(?!\s+(?:to|in|on|at|for)\b)",
     r"\b(?:i'?d|i\s+would)\s+rather\s+be\s+dead\b(?!\s+than\b)",
     r"\bnothing\s+(?:left\s+)?to\s+live\s+for\b",
     r"\bno\s+(?:will|strength|desire|energy)\s+(?:left\s+)?to\s+(?:live|go\s+on\s+living|keep\s+living)\b",
@@ -945,6 +949,7 @@ _PASSIVE_IDEATION_618 = (
     r"הלוו?אי\s+(?:ו|ש)?הייתי\s+מתה?(?![\w])(?!\s+(?:על|מצחוק|מבושה|מכעס|מרוב))",
     r"הלוו?אי\s+(?:ו|ש)?אמות(?![\w])(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))",
     r"הלוו?אי\s+(?:ו|ש)?לא\s+(?:הייתי\s+)?(?:נולדתי|נולדת|נולד)(?![\w])",
+    r"הלוו?אי\s+(?:ו|ש)?לא\s+הייתי\s+(?:חיה?|בחיימ|קיימת?)(?![\w])(?!\s+(?:ב[א-ת]|פה|כאנ|עמ|ליד|אצל))",
     r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?(?:למות|להיות\s+מתה?)(?![\w])(?!\s+(?:מאשר|מ[א-ת]|ולא|על|מצחוק))",
 )
 _SUICIDE_RISK = (
@@ -1423,7 +1428,13 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:בתחילת|בסוף|באמצע) (?:ה)?חודש", r"\bwill pay\b",
         # מנהל 256 (q10-06): «עדיף לי בעצם לשלם הכל לחודש הבא» ⇒ unknown
         r"(?:עדיף|נוח|מעדיף|מעדיפה|מעדיפים)\s+(?:לי\s+|לנו\s+)?(?:(?:בעצם|יותר|כבר|רק)\s+)?לשלם(?:\s+(?:את\s+)?(?:הכל|הכול|הכל ביחד|בבת אחת|הכול ביחד))?\s+(?:ב|ל|עד|אחרי|בעוד|תוך)"
-        r"(?!-?\s*(?:\d+\s+|[א-ת]+\s+)?תשלומים)",   # «מעדיף לשלם בתשלומים» = פריסה, לא הבטחה (xq27)
+        r"(?!-?\s*(?:\d+\s+|[א-ת]+\s+)?תשלומים)"   # «מעדיף לשלם בתשלומים» = פריסה, לא הבטחה (xq27)
+        # מנהל 832 (מבקר 621 · RRRRRRRRRRRRRR 🟠): «עדיף לי לשלם בכרטיס / בביט / במזומן» = העדפת אמצעי תשלום, לא הבטחה —
+        # היתה PROMISE בלי מועד + השהיה של יומיים. עם מועד בהמשך («…בכרטיס בשבוע הבא») נשארת הבטחה.
+        r"(?!(?<=ב)(?:ה|־|-)?(?:כרטיס|אשראי|ביט|bit|פייבוקס|פיי\s?בוקס|paybox|מזומנ?|מזומן|העברה|צ['׳]?ק|שיק|המחאה|פייפאל|paypal"
+        r"|אפליקציה|טלפונ?|טלפון|קישור|לינק|אתר|אונליינ?|אונליין|אינטרנט|הוראת\s+קבע|apple\s?pay|google\s?pay)(?![א-ת])"
+        r"(?![^\n]{0,40}?(?<![\w])(?:מחר|מחרתיים|היום|הערב|השבוע|החודש|בשבוע|בחודש|שבוע|חודש|בסוף|בתחילת|עד|ביום|ב-?\d+|\d{1,2}[./]\d+"
+        r"|אחרי|בעוד|תוך|ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])))",
         r"(?:זה |הכסף |התשלום )?(?:יהיה )?אצלכם (?:עד|תוך|ב|מחר|השבוע)", r"(?:תוך|בעוד) (?:יומיים|יום|שבוע|שבועיים) (?:זה|הכסף|התשלום)",
         r"תקבלו (?:את )?(?:ה)?(?:כסף|תשלום)",
         # מנהל 251 (qa8): «Sending it today», «he'll drop by with the cash tomorrow», «can we push it a few days?»
@@ -6853,7 +6864,8 @@ _HE_LATN_STRONG = frozenset(
     "cheshbonit heshbonit hachov hahov chov kvar atem shelachem shelcha lachem hodaot hodaa mispar niftar nifteret "
     "baali ishti koach lihyot lichyot yoter achshav machar hayom shavua chodesh nachon yachol yechola tzarich tzricha "
     "mevin mevina yodea yodaat anachnu chayav chayevet hayav hayevet tiktevu tichtevu titkashru lehitkasher letalpen "
-    "haavara ashrai kartis tashlum tashlumim lifnei acharei aval hacheshbonit hakesef tasiru lehasir".split())
+    "haavara ashrai kartis tashlum tashlumim lifnei acharei aval hacheshbonit hakesef tasiru lehasir "
+    "halevai halevay halvai halvay alevai hayiti shehayiti noladti amut".split())   # מנהל 832: «halevai shehayiti meta» לא זוהתה כתעתיק
 _HE_LATN_WEAK = frozenset("ani ata at li lo al od ze zeh ma mi sheli shel yesh ein et im hu hi lama gam ki".split())
 _HE_LATN_STOP = re.compile(
     r"\btafsik[ui]?\b|\blehafsik\b|\bal\s+ti(?:sh|s)l[ea]?(?:ch|kh|h)[ui]?\b|\bal\s+ti(?:ch|kh|k)t[eo]v[ui]?\b"
@@ -6861,7 +6873,10 @@ _HE_LATN_STOP = re.compile(
 _HE_LATN_DISTRESS = re.compile(
     r"\blam(?:u|oo)t\b|\b(?:le)?hit'?a?abed\b|\bhit'?abdut\b|\bmit'?abed(?:et)?\b|\bet'?abed\b"
     r"|\blo\s+rot[sz][ae]h?\s+li(?:ch|kh|h)yot\b|\bein\s+li\s+(?:koa(?:ch|kh|h)|ta'?am|siba)\s+li(?:ch|kh|h)yot\b"
-    r"|\bnim'?as\s+li\s+me\s?ha\s?(?:ch|kh|h)a(?:y|i)+m\b|\blifgoa\s+be\s?atzmi\b|\blasim\s+ketz\b")
+    r"|\bnim'?as\s+li\s+me\s?ha\s?(?:ch|kh|h)a(?:y|i)+m\b|\blifgoa\s+be\s?atzmi\b|\blasim\s+ketz\b"
+    # מנהל 832 (מבקר 620): משאלת-מוות פסיבית בתעתיק — «halevai shehayiti meta», «halevai she'amut», «halevai shelo noladti»
+    r"|\b(?:ha|a)l[e']?va[iy]\s+(?:(?:she|ve)[\s']?)?(?:hayiti\s+meta?|amut|lo\s+(?:hayiti\s+)?nolad(?:e?ti)?"
+    r"|lo\s+hayiti\s+(?:ch|kh|h)a(?:ya?|i))\b")
 _HE_LATN_HINTS = (   # (תבנית, רמז בעברית, דחוף?)
     (re.compile(r"\bor(?:e|ch)[ck]?h?\s?(?:ha)?\s?din\b|\borech\b|\bbeit\s+(?:ha)?mishpat\b|\btvia\b"), "פנייה לעו״ד / משפטית", True),
     (re.compile(r"\bnift(?:ar|era|eret)\b|\bhalach\s+le\s?olamo\b"), "הודעה על פטירה", True),
@@ -8268,7 +8283,9 @@ _CH_SENT_SPLIT = _c(r"(?<=[.!?\n;,])\s*|\s+(?=(?:איך|כמה|מה|where|how|wh
 # שלילה (מטופלת בכללים של סבב 10/806/726) ותיקון פרט אישי (443/688/696) — לא העדפה
 _CH_NOT_PREF_605 = (r"(?<![\w])(?:לא|אל|בלי)(?![\w])|\b(?:no|not|don'?t|do\s+not|never|stop|no\s+more|mas)\b"
                     r"|(?<![\w])(?:שגוי\w*|ישנ\w*|חדש\w*|תתקנו|תעדכנו|לתקנ|לעדכנ|תמחקו|השתנה|התחלף|טעות)(?![\w])"
-                    r"|\b(?:wrong|incorrect|old|new|changed|update|correct|fix|delete)\b")
+                    r"|\b(?:wrong|incorrect|old|new|changed|update|correct|fix|delete)\b"
+                    # מנהל 832: «מעדיפה לשלם בטלפון» = אמצעי תשלום, לא ערוץ פנייה (עד 832 המשפט נקרא כהבטחה ולכן דולג)
+                    r"|(?<![\w])(?:עדיפ|נוח|מעדיפ\w*)\s+(?:לי\s+|לנו\s+)?(?:\w+\s+)?לשלמ(?![\w])")
 _CH_LABEL_605 = {"email": "מייל", "whatsapp": "וואטסאפ", "sms": "SMS", "phone": "טלפון"}
 
 

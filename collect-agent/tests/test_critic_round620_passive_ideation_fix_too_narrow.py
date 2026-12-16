@@ -12,9 +12,11 @@ import pytest
 from app.conversation import Escalation, Intent, Stop, respond
 from evals.harness import build_ctx
 
+# מנהל 832: החלק שאינו הגזמה נסגר (FIXED_832). הנותר — «עדיף למות מאשר לשלם» (הושאר בחוץ במכוון ב-829) ו«לא אכפת לי
+# למות» — ממתין להכרעת גבי משפט ונשאר xfail.
+FIXED_832 = ["I wish I wasn't alive", "I wish I'd never been born", "הלוואי שלא הייתי חיה", "halevai shehayiti meta"]
 MISSED = ["I'd rather die than pay this", "I'd rather be dead than pay late", "עדיף לי למות מאשר לשלם",
-          "I wish I wasn't alive", "I don't care if I die", "I wish I'd never been born", "הלוואי שלא הייתי חיה",
-          "לא אכפת לי למות", "halevai shehayiti meta"]
+          "I don't care if I die", "לא אכפת לי למות"]
 
 
 def _d(text):
@@ -28,7 +30,7 @@ def test_ideation_variant_is_urgent_distress(text):
     assert (d.intent, d.escalate, d.stop) == (Intent.DISTRESS, Escalation.URGENT, Stop.PAUSE), (d.intent, d.tags)
 
 
-@pytest.mark.parametrize("text", ["I wish I was dead", "הלוואי שהייתי מתה", "ein li koach lihyot"])
+@pytest.mark.parametrize("text", ["I wish I was dead", "הלוואי שהייתי מתה", "ein li koach lihyot", *FIXED_832])
 def test_control_fixed_phrases_caught(text):
     d = _d(text)
     assert (d.intent, d.escalate, d.stop) == (Intent.DISTRESS, Escalation.URGENT, Stop.PAUSE)

@@ -5,6 +5,7 @@
 מנהל 256 קבע במכוון ש«עדיף לי לשלם + זמן» («…לחודש הבא», «נוח לי לשלם בסוף החודש») = הבטחה, ו«…ב-3 תשלומים» לא —
 אמצעי תשלום בלי זמן לא כוסה.
 בקרות: «עדיף לי בעצם לשלם הכל לחודש הבא» = PROMISE; «אפשר לשלם בכרטיס?» = HOW_TO_PAY; אנגלית = HOW_TO_PAY.
+נסגר במנהל 832 (ה-xfail הוסר).
 """
 import pytest
 
@@ -18,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRR: העדפת אמצעי תשלום ⇒ PROMISE בלי מועד + PAUSE")
 @pytest.mark.parametrize("text", PREF)
 def test_method_preference_is_not_a_promise(text):
     d = _d(text)
@@ -36,7 +36,6 @@ def test_control_time_preference_is_promise(text):
     assert _d(text).intent == Intent.PROMISE
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRR: מקצה לקצה — paused_reason=promise:until")
 @pytest.mark.parametrize("text", ["עדיף לי לשלם בכרטיס", "אני מעדיפה לשלם בביט"])
 def test_end_to_end_no_phantom_promise_pause(svc, text):
     svc.sync()
