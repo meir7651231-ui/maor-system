@@ -22,6 +22,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import Enum
@@ -6377,6 +6378,26 @@ def _noise_607(x: str) -> bool:
     return len(parts) > 1 and all(_noise_one_611(p) for p in parts)
 
 
+# מבקר 613 (JJJJJJJJJJJJJJ): השער קורא ל-`respond()` על כל פסוקית / רישא / זנב, ו-`respond()` הריץ שוב את אותו שער
+# על החלק ⇒ הזמן הוכפל בכל פסיק («כמה אני חייבת, » × 10 ≈ 40 ש׳, ו-`svc.inbound` חסום לאותו זמן). התיקון:
+# (א) השער רץ רק על ההודעה העליונה — בבדיקת חלק הוא לא רץ שוב. חלק נבדק רק לשתי שאלות: «לבדו unknown + כרטיס?»
+#     (השער לא נוגע ב-unknown) ו«לבדו שאלת תשלום נקייה?». בלי השער הפנימי חלק שהיה מקבל כרטיס פנימי נחשב נקי
+#     ⇒ ממשיכים לבדוק את החלק השני ⇒ לכל היותר **יותר** כרטיסים, לעולם לא פחות. (ב) זיכרון לכל הודעה: חלק שחוזר
+#     מוכרע פעם אחת. מספר הקריאות חסום עכשיו בקבוע (≤ 6 + 6 פסוקיות, ≤ 4 + 4 חיתוכים × 2), בלי רקורסיה.
+# ContextVar ⇒ כל thread / משימה עם זיכרון משלה, והוא נמחק בסוף ההודעה.
+_GATE_MEMO_613: ContextVar[dict[str, Decision] | None] = ContextVar("unread_gate_memo_613", default=None)
+
+
+def _solo_613(x: str, ctx: Context) -> Decision:
+    memo = _GATE_MEMO_613.get()
+    if memo is None:
+        return respond(x, ctx)
+    d = memo.get(x)
+    if d is None:
+        d = memo[x] = respond(x, ctx)
+    return d
+
+
 def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:
     if not 2 <= len(sents) <= 6:
         return []
@@ -6384,7 +6405,7 @@ def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:
     for x in sents:
         if len(re.findall(r"\w+", x)) < 2:
             continue
-        solo = respond(x, ctx)
+        solo = _solo_613(x, ctx)
         if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
             out.append(x)
     return out if len(out) < len(sents) else []
@@ -6395,10 +6416,10 @@ def _unread_before_question_607(folded: str, ctx: Context) -> list[str]:
         head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip()
         if len(re.findall(r"\w+", head)) < 2 or _noise_607(head):
             continue
-        q = respond(tail, ctx)
+        q = _solo_613(tail, ctx)
         if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
             continue
-        solo = respond(head, ctx)
+        solo = _solo_613(head, ctx)
         if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
             return [head]
     return []
@@ -6415,10 +6436,10 @@ def _unread_after_question_609(folded: str, ctx: Context) -> list[str]:
         head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip(" ,;:.!?-\u2013\u2014")
         if len(re.findall(r"\w+", head)) < 2 or len(re.findall(r"\w+", tail)) < 2 or _noise_607(tail) or not _has_content_609(tail):
             continue
-        q = respond(head, ctx)
+        q = _solo_613(head, ctx)
         if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
             continue
-        solo = respond(tail, ctx)
+        solo = _solo_613(tail, ctx)
         if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
             return [tail]
     return []
@@ -6441,7 +6462,13 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent != Intent.HOW_TO_PAY or d.escalate != Escalation.NONE or d.stop != Stop.NONE or d.secondary:
         return d
-    unread = _unread_sentences_605(text, ctx)
+    if _GATE_MEMO_613.get() is not None:
+        return d    # בדיקת חלק מתוך השער עצמו: לא מריצים אותו שוב (מבקר 613)
+    token = _GATE_MEMO_613.set({})
+    try:
+        unread = _unread_sentences_605(text, ctx)
+    finally:
+        _GATE_MEMO_613.reset(token)
     if not unread:
         return d
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])

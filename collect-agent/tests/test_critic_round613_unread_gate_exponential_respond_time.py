@@ -40,7 +40,7 @@ def _ctx():
     return build_ctx({"total": 120000, "name": "דנה כהן"})
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJ: זמן respond מכפיל את עצמו בכל פסיק", raises=_Slow)
+# מנהל 823: נסגר — השער לא רץ שוב בבדיקת חלק (xfail הוסר)
 @pytest.mark.parametrize("unit", ["כמה אני חייבת", "how much do I owe"])
 def test_repeated_question_sms_is_fast(unit):
     text = ", ".join([unit] * 10)
@@ -59,7 +59,7 @@ def test_control_real_multi_clause_disclosure_fast_and_escalates():
     assert dt < BUDGET and d.escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJ: מקצה לקצה — svc.inbound חוסם", raises=_Slow)
+# מנהל 823: נסגר (xfail הוסר)
 def test_end_to_end_inbound_not_blocked(svc):
     svc.sync()
     _, dt = _timed(lambda: svc.inbound("sms", "050-1234567", ", ".join(["כמה אני חייבת"] * 10)))
