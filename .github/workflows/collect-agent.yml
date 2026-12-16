@@ -16,7 +16,10 @@ permissions:
 
 concurrency:
   group: collect-agent-${{ github.ref }}
-  cancel-in-progress: true
+  # מנהל 827: בענף collect-agent דחיפות כל כמה דקות ביטלו כל ריצה לפני שהסתיימה (7 ריצות רצופות «cancelled» ב-16.12,
+  # ריצה ≈ 15 דק׳) ⇒ אף commit לא קיבל הכרעה. בענף האינטגרציה הריצה שכבר רצה מסתיימת, ורק הממתינה מוחלפת בחדשה.
+  # בשאר הענפים / PR — כמו קודם (ריצה חדשה מבטלת את הישנה).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/collect-agent' }}
 
 defaults:
   run:
