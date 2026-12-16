@@ -6331,14 +6331,40 @@ _OPTOUT_TYPO_HE_835 = re.compile(r"^\W*(?!(?:הסר|הסרה|הסירו)(?![א-�
                                  + _OPTOUT_TYPO_TAIL_835)
 
 
+# מנהל 836 (המשך 835, «נשאר פתוח» א׳): אותה מילה משובשת בתוך **מסגרת בקשה סגורה** — «נא הסרר», «תעשו הסרר»,
+# «אני מבקשת הסרר», «הסרר אותי», «נא להסירר», «i said stopp», «stopp it», «stopp sending», «stopp!!! enough».
+# עדיין כל ההודעה ועדיין אוצר סגור: פתיח נימוס / בקשה + המילה + («אותי» / «me» / «it» / «sending»…) + זנב 835.
+# כל מילה אחרת («stopp worrying», «הסרר את החוב», «נא הסרר את הקנס») — לא נתפסת. צורות המקור «להסירר» / «להסרר»
+# נוספו כאן (835 כיסה רק את הציווי).
+_OPTOUT_FRAME_PRE_EN_836 = r"(?:(?:please|pleas|pls|plz|kindly|just|i\s+said|i\s+say)[\s,.!:\-]+)*"
+_OPTOUT_FRAME_SUF_EN_836 = (r"(?:[\s,.!]+(?:it|this|me|enough|(?:sending|texting|messaging|contacting|writing)"
+                            r"(?:\s+(?:me|us))?))?")
+_OPTOUT_FRAME_EN_836 = re.compile(
+    r"^\W*" + _OPTOUT_FRAME_PRE_EN_836
+    + r"(?!stop\b)(?:s{1,2}t{1,2}[o0]p{1,3}|5t{1,2}[o0]p{1,3}|stpo|sotp|un[\s\-_]+subscribe|unsuscribe)"
+    + _OPTOUT_FRAME_SUF_EN_836 + _OPTOUT_TYPO_TAIL_835, re.IGNORECASE)
+_OPTOUT_FRAME_PRE_HE_836 = (r"(?:(?:נא|אנא|בבקשה|די|תעשו|תעשה|תעשי|אני\s+מבקשת?|אנחנו\s+מבקשים|מבקשת?|בקשה)"
+                            r"[\s,.!:\-]+)*")
+_OPTOUT_FRAME_HE_836 = re.compile(
+    r"^\W*" + _OPTOUT_FRAME_PRE_HE_836
+    + r"(?!(?:הסר|הסרה|הסירו|להסיר)(?![א-ת]))"
+    + r"(?:הי?סר{1,3}(?:ו{1,2}|ה{1,3})?|הסיר{1,3}ו{1,3}|להסי?ר{2,3}|להסרה{1,3})"
+    + r"(?:\s+(?:אותי{1,2}|אותנו))?" + _OPTOUT_TYPO_TAIL_835)
+# אותה מסגרת עם המילה **התקנית**: «תעשו הסרה», «אני מבקש הסרה», «די הסר» היו UNKNOWN בזמן ש«תעשו הסרר» כבר
+# נתפס — פתיח חובה (בלי פתיח המילה התקנית כבר מזוהה במסלול הרגיל, והוא לא משתנה).
+_OPTOUT_FRAME_STD_HE_836 = re.compile(
+    r"^\W*" + _OPTOUT_FRAME_PRE_HE_836.replace(")*", ")+")
+    + r"(?:הסרה|הסר|הסירו|להסיר)(?![א-ת])(?:\s+(?:אותי{1,2}|אותנו))?" + _OPTOUT_TYPO_TAIL_835)
+
+
 def _bare_optout_typo_835(text: str) -> str:
     """הודעה שכולה מילת הסרה משובשת ⇒ המילה התקנית («stop» / «הסר»); כל הודעה אחרת — כמו שהיא."""
     t = (text or "").strip()
     if len(t) > 40:
         return text
-    if _OPTOUT_TYPO_EN_835.match(t):
+    if _OPTOUT_TYPO_EN_835.match(t) or _OPTOUT_FRAME_EN_836.match(t):
         return "stop"
-    if _OPTOUT_TYPO_HE_835.match(t):
+    if _OPTOUT_TYPO_HE_835.match(t) or _OPTOUT_FRAME_HE_836.match(t) or _OPTOUT_FRAME_STD_HE_836.match(t):
         return "הסר"
     return text
 
