@@ -4,6 +4,7 @@
 מקצה לקצה: needs_owner=1 אבל paused_reason=None ו-opted_out=0 — הגבייה ממשיכה. לעומת זאת רוסית/ערבית שלא הובנו
 נופלות בבטחה ל-PAUSE עם paused_reason='foreign_language'; ותעתיק עברי לא מקבל אף אחד מהשניים.
 בקרות: אותם משפטים בעברית = DISTRESS/OPT_OUT/LEGAL; «Как мне оплатить?» ⇒ PAUSE; «stop» ⇒ OPT_OUT.
+נסגר במנהל 830 (`he_latn` — נפילה בטוחה כמו שפה זרה); סימוני ה-xfail הוסרו.
 """
 import pytest
 
@@ -18,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPP: תעתיק עברי ⇒ UNKNOWN בלי עצירה")
 @pytest.mark.parametrize("text", TRANSLIT)
 def test_transliterated_hebrew_stops_collection(text):
     assert _d(text).stop != Stop.NONE
@@ -36,7 +36,6 @@ def test_control_unparsed_foreign_language_pauses():
     assert d.stop == Stop.PAUSE and d.escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPP: מקצה לקצה — paused_reason=None, opted_out=0")
 @pytest.mark.parametrize("text", ["ani rotza lamut", "tafsiku lishloach li"])
 def test_end_to_end_transliteration_stops(svc, text):
     svc.sync()

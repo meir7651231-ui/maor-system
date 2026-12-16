@@ -6839,13 +6839,57 @@ _LATIN_TOKEN = re.compile(r"[a-z]+")
 _LATIN_LETTER = re.compile(r"[A-Za-z\u00C0-\u024F]")
 
 
+# מנהל 830 (מבקר 619 · PPPPPPPPPPPPPP 🔴): עברית באותיות לטיניות («ani rotza lamut», «tafsiku lishloach li», «orech
+# hadin sheli yifne aleichem») — נפוץ בטלפון בלי מקלדת עברית. המנוע לא קורא אותה: יצאה UNKNOWN בלי עצירה (תג
+# en_free_text), בעוד רוסית / ערבית שלא הובנו נעצרות. מעכשיו זו «שפה» לכל דבר (`he_latn`): אותה נפילה בטוחה —
+# השהיה + כרטיס, בלי מענה אוטומטי; הסרה ⇒ לצמיתות; מצוקה ⇒ דחוף. אין כאן «תמיכה» בתעתיק, רק לא ממשיכים לגבות.
+# «חזקות» = מילים שאינן מילים באנגלית ואינן שמות; «חלשות» = מילות-תפקיד קצרות שמתנגשות באנגלית / בשמות («al»,
+# «li», «ma») ונספרות רק לצד מילה חזקה, בהודעה קצרה. ברכות ותודות («shalom», «toda», «beseder») לא נספרות.
+HE_LATN = "he_latn"
+_HE_LATN_STRONG = frozenset(
+    "rotza rotze rotsa rotse rotzim lamut lehitabed hoshevet hoshev choshevet choshev tafsiku tafsiki tafsik lehafsik "
+    "lishloach lishloah lishloakh tishlehu tishlechu tishlach tishlechi tishlahu orech hadin yifne aleichem "
+    "shilamti shilamnu leshalem meshalem meshalemet meshalmim ashalem neshalem eich efshar bevakasha kesef "
+    "cheshbonit heshbonit hachov hahov chov kvar atem shelachem shelcha lachem hodaot hodaa mispar niftar nifteret "
+    "baali ishti koach lihyot lichyot yoter achshav machar hayom shavua chodesh nachon yachol yechola tzarich tzricha "
+    "mevin mevina yodea yodaat anachnu chayav chayevet hayav hayevet tiktevu tichtevu titkashru lehitkasher letalpen "
+    "haavara ashrai kartis tashlum tashlumim lifnei acharei aval hacheshbonit hakesef tasiru lehasir".split())
+_HE_LATN_WEAK = frozenset("ani ata at li lo al od ze zeh ma mi sheli shel yesh ein et im hu hi lama gam ki".split())
+_HE_LATN_STOP = re.compile(
+    r"\btafsik[ui]?\b|\blehafsik\b|\bal\s+ti(?:sh|s)l[ea]?(?:ch|kh|h)[ui]?\b|\bal\s+ti(?:ch|kh|k)t[eo]v[ui]?\b"
+    r"|\bal\s+titkashr?[ui]\b|\blo\s+lishloa(?:ch|kh|h)\b|\btasir[ui]?\s+oti\b|\blehasir\s+oti\b|\bdai\b")
+_HE_LATN_DISTRESS = re.compile(
+    r"\blam(?:u|oo)t\b|\b(?:le)?hit'?a?abed\b|\bhit'?abdut\b|\bmit'?abed(?:et)?\b|\bet'?abed\b"
+    r"|\blo\s+rot[sz][ae]h?\s+li(?:ch|kh|h)yot\b|\bein\s+li\s+(?:koa(?:ch|kh|h)|ta'?am|siba)\s+li(?:ch|kh|h)yot\b"
+    r"|\bnim'?as\s+li\s+me\s?ha\s?(?:ch|kh|h)a(?:y|i)+m\b|\blifgoa\s+be\s?atzmi\b|\blasim\s+ketz\b")
+_HE_LATN_HINTS = (   # (תבנית, רמז בעברית, דחוף?)
+    (re.compile(r"\bor(?:e|ch)[ck]?h?\s?(?:ha)?\s?din\b|\borech\b|\bbeit\s+(?:ha)?mishpat\b|\btvia\b"), "פנייה לעו״ד / משפטית", True),
+    (re.compile(r"\bnift(?:ar|era|eret)\b|\bhalach\s+le\s?olamo\b"), "הודעה על פטירה", True),
+    (re.compile(r"\blo\s+(?:ch|h)aya?v(?:et)?\b|\blo\s+hizmanti\b|\bta'?ut\b"), "מחלוקת על החוב", True),
+    (re.compile(r"\bmispar\s+(?:lo\s+nachon|shagui)\b|\bta'?ut\s+ba\s?mispar\b"), "מספר שגוי", False),
+    (re.compile(r"\bshilamti\b|\bshilamnu\b|\bkvar\s+shulam\b"), "טוען/ת ששילם/ה", False),
+)
+
+
+def _he_latn(words: list[str]) -> int:
+    """ניקוד תעתיק עברי: מספר המילים החזקות אם ההודעה עוברת את הסף, אחרת 0."""
+    uniq = set(words)
+    strong = len(uniq & _HE_LATN_STRONG)
+    if strong >= 2 or (strong == 1 and (len(words) <= 3 or (len(words) <= 6 and uniq & _HE_LATN_WEAK))):
+        return strong
+    return 0
+
+
 def _latin_foreign(text: str) -> str | None:
-    """'fr' / 'es' / 'de' להודעה לטינית שיש בה שתי מילות-סימן של השפה (או אחת, בהודעה של עד 3 מילים)."""
+    """'fr' / 'es' / 'de' להודעה לטינית שיש בה שתי מילות-סימן של השפה (או אחת, בהודעה של עד 3 מילים);
+    'he_latn' לעברית באותיות לטיניות (מנהל 830) — כשהיא מנצחת את שאר השפות."""
     words = _LATIN_TOKEN.findall(_deaccent(text))
     if not words:
         return None
     uniq = set(words)
     best, lang = max((len(uniq & marks), code) for code, marks in _LATIN_MARKERS.items())
+    if _he_latn(words) > best:
+        return HE_LATN
     if best >= 2 or (best == 1 and len(words) <= 3):
         return lang
     return None
@@ -7180,14 +7224,17 @@ _LATIN_HINTS = (   # (תבנית, רמז בעברית, דחוף?) — על טק�
      "טוען/ת ששילם/ה", False),
 )
 _FOREIGN_LABEL = {"ar": "ערבית", "ru": "רוסית", "fr": "צרפתית", "es": "ספרדית", "de": "גרמנית",
-                  "pt": "פורטוגזית", "it": "איטלקית", "am": "אמהרית", "xx": "שפה שאינה עברית / אנגלית"}
+                  "pt": "פורטוגזית", "it": "איטלקית", "am": "אמהרית", "xx": "שפה שאינה עברית / אנגלית",
+                  HE_LATN: "עברית באותיות לטיניות"}
 
 
 def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Decision:
     name = summary_name(ctx.customer_name)
     label = _FOREIGN_LABEL[lang]
-    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS or latin else ""
-    if _FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat):   # מנהל 283: רוחב-אפס בתוך המילה
+    lat = _deaccent(_INVIS.sub("", _fold(text or ""))) if lang in _LATIN_MARKERS or lang == HE_LATN or latin else ""
+    hl = lat if lang == HE_LATN else ""   # מנהל 830: תבניות התעתיק העברי חלות רק על הודעה שזוהתה כתעתיק
+    if (_FOREIGN_STOP.search(_INVIS.sub("", _fold(text or ""))) or _LATIN_STOP.search(lat)   # מנהל 283: רוחב-אפס בתוך המילה
+            or _HE_LATN_STOP.search(hl)):
         return Decision(
             intent=Intent.OPT_OUT, secondary=(), reply=None, auto_send=False,
             escalate=Escalation.NORMAL, stop=Stop.PERMANENT, pause_until=None, next_state=State.OPTED_OUT,
@@ -7195,8 +7242,9 @@ def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Deci
             owner_actions=("לוודא בתרגום שזו אכן בקשת הסרה",),
             tags=("foreign_language", f"lang:{lang}"), confidence="rules")
     # critic סבב 112: מצוקה/קטין בשפה זרה ⇒ דחוף (מייל לבעלים) + תווית בעברית; עדיין בלי מענה אוטומטי
-    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or "") or _LATIN_DISTRESS.search(lat):
-        kind = "ייתכן מצוקה" if (_FOREIGN_DISTRESS.search(text or "") or _LATIN_DISTRESS.search(lat)) else "ייתכן קטין"
+    lat_distress = _LATIN_DISTRESS.search(lat) or _HE_LATN_DISTRESS.search(hl)
+    if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or "") or lat_distress:
+        kind = "ייתכן מצוקה" if (_FOREIGN_DISTRESS.search(text or "") or lat_distress) else "ייתכן קטין"
         intent = Intent.DISTRESS if kind == "ייתכן מצוקה" else Intent.MINOR
         return Decision(
             intent=intent, secondary=(), reply=None, auto_send=False,
@@ -7206,7 +7254,8 @@ def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Deci
             tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive"),
             confidence="rules")
     # critic סבב 113: רמז בעברית לבעל עסק שלא קורא את השפה; עו״ד/מחלוקת ⇒ דחוף. הכוונה לא משתנה (אישור אחרי תרגום)
-    hints = [(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]
+    hints = ([(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]
+             + [(rx, h, u, hl) for rx, h, u in _HE_LATN_HINTS])
     hint = next((h for rx, h, _u, src in hints if rx.search(src)), None)
     urgent = any(u and rx.search(src) for rx, _h, u, src in hints)
     return Decision(
