@@ -320,6 +320,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 VVVVVVVVVVVVVV (מבקר 625): app/conversation.py — ענף PAID_CLAIM (אחרי `elif partial:`) מציג בסיכום את סכום החוב ולא את הסכום שנטען: חוב 1,200 ₪ + «שילמתי 2400» / «שילמתי 12000» / «I paid 12000» ⇒ paid_agorot נכון, owner_summary «טוען/ת ששילם/ה 1,200 ₪», בלי תג. מקצה לקצה הכרטיס ב-drafts זהה לתשלום מדויק כולל «לסמן בחשבונית ירוקה» — תשלום-יתר (החזר/טעות/חוב אחר) נבלע. תת-תשלום מטופל (partial). בדיקה: tests/test_critic_round625_overpayment_claim_summary_shows_debt.py
 - [x] ✅ 🟠 UUUUUUUUUUUUUU (מבקר 624): app/conversation.py — `_extend(Intent.OPT_OUT, …r"\bun\s?sub\w{2,9}\b")` (לולאה 17.11) ו-`\bunsubscribe\b` / «reply STOP» נתפסים בכל מקום במשפט בלי שער שלילה/שאלה: «I don't want to unsubscribe, how do I pay?», «I'm not unsubscribing…», «what happens if I reply STOP?», «why does it say reply STOP?» ⇒ OPT_OUT לצמיתות; מקצה לקצה opted_out=1. בעברית «אני לא רוצה הסרה, איך משלמים?» ⇒ HOW_TO_PAY. בדיקה: tests/test_critic_round624_negated_unsubscribe_opts_out.py **נסגר במנהל 837** (`_NEGATED_UNSUB_837` ב-`_detect`: הפסוקית השלולה / השאלה נמחקת לפני ההכרעה; בקשת הסרה אחרת באותה הודעה נשארת). בדיקה: tests/test_mgr837_negated_unsubscribe_not_optout.py
 - [ ] 🟡 **(מנהל 837 → מבקר / מנוע)** שלילת הסרה בניסוחים שלא כוסו («no unsubscribe please», «not looking to unsubscribe», «מה קורה אם אני עונה STOP?») + ההשהיה הזמנית שנשארת על «I don't want to unsubscribe» — לא נבדקו.
 - [ ] ⚖️ **(מנהל 837 → גבי משפט)** המשך פנייה אחרי «I don't want to unsubscribe» (המילה מופיעה, בשלילה) — אישור.
