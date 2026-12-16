@@ -5308,7 +5308,8 @@ def _detail_fix_only(t: str, ctx: Context | None) -> bool:
 
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
-    return _detect(text, ctx, True)
+    # מנהל 835: גם כאן — שולח לא מזוהה / כתובת משותפת מגיעים ל-`detect` ישירות (רשימת ההסרה), לא דרך `respond`
+    return _detect(_bare_optout_typo_835(text), ctx, True)
 
 
 def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
@@ -6316,8 +6317,35 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
                        "הלקוח כתב באנגלית ואין תבנית אנגלית מאושרת — לתרגם/לערוך את הטיוטה ולשלוח ידנית",))
 
 
+# מנהל 835 (מבקר 623 · TTTTTTTTTTTTTT 🟠): בקשת הסרה בשגיאת הקלדה, כשהיא **כל ההודעה** — «STOPP», «SOTP», «ST0P»,
+# «5TOP», «un-subscribe», «הסרר», «היסר», «הסרו», «הסרהה» — הייתה UNKNOWN בלי עצירה: כרטיס לבעל העסק, והגבייה
+# ממשיכה לפנות למי שביקש להפסיק (חוק התקשורת §30א). הסבלנות של «לולאה 17.11» חלה רק לפני פועל («stopp texting»).
+# כאן: הודעה שכולה מילת הסרה משובשת (+ «בבקשה / please / now / תודה» בלבד) נקראת כמילה התקנית ⇒ אותו מסלול בדיוק
+# כמו «STOP» / «הסר». אוצר סגור ומעוגן לכל ההודעה — מילה אחרת באותה הודעה («stopp worrying», «הסרו את הקנס») לא נתפסת.
+# מילה תקנית («stop», «הסר», «הסרה», «הסירו») לא עוברת כאן — היא כבר מזוהה, וההתנהגות שלה לא משתנה.
+_OPTOUT_TYPO_TAIL_835 = r"(?:[\s,.!:\-–—]+(?:בבקשה|תודה|please|pls|plz|now|עכשיו|מיד))*\W*$"
+_OPTOUT_TYPO_EN_835 = re.compile(
+    r"^\W*(?!stop\b)(?:s{1,2}t{1,2}[o0]p{1,3}|5t{1,2}[o0]p{1,3}|stpo|sotp|un[\s\-_]+subscribe(?:\s+me)?)"
+    + _OPTOUT_TYPO_TAIL_835, re.IGNORECASE)
+_OPTOUT_TYPO_HE_835 = re.compile(r"^\W*(?!(?:הסר|הסרה|הסירו)(?![א-ת]))(?:הי?סר{1,3}(?:ו{1,2}|ה{1,3})?|הסיר{1,3}ו{1,3})"
+                                 + _OPTOUT_TYPO_TAIL_835)
+
+
+def _bare_optout_typo_835(text: str) -> str:
+    """הודעה שכולה מילת הסרה משובשת ⇒ המילה התקנית («stop» / «הסר»); כל הודעה אחרת — כמו שהיא."""
+    t = (text or "").strip()
+    if len(t) > 40:
+        return text
+    if _OPTOUT_TYPO_EN_835.match(t):
+        return "stop"
+    if _OPTOUT_TYPO_HE_835.match(t):
+        return "הסר"
+    return text
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
+    text = _bare_optout_typo_835(text)
     if len(text or "") > LONG_MESSAGE_CHARS_824:
         return _long_message_824(text, ctx)
     return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))

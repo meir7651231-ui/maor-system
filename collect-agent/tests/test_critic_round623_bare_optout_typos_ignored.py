@@ -16,7 +16,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTT: שגיאת הקלדה בהסרה כמילה בודדת ⇒ UNKNOWN בלי עצירה")
 @pytest.mark.parametrize("text", TYPOS)
 def test_bare_optout_typo_stops(text):
     d = _d(text)
@@ -32,7 +31,6 @@ def test_control_stop_worrying_not_optout():
     assert _d("stop worrying").intent != Intent.OPT_OUT
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTT: מקצה לקצה — opted_out=0")
 @pytest.mark.parametrize("text", ["STOPP", "הסרר"])
 def test_end_to_end_optout_typo(svc, text):
     svc.sync()
