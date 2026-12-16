@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWW: מספר ממוחזר ⇒ UNKNOWN בלי עצירה")
 @pytest.mark.parametrize("text", RECYCLED)
 def test_recycled_number_is_wrong_person(text):
     d = _d(text)
@@ -32,7 +31,6 @@ def test_control_recycled_phrasings_caught(text):
     assert d.intent == Intent.WRONG_PERSON and d.stop == Stop.PERMANENT
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWW: מקצה לקצה — opted_out=0, התזכורות ממשיכות לזר")
 def test_end_to_end_recycled_number_stops(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "קיבלתי את המספר הזה לפני חודש")

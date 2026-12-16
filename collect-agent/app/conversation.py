@@ -2092,6 +2092,26 @@ _extend(Intent.WRONG_PERSON,
         r"(?:this|that|the)\s+(?:number|phone|cell)\b",
         r"\b(?:he|she|they)\s+(?:changed|switched)\s+(?:his|her|their)\s+(?:phone\s+)?(?:number|phone)\b")
 
+# מנהל 840 (מבקר 626 · WWWWWWWWWWWWWW 🟠, פרטיות): מספר ממוחזר בניסוח עצמאי — «קיבלתי את המספר הזה לפני חודש»,
+# «המספר הזה שלי כבר שנתיים», «יש לי את המספר הזה רק חצי שנה», «I've had this number for 2 years»,
+# «this number is new to me» ⇒ היו UNKNOWN בלי עצירה: התזכורות על חוב של מישהי אחרת המשיכו לאדם זר.
+# תמיד עם **משך / מועד קבלה** של המספר (259: «המספר שלי משתנה / מסתיים ב-55» אינו מספר שגוי). «המספר שלי כבר
+# שנה אצלכם / רשום / מעודכן / לא השתנה» = לקוח/ה אמיתי/ת שמדבר/ת על הרישום — לא כאן.
+_DUR_HE_840 = (r"(?:(?:\d+|כמה|חצי|שני|שתי|שלוש|שלושה|ארבע|ארבעה|חמש|חמישה)\s+)?"
+               r"(?:יומיימ|ימימ|שבועיימ|שבועות|שבוע|חודשיימ|חודשימ|חודש|שנתיימ|שנימ|שנה)(?![\w])")
+_NUM_HE_840 = r"(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)(?:\s+ה?זה)?"
+_extend(Intent.WRONG_PERSON,
+        r"(?<![\w])(?:קיבלתי|קניתי|קנו\s+לי|לקחתי)\s+(?:את\s+)?" + _NUM_HE_840
+        + r"\s+(?:רק\s+)?(?:לפני\s+(?:כ\s?-?)?" + _DUR_HE_840 + r"|השבוע|החודש|השנה|אתמול|שלשומ)(?![\w])",
+        r"(?<![\w])" + _NUM_HE_840 + r"\s+(?:הוא\s+)?(?:שלי|אצלי)\s+(?:כבר|רק)\s+(?:כ\s?-?)?" + _DUR_HE_840
+        + r"(?!\s+(?:אצלכמ|במערכת|רשומ|מעודכנ|לא\s+(?:השתנה|הוחלפ|התחלפ)|ולא\s+קיבלתי|ואפ\s+פעמ))",
+        r"(?<![\w])יש\s+לי\s+(?:את\s+)?" + _NUM_HE_840 + r"\s+(?:כבר|רק)\s+(?:כ\s?-?)?" + _DUR_HE_840,
+        r"\b(?:i\s*'?ve|i\s+have|i)\s+(?:only\s+)?had\s+this\s+(?:phone\s+)?number\s+(?:only\s+)?(?:for|since)\s+"
+        r"(?:(?:about|over|almost|nearly|just|only|like|around)\s+)?(?:\d+|an?|one|two|three|four|five|six|ten|a\s+few|"
+        r"a\s+couple\s+of|several|many|last|\w+uary|march|april|may|june|july|august|\w+ember|october)\b",
+        r"\b(?:this|the|my)\s+(?:phone\s+)?number\s+is\s+(?:brand\s+|pretty\s+|fairly\s+|quite\s+)?new\s+(?:to|for)\s+me\b",
+        r"\bthis\s+is\s+a\s+(?:brand\s+)?new\s+(?:phone\s+)?number\s+(?:to|for)\s+me\b")
+
 # ═══ critic סבב 146: סלנג/קיצורים באנגלית בכוונות מגינות ═══
 _extend(Intent.DISPUTE,
         r"\bi\s*(?:ain'?t|aint|am\s+not|'?m\s+not|won'?t\s+be|wont\s+be|will\s+not\s+be)\s+paying\b"
