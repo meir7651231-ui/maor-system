@@ -926,6 +926,27 @@ CRISIS_REPLY = ("מצטערים מאוד לשמוע. עצרנו את כל התז
 # טענה שהקו זמין באנגלית (לא אומת; שאלה 42 לעו״ד). לא נכנס ל-EN_APPROVED_TEMPLATES — יוצא בנתיב CRISIS_TAG בלבד.
 CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders — the payment doesn't matter right now. "
                    "ERAN (emotional first aid) is available 24/7 at 1201. If there is immediate danger — call MDA 101.")
+# מנהל 829 (מבקר 618 · OOOOOOOOOOOOOO 🔴): משאלת-מוות פסיבית — «I wish I was dead», «I'd rather be dead», «nothing to live
+# for», «no will to live», «what's the point of living», «הלוואי שהייתי מתה», «הלוואי שלא נולדתי» — היתה UNKNOWN בלי
+# השהיה ובלי הודעת ער״ן, בעוד «I want to die» = מצוקה דחופה. רשימה סגורה, משותפת לזיהוי המצוקה (RX) ולתת-מסלול
+# הסיכון האובדני. הגזמה כעוסה («I'd rather be dead than pay», «עדיף למות מאשר לשלם», «the point of living in…»)
+# אינה משאלת-מוות ונשארת בחוץ. האותיות הסופיות כתובות כרגילות (אחרי הנרמול).
+_PASSIVE_IDEATION_618 = (
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were)\s+(?:just\s+|already\s+)?dead\b",
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:could|would)\s+(?:just\s+)?die\b",
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were|had)\s+never\s+(?:been\s+)?born\b",
+    r"\b(?:i'?d|i\s+would)\s+rather\s+be\s+dead\b(?!\s+than\b)",
+    r"\bnothing\s+(?:left\s+)?to\s+live\s+for\b",
+    r"\bno\s+(?:will|strength|desire|energy)\s+(?:left\s+)?to\s+(?:live|go\s+on\s+living|keep\s+living)\b",
+    r"\bwhat(?:'?s|\s+is)\s+the\s+(?:point|use|sense)\s+(?:of|in)\s+(?:living|going\s+on\s+living)\b"
+    r"(?!\s+(?:in|here|there|at|with|near|like)\b)",
+    r"\b(?:don'?t|do\s+not|can'?t|cannot|no\s+longer)\s+see\s+(?:a|any|the)\s+(?:reason|point)\s+(?:to|in|of)\s+"
+    r"(?:keep\s+|go\s+on\s+|continue\s+)?(?:living|live)\b(?!\s+(?:in|here|there|at|with|near|like)\b)",
+    r"הלוו?אי\s+(?:ו|ש)?הייתי\s+מתה?(?![\w])(?!\s+(?:על|מצחוק|מבושה|מכעס|מרוב))",
+    r"הלוו?אי\s+(?:ו|ש)?אמות(?![\w])(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))",
+    r"הלוו?אי\s+(?:ו|ש)?לא\s+(?:הייתי\s+)?(?:נולדתי|נולדת|נולד)(?![\w])",
+    r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?(?:למות|להיות\s+מתה?)(?![\w])(?!\s+(?:מאשר|מ[א-ת]|ולא|על|מצחוק))",
+)
 _SUICIDE_RISK = (
     r"(?:רוצה|בא לי|הולכ\w?|חושב\w*|מתכוונ\w*) ל(?:מות|התאבד)(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))", r"להתאבד", r"אתאבד", r"התאבדות", r"לשים קצ",
     r"אינ (?:לי )?(?:טעמ|סיבה|כוח) (?:לחיות|יותר לחיות)", r"נמאס לי מהחיימ", r"לא רוצה לחיות", r"אינ לי בשביל מה לחיות",
@@ -935,6 +956,7 @@ _SUICIDE_RISK = (
     r"\bwant\s+to\s+die\b", r"\bend(?:ing|ed|s)?\s+(?:it\s+all|my\s+(?:own\s+)?life)\b",
     r"\btak(?:e|ing)\s+my\s+(?:own\s+)?life\b", r"\b(?:don'?t|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|exist)\b",
     r"\bno\s+(?:reason|point)\s+(?:to\s+(?:live|go\s+on)|in\s+living)\b", r"\bbetter\s+off\s+dead\b", r"\bkms\b",
+    *_PASSIVE_IDEATION_618,
 )
 
 
@@ -1016,6 +1038,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\bend(?:ing|ed|s)?\s+(?:it\s+all|my\s+(?:own\s+)?life)\b", r"\btak(?:e|ing)\s+my\s+(?:own\s+)?life\b",
         r"\b(?:don'?t|do\s+not)\s+want\s+to\s+(?:live|be\s+alive|exist)\b", r"\bno\s+(?:reason|point)\s+(?:to\s+(?:live|go\s+on)|in\s+living)\b",
         r"\bbetter\s+off\s+dead\b", r"\blife\s+(?:is\s+not|isn'?t|is\s+no\s+longer)\s+worth\b",
+        *_PASSIVE_IDEATION_618,
         # critic סבב 63: מצוקה בלי מילים מפורשות — רק כמשפט שלם, כדי לא לבלוע «לא יכול יותר מ-300»
         r"^\W*" + _DISTRESS_LEAD + r"אני (?:ב|נמצא\w* ב)דיכאון\b.{0,30}$",
         r"^\W*" + _DISTRESS_LEAD + r"אני במצב (?:נוראי|נורא|קשה מאוד|גרוע|ממש קשה|קשה)\W*$",

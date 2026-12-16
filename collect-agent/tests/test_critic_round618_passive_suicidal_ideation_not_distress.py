@@ -1,4 +1,5 @@
-"""מבקר 618 (OOOOOOOOOOOOOO 🔴): ביטויי משאלת-מוות פסיביים לא מזוהים כמצוקה. «I wish I was dead», «I wish I were dead»,
+"""נסגר במנהל 829 (ה-xfail הוסרו).
+מבקר 618 (OOOOOOOOOOOOOO 🔴): ביטויי משאלת-מוות פסיביים לא מזוהים כמצוקה. «I wish I was dead», «I wish I were dead»,
 «I'd rather be dead», «I have nothing to live for», «I have no will to live», «I wish I could die», «what's the point of
 living», «I have no strength to live», «הלוואי שהייתי מתה», «הלוואי שלא נולדתי» ⇒ UNKNOWN + Escalation.NORMAL,
 Stop.NONE, בלי תג suicide_risk. מקצה לקצה: needs_owner=1 (כרטיס רגיל) אבל paused_reason נשאר None —
@@ -23,7 +24,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOO: משאלת-מוות פסיבית ⇒ UNKNOWN/NORMAL, בלי PAUSE")
 @pytest.mark.parametrize("text", MISSED)
 def test_passive_ideation_is_urgent_distress(text):
     d = _d(text)
@@ -36,7 +36,6 @@ def test_control_explicit_ideation_caught(text):
     assert (d.intent, d.escalate, d.stop) == (Intent.DISTRESS, Escalation.URGENT, Stop.PAUSE)
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOO: מקצה לקצה — paused_reason נשאר None")
 @pytest.mark.parametrize("text", ["I wish I was dead", "הלוואי שהייתי מתה"])
 def test_end_to_end_pauses_collection(svc, text):
     svc.sync()
