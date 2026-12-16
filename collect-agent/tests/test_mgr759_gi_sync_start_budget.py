@@ -19,6 +19,14 @@ from app.main import create_app
 from app.ratelimit import DEFAULT_RULES, RateLimiter, Rule
 from tests.conftest import OWNER_TOKEN
 
+
+async def _until(cond, timeout=10.0):
+    """מנהל 823: המתנה-עד-תנאי במקום sleep קבוע — runner איטי מאריך את ההמתנה, לא מכשיל את הבדיקה."""
+    end = time.monotonic() + timeout
+    while not cond() and time.monotonic() < end:
+        await asyncio.sleep(0.02)
+    return cond()
+
 GI = "/webhooks/greeninvoice?k=gwk-test"
 SRC = "/webhooks/source/icount?k=swk-test"
 
@@ -63,7 +71,7 @@ def test_month_end_burst_of_sequential_webhooks_is_never_429(svc, monkeypatch):
 def test_deferred_sync_runs_once_budget_frees_and_covers_all_queued(svc, monkeypatch):
     calls = []
     app = _app(svc, monkeypatch, lambda: calls.append(time.monotonic()) or {"n": len(calls)},
-               gi_sync_start=Rule(1, 1.0))   # מנהל 801: חלון רחב — בלי רעד תזמון ב-CI (3 == 2)
+               gi_sync_start=Rule(1, 3.0))   # מנהל 801 / 823: חלון רחב — בלי רעד תזמון ב-CI
 
     async def run():
         async with _client(app) as c:
@@ -72,24 +80,25 @@ def test_deferred_sync_runs_once_budget_frees_and_covers_all_queued(svc, monkeyp
             queued = [await c.post(GI, json={"id": f"q{i}"}) for i in range(5)]
             answered = time.monotonic() - t0
             n_before = len(calls)
-            await asyncio.sleep(1.3)
+            assert await _until(lambda: len(calls) >= 2)
             after = await c.post(GI, json={"id": "z"})
             return first, queued, answered, n_before, after
 
     first, queued, answered, n_before, after = asyncio.run(run())
     assert first.json() == {"ok": True, "sync": {"n": 1}}
     assert all(r.status_code == 200 and r.json() == {"ok": True, "queued": True} for r in queued)
-    assert answered < 0.35, "הנדחים נענו מיד, בלי להחזיק חיבור עד שמתפנה מקום"
+    # מנהל 823: היה < 0.35 ש׳ מול חלון של 1 ש׳ — סף מוחלט צר ב-runner איטי. עכשיו חצי חלון (1.5 מתוך 3 ש׳).
+    assert answered < 1.5, "הנדחים נענו מיד, בלי להחזיק חיבור עד שמתפנה מקום"
     assert n_before == 1
     # הסנכרון הנדחה רץ פעם אחת בלבד עבור חמשת הנדחים, ורק אחרי שהחלון התפנה
-    assert len(calls) == 2 and calls[1] - calls[0] >= 1.0
+    assert len(calls) == 2 and calls[1] - calls[0] >= 2.9
     assert after.json() == {"ok": True, "queued": True}   # התקרה נצרכה ע״י הסנכרון הנדחה
 
 
 def test_deferred_sync_starts_after_the_last_queued_event(svc, monkeypatch):
     """הסנכרון הנדחה מתחיל אחרי שהאירוע האחרון שהצטרף אליו התקבל ⇒ המצב שהוא קורא כולל אותו."""
     calls = []
-    app = _app(svc, monkeypatch, lambda: calls.append(time.monotonic()) or {}, gi_sync_start=Rule(1, 0.4))
+    app = _app(svc, monkeypatch, lambda: calls.append(time.monotonic()) or {}, gi_sync_start=Rule(1, 2.0))
 
     async def run():
         async with _client(app) as c:
@@ -98,7 +107,7 @@ def test_deferred_sync_starts_after_the_last_queued_event(svc, monkeypatch):
             await asyncio.sleep(0.15)
             r = await c.post(GI, json={"id": "c"})
             got = time.monotonic()
-            await asyncio.sleep(0.5)
+            assert await _until(lambda: len(calls) >= 2)
             return r, got
 
     r, got = asyncio.run(run())
@@ -153,8 +162,8 @@ def test_deferred_failure_is_audited_and_next_sync_recovers(svc, monkeypatch):
         async with _client(app) as c:
             await c.post(GI, json={"id": "a"})
             q = await c.post(GI, json={"id": "b"})
-            await asyncio.sleep(0.5)      # הסנכרון הנדחה רץ ונכשל
-            await asyncio.sleep(0.35)
+            assert await _until(lambda: state["n"] >= 2)   # הסנכרון הנדחה רץ ונכשל
+            await asyncio.sleep(0.45)                       # החלון (0.3 ש׳) שהוא צרך מתפנה
             return q, await c.post(GI, json={"id": "c"})
 
     q, good = asyncio.run(run())
