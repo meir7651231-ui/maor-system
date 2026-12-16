@@ -6451,17 +6451,27 @@ def _solo_613(x: str, ctx: Context) -> Decision:
     return d
 
 
+# מבקר 614 (KKKKKKKKKKKKKK): השער רץ רק על 2–6 חלקים ⇒ SMS טבעי של 7 משפטים קצרים («שלום. קיבלתי את ההודעה. תודה.
+# אני בדיאליזה. כמה אני חייבת? איך משלמים? איפה הקישור?») יצא how_to_pay נקי — הגילוי נעלם רק כי נכתבו יותר משפטים.
+# עכשיו: בודקים כל חלק **שונה** (חלק שחוזר נספר פעם אחת — 613), עד 20 חלקים. יותר מ-20 חלקים שונים ⇒ לא מדלגים
+# בשקט: כרטיס «לא כל המשפטים נבדקו». העבודה נשארת חסומה: ההודעה כולה ≤ 4,000 תווים (824), וסכום אורכי החלקים ≤ אורכה.
+_MAX_PARTS_614 = 20
+_TOO_MANY_614 = "\x00too_many_parts_614"
+
+
 def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:
-    if not 2 <= len(sents) <= 6:
+    if len(sents) < 2:
         return []
+    distinct = list(dict.fromkeys(sents))
+    parts = [x for x in distinct if len(re.findall(r"\w+", x)) >= 2]
+    if len(parts) > _MAX_PARTS_614:
+        return [_TOO_MANY_614]
     out = []
-    for x in sents:
-        if len(re.findall(r"\w+", x)) < 2:
-            continue
+    for x in parts:
         solo = _solo_613(x, ctx)
         if solo.intent == Intent.UNKNOWN and solo.escalate != Escalation.NONE:
             out.append(x)
-    return out if len(out) < len(sents) else []
+    return out if len(out) < len(distinct) else []
 
 
 def _unread_before_question_607(folded: str, ctx: Context) -> list[str]:
@@ -6506,7 +6516,10 @@ def _unread_sentences_605(text: str, ctx: Context) -> list[str]:
         return out
     clauses = [x.strip() for x in _CLAUSE_SPLIT_607.split(folded) if x and x.strip()]
     if len(clauses) > len(sents):
-        out = [x for x in _unread_among_605(clauses, ctx) if not _noise_607(x)]
+        out = _unread_among_605(clauses, ctx)
+        if out == [_TOO_MANY_614]:
+            return out
+        out = [x for x in out if not _noise_607(x)]
         if out:
             return out
     return _unread_before_question_607(folded, ctx) or _unread_after_question_609(folded, ctx)
@@ -6524,6 +6537,12 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
         _GATE_MEMO_613.reset(token)
     if not unread:
         return d
+    if unread == [_TOO_MANY_614]:
+        return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+                       tags=tuple(dict.fromkeys(d.tags + ("unread_sentence", "many_sentences"))),
+                       owner_actions=d.owner_actions + (
+                           f"בהודעה יותר מ-{_MAX_PARTS_614} משפטים — לא כולם נבדקו אחד-אחד; "
+                           "לקרוא לפני ששולחים את התשובה",))
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
     return replace(d, escalate=Escalation.NORMAL, auto_send=False,
                    tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),

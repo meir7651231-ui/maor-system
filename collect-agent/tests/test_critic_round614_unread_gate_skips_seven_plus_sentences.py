@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKK: 7+ משפטים ⇒ השער לא רץ, הגילוי נעלם")
 @pytest.mark.parametrize("text", LONG)
 def test_disclosure_in_long_sms_reaches_owner(text):
     d = _d(text)
@@ -39,7 +38,6 @@ def test_control_seven_pure_questions_clean():
     assert d.intent == Intent.HOW_TO_PAY or d.escalate == Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKK: מקצה לקצה — needs_owner=0")
 @pytest.mark.parametrize("text", LONG[:2])
 def test_end_to_end_long_sms_reaches_owner(svc, text):
     svc.sync()
