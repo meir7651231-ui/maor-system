@@ -169,6 +169,8 @@ export interface Draft {
   pause_check?: string | null;
   /** מנהל 625 (WWWWW): הלקוח מסומן ר-6 (קטין/ה · נפטר/ה · חדלות פירעון) ⇒ כל אישור (גם טיוטת מערכת, מנהל 626) רק עם confirm_hold. חסר בשרת ישן. */
   hold_check?: string | null;
+  /** הכרעת Grok 16.12: כרטיס «אל תפנו אליי» ⇒ 'owner_opt_out' (הסרה = הפעולה המומלצת). חסר בשרת ישן / בכרטיס אחר. */
+  route?: 'owner_opt_out' | null;
   /** status=approved בלבד: למה עוד לא נשלח (outside_window / trial_expired / restore_hold / retry) */
   queued_reason?: string; decided_at?: string | null;
   /** מנהל 450: בתור מאז + ימים שלמים עד חזרה לאישור / ביטול (inbox._queued_age). חסר בשרת ישן. */
