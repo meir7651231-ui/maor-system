@@ -280,6 +280,25 @@ _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "language_barrier", "payment_failed")
 
 
+# הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,
+# שהמנוע משהה `soft_no_contact`) מנותב להסרה: `route="owner_opt_out"` (POST /customers/{cid}/opt-out ⇒
+# `owner_opt_out`), והפעולה המומלצת ראשונה. «חידוש» נשאר אפשרות של בעל העסק בלבד (OWNER_RESUME_ONLY).
+OPT_OUT_ROUTE = "owner_opt_out"
+OPT_OUT_ROUTE_ACTION = "מומלץ: הסרה מתזכורות אוטומטיות (⛔ הסרה) — הלקוח/ה ביקש/ה שלא יפנו אליו/ה"
+_STOP_CONTACT_TAGS = ("soft_no_contact",)
+
+
+def _stop_contact_card(r, paused_reason) -> bool:
+    """כרטיס שמקורו בבקשה מפורשת להפסיק פנייה: תגית המנוע, או השהיית `soft_no_contact` חיה של הלקוח/ה."""
+    try:
+        raw = jsonsafe.loads(r["tags"] or "[]") if "tags" in r.keys() else []
+    except (ValueError, TypeError, RecursionError):
+        raw = []
+    if isinstance(raw, list) and any(t in _STOP_CONTACT_TAGS for t in raw):
+        return True
+    return (paused_reason or "").split(":", 1)[0] in _STOP_CONTACT_TAGS
+
+
 def _card_tags(r) -> list[str]:
     try:
         raw = jsonsafe.loads(r["tags"] or "[]") if "tags" in r.keys() else []
@@ -1362,7 +1381,8 @@ class ConversationInbox:
     # ---------- החלטות בעל העסק ----------
     def drafts(self, status: str | None = "queue") -> list[dict]:
         """status='queue' (ברירת מחדל) = כל מה שמחכה לבעל העסק: טיוטות + כרטיסי טיפול."""
-        sql = ("SELECT d.*, c.name customer, c.paused_reason _c_paused, c.disputed _c_disputed "
+        sql = ("SELECT d.*, c.name customer, c.paused_reason _c_paused, c.disputed _c_disputed, "
+               "c.opted_out _c_opted_out "
                "FROM drafts d JOIN customers c ON c.id=d.customer_id")
         if status == "queue":
             sql += " WHERE d.status IN ('pending_approval','needs_owner')"
@@ -1380,7 +1400,12 @@ class ConversationInbox:
             if corrupt:
                 acts = ["נתוני הכרטיס פגומים — לבדוק את השיחה ידנית (או לפנות לתמיכה)"]
             row = dict(r)
+            opted = row.pop("_c_opted_out", 0)
             cpaused = row.pop("_c_paused", None)
+            route = (OPT_OUT_ROUTE if not opted and r["status"] in ("needs_owner", "pending_approval")
+                     and _stop_contact_card(r, cpaused) else None)
+            if route and OPT_OUT_ROUTE_ACTION not in acts:
+                acts = [OPT_OUT_ROUTE_ACTION, *acts]
             cpause = _customer_pause_he(cpaused, row.pop("_c_disputed", 0))
             hbase = (cpaused or "").split(":", 1)[0]
             hold_check = (_HOLD_HE[hbase] if hbase in _HOLD_HE and r["intent"] not in ("opt_out", "wrong_person")
@@ -1389,7 +1414,7 @@ class ConversationInbox:
                 "owner_actions": [source_wording(str(a), system) for a in acts],
                 "amount_check": self._amount_check(r), "tags": _card_tags(r), "corrupt": corrupt,
                 "pause_check": self._pause_check(r, r["body"] or "", False), "customer_pause": cpause,
-                "hold_check": hold_check}))
+                "hold_check": hold_check} | ({"route": route} if route else {})))
         return out
 
     def _amount_check(self, dr) -> list[dict]:

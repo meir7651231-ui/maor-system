@@ -181,9 +181,10 @@ function DraftCard({ d }: { d: Draft }) {
         )}
         {err && <p className="mt-2 text-sm text-critical-ink font-bold" role="alert">לא נשלח: {err}</p>}
         <div className="mt-4 flex flex-wrap gap-2 justify-end">
-          <Button variant="ghost" data-testid="draft-optout" disabled={busy} title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה"
+          {/* הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס «אל תפנו אליי» מנותב להסרה (route=owner_opt_out) ⇒ הכפתור המומלץ */}
+          <Button variant={d.route === 'owner_opt_out' ? 'primary' : 'ghost'} data-testid="draft-optout" data-route={d.route ?? ''} disabled={busy} title="הלקוח ביקש להפסיק לקבל הודעות? ההסרה סופית, כמו קישור ההסרה"
             onClick={() => armOut ? run(() => api.optOut(d.customer_id), `${d.customer} הוסר/ה — לא יישלחו אליו/ה עוד תזכורות`) : setArmOut(true)}>
-            {armOut ? '⚠ לחצו שוב להסרה סופית' : '⛔ הלקוח ביקש הסרה'}</Button>
+            {armOut ? '⚠ לחצו שוב להסרה סופית' : d.route === 'owner_opt_out' ? '⛔ הסרה (מומלץ — ביקש/ה שלא יפנו)' : '⛔ הלקוח ביקש הסרה'}</Button>
           <Button variant="ghost" disabled={busy} onClick={() => run(() => api.rejectDraft(d.id), 'הכרטיס נסגר בלי מענה', { want: 'rejected', msg: ALREADY_DRAFT_CLOSED })}>✗ סגירה בלי מענה</Button>
           <Button disabled={busy || !body.trim() || (odd.length > 0 && !confirmAmount) || (!!d.pause_check && body === d.body && !confirmPause) || (!!d.hold_check && !confirmHold) || holdLocked} onClick={() => run(() => api.approveDraft(d.id, body === d.body ? undefined : body, confirmAmount, confirmPause, confirmHold), r => approveToast(r as ApproveResult), { want: 'approved', msg: ALREADY_DRAFT })}>✓ אשר ושלח</Button>
         </div>
