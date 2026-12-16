@@ -6251,9 +6251,62 @@ def _english_gate(text: str, ctx: Context, d: Decision) -> Decision:
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
+    if len(text or "") > LONG_MESSAGE_CHARS_824:
+        return _long_message_824(text, ctx)
+    return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
+
+
+def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
+                       drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
-    d = _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
-    return _unread_sentence_gate_605(text, ctx, d)
+    return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
+
+
+# מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין
+# תקרת אורך (`/webhooks/email`: עד 1MB) ⇒ מייל של 30K תווים ≈ 35 ש׳, 1MB ≈ דקות ארוכות — worker חסום על הודעה אחת.
+# `/inbound` כבר חסום ב-4,000 תווים, ולכן זו התקרה גם כאן: עד 4,000 תווים — ביט-זהה לקודם.
+# מעל התקרה לא מסווגים את ההודעה כולה: קוראים רק את ההתחלה ואת הסוף (≤ 4,000 תווים כל אחד, בלי שער 605 ובלי LLM —
+# גם מזעור: מייל ארוך לא יוצא לסיווג בחו״ל), לוקחים את ההכרעה המחמירה מהשתיים, ו**רק מחמירים**:
+# כרטיס לבעל העסק, שום דבר לא נשלח לבד, והתזכורות מושהות עד שבעל העסק קרא (האמצע לא נקרא — «הסר» או מצוקה
+# יכולים להיות שם). השהיה קשה / הסרה שזוהו בהתחלה או בסוף נשארות כמו שהן. העבודה חסומה בקבוע: 2 קריאות.
+LONG_MESSAGE_CHARS_824 = 4000
+_LONG_EDGE_SLACK_824 = 200   # חיתוך על רווח, לא באמצע מילה
+
+
+def _long_parts_824(text: str) -> tuple[str, str]:
+    cap = LONG_MESSAGE_CHARS_824
+    cut = cap
+    for i in range(cap, cap - _LONG_EDGE_SLACK_824, -1):
+        if text[i].isspace():
+            cut = i
+            break
+    head = text[:cut]
+    start = max(cut, len(text) - cap)
+    if start > cut:
+        for i in range(start, min(start + _LONG_EDGE_SLACK_824, len(text))):
+            if text[i].isspace():
+                start = i
+                break
+    return head, text[start:]
+
+
+def _long_message_824(text: str, ctx: Context) -> Decision:
+    head, tail = _long_parts_824(text)
+    d = _respond_gated_824(head, ctx)
+    if tail.strip():
+        dt = _respond_gated_824(tail, ctx)
+        if (_stop_rank(dt.stop), _esc_rank(dt.escalate)) > (_stop_rank(d.stop), _esc_rank(d.escalate)):
+            d = dt
+    tags = d.tags + ("partial_read",)
+    note = (f"ההודעה ארוכה ({len(text):,} תווים) ולא נקראה במלואה — לקרוא את כולה לפני תשובה או חידוש תזכורות",)
+    hold = {}
+    if d.stop == Stop.NONE or (d.stop == Stop.PAUSE and d.pause_until is not None):
+        # אין השהיה, או השהיה שמשתחררת לבד (הבטחה עם מועד) ⇒ השהיה עד הכרעת בעל העסק
+        hold = {"stop": Stop.PAUSE, "pause_until": None, "next_state": State.AWAITING_OWNER}
+        tags += ("long_message",)
+    return replace(d, auto_send=False,
+                   escalate=d.escalate if _esc_rank(d.escalate) >= _esc_rank(Escalation.NORMAL) else Escalation.NORMAL,
+                   tags=tuple(dict.fromkeys(tags)), owner_actions=d.owner_actions + note, **hold)
 
 
 # מנהל 815 · השורש המשותף ל-589 / 598 / 603 / 605: שאלת תשלום («איך משלמים?», «כמה אני חייבת?») לצד משפט שהמנוע

@@ -903,7 +903,8 @@ class ConversationInbox:
             lawyer = "lawyer_declared" in d.tags
             auto_release = d.intent == Intent.PROMISE and d.pause_until and not lawyer
             base = "legal" if lawyer else next(
-                (t for t in ("minor", "deceased", "insolvency", "soft_no_contact", "channel_pref", "foreign_language")
+                (t for t in ("minor", "deceased", "insolvency", "soft_no_contact", "channel_pref", "foreign_language",
+                             "long_message")   # מנהל 824: הודעה ארוכה שלא נקראה במלואה
                  if t in d.tags),
                 d.intent.value)
             reason = base + (f":until={d.pause_until.isoformat()}" if auto_release else "")
