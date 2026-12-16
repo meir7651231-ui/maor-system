@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUU: unsubscribe בשלילה/שאלה ⇒ OPT_OUT לצמיתות")
 @pytest.mark.parametrize("text", NOT_OPTOUT)
 def test_negated_or_question_is_not_optout(text):
     d = _d(text)
@@ -38,7 +37,6 @@ def test_control_negation_respected_elsewhere(text):
     assert _d(text).stop != Stop.PERMANENT
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUU: מקצה לקצה — opted_out=1")
 @pytest.mark.parametrize("text", ["I don't want to unsubscribe, how do I pay?", "what happens if I reply STOP?"])
 def test_end_to_end_not_opted_out(svc, text):
     svc.sync()

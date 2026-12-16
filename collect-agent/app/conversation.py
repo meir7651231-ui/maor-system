@@ -5791,6 +5791,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
                     " ", t, flags=re.I)
         if t2 != t and not _hits(RX[Intent.OPT_OUT], t2):
             found.discard(Intent.OPT_OUT)
+    # מנהל 837 (מבקר 624 · UUUUUUUUUUUUUU 🟠): «unsubscribe» / «STOP» בשלילה בגוף ראשון או בשאלה על ההוראה עצמה —
+    # «I don't want to unsubscribe, how do I pay?», «I'm not unsubscribing», «what happens if I reply STOP?»,
+    # «why does it say reply STOP?» — הוציאו את הלקוח לצמיתות. מוחקים רק את הפסוקית השלולה / השאלה (עד פיסוק);
+    # אם נשארה בקשת הסרה אחרת («…, but stop texting me») — ההסרה נשארת.
+    if Intent.OPT_OUT in found:
+        t4 = _NEGATED_UNSUB_837.sub(" ", t)
+        if t4 != t and not _hits(RX[Intent.OPT_OUT], t4):
+            found.discard(Intent.OPT_OUT)
     # מנהל 261 (q13-13 🔴): «הבן שלי לומד אצלכם, הוא בן 12 — אני משלמת ב-20» = הורה שכותב על ילד, לא קטין שענה.
     # גיל ילד + הכותב/ת מתחייב/ת בגוף ראשון, בלי סימן שהילד קיבל/ענה/ישלם ⇒ לא קטין. «הטלפון של הבן שלי, הוא בן 12» ⇒ נשאר.
     if Intent.MINOR in found and _s(r"(?:הבנ|הבת|הילד|הילדה|הנכד|הנכדה|בני|בתי)(?: שלי)?(?![\w])", t) \
@@ -6329,6 +6337,19 @@ _OPTOUT_TYPO_EN_835 = re.compile(
     + _OPTOUT_TYPO_TAIL_835, re.IGNORECASE)
 _OPTOUT_TYPO_HE_835 = re.compile(r"^\W*(?!(?:הסר|הסרה|הסירו)(?![א-ת]))(?:הי?סר{1,3}(?:ו{1,2}|ה{1,3})?|הסיר{1,3}ו{1,3})"
                                  + _OPTOUT_TYPO_TAIL_835)
+
+
+# מנהל 837 (מבקר 624): פסוקית שבה ההסרה שלולה בגוף ראשון, או שאלה על הוראת «reply STOP» — לא בקשת הסרה.
+_UNSUB_WORD_837 = r"(?:un[\s\-]?sub\w*|opt(?:ing)?[\s\-]?out|(?:be(?:ing)?\s+)?removed|stop(?:ping)?)"
+_CLAUSE_REST_837 = r"(?:(?!\b(?:but|until|unless|so|and|just|however|though|yet)\b)[^.!?,;])*"
+_NEGATED_UNSUB_837 = re.compile(
+    r"\b(?:i|we)\s+(?:really\s+)?(?:don'?t|do\s+not|didn'?t|did\s+not|never)\s+(?:want(?:ed)?|wish|mean|meant|intend|ask(?:ed)?)"
+    r"\s+(?:to\s+|for\s+)?(?:you\s+to\s+)?" + _UNSUB_WORD_837 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+not\s+(?:going\s+to\s+|trying\s+to\s+|asking\s+to\s+)?"
+    + _UNSUB_WORD_837 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:what\s+(?:will\s+)?happens?\s+if|what\s+if|why\s+(?:does|do|did)\s+(?:it|you|the\s+\w+)\s+say)\b[^.!?]*"
+    r"\b(?:reply|text|send|write|type|answer)(?:\s+with)?\s+[\"'«“]?stop\b[^.!?]*",
+    re.IGNORECASE)
 
 
 # מנהל 836 (המשך 835, «נשאר פתוח» א׳): אותה מילה משובשת בתוך **מסגרת בקשה סגורה** — «נא הסרר», «תעשו הסרר»,
