@@ -16,13 +16,11 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAA: «פעמיים 600» = החוב ⇒ overpaid_claim שגוי")
 def test_twice_half_is_full_not_overpaid():
     d = _d("שילמתי פעמיים 600")
     assert d.paid_agorot == 120000 and "overpaid_claim" not in d.tags, (d.tags, d.owner_summary)
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAA: ימים בין הסכומים ⇒ נספר רק הראשון")
 @pytest.mark.parametrize("text,agorot", [
     ("שילמתי 600 ביום ראשון ו-600 ביום שני", 120000),
     ("שילמתי 300 ביום ראשון ו-300 ביום שני", 60000),
@@ -45,7 +43,6 @@ def test_control_plain_split():
     assert d.paid_agorot == 120000 and d.tags == ()
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAA: מקצה לקצה — הלקוח מקבל «חלק מהסכום»")
 def test_end_to_end_dayed_split(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 ביום ראשון ו-600 ביום שני")

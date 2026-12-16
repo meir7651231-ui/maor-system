@@ -3411,6 +3411,21 @@ _PAID_TWO_DAYS_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|
                                + r"\s+(?:ו-?|and\s+)\s*" + _PAID_NUMTOK + r"(?![\d.,]*\d)\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+"
                                + _PAID_WHEN + r"(?![\w])", re.I)
 
+# מנהל 844 (מבקר 630 AAAAAAAAAAAAAAA ב׳): ימי שבוע בין הסכומים — «שילמתי 600 ביום ראשון ו-600 ביום שני» ⇒ היה partial 600
+# והלקוח קיבל «רשמנו שהעברתם חלק מהסכום» על תשלום מלא. יום בשבוע דו-משמעי (עבר / עתיד), לכן לא מסוכם כשלפני הביטוי
+# פועל עתידי / «נשאר», או כשאחריו «הבא / הקרוב / next / אשלם…» — שם הקריאה נשארת כמו קודם.
+_PAID_DAYNAME = (r"(?:(?:ב-?\s?(?:יום\s+)?|יום\s+)(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)"
+                 r"|(?:on\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day)")
+_PAID_WHEN_844 = r"(?:" + _PAID_WHEN + r"|" + _PAID_DAYNAME + r")(?:\s+(?:שעבר|האחרון|בבוקר|בערב))?"
+_PAID_TWO_DAYNAMES_844_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+" + _PAID_WHEN_844
+                                + r"\s+(?:ו-?|and\s+)\s*" + _PAID_NUMTOK + r"(?![\d.,]*\d)\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+"
+                                + _PAID_WHEN_844 + r"(?![\w])", re.I)
+_PAID_DAYNAMES_FUTURE_BEFORE_844_RX = _ci(
+    r"(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|אסדר|מתכוונ\w*|מבטיח\w*|נשאר\w*|נותר\w*|יתרה|עוד|will|i'?ll|we'?ll|going\s+to|gonna|"
+    r"remaining|left|owe)\W*(?:לכם\s+|לך\s+|you\s+)?$", re.I)
+_PAID_DAYNAMES_FUTURE_AFTER_844_RX = _ci(
+    r"\s*(?:הבא|הבאה|הקרוב|הקרובה|הזה\s+אשלמ|next|coming|אשלמ|נשלמ|אעביר|נעביר|אשלח|אסדר|i'?ll|we'?ll|will)(?![\w])", re.I)
+
 
 def _paid_compound(t: str) -> int | None:
     t = t.translate(_FINALS)
@@ -3435,6 +3450,11 @@ def _paid_compound(t: str) -> int | None:
         return n(m.group(1)) * 200
     m = _PAID_TWO_DAYS_RX.search(t)
     if m:
+        return (n(m.group(1)) + n(m.group(2))) * 100
+    m = _PAID_TWO_DAYNAMES_844_RX.search(t)   # מנהל 844 (מבקר 630): «600 ביום ראשון ו-600 ביום שני»
+    if (m and n(m.group(1)) >= 10 and n(m.group(2)) >= 10
+            and not _PAID_DAYNAMES_FUTURE_BEFORE_844_RX.search(t[:m.start()])
+            and not _PAID_DAYNAMES_FUTURE_AFTER_844_RX.match(t, m.end())):
         return (n(m.group(1)) + n(m.group(2))) * 100
     return None
 
@@ -7803,7 +7823,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"⚠️ {name} טוען/ת ששילם/ה {fmt_amount(paid, pcur)} — יותר מהחוב הפתוח ({total}). "
                        f"ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. התזכורות הושהו עד שתבדקו.")
         elif (not partial and total and ctx.total_agorot and not ctx.mixed_currency
-              and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))):
+              and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))
+              # מנהל 844 (מבקר 630 א׳): «שילמתי פעמיים 600» על חוב 1,200 — ה«פעמיים» הוא מכפיל של סכום שנאמר,
+              # והמכפלה שווה בדיוק לחוב ⇒ תשלום מלא רגיל, כמו «שילמתי 600 פעמיים».
+              and not (paid == ctx.total_agorot and pcur == ctx.currency
+                       and _PAID_TWICE_PRE_842_RX.search(t.translate(_FINALS)))):
             # מנהל 842 (מבקר 628): «שילמתי פעמיים» בלי סכום כפול מפורש — לא ממציאים סכום; אות לבעל העסק.
             tags.append("overpaid_claim")
             reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
