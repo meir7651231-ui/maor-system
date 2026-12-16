@@ -6329,9 +6329,41 @@ _GREET_611 = re.compile(r"^(?:שלו[םמ]|היי|הי|אהל[ןנ]|hi|hello|hey
 _PART_SPLIT_611 = re.compile(r"(?<=[.!?\n\u05c3;])\s*|(?<!\d),(?!\d)\s*|\s+[-\u2013\u2014]+\s+")
 
 
+# מבקר 612 (IIIIIIIIIIIIII): רשימת הניסוחים של 611 לא נסגרת — «sorry it took me so long», «סליחה שלא חזרתי אלייך»,
+# «sorry to bother you», «סליחה על ההטרדה» נשארו כרטיס. במקום עוד ניסוחים: הרכבה מבנית — פתיח התנצלות + עד 9
+# מילים ש**כולן** מאוצר מילים סגור של «התנצלות על עצם הפנייה / העיתוי / אי-המענה». מילה אחת מחוץ לאוצר («אשפוז»,
+# «husband», «בתשלום», «יותר») ⇒ לא רעש, והפסוקית נבחנת כרגיל. האוצר בכוונה בלי מילות תשלום / חוב / מצב אישי.
+_APOLOGY_OPEN_612 = re.compile(
+    r"^(?:אז\s+)?(?:(?:אני\s+)?(?:סליחה|מצטערת?|מתנצלת?)(?:\s+(?:מראש|מאוד|באמת|ממש))?"
+    r"|(?:i'?m\s+|i\s+am\s+)?(?:so\s+|very\s+|really\s+)?sorry|(?:my\s+)?apologies|i\s+apologi[sz]e)(?![\w'])", re.I)
+_APOLOGY_VOCAB_612 = frozenset(w for raw in """
+על כך ש שלא לא רק עכשיו אני שאני השעה המאוחרת האיחור העיכוב ההפרעה ההטרדה הזמן התשובה המענה המאוחר בתשובה במענה
+עניתי חזרתי הגבתי ראיתי כתבתי כותבת כותב עונה חוזרת חוזר רואה מגיבה מגיב לכם אליכם לך אליך אלייך קודם עד בזמן מוקדם
+מטרידה מטריד מפריעה מפריע שוב מאוחר בשעה כזו כזאת לקח לי הרבה זמן פספסתי את ההודעה התזכורת השיחה הסמס המייל שלכם
+for about the my late delayed slow reply response answer hour delay text message call reminder email e mail sms that
+i i'm im missed only just saw didn't didnt did not reply answer respond get getting back to you see this it your sooner
+earlier before in time until now replying answering responding took me so long bother bothering disturb disturbing
+again writing texting messaging at such an wait
+""".split() for w in (raw, normalize(raw) or raw))
+
+
+def _apology_612(core: str) -> bool:
+    m = _APOLOGY_OPEN_612.match(core)
+    if not m:
+        return False
+    words = re.findall(r"[\w']+", core[m.end():].lower())
+
+    def known(w: str) -> bool:
+        forms = (w, normalize(w) or w)
+        return any(f in _APOLOGY_VOCAB_612 or (f[:1] == "ש" and f[1:] in _APOLOGY_VOCAB_612) for f in forms)
+
+    return 1 <= len(words) <= 9 and all(known(w) for w in words)
+
+
 def _noise_one_611(x: str) -> bool:
     core = x.strip(" ,;:.!?-\u2013\u2014")
-    if _BENIGN_607.fullmatch(core) or _APOLOGY_611.fullmatch(_GREET_611.sub("", core)):
+    bare = _GREET_611.sub("", core)
+    if _BENIGN_607.fullmatch(core) or _APOLOGY_611.fullmatch(bare) or _apology_612(bare):
         return True
     if not _LEAD_IN_607.search(x):
         return False

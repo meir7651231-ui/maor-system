@@ -115,7 +115,9 @@ def test_waiter_behind_running_sync_gets_queued_when_budget_runs_out(svc, monkey
         time.sleep(0.2)
         return {"n": len(calls)}
 
-    app = _app(svc, monkeypatch, sync, gi_sync_start=Rule(1, 0.5))
+    # מנהל 822: החלון היה 0.5 ש׳ מול סנכרון של 0.2 ש׳ ⇒ ב-runner איטי (CI, Python 3.11, 6545f4e8) החלון פג לפני
+    # שהגיע תור הממתין, והוא הריץ סנכרון בעצמו במקום queued. חלון 2 ש׳ משאיר מרווח של ~1.8 ש׳; הלוגיקה לא השתנתה.
+    app = _app(svc, monkeypatch, sync, gi_sync_start=Rule(1, 2.0))
 
     async def run():
         async with _client(app) as c:
@@ -124,7 +126,10 @@ def test_waiter_behind_running_sync_gets_queued_when_budget_runs_out(svc, monkey
             second = await c.post(GI, json={"id": "b"})
             n = len(calls)
             a = await first
-            await asyncio.sleep(0.6)
+            for _ in range(60):
+                if len(calls) >= 2:
+                    break
+                await asyncio.sleep(0.1)
             return a, second, n
 
     a, second, n = asyncio.run(run())

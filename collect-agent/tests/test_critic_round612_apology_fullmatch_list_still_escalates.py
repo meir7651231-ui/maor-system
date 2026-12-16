@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIII: התנצלות מחוץ לרשימת 6545f4e8 ⇒ כרטיס (רגרסיה מ-ab3cdb5c)")
 @pytest.mark.parametrize("text", REGRESSED)
 def test_apology_variant_stays_clean(text):
     d = _d(text)
@@ -37,7 +36,6 @@ def test_control_apology_plus_disclosure_urgent(text):
     assert _d(text).escalate == Escalation.URGENT
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIII: מקצה לקצה — needs_owner=1 על התנצלות")
 @pytest.mark.parametrize("text", ["sorry to bother you, how do I pay?", "סליחה על ההטרדה, כמה אני חייבת?"])
 def test_end_to_end_no_card(svc, text):
     svc.sync()
