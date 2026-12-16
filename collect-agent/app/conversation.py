@@ -5797,7 +5797,17 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # אם נשארה בקשת הסרה אחרת («…, but stop texting me») — ההסרה נשארת.
     if Intent.OPT_OUT in found:
         t4 = _NEGATED_UNSUB_837.sub(" ", t)
-        if t4 != t and not _hits(RX[Intent.OPT_OUT], t4):
+        if t4 != t and not _optout_left_838(t4):
+            found.discard(Intent.OPT_OUT)
+    # מנהל 838 (המשך 837, «נשאר פתוח» א׳–ג׳): אותה שלילה בלי נושא בתחילת פסוקית («don't want to unsubscribe, how do I
+    # pay?», «not looking to unsubscribe»), במודאל («I won't / would never / I'd rather not unsubscribe», «I have no
+    # intention of unsubscribing»), «who said anything about unsubscribing?», ושאלה על המילה עצמה — «what is STOP?»,
+    # «מה קורה אם אני עונה STOP?», «למה כתוב להשיב STOP?», «מה זה STOP?». אותו כלל: רק הפסוקית נמחקת; בקשת הסרה
+    # אחרת באותה הודעה נשארת. «no unsubscribe please» / «I don't not want…» / «you said I can't unsubscribe» —
+    # דו-משמעיים ⇒ נשארים הסרה במכוון (הכיוון הבטוח).
+    if Intent.OPT_OUT in found:
+        t5 = _STOP_QUESTION_HE_838.sub(" ", _NEGATED_UNSUB_838.sub(" ", t))
+        if t5 != t and not _optout_left_838(t5):
             found.discard(Intent.OPT_OUT)
     # מנהל 261 (q13-13 🔴): «הבן שלי לומד אצלכם, הוא בן 12 — אני משלמת ב-20» = הורה שכותב על ילד, לא קטין שענה.
     # גיל ילד + הכותב/ת מתחייב/ת בגוף ראשון, בלי סימן שהילד קיבל/ענה/ישלם ⇒ לא קטין. «הטלפון של הבן שלי, הוא בן 12» ⇒ נשאר.
@@ -6350,6 +6360,39 @@ _NEGATED_UNSUB_837 = re.compile(
     r"|\b(?:what\s+(?:will\s+)?happens?\s+if|what\s+if|why\s+(?:does|do|did)\s+(?:it|you|the\s+\w+)\s+say)\b[^.!?]*"
     r"\b(?:reply|text|send|write|type|answer)(?:\s+with)?\s+[\"'«“]?stop\b[^.!?]*",
     re.IGNORECASE)
+
+
+# מנהל 838 (המשך 837): ניסוחי שלילה / שאלה שלא כוסו. שלילה בלי נושא — רק בתחילת ההודעה או אחרי פיסוק (כך
+# «you don't want to unsubscribe me?» לא נתפס). שאלה בעברית על «STOP» — רק עם פועל-מענה לפני המילה, או «מה זה STOP».
+# בלי «stop» כמילת ההסרה: «I will never stop asking you to unsubscribe me» חייב להישאר הסרה.
+_UNSUB_WORD_838 = r"(?:un[\s\-]?sub\w*|opt(?:ing)?[\s\-]?out|(?:be(?:ing)?\s+)?removed)"
+_NEGATED_UNSUB_838 = re.compile(
+    r"(?:^|(?<=[.!?,;:\n]))\s*(?:(?:don'?t|do\s+not|didn'?t|did\s+not)\s+(?:really\s+)?(?:want(?:ed)?|wanna|wish|mean|meant)"
+    r"(?:\s+to)?|not\s+(?:looking|trying|asking|planning|going)\s+to)\s+" + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i|we)\s+(?:really\s+)?(?:don'?t|do\s+not)\s+wanna\s+" + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+not\s+(?:looking|planning)\s+to\s+" + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i|we)\s+(?:won'?t|will\s+not|will\s+never|would\s+never|wouldn'?t(?:\s+want\s+to)?|would\s+not(?:\s+want\s+to)?)\s+"
+    + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i'?d|i\s+would|we'?d|we\s+would)\s+rather\s+not\s+" + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\b(?:i|we)\s+have\s+no\s+(?:intention|plans?|wish|desire)\s+(?:of|to)\s+" + _UNSUB_WORD_838 + r"\b" + _CLAUSE_REST_837 +
+    r"|\bwho\s+said\s+(?:anything\s+about\s+|i\s+want(?:ed)?\s+to\s+)?" + _UNSUB_WORD_838 + r"\b[^.!?,;]*"
+    r"|\bwhat(?:'?s|\s+is)\s+(?:this\s+)?[\"'«“]?stop[\"'»”]?\s*\?",
+    re.IGNORECASE)
+
+
+def _optout_left_838(rest: str) -> bool:
+    """אחרי מחיקת הפסוקית השלולה: האם נשארה בקשת הסרה. תבניות מעוגנות לתחילת ההודעה («stop the calls») לא נתפסות
+    כשלפניהן נשארה מילת קישור («… but stop the calls») ⇒ בודקים גם את השארית בלי מילת הקישור הפותחת."""
+    bare = re.sub(r"^[\s,.;:!?\-–—]*(?:(?:but|and|so|just|however|though|yet|please|pls)\b[\s,]*)+", "", rest, flags=re.I)
+    return _hits(RX[Intent.OPT_OUT], rest) or (bare != rest and _hits(RX[Intent.OPT_OUT], bare))
+
+
+_REPLY_VERB_HE_838 = (r"(?:עונה|עונימ|אענה|נענה|שולח\w{0,2}|אשלח|נשלח|משיב\w{0,2}|אשיב|נשיב|כותב\w{0,2}|אכתוב|נכתוב"
+                      r"|רושמ\w{0,2}|ארשומ|מקליד\w{0,2}|אקליד|להשיב|לענות|לשלוח|לכתוב|לרשומ|השב|השיבו|שלח|שלחו)")
+_STOP_QUESTION_HE_838 = _c(
+    r"(?:מה (?:קורה|יקרה|יהיה) אמ|מה אמ|למה (?:כתוב|רשומ|כתבתמ|אתמ כותבימ))(?: לי| לכמ| אני| אנחנו)*"
+    r"(?:\s+" + _REPLY_VERB_HE_838 + r")(?: לכמ| חזרה| בחזרה| את המילה| את)*\s+[\"'«“]?stop\b[^.!?]*"
+    r"|מה (?:זה|זאת)(?: אומר| ה)?(?:\s+" + _REPLY_VERB_HE_838 + r")?\s+[\"'«“]?stop\b[\"'»”]?\s*\?")
 
 
 # מנהל 836 (המשך 835, «נשאר פתוח» א׳): אותה מילה משובשת בתוך **מסגרת בקשה סגורה** — «נא הסרר», «תעשו הסרר»,
