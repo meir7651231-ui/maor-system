@@ -3298,6 +3298,19 @@ _PAID_ADDEND_RX = _c(
     + _PAID_NUM + _PAID_FRAC + r"(?!\s*[-/:]?\d)")
 
 
+# מנהל 842 (מבקר 628 YYYYYYYYYYYYYY): «שילמתי 600 ו-600» ⇒ היה partial 600, והלקוח קיבל «רשמנו שהעברתם חלק מהסכום»
+# על תשלום מלא; «1200 ₪ ו-1200 ₪» / «1200 ואז עוד 1200» ⇒ 1,200 בלי אות. מחבר חלש («ו-», «וגם», «ואז», «and») נספר
+# רק כשהמחובר ≥ 50 ואחריו סוף ההודעה / פיסוק / אמצעי תשלום / מועד בעבר / מחבר נוסף — «ו-600 נשאר», «ו-600 אשלם מחר»,
+# «ו-2 צ'קים», «ו-600 בשבוע הבא» נשארים חלקי.
+_PAID_AND_ADDEND_842_RX = _c(
+    r"(?:\s+|(?<=\s))(?:ו(?:גמ|אז|אחר\s+ככ|שוב)(?:\s+עוד)?\s+|ו-?\s?(?=[\d₪])|and\s+(?:then\s+)?(?:also\s+)?)(?:₪\s*)?"
+    + _PAID_NUM + _PAID_FRAC + r"(?!\s*[-/:]?\d)")
+_PAID_AND_TAIL_842_RX = _c(
+    r"\s*(?:$|[.,!?;)\n]|(?:ב-?\s*)?(?:ביט|פייבוקס|העברה|מזומנ|אשראי|כרטיס|צ.?ק|bit|paybox)(?![\w])"
+    r"|(?:אתמול|היומ|שלשומ|הבוקר|yesterday|today|(?:by|via|in)\s+(?:bit|cash|card|check|cheque|transfer|bank))(?![\w])"
+    r"|\s(?:ו(?:גמ|אז|אחר\s+כככ?|שוב|עוד)|ו-?\s?[\d₪]|and\s|פלוס|plus)|\+)")
+
+
 def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
     """סכום המחוברים (באגורות) שאחרי הסכום ששולם שנגמר ב-end. 0 ⇒ אין."""
     total, pos = 0, end
@@ -3306,6 +3319,13 @@ def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
         if cm and _cur_kind(cm) == own:
             pos = cm.end()
         m = _PAID_ADDEND_RX.match(t, pos)
+        if not m:
+            m = _PAID_AND_ADDEND_842_RX.match(t, pos)
+            if m:
+                cm2 = _CUR_AFTER_RX.match(t, m.end())
+                tail_at = cm2.end() if cm2 and _cur_kind(cm2) == own else m.end()
+                if _paid_whole(m.group(1)) < 50 or not _PAID_AND_TAIL_842_RX.match(t, tail_at):
+                    m = None
         if not m:
             return total
         e = m.end()
@@ -3331,6 +3351,15 @@ _PAID_NUMTOK = r"(\d{1,3}(?:,\d{3})+|\d+)"
 _PAID_MULT_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:x|×|\*|פעמים|times)\s*(?:של\s*|of\s*)?" + _PAID_NUMTOK
                            + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|payments?|installments?))", re.I)
 _PAID_TWICE_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils)?\s+(?:פעמיים|twice)(?![\w])", re.I)
+_PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + _PAID_NUMTOK
+                               + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
+# מנהל 842 (מבקר 628): «שילמתי פעמיים» / «שילמתי בטעות פעמיים» / «שילמתי כפול» / «I paid twice» בלי סכום כפול מפורש
+# ⇒ היה כרטיס זהה לתשלום רגיל, ובקשת ההחזר נבלעה. עכשיו: אות `overpaid_claim` לבעל העסק.
+_PAID_DOUBLE_842_RX = _ci(
+    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
+    r"(?:פעמיים|כפול|שתי\s+פעמים|פעמים)(?![\w])"
+    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount)\s+){0,4}"
+    r"(?:twice|double|two\s+times|2\s+times)\b", re.I)
 _PAID_THOUSAND_HALF_RX = _ci(r"(?<![\w\d])(?<!\d\s)(?:אלף|אלפ|a\s+thousand|one\s+thousand)\s+(?:וחצי|and\s+a\s+half)(?![\w])", re.I)
 _PAID_K_HALF_RX = _ci(r"(?<![\d.,])([1-9]\d?)000\s+(?:וחצי|and\s+a\s+half)(?![\w])")
 _PAID_WHEN = r"(?:אתמול|היום|שלשום|הבוקר|בשבוע\s+שעבר|בחודש\s+שעבר|yesterday|today|this\s+morning|last\s+week)"
@@ -3355,6 +3384,9 @@ def _paid_compound(t: str) -> int | None:
     if m and 1 <= n(m.group(2)) <= 36 < n(m.group(1)):
         return n(m.group(1)) * n(m.group(2)) * 100
     m = _PAID_TWICE_RX.search(t)
+    if m and n(m.group(1)) >= 10:
+        return n(m.group(1)) * 200
+    m = _PAID_TWICE_PRE_842_RX.search(t)   # מנהל 842 (מבקר 628): «שילמתי פעמיים 1200» ⇒ 2,400 (היה 1,200 בלי אות)
     if m and n(m.group(1)) >= 10:
         return n(m.group(1)) * 200
     m = _PAID_TWO_DAYS_RX.search(t)
@@ -7722,6 +7754,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + sig)
             summary = (f"⚠️ {name} טוען/ת ששילם/ה {fmt_amount(paid, pcur)} — יותר מהחוב הפתוח ({total}). "
                        f"ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. התזכורות הושהו עד שתבדקו.")
+        elif (not partial and total and ctx.total_agorot and not ctx.mixed_currency
+              and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))):
+            # מנהל 842 (מבקר 628): «שילמתי פעמיים» בלי סכום כפול מפורש — לא ממציאים סכום; אות לבעל העסק.
+            tags.append("overpaid_claim")
+            reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
+                     f"ונבדוק את התשלום מול הרישומים שלנו. "
+                     + ("תודה על האסמכתא." if _PROOF_LABEL_RX.search(t) else
+                        "אם יש אסמכתא (צילום או מספר העברה) — אפשר לשלוח כאן, זה יזרז את הבדיקה.")
+                     + sig)
+            summary = (f"⚠️ {name} טוען/ת ששילם/ה פעמיים (החוב הפתוח {total}). ייתכן תשלום כפול שדורש החזר, "
+                       f"או תשלום על חוב אחר. התזכורות הושהו עד שתבדקו.")
         elif partial:
             tags.append("partial")
             got = f" ({fmt_amount(paid, pcur)})" if paid else ""

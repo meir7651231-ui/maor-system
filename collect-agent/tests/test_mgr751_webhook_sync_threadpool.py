@@ -123,23 +123,32 @@ def test_failure_reaches_all_waiters_and_next_sync_recovers(svc, monkeypatch):
 
 
 def test_source_webhook_does_not_block_the_loop(svc, monkeypatch):
+    # מנהל 842: היה סף שעון-קיר (took < 0.7 מול sync של שנייה) — נכשל ב-CI עמוס (0.77s, Python 3.11) בלי באג.
+    # עכשיו מבני: ה-sync ממתין לאירוע שמשתחרר רק אחרי ש-/health נענה. לולאה חסומה ⇒ ההמתנה פוקעת ⇒ כישלון.
+    release, state = threading.Event(), {"timed_out": False}
+
+    def sync():
+        if not release.wait(10.0):
+            state["timed_out"] = True
+        return {"open": 0}
+
     svc.s = replace(svc.s, source_webhook_key="swk-test", source_system="icount")
-    monkeypatch.setattr(svc, "sync", lambda: (time.sleep(1.0), {"open": 0})[1])
+    monkeypatch.setattr(svc, "sync", sync)
     app = create_app(svc, owner_token=OWNER_TOKEN)
 
     async def run():
         async with _client(app) as c:
-            t0 = time.monotonic()
             hook = asyncio.create_task(c.post("/webhooks/source/icount?k=swk-test", json={"docnum": "7"}))
             await asyncio.sleep(0.1)
             h = await c.get("/health")
-            took = time.monotonic() - t0
+            pending = not hook.done()
+            release.set()
             r = await hook
-            return r, h.status_code, took
+            return r, h.status_code, pending
 
-    r, status, took = asyncio.run(run())
+    r, status, pending = asyncio.run(run())
     assert r.status_code == 200 and r.json()["ok"] is True, r.text
-    assert status == 200 and took < 0.7, f"/health נענה אחרי {took:.2f}s"
+    assert status == 200 and pending and not state["timed_out"], "/health חיכה לסיום ה-sync"
 
 
 def test_same_app_across_event_loops(svc, monkeypatch):
