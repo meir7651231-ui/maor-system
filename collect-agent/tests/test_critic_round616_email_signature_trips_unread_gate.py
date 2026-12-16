@@ -24,7 +24,6 @@ def _d(body):
     return respond(strip_reply(body), build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMM: חתימת-מכשיר/סודיות ⇒ כרטיס (ולפעמים השהיה)")
 @pytest.mark.parametrize("sig", SIGS)
 def test_signature_does_not_escalate_payment_question(sig):
     d = _d("איך משלמים?\n\n" + sig)
@@ -47,7 +46,6 @@ def _email(svc, body):
     return svc.db.one("SELECT needs_owner FROM messages WHERE direction='in'")["needs_owner"]
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMM: מקצה לקצה (webhook מייל) — needs_owner=1")
 @pytest.mark.parametrize("sig", [SIGS[0], SIGS[4]])
 def test_end_to_end_email_with_signature_no_card(svc, sig):
     assert _email(svc, "איך משלמים?\n\n" + sig) == 0

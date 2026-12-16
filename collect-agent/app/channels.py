@@ -472,12 +472,19 @@ def drop_echoed(body: str, sent_bodies) -> str:
 # critic סבב 124: חתימת הלקוח עצמו נכנסה לסיווג — «שם | עורכת דין», «Name, Attorney at Law», «יעוץ משפטי», הודעת
 # סודיות סטנדרטית ⇒ «קיבלתי תודה» סווג legal + השהיה + דחוף. חותכים משורת חתימה/סודיות (לא שורה ראשונה).
 _SIG_DISCLAIMER = re.compile(
-    r"(?:הודעה|הודעת|מייל|דוא\"?ל|דואר)\s+(?:\S+\s+){0,3}?(?:זו|זה|זאת)\s+(?:\S+\s+){0,2}?(?:חסוי|חסויה|סודי|סודית)"
+    r"(?:הודעה|הודעת|מייל|דוא\"?ל|דואר)\s+(?:\S+\s+){0,3}?(?:זו|זה|זאת)\s+(?:\S+\s+){0,4}?(?:חסוי|חסויה|סודי|סודית)"
     r"|מיועד\w*\s+(?:\S+\s+){0,2}?לנמען|\bconfidentiality\s+notice\b|\bprivileged\s+and\s+confidential\b"
     r"|\bif\s+you\s+(?:have\s+)?received\s+this\s+(?:e-?mail|message|communication)\s+in\s+error\b"
     # מבקר 552 (BBBBBBBBBBBB): הודעות-סודיות משפטיות סטנדרטיות
     r"|\battorney[\s-]+client\s+(?:privileged?|privilege|communication|relationship)\b"
-    r"|\b(?:does\s+not|shall\s+not|nothing\s+in\s+this\s+\S+)\s+(?:\S+\s+){0,2}?constitutes?\s+legal\s+advice\b", re.I)
+    r"|\b(?:does\s+not|shall\s+not|nothing\s+in\s+this\s+\S+)\s+(?:\S+\s+){0,2}?constitutes?\s+legal\s+advice\b"
+    # מנהל 827 (מבקר 616 MMMMMMMMMMMMMM): הודעות-סודיות אוטומטיות נפוצות שאינן משפטיות — «This e-mail message and any
+    # attachments are confidential…», «The information in this email is confidential…», «If you are not the intended
+    # recipient…». נשארו בגוף ⇒ שער «משפט שלא זוהה» פתח כרטיס (ולעיתים השהיה) על כל «איך משלמים?».
+    r"|\b(?:this|the\s+information\s+(?:contained\s+)?in\s+this)\s+(?:e-?mail|message|communication|transmission)\b"
+    r"[^.\n]{0,80}?\b(?:is|are)\s+(?:strictly\s+)?(?:confidential|privileged)\b"
+    r"|\bif\s+you\s+are\s+not\s+the\s+intended\s+recipient\b"
+    r"|\bintended\s+(?:solely|only)\s+for\s+the\s+(?:addressee|named\s+recipient|use\s+of\s+the)", re.I)
 # מבקר 552 (BBBBBBBBBBBB): תואר משפטי **בשורה משלו** מתחת לשורת שם («John Smith\nAttorney at Law», «דנה לוי\nעורכת דין»)
 _SIG_TITLE_ALONE = re.compile(
     r"^(?:(?:senior|associate|managing|of)\s+)?(?:attorney(?:[\s-]+at[\s-]+law)?|lawyer|esq\.?|counsel(?:or)?)"
@@ -537,6 +544,20 @@ _HTML_QUOTE_START = re.compile(
     r"|<hr\b[^>]*>\s*(?=<div[^>]*\bid=[\"']?divRplyFwdMsg)", re.I)
 
 
+def _is_device_signature_line(s: str, out: list[str]) -> bool:
+    """מנהל 827 (מבקר 616): שורה שהיא **רק** חתימת מכשיר / תוכנת דואר («Sent from my iPhone», «נשלח מה-Galaxy שלי»,
+    «Get Outlook for Android») ואינה השורה הראשונה. השורה מדולגת — לא חותכים את מה שאחריה. אותם כללים של מנהל 700/702
+    (conversation): שורה עם תוכן («Sent from abroad: how can I pay?») אינה חתימה."""
+    if not s or not any(o.strip() for o in out):
+        return False
+    from .conversation import _ANY_LETTER, _DEVICE_SIG, _is_device_sig_en
+
+    if _is_device_sig_en(s):
+        return True
+    rest, n = _DEVICE_SIG.subn(" ", s)
+    return n == 1 and not _ANY_LETTER.search(rest) and not re.search(r"[?!:,;]", rest)
+
+
 def _html_to_text(t: str) -> str:
     import html as _html
     m = _HTML_QUOTE_START.search(t)
@@ -572,7 +593,7 @@ def _below_quote(text: str) -> str:
         s = _BIDI.sub("", line).strip()
         if _UNMARKED_ORIGINAL.match(s) or s == "--":
             break
-        if s.startswith(">") or _is_quote_header(s):
+        if s.startswith(">") or _is_quote_header(s) or _is_device_signature_line(s, out):
             continue
         if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):
             break
@@ -600,6 +621,8 @@ def _strip_top(text: str) -> str:
             wrapped = bool(_QUOTE_HDR_LOCALE.match(s + " " + nxt) and not _QUOTE_HDR_LOCALE.search(s))
         if _is_quote_header(s) or wrapped or _outlook_bare_from(s, nxt):
             break
+        if _is_device_signature_line(s, out):   # מנהל 827 (מבקר 616)
+            continue
         if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):   # 124/552
             out.extend(_protective_tail(lines[i + 1:]))
             break
