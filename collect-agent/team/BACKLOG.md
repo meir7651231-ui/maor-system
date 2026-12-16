@@ -321,6 +321,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 CCCCCCCCCCCCCCC (מבקר 632, תקיפת 844): סיכום חלוקה תוקן רק לימים — «600 בביט ו-600 בהעברה», «600 במזומן ו-600 בצ'ק», «600 בבוקר ו-600 בערב», «600 ב-1.12 ו-600 ב-1.1», «600 לפני שבוע ו-600 היום» ⇒ partial 600, הלקוח מקבל «חלק מהסכום». `tests/test_critic_round632_split_by_method_or_date_not_summed.py` (6 xfail).
 - [x] 🟠 BBBBBBBBBBBBBBB (מבקר 631, תקיפת 843 — **נסגר, מנהל 845**, `tests/test_mgr845_agorot_split_and_variants.py`): (א) «שילמתי 600 ו-50 אגורות ו-600» ⇒ partial 600.50, הלקוח מקבל «חלק מהסכום»; (ב) «1200 ו-150 אגורות» / «1200 ו-0.50» ⇒ 1,200 בלי תג. `tests/test_critic_round631_agorot_fix_variants.py` (4 xfail).
 - [x] 🟠 AAAAAAAAAAAAAAA (מבקר 630, תקיפת 842 — **נסגר, מנהל 844**, `tests/test_mgr844_twice_half_and_dayname_split.py`): (א) «שילמתי פעמיים 600» ⇒ overpaid_claim + כרטיס «שילם/ה פעמיים» על תשלום מלא (מול «600 פעמיים» בלי תג); (ב) «600 ביום ראשון ו-600 ביום שני» ⇒ partial 600 ולקוח מקבל «חלק מהסכום». `tests/test_critic_round630_twice_half_and_dayed_split.py` (4 xfail).
 - [x] 🟡 ZZZZZZZZZZZZZZ (מבקר 629 · נסגר במנהל 843): אגורות במילים נבלעות — «שילמתי 1200 ו-50 אגורות» ⇒ 1,200 בלי overpaid_claim (מול «1200.50» ⇒ 1,200.50+תג); «1199 ו-50 אגורות» ⇒ 1,199. `tests/test_critic_round629_agorot_clause_ignored.py` (4 xfail).
