@@ -7672,6 +7672,18 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
             summary = (f"💱 {name} טוען/ת ששילם/ה {fx} — במטבע שאינו מטבע החוב ({total or 'אין כרגע חשבונית פתוחה'}). "
                        f"לא בוצעה המרה. התזכורות הושהו עד שתבדקו — לבדוק כמה התקבל בפועל ולעדכן יתרה.")
+        elif (not partial and paid is not None and total and ctx.total_agorot and paid > ctx.total_agorot
+              and not ctx.mixed_currency and pcur == ctx.currency):
+            # מנהל 839 (מבקר 625 VVVVVVVVVVVVVV): הלקוח נקב בסכום **מעל** החוב («שילמתי 2400» על 1,200 ₪) — הסיכום הציג
+            # את סכום החוב, והכרטיס היה זהה לתשלום מדויק. עכשיו: הסכום שנאמר + אות לבעל העסק. התשובה ללקוח — ללא שינוי.
+            tags.append("overpaid_claim")
+            reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
+                     f"ונבדוק את התשלום מול הרישומים שלנו. "
+                     + ("תודה על האסמכתא." if _PROOF_LABEL_RX.search(t) else
+                        "אם יש אסמכתא (צילום או מספר העברה) — אפשר לשלוח כאן, זה יזרז את הבדיקה.")
+                     + sig)
+            summary = (f"⚠️ {name} טוען/ת ששילם/ה {fmt_amount(paid, pcur)} — יותר מהחוב הפתוח ({total}). "
+                       f"ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. התזכורות הושהו עד שתבדקו.")
         elif partial:
             tags.append("partial")
             got = f" ({fmt_amount(paid, pcur)})" if paid else ""
@@ -7700,7 +7712,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
-        actions.append("לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה")
+        actions.append("לבדוק בבנק/בסליקה כמה התקבל בפועל לפני שמסמנים בחשבונית ירוקה" if "overpaid_claim" in tags
+                       else "לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה")
         if Intent.PLAN_REQUEST in allset:
             actions.append("ביקש/ה גם פריסה ליתרה")
         pause_until = ctx.today + timedelta(days=7)

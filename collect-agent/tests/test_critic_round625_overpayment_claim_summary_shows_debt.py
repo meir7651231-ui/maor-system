@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVV: תשלום-יתר ⇒ הסיכום מציג את סכום החוב")
 @pytest.mark.parametrize("text,claimed", OVER)
 def test_overpayment_summary_shows_claimed_amount(text, claimed):
     d = _d(text)
@@ -40,7 +39,6 @@ def test_control_underpayment_flagged():
     assert "partial" in d.tags and "600" in d.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVV: מקצה לקצה — כרטיס זהה לתשלום מדויק")
 def test_end_to_end_card_differs_from_exact(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 2400")
