@@ -7748,9 +7748,17 @@ class CollectService:
         return {"queued_since": anchor.astimezone(TZ).date().isoformat(), "queued_days_left": days}
 
     def dashboard(self, view: str | None = None) -> dict:
-        """תמונת מצב לבעל העסק: כל החובות הפתוחים + סטטוס התזכורת האחרונה לכל אחד."""
+        """תמונת מצב לבעל העסק: כל החובות הפתוחים + סטטוס התזכורת האחרונה לכל אחד.
+
+        מנהל 831: כל הקריאה תחת ה-lock של ה-DB (RLock) ⇒ תמונה עקבית אחת. הדשבורד נבנה מ-~15 שאילתות, וה-lock
+        נלקח לכל אחת לחוד: ייבוא CSV / סנכרון ב-thread אחר הוסיף לקוח + חשבונית בין מפת החסימות לשאילתת
+        החשבוניות ⇒ `blocks[customer_id]` ⇒ KeyError ⇒ 500 מיד אחרי ייבוא (CI על 1bdae6e5, app-csv-fresh)."""
+        with self.db.lock:
+            return self._dashboard(view)
+
+    def _dashboard(self, view: str | None = None) -> dict:
         if view == "list":
-            full = self.dashboard()
+            full = self._dashboard()
             inv = [{k: x[k] for k in self.DASH_LIST_INVOICE} for x in full["invoices"]]
             for x in inv:
                 if x["last_reminder"]:
