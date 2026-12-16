@@ -3,10 +3,10 @@
 כללים:
   • לא WhatsApp (מדיניות Meta אוסרת debt collection — ראו docs/MVP-SPEC.md §0).
   • כשל לא-זמני (מספר שגוי, הרשאה) ⇒ לא מנסים ספק SMS נוסף (אותה תוצאה), עוברים למייל.
-  • כשל זמני (429/5xx/timeout) ⇒ ספק SMS הבא, ואז מייל.
+  • כשל זמני (429/5xx/החיבור לא נוצר) ⇒ ספק SMS הבא, ואז מייל.
   • אותו idempotency_key לכל הניסיונות — כל adapter מונע כפילות אצלו.
-  • ⚠️ timeout ב-SMS ⇒ ייתכן שההודעה כן נשלחה. ברירת המחדל: **לא** ממשיכים לערוץ אחר
-    אחרי timeout (עדיף לפספס מאשר להציק פעמיים) — ניתן לשנות ב-failover_on_timeout.
+  • ⚠️ timeout / ניתוק אחרי שהבקשה נכתבה ב-SMS ⇒ ייתכן שההודעה כן נשלחה (`SendResult.maybe_sent`).
+    ברירת המחדל: **לא** ממשיכים לערוץ אחר (עדיף לפספס מאשר להציק פעמיים) — ניתן לשנות ב-failover_on_timeout.
 """
 from __future__ import annotations
 
@@ -42,7 +42,8 @@ class DeliveryReport:
                 "attempts": [{"provider": a.provider, "channel": a.channel, "ok": a.ok,
                               "dry_run": a.dry_run, "message_id": a.message_id,
                               "error": a.error, "retryable": a.retryable,
-                              "duplicate": a.duplicate} for a in self.attempts]}
+                              "duplicate": a.duplicate, "maybe_sent": a.maybe_sent}
+                             for a in self.attempts]}
 
 
 class Notifier:
@@ -72,7 +73,9 @@ class Notifier:
                 if r.ok:
                     rep.delivered = True
                     return rep
-                if "Timeout" in r.error and not self.failover_on_timeout:
+                # מנהל 825 (מבקר 599): לפי הדגל של ה-adapter — גם ניתוק אחרי שהבקשה נכתבה, לא רק timeout;
+                # ConnectTimeout (ודאי לא יצאה) כן ממשיך לספק הבא.
+                if r.maybe_sent and not self.failover_on_timeout:
                     return rep            # ייתכן שנשלח — לא מציקים בערוץ נוסף
                 if not (r.retryable or r.account):   # מבקר 424: חשבון חסום אצל 019 ⇒ כן מנסים את InforU
                     break

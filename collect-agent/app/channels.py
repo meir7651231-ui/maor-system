@@ -217,7 +217,9 @@ class DryRunSender:
                                                                       for a in rep.attempts)
             # מבקר 572 · UUUUUUUUUUUU: timeout = «ייתכן שנשלח» (רק התשובה אבדה) — לא כשל ודאי. השירות לא משחרר
             # ל-approved (אחרת הסבב הבא שולח שוב) אלא מסמן send_unknown + כרטיס לבעל העסק.
-            err.maybe_sent = any(not a.ok and "Timeout" in (a.error or "") for a in rep.attempts)
+            # מנהל 825 · VVVVVVVVVVVVV (מבקר 599): הדגל בא מה-adapter לפי סוג החריגה / שלב השליחה — גם ניתוק אחרי
+            # שהבקשה נכתבה (RemoteProtocolError / ReadError), ולא ConnectTimeout (החיבור לא נוצר ⇒ ודאי לא יצאה).
+            err.maybe_sent = any(not a.ok and getattr(a, "maybe_sent", False) for a in rep.attempts)
             raise err
         self.sent.append(rec)
         # לקישור דוח מסירה (DLR) שיגיע מהספק אל ההודעה שלנו

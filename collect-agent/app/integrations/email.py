@@ -123,6 +123,9 @@ class SmtpEmail:
         self.outbox.append(preview)
         mid = str(m["Message-ID"])
         if self.factory is not None:
+            # מנהל 825 (מבקר 599, אותו כשל במייל): handed = ההודעה נמסרה ל-send_message ⇒ מכאן ניתוק / timeout
+            # בלי קוד SMTP עמום («ייתכן שיצאה»). לפני כן (חיבור / TLS / login) ⇒ ודאי לא יצאה.
+            handed = False
             try:
                 conn = self.factory(self.host, self.port, timeout=15)
                 try:
@@ -130,11 +133,15 @@ class SmtpEmail:
                         conn.starttls(context=ssl.create_default_context())
                     if self.user:
                         conn.login(self.user, self.password)
+                    handed = True
                     refused = conn.send_message(m)
                     if refused:
                         raise ProviderError(self.provider, f"נדחה: {refused}")
                 finally:
-                    conn.quit()
+                    try:
+                        conn.quit()
+                    except (smtplib.SMTPException, OSError):
+                        pass   # התוצאה כבר נקבעה (אישור / דחייה / חריגה בדרך); כשל בסגירת החיבור לא משנה אותה
             except ProviderError as e:
                 return SendResult(ok=False, provider=self.provider, channel="email",
                                   dry_run=False, error=str(e), preview=preview)
@@ -143,7 +150,8 @@ class SmtpEmail:
                 retry = code == 0 or 400 <= code < 500   # 4xx = זמני, רשת = זמני
                 return SendResult(ok=False, provider=self.provider, channel="email",
                                   dry_run=False, error=f"{type(e).__name__}: {e}",
-                                  retryable=retry, preview=preview)
+                                  retryable=retry, preview=preview,
+                                  maybe_sent=handed and not code)
         res = SendResult(ok=True, provider=self.provider, channel="email",
                          dry_run=self.factory is None, message_id=mid, preview=preview)
         if key:

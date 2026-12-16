@@ -12,6 +12,7 @@ from .base import (
     classify_status,
     guard_transport,
     request_preview,
+    transport_maybe_sent,
 )
 
 TIMEOUT = httpx.Timeout(15.0, connect=5.0)
@@ -65,7 +66,8 @@ class HttpAdapter:
                 # דרך idempotency-key היכן שנתמך)
                 return SendResult(ok=False, provider=self.provider, channel=self.channel,
                                   dry_run=False, error=f"{type(e).__name__}: {e}",
-                                  retryable=True, preview=preview)
+                                  retryable=True, preview=preview,
+                                  maybe_sent=transport_maybe_sent(e))
             except (ValueError, KeyError) as e:
                 return SendResult(ok=False, provider=self.provider, channel=self.channel,
                                   dry_run=False, error=f"תשובה לא צפויה: {e}",

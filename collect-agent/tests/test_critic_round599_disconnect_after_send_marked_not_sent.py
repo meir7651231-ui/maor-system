@@ -16,7 +16,6 @@ import pytest
 from tests.test_critic_round588_draft_timeout_marked_not_sent_resend import _setup, _status
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVV: ניתוק אחרי שליחה ⇒ «לא נשלחה» במקום send_unknown")
 @pytest.mark.parametrize("exc", [httpx.RemoteProtocolError, httpx.ReadError])
 def test_disconnect_after_send_marked_maybe_sent(svc, fake_gi, exc):
     _api, did, calls = _setup(svc, fake_gi, exc)
@@ -24,7 +23,6 @@ def test_disconnect_after_send_marked_maybe_sent(svc, fake_gi, exc):
     assert _status(svc, did)[0] == "send_unknown", _status(svc, did)
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVV: «שלח שוב» אחרי ניתוק ⇒ קריאה שנייה לספק")
 def test_disconnect_resend_does_not_call_provider_again(svc, fake_gi):
     api, did, calls = _setup(svc, fake_gi, httpx.RemoteProtocolError)
     api.post(f"/conversation/drafts/{did}/approve")

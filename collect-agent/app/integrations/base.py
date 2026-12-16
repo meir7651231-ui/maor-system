@@ -309,6 +309,21 @@ class SendResult:
     account: bool = False              # מבקר 424 HHHHHHH: דחייה ברמת החשבון (ProviderError.account)
     duplicate: bool = False
     preview: dict[str, Any] = field(default_factory=dict)  # הבקשה המדויקת, מצונזרת
+    # מנהל 825 · VVVVVVVVVVVVV (מבקר 599): הבקשה אולי הגיעה לספק ורק התשובה אבדה. נקבע לפי סוג החריגה / שלב
+    # השליחה ב-adapter (ראו `transport_maybe_sent`), לא לפי המחרוזת "Timeout" בטקסט השגיאה.
+    maybe_sent: bool = False
+
+
+# חריגות httpx שבהן הבקשה ודאי לא יצאה: החיבור לא נוצר (TCP / TLS / proxy) או שלא התפנה חיבור מהמאגר.
+_NEVER_SENT_825 = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ProxyError,
+                   httpx.UnsupportedProtocol)
+
+
+def transport_maybe_sent(exc: BaseException) -> bool:
+    """מנהל 825: כשל תעבורה ⇒ האם ייתכן שהספק קיבל את הבקשה. רק כשל שקדם לכתיבת הבקשה הוא «ודאי לא נשלח»;
+    כל השאר (ReadTimeout, WriteTimeout, ReadError, WriteError, RemoteProtocolError, CloseError, סוג לא מוכר)
+    עמום ⇒ True. ברירת המחדל לסוג חדש היא True: עדיף «ייתכן שיצאה» משליחה כפולה."""
+    return not isinstance(exc, _NEVER_SENT_825)
 
 
 # ---------------------------------------------------------------- מעקות רשת
