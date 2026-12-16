@@ -18,6 +18,10 @@ export const STOP_Q_TAG = 'stop_after_pay_q';
 export const LANG_TAG = 'language_barrier';
 export const PAY_FAILED_TAG = 'payment_failed';
 
+/** גבי עיצוב 16.12 (מנהל 839 «נשאר פתוח» א): ⚠️ הלקוח נקב בסכום **מעל** החוב («שילמתי 2400» על 1,200 ₪).
+ *  warn: יש מה לבדוק לפני «✓ שולם» (תשלום-יתר, טעות בסכום או תשלום על חוב אחר). */
+export const OVER_TAG = 'overpaid_claim';
+
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
 /** גבי עיצוב 9.12: מוזרק גם ל-/ui (web/scripts/sync-ui-notices.ts ⇒ NT.badges) — טבלה אחת לשני הממשקים. */
@@ -32,6 +36,8 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הלקוח כתב שהעברית קשה לו או ביקש שפה אחרת. התזכורות האוטומטיות נעצרו: ענו אישית בשפה שהלקוח מבין, וחדשו תזכורות רק אחרי בירור.' },
   { tag: PAY_FAILED_TAG, label: '💳 התשלום לא הצליח', tone: 'warn',
     title: 'הלקוח ניסה לשלם ונתקל בתקלה (כרטיס שנדחה, שגיאה או דף שלא נטען). בדקו שקישור התשלום עובד לפני האישור, או הציעו דרך תשלום אחרת.' },
+  { tag: OVER_TAG, label: '⚠️ סכום גבוה מהחוב', tone: 'warn',
+    title: 'הלקוח כתב ששילם יותר מהחוב הפתוח. ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. בדקו בבנק כמה נכנס בפועל לפני שמסמנים «שולם»; עודף — מטפלים בנפרד (החזר או זיכוי).' },
   { tag: DETAIL_TAG, label: '✏️ תיקון פרט', tone: 'info',
     title: 'הלקוח ביקש לתקן פרט אישי (כתובת, מייל, טלפון או שם). זו לא מחלוקת על החוב: עדכנו את הפרט במקור החשבוניות. הבקשה נרשמה במרשם הבקשות.' },
   { tag: CONTACT_TAG, label: '👤 שאלה על איש הקשר', tone: 'info',
