@@ -393,7 +393,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["debian:bookworm", "ubuntu:24.04"]
+        # מנהל 842: Docker Hub החזיר 429 (rate limit) במשיכת האימג׳ — שני הג׳ובים נפלו לפני checkout, גם בהרצה חוזרת.
+        # אותם אימג׳ים רשמיים דרך המראה הציבורית של ECR, בלי מגבלת המשיכות האנונימית של Docker Hub.
+        image: ["public.ecr.aws/docker/library/debian:bookworm", "public.ecr.aws/docker/library/ubuntu:24.04"]
     container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
