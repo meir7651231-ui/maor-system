@@ -3023,6 +3023,7 @@ _K_TAIL_RX = _c(
     r"|and\s+(?:(\d{1,3})(?![\d.,])|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)))")
 
 
+_AGOROT_AFTER_K_RX = _c(r"\s*(?:אגורות|אגורה|אג(?:['׳]|(?![\w]))|agorot|agorah?)(?![\w])")
 _K_BARE_TAIL_RX = _c(r"\s+([1-9]\d\d)(?![\d.,/:])")
 
 
@@ -3052,6 +3053,9 @@ def _k_scaled(t: str, end: int, cents: int) -> int:
         return total
     if not v or v >= 1000 or _PAID_AFTER_SKIP_RX.match(t[tail.end():tail.end() + 20]):
         return total
+    ag = _AGOROT_AFTER_K_RX.match(t, tail.end())   # מנהל 843: «2 אלף ו-50 אגורות» ⇒ 2,000.50 (היה 2,050 ₪)
+    if ag:
+        return total + v if v <= 99 and not _PAID_AFTER_SKIP_RX.match(t[ag.end():ag.end() + 20]) else total
     return total + v * 100
 
 
@@ -3311,10 +3315,48 @@ _PAID_AND_TAIL_842_RX = _c(
     r"|\s(?:ו(?:גמ|אז|אחר\s+כככ?|שוב|עוד)|ו-?\s?[\d₪]|and\s|פלוס|plus)|\+)")
 
 
-def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
+# מנהל 843 (מבקר 629 ZZZZZZZZZZZZZZ): אגורות במילים — «שילמתי 1200 ו-50 אגורות» ⇒ היה 1,200 בלי אות (תשלום-יתר נעלם),
+# «1199 ו-50 אגורות» ⇒ 1,199; «1200 ועוד 50 אגורות» / «1200 + 50 אגורות» ⇒ 1,250 ₪ (!); «2 אלף ו-50 אגורות» ⇒ 2,050 ₪;
+# «שילמתי 50 אגורות» ⇒ 50 ₪. עכשיו: זנב אגורות (1–99, ספרות או מילים, חוב שקלי בלבד, סכום שלם לפניו, בלי מילת-דילוג
+# אחריו) מתווסף כאגורות; מספר שאחריו «אגורות» לעולם לא נספר כשקלים.
+_AGOROT_WORD = r"(?:אגורות|אגורה|אג(?:['׳]|(?![\w]))|agorot|agorah?)(?![\w])"
+_AGOROT_AFTER_843_RX = _c(r"\s*" + _AGOROT_WORD)
+_PAID_AGOROT_TAIL_843_RX = _c(
+    r"(?:\s*\+\s*|(?:\s+|(?<=\s))(?:(?:ועוד|וגמ|פלוס|plus|and)\s+|ו-?\s?))"
+    r"(?:(\d{1,2})(?![\d.,])|((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    r"|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*))\s*" + _AGOROT_WORD)
+
+
+def _agorot_tail(t: str, pos: int, own: str) -> int:
+    """אגורות (1–99) שנאמרו במילים אחרי סכום שלם שנגמר ב-pos — «ו-50 אגורות». 0 ⇒ אין."""
+    if own != "ILS":
+        return 0
+    cm = _CUR_AFTER_RX.match(t, pos)
+    if cm and _cur_kind(cm) == "ILS":
+        pos = cm.end()
+    m = _PAID_AGOROT_TAIL_843_RX.match(t, pos)
+    if not m or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
+        return 0
+    try:
+        if m.group(1):
+            v: int | None = int(m.group(1))
+        elif m.group(2):
+            v = _words_value(_he_amount_tokens(m.group(2)))
+        else:
+            v = _words_value(_en_amount_tokens(m.group(3)))
+    except (KeyError, ValueError):
+        return 0
+    return v if v and 1 <= v <= 99 else 0
+
+
+def _paid_addends(t: str, end: int, own: str, first_cur: str | None, whole_base: bool = False) -> int:
     """סכום המחוברים (באגורות) שאחרי הסכום ששולם שנגמר ב-end. 0 ⇒ אין."""
     total, pos = 0, end
     while True:
+        if whole_base and total % 100 == 0:   # מנהל 843: «1200 ו-50 אגורות» / «600 ו-600 ו-50 אגורות»
+            ag = _agorot_tail(t, pos, own)
+            if ag:
+                return total + ag
         cm = _CUR_AFTER_RX.match(t, pos)
         if cm and _cur_kind(cm) == own:
             pos = cm.end()
@@ -3329,6 +3371,8 @@ def _paid_addends(t: str, end: int, own: str, first_cur: str | None) -> int:
         if not m:
             return total
         e = m.end()
+        if _AGOROT_AFTER_843_RX.match(t, e):   # מנהל 843: «ועוד 50 אגורות» אינו 50 ₪
+            return total
         cur = _cur_at(t, m.start(1), e)
         cm = _CUR_AFTER_RX.match(t, e)
         whole = _paid_whole(m.group(1))
@@ -3415,7 +3459,7 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         if scaled != base:
             return scaled
         first_cur = _cur_at(t, m.start(g), m.end(g) if m.group(g + 1) is None else m.end(g + 1))
-        return base + _paid_addends(t, m.end(), own, first_cur)
+        return base + _paid_addends(t, m.end(), own, first_cur, base % 100 == 0)
 
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
@@ -3425,6 +3469,8 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         frac = int((m.group(2) or "0").ljust(2, "0"))
         if whole == 0 or whole > 10_000_000 or foreign(m.start(1), m.end(1) if m.group(2) is None else m.end(2)):
             continue
+        if own == "ILS" and m.group(2) is None and _AGOROT_AFTER_843_RX.match(t, m.end()):
+            return whole   # מנהל 843: «שילמתי 50 אגורות» ⇒ 0.50 ₪ (היה 50 ₪)
         return summed(m, 1, whole * 100 + frac)
     for m in _PAID_AMOUNT_EN_RX.finditer(t):
         cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
@@ -3442,6 +3488,8 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         if whole == 0 or whole > 10_000_000 or (not cur and 1990 <= whole <= 2100 and "," not in m.group(2)
                                                   and _s(r"\b(?:in|since|from)\s*$", t[:m.start(2)])):
             continue
+        if own == "ILS" and m.group(3) is None and _AGOROT_AFTER_843_RX.match(t, m.end()):
+            return whole   # מנהל 843: «paid 50 agorot»
         return summed(m, 2, whole * 100 + frac)
     for m in _PAID_INSTALLMENT_AMOUNT_RX.finditer(t):
         if _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
