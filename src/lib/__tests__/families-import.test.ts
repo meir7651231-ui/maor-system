@@ -129,6 +129,37 @@ describe('🔗 ratchet — התאמה לקיימות (legacy:960) ועדכון �
     expect(p2.upds[0]?.id).toBe('f1');
   });
 
+  it('🐛 4.12: טלפון-השורה הוא טלפון2/phones[] של הקיימת, או בצורת ‎+972‎ — עדכון, לא משפחה כפולה', () => {
+    // הבאג: ההתאמה הכירה רק את f.phone ⇒ מספר שנשמר כ"טלפון נוסף" נחשב "טלפון שונה" ⇒ כפילות.
+    const fams: Family[] = [
+      { ...emptyFamily(), id: 'g1', createdAt: '2024-01-01', name: 'גולד', phone: '050-1111111', phones: [{ id: 'p1', num: '054-3333333' }] },
+      { ...emptyFamily(), id: 'g2', createdAt: '2024-01-01', name: 'שטרן', phone: '+972 50-4444444' },
+      { ...emptyFamily(), id: 'g3', createdAt: '2024-01-01', name: 'וייס', phone: '050-5555555', phone2: '053-6666666' },
+    ];
+    const p = parse(
+      [
+        row({ 0: 'גולד', 2: '054-3333333', 5: '-' }), // phones[] של הקיימת
+        row({ 0: 'שטרן', 2: '0504444444', 5: '-' }), // 972↔0
+        row({ 0: 'וייס', 2: '053-6666666', 5: '-' }), // phone2 של הקיימת
+      ],
+      fams,
+    );
+    expect(p.news).toHaveLength(0);
+    expect(p.upds.map((u) => u.id)).toEqual(['g1', 'g2', 'g3']);
+  });
+
+  it('🐛 4.12: הרחבה בלבד — שם שווה בלי שום טלפון משותף עדיין משפחה חדשה; מספרי-דמה לא מתאימים', () => {
+    const fams: Family[] = [
+      { ...emptyFamily(), id: 'g1', createdAt: '2024-01-01', name: 'גולד', phone: '050-1111111', phones: [{ id: 'p1', num: '0000000000' }] },
+    ];
+    const p = parse([row({ 0: 'גולד', 2: '052-2222222', 5: '0000000000' })], fams);
+    expect(p.upds).toHaveLength(0);
+    expect(p.news).toHaveLength(1);
+    // שם שונה עם טלפון משותף — לא מתאים (השם נשאר תנאי-חובה, כמו legacy:960)
+    const p2 = parse([row({ 0: 'אחר', 2: '050-1111111' })], fams);
+    expect(p2.news).toHaveLength(1);
+  });
+
   it('mergeFamilyImport: רק ערכים לא-ריקים דורסים; members/docs לא נגעים', () => {
     const fam: Family = {
       ...emptyFamily(),
