@@ -210,9 +210,10 @@ class DryRunSender:
             # ספציפי (מספר לא נייד / הודעה ארוכה ⇒ לא retryable). השירות סופר את אלה כדי לזהות השבתה של 019+InforU.
             # מבקר 424 HHHHHHH: גם דחייה ברמת החשבון (401/403/יתרה/שם שולח) = השבתה — לא תלויה בנמען
             err.sms_provider_outage = (msg.channel == "sms" and bool(rep.attempts)
-                                       and all(not a.ok and (a.retryable or getattr(a, "account", False)
-                                                             or "Timeout" in (a.error or ""))
+                                       and all(not a.ok and (a.retryable or getattr(a, "account", False))
                                                for a in rep.attempts))
+            # (מנהל 825, המשך 599: בלי חיפוש "Timeout" בטקסט — כל כשל תעבורה כבר `retryable` ב-adapter, ומחרוזת
+            # "Timeout" בגוף דחייה של ספק (400 לא-retryable) הייתה מסמנת השבתה בטעות.)
             err.sms_account_blocked = err.sms_provider_outage and any(getattr(a, "account", False)
                                                                       for a in rep.attempts)
             # מבקר 572 · UUUUUUUUUUUU: timeout = «ייתכן שנשלח» (רק התשובה אבדה) — לא כשל ודאי. השירות לא משחרר

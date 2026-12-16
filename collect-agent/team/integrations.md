@@ -404,3 +404,12 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
   אחרת: לא ממופה, כמו קודם (`no_due`). בלי `today` אין ניחוש.
 - **שקיפות:** התוצאה מחזירה `due_guessed` (שם העמודה, או ""), גם ב-`/settings/source/csv`. ✅ **נסגר בעיצוב (`f4c924bf`, 8.12; אומת שוב 16.12):** `due_guessed` ב-`api.ts`, מסך הייבוא מציג «העמודה «תאריך תשלום» נקראה כמועד התשלום — בדקו» (`dueGuessedNotice`) **רק** כשהשרת פירש; מועדי עבר / עמודת מועד תקינה ⇒ בלי השורה (e2e `app-csv-no-due.mjs`).
 - **הוכחה:** `tests/test_mgr681_csv_payment_date_header.py` (11), מוטציות 4/4 (בדיקת העתיד · סטטוס/שולם · תאריך המסמך · השדה ב-settings). נתפס בדרך: ערך שאינו תאריך זרק שגיאה במקום «לא מנחשים».
+
+## 31. כשלי כתיבה ודגל ההשבתה (מנהל 825, המשך 599) — `7da47773`
+- **הכרעה:** `WriteError` / `WriteTimeout` / `LocalProtocolError` **נשארים «ייתכן שיצאה»**. כתיבת הנתח האחרון יכולה להיכשל אחרי שכל הבקשה
+  כבר אצל השרת (או כשהשרת ענה וסגר מוקדם); `LocalProtocolError` של h11 נזרק גם באמצע הגוף, אחרי שהכותרות יצאו. סיווג «ודאי לא יצאה»
+  היה מעביר לערוץ הגיבוי ⇒ אותו SMS פעמיים לחייב. עיכוב + כרטיס «ייתכן שנשלח» לבעלים עדיף. הנימוק ב-docstring של `transport_maybe_sent`.
+- **ניקוי:** `sms_provider_outage` (app/channels.py) לא מחפש עוד "Timeout" בטקסט השגיאה — כל כשל תעבורה כבר `retryable` ב-adapter.
+  זה גם תיקון: דחיית 019 `status=5` שהטקסט שלה מזכיר Timeout סומנה בטעות כהשבתה (באנר + מייל לבעלים).
+- **הוכחה:** `tests/test_mgr825_write_errors_and_outage_flag.py` (11, MockTransport בלבד): כשל כתיבה ב-019 ⇒ `maybe_sent`, ו-InforU לא נקרא;
+  דחייה עם «Timeout» ⇒ לא השבתה; ReadTimeout/ConnectTimeout/ConnectError בשניהם ⇒ עדיין השבתה. מוטציות 3/3.
