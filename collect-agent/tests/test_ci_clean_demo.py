@@ -20,7 +20,12 @@ def _job(name: str) -> str:
 
 def test_demo_clean_job_runs_in_distro_containers_without_setup_python():
     job = _job("demo-clean")
-    assert "container: ${{ matrix.image }}" in job
+    # מנהל 845: `container:` הוחלף ב-`docker run` על אותו אימג׳ — משיכה עם מקורות חלופיים
+    # (המראה של ECR נפלה על «Data limit exceeded» לפני checkout)
+    assert not re.search(r"^\s*container:", job, re.M)
+    assert "docker run --rm" in job and "clean-demo-base bash scripts/ci_clean_demo.sh" in job
+    for src in ("public.ecr.aws/docker/library/$IMAGE", "mirror.gcr.io/library/$IMAGE", "docker.io/library/$IMAGE"):
+        assert src in job
     assert "debian:bookworm" in job and "ubuntu:24.04" in job
     assert "setup-python" not in job, "setup-python מסתיר בדיוק את מה שהג'וב בודק"
     assert "pip install" not in job, "ההתקנה היחידה היא זו של demo.sh"

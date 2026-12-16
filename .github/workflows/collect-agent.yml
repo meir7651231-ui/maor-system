@@ -393,18 +393,36 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # מנהל 842: Docker Hub החזיר 429 (rate limit) במשיכת האימג׳ — שני הג׳ובים נפלו לפני checkout, גם בהרצה חוזרת.
-        # אותם אימג׳ים רשמיים דרך המראה הציבורית של ECR, בלי מגבלת המשיכות האנונימית של Docker Hub.
-        image: ["public.ecr.aws/docker/library/debian:bookworm", "public.ecr.aws/docker/library/ubuntu:24.04"]
-    container: ${{ matrix.image }}
+        # מנהל 842: Docker Hub החזיר 429 (rate limit) במשיכת האימג׳ ⇒ עברנו למראה הציבורית של ECR.
+        # מנהל 845: גם המראה של ECR נפלה («Data limit exceeded») לפני checkout. `container:` לא מאפשר ניסיון חוזר
+        # או מקור חלופי ⇒ הג׳וב רץ על המכונה, מושך את אותו אימג׳ רשמי ממקור זמין (ECR ⇒ מראת Google ⇒ Docker Hub,
+        # 3 ניסיונות לכל אחד) ומריץ את הסקריפט בתוכו עם `docker run`. הקוד הנבדק והסקריפט — ללא שינוי.
+        image: ["debian:bookworm", "ubuntu:24.04"]
     steps:
       - uses: actions/checkout@v4
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
         timeout-minutes: 3
         with:
           persist-credentials: false
+      - name: משיכת האימג׳ (עם מקורות חלופיים)
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          for src in "public.ecr.aws/docker/library/$IMAGE" "mirror.gcr.io/library/$IMAGE" "docker.io/library/$IMAGE"; do
+            for attempt in 1 2 3; do
+              if docker pull -q "$src"; then
+                docker tag "$src" clean-demo-base
+                echo "✓ $src"
+                exit 0
+              fi
+              sleep $((attempt * 10))
+            done
+            echo "⚠ $src לא זמין — מנסים את המקור הבא" >&2
+          done
+          echo "✗ האימג׳ $IMAGE לא נמשך מאף מקור" >&2
+          exit 1
       - name: ./demo.sh --check במכונה נקייה (פעמיים)
-        run: bash scripts/ci_clean_demo.sh
+        run: docker run --rm -v "$PWD":/w -w /w clean-demo-base bash scripts/ci_clean_demo.sh
 
   security:
     runs-on: ubuntu-latest

@@ -16,13 +16,11 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBB: אגורות באמצע חלוקה ⇒ partial 600.50")
 def test_agorot_inside_split():
     d = _d("שילמתי 600 ו-50 אגורות ו-600")
     assert d.paid_agorot == 120050 and "partial" not in d.tags, (d.paid_agorot, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBB: «ו-150 אגורות» / «ו-0.50» נבלעים")
 @pytest.mark.parametrize("text,agorot", [("שילמתי 1200 ו-150 אגורות", 120150), ("שילמתי 1200 ו-0.50", 120050)])
 def test_agorot_variants(text, agorot):
     d = _d(text)
@@ -43,7 +41,6 @@ def test_control_plain_split():
     assert d.paid_agorot == 120000 and d.tags == ()
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBB: מקצה לקצה — הלקוח מקבל «חלק מהסכום»")
 def test_end_to_end_agorot_split(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 ו-50 אגורות ו-600")

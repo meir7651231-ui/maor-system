@@ -3323,20 +3323,23 @@ _AGOROT_WORD = r"(?:אגורות|אגורה|אג(?:['׳]|(?![\w]))|agorot|agorah
 _AGOROT_AFTER_843_RX = _c(r"\s*" + _AGOROT_WORD)
 _PAID_AGOROT_TAIL_843_RX = _c(
     r"(?:\s*\+\s*|(?:\s+|(?<=\s))(?:(?:ועוד|וגמ|פלוס|plus|and)\s+|ו-?\s?))"
-    r"(?:(\d{1,2})(?![\d.,])|((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    r"(?:(\d{1,3})(?![\d.,])|((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
     r"|((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*))\s*" + _AGOROT_WORD)
 
 
-def _agorot_tail(t: str, pos: int, own: str) -> int:
-    """אגורות (1–99) שנאמרו במילים אחרי סכום שלם שנגמר ב-pos — «ו-50 אגורות». 0 ⇒ אין."""
+# מנהל 845 (מבקר 631 BBBBBBBBBBBBBBB): (א) «600 ו-50 אגורות ו-600» ⇒ היה partial 600.50 (הזנב סגר את הסיכום, וה-600 השני
+# נעלם) — עכשיו הסיכום ממשיך אחרי זנב האגורות. (ב) «ו-150 אגורות» ⇒ 1.50 ₪ (עד 999 אגורות; היה נבלע). (ג) «1200 ו-0.50» /
+# «1200 + 0.50» ⇒ 1,200.50 (מחובר שכולו אגורות עשרוניות; היה נבלע).
+def _agorot_tail(t: str, pos: int, own: str) -> tuple[int, int]:
+    """אגורות (1–999) שנאמרו במילים אחרי סכום שלם שנגמר ב-pos — «ו-50 אגורות». (אגורות, סוף הזנב); (0, pos) ⇒ אין."""
     if own != "ILS":
-        return 0
+        return 0, pos
     cm = _CUR_AFTER_RX.match(t, pos)
     if cm and _cur_kind(cm) == "ILS":
         pos = cm.end()
     m = _PAID_AGOROT_TAIL_843_RX.match(t, pos)
     if not m or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]):
-        return 0
+        return 0, pos
     try:
         if m.group(1):
             v: int | None = int(m.group(1))
@@ -3345,18 +3348,19 @@ def _agorot_tail(t: str, pos: int, own: str) -> int:
         else:
             v = _words_value(_en_amount_tokens(m.group(3)))
     except (KeyError, ValueError):
-        return 0
-    return v if v and 1 <= v <= 99 else 0
+        return 0, pos
+    return (v, m.end()) if v and 1 <= v <= 999 else (0, pos)
 
 
 def _paid_addends(t: str, end: int, own: str, first_cur: str | None, whole_base: bool = False) -> int:
     """סכום המחוברים (באגורות) שאחרי הסכום ששולם שנגמר ב-end. 0 ⇒ אין."""
-    total, pos = 0, end
+    total, pos, agorot_done = 0, end, not whole_base
     while True:
-        if whole_base and total % 100 == 0:   # מנהל 843: «1200 ו-50 אגורות» / «600 ו-600 ו-50 אגורות»
-            ag = _agorot_tail(t, pos, own)
-            if ag:
-                return total + ag
+        if not agorot_done and total % 100 == 0:   # מנהל 843: «1200 ו-50 אגורות» / «600 ו-600 ו-50 אגורות»
+            ag, ag_end = _agorot_tail(t, pos, own)
+            if ag:   # מנהל 845: ממשיכים לסכם אחרי הזנב («600 ו-50 אגורות ו-600»)
+                total, pos, agorot_done = total + ag, ag_end, True
+                continue
         cm = _CUR_AFTER_RX.match(t, pos)
         if cm and _cur_kind(cm) == own:
             pos = cm.end()
@@ -3366,7 +3370,8 @@ def _paid_addends(t: str, end: int, own: str, first_cur: str | None, whole_base:
             if m:
                 cm2 = _CUR_AFTER_RX.match(t, m.end())
                 tail_at = cm2.end() if cm2 and _cur_kind(cm2) == own else m.end()
-                if _paid_whole(m.group(1)) < 50 or not _PAID_AND_TAIL_842_RX.match(t, tail_at):
+                frac_only = m.group(1) == "0" and int(m.group(2) or "0") > 0   # מנהל 845: «ו-0.50»
+                if (_paid_whole(m.group(1)) < 50 and not frac_only) or not _PAID_AND_TAIL_842_RX.match(t, tail_at):
                     m = None
         if not m:
             return total
@@ -3376,7 +3381,11 @@ def _paid_addends(t: str, end: int, own: str, first_cur: str | None, whole_base:
         cur = _cur_at(t, m.start(1), e)
         cm = _CUR_AFTER_RX.match(t, e)
         whole = _paid_whole(m.group(1))
-        if (m.group(1).startswith("0") or whole == 0 or whole > 10_000_000 or (cur is not None and cur != own)
+        frac_only = m.group(1) == "0" and int(m.group(2) or "0") > 0 and not agorot_done and total % 100 == 0
+        if frac_only:
+            agorot_done = True
+        if ((not frac_only and (m.group(1).startswith("0") or whole == 0)) or whole > 10_000_000
+                or (cur is not None and cur != own)
                 or (cur is not None and first_cur is None and own != "ILS")
                 or _K_RX.match(t, e) or _PAID_AFTER_SKIP_RX.match(t[cm.end() if cm else e:][:20])):
             return total
