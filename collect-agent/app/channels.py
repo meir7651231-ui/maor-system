@@ -473,7 +473,12 @@ def drop_echoed(body: str, sent_bodies) -> str:
 # critic סבב 124: חתימת הלקוח עצמו נכנסה לסיווג — «שם | עורכת דין», «Name, Attorney at Law», «יעוץ משפטי», הודעת
 # סודיות סטנדרטית ⇒ «קיבלתי תודה» סווג legal + השהיה + דחוף. חותכים משורת חתימה/סודיות (לא שורה ראשונה).
 _SIG_DISCLAIMER = re.compile(
-    r"(?:הודעה|הודעת|מייל|דוא\"?ל|דואר)\s+(?:\S+\s+){0,3}?(?:זו|זה|זאת)\s+(?:\S+\s+){0,4}?(?:חסוי|חסויה|סודי|סודית)"
+    r"(?:הודעה|הודעת|מייל|דוא\"?ל|דואר)\s+(?:\S+\s+){0,3}?(?:זו|זה|זאת)\s+(?:\S+\s+){0,4}?(?:חסוי|חסויה|חסויים|סודי|סודית)"
+    # גבי מנוע (מבקר 616 · MMMMMMMMMMMMMM): הודעות-סודיות נפוצות באנגלית — «This e-mail message and any attachments are
+    # confidential…», «The information in this email is confidential…»
+    r"|\b(?:this|the)\s+(?:e-?mail|message|communication|information|transmission)\b[^.!?\n]{0,80}"
+    r"\b(?:is|are|may\s+be)\s+(?:strictly\s+)?(?:confidential|privileged)\b"
+    r"|\bintended\s+(?:solely|only|exclusively)\s+for\s+the\s+(?:addressee|recipient|use)"
     r"|מיועד\w*\s+(?:\S+\s+){0,2}?לנמען|\bconfidentiality\s+notice\b|\bprivileged\s+and\s+confidential\b"
     r"|\bif\s+you\s+(?:have\s+)?received\s+this\s+(?:e-?mail|message|communication)\s+in\s+error\b"
     # מבקר 552 (BBBBBBBBBBBB): הודעות-סודיות משפטיות סטנדרטיות
@@ -608,6 +613,29 @@ def strip_reply(text: str) -> str:
     return top or _below_quote(text or "")
 
 
+# גבי מנוע (QA 32 · q32-a-noheader-okthanks): ציטוט תזכורת **בלי כותרת** («ok thanks» ומתחת, אחרי שורה ריקה, כל
+# גוף התזכורת שלנו) — הסיווג קרא את «Reply STOP to opt out» מהציטוט והוציא את הלקוח לצמיתות. פסקה מאוחרת (לא
+# הראשונה) שיש בה גם קישור וגם הפוטר-להסרה של התזכורת = ציטוט שלנו ⇒ נחתך ממנה והלאה. פסקה בלי קישור («STOP»
+# שהלקוח כתב בעצמו) נשארת.
+_REMINDER_URL = re.compile(r"https?://\S+", re.I)
+_REMINDER_FOOTER = re.compile(
+    r"\breply\s+stop\b|\bto\s+opt\s+out\b|\bopt\s+out\s*:|\bunsubscribe\b|להסרה\s+(?:השיבו|מתזכורות|שלחו|הקישו)"
+    r"|השיבו\s+(?:הסר|STOP)\b", re.I)
+
+
+def _quoted_reminder_para(lines: list[str], i: int) -> bool:
+    if i == 0 or _BIDI.sub("", lines[i - 1]).strip():
+        return False   # רק תחילת-פסקה
+    para = []
+    for line in lines[i:]:
+        s = _BIDI.sub("", line).strip()
+        if not s:
+            break
+        para.append(s)
+    txt = " ".join(para)
+    return bool(_REMINDER_URL.search(txt) and _REMINDER_FOOTER.search(txt))
+
+
 def _strip_top(text: str) -> str:
     out = []
     if _HTML_HINT.search(text):
@@ -624,6 +652,8 @@ def _strip_top(text: str) -> str:
             break
         if _is_device_signature_line(s, out):   # מנהל 827 (מבקר 616)
             continue
+        if s and any(o.strip() for o in out) and _quoted_reminder_para(lines, i):
+            break
         if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):   # 124/552
             out.extend(_protective_tail(lines[i + 1:]))
             break

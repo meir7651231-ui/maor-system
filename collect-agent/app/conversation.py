@@ -5087,6 +5087,15 @@ def _soft_no_contact(t: str) -> bool:
                 or _s(_SOFT_NO_CONTACT_610, t) or _s(_SOFT_NO_CONTACT_610_HE, t))
 
 
+# QA 33 · n2: פועל-עצירה שמושאו הוא הסכום/החשבונית ה**שגויים** — לא בקשה להפסיק הודעות
+_STOP_WRONG_OBJECT = (
+    r"(?<![\w])(?:תפסיקו|תפסיק|תפסיקי|תפסקו|די)\s+(?:ל)?(?:שלוח|לשלוח|לחייב|לדרוש|לבקש|לכתוב)(?:\s+(?:לי|לנו|אלי|אליי))?"
+    r"\s+(?:את\s+)?(?:ה|על\s+ה)?(?:סכומ|חשבונית|חשבונ|חיוב|דרישה|דרישת\s+תשלומ|מחיר|יתרה)\w*"
+    r"(?:\s+(?:ה)?(?:\S+\s+){0,2}?(?:לא\s+נכונ\w*|שגוי\w*|מוטעה|מוטעית|טעות|לא\s+מדויק\w*|מנופח\w*))"
+    r"|\bstop\s+(?:sending|billing|charging|asking)(?:\s+(?:me|us))?\s+(?:for\s+)?(?:the|this|that|a)\s+"
+    r"(?:wrong|incorrect|inflated|bad|mistaken)\s+(?:amount|invoice|bill|charge|balance|total|price)s?\b")
+
+
 def _third_party_contact(t: str) -> bool:
     """הלקוח/ה מבקש/ת לפנות לצד שלישי (פועל פנייה + צד שלישי), עם או בלי מספר."""
     return bool(_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t))
@@ -5717,6 +5726,13 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         # critic סבב 79: ייצוג ⇒ נשאר legal (לא פונים ישירות למיוצג). מבקר 600 · WWWWWWWWWWWWW: הצהרת ייצוג
         # («יש לי עו״ד» / «my lawyer» / «מיוצג») בלי עצה-לשלם ⇒ LEGAL נשאר, יהיה ניסוח השאלה אשר יהיה (fail-safe)
         found.discard(Intent.LEGAL)
+    # QA סט 33 · n2 (Grok 16.12): «תפסיקו לשלוח לי את הסכום הלא נכון, זה 800 ולא 850» — מושא ה«תפסיקו» הוא **הסכום
+    # השגוי**, לא ההודעות ⇒ מחלוקת על סכום, לא הסרה לצמיתות. רק כשאין בהודעה סירוב אחר להודעות עצמן.
+    if Intent.OPT_OUT in found and _s(_STOP_WRONG_OBJECT, t):
+        t3 = _c(_STOP_WRONG_OBJECT).sub(" ", t)
+        if not _hits(RX[Intent.OPT_OUT], t3):
+            found.discard(Intent.OPT_OUT)
+            found.add(Intent.DISPUTE)
     # critic סבב 79: «don't remove me / no need to remove» ⇒ לא הסרה (כמו «לא צריך להסיר» בעברית) — רק אם אין הסרה אחרת
     if Intent.OPT_OUT in found:
         t2 = re.sub(r"\b(?:please )?(?:don'?t|do not|no need to|you don'?t need to)\s+(?:remove|unsubscribe|take)\b[^.!?,]*",
