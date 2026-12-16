@@ -6307,12 +6307,42 @@ def _has_content_609(x: str) -> bool:
     return False
 
 
-def _noise_607(x: str) -> bool:
-    if _BENIGN_607.fullmatch(x.strip(" ,;:.!?-\u2013\u2014")):
+# מבקר 611 (HHHHHHHHHHHHHH): רגרסיה של 609 — אחרי שמילת נימוס כבר לא מסתירה גילוי, התנצלות שגרתית על השעה / על
+# העיכוב / על כך שלא ענו («סליחה על השעה», «sorry for the late reply», «סליחה שלא עניתי») הפכה ל«משפט שלא זוהה»
+# ⇒ כל שאלת תשלום מנומסת = כרטיס. התנצלות כזו היא רעש — **בהתאמה מלאה בלבד**: כל מילה נוספת («סליחה שלא עניתי,
+# הייתי באשפוז») שוברת את ההתאמה והפסוקית נבחנת כרגיל. וגם: רישא שמורכבת מכמה פסוקיות («שלום, רציתי לדעת») היא
+# רעש רק אם **כל** פסוקית בה רעש.
+_APOLOGY_611 = re.compile(
+    r"(?:(?:אז\s+)?(?:סליחה|מצטערת?|מתנצלת?|אני\s+מצטערת?|אני\s+מתנצלת?)(?:\s+(?:מראש|מאוד|באמת))?"
+    r"\s+(?:על\s+(?:השעה(?:\s+המאוחרת)?|האיחור|העיכוב|ההפרעה|הזמ[ןנ]|התשובה\s+המאוחרת|המענה\s+המאוחר|האיחור\s+בתשובה|העיכוב\s+בתשובה)"
+    r"|ש(?:רק\s+עכשיו\s+(?:אני\s+)?(?:עונה|חוזרת?|רואה|כותבת?)(?:\s+אליכ[םמ])?"
+    r"|לא\s+(?:עניתי|חזרתי|הגבתי|ראיתי)(?:\s+(?:לכ[םמ]|אליכ[םמ]|ל[ךכ]|אלי[ךכ]))?(?:\s+(?:קוד[םמ]|עד\s+עכשיו|בזמ[ןנ]|מוקד[םמ]\s+יותר))?"
+    r"|פספסתי\s+את\s+ה(?:הודעה|תזכורת|שיחה|סמס|מייל)(?:\s+שלכ[םמ])?))"
+    r"|(?:(?:i'?m\s+|i\s+am\s+)?(?:so\s+|very\s+|really\s+)?sorry|(?:my\s+)?apologies|i\s+apologi[sz]e)\s+"
+    r"(?:(?:for|about)\s+(?:the|my)\s+(?:(?:late|delayed|slow)\s+(?:reply|response|answer|hour)|delay|hour|late\s+(?:text|message))"
+    r"|(?:that\s+)?i\s+(?:missed|only\s+just\s+saw|just\s+saw)\s+(?:your|the|this)\s+(?:text|message|call|reminder|e-?mail|sms)"
+    r"|(?:that\s+)?i\s+(?:didn'?t|did\s+not)\s+(?:reply|answer|respond|get\s+back(?:\s+to\s+you)?|see\s+(?:this|it|your\s+(?:text|message)))"
+    r"(?:\s+(?:sooner|earlier|before|in\s+time|until\s+now))?"
+    r"|for\s+(?:not\s+(?:replying|answering|responding|getting\s+back(?:\s+to\s+you)?)|(?:the\s+)?(?:late|delayed|slow)\s+(?:reply|response))"
+    r"(?:\s+(?:sooner|earlier))?))", re.I)
+_GREET_611 = re.compile(r"^(?:שלו[םמ]|היי|הי|אהל[ןנ]|hi|hello|hey)\s+(?:(?:רב|there)\s+)?", re.I)
+_PART_SPLIT_611 = re.compile(r"(?<=[.!?\n\u05c3;])\s*|(?<!\d),(?!\d)\s*|\s+[-\u2013\u2014]+\s+")
+
+
+def _noise_one_611(x: str) -> bool:
+    core = x.strip(" ,;:.!?-\u2013\u2014")
+    if _BENIGN_607.fullmatch(core) or _APOLOGY_611.fullmatch(_GREET_611.sub("", core)):
         return True
     if not _LEAD_IN_607.search(x):
         return False
     return not _has_content_609(_LEAD_IN_607.sub(" ", x))
+
+
+def _noise_607(x: str) -> bool:
+    if _noise_one_611(x):
+        return True
+    parts = [p for p in (q.strip() for q in _PART_SPLIT_611.split(x)) if p and re.search(r"\w", p)]
+    return len(parts) > 1 and all(_noise_one_611(p) for p in parts)
 
 
 def _unread_among_605(sents: list[str], ctx: Context) -> list[str]:

@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHH: התנצלות שגרתית + שאלת תשלום ⇒ כרטיס (רגרסיה מ-ab3cdb5c)")
 @pytest.mark.parametrize("text", REGRESSED)
 def test_polite_payment_question_stays_clean(text):
     d = _d(text)
@@ -37,7 +36,6 @@ def test_control_609_disclosure_still_escalates(text):
     assert _d(text).escalate != Escalation.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHH: מקצה לקצה — needs_owner=1 על התנצלות")
 @pytest.mark.parametrize("text", ["סליחה על השעה, כמה אני חייבת?", "sorry for the late reply, how do I pay?"])
 def test_end_to_end_no_card(svc, text):
     svc.sync()
