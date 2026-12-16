@@ -5326,6 +5326,16 @@ def _detail_fix_only(t: str, ctx: Context | None) -> bool:
     return not rest or Intent.DISPUTE not in detect(rest, ctx)
 
 
+# מנהל 841 (מבקר 627): מסירת הודעה בידי צד שלישי — ראו _detect. הטקסט מנורמל (אותיות סופיות מקופלות).
+_RELAY_MSG_841 = (r"(?<![\w])(?:אעביר|נעביר)\s+(?:"
+                # «אעביר לה» / «אעביר לו את ההודעה» — גוף שלישי, עד סוף הפסוקית
+                r"(?:לה|לו|להמ|להנ)(?![\w])(?:\s+את\s+(?:ה)?(?:הודעה|הודעות|מסר|פרטימ|מידע))?\s*(?:$|[.,!;\n])"
+                # «אעביר את ההודעה (לדנה)» — המושא הוא ההודעה עצמה
+                r"|(?:לה\s+|לו\s+|להמ\s+|להנ\s+)?את\s+(?:ה)?(?:הודעה|הודעות|מסר)(?![\w]))")
+_RELAY_MONEY_841 = (r"\d|₪|(?<![\w])(?:ו|ה|ב|ל|ש)?(?:כספ|תשלומ|סכומ|שקל|שקלימ|שח|יתרה|חוב|העברה|צ'ק|ציק|מזומנ)"
+                      r"|(?<![\w])(?:אשלמ|נשלמ|משלמ)")
+
+
 def detect(text: str, ctx: Context | None = None) -> list[Intent]:
     """כל הכוונות שזוהו, לפי סדר העדיפות."""
     # מנהל 835: גם כאן — שולח לא מזוהה / כתובת משותפת מגיעים ל-`detect` ישירות (רשימת ההסרה), לא דרך `respond`
@@ -6024,6 +6034,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         # רק כשכל ההודעה היא השאלה — «מי זאת רונית? אני לא משלמת» לא נבלע בתשובה אוטומטית (נשאר unknown + כרטיס)
         found.discard(Intent.UNKNOWN)
         found.add(Intent.WHO_IS_THIS)
+    # מנהל 841 (מבקר 627, XXXXXXXXXXXXXX 🟠, פרטיות; ממשיך את 642–644): «אעביר לה» / «אני אעביר לה את ההודעה» /
+    # «אעביר את ההודעה לדנה» = צד שלישי שמוסר **הודעה**, לא העברת כסף. היה PROMISE ⇒ השהיה על הבטחה שלא ניתנה
+    # וטיוטת «תודה דנה! עד איזה תאריך…» לאדם אחר, בלי כרטיס. עכשיו: לא הבטחה ⇒ unknown ⇒ כרטיס לבעל העסק (כמו
+    # «I'll pass the message to her»). צר בכוונה: מילת כסף / ספרה / מועד בהודעה ⇒ נשאר הבטחה («אעביר לה מחר»,
+    # «אעביר לו את הכסף»); «אעביר לך / לכם» (גוף שני = העסק) — לא נוגעים.
+    if Intent.PROMISE in found and _s(_RELAY_MSG_841, t) and not _s(_RELAY_MONEY_841, t) \
+            and (ctx is None or extract_date_ctx(t, ctx)[0] is None):
+        found.discard(Intent.PROMISE)
     if not found:
         found.add(Intent.UNKNOWN)
     out = [i for i in PRIORITY if i in found]

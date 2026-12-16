@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXX: «אעביר לה» של צד שלישי ⇒ PROMISE בלי כרטיס")
 @pytest.mark.parametrize("text", PASS_ON)
 def test_pass_on_is_not_promise(text):
     assert _d(text).intent != Intent.PROMISE
@@ -33,7 +32,6 @@ def test_control_kin_phone_wrong_person():
     assert _d("זה הטלפון של אמא שלי, אעביר לה").intent == Intent.WRONG_PERSON
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXX: מקצה לקצה — needs_owner=0 והשהיית הבטחה")
 @pytest.mark.parametrize("text", ["אני אעביר לה את ההודעה", "דנה היא אחותי, אעביר לה"])
 def test_end_to_end_reaches_owner(svc, text):
     svc.sync()
