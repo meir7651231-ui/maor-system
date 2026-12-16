@@ -320,6 +320,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 UUUUUUUUUUUUUU (מבקר 624): app/conversation.py — `_extend(Intent.OPT_OUT, …r"\bun\s?sub\w{2,9}\b")` (לולאה 17.11) ו-`\bunsubscribe\b` / «reply STOP» נתפסים בכל מקום במשפט בלי שער שלילה/שאלה: «I don't want to unsubscribe, how do I pay?», «I'm not unsubscribing…», «what happens if I reply STOP?», «why does it say reply STOP?» ⇒ OPT_OUT לצמיתות; מקצה לקצה opted_out=1. בעברית «אני לא רוצה הסרה, איך משלמים?» ⇒ HOW_TO_PAY. בדיקה: tests/test_critic_round624_negated_unsubscribe_opts_out.py
 - [x] ✅ 🟠 TTTTTTTTTTTTTT (מבקר 623): app/conversation.py — `_extend(Intent.OPT_OUT…)` של «לולאה 17.11» סובל stpo/sotp/stopp רק לפני פועל; «הסר» בלי סבלנות כלל. מילה בודדת «STOPP», «SOTP», «ST0P», «5TOP», «un-subscribe», «הסרר», «היסר», «הסרו», «הסרהה» ⇒ UNKNOWN+Stop.NONE; מקצה לקצה opted_out=0 — ממשיכים לפנות למי שביקש הסרה (חוק התקשורת §30א). בקרות: STOP/הסר/S T O P/STΟP/unsubscibe/stopp texting = OPT_OUT; «stop worrying» לא. בדיקה: tests/test_critic_round623_bare_optout_typos_ignored.py **נסגר במנהל 835** (`_bare_optout_typo_835`: הודעה שכולה מילת הסרה משובשת ⇒ המילה התקנית, ב-`respond` וב-`detect`). בדיקה: tests/test_mgr835_bare_optout_typo.py
 - [ ] ⚖️ **(מנהל 835 → גבי משפט)** הסרה קבועה על מילה משובשת («הסרו», «STOPP») — אישור בדיעבד; «הסרו» היא גם צורת עבר.
 - [ ] 🟡 **(מנהל 835 → מבקר / מנוע)** שגיאת הקלדה בהסרה **בתוך משפט** («please stopp», «תעשו הסרר») ושגיאות מחוץ לאוצר («stp», «tsop», «הסרא») — לא טופלו.
