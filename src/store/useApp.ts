@@ -59,7 +59,7 @@ import { DEFAULT_CONFIG, type FirebaseOrgConfig, type OrgConfig } from '../types
 import { currentSiteDomain } from '../lib/siteDomains';
 import { fetchCloudSite, withCloudSite } from '../lib/publicSiteCloud';
 import { applyTheme, donationSplitOn, employeeSignUpError, featureOn, isAdminAuthority, isSuperAdmin, loadOrgConfig, orgSlugFromUrl, resolveOrgConfig, saveConfigOverride, signUpError, supEnforceOn, termOf, writeCloudConfigCache } from '../lib/config';
-import { formatIsraeliPhone } from '../lib/validate';
+import { fixFamilyPhones } from '../lib/phoneFix';
 import { guardDemo } from '../lib/exportGate';
 import { deviceTag, makeId } from '../lib/ids';
 import { supporterAggregates } from '../lib/supporterAgg';
@@ -4122,18 +4122,11 @@ export const useApp = create<AppState>()((set, get) => {
     fixAllPhones() {
       let n = 0;
       setDb((db) => ({
+        // ליבה טהורה ב-lib/phoneFix — כוללת גם את הטלפונים-הנוספים (phones[], לילה 5.12)
         families: db.families.map((f) => {
-          const fix = (v: string) => {
-            const nv = formatIsraeliPhone(v);
-            if (nv !== String(v || '').trim() && nv) n++;
-            return nv || v;
-          };
-          return {
-            ...f,
-            phone: fix(f.phone),
-            phone2: fix(f.phone2),
-            members: f.members.map((m) => ({ ...m, phone: fix(m.phone), phone2: fix(m.phone2) })),
-          };
+          const r = fixFamilyPhones(f);
+          n += r.changed;
+          return r.family;
         }),
       }));
       get().toast(n ? 'נוסף 0 מוביל ל-' + n + ' טלפונים' : 'לא נמצאו טלפונים חסרי 0');

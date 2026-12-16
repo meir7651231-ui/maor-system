@@ -138,8 +138,8 @@ export function applyVertical(config) {
   if (!pack) return config;
   return {
     ...config,
-    features: { ...(pack.features || {}), ...(config.features || {}) },
-    terms: { ...(pack.terms || {}), ...(config.terms || {}) },
+    features: { ...pack.features, ...config.features },
+    terms: { ...pack.terms, ...config.terms },
     officeHours: config.officeHours || pack.officeHours,
   };
 }
@@ -174,7 +174,7 @@ function lev(a, b) {
   const m = a.length, n = b.length;
   if (!m) return n; if (!n) return m;
   let prev = Array.from({ length: n + 1 }, (_, j) => j);
-  let cur = new Array(n + 1).fill(0);
+  let cur = Array.from({ length: n + 1 }, () => 0);
   for (let i = 1; i <= m; i++) {
     cur[0] = i;
     for (let j = 1; j <= n; j++) {
@@ -246,7 +246,7 @@ export function capabilities(tenant) {
 // ── 7. migrateConfig (גרסאות-סכמה) ───────────────────────────────────────────
 /** מיגרציה מצטברת — מרפאת schemaVersion + שדות-חדשים. אידמפוטנטי. */
 export function migrateConfig(raw) {
-  const c = { ...(raw || {}) };
+  const c = { ...raw };
   const v = Number(c.schemaVersion) || 1;
   if (v < 2) {
     c.features = c.features || {};
@@ -262,8 +262,8 @@ export function migrateConfig(raw) {
  * יכול לכבות, לא להדליק — כמו effectiveConfigFor במאור). מחזיר {features,terms}.
  */
 export function effectiveConfig(base = {}, tenant = {}, member = null) {
-  const features = { ...(base.features || {}), ...(tenant.features || {}) };
-  const terms = { ...(base.terms || {}), ...(tenant.terms || {}) };
+  const features = { ...base.features, ...tenant.features };
+  const terms = { ...base.terms, ...tenant.terms };
   if (member && member.features) {
     for (const [k, v] of Object.entries(member.features)) {
       if (v === false) features[k] = false; // עובד רק מגביל
