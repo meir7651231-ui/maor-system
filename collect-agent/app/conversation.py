@@ -3499,6 +3499,41 @@ _CHANGE_RETURNED_849_RX = _ci(
     + r"(?![\d.,/]*\d)" + _CHANGE_CUR_849 + r"(?:\s+(?P<epost>back(?:\s+(?:in|as)\s+change)?|(?:in|as)\s+change|change))?(?![\w])", re.I)
 
 
+# מנהל 850 (מבקר 636 · GGGGGGGGGGGGGGG): אחוז ושבר בטענת תשלום. «שילמתי 100%» נקרא 100 ₪ חלקי (הלקוח ששילם הכול
+# קיבל «חלק מהסכום (100 ₪)»), «50%» ⇒ 50 ₪; «שילמתי שליש / רבע / 3/4» ⇒ בלי partial, כרטיס «שילם/ה 1,200 ₪».
+# עכשיו: אחוז צמוד לפועל התשלום אינו סכום — 100% ⇒ טענת תשלום מלאה (בלי סכום); 1–99% ⇒ חלקי **בלי להמציא סכום ללקוח** (האומדן
+# מופיע רק בכרטיס של בעל העסק); שבר ⇒ חלקי, כמו «חצי». אחוז שאינו צמוד לפועל («שילמתי 600 שזה 50%»,
+# «שילמתי 1200, 100% בטוח») ואחוז של הנחה / ריבית / מע״מ — ללא שינוי. «ב-3/4», «3/4/26» (תאריך), «רבע שעה» — לא שבר.
+PERCENT_CLAIM_TAG = "percent_claim"
+_PAID_VERB_850 = (
+    r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|שלחת\w*|נתתי|מסרתי)|\b(?:paid|payed|transferred|wired|deposited|sent))"
+    r"(?:\s+(?:לכמ|לכ|כבר|רק|בינתיימ|את|בערכ|אתמול|היומ|בביט|בהעברה|you|u|already|just|only|about|around|like|"
+    r"today|yesterday))*\s+(?:כ-?\s*)?")
+_PCT_WORDS_850 = {"עשרה": 10, "עשרימ": 20, "שלושימ": 30, "ארבעימ": 40, "חמישימ": 50, "שישימ": 60, "שבעימ": 70,
+                  "שמונימ": 80, "תשעימ": 90, "מאה": 100}
+_PAID_PCT_850_RX = _ci(
+    _PAID_VERB_850 + r"(?P<pct>(?:(?P<n>\d{1,3})(?![\d.,/])\s*%|(?:(?P<n2>\d{1,3})(?![\d.,/])|(?P<w>"
+    + "|".join(_PCT_WORDS_850) + r"))\s+(?:אחוזימ|אחוז|percent)(?![\w])))"
+    r"(?!\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))")
+_PAID_FRACTION_850_RX = _ci(
+    _PAID_VERB_850 + r"(?:(?:ה?(?:שליש|רבע)|שני\s+ה?שליש(?:ימ)?|שלוש(?:ה|ת)\s+ה?רבע(?:ימ|י)?)(?![\w])"
+    r"(?!\s+(?:שעה|שנה|ל\d|לפני|hour))"
+    r"|(?:1/3|2/3|1/4|3/4)(?![\d/.])"
+    r"|(?:(?:a|one)\s+(?:third|quarter)|two\s+thirds|three\s+quarters)\b(?!\s+(?:of\s+an?\s+hour|ago|past|to\s+\d)))")
+
+
+def _percent_claim_850(t: str) -> tuple[int | None, bool, str]:
+    """(אחוז שנאמר צמוד לפועל התשלום או None, האם נאמר שבר, הטקסט כשהאחוז ממוסך — כדי שלא ייקרא כשקלים)."""
+    n = t.translate(_FINALS)
+    frac = bool(_PAID_FRACTION_850_RX.search(n))
+    m = _PAID_PCT_850_RX.search(n)
+    if not m:
+        return None, frac, t
+    pct = int(m.group("n") or m.group("n2") or _PCT_WORDS_850[m.group("w")])
+    a, b = m.span("pct")
+    return pct, frac, t[:a] + " " * (b - a) + t[b:]
+
+
 def _change_returned_849(t: str) -> int:
     """העודף (באגורות) שהלקוח אומר שכבר הוחזר לו; 0 כשאין, כשהוא שלילי / עתידי / שאלה, או כשיש יותר מאזכור אחד."""
     t = t.translate(_FINALS)
@@ -7920,6 +7955,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 550 (ZZZZZZZZZZZ): מספר של חשבונית פתוחה («שילמתי את 1002», «invoice 1002») אינו סכום ⇒ ממסכים אותו;
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
+        _pct_850, _frac_850, t_amt = _percent_claim_850(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
@@ -7933,6 +7969,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 _change_849 = 0
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
+        # מנהל 850: «שילמתי 100%» = טענת תשלום מלאה בלי סכום (paid נשאר None, כמו «שילמתי מאה אחוז» מאז מנהל 273).
+        _part_850 = _frac_850 or (_pct_850 is not None and 0 < _pct_850 < 100)
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
                     r"almost|nearly|apart\s+from|other\s+than|not\s+(?:all|everything|the\s+whole))\b", t)
         if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _PARTIAL_WORDS.search(t) and not hedged and _s(
@@ -7941,7 +7979,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
-        partial = bool(_PARTIAL_WORDS.search(t)) or (bool(hedged) and paid is None) or (
+        partial = bool(_PARTIAL_WORDS.search(t)) or _part_850 or (bool(hedged) and paid is None) or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
@@ -8028,6 +8066,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + ". "
                      f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
             summary = (f"{name} טוען/ת ששילם/ה חלק{got} מתוך {total}. לבדוק ולעדכן יתרה.")
+            if _pct_850 is not None and 0 < _pct_850 < 100:
+                tags.append(PERCENT_CLAIM_TAG)
+                _est = (f" — כ-{fmt_amount(ctx.total_agorot * _pct_850 // 100, ctx.currency)} מהחוב הפתוח"
+                        if paid is None and ctx.total_agorot and not ctx.mixed_currency else "")
+                summary += f" (נקב/ה ב-{_pct_850}%{_est}; הסכום לא אושר ללקוח.)"
         else:
             reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
                      f"ונבדוק את התשלום מול הרישומים שלנו. "

@@ -16,19 +16,16 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGG: «100%» ⇒ partial 100 ₪")
 def test_hundred_percent_is_full():
     d = _d("שילמתי 100%")
     assert "partial" not in d.tags, (d.paid_agorot, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGG: אחוז נקרא כשקלים")
 @pytest.mark.parametrize("text,agorot", [("שילמתי 50%", 60000), ("שילמתי 75%", 90000)])
 def test_percent_of_debt(text, agorot):
     assert _d(text).paid_agorot in (agorot, None), _d(text).paid_agorot
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGG: שבר ⇒ בלי partial, «1,200 ₪» בכרטיס")
 @pytest.mark.parametrize("text", ["שילמתי שליש", "שילמתי רבע", "שילמתי 3/4"])
 def test_fraction_is_partial(text):
     assert "partial" in _d(text).tags, _d(text).owner_summary
@@ -47,7 +44,6 @@ def test_control_plain_partial():
     assert d.paid_agorot == 60000 and "partial" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGG: מקצה לקצה — «חלק מהסכום (100 ₪)» על 100%")
 def test_end_to_end_hundred_percent(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 100%")
