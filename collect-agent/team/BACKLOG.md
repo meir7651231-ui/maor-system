@@ -321,6 +321,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟡 FFFFFFFFFFFFFFF (מבקר 635): עודף שהוחזר לא מנוכה — «שילמתי 1300 וקיבלתי עודף 100» / «1500 במזומן וקיבלתי 300 עודף» / «והחזירו לי 100» / «got 100 back in change» ⇒ overpaid_claim + כרטיס «ייתכן תשלום-יתר» על תשלום נטו מדויק. `tests/test_critic_round635_change_returned_flagged_overpaid.py` (6 xfail).
 - [ ] 🟡 מנהל 848 (שארית): כישלון בלי אמצעי תשלום צמוד — «שילמתי 1200 אבל הצ'ק חזר», «הצ'ק חזר» לבד (unknown); «400 בצ'ק שחזר ו-800 בביט» ⇒ partial 400 (החלק שנכשל נספר במקום זה שעבר).
 - [x] 🟠 EEEEEEEEEEEEEEE (מבקר 634, תקיפת 846 — **נסגר, מנהל 848**, `tests/test_mgr848_failed_payment_method.py`): תשלום שנכשל נספר כשולם — «600 בביט ו-600 בצ'ק שחזר» / «…בכרטיס שנדחה» / «…בהעברה שעוד לא יצאה» ⇒ 1,200 בלי תג; «שילמתי 1200 בצ'ק שחזר» ⇒ PAID_CLAIM רגיל, תודה + השהיה, כרטיס «טוען/ת ששילם/ה 1,200 ₪». `tests/test_critic_round634_bounced_payment_counted_as_paid.py` (6 xfail).
 - [x] 🟡 DDDDDDDDDDDDDDD (מבקר 633 — **נסגר, מנהל 847**, `tests/test_mgr847_partial_paid_rest_promise_date.py`): תשלום חלקי + הבטחה ליתרה עם מועד — «שילמתי 600 ואשלם 600 מחר» / «…את השאר אשלם ב-20.11» / «I paid 600 and will pay the rest tomorrow» ⇒ partial+PROMISE משני אבל promise_date=None, השהיית ברירת-מחדל 15.11, והכרטיס בלי המועד. `tests/test_critic_round633_partial_paid_rest_promise_date_lost.py` (5 xfail).
