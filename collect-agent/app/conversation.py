@@ -7189,7 +7189,8 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
                        drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d))
-    return _english_gate(text, ctx, _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d)))
+    d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    return _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d))
 
 
 # מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין
@@ -8135,6 +8136,62 @@ def _standing_order_gate_864(text: str, ctx: Context, d: Decision) -> Decision:
                        f"פריסה. לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק אם יש ללקוח/ה הוראת קבע פעילה ומה נגבה בפועל",
                        "לחזור ללקוח/ה אישית, ואז לחדש את התזכורות או לסגור"))
+
+
+# מנהל 866 (מבקר 650 · UUUUUUUUUUUUUUU): «נתתי לכם צ'ק דחוי ל-1.12», «שלחתי צ'ק דחוי לתאריך 15.12», «נתתי צ'ק לתאריך
+# 20.12» ⇒ PAID_CLAIM נקי: כרטיס «טוען/ת ששילם/ה 1,200 ₪» וטיוטת «תודה שעדכנתם! … נבדוק את התשלום» — על צ'ק שעוד אי
+# אפשר להפקיד. המנוע עצמו קובע (846/848) שצ'ק דחוי אינו כסף שהתקבל. עכשיו: צ'ק + «דחוי / מעותד», או צ'ק + מועד פירעון
+# עתידי («לתאריך 20.12», «ל-1.12», «ייפרע ב-1.12») ⇒ תג `postdated_check`, כרטיס «📅 … צ'ק דחוי», בלי מענה אוטומטי;
+# הכוונה נשארת PAID_CLAIM (אותה השהיה ואותה בדיקת בעל העסק), וכשהמועד ידוע ההשהיה של השיחה לא נגמרת לפניו.
+# «נתתי לכם צ'ק» / «שילמתי בצ'ק ב-1.11» (בלי «דחוי» ובלי מועד פירעון), צ'ק שכבר נפרע / הופקד, ומועד שכבר עבר — כמו קודם.
+POSTDATED_CHECK_TAG = "postdated_check"
+_PDC_CHECK_866 = r"(?:צ['׳’]?ק\w*|שיק\w*|המחא\w+|che(?:ck|que)s?)"
+_PDC_CHECK_866_RX = _ci(r"(?<![\w])[ובלשמכה]{0,3}" + _PDC_CHECK_866 + r"(?![\w])", re.I)
+_PDC_WORD_866_RX = _ci(r"(?<![\w])ה?(?:דחוי\w*|מעותד\w*)(?![\w])|post-?\s?dated", re.I)
+_PDC_DUE_866_RX = _ci(
+    r"(?<![\w])(?:לתאריכ|למועד|ליומ|לפירעונ|לפרעונ|ל-?\s?(?=\d)|(?:ש?(?:ייפרע|יפרע|ייפדה|יפדה|יופקד|ניתנ להפקדה|אפשר להפקיד"
+    r"|להפקיד|להפקדה|פירעונו?|פרעונו?|זמנ הפירעונ|dated|due)(?: \w+){0,2}? (?:ב-?\s?|רק ב-?\s?|on |for )?(?=\d)))", re.I)
+_PDC_CASHED_866_RX = _ci(
+    r"(?<![\w])(?:ש?(?:נפרע\w*|נפדה|נפדתה|הופקד\w*|הפקדתמ|הפקדת|הפקדתי|נמשכ\w*|ירד|ירדה|עבר|עברה|התקבל\w*|נכנס\w*|כובד\w*)"
+    r"|חזר|חזרה|בוטל\w*|cashed|cleared|deposited|bounced)(?![\w])", re.I)
+_PDC_ROLLOVER_DAYS_866 = 180     # «ל-1.11» שנאמר ב-8.11 מתפרש כשנה הבאה — רחוק מדי כדי להיות מועד של צ'ק דחוי
+
+
+def _postdated_check_gate_866(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or d.secondary or d.tags or d.stop is not Stop.PAUSE \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    if not _PDC_CHECK_866_RX.search(t) or _PDC_CASHED_866_RX.search(t):
+        return d
+    word, due = _PDC_WORD_866_RX.search(t), _PDC_DUE_866_RX.search(t)
+    if not word and not due:
+        return d
+    when = extract_date_ctx(t, ctx)[0] if due else None
+    if when is not None and not 0 < (when - ctx.today).days <= _PDC_ROLLOVER_DAYS_866:
+        return d            # המועד כבר עבר (או לא ברור) — נשאר «שילמתי» רגיל, בעל העסק בודק
+    if when is None and not word:
+        return d
+    who = summary_name(ctx.customer_name)
+    if when is not None:
+        hd = _he_date(when, ctx.today)
+        lead = f"📅 {who} כתב/ה שנמסר צ'ק דחוי למועד {hd}"
+        pause_until = max(d.pause_until or ctx.today, when + timedelta(days=1))
+        actions = ("לבדוק שהצ'ק אכן אצלכם ומה המועד שעליו",
+                   f"לסמן «שולם» בחשבונית ירוקה רק אחרי שהצ'ק נפרע (מועד: {hd})",
+                   "אין צ'ק אצלכם? לחזור ללקוח/ה אישית ולחדש את התזכורות")
+    else:
+        lead = f"📅 {who} כתב/ה שנמסר צ'ק דחוי (בלי מועד בהודעה)"
+        pause_until = d.pause_until
+        actions = ("לבדוק שהצ'ק אכן אצלכם ומה המועד שעליו",
+                   "לסמן «שולם» בחשבונית ירוקה רק אחרי שהצ'ק נפרע",
+                   "אין צ'ק אצלכם? לחזור ללקוח/ה אישית ולחדש את התזכורות")
+    return replace(
+        d, reply=None, auto_send=False, pause_until=pause_until,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), tags=d.tags + (POSTDATED_CHECK_TAG,),
+        owner_summary=(f"{lead} — צ'ק דחוי אינו כסף שהתקבל עד שייפרע, ולכן זה לא נרשם כתשלום שבוצע. לא נשלח מענה "
+                       f"אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""),
+        owner_actions=actions)
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:

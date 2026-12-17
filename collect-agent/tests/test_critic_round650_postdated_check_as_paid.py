@@ -16,7 +16,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUU: צ'ק דחוי לתאריך עתידי ⇒ PAID_CLAIM נקי + השהיה עד 15.11")
 @pytest.mark.parametrize("text", ["נתתי לכם צ'ק דחוי ל-1.12", "שלחתי צ'ק דחוי לתאריך 15.12",
                                   "נתתי צ'ק דחוי, הוא ייפרע ב-1.12", "נתתי צ'ק לתאריך 20.12"])
 def test_postdated_check_not_plain_paid(text):
@@ -38,7 +37,6 @@ def test_control_plain_check_given():
     assert _d("נתתי לכם צ'ק").intent == Intent.PAID_CLAIM
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUU: מקצה לקצה — כרטיס «טוען/ת ששילם/ה» על צ'ק ל-1.12")
 def test_end_to_end_postdated(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "נתתי לכם צ'ק דחוי ל-1.12")
