@@ -3924,7 +3924,29 @@ def _paid_compound(t: str) -> int | None:
     return None
 
 
+# מנהל 859 (מבקר 644 · OOOOOOOOOOOOOOO): «חזר אבל העברתי שוב» תוקן ב-857 רק לחלוקת שברים. בחלוקת סכומים — «שילמתי 600
+# בביט ו-600 בצ'ק שחזר אבל העברתי שוב», «…בכרטיס שנדחה אבל שילמתי שוב», «600 ו-600 שחזר אבל העברתי שוב» — החלק שחזר לא
+# נספר ⇒ «חלק מהסכום (600 ₪)» ללקוח ששילם הכול. עכשיו: כשלפני הכישלון יש שני סכומים ומעלה ומיד אחריו פועל תשלום בעבר,
+# הכישלון והתשלום החוזר מוסרים מקריאת הסכום, והחלוקה מסתכמת כרגיל. במכוון לא: תשלום חוזר עם סכום / חלק («שוב 300»,
+# «רק חצי»), עתידי או שלול («אעביר שוב», «לא העברתי שוב»), או כישלון נוסף אחריו («העברתי שוב וגם הוא חזר»).
+_REPAID_TAIL_FAIL_859_RX = _ci(r"(?<![\w])(?:" + _PAID_FAIL_VERB_848 + r"|(?:ש|ו)?" + _FAIL_WORD_857 + r"(?![\w]))")
+
+
+def _amount_split_repaid_859(t: str) -> str:
+    """הטקסט בלי «…שחזר אבל העברתי שוב» כשזו חלוקת סכומים שהחלק שנכשל בה שולם מחדש; אחרת הטקסט כמות שהוא."""
+    folded = t.translate(_FINALS)
+    m = _SHARE_REPAID_857_RX.search(folded)
+    if not m:
+        return t
+    before = [a for a in _PAID_AMOUNTS_848_RX.finditer(folded[:m.start()]) if int(a.group(1).replace(",", "")) >= 10]
+    after = folded[m.end():]
+    if len(before) < 2 or _SHARE_REPAID_RESIDUE_857_RX.search(after) or _REPAID_TAIL_FAIL_859_RX.search(after):
+        return t
+    return (t[:m.start()].rstrip(" ,") + " " + t[m.end():].lstrip(" ,")).strip()
+
+
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
+    t = _amount_split_repaid_859(t)
     own = currency if currency in _PAID_CUR_RX else "ILS"
     said = {c for c, rx in _PAID_CUR_RX.items() if _s(rx, t)}
     if said and own not in said:

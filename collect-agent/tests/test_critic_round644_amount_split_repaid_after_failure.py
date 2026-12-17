@@ -16,7 +16,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOO: חלוקת סכומים ששולמה מחדש ⇒ partial 600")
 @pytest.mark.parametrize("text", [
     "שילמתי 600 בביט ו-600 בצ'ק שחזר אבל העברתי שוב",
     "שילמתי 600 בביט ו-600 בכרטיס שנדחה אבל שילמתי שוב",
@@ -40,7 +39,6 @@ def test_control_single_repaid():
     assert _d("שילמתי 1200 בצ'ק שחזר אבל העברתי שוב").paid_agorot == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOO: מקצה לקצה — «חלק מהסכום (600 ₪)»")
 def test_end_to_end_repaid(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 בביט ו-600 בצ'ק שחזר אבל העברתי שוב")
