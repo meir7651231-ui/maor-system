@@ -8014,18 +8014,57 @@ def _wrong_account_claim_862(t: str) -> re.Match[str] | None:
     return m
 
 
+# מנהל 863 (שארית 862): (א) «העברתי לחשבון שגוי» נקרא מחלוקת («חולק/ת על החוב») רק בגלל המילה «שגוי» — אותו טיפול כמו
+# «לחשבון הלא נכון», כשהמחלוקת נשענת על הביטוי הזה בלבד; (ב) אנגלית בלי פועל תשלום מוכר — «(I) sent it to another
+# account by mistake» נשאר «לא זיהיתי»; (ג) חלוקה — «600 לחשבון הלא נכון ו-600 לחשבון שלכם»: הכרטיס אומר איזה חלק.
+_WA_EN_ONLY_863_RX = re.compile(r"[a-z]")
+_WA_NOT_EN_863_RX = re.compile(r"[\u0590-\u05ff\u0600-\u06ff\u0400-\u04ff]")
+_WA_EN_SUBJECT_863_RX = _ci(r"\b(?:you|u|he|she|they|who|someone|somebody|bank|if|whether|what|when|did|do|does|"
+                            r"will|would|should|could|can|may|might)\b|\?")
+_WA_EN_VERB_863_RX = _ci(r"\b(?:paid|payed|sent|transferred|wired|deposited)\b")
+_WA_AMOUNT_BEFORE_863_RX = _ci(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:₪|שח|ש\"ח|שקל\w*|nis|ils)?\s*"
+                               r"(?:(?:אבל|בטעות)\s+)*$")
+_WA_ANY_AMOUNT_863_RX = re.compile(r"(?<![\w.,])\d{2,}")
+
+
+def _wrong_account_en_subjectless_863(t: str, m: re.Match[str]) -> bool:
+    """אנגלית בלבד, פועל העברה לפני היעד השגוי, ובלי נושא אחר / שאלה / תנאי («you sent it to the wrong number»)."""
+    if _WA_NOT_EN_863_RX.search(t) or not _WA_EN_ONLY_863_RX.search(t):
+        return False
+    return bool(_WA_EN_VERB_863_RX.search(t[:m.end()])) and not _WA_EN_SUBJECT_863_RX.search(t)
+
+
+def _wrong_account_part_863(t: str, m: re.Match[str], d: Decision) -> int | None:
+    """בחלוקה («600 לחשבון הלא נכון ו-600 לחשבון שלכם») — הסכום (בשקלים) שלפי ההודעה הלך ליעד השגוי, או None."""
+    if "partial" not in d.tags:
+        return None
+    am = _WA_AMOUNT_BEFORE_863_RX.search(t[:m.start()])
+    if not am:
+        return None
+    others = _WA_ANY_AMOUNT_863_RX.findall(t[:am.start()] + " " + t[m.end():])
+    return int(am.group(1).replace(",", "")) if others else None
+
+
 def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
-    if d.intent not in (Intent.PAID_CLAIM, Intent.WRONG_PERSON) or PAID_WRONG_ACCOUNT_TAG in d.tags \
-            or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+    if d.intent not in (Intent.PAID_CLAIM, Intent.WRONG_PERSON, Intent.DISPUTE, Intent.UNKNOWN) \
+            or PAID_WRONG_ACCOUNT_TAG in d.tags or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
-    if d.intent is Intent.PAID_CLAIM and d.stop is Stop.PERMANENT:
+    if d.intent is not Intent.WRONG_PERSON and d.stop is Stop.PERMANENT:
         return d
     t = normalize(text or "")
     m = _wrong_account_claim_862(t)
     if not m:
         return d
-    if d.intent is Intent.WRONG_PERSON:
-        # «לחשבון של מישהו אחר» — רק אם «טעות במספר» נשענת על הביטוי הזה בלבד («זה לא המספר שלי» נשאר כמו שהוא)
+    if d.intent is Intent.UNKNOWN:
+        if d.secondary or not _wrong_account_en_subjectless_863(t, m):
+            return d
+        base = respond("I paid", ctx)
+        if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
+            return d
+        d = replace(base, tags=tuple(dict.fromkeys(d.tags + base.tags)))
+    elif d.intent in (Intent.WRONG_PERSON, Intent.DISPUTE):
+        # «לחשבון של מישהו אחר» / «לחשבון שגוי» — רק אם «טעות במספר» / המחלוקת נשענת על הביטוי הזה בלבד
+        # («זה לא המספר שלי», «הסכום שגוי, העברתי לחשבון שגוי» נשארים כמו שהם)
         rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
         if not rest or set(d.secondary) - {Intent.PAID_CLAIM}:
             return d
@@ -8035,11 +8074,16 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         d = base
     who = summary_name(ctx.customer_name)
     paused = "התזכורות הושהו עד שתבדקו." if d.pause_until else "התזכורות לא הושהו."
+    part = _wrong_account_part_863(t, m, d)
+    if part is not None:
+        lead = (f"⚠️ {who} כתב/ה שחלק מהתשלום ({part:,} ₪) הועבר לחשבון / לנמען שגוי — לפי ההודעה החלק הזה לא הגיע "
+                f"אליכם, והיתר שולם אליכם; יש לאמת מה התקבל בפועל.")
+    else:
+        lead = f"⚠️ {who} כתב/ה שהתשלום הועבר לחשבון / לנמען שגוי — לפי ההודעה הכסף לא הגיע אליכם."
     return replace(
         d, reply=None, auto_send=False, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
         tags=d.tags + (PAID_WRONG_ACCOUNT_TAG,),
-        owner_summary=(f"⚠️ {who} כתב/ה שהתשלום הועבר לחשבון / לנמען שגוי — לפי ההודעה הכסף לא הגיע אליכם. "
-                       f"לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} ההודעה: \"{_clip(text)}\""),
+        owner_summary=(f"{lead} לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",
                        "לחזור ללקוח/ה אישית: לאן הועבר הכסף, ואיך משלמים לחשבון הנכון"))
 

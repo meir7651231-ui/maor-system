@@ -34,10 +34,10 @@ def test_wrong_account_card_no_thanks(text):
     assert any("לחשבון הנכון" in a for a in d.owner_actions)
 
 
-def test_shagui_stays_dispute_card_no_thanks():
-    """«שגוי» נקרא כמחלוקת עוד קודם (כרטיס + מענה אישי) — הצד הבטוח; השער לא נוגע."""
+def test_shagui_is_wrong_account_since_863():
+    """עד 862 «שגוי» נשאר מחלוקת («חולק/ת על החוב»); מנהל 863 — אותו טיפול כמו «הלא נכון» (tests/test_mgr863_*)."""
     d = _d("העברתי לחשבון שגוי")
-    assert d.intent is Intent.DISPUTE and "נחזור אליכם אישית" in (d.reply or "")
+    assert d.intent is Intent.PAID_CLAIM and PAID_WRONG_ACCOUNT_TAG in d.tags and d.reply is None
 
 
 def test_summary_quotes_original_message_not_stripped():
