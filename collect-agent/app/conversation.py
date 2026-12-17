@@ -2526,6 +2526,18 @@ _GEN_PAYMENTS = _c(
     r"|(?<![\w])(?:ה)?תשלומימ\s+(?:של|על|ל)\s*(?:ה)?(?:אשראי|כרטיס|משכנתא|בית|בנק|הלוואה|הלוואות|רכב|ארנונה|חשמל|גנ|ביטוח)\w*"
     r"|(?<![\w])(?:ה)?תשלומימ\s+(?:\w+\s+)?(?:יורדימ|נגבימ|יוצאימ|יורדות)(?![\w])")
 
+# מנהל 858 (מבקר 643 NNNNNNNNNNNNNNN ג): «סיימתי לשלם את כל התשלומים» ⇒ המילה «תשלומים» ⇒ PLAN_REQUEST ⇒ הלקוח שכתב
+# שסיים לשלם קיבל הצעת פריסה על מלוא החוב; «סיימתי לשלם» לבד ⇒ «לא ברור». עכשיו: «סיימתי / גמרתי לשלם», «סיימתי את (כל)
+# התשלומים», «finished paying» = טענת תשלום, והמילה «התשלומים» שבביטוי אינה בקשת פריסה. במכוון לא: עתיד / תנאי
+# («כשאסיים לשלם», «מתי אסיים»), ושלילה («עוד לא סיימתי לשלם») — דרך שער השלילה הרגיל של טענת תשלום.
+_FINISHED_PAYING_858 = (
+    r"(?<![\w])(?:סיימתי|סיימנו|גמרתי|גמרנו)\s+(?:כבר\s+)?(?:לשלמ(?![\w])(?:\s+(?:את\s+)?(?:כל\s+)?ה?תשלומימ(?![\w]))?"
+    r"|(?:את|עמ)\s+(?:כל\s+)?התשלומימ(?![\w]))"
+    r"|\b(?:i|we)(?:\s+have|'ve|\s+am|'m|\s+are|'re)?\s+(?:already\s+|just\s+)?(?:finished|done|completed)\s+paying\b"
+    r"(?:\s+(?:off\s+)?(?:all\s+)?(?:of\s+)?(?:the\s+|my\s+)?(?:payments|installments|instalments)\b)?")
+_FINISHED_PAYING_858_RX = _c(_FINISHED_PAYING_858)
+_extend(Intent.PAID_CLAIM, _FINISHED_PAYING_858)
+
 # ═══ מנהל 262 · הדבקת מילים כללית (המשך q13-01) ═══
 # 261 תיקן «תפסיקולשלוחלי» בתבנית ייעודית. כל צירוף מגן אחר שהודבק («תורידואותי», «איןליכסף לאוכל», «אנירוצה למות»,
 # «לאחייבת לכם», «זהלאהמספר שלי») נשאר «לא ברור». כאן: פירוק מילה ארוכה למילים מאוצר מילים סגור — רק אם *כל* המילה
@@ -3746,6 +3758,19 @@ _CNT_ONE_856_RX = _ci(
     r"|\bone\s+of\s+(?:the|my)\s+(?:payments|installments|instalments)\b", re.I)
 
 
+# מנהל 858 (מבקר 643 NNNNNNNNNNNNNNN א+ב): «שילמתי את 3 התשלומים» ⇒ 3 ₪ («חלק מהסכום (3 ₪)»). מספר מיודע של תשלומים
+# («את 3 התשלומים», «את כל 3 התשלומים», «all 3 payments», «the three installments») = כל התשלומים ⇒ הספרה ממוסכת
+# מקריאת הסכום, טענה מלאה. «התשלום השלישי והאחרון» / «השלישי מתוך שלושה» = התשלום האחרון ⇒ מלאה (כמו «התשלום האחרון»).
+_CNT_ALL_858_RX = _ci(
+    r"(?<![\w.,₪$€])(?:ה-?\s*)?" + _CNT_856.replace("(", "(?P<n>", 1) + r"(?![\d.,]*\d)\s+התשלומימ(?![\w])"
+    r"|\b(?:all|the|all\s+the|all\s+of\s+the|my|all\s+my)\s+" + _CNT_856.replace("(", "(?P<en>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\b", re.I)
+_CNT_ORD_N_858 = {"ראשונ": 1, "שני": 2, "שלישי": 3, "רביעי": 4, "חמישי": 5, "שישי": 6}
+_CNT_ORD_LAST_858_RX = _ci(r"\s*(?:,\s*)?(?:ו?האחרונ(?![\w])|שהוא\s+(?:גמ\s+)?האחרונ(?![\w])|(?:and|&)\s+(?:the\s+)?(?:final|last)\b)", re.I)
+_CNT_ORD_EN_LAST_858_RX = _ci(r"\b(?:first|second|third|fourth|1st|2nd|3rd|4th)\s+(?:and|&)\s+(?:the\s+)?(?:final|last)\s+"
+                              r"(?:payment|installment|instalment)\b", re.I)
+
+
 def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str]:
     """(סוג, ההודעה עם הספירה ממוסכת, ציטוט). סוג: 'some' = חלק מהתשלומים, 'all' = N מתוך N, '' = אין ספירה."""
     n = t.translate(_FINALS)
@@ -3770,7 +3795,21 @@ def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str
             continue
         masked, quote = cut(m)
         return ("all" if a == b and not m.group("pre") else "some"), masked, quote
+    # מנהל 858: מספר מיודע של תשלומים («את 3 התשלומים», «all 3 payments») = כולם; הספרה אינה סכום
+    m = _CNT_ALL_858_RX.search(n)
+    if m and 2 <= num(m.group("n") or m.group("en")) <= 36:
+        masked, quote = cut(m)
+        # «את 2 התשלומים הראשונים» — רק חלק מהתשלומים
+        return ("some" if re.match(r"\s+הראשונימ(?![\w])", n[m.end():]) else "all"), masked, quote
+    if _CNT_ORD_EN_LAST_858_RX.search(n):
+        return "", t, ""
     m = _CNT_ORD_856_RX.search(n) or _CNT_ONE_856_RX.search(n)
+    if m and m.re is _CNT_ORD_856_RX:
+        # מנהל 858: «התשלום השלישי והאחרון» / «השלישי מתוך שלושה» — התשלום האחרון ⇒ לא חלקי
+        o = re.search(r"ראשונ|שלישי|רביעי|חמישי|שישי|שני", m.group())
+        of = re.search(r"מתוכ\s+ה?-?\s*(\S+)$", m.group())
+        if _CNT_ORD_LAST_858_RX.match(n, m.end()) or (o and of and _CNT_ORD_N_858[o.group()] == num(of.group(1))):
+            return "", t, ""
     if not m or re.search(r"(?:^|[\s,.])(?:ב|in\s+|in\s+just\s+)$", n[:m.start()], re.I):
         return "", t, ""
     masked, quote = cut(m)
@@ -5914,6 +5953,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         return [Intent.UNKNOWN]
     found: set[Intent] = set()
     t_plan = _GEN_PAYMENTS.sub(" ", t)   # מנהל 260: «התשלומים» כשם עצם כללי
+    t_plan = _FINISHED_PAYING_858_RX.sub(" ", t_plan)   # מנהל 858: «סיימתי לשלם את כל התשלומים» אינו בקשת פריסה
     for it, rx in RX.items():
         if it in STATEFUL:
             continue
@@ -8246,7 +8286,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מנהל 856 (מבקר 641): ספירת תשלומים («2 מתוך 3 תשלומים», «התשלום הראשון», «תשלום אחד») אינה סכום ואינה תשלום מלא
         _cnt_856, _t_cnt_856, _cnt_quote_856 = _installment_count_856(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
         _plan_856 = bool(ctx.plan_approved and ctx.offered_plan)
-        if _cnt_856 and not (_plan_856 and not _CNT_OF_M_856_RX.search(_cnt_quote_856.translate(_FINALS))):
+        if _cnt_856 and not (_plan_856 and _cnt_856 != "all" and not _CNT_OF_M_856_RX.search(_cnt_quote_856.translate(_FINALS))):
             t_amt = _t_cnt_856
         else:
             _cnt_856 = ""
@@ -8256,7 +8296,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _split_853 = _quote_855 if _kind_855 == "full" else ""
         if _kind_855 in ("full", "over"):
             t_amt = _masked_855
-        t_part_853 = t_amt if _kind_855 in ("full", "over") else t   # מילות החלקיות שבתוך החלוקה («חצי») כבר אינן סימן לתשלום חלקי
+        # מנהל 858: «3 תשלומים מתוך 3» — כל התשלומים; הספירה (שכבר מוסכה) אינה מילת חלקיות
+        t_part_853 = t_amt if _kind_855 in ("full", "over") or _cnt_856 == "all" else t   # מילות החלקיות שבתוך החלוקה («חצי») כבר אינן סימן לתשלום חלקי
         if _split_853:
             tags.append(FRACTION_SPLIT_TAG)
         _pct_850, _frac_850, t_amt, _parts_852 = _percent_scan_852(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
