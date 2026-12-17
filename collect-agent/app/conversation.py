@@ -3457,6 +3457,40 @@ _PAID_POSTDATED_AFTER_846_RX = _ci(
     r"|עוד\s+לא|עדיינ\s+לא|טרמ|נשאר\w*|נותר\w*|tomorrow|later|soon|not\s+yet|still|remaining|left|is\s+left)(?![\w])", re.I)
 
 
+# מנהל 848 (מבקר 634 EEEEEEEEEEEEEEE): אמצעי תשלום שנכשל — «בצ'ק שחזר», «בכרטיס שנדחה», «בהעברה שעוד לא יצאה» —
+# אינו כסף שהתקבל. 846 סיכם אותו לחוב מלא («600 בביט ו-600 בצ'ק שחזר» ⇒ 1,200 בלי תג), ותשלום יחיד כזה קיבל «תודה,
+# עצרנו את התזכורות». עכשיו: החלק שנכשל לא מסוכם + תג paid_part_failed וכרטיס; תשלום יחיד שנכשל ⇒ כרטיס
+# 💳 payment_failed (כמו «הכרטיס נדחה»), בלי תודה ובלי השהיה. הכישלון חייב לבוא מיד אחרי אמצעי התשלום.
+PAID_PART_FAILED_TAG = "paid_part_failed"
+_PAID_FAIL_VERB_848 = (
+    r"(?:(?:ש|ו|אבל\s+|אכ\s+|ו?אז\s+)?(?:הוא\s+|היא\s+|זה\s+)?(?:כבר\s+|שוב\s+|בסופ\s+)?"
+    r"(?:חזר|חזרה|הוחזר|הוחזרה|נדחה|נדחתה|סורב|סורבה|נכשל|נכשלה|בוטל|בוטלה|נחסמ|נחסמה"
+    r"|(?:עוד\s+|עדיינ\s+)?(?:לא|טרמ)\s+(?:כובד|כובדה|עבר|עברה|נפרע|נפרעה|יצא|יצאה|התקבל|התקבלה|ירד|ירדה|נקלט|נקלטה"
+    r"|אושר|אושרה|בוצע|בוצעה|הצליח|הצליחה|נכנס|נכנסה)"
+    # «…בהעברה ולא התקבל אישור / ולא ירד לי החוב» — לא התשלום הוא שלא עבר
+    r"(?!\s+(?:לי\s+|לנו\s+|אצלי\s+|עדיינ\s+|עוד\s+)*(?:שומ\s+|אפ\s+)?ה?(?:אישור|קבלה|חשבונית|מייל|הודעה|אסמכתא|עדכונ|תשובה|מענה|כלומ"
+    r"|חוב|יתרה|תזכורת|תזכורות|מסמכ|sms)))"
+    r"|(?:(?:that|which|but\s+it|and\s+it)\s+)?(?:has\s+|was\s+|got\s+|is\s+)?(?:bounced|declined|rejected|refused|failed"
+    r"|returned|cancell?ed|(?:did\s*n'?t|did\s+not|has\s*n'?t|has\s+not|not)\s+(?:go(?:ne)?\s+(?:through|out)|clear(?:ed)?|"
+    r"been\s+sent|arrived?)))(?![\w])")
+_PAID_FAILED_AFTER_848_RX = _ci(r"\s*,?\s*" + _PAID_FAIL_VERB_848)
+_PAID_FAILED_METHOD_848_RX = _ci(r"(?<![\w])" + _PAID_METHOD_846 + r"\s*,?\s+" + _PAID_FAIL_VERB_848)
+_PAID_AGAIN_AFTER_848_RX = _ci(r"(?<![\w])(?:ו|אז\s+|ש)?(?:שילמתי|שילמנו|העברתי|העברנו|שלחתי|שלחנו|הפקדתי|הפקדנו|סידרתי|"
+                               r"i\s+(?:then\s+)?(?:paid|sent|transferred|wired)|paid\s+again)(?![\w])")
+_PAID_AMOUNTS_848_RX = re.compile(r"(?<![\d.,/])" + _PAID_NUMTOK + r"(?![\d.,/]*\d)")
+
+
+def _paid_method_failed_848(t: str) -> int:
+    """0 = אין אמצעי תשלום שנכשל; 1 = תשלום יחיד שנכשל; 2 = חלק מחלוקה (שני סכומים ומעלה) נכשל."""
+    t = t.translate(_FINALS)
+    m = _PAID_FAILED_METHOD_848_RX.search(t)
+    if not m:
+        return 0
+    if _PAID_AGAIN_AFTER_848_RX.search(t, m.end()):   # «…בצ'ק שחזר, אז העברתי בביט» — שילם שוב; טענת תשלום רגילה
+        return 0
+    amounts = [m for m in _PAID_AMOUNTS_848_RX.finditer(t) if int(m.group(1).replace(",", "")) >= 10]
+    return 2 if len(amounts) >= 2 else 1
+
 
 def _paid_compound(t: str) -> int | None:
     t = t.translate(_FINALS)
@@ -3491,7 +3525,8 @@ def _paid_compound(t: str) -> int | None:
     if (m and n(m.group(1)) >= 10 and n(m.group(2)) >= 10
             and not _PAID_DAYNAMES_FUTURE_BEFORE_844_RX.search(t[:m.start()])
             and not _PAID_DAYNAMES_FUTURE_AFTER_844_RX.match(t, m.end())
-            and not _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())):
+            and not _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
+            and not _PAID_FAILED_AFTER_848_RX.match(t, m.end())):   # מנהל 848: «…ו-600 בצ'ק שחזר» — החלק שנכשל לא נספר
         return (n(m.group(1)) + n(m.group(2))) * 100
     return None
 
@@ -7438,10 +7473,35 @@ def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
         tags=base.tags + (PAYMENT_FAILED_TAG,))
 
 
+def _note_before_quote_848(summary: str, note: str) -> str:
+    """מוסיף הערה לכרטיס לפני ציטוט ההודעה («… ההודעה: "…"»), כדי שלא תיבלע אחרי ציטוט ארוך."""
+    head, sep, tail = summary.partition(" ההודעה:")
+    return f"{head} {note}{sep}{tail}".strip() if sep else f"{summary} {note}".strip()
+
+
 def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
     if CRISIS_TAG in d.tags or PAYMENT_FAILED_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
         return d
     t = normalize(text or "")
+    if d.intent is Intent.PAID_CLAIM:
+        # מנהל 848 (מבקר 634): «שילמתי 1200 בצ'ק שחזר» / «…בכרטיס שנדחה» — התשלום שנטען נכשל.
+        failed = _paid_method_failed_848(t)
+        if failed == 2 and PAID_PART_FAILED_TAG not in d.tags:
+            return replace(
+                d, tags=d.tags + (PAID_PART_FAILED_TAG,),
+                owner_summary=_note_before_quote_848(
+                    d.owner_summary or "", "⚠️ לפי ההודעה חלק מהתשלום לא עבר (צ'ק שחזר / כרטיס שנדחה / העברה שלא "
+                                           "יצאה) — החלק הזה לא נספר."),
+                owner_actions=d.owner_actions + ("לברר מול הלקוח/ה תשלום חלופי לחלק שלא עבר",))
+        if failed == 1 and not d.secondary:
+            base = respond(_PF_CANONICAL, ctx)
+            if base.intent is Intent.HOW_TO_PAY:
+                return _payment_failure_card(
+                    replace(base, tags=tuple(x for x in base.tags if x != PAYMENT_FAILED_TAG)), text, ctx)
+            return replace(d, tags=d.tags + (PAYMENT_FAILED_TAG,), auto_send=False, reply=None,
+                           owner_summary=(f"💳 {summary_name(ctx.customer_name)} מדווח/ת על תשלום שלא עבר: "
+                                          f"\"{_clip(text)}\". נדרש מענה אישי."))
+        return d
     m = _PAY_FAILED.search(t)
     if d.intent is Intent.HOW_TO_PAY:
         return _payment_failure_card(d, text, ctx) if m or _PAY_FAILED_KNOWN.search(t) else d

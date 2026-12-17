@@ -23,14 +23,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEE: החלק שנכשל נספר ⇒ 1,200 בלי תג")
 @pytest.mark.parametrize("text", FAILED_SPLIT)
 def test_failed_part_not_counted(text):
     d = _d(text)
     assert d.paid_agorot != 120000 or d.tags, (d.paid_agorot, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEE: תשלום שנכשל ⇒ PAID_CLAIM רגיל + תודה")
 @pytest.mark.parametrize("text", ["שילמתי 1200 בצ'ק שחזר", "שילמתי 1200 בכרטיס שנדחה"])
 def test_failed_payment_not_plain_paid(text):
     d = _d(text)
@@ -51,7 +49,6 @@ def test_control_plain_check():
     assert d.intent == Intent.PAID_CLAIM and d.tags == ()
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEE: מקצה לקצה — הכרטיס «טוען/ת ששילם/ה 1,200»")
 def test_end_to_end_bounced_check(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 בביט ו-600 בצ'ק שחזר")

@@ -321,7 +321,8 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
-- [ ] 🟠 EEEEEEEEEEEEEEE (מבקר 634, תקיפת 846): תשלום שנכשל נספר כשולם — «600 בביט ו-600 בצ'ק שחזר» / «…בכרטיס שנדחה» / «…בהעברה שעוד לא יצאה» ⇒ 1,200 בלי תג; «שילמתי 1200 בצ'ק שחזר» ⇒ PAID_CLAIM רגיל, תודה + השהיה, כרטיס «טוען/ת ששילם/ה 1,200 ₪». `tests/test_critic_round634_bounced_payment_counted_as_paid.py` (6 xfail).
+- [ ] 🟡 מנהל 848 (שארית): כישלון בלי אמצעי תשלום צמוד — «שילמתי 1200 אבל הצ'ק חזר», «הצ'ק חזר» לבד (unknown); «400 בצ'ק שחזר ו-800 בביט» ⇒ partial 400 (החלק שנכשל נספר במקום זה שעבר).
+- [x] 🟠 EEEEEEEEEEEEEEE (מבקר 634, תקיפת 846 — **נסגר, מנהל 848**, `tests/test_mgr848_failed_payment_method.py`): תשלום שנכשל נספר כשולם — «600 בביט ו-600 בצ'ק שחזר» / «…בכרטיס שנדחה» / «…בהעברה שעוד לא יצאה» ⇒ 1,200 בלי תג; «שילמתי 1200 בצ'ק שחזר» ⇒ PAID_CLAIM רגיל, תודה + השהיה, כרטיס «טוען/ת ששילם/ה 1,200 ₪». `tests/test_critic_round634_bounced_payment_counted_as_paid.py` (6 xfail).
 - [x] 🟡 DDDDDDDDDDDDDDD (מבקר 633 — **נסגר, מנהל 847**, `tests/test_mgr847_partial_paid_rest_promise_date.py`): תשלום חלקי + הבטחה ליתרה עם מועד — «שילמתי 600 ואשלם 600 מחר» / «…את השאר אשלם ב-20.11» / «I paid 600 and will pay the rest tomorrow» ⇒ partial+PROMISE משני אבל promise_date=None, השהיית ברירת-מחדל 15.11, והכרטיס בלי המועד. `tests/test_critic_round633_partial_paid_rest_promise_date_lost.py` (5 xfail).
 - [ ] 🟡 מנהל 847 (שארית): סכום היתרה שהובטח לא נבדק מול היתרה בפועל; יום בחודש לבד («את השאר ב-20») לא נקרא; אין מעקב אוטומטי על הבטחת יתרה (המצב נשאר AWAITING_OWNER) — הכרעת מוצר.
 - [x] 🟠 CCCCCCCCCCCCCCC (מבקר 632, תקיפת 844 — **נסגר, מנהל 846**, `tests/test_mgr846_split_by_method_time_date.py`): סיכום חלוקה תוקן רק לימים — «600 בביט ו-600 בהעברה», «600 במזומן ו-600 בצ'ק», «600 בבוקר ו-600 בערב», «600 ב-1.12 ו-600 ב-1.1», «600 לפני שבוע ו-600 היום» ⇒ partial 600, הלקוח מקבל «חלק מהסכום». `tests/test_critic_round632_split_by_method_or_date_not_summed.py` (6 xfail).
