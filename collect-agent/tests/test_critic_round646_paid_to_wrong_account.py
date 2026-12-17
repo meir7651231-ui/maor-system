@@ -5,6 +5,7 @@
 «העברתי בטעות לחשבון של מישהו אחר» ⇒ WRONG_PERSON — «המספר הוסר» על הלקוח האמיתי (המילים «מישהו אחר»).
 בקרות: «שילמתי מחשבון אחר» / «שילמתי מהחשבון של אשתי» (משלם אחר, הכסף אצלנו) ⇒ PAID_CLAIM; «שילמתי» ⇒ PAID_CLAIM;
 «זה לא המספר של דנה» ⇒ WRONG_PERSON.
+נסגר במנהל 862 (`_wrong_account_gate_862`, תג paid_wrong_account) — סימוני ה-xfail הוסרו.
 """
 import pytest
 
@@ -20,14 +21,12 @@ WRONG = ["שילמתי לחשבון הלא נכון", "שילמתי בטעות �
          "העברתי את ה-1200 לספק אחר בטעות"]
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQ: תשלום לחשבון שגוי ⇒ PAID_CLAIM נקי + השהיה")
 @pytest.mark.parametrize("text", WRONG)
 def test_wrong_account_not_plain_paid(text):
     d = _d(text)
     assert not (d.intent == Intent.PAID_CLAIM and not d.tags), (d.intent, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQ: «לחשבון של מישהו אחר» ⇒ WRONG_PERSON")
 def test_someone_elses_account_not_wrong_person():
     assert _d("העברתי בטעות לחשבון של מישהו אחר").intent != Intent.WRONG_PERSON
 
@@ -41,11 +40,11 @@ def test_control_real_wrong_person():
     assert _d("זה לא המספר של דנה").intent == Intent.WRONG_PERSON
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQ: מקצה לקצה — «עצרנו את התזכורות» על כסף שלא הגיע")
 def test_end_to_end_wrong_account(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי בטעות לחשבון אחר")
-    assert "עצרנו את התזכורות" not in svc.db.one("SELECT body FROM drafts LIMIT 1")["body"]
+    row = svc.db.one("SELECT body FROM drafts LIMIT 1")   # מנהל 862: אין מענה אוטומטי כלל ⇒ ייתכן שאין טיוטה
+    assert row is None or "עצרנו את התזכורות" not in (row["body"] or "")
 
 
 def test_control_end_to_end_paid(svc):

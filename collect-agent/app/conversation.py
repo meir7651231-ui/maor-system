@@ -7188,7 +7188,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
 def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                        drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
-    return _english_gate(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
+    d = _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d))
+    return _english_gate(text, ctx, _wrong_account_gate_862(text, ctx, d))
 
 
 # מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין
@@ -7975,6 +7976,72 @@ def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
         owner_actions=("לבדוק שקישור התשלום עובד",
                        "להציע דרך תשלום אחרת (העברה בנקאית / ביט) אם התקלה חוזרת") + base.owner_actions,
         tags=base.tags + (PAYMENT_FAILED_TAG,))
+
+
+# מנהל 862 (מבקר 646 QQQQQQQQQQQQQQQ): תשלום שהלך לחשבון / נמען שגוי — «שילמתי לחשבון הלא נכון», «שילמתי בטעות לחשבון
+# אחר», «…אבל לחברה הלא נכונה», «העברתי את ה-1200 לספק אחר בטעות» — נרשם כטענת תשלום רגילה («תודה שעדכנתם… עצרנו את
+# התזכורות», כרטיס «טוען/ת ששילם/ה 1,200 ₪») אף שלפי ההודעה עצמה הכסף לא הגיע לעסק; ו«העברתי בטעות לחשבון של מישהו
+# אחר» נקרא «טעות במספר» והלקוח האמיתי הוסר. עכשיו: תג paid_wrong_account, כרטיס לבעל העסק, בלי «תודה» ובלי שום מענה
+# אוטומטי (נדרש מענה אישי); ההשהיה הקצרה של טענת תשלום נשארת עד שבעל העסק בודק. לא חל על «מחשבון אחר» (משלם אחר —
+# הכסף אצלנו), על «לחשבון אחר» בלי «בטעות» (ייתכן חשבון אחר של העסק), ועל מי שכבר העביר שוב.
+PAID_WRONG_ACCOUNT_TAG = "paid_wrong_account"
+_WA_VERB_862 = (r"(?:(?<![\w])ו?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)(?![\w])"
+                r"|\b(?:paid|payed|sent|transferred|wired|deposited)\b)")
+_WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ)(?![\w])"
+                r"(?:\s+ה?בנק)?(?:\s+של\s+\w+)?")
+_WA_BAD_862 = r"ה?(?:לא\s+נכונ\w*|שגוי\w*|מוטע\w*)(?![\w])"
+_WA_OTHER_862 = r"אחר(?:ת|ימ)?(?![\w])"
+_WA_EN_DEST_862 = r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people)"
+_WRONG_ACCOUNT_862_RX = _ci(
+    _WA_DEST_862 + r"\s+" + _WA_BAD_862
+    + r"|(?<![\w])בטעות\s+(?:[^\s.!?]+\s+){0,3}?" + _WA_DEST_862 + r"\s+" + _WA_OTHER_862
+    + r"|" + _WA_DEST_862 + r"\s+" + _WA_OTHER_862 + r"\s+(?:[^\s.!?]+\s+){0,2}?בטעות(?![\w])"
+    + r"|\bto\s+(?:the|a)\s+wrong\s+" + _WA_EN_DEST_862 + r"\b"
+    + r"|\bto\s+(?:another|someone\s+else'?s|a\s+different|the\s+other)\s+(?:" + _WA_EN_DEST_862 + r"\s+)?"
+      r"(?:by\s+mistake|by\s+accident|accidentally|mistakenly)\b"
+    + r"|\b(?:by\s+mistake|accidentally|mistakenly)\s+(?:\w+\s+){0,3}?to\s+(?:another|someone\s+else'?s|a\s+different)"
+      r"\s+" + _WA_EN_DEST_862 + r"\b")
+_WA_NEG_862_RX = _ci(r"(?:(?<![\w])(?:לא|שלא|ולא|בלי|אל)\s+(?:\w+\s+)?|\b(?:not|never|did\s*n'?t|did\s+not)\s+(?:\w+\s+)?)$")
+
+
+def _wrong_account_claim_862(t: str) -> re.Match[str] | None:
+    """«שילמתי … לחשבון / לנמען שגוי» בטקסט מנורמל — ההתאמה, או None (אין פועל תשלום, שלילה, או תשלום חוזר אחריה)."""
+    m = _WRONG_ACCOUNT_862_RX.search(t)
+    if not m or not _ci(_WA_VERB_862).search(t) or _WA_NEG_862_RX.search(t[:m.start()]):
+        return None
+    if _PAID_AGAIN_AFTER_848_RX.search(t[m.end():]):   # «…אבל כבר העברתי שוב לחשבון שלכם» — טענת תשלום רגילה
+        return None
+    return m
+
+
+def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent not in (Intent.PAID_CLAIM, Intent.WRONG_PERSON) or PAID_WRONG_ACCOUNT_TAG in d.tags \
+            or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    if d.intent is Intent.PAID_CLAIM and d.stop is Stop.PERMANENT:
+        return d
+    t = normalize(text or "")
+    m = _wrong_account_claim_862(t)
+    if not m:
+        return d
+    if d.intent is Intent.WRONG_PERSON:
+        # «לחשבון של מישהו אחר» — רק אם «טעות במספר» נשענת על הביטוי הזה בלבד («זה לא המספר שלי» נשאר כמו שהוא)
+        rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+        if not rest or set(d.secondary) - {Intent.PAID_CLAIM}:
+            return d
+        base = respond(rest, ctx)
+        if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
+            return d
+        d = base
+    who = summary_name(ctx.customer_name)
+    paused = "התזכורות הושהו עד שתבדקו." if d.pause_until else "התזכורות לא הושהו."
+    return replace(
+        d, reply=None, auto_send=False, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+        tags=d.tags + (PAID_WRONG_ACCOUNT_TAG,),
+        owner_summary=(f"⚠️ {who} כתב/ה שהתשלום הועבר לחשבון / לנמען שגוי — לפי ההודעה הכסף לא הגיע אליכם. "
+                       f"לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",
+                       "לחזור ללקוח/ה אישית: לאן הועבר הכסף, ואיך משלמים לחשבון הנכון"))
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:
