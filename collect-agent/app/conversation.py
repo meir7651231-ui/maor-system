@@ -3475,6 +3475,7 @@ _PAID_POSTDATED_AFTER_846_RX = _ci(
 # עצרנו את התזכורות». עכשיו: החלק שנכשל לא מסוכם + תג paid_part_failed וכרטיס; תשלום יחיד שנכשל ⇒ כרטיס
 # 💳 payment_failed (כמו «הכרטיס נדחה»), בלי תודה ובלי השהיה. הכישלון חייב לבוא מיד אחרי אמצעי התשלום.
 PAID_PART_FAILED_TAG = "paid_part_failed"
+PAID_PART_REPAID_TAG = "paid_part_repaid"   # מנהל 860: חלק חזר ושולם מחדש — אות לבעל העסק לאמת את התשלום החוזר
 _PAID_FAIL_VERB_848 = (
     r"(?:(?:ש|ו|אבל\s+|אכ\s+|ו?אז\s+)?(?:הוא\s+|היא\s+|זה\s+)?(?:כבר\s+|שוב\s+|בסופ\s+)?"
     r"(?:חזר|חזרה|הוחזר|הוחזרה|נדחה|נדחתה|סורב|סורבה|נכשל|נכשלה|בוטל|בוטלה|נחסמ|נחסמה"
@@ -3684,11 +3685,12 @@ def _share_unfail_857(clause: str, share_len: int) -> tuple[str, bool]:
     return clause[:share_len] + tail, repaid
 
 
-def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
-    """(סוג, ציטוט החלוקה, הטקסט כשהחלקים ממוסכים, סכום באגורות). סוג: 'full' — החלקים מסתכמים בדיוק למלוא החוב;
+def _share_scan_860(t: str, total_agorot: int = 0) -> tuple[str, str, str, int, bool]:
+    """כמו _share_scan_855 + האם נכתב שחלק מהחלוקה חזר ושולם מחדש (מנהל 860).
+    (סוג, ציטוט החלוקה, הטקסט כשהחלקים ממוסכים, סכום באגורות). סוג: 'full' — החלקים מסתכמים בדיוק למלוא החוב;
     'failed' — מסתכמים למלוא החוב אבל נכתב שחלק חזר / נכשל; 'over' — יש סכום בשקלים והחלקים מעל החוב; '' — אין חלוקה.
     חלוקה שכולה אחוזים נשארת אצל _percent_scan_852; סכום בשקלים נספר רק כחלק שאינו הראשון ורק כשהחוב ידוע."""
-    none = ("", "", t, 0)
+    none = ("", "", t, 0, False)
     n = t.translate(_FINALS)
     m = _SHARE_FIRST_853_RX.search(n)
     if not m or m.group("amt"):
@@ -3719,11 +3721,16 @@ def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
     # הטקסט מגיע לכאן אחרי קיפול אותיות סופיות («במזומנ») ⇒ מחזירים אותן לציטוט שבכרטיס
     quote = _clip(_UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], " ".join(t[start:clause_end].split())), 60)
     if failed:
-        return ("" if over else "failed"), quote, t, 0
+        return ("" if over else "failed"), quote, t, 0, False
     masked = t[:start] + " " * (end - start) + t[end:]
     if over:
-        return "over", quote, masked, int(round(sum(vals) * total_agorot))
-    return "full", quote, masked, total_agorot
+        return "over", quote, masked, int(round(sum(vals) * total_agorot)), _repaid_857
+    return "full", quote, masked, total_agorot, _repaid_857
+
+
+def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
+    """(סוג, ציטוט החלוקה, הטקסט כשהחלקים ממוסכים, סכום באגורות) — ראו _share_scan_860."""
+    return _share_scan_860(t, total_agorot)[:4]
 
 
 def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
@@ -8314,7 +8321,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             _cnt_856 = ""
         # מנהל 853 (מבקר 639): «חצי בביט וחצי במזומן» / «שליש ושני שליש» / «50% ו-600» — חלקים שמסתכמים למלוא החוב
         # מנהל 855 (מבקר 640): חלוקה שחלק ממנה חזר ⇒ לא מלאה (failed); חלוקה עם סכום מעל החוב ⇒ over
-        _kind_855, _quote_855, _masked_855, _over_855 = _share_scan_855(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
+        _kind_855, _quote_855, _masked_855, _over_855, _repaid_860 = _share_scan_860(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
         _split_853 = _quote_855 if _kind_855 == "full" else ""
         if _kind_855 in ("full", "over"):
             t_amt = _masked_855
@@ -8325,6 +8332,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _pct_850, _frac_850, t_amt, _parts_852 = _percent_scan_852(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
         if _parts_852 > 1:
             tags.append(PERCENT_SPLIT_TAG)   # מנהל 852: «50% בביט ו-50% במזומן» — האחוזים סוכמו
+        # מנהל 860: «…שחזר אבל העברתי שוב» בחלוקת סכומים (859) — אותו אות לכרטיס כמו בחלוקת שברים (857)
+        _repaid_860 = _repaid_860 or _amount_split_repaid_859(t_amt) != t_amt
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
@@ -8480,6 +8489,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary += (f" ⚠️ תיאר/ה חלוקה «{_quote_855}» וכתב/ה שחלק ממנה חזר / לא עבר — לא נספר כתשלום מלא; "
                         f"התשובה ללקוח מדברת על חלק מהסכום בלבד.")
             actions.append("לברר מול הלקוח/ה איזה חלק חזר ותשלום חלופי עבורו")
+        if _repaid_860 and summary and PAID_PART_FAILED_TAG not in tags:
+            # מנהל 860 (שאריות 857 + 859): הלקוח כתב שחלק מהתשלום חזר / נדחה ושהוא שילם אותו מחדש. 857 / 859 סופרים
+            # את התשלום החוזר (התשובה ללקוח נכונה), אבל הכרטיס נראה כמו תשלום רגיל — בעל העסק לא ידע שיש שתי תנועות
+            # לבדוק (זו שחזרה וזו שבאה במקומה). עכשיו: תג + הערה + פעולה. התשובה ללקוח, המצב וההשהיה — ללא שינוי.
+            tags.append(PAID_PART_REPAID_TAG)
+            summary += " ⚠️ כתב/ה שחלק מהתשלום חזר / לא עבר ושולם מחדש — לאמת שגם התשלום החוזר התקבל."
+            actions.append("לאמת בבנק/בסליקה שהתשלום החוזר (במקום החלק שחזר) התקבל")
         if _change_849 and _said_849 is not None and summary:
 
             tags.append(CHANGE_DEDUCTED_TAG)
