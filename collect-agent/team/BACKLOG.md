@@ -321,6 +321,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟡 DDDDDDDDDDDDDDD (מבקר 633): תשלום חלקי + הבטחה ליתרה עם מועד — «שילמתי 600 ואשלם 600 מחר» / «…את השאר אשלם ב-20.11» / «I paid 600 and will pay the rest tomorrow» ⇒ partial+PROMISE משני אבל promise_date=None, השהיית ברירת-מחדל 15.11, והכרטיס בלי המועד. `tests/test_critic_round633_partial_paid_rest_promise_date_lost.py` (5 xfail).
 - [x] 🟠 CCCCCCCCCCCCCCC (מבקר 632, תקיפת 844 — **נסגר, מנהל 846**, `tests/test_mgr846_split_by_method_time_date.py`): סיכום חלוקה תוקן רק לימים — «600 בביט ו-600 בהעברה», «600 במזומן ו-600 בצ'ק», «600 בבוקר ו-600 בערב», «600 ב-1.12 ו-600 ב-1.1», «600 לפני שבוע ו-600 היום» ⇒ partial 600, הלקוח מקבל «חלק מהסכום». `tests/test_critic_round632_split_by_method_or_date_not_summed.py` (6 xfail).
 - [x] 🟠 BBBBBBBBBBBBBBB (מבקר 631, תקיפת 843 — **נסגר, מנהל 845**, `tests/test_mgr845_agorot_split_and_variants.py`): (א) «שילמתי 600 ו-50 אגורות ו-600» ⇒ partial 600.50, הלקוח מקבל «חלק מהסכום»; (ב) «1200 ו-150 אגורות» / «1200 ו-0.50» ⇒ 1,200 בלי תג. `tests/test_critic_round631_agorot_fix_variants.py` (4 xfail).
 - [x] 🟠 AAAAAAAAAAAAAAA (מבקר 630, תקיפת 842 — **נסגר, מנהל 844**, `tests/test_mgr844_twice_half_and_dayname_split.py`): (א) «שילמתי פעמיים 600» ⇒ overpaid_claim + כרטיס «שילם/ה פעמיים» על תשלום מלא (מול «600 פעמיים» בלי תג); (ב) «600 ביום ראשון ו-600 ביום שני» ⇒ partial 600 ולקוח מקבל «חלק מהסכום». `tests/test_critic_round630_twice_half_and_dayed_split.py` (4 xfail).
