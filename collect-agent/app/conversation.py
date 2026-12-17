@@ -3656,6 +3656,31 @@ def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
     return _clip(quote, 60), t[:start] + " " * (end - start) + t[end:]
 
 
+# מנהל 854 (שארית 851 / 852): «שילמתי 0» / «שילמתי אפס» / «שילמתי כלום» / «paid nothing» (בלי אחוז) נשארו טענת תשלום
+# מלאה — הלקוח שכתב שלא שילם דבר קיבל «תודה… עצרנו את התזכורות» + השהיה. עכשיו, כמו 0%: לא טענת תשלום, בלי תשובה
+# ובלי השהיה; כרטיס לבעל העסק (zero_amount_claim). רק כשהאפס צמוד לפועל התשלום ואחריו סוף / פיסוק / מילת המשך מוכרת
+# («מתוך 1200», «אבל…», «כי…», «עד עכשיו») — «0 עמלה», «0 ריבית», «ב-0 תשלומים», «0 ו-1200», 0% וטלפון — ללא שינוי;
+# וגם לא כשבהמשך ההודעה יש פועל תשלום נוסף («שילמתי 0. סתם, שילמתי 1200»).
+ZERO_AMOUNT_TAG = "zero_amount_claim"
+_ZERO_CUR_854 = r"(?:₪|\$|€|ש\"ח|ש״ח|שח|שקלימ|שקל|דולרימ|דולר|יורו|nis|ils|shekels?|dollars?|euros?)"
+_PAID_ZERO_854_RX = _ci(
+    _PAID_VERB_850 + r"(?:(?:עד\s+(?:עכשיו|היומ|כה)|so\s+far)\s+)?"
+    r"(?P<z>(?:[₪$€]\s*)?0+(?:[.,]0{1,2})?(?![\d/%])(?![.,]\d)|(?:אפס|כלומ|שומ\s+דבר|zero|nothing)(?![\w]))"
+    r"(?:\s*" + _ZERO_CUR_854 + r")?(?![\w\"״%])"
+    r"(?=\s*(?:$|[.,!?;:…)]|[-–—]\s"
+    r"|(?:מתוכ|אבל|אכ|כי|עדיינ|בינתיימ|עד\s+(?:עכשיו|היומ|כה)|בכלל|לכמ|לכ|but|out\s+of|so\s+far|because|yet|at\s+all"
+    r"|to\s+you)(?![\w])|מ-?\s*\d|מה(?:חוב|סכומ|חשבונ)))")
+_PAID_VERB_ONLY_854_RX = _ci(r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|שלחת\w*|נתתי|מסרתי)|\b(?:paid|payed|transferred|wired|"
+                             r"deposited|sent))(?![\w])")
+
+
+def _zero_amount_854(t: str) -> bool:
+    """«שילמתי 0» / «אפס» / «כלום» / «paid nothing» צמוד לפועל התשלום (לא אחוז, לא «0 עמלה»), בלי פועל תשלום נוסף אחריו."""
+    n = t.translate(_FINALS)
+    m = _PAID_ZERO_854_RX.search(n)
+    return bool(m) and not _PAID_VERB_ONLY_854_RX.search(n, m.end())
+
+
 def _percent_other_851(t: str) -> str:
     """«50% הנחה» כשאחוז של הנחה / ריבית / מע״מ / עמלה צמוד לפועל התשלום (לציון בכרטיס); אחרת ''."""
     m = _PAID_PCT_850_RX.search(t.translate(_FINALS))
@@ -7932,7 +7957,8 @@ def _invoice_fix(t: str) -> bool:
 def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מנהל 851 (מבקר 637 ב): «שילמתי 0%» / «אפס אחוז» = לא שולם כלום ⇒ לא טענת תשלום (בלי תודה, בלי השהיה).
     _zero_851 = Intent.PAID_CLAIM in intents and _percent_claim_850(t)[0] == 0
-    if _zero_851:
+    _zero_854 = Intent.PAID_CLAIM in intents and not _zero_851 and _zero_amount_854(t)   # מנהל 854: «שילמתי 0 / אפס»
+    if _zero_851 or _zero_854:
         intents = [i for i in intents if i != Intent.PAID_CLAIM] or [Intent.UNKNOWN]
     primary, secondary = intents[0], tuple(intents[1:])
     allset = set(intents)
@@ -7950,7 +7976,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     paid: int | None = None
     summary = ""
     actions: list[str] = []
-    tags: list[str] = [ZERO_PERCENT_TAG] if _zero_851 else []
+    tags: list[str] = [ZERO_PERCENT_TAG] if _zero_851 else [ZERO_AMOUNT_TAG] if _zero_854 else []
 
     def bump(e: Escalation = Escalation.NONE, s: Stop = Stop.NONE) -> None:
         nonlocal esc, stop
@@ -8759,6 +8785,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         state = State.AWAITING_OWNER
         if _zero_851:   # מנהל 851: «שילמתי 0%» — לא טענת תשלום; התזכורות ממשיכות, בעל העסק קורא
             summary = (f"❓ {name} כתב/ה ששילם/ה 0% — כלומר שלא שולם דבר: \"{_clip(t)}\". "
+                       f"לא נרשמה טענת תשלום והתזכורות לא הושהו.")
+        if _zero_854:   # מנהל 854: «שילמתי 0» / «אפס» / «כלום» — כמו 0%
+            summary = (f"❓ {name} כתב/ה ששילם/ה 0 — כלומר שלא שולם דבר: \"{_clip(t)}\". "
                        f"לא נרשמה טענת תשלום והתזכורות לא הושהו.")
         if _detail_fix_only(t, ctx):
             # מבקר 443 YYYYYYY: נתיב תיקון פרטים — כרטיס לבעל העסק, בלי השהיית הגבייה ובלי «מחלוקת»
