@@ -1131,7 +1131,9 @@ class CollectService:
                     # מנהל 243: מצבים שהמנוע מסווג cant_pay + תג (עקבי עם 14 מקרי evals) — בלי זה המייל אמר רק
                     # «הודעה דחופה» על חדלות פירעון/פטירה/אשפוז. קטגוריה בלבד, בלי פרטי לקוח.
                     "insolvency": "הליך חדלות פירעון / פשיטת רגל", "deceased": "דיווח על פטירה",
-                    "sensitive": "מצב רגיש (מחלה/אשפוז/אבל)"}
+                    "sensitive": "מצב רגיש (מחלה/אשפוז/אבל)",
+                    # מנהל 861 (משפט G-1): «אל תפנו אליי» מסויג מכתובת של כמה לקוחות — כרטיס שיוך דחוף
+                    "soft_no_contact": "בקשה שלא יפנו (מכתובת של כמה לקוחות)"}
 
     def email_owner_urgent(self, intent: str, *, unmatched: bool | str = False, auto_replied: bool = False,
                            force: bool = False) -> str:

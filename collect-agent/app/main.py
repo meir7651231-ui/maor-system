@@ -1601,7 +1601,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         cid = body.get("customer_id") if isinstance(body, dict) else "bad"
         if cid is not None and (not isinstance(cid, int) or isinstance(cid, bool)):
             raise HTTPException(422, "customer_id: מספר לקוח או null")
-        return guard(lambda: inbox.assign_shared_card(card_id, cid, actor=request.state.actor))
+        try:
+            return guard(lambda: inbox.assign_shared_card(card_id, cid, actor=request.state.actor))
+        except OwnerOnly as e:   # מנהל 861 (משפט G-1): שיוך כרטיס «אל תפנו אליי» מסויג = חידוש ⇒ בעל העסק בלבד
+            raise HTTPException(403, str(e)) from e
 
     # critic 175: DB ששוחזר מגיבוי עולה עם שליחה עצורה עד שבעל העסק מאשר שהחיל מחדש הסרות/מחיקות מאז הגיבוי
     @app.get("/owner/restore-hold", dependencies=auth)

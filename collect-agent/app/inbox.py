@@ -37,6 +37,7 @@ from .conversation import (
     detect,
     frame,
     respond,
+    soft_no_contact_request,
     summary_name,
     writes_english,
 )
@@ -45,10 +46,12 @@ from .llm import load_classifier
 from .policy import (
     HOLD_HE,
     OWNER_HOLDS,
+    OWNER_RESUME_ONLY_HE,
     SEND_CUT_CHECK_HE,
     SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
     SEND_CUT_SHORT_REFUSED_HE,
+    SOFT_NO_CONTACT,
     TZ,
     invoice_too_old,
 )
@@ -474,6 +477,13 @@ class ConversationInbox:
             raise KeyError(card_id)
         if not m["needs_owner"]:
             raise ValueError(self._already_handled_he(card_id))
+        if (m["intent"] == self.SHARED_URGENT and _stored_dict(m["payload"]).get("urgent") == SOFT_NO_CONTACT
+                and not self.svc._actor_is_owner(actor)):
+            # מנהל 861 (משפט 15.12 §2 + G-1): השיוך («אף אחד מהם» / לקוח אחר) משחרר השהיות ⇒ זה חידוש תזכורות
+            # אחרי «אל תפנו אליי» — הכרעה של בעל העסק בלבד, כמו «חידוש» בפנייה ישירה (OWNER_RESUME_ONLY).
+            from .service import OwnerOnly  # מקומי: service מייבא את inbox
+            self.svc.audit(actor, "shared_soft_no_contact_refused_staff", {"card": card_id})
+            raise OwnerOnly(OWNER_RESUME_ONLY_HE)
         # מנהל 604: payload פגום (JSON שבור / מקונן-עמוק / לא-מילון / linked_customers שבור) היה 500 — גם על
         # «טופל» (owner_message_done ⇒ «אף אחד מהם»). עכשיו: שיוך ללקוח ⇒ 409 בעברית (לא מנחשים); «אף אחד» ⇒
         # הכרטיס נסגר (אין רשימת מקושרים לשחרר — נרשם ביומן לבדיקה).
@@ -670,6 +680,12 @@ class ConversationInbox:
         shared_urgent = next((i.value for i in _SHARED_URGENT if i in found), None)
         if shared_urgent:
             return self._shared_urgent_card(channel, sender, text, linked, shared_urgent, found, now)
+        # מנהל 861 (משפט 17.12 · G-1, פסיקה 9d7dacf7 §2): «אני מעדיפה שלא תפנו אליי» מנייד של שני לקוחות ⇒ היה
+        # shared_contact_ambiguous **בלי השהיה** — 4 תזכורות לכל אחד ב-10 ימים, כולל למי שביקש/ה. הסירוב חל על
+        # הכתובת, לא על רשומת הלקוח ⇒ כמו בניסוח המפורש: כרטיס אחד, כל המקושרים מושהים עד שבעל העסק מכריע.
+        # בלי רשימת הסרה (זו לא הסרה מפורשת), ובשיוך — המנוע משהה את הנבחר/ת ב-`soft_no_contact` כמו בפנייה ישירה.
+        if len(linked) > 1 and soft_no_contact_request(text):
+            return self._shared_urgent_card(channel, sender, text, linked, SOFT_NO_CONTACT, found, now)
         if cust is None and ambiguous and Intent.PAID_CLAIM in found:
             return self._shared_urgent_card(channel, sender, text, linked, Intent.PAID_CLAIM.value, found, now,
                                             card=self.SHARED_PAID)

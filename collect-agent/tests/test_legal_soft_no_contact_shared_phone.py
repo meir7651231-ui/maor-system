@@ -5,7 +5,8 @@
 **בלי השהיה**, ותוך 10 ימים יצאו 4 תזכורות (SMS+מייל) **לכל אחד** מהשניים — כולל מי שביקש/ה. בניסוח מפורש
 («אל תפנו אליי יותר» / «הסר») אותו מצב כבר עוצר את שניהם (`shared_contact_urgent`). §30א(ד): הסירוב חל על הכתובת,
 לא על רשומת הלקוח ⇒ צפוי: השהיה מיידית של כל הלקוחות על הכתובת עד הכרעת בעל העסק (כמו urgent), חידוש = בעלים.
-xfail(strict=True); בקרות ירוקות."""
+מנהל 861: ה-xfail נסגר — `Inbox.handle` פותח כרטיס `shared_contact_urgent` (urgent=`soft_no_contact`)
+ומשהה את כל המקושרים."""
 from datetime import timedelta
 
 import pytest
@@ -31,7 +32,6 @@ def _run(svc, clock, fake_gi, text):
     return {c: _out(svc, c) - n0[c] for c in (1, 3)}
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 17.12: מסויג + טלפון משותף ⇒ ambiguous בלי השהיה — ממתין למנוע")
 @pytest.mark.parametrize("text", ["אני מעדיפה שלא תפנו אליי", "I'd rather not be contacted by you at all"])
 def test_soft_no_contact_shared_phone_stops_all(svc, clock, fake_gi, text):
     assert _run(svc, clock, fake_gi, text) == {1: 0, 3: 0}
