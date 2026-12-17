@@ -18,6 +18,7 @@
 |---|---|---|
 | PACKAGE.md | חבילה: חתימות S1–S7, טיוטות D1–D18, טבלת טענות→בדיקה, «אסור לטעון» | test_sales_package (כל טענה ⇒ בדיקה קיימת ולא skip/xfail) |
 | MEIR-5MIN.md | דף-מאיר ≤700 מילה | test_sales_meir_brief |
+| (חוצה) | «אל תפנו אליי» לפי legal 15.12 + ניסוחי הבטחה נעולים של השיווק | test_sales_dont_contact |
 | cold-outreach.md | ערוצים C1–C6 לעסקים זרים, שבוע-0 = 40 עסקים ידנית, מדדים, כללי-עצירה | test_sales_cold_outreach |
 | do-not-contact.md | **תבנית בלבד** — הרשימה עצמה אצל מאיר מחוץ לריפו; אסור טלפון/מייל בריפו | test_sales_do_not_call |
 | outreach-drafts.md | D1–D18 (D15 ביקור, D16 טלפון ✅משפטי 8.12, D17 מכתב, D18 רו״ח) | test_sales_cold_outreach |
