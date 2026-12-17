@@ -14,7 +14,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYY: פייפאל/סמסונג פיי/פפר ⇒ DISPUTE")
 @pytest.mark.parametrize("text", ["פייפאל לא עובד", "סמסונג פיי לא עובד", "פפר לא עובד"])
 def test_other_wallet_not_dispute(text):
     assert _d(text).intent != Intent.DISPUTE
@@ -29,7 +28,6 @@ def test_control_real_dispute():
     assert _d("גוגל פיי לא עובד, הסכום מוגזם").intent == Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYY: מקצה לקצה — «חולק/ת על החוב» על תקלת פייפאל")
 def test_end_to_end_paypal(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "פייפאל לא עובד")
