@@ -3635,6 +3635,43 @@ def _share_value_853(m, total_agorot: int) -> Fraction | None:
 _SHARE_FAILED_855_RX = _ci(r"(?<![\w])(?:" + _PAID_FAIL_VERB_848 + r"|(?:ש|ו)?(?:חזרו|הוחזרו|נדחו|נכשלו|בוטלו|סורבו)(?![\w]))")
 
 
+# מנהל 857 (מבקר 642 · MMMMMMMMMMMMMMM): «חזר» בחלוקת שברים — שלילה ותשלום חוזר. «שילמתי חצי וחצי ממנו לא חזר» /
+# «חצי וחצי, לא חזר כלום» נחסמו כשלילה כללית ⇒ «חלק מהסכום» ללקוח שמדגיש ששום דבר לא חזר; «חצי וחצי חזר אבל העברתי
+# שוב» ⇒ חלקי + paid_part_failed אף שהלקוח שילם מחדש. עכשיו: «לא חזר / לא נדחה / לא בוטל» (גם «שום דבר לא חזר»,
+# «nothing bounced») אינו כישלון ואינו שלילה של התשלום; כישלון שמיד אחריו פועל תשלום בעבר («אבל העברתי שוב», «אחר כך
+# שילמתי שוב», «אז שילמתי בביט») ⇒ שולם מחדש ⇒ החלוקה מלאה. במכוון לא: «עוד לא חזר» / «עדיין לא חזר», תשלום חוזר
+# עם סכום / חלק («אבל העברתי שוב 300», «…רק חצי»), תשלום חוזר עתידי או שלול («אבל אעביר שוב», «אבל לא העברתי שוב»).
+_FAIL_WORD_857 = (r"(?:חזר|חזרה|חזרו|הוחזר|הוחזרה|הוחזרו|נדחה|נדחתה|נדחו|סורב|סורבה|סורבו|נכשל|נכשלה|נכשלו|בוטל|בוטלה|בוטלו"
+                  r"|נחסמ|נחסמה|נחסמו)")
+_SHARE_NOT_FAILED_857_RX = _ci(
+    r"(?<![\w])(?<!עוד\s)(?<!עדיינ\s)(?:(?:ו|ש)?(?:שומ\s+דבר|כלומ|אפ\s+(?:אחד|חלק|תשלומ))\s+)?(?:(?:ו|ש)?(?:ממנו|מהמ|מזה)\s+)?"
+    r"(?:ו|ש)?לא\s+" + _FAIL_WORD_857 + r"(?:\s+(?:כלומ|שומ\s+דבר|בכלל|לי|לנו))*(?![\w])"
+    r"|\b(?:nothing|none(?:\s+of\s+(?:it|them))?|neither(?:\s+of\s+them)?)\s+(?:has\s+|have\s+|was\s+|got\s+)?"
+    r"(?:bounced|declined|rejected|refused|failed|returned)\b")
+_SHARE_REPAID_857_RX = _ci(
+    r"(?<![\w])(?:(?:ו|ש)?(?:ממנו|מהמ|מזה)\s+)?(?:ש|ו)?" + _FAIL_WORD_857 + r"(?![\w])\s*,?\s*"
+    r"(?:(?:אבל|אז|ואז|לכנ|ולכנ|אחר\s+ככ|ואחר\s+ככ|אחרי\s+זה|ואחרי\s+זה|מיד|כבר)\s+)*ו?"
+    r"(?:שילמתי|שילמנו|העברתי|העברנו|שלחתי|שלחנו|הפקדתי|הפקדנו|סידרתי)(?![\w])"
+    r"(?:\s+(?:שוב|מחדש|עוד\s+פעמ|אותו|אותה|את\s+זה|ב[א-ת]+))*"
+    r"|\b(?:(?:that|which|it|and\s+it|but\s+it)\s+)?(?:bounced|was\s+declined|got\s+declined|was\s+rejected|failed|was\s+returned)\s*,?\s*"
+    r"(?:(?:but|so|then|and)\s+)*(?:i\s+|we\s+)?(?:re-?paid|re-?sent|(?:paid|sent|transferred|wired)(?:\s+it)?\s+again)\b")
+_SHARE_REPAID_RESIDUE_857_RX = _ci(
+    r"\d|(?<![\w])(?:רק|חלק|חצי|מחצית|שליש|רבע|קצת|חלקי\w*)(?![\w])|\b(?:only|part|partial\w*|half|third|quarter|some)\b")
+
+
+def _share_unfail_857(clause: str, share_len: int) -> tuple[str, bool]:
+    """(הפסוקית כש«לא חזר» ו«חזר אבל שילמתי שוב» ממוסכים, האם נכתב שהחלק שחזר שולם מחדש). הפסוקית אחרי קיפול סופיות;
+    share_len — אורך החלוקה עצמה בתחילת הפסוקית (המספרים שבה אינם «סכום של התשלום החוזר»)."""
+    tail = _SHARE_NOT_FAILED_857_RX.sub(lambda x: " " * len(x.group()), clause[share_len:])
+    m = _SHARE_REPAID_857_RX.search(tail)
+    repaid = False
+    if m:
+        rest = tail[:m.start()] + " " * (m.end() - m.start()) + tail[m.end():]
+        if not _SHARE_REPAID_RESIDUE_857_RX.search(rest):
+            repaid, tail = True, rest
+    return clause[:share_len] + tail, repaid
+
+
 def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
     """(סוג, ציטוט החלוקה, הטקסט כשהחלקים ממוסכים, סכום באגורות). סוג: 'full' — החלקים מסתכמים בדיוק למלוא החוב;
     'failed' — מסתכמים למלוא החוב אבל נכתב שחלק חזר / נכשל; 'over' — יש סכום בשקלים והחלקים מעל החוב; '' — אין חלוקה.
@@ -3662,9 +3699,9 @@ def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
     end = ms[-1].end()
     stop = re.search(r"[.!\n]", n[end:])
     clause_end = end + (stop.start() if stop else len(n) - end)
-    clause = n[start:clause_end]
+    # מנהל 857: «לא חזר» אינו כישלון ואינו שלילה של התשלום; «חזר אבל העברתי שוב» = שולם מחדש
+    clause, _repaid_857 = _share_unfail_857(n[start:clause_end], end - start)
     failed = bool(_SHARE_FAILED_855_RX.search(clause))
-    # «לא חזר» / «לא נדחה» נחסמים כאן (שלילה) ⇒ לא 'failed' ולא 'full' — נשאר חלקי בלי תג, כמו ב-853
     if _SHARE_BLOCK_853_RX.search(clause) or _PCT_SPLIT_BLOCK_852_RX.search(clause):
         return none
     # הטקסט מגיע לכאן אחרי קיפול אותיות סופיות («במזומנ») ⇒ מחזירים אותן לציטוט שבכרטיס

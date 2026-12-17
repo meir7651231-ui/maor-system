@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMM: שלילה / תשלום חוזר ⇒ partial")
 @pytest.mark.parametrize("text", [
     "שילמתי חצי וחצי ממנו לא חזר",
     "שילמתי חצי וחצי, לא חזר כלום",
@@ -40,7 +39,6 @@ def test_control_declined_then_paid():
     assert "partial" not in _d("הכרטיס נדחה אז שילמתי בביט 1200").tags
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMM: מקצה לקצה — «חלק מהסכום» על «לא חזר»")
 def test_end_to_end_negated(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי חצי וחצי ממנו לא חזר")
