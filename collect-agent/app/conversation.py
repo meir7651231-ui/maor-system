@@ -3510,11 +3510,17 @@ _PAID_VERB_850 = (
     r"(?:\s+(?:לכמ|לכ|כבר|רק|בינתיימ|את|בערכ|אתמול|היומ|בביט|בהעברה|you|u|already|just|only|about|around|like|"
     r"today|yesterday))*\s+(?:כ-?\s*)?")
 _PCT_WORDS_850 = {"עשרה": 10, "עשרימ": 20, "שלושימ": 30, "ארבעימ": 40, "חמישימ": 50, "שישימ": 60, "שבעימ": 70,
-                  "שמונימ": 80, "תשעימ": 90, "מאה": 100}
+                  "שמונימ": 80, "תשעימ": 90, "מאה": 100, "אפס": 0}
 _PAID_PCT_850_RX = _ci(
     _PAID_VERB_850 + r"(?P<pct>(?:(?P<n>\d{1,3})(?![\d.,/])\s*%|(?:(?P<n2>\d{1,3})(?![\d.,/])|(?P<w>"
     + "|".join(_PCT_WORDS_850) + r"))\s+(?:אחוזימ|אחוז|percent)(?![\w])))"
-    r"(?!\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))")
+    r"(?P<q>\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))?")
+# מנהל 851 (מבקר 637 · HHHHHHHHHHHHHHH): שלושה קצוות של 850. (א) «שילמתי 50% הנחה» — האחוז לא מוסך (הוא של הנחה,
+# לא של החוב) ולכן נקרא שוב 50 ₪ חלקי. עכשיו גם אחוז של הנחה / ריבית / מע״מ / עמלה ממוסך — הוא לא סכום בשקלים — ואינו
+# חלק מהחוב (בלי percent_claim); הכרטיס מציין אותו. (ב) «שילמתי 0%» / «אפס אחוז» = לא שולם כלום ⇒ לא טענת תשלום:
+# בלי «תודה… עצרנו את התזכורות» ובלי השהיה; כרטיס לבעל העסק. (ג) מעל 100% ⇒ overpaid_claim, בלי להמציא סכום.
+PERCENT_OTHER_TAG = "percent_not_amount"
+ZERO_PERCENT_TAG = "zero_percent_claim"
 _PAID_FRACTION_850_RX = _ci(
     _PAID_VERB_850 + r"(?:(?:ה?(?:שליש|רבע)|שני\s+ה?שליש(?:ימ)?|שלוש(?:ה|ת)\s+ה?רבע(?:ימ|י)?)(?![\w])"
     r"(?!\s+(?:שעה|שנה|ל\d|לפני|hour))"
@@ -3531,7 +3537,14 @@ def _percent_claim_850(t: str) -> tuple[int | None, bool, str]:
         return None, frac, t
     pct = int(m.group("n") or m.group("n2") or _PCT_WORDS_850[m.group("w")])
     a, b = m.span("pct")
-    return pct, frac, t[:a] + " " * (b - a) + t[b:]
+    # מנהל 851: אחוז של הנחה / ריבית / מע״מ ממוסך (אינו שקלים) אבל אינו חלק מהחוב ⇒ None
+    return (None if m.group("q") else pct), frac, t[:a] + " " * (b - a) + t[b:]
+
+
+def _percent_other_851(t: str) -> str:
+    """«50% הנחה» כשאחוז של הנחה / ריבית / מע״מ / עמלה צמוד לפועל התשלום (לציון בכרטיס); אחרת ''."""
+    m = _PAID_PCT_850_RX.search(t.translate(_FINALS))
+    return " ".join(t[m.start("pct"):m.end("q")].split()) if m and m.group("q") else ""
 
 
 def _change_returned_849(t: str) -> int:
@@ -7802,6 +7815,10 @@ def _invoice_fix(t: str) -> bool:
 
 
 def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
+    # מנהל 851 (מבקר 637 ב): «שילמתי 0%» / «אפס אחוז» = לא שולם כלום ⇒ לא טענת תשלום (בלי תודה, בלי השהיה).
+    _zero_851 = Intent.PAID_CLAIM in intents and _percent_claim_850(t)[0] == 0
+    if _zero_851:
+        intents = [i for i in intents if i != Intent.PAID_CLAIM] or [Intent.UNKNOWN]
     primary, secondary = intents[0], tuple(intents[1:])
     allset = set(intents)
     p = ctx.policy
@@ -7818,7 +7835,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     paid: int | None = None
     summary = ""
     actions: list[str] = []
-    tags: list[str] = []
+    tags: list[str] = [ZERO_PERCENT_TAG] if _zero_851 else []
 
     def bump(e: Escalation = Escalation.NONE, s: Stop = Stop.NONE) -> None:
         nonlocal esc, stop
@@ -7955,6 +7972,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 550 (ZZZZZZZZZZZ): מספר של חשבונית פתוחה («שילמתי את 1002», «invoice 1002») אינו סכום ⇒ ממסכים אותו;
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
+        t_inv_851 = t_amt
         _pct_850, _frac_850, t_amt = _percent_claim_850(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
@@ -8033,6 +8051,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + sig)
             summary = (f"⚠️ {name} טוען/ת ששילם/ה {fmt_amount(paid, pcur)} — יותר מהחוב הפתוח ({total}). "
                        f"ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. התזכורות הושהו עד שתבדקו.")
+        elif (not partial and paid is None and _pct_850 is not None and _pct_850 > 100 and total
+              and ctx.total_agorot and not ctx.mixed_currency):
+            # מנהל 851 (מבקר 637 ג): «שילמתי 110%» / «200%» — מעל החוב, בלי סכום ⇒ אות לבעל העסק; לא ממציאים סכום.
+            tags.append("overpaid_claim")
+            reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
+                     f"ונבדוק את התשלום מול הרישומים שלנו. "
+                     + ("תודה על האסמכתא." if _PROOF_LABEL_RX.search(t) else
+                        "אם יש אסמכתא (צילום או מספר העברה) — אפשר לשלוח כאן, זה יזרז את הבדיקה.")
+                     + sig)
+            summary = (f"⚠️ {name} טוען/ת ששילם/ה {_pct_850}% מהחוב הפתוח ({total}) — יותר מהחוב. "
+                       f"ייתכן תשלום-יתר או טעות; לא נקב/ה בסכום. התזכורות הושהו עד שתבדקו.")
         elif (not partial and total and ctx.total_agorot and not ctx.mixed_currency
               and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))
               # מנהל 844 (מבקר 630 א׳): «שילמתי פעמיים 600» על חוב 1,200 — ה«פעמיים» הוא מכפיל של סכום שנאמר,
@@ -8081,6 +8110,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
+        _other_851 = _percent_other_851(t_inv_851)
+        if _other_851 and summary:
+            tags.append(PERCENT_OTHER_TAG)
+            summary += f" (הזכיר/ה «{_other_851}» — אחוז, לא סכום ששולם; לבדוק אם סוכם דבר כזה.)"
         if _change_849 and _said_849 is not None and summary:
             tags.append(CHANGE_DEDUCTED_TAG)
             summary += (f" (נקב/ה בסכום {fmt_amount(_said_849, pcur)} וציין/ה שקיבל/ה בחזרה עודף "
@@ -8600,6 +8633,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         summary = f"❓ הודעה מ-{name} שלא זיהיתי: \"{_clip(t)}\"."
         actions.append("לקרוא ולהשיב אישית")
         state = State.AWAITING_OWNER
+        if _zero_851:   # מנהל 851: «שילמתי 0%» — לא טענת תשלום; התזכורות ממשיכות, בעל העסק קורא
+            summary = (f"❓ {name} כתב/ה ששילם/ה 0% — כלומר שלא שולם דבר: \"{_clip(t)}\". "
+                       f"לא נרשמה טענת תשלום והתזכורות לא הושהו.")
         if _detail_fix_only(t, ctx):
             # מבקר 443 YYYYYYY: נתיב תיקון פרטים — כרטיס לבעל העסק, בלי השהיית הגבייה ובלי «מחלוקת»
             tags.append("detail_correction")
