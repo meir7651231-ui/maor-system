@@ -490,6 +490,10 @@ _SIG_DISCLAIMER = re.compile(
     r"|\b(?:this|the\s+information\s+(?:contained\s+)?in\s+this)\s+(?:e-?mail|message|communication|transmission)\b"
     r"[^.\n]{0,80}?\b(?:is|are)\s+(?:strictly\s+)?(?:confidential|privileged)\b"
     r"|\bif\s+you\s+are\s+not\s+the\s+intended\s+recipient\b"
+    # גבי מנוע (QA 33b · g12): פוטר-סביבה אוטומטי «Please consider the environment before printing this e-mail» /
+    # «אנא שקלו את הסביבה לפני הדפסת מייל זה»
+    r"|\bconsider\s+the\s+environment\s+before\s+printing\b|\bthink\s+before\s+you\s+print\b"
+    r"|(?:חשבו|שקלו|חשוב|שקול)\s+(?:\S+\s+){0,3}?לפני\s+(?:ש(?:את|אתה|אתם)\s+)?(?:הדפסת|מדפיס|מדפיסים|הדפסה)"
     r"|\bintended\s+(?:solely|only)\s+for\s+the\s+(?:addressee|named\s+recipient|use\s+of\s+the)", re.I)
 # מבקר 552 (BBBBBBBBBBBB): תואר משפטי **בשורה משלו** מתחת לשורת שם («John Smith\nAttorney at Law», «דנה לוי\nעורכת דין»)
 _SIG_TITLE_ALONE = re.compile(
@@ -623,6 +627,25 @@ _REMINDER_FOOTER = re.compile(
     r"|השיבו\s+(?:הסר|STOP)\b", re.I)
 
 
+# גבי מנוע (QA 33b · g7/g8): בלוק-חתימה שמתחיל בשורת-ברכת-סיום **לבדה** («בברכה,» / «תודה,» / «Best,» /
+# «Regards,») ואחריה שם/טלפון/תפקיד ⇒ «איך משלמים?» ממייל עם חתימה רב-שורתית פתח כרטיס בגלל «מנהלת חשבונות | אלפא
+# בע"מ». השורה חייבת להיות ברכה בלבד (לא «תודה, אשלם מחר»), ואחריה לפחות שורה אחת; שורות-תוכן שבהמשך נשמרות דרך
+# _protective_tail (כמו בחתימה מזוהה).
+_SIGN_OFF = re.compile(
+    r"^(?:בברכה|בברכת\s+\S+|ברכה|תודה(?:\s+רבה)?|בתודה(?:\s+מראש)?|בכבוד\s+רב|בהוקרה|שלך|שלכם|להתראות|"
+    r"best(?:\s+regards)?|kind\s+regards|regards|thanks|thank\s+you|many\s+thanks|cheers|sincerely|yours(?:\s+truly)?)"
+    r"\s*[,.!]?$", re.I)
+
+
+def _sign_off_block(lines: list[str], i: int) -> bool:
+    s = _BIDI.sub("", lines[i]).strip()
+    if not _SIGN_OFF.match(s):
+        return False
+    rest = [_BIDI.sub("", x).strip() for x in lines[i + 1:]]
+    rest = [x for x in rest[:next((k for k, x in enumerate(rest) if _is_quote_header(x)), len(rest))] if x]
+    return 1 <= len(rest) <= 6 and all(len(x) <= 70 and "?" not in x for x in rest)
+
+
 def _quoted_reminder_para(lines: list[str], i: int) -> bool:
     if i == 0 or _BIDI.sub("", lines[i - 1]).strip():
         return False   # רק תחילת-פסקה
@@ -653,6 +676,9 @@ def _strip_top(text: str) -> str:
         if _is_device_signature_line(s, out):   # מנהל 827 (מבקר 616)
             continue
         if s and any(o.strip() for o in out) and _quoted_reminder_para(lines, i):
+            break
+        if s and any(o.strip() for o in out) and _sign_off_block(lines, i):
+            out.extend(_protective_tail(lines[i + 1:]))
             break
         if s and any(o.strip() for o in out) and (_is_signature_line(s) or _is_title_under_name(s, out)):   # 124/552
             out.extend(_protective_tail(lines[i + 1:]))

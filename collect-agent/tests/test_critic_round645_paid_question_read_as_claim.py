@@ -14,7 +14,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPP: שאלה ⇒ PAID_CLAIM + השהיה")
 @pytest.mark.parametrize("text", ["שילמתי?", "שילמתי? אני לא זוכר", "סיימתי לשלם?", "כבר סיימתי לשלם?"])
 def test_question_not_claim(text):
     d = _d(text)
@@ -33,7 +32,6 @@ def test_control_plain_paid():
     assert _d("שילמתי").intent == Intent.PAID_CLAIM
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPP: מקצה לקצה — «עצרנו את התזכורות» על שאלה")
 def test_end_to_end_question(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי? אני לא זוכר")

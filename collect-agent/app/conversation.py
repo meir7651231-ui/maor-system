@@ -5658,7 +5658,9 @@ _REDIRECT_VERB_594 = (r"(?<![\w])(?:תפנו|תפנה|תפני|פנו|תתקשר
                       r"תדברו|דברו|צרו\s+קשר|תיצרו\s+קשר)(?![\w])"
                       r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b")
 _THIRD_PARTY_594 = (r"(?<![\w])(?:אליו|אליה|אליהמ|איתו|איתה|לו|לה|ישלמ|ישלמו|יעביר|תעביר|יסדר|תסדר)(?![\w])"
-                    r"|(?<![\w])(?:ל|ב|ש|ה)?(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|הבנ|הבת|בני|בתי|השותפ|הרואה\s+חשבונ|רואת\s+החשבונ|המנהל|הבוס)(?![\w])"
+                    r"|(?<![\w])(?:ל|ב|ש|ה)?(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|הבנ|הבת|בני|בתי|השותפ|הרואה\s+חשבונ|רואת\s+החשבונ|המנהל|הבוס"
+                    # גבי מנוע (QA 33 · m6): «לרואה החשבון שלי» / «לרואת החשבון» / «גיסי» / «הבעל» …
+                    r"|רואה\s+(?:ה)?חשבונ|רואת\s+חשבונ|אבי|אמי|גיסי|גיסתי|סבא|סבתא|דודי|דודתי|השותפה|המנהלת)(?![\w])"
                     r"|\b(?:him|her|them|my\s+(?:husband|wife|dad|father|mom|mother|son|daughter|brother|sister|partner|accountant|boss))\b")
 
 
@@ -5791,17 +5793,79 @@ _STOP_WRONG_OBJECT = (
     r"(?:wrong|incorrect|inflated|bad|mistaken)\s+(?:amount|invoice|bill|charge|balance|total|price)s?\b")
 
 
+# גבי מנוע (QA 33 · m7/r5): צד שלישי **משלם** + **המספר שלו/שלה** — בלי פועל-פנייה («בעלי ישלם, המספר שלו …»,
+# «אחותי תשלם, הטלפון שלה …») ⇒ אותה הפניה לצד שלישי (כרטיס עם המספר), לא הבטחה נקייה של הלקוח/ה.
+_THIRD_PAYER_33 = (r"(?<![\w])(?:ש|ו|וש)?(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|בני|בתי|השותפ|השותפה|אבי|אמי|גיסי|גיסתי|סבא|סבתא"
+                   r"|רואה\s+(?:ה)?חשבונ\s+שלי|רואת\s+(?:ה)?חשבונ\s+שלי)\s+(?:\S+\s+)?(?:ישלמ|תשלמ|ישלמו|יעביר|תעביר|יסדר|תסדר)(?![\w])"
+                   r"|\bmy\s+(?:husband|wife|dad|father|mom|mother|son|daughter|brother|sister|partner|accountant)\s+"
+                   r"(?:will|is\s+going\s+to|'ll)\s+(?:pay|transfer|settle)")
+_THEIR_PHONE_33 = (r"(?<![\w])(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)\s+(?:\S+\s+)?(?:שלו|שלה)(?![\w])|(?<![\w])(?:מספרו|מספרה)(?![\w])"
+                   r"|\b(?:his|her)\s+(?:number|phone|cell|mobile)\b")
+# כל טלפון — גם בנקודות («052.765.8776») וגם עם קידומת בינלאומית («972-3-5558775»)
+_PHONE_ANY_33 = re.compile(r"\+?\d[\d\- ]{7,}\d|(?<!\d)0\d{1,2}\.\d{3}\.?\d{4}(?!\d)")
+_OWN_PROMISE_33 = r"(?<![\w])(?:אשלמ|אעביר|אסדר|נשלמ|נעביר)(?![\w])|\bi\s*(?:'ll|will|shall)\s+(?:pay|transfer|settle)\b"
+
+
+# גבי מנוע (QA 33 · n3/n4, הכרעת Grok 17.12 + legal 9d7dacf7): «תפסיקו/אל» **עם הפניה** — מספר חדש («stop sending to
+# this old number, use 054-…»), שעה/מקום («don't contact me at work, text me after 6pm», «אל תפנו אליי בבוקר, רק אחרי
+# 18:00») — אינה סירוב לפנייה ⇒ לא הסרה לצמיתות. «לא לפנות» בחלקה ⇒ עצירת **כל** התזכורות (השהיה) + כרטיס עם
+# הבקשה, עד שבעל העסק מעדכן מספר/שעה. מילת-מוחלטות («anymore», «at all», «בכלל», «יותר», «הסירו») ⇒ נשאר הסרה.
+_REDIR_NEW_NUMBER = (r"\b(?:use|text\s+me\s+(?:at|on)|call\s+me\s+(?:at|on)|reach\s+me\s+(?:at|on)|new\s+number|"
+                     r"(?:this|that|my)\s+old\s+number|from\s+now\s+on)\b"
+                     r"|(?<![\w])(?:מעכשיו|מעכשו|מהיומ|תשתמשו|השתמשו|(?:ל|ב)?(?:ה)?מספר\s+(?:ה)?(?:חדש|ישנ)|למספר\s+הזה)(?![\w])")
+# שעה/מקום — בלי «tonight»/«בשבת» (חלון-ערב/שבת = מדיניות 805–810, נשאר הסרה) ובלי «רק ב…» (החלפת ערוץ = 91)
+_REDIR_TIME_PLACE = (r"\b(?:at\s+work|at\s+the\s+office|after\s+\d|before\s+\d|until\s+\d|in\s+the\s+(?:morning|evening)"
+                     r"|during\s+(?:the\s+day|work(?:ing)?\s+hours))\b"
+                     r"|(?<![\w])(?:בעבודה|לעבודה|במשרד|בבוקר|בשעות\s+העבודה)(?![\w])"
+                     r"|(?<![\w])(?:אחרי|לפני|עד)\s+(?:ה)?(?:שעה\s+)?\d")
+# החלופה = **אותו ערוץ** בזמן אחר («text me after 6pm», «רק אחרי 18:00»); ערוץ אחר ⇒ לא כאן (מדיניות 808/91)
+_REDIR_ALT_33 = (r"\b(?:text|message|sms)\s+me\b"
+                 r"|(?<![\w])(?:תשלחו|שלחו|תכתבו|כתבו)(?![\w])|(?<![\w])רק\s+(?:אחרי|לפני|עד)\s+(?:ה)?(?:שעה\s+)?\d")
+_REDIR_OTHER_CH_33 = (r"\b(?:e-?mail|mail|call|phone|whatsapp|ring)\b"
+                      r"|(?<![\w])(?:מייל|אימייל|דוא\"?ל|טלפונ|תתקשרו|התקשרו|וואטסאפ|ווטסאפ|בטלפונ)(?![\w])")
+_REDIR_ABSOLUTE = (r"\b(?:anymore|any\s+more|at\s+all|ever|never|again|remove\s+me|unsubscribe|opt\s+out)\b"
+                   r"|(?<![\w])(?:בכלל|יותר|אף\s+פעמ|לעולמ|תורידו|הסירו|הסר|להסיר|תמחקו)(?![\w])")
+
+
+# גבי מנוע (מבקר · PPPPPPPPPPPPPPP, Grok 17.12): שאלה **בלי «האם»** — «שילמתי?», «כבר שילמתי?», «שילמתי או לא?»,
+# «זה שולם?», «I paid?», «is it paid?» — נקראה כטענת תשלום (השהיה + «לבדוק בבנק»), בעוד «האם שילמתי?» = שאלה. כל
+# ההודעה היא השאלה הקצרה בלבד ⇒ כמו «האם …». טענה + שאלה אחרת («שילמתי, למה שולחים?»), סימן קריאה, או תאריך/סכום
+# («שילמתי אתמול?») ⇒ נשאר טענת תשלום (הצד הבטוח).
+_PAID_Q_UNSURE = (r"(?:אני\s+)?(?:לא\s+(?:זוכר|זוכרת|בטוח|בטוחה|יודע|יודעת)|שכחתי)[^?!]{0,30}"
+                  r"|(?:i\s+)?(?:don'?t|do\s+not|can'?t)\s+(?:remember|recall|know)[^?!]{0,30}|not\s+sure[^?!]{0,30}|i\s+forgot")
+_PAID_Q_BARE = (r"^\s*(?:(?:ו)?כבר\s+)?(?:שילמתי|שילמנו|שולמ|שולמה|זה\s+שולמ|זה\s+כבר\s+שולמ|החשבונית\s+שולמה|החוב\s+שולמ"
+                r"|סיימתי\s+לשלמ|גמרתי\s+לשלמ|סיימנו\s+לשלמ)"
+                r"(?:\s+(?:כבר|את\s+זה|את\s+החשבונ\w*|את\s+החוב|או\s+לא|בעצמ|לכמ|הכל|הכול|את\s+הכל|את\s+הכול))*\s*\?+"
+                r"(?:\s*(?:" + _PAID_Q_UNSURE + r")[.\s]*)?\s*$"
+                r"|^\s*(?:i|we)\s+(?:already\s+)?paid(?:\s+(?:it|this|already|you))*\s*\?+\s*$"
+                r"|^\s*(?:is|was)\s+(?:it|this|that|the\s+(?:invoice|bill))\s+(?:already\s+)?paid(?:\s+(?:already|yet))?\s*\?+\s*$"
+                r"|^\s*(?:already\s+)?paid(?:\s+(?:already|yet))?\s*\?+\s*$")
+
+
+def contact_redirect_33(t: str) -> str | None:
+    """«לא כאן/עכשיו — כן שם/אז»: 'number' / 'time' / None."""
+    if _s(_REDIR_ABSOLUTE, t):
+        return None
+    if _s(_REDIR_NEW_NUMBER, t) and _PHONE_ANY_33.search(t):
+        return "number"
+    if _s(_REDIR_TIME_PLACE, t) and _s(_REDIR_ALT_33, t) and not _s(_REDIR_OTHER_CH_33, t) \
+            and not _s(r"\btonight\b|(?<![\w])(?:הלילה|הערב|בשבת)(?![\w])", t):
+        return "time"
+    return None
+
+
 def _third_party_contact(t: str) -> bool:
-    """הלקוח/ה מבקש/ת לפנות לצד שלישי (פועל פנייה + צד שלישי), עם או בלי מספר."""
-    return bool(_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t))
+    """הלקוח/ה מבקש/ת לפנות לצד שלישי (פועל פנייה + צד שלישי), עם או בלי מספר; או צד שלישי משלם + «המספר שלו»."""
+    return bool(_s(_REDIRECT_VERB_594, t) and _s(_THIRD_PARTY_594, t)) or bool(
+        _s(_THIRD_PAYER_33, t) and _s(_THEIR_PHONE_33, t) and _PHONE_ANY_33.search(t))
 
 
 def _third_party_redirect(t: str) -> str | None:
     """מבקר 594: המספר שהלקוח/ה ביקש/ה לפנות אליו (צד שלישי), או None."""
     if not _third_party_contact(t):
         return None
-    m = _PHONE_RX.search(t)
-    return re.sub(r"[\s-]", "", m.group(0)) if m else None
+    m = _PHONE_RX.search(t) or _PHONE_ANY_33.search(t)
+    return re.sub(r"[\s.-]", "", m.group(0)) if m else None
 
 # כוונות מגינות — כשהן בהודעה, לא מוסיפים פרשנות של הצעה נגדית (מנהל 267)
 _PROTECTIVE = frozenset({Intent.DISTRESS, Intent.MINOR, Intent.OPT_OUT, Intent.WRONG_PERSON, Intent.LEGAL,
@@ -6435,6 +6499,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         found.discard(Intent.LEGAL)
     # QA סט 33 · n2 (Grok 16.12): «תפסיקו לשלוח לי את הסכום הלא נכון, זה 800 ולא 850» — מושא ה«תפסיקו» הוא **הסכום
     # השגוי**, לא ההודעות ⇒ מחלוקת על סכום, לא הסרה לצמיתות. רק כשאין בהודעה סירוב אחר להודעות עצמן.
+    if Intent.PAID_CLAIM in found and _s(_PAID_Q_BARE, t):   # PPPPPPPPPPPPPPP: «שילמתי?» = «האם שילמתי?»
+        found.discard(Intent.PAID_CLAIM)
+        if not found:
+            found.add(Intent.UNKNOWN)
+    if Intent.OPT_OUT in found and contact_redirect_33(t):   # QA 33 · n3/n4: הפניה ⇒ לא הסרה (טופל בהשהיה למטה)
+        found.discard(Intent.OPT_OUT)
+        if not found:
+            found.add(Intent.UNKNOWN)
     if Intent.OPT_OUT in found and _s(_STOP_WRONG_OBJECT, t):
         t3 = _c(_STOP_WRONG_OBJECT).sub(" ", t)
         if not _hits(RX[Intent.OPT_OUT], t3):
@@ -6922,7 +6994,10 @@ def writes_english(text: str) -> bool:
 _QUOTED_LINE = re.compile(r"(?m)^\s*>.*$")
 _DEVICE_SIG = re.compile(
     r"(?i)נשלח\s+מ(?:ה|תו[ךכ]\s+ה?)?[\s\-־–]*(?:iphone|ipad|android|galaxy|samsung|xiaomi|outlook|gmail|אייפו[ןנ]|אייפד|"
-    r"אנדרואיד|גלקסי|סמסונג|שיאומי|הנייד|הטלפו[ןנ]|המכשיר|הסלולרי)(?:\s+שלי)?")
+    r"אנדרואיד|גלקסי|סמסונג|שיאומי|הנייד|הטלפו[ןנ]|המכשיר|הסלולרי|סמארטפו[ןנ]|הסמארטפו[ןנ]|smartphone)"
+    # גבי מנוע (QA 33b · g6): «נשלח מהסמארטפון Samsung Galaxy שלי.» — דגם/יצרן אחרי המכשיר + נקודה
+    r"(?:\s+(?:samsung|galaxy|apple|iphone|ipad|pixel|xiaomi|huawei|oneplus|note|s\d{1,2}|סמסונג|גלקסי|אפל))*"
+    r"(?:\s+שלי)?\.?")
 # מנהל 700 (מבקר 453 NNNNNNNN): גם חתימת מכשיר / תוכנת דואר **אנגלית** אינה עדות לשפת הלקוח — «איך משלמים?\nSent from
 # Yahoo Mail on Android» נספר 6 לטיניות מול 2 עבריות ⇒ «אנגלית» ⇒ בלי מענה אוטומטי + כרטיס «לתרגם» ללקוחה שכתבה
 # בעברית. רק שורה שלמה וקצרה שמתחילה בנוסח חתימה מוכר; «Sent from my account yesterday…» באמצע משפט לא נוגעים.
@@ -9093,7 +9168,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) else None
     # QA סט 32 · c-mixed (Grok 15.12): הלקוח/ה גם מבטיח/ה בעצמו/ה («אשלם מחר, אחרת תתקשרו לבעלי …») — ההבטחה לא נבלעת:
     # מסומנת בכרטיס (עם המועד) לצד המספר של הצד השלישי.
-    _own_promise = promise_date if _redir and primary == Intent.PROMISE else None
+    # QA 33 · r5: «אחותי תשלם» אינה הבטחה של הלקוח/ה — רק פועל בגוף ראשון («אשלם», «I'll pay»)
+    _own_promise = promise_date if _redir and primary == Intent.PROMISE and _s(_OWN_PROMISE_33, t) else None
     if _redir:
         primary = Intent.CALLBACK
         reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
@@ -9120,11 +9196,33 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
     # אבל **השהיה מיידית של כל התזכורות** עד ההכרעה — ברירת מחדל שמרנית; legal יאשר מול 30א, ואם יפסוק אחרת נשנה.
+    _cr33 = contact_redirect_33(t) if stop != Stop.PERMANENT and (
+        _hits(RX[Intent.OPT_OUT], t) or _s(r"(?<![\w])אל\s+(?:תפנו|תתקשרו|תכתבו|תשלחו)(?![\w])", t)) else None
+    if _cr33 and (_s(r"(?<![\w])(?:תפסיקו|תפסיק|הפסיקו|אל|לא)(?![\w])", t)
+                  or _s(r"\b(?:stop|don'?t|do\s+not|no\s+more)\b", t)):
+        bump(Escalation.NORMAL, Stop.PAUSE)
+        pause_until = None
+        promise_date = requested_date = None
+        state = State.AWAITING_OWNER
+        if primary in (Intent.THANKS, Intent.UNKNOWN, Intent.OPT_OUT):
+            primary = Intent.UNKNOWN
+        tags.append("contact_redirect")
+        reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}, קיבלנו. עצרנו את התזכורות "
+                 f"והעברנו את הבקשה לבעל העסק.{sig}")
+        _what = ("לעבור למספר אחר" if _cr33 == "number" else "לשנות שעה/מקום לפנייה")
+        _num = _PHONE_ANY_33.search(t)
+        summary = (f"{name} ביקש/ה {_what}: \"{_clip(t)}\". זו לא בקשת הסרה — השהיתי את כל התזכורות "
+                   f"עד שתעדכן/י.")
+        actions.append(f"לעדכן {'את המספר ל-' + re.sub(r'[ .-]', '', _num.group(0)) if _cr33 == 'number' and _num else 'שעה/ערוץ מועדפים'}"
+                       " בפרטי הלקוח/ה ולחדש תזכורות — או להחליט אחרת")
+
     if stop != Stop.PERMANENT and _soft_no_contact(t):
         bump(Escalation.NORMAL, Stop.PAUSE)
         pause_until = None
         promise_date = requested_date = None
         state = State.AWAITING_OWNER
+        if primary == Intent.THANKS:   # QA 33 · s8: «לא מעוניינת שתפנו אליי, תודה» — ה«תודה» היא נימוס, לא הכוונה
+            primary = Intent.UNKNOWN
         if "soft_no_contact" not in tags:
             tags.append("soft_no_contact")
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}, קיבלנו. עצרנו את התזכורות "
