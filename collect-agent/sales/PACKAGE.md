@@ -68,7 +68,10 @@
 | "עד 3 תזכורות לחשבונית, ואז גבי עוצר ושואל אותך" | `tests/test_qa_round2.py::test_max_three_reminders_then_stop_and_notify_owner` |
 | "לא בשבת ולא בחג" | `tests/test_units.py::test_next_allowed_skips_shabbat` |
 | "רק בשעות סבירות (08:00–20:00), ולא בשישי אחר הצהריים" | `tests/test_qa_round2.py::test_send_window_0800_2000` |
-| "בכל הודעה יש ללקוח אפשרות להפסיק, ו'הסר' עוצר מיד ובכל הערוצים" | `tests/test_legal_requirements.py::test_r3_opt_out_blocks_all_channels_forever` |
+| "בכל הודעה יש ללקוח אפשרות הסרה, והיא נכבדת מיד, בכל הערוצים" | `tests/test_legal_requirements.py::test_r3_opt_out_blocks_all_channels_forever` |
+| "לקוח אמר לך, בטלפון או בכל דרך אחרת, 'אל תפנו אליי'? מסמנים הסרה, וכל התזכורות האוטומטיות נעצרות בכל הערוצים. גבי לא שולח לו אפילו הודעת אישור" | `tests/test_legal_dont_contact_ticket.py::test_owner_ticket_opt_out_full_stop_and_silent` |
+| "לקוח כתב 'מעדיף שלא תפנו'? גבי עוצר הכול ומעביר אליך. רק אתה יכול לחדש, לא עובד ולא מעצמו" | `tests/test_legal_soft_no_contact_resume.py::test_staff_cannot_resume_soft_no_contact` |
+| "רק ללקוחות קיימים, על חשבוניות שלך" | `tests/test_promise_lists.py::test_every_promise_is_mapped_and_true_in_code` |
 | "לקוח שכתב 'שילמתי'? גבי עוצר ושואל אותך" | `tests/test_e2e.py::test_paid_claim_pauses_until_owner_resumes` |
 | "לפני כל שליחה הסכום נבדק שוב מול החשבונית" | `tests/test_legal_requirements.py::test_r4_refresh_failure_blocks_send` |
 | "פריסה בלי ריבית, בגבולות שאתה קובע, והסכום מדויק לאגורה" | `tests/test_conversation.py::test_every_plan_preserves_total_and_has_no_interest` |
@@ -97,8 +100,10 @@
 - "המידע מוצפן" (שער 5 ב-`legal/BETA-GATE.md` עוד לא נסגר; נאכף ב-`tests/test_no_unproven_claims.py`).
 - "מחובר לחשבונית ירוקה האמיתית": עד היום נבדק רק מול ה-mock. ה-sandbox ממתין לאישור מאיר.
 - WhatsApp, "מאושר על ידי morning", מחיר או מסלול אחר.
+- **«אל תפנו אליי» (פסיקת legal 15.12, `team/legal-rulings-2026-12-15.md`):** אסור לומר «זו תזכורת חוב, אז מותר להמשיך», «ההשהיה מסתיימת לבד», «עובד יכול לחדש», «נשלח לו אישור הסרה» (כשהבקשה הגיעה בטלפון או בטיקט), או «ההסרה מוחקת את החוב». נכון לומר: הבקשה עוצרת הכול, רק בעל העסק מחדש, ורק אם הלקוח ביקש במפורש. החוב נשאר, ובעל העסק רשאי לפנות אישית, לא דרך גבי (נאכף ב-`tests/test_sales_dont_contact.py`).
+- **שורות הבטחה:** כל ניסוח בחומרי המכירה שזהה לשורת הבטחה נעולה של השיווק (`tests/test_promise_lists.py`, 8cee1621) רץ מול אותה בדיקה בקוד.
 
 ## 4. אחרי החתימה: הצעד הראשון (יום אחד)
 1. לפי S6 ו-`cold-outreach.md`: רשימה ידנית של 40 עסקים שמאיר לא מכיר, ✅ של מאיר לכל אחד, ואז שבוע 1: ביקורים במספרות ובמוסכים (D15) בעזרת `call-script.md`.
-2. לכל עסק שאומר כן: חיבור משותף של 10 דקות (מפתח API שלו, או CSV), ואז מעקב בטבלה שב-`beta-channels.md`.
+2. לכל עסק שאומר כן: חיבור משותף של 10 דקות (מפתח API שלו, או CSV), ואז מעקב בטבלה שב-`beta-channels.md`. בחיבור מסבירים את כלל «אל תפנו אליי»: לקוח שביקש, בכל דרך, מסמנים הסרה בכרטיס הלקוח. לא שולחים לו «אישור» ב-SMS, ומחדשים רק אם הוא ביקש במפורש.
 3. בסוף 14 ימי הניסיון: שיחת משוב (`team/sales.md` §4.4).
