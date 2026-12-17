@@ -3512,7 +3512,7 @@ _PAID_VERB_850 = (
 _PCT_WORDS_850 = {"עשרה": 10, "עשרימ": 20, "שלושימ": 30, "ארבעימ": 40, "חמישימ": 50, "שישימ": 60, "שבעימ": 70,
                   "שמונימ": 80, "תשעימ": 90, "מאה": 100, "אפס": 0}
 _PAID_PCT_850_RX = _ci(
-    _PAID_VERB_850 + r"(?P<pct>(?:(?P<n>\d{1,3})(?![\d.,/])\s*%|(?:(?P<n2>\d{1,3})(?![\d.,/])|(?P<w>"
+    _PAID_VERB_850 + r"(?P<pct>(?:(?P<n>\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,/])\s*%|(?:(?P<n2>\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,/])|(?P<w>"
     + "|".join(_PCT_WORDS_850) + r"))\s+(?:אחוזימ|אחוז|percent)(?![\w])))"
     r"(?P<q>\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))?")
 # מנהל 851 (מבקר 637 · HHHHHHHHHHHHHHH): שלושה קצוות של 850. (א) «שילמתי 50% הנחה» — האחוז לא מוסך (הוא של הנחה,
@@ -3528,17 +3528,61 @@ _PAID_FRACTION_850_RX = _ci(
     r"|(?:(?:a|one)\s+(?:third|quarter)|two\s+thirds|three\s+quarters)\b(?!\s+(?:of\s+an?\s+hour|ago|past|to\s+\d)))")
 
 
-def _percent_claim_850(t: str) -> tuple[int | None, bool, str]:
-    """(אחוז שנאמר צמוד לפועל התשלום או None, האם נאמר שבר, הטקסט כשהאחוז ממוסך — כדי שלא ייקרא כשקלים)."""
+# מנהל 852 (מבקר 638 · IIIIIIIIIIIIIII): (א) אחוז עשרוני («שילמתי 99.9%», «100.5%») לא נתפס כאחוז ולכן נקרא כשקלים
+# (99.90 ₪ חלקי). עכשיו הוא אחוז: 99.9% ⇒ חלקי בלי סכום ללקוח, 100.5% ⇒ overpaid_claim, 0.5% ⇒ חלקי (לא טענה מלאה).
+# (ב) חלוקת אחוזים באותו משפט («שילמתי 50% בביט ו-50% במזומן», «60% ו-40%») מסתכמת: 100 ⇒ טענת תשלום מלאה, לא חלקי.
+# לא מסכמים כשהמשך המשפט עתידי / שלילי / יתרה («…ו-50% אשלם מחר», «…ו-50% נשארו») או כשהאחוז השני של הנחה / ריבית.
+PERCENT_SPLIT_TAG = "percent_split"
+_PCT_MORE_852_RX = _ci(
+    r"(?:\s+(?!אבל\b|אכ\b|but\b)[^\s.!?%\d]+){0,4}?(?:\s*[,+]\s*|\s+)(?:ועוד\s+|ו-?\s*|and\s+|plus\s+|\+\s*)?(?:עוד\s+|another\s+)?"
+    r"(?P<n>\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,/])(?:\s*%|\s+(?:אחוזימ|אחוז|percent)(?![\w]))"
+    r"(?!\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))")
+_PCT_SPLIT_BLOCK_852_RX = _ci(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|אתנ|ישולמ|יועבר|מחר|בהמשכ|בקרוב|אחר\s+ככ|בשבוע|בחודש|שבוע\s+הבא|חודש\s+הבא|"
+    r"נשאר\w*|נותר\w*|חסר\w*|יתרה|היתרה|עוד\s+לא|עדיינ\s+לא|לא\s+שילמ\w*|לא\s+העבר\w*|חייב\w*)(?![\w])"
+    r"|\b(?:will|i'll|we'll|tomorrow|later|next|soon|remain\w*|left|owe\w*|still|not\s+yet|unpaid|outstanding)\b")
+
+
+def _pct_num_852(x) -> int | float:
+    d = float(str(x).replace(",", "."))
+    return int(d) if d == int(d) else round(d, 2)
+
+
+def _percent_scan_852(t: str) -> tuple[int | float | None, bool, str, int]:
+    """כמו _percent_claim_850, ובנוסף מספר האחוזים שסוכמו (חלוקה: «50% בביט ו-50% במזומן» ⇒ 100, 2 חלקים)."""
     n = t.translate(_FINALS)
     frac = bool(_PAID_FRACTION_850_RX.search(n))
     m = _PAID_PCT_850_RX.search(n)
     if not m:
-        return None, frac, t
-    pct = int(m.group("n") or m.group("n2") or _PCT_WORDS_850[m.group("w")])
+        return None, frac, t, 0
+    w = m.group("w")
+    pct = _PCT_WORDS_850[w] if w else _pct_num_852(m.group("n") or m.group("n2"))
     a, b = m.span("pct")
+    masked = t[:a] + " " * (b - a) + t[b:]
     # מנהל 851: אחוז של הנחה / ריבית / מע״מ ממוסך (אינו שקלים) אבל אינו חלק מהחוב ⇒ None
-    return (None if m.group("q") else pct), frac, t[:a] + " " * (b - a) + t[b:]
+    if m.group("q"):
+        return None, frac, masked, 0
+    parts, pos, spans = [pct], m.end("pct"), []
+    while True:
+        more = _PCT_MORE_852_RX.match(n, pos)
+        if not more:
+            break
+        parts.append(_pct_num_852(more.group("n")))
+        spans.append((more.start("n"), more.end()))
+        pos = more.end()
+    if len(parts) > 1:
+        stop = re.search(r"[.!?\n]", n[pos:])
+        rest = n[m.end("pct"):pos + (stop.start() if stop else len(n) - pos)]
+        if not _PCT_SPLIT_BLOCK_852_RX.search(rest):
+            for x, y in spans:
+                masked = masked[:x] + " " * (y - x) + masked[y:]
+            return _pct_num_852(round(sum(parts), 2)), frac, masked, len(parts)
+    return pct, frac, masked, 1
+
+
+def _percent_claim_850(t: str) -> tuple[int | float | None, bool, str]:
+    """(אחוז שנאמר צמוד לפועל התשלום או None, האם נאמר שבר, הטקסט כשהאחוז ממוסך — כדי שלא ייקרא כשקלים)."""
+    return _percent_scan_852(t)[:3]
 
 
 def _percent_other_851(t: str) -> str:
@@ -7973,7 +8017,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
         t_inv_851 = t_amt
-        _pct_850, _frac_850, t_amt = _percent_claim_850(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
+        _pct_850, _frac_850, t_amt, _parts_852 = _percent_scan_852(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
+        if _parts_852 > 1:
+            tags.append(PERCENT_SPLIT_TAG)   # מנהל 852: «50% בביט ו-50% במזומן» — האחוזים סוכמו
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
@@ -8097,7 +8143,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} טוען/ת ששילם/ה חלק{got} מתוך {total}. לבדוק ולעדכן יתרה.")
             if _pct_850 is not None and 0 < _pct_850 < 100:
                 tags.append(PERCENT_CLAIM_TAG)
-                _est = (f" — כ-{fmt_amount(ctx.total_agorot * _pct_850 // 100, ctx.currency)} מהחוב הפתוח"
+                _est = (f" — כ-{fmt_amount(int(ctx.total_agorot * _pct_850 // 100), ctx.currency)} מהחוב הפתוח"
                         if paid is None and ctx.total_agorot and not ctx.mixed_currency else "")
                 summary += f" (נקב/ה ב-{_pct_850}%{_est}; הסכום לא אושר ללקוח.)"
         else:

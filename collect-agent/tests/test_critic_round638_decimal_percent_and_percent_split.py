@@ -16,13 +16,13 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIII: אחוז עשרוני ⇒ שקלים")
+
 @pytest.mark.parametrize("text,bad", [("שילמתי 99.9%", 9990), ("שילמתי 100.5%", 10050)])
 def test_decimal_percent_not_shekels(text, bad):
     assert _d(text).paid_agorot != bad
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIII: 50%+50% ⇒ partial")
+
 @pytest.mark.parametrize("text", ["שילמתי 50% בביט ו-50% במזומן", "שילמתי 60% ו-40%"])
 def test_percent_split_full(text):
     assert "partial" not in _d(text).tags
@@ -40,7 +40,7 @@ def test_control_hundred():
     assert "partial" not in _d("שילמתי 100%").tags
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIII: מקצה לקצה — «חלק מהסכום (99.90 ₪)»")
+
 def test_end_to_end_decimal_percent(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 99.9%")
