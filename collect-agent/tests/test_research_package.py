@@ -229,3 +229,33 @@ def test_open_invoice_list_api_final_check():
     assert "docs.wizcloud.co.il/docs/rest-api" in sec and "זהה" in sec
     assert "דורש חשבון בדיקה, ממתין למאיר" in sec
     assert "מה לא נבדק" not in sec, "נשארה רשימת שאלות פתוחות ישנה"
+
+
+def test_onboarding_friction_research():
+    """team/research-onboarding-friction.md (17.12): מקור לכל ממצא, R1–R8, פערים מהקוד, בלי פרטי אנשים."""
+    doc = (ROOT / "team" / "research-onboarding-friction.md").read_text(encoding="utf-8")
+    # מקורות רשמיים למה שנשען עליו
+    for url in ("greeninvoice.co.il/help-center/generating-api-key", "greeninvoice.co.il/help-center/due-report",
+                "inwise.co.il", "productideas.xero.com", "chaserhq.com", "paidnice.com"):
+        assert url in doc, url
+    assert "מוצג פעם אחת בלבד" in doc and "חיובים פתוחים" in doc
+    for r in range(1, 9):
+        assert f"**R{r}." in doc, f"R{r}"
+    assert "תקציר, לא אומת" in doc and "לא נבדק" in doc, "חסר סימון של מה שלא אומת"
+    # הפערים מבוססים על הקוד: הטקסט שמצוטט באמת שם
+    signup = (ROOT / "web" / "src" / "pages" / "Signup.tsx").read_text(encoding="utf-8")
+    assert "בשלב הבא תדביק/י מפתח API" in signup, "G1 טופל? לעדכן את המסמך"
+    assert "EZcount בבדיקה מול הספק" in (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8"), \
+        "G4 טופל? לעדכן את המסמך"
+    # R7 נשען על הקוד: רענון לפני שליחה, ושישי 08–12
+    service = (ROOT / "app" / "service.py").read_text(encoding="utf-8")
+    assert "def _refresh_before_send" in service
+    from datetime import time
+
+    from app.policy import WINDOWS
+    assert WINDOWS[4] == (time(8), time(12)) and WINDOWS[5] is None
+    # בלי פרטי אנשים: אין מייל ואין טלפון ישראלי
+    assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", doc)
+    assert not re.search(r"\b0(?:5\d|[2-9])[-\s]?\d{7}\b", doc)
+    # הסיכום ב-market.md מפנה למסמך
+    assert "research-onboarding-friction.md" in MARKET.split("### 2.8")[1].split("## 3.")[0]
