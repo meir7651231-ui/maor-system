@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVV: הודעת-מצב על הוראת קבע/צ'קים ⇒ PLAN_REQUEST + הצעת פריסה")
 @pytest.mark.parametrize("text", ["זה בהוראת קבע", "ההוראת קבע בוטלה", "נתתי לכם 3 צ'קים דחויים"])
 def test_status_message_not_plan_request(text):
     assert _d(text).intent != Intent.PLAN_REQUEST
@@ -30,7 +29,6 @@ def test_control_864_claim():
     assert "standing_order_claim" in _d("כבר ירד בהוראת קבע").tags
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVV: מקצה לקצה — «הצעה לפריסת» ללקוח שכבר מסר צ'קים")
 def test_end_to_end_checks_given(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "נתתי לכם 3 צ'קים דחויים")

@@ -7190,6 +7190,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     return _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d))
 
 
@@ -8116,11 +8117,49 @@ _SO_REQUEST_864_RX = _c(
 _SO_FIRST_PERSON_864_RX = _c(r"(?<![\w])(?:שלי|שלנו|לי|לנו|אצלי|אני|אנחנו)(?![\w])")
 
 
+# מנהל 867 (מבקר 651 · VVVVVVVVVVVVVVV): הודעות-מצב שעקפו את 864. «זה בהוראת קבע» / «החשבון כבר בהוראת קבע» — קביעה
+# שהתשלום מוסדר בהוראת קבע ⇒ אותו כרטיס 🔁 של 864. «ההוראת קבע בוטלה» / «ביטלו לי את הוראת הקבע» — עדכון שההוראה
+# כבר לא קיימת ⇒ לא בקשת פריסה ולא טענה שיש הוראה: כרטיס ייעודי, בלי הצעה, בלי מענה אוטומטי ובלי השהיה (כסף לא
+# צפוי לרדת). בקשה לצד הביטול («הוראת הקבע בוטלה, אפשר לחדש?», «…אפשר בתשלומים?») נשארת בקשת פריסה.
+STANDING_ORDER_CANCELLED_TAG = "standing_order_cancelled"
+_SO_STATE_867_RX = _c(
+    r"(?<![\w])(?:זה|זאת|הכל|הכול|התשלומ|החוב|החשבונ|החשבונית|החיוב)(?: (?:כבר|אמור|אמורה|אצלכמ|אצלי|מסודר|מוסדר)){0,2} "
+    r"ב" + _SO_PHRASE_864 + r"(?![\w])")
+_SO_CANCELLED_867_RX = _c(
+    r"(?<![\w])" + _SO_PHRASE_864 + r" (?:(?:שלי|שלנו|הזו|הזאת|כבר|אצלכמ|אצלי) ){0,2}"
+    r"(?:בוטלה|התבטלה|מבוטלת|נסגרה|הופסקה|פקעה|הסתיימה|נגמרה|לא בתוקפ|כבר לא (?:קיימת|פעילה|בתוקפ))(?![\w])"
+    r"|(?<![\w])ו?ש?(?:ביטלו|סגרו|הפסיקו|ביטלתי|ביטלנו|סגרתי|סגרנו|הפסקתי|הפסקנו) (?:(?:לי|לנו|כבר) ){0,2}את "
+    + _SO_PHRASE_864 + r"(?![\w])")
+_SO_CANCEL_ASK_867_RX = _c(
+    r"(?<![\w])ו?ש?(?:אפשר|ניתנ|אפשרי|אפשרות|רוצה|רוצימ|מבקש\w*|אשמח|נשמח|תעשו|לעשות|לפתוח|להקימ|לסדר|להסדיר|לעבור"
+    r"|לחדש|תחדשו|נעשה|אעשה|אוכל|נוכל|תוכלו|מעדיפ\w*|עדיפ|חדשה|נוספת|אמ|לא (?:בוטלה|התבטלה|נסגרה|הופסקה|ביטלתי|ביטלנו|ביטלו))"
+    r"(?![\w])")
+
+
+def _standing_order_cancelled_867(text: str, t: str, ctx: Context, d: Decision) -> Decision:
+    if "?" in t or _SO_CANCEL_ASK_867_RX.search(t):
+        return d
+    rest = _SO_CANCELLED_867_RX.sub(" ", t).strip(" ,.;:!?-־")
+    if rest and respond(rest, ctx).intent is Intent.PLAN_REQUEST:
+        return d            # «הוראת הקבע בוטלה, אשלם ב-3 תשלומים» — יש בקשת פריסה גם בלי המשפט על הביטול
+    who = summary_name(ctx.customer_name)
+    return replace(
+        d, intent=Intent.UNKNOWN, reply=None, auto_send=False, plan=(), promise_date=None, requested_date=None,
+        stop=Stop.NONE, pause_until=None, next_state=State.AWAITING_OWNER,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), tags=d.tags + (STANDING_ORDER_CANCELLED_TAG,),
+        owner_summary=(f"🔁 {who} כתב/ה שהוראת הקבע בוטלה / כבר לא פעילה — זו לא בקשת פריסה, ולא הוצעה פריסה. לא נשלח "
+                       f"מענה אוטומטי; התזכורות לא הושהו. ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק אם הוראת הקבע אכן בוטלה ומה נגבה עד עכשיו",
+                       "לחזור ללקוח/ה אישית ולסכם איך ישולם החוב"))
+
+
 def _standing_order_gate_864(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent is not Intent.PLAN_REQUEST or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
     t = normalize(text or "")
-    if not _SO_EXISTING_864_RX.search(t) or _SO_REQUEST_864_RX.search(t):
+    if _SO_CANCELLED_867_RX.search(t):
+        return _standing_order_cancelled_867(text, t, ctx, d)
+    if not (_SO_EXISTING_864_RX.search(t) or _SO_STATE_867_RX.search(t)) or _SO_REQUEST_864_RX.search(t):
         return d
     if "?" in t and not _SO_FIRST_PERSON_864_RX.search(t):
         return d            # «יש לכם הוראת קבע?» — שאלה על אפשרות, לא הודעה על הוראה קיימת
@@ -8162,8 +8201,8 @@ def _postdated_check_gate_866(text: str, ctx: Context, d: Decision) -> Decision:
             or ctx.state == State.OPTED_OUT:
         return d
     t = normalize(text or "")
-    if not _PDC_CHECK_866_RX.search(t) or _PDC_CASHED_866_RX.search(t):
-        return d
+    if not _PDC_CHECK_866_RX.search(t) or _PDC_CASHED_866_RX.search(t) or _check_voided_867(t):
+        return d            # מנהל 867: צ'ק שבוטל (ושולם מחדש — אחרת השער הקודם כבר טיפל) אינו «צ'ק דחוי ממתין»
     word, due = _PDC_WORD_866_RX.search(t), _PDC_DUE_866_RX.search(t)
     if not word and not due:
         return d
@@ -8192,6 +8231,113 @@ def _postdated_check_gate_866(text: str, ctx: Context, d: Decision) -> Decision:
         owner_summary=(f"{lead} — צ'ק דחוי אינו כסף שהתקבל עד שייפרע, ולכן זה לא נרשם כתשלום שבוצע. לא נשלח מענה "
                        f"אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""),
         owner_actions=actions)
+
+
+# מנהל 867 (מבקר 652 · WWWWWWWWWWWWWWW + שארית 866 א): צ'ק שהלקוח עצמו כותב שבוטל / חזר. «נתתי צ'ק דחוי ל-1.12 אבל
+# ביטלתי אותו», «…וביטלתי אותו בבנק», «נתתי צ'ק ל-1.12 אבל עשיתי עליו ביטול» ⇒ קיבלו את כרטיס 📅 של 866 והשהיה עד
+# 2.12 — שלושה שבועות בלי תזכורות על כסף שלא יגיע; «נתתי צ'ק דחוי ל-1.12 והוא חזר», «נתתי צ'ק ועשיתי עליו ביטול»,
+# «שילמתי בצ'ק שביטלתי» ⇒ «טוען/ת ששילם/ה» + טיוטת «תודה שעדכנתם». עכשיו: כמו «נתתי צ'ק והוא חזר» (848) — תשלום
+# שלא עבר: תגים `payment_failed` + `check_voided`, כרטיס ⚠️ ייעודי, טיוטת קישור תשלום **לאישור**, בלי השהיה.
+# «…אבל ביטלתי אותו והעברתי בביט» (שולם מחדש) ⇒ טענת תשלום רגילה, בלי כרטיס 📅. שלילה («לא ביטלתי אותו», «לא אבטל»,
+# «הוא לא חזר») וחלוקה שכבר סומנה חלקית — כמו קודם.
+CHECK_VOIDED_TAG = "check_voided"
+_CV_CHECK_867 = r"[ובלשמכה]{0,3}" + _PDC_CHECK_866
+_CV_VOID_867_RX = _ci(
+    r"(?<![\w])(?:ו|ש|ו?אז\s+)?(?:ביטלתי|ביטלנו)\s+(?:כבר\s+)?(?:אותו|אותמ|את\s+זה|את\s+" + _CV_CHECK_867 + r")(?![\w])"
+    r"|(?<![\w])ו?(?:עשיתי|עשינו|נתתי|נתנו|שמתי|שמנו|הוצאתי|הוצאנו)\s+"
+    r"(?:(?:עליו|עליהמ|לו|להמ|לבנק|בבנק|על\s+" + _CV_CHECK_867 + r")\s+){0,2}(?:הוראת\s+)?ביטול(?![\w])"
+    r"|(?<![\w])" + _CV_CHECK_867 + r"\s+(?:ה?דחוי\w*\s+)?ש(?:ביטלתי|ביטלנו)(?![\w])"
+    r"|(?<![\w])(?:ו|אבל\s+|אכ\s+|ש)?(?:הוא|המ)\s+(?:כבר\s+|שוב\s+)?"
+    r"(?:בוטל\w*|חזר\w*|הוחזר\w*|סורב\w*|לא\s+כובד\w*|לא\s+נפרע\w*)(?![\w])"
+    r"|\b(?:cancell?ed|stopped|voided)\s+(?:it|the\s+che(?:ck|que)|payment\s+on\s+(?:it|the\s+che(?:ck|que)))\b"
+    r"|\bit\s+(?:has\s+|was\s+|got\s+)?(?:bounced|returned)\b", re.I)
+_CV_NEG_BEFORE_867_RX = _ci(r"(?:(?<![\w])(?:לא|בלי|אמ|if|not|never|did\s*n'?t|have\s*n'?t|has\s*n'?t)|n't)\s+(?:\w+\s+)?$")
+
+
+def _check_voided_867(t: str) -> re.Match[str] | None:
+    """ההתאמה של «ביטלתי אותו / עשיתי עליו ביטול / והוא חזר» (לא בשלילה ולא בתנאי) בהודעה שמזכירה צ'ק; אחרת None."""
+    t = t.translate(_FINALS)
+    if not _PDC_CHECK_866_RX.search(t):
+        return None
+    for m in _CV_VOID_867_RX.finditer(t):
+        if not _CV_NEG_BEFORE_867_RX.search(t[:m.start()]):
+            return m
+    return None
+
+
+def _check_voided_gate_867(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or d.secondary or d.tags or d.stop is not Stop.PAUSE \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    m = _check_voided_867(t)
+    if not m or _PAID_AGAIN_AFTER_848_RX.search(t, m.end()):
+        return d            # «…ביטלתי אותו והעברתי בביט» — שילם שוב; טענת תשלום רגילה
+    who = summary_name(ctx.customer_name)
+    when = extract_date_ctx(t, ctx)[0] if _PDC_DUE_866_RX.search(t) else None
+    if when is not None and not 0 < (when - ctx.today).days <= _PDC_ROLLOVER_DAYS_866:
+        when = None
+    what = f"הצ'ק הדחוי (מועד: {_he_date(when, ctx.today)})" if when is not None else \
+        ("הצ'ק הדחוי" if _PDC_WORD_866_RX.search(t) else "הצ'ק")
+    lead = (f"⚠️ {who} כתב/ה ש{what} שמסר/ה בוטל / חזר — לפי ההודעה כסף לא צפוי להגיע מהצ'ק הזה, ולכן זה לא נרשם "
+            f"כתשלום. התזכורות לא הושהו.")
+    actions = ("לא להסתמך על הצ'ק; אם הוא אצלכם — לבדוק מול הבנק לפני הפקדה",
+               "לסכם עם הלקוח/ה תשלום חלופי (קישור תשלום / העברה / ביט)")
+    base = respond(_PF_CANONICAL, ctx)        # הנוסח הקבוע של how_to_pay לפי ההקשר (קישור / בלי קישור / מטבע מעורב)
+    if base.intent is Intent.HOW_TO_PAY and not base.secondary and base.stop is Stop.NONE:
+        tags = tuple(dict.fromkeys(base.tags + (PAYMENT_FAILED_TAG, CHECK_VOIDED_TAG)))
+        tail = "טיוטת קישור תשלום מחכה לאישור." if base.reply else "לא נשלח מענה אוטומטי; נדרש מענה אישי."
+        return replace(
+            base, auto_send=False, escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=tags,
+            owner_summary=f"{lead} {tail} ההודעה: \"{_clip(text)}\"", owner_actions=actions)
+    return replace(
+        d, reply=None, auto_send=False, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+        tags=d.tags + (PAYMENT_FAILED_TAG, CHECK_VOIDED_TAG),
+        owner_summary=(f"{lead.replace('התזכורות לא הושהו.', 'התזכורות הושהו עד שתבדקו.')} לא נשלח מענה אוטומטי; "
+                       f"נדרש מענה אישי. ההודעה: \"{_clip(text)}\""),
+        owner_actions=actions)
+
+
+# מנהל 867 (מבקר 651 · VVVVVVVVVVVVVVV, חלק ב): «נתתי לכם 3 צ'קים דחויים» / «מסרתי 3 צ'קים» — הלקוח מודיע שכבר מסר
+# צ'קים, אבל «3 צ'קים» נקרא כבקשת פריסה ל-3 תשלומים ⇒ טיוטת «בשמחה. הצעה לפריסת 1,200 ₪…». עכשיו: כרטיס 📅 «נמסרו
+# צ'קים» (תג `postdated_check`, כמו 866), בלי הצעה ובלי מענה אוטומטי, עם אותה השהיה של טענת תשלום (רק בעל העסק
+# משחרר). בקשה / עתיד / שאלה («אפשר 3 צ'קים דחויים?», «אתן לכם 3 צ'קים», «נתתי 3 צ'קים, אפשר לפרוס את היתרה?») —
+# נשארת בקשת פריסה; צ'קים שבוטלו / חזרו — לא נוגעים (נשאר לבעל העסק כמו קודם).
+_CG_GIVEN_867_RX = _ci(
+    r"(?<![\w])(?:ו|ש|כבר\s+)?(?:נתתי|נתנו|מסרתי|מסרנו|שלחתי|שלחנו|השארתי|השארנו|הבאתי|הבאנו|העברתי|העברנו|הפקדתי|הפקדנו"
+    r"|קיבלתמ|יש\s+(?:לכמ|אצלכמ))\s+(?:(?:כבר|לכמ|לכ|לו|לה|אצלכמ|במשרד|ממני|את|שלי)\s+){0,3}"
+    r"(?:ה?-?\s?(?P<n>\d{1,2})\s+|שני\s+|שלושה\s+|ארבעה\s+|כמה\s+|את\s+(?:כל\s+)?)?ה?(?:צ['׳’]?קימ|שיקימ|המחאות)(?![\w])")
+_CG_ASK_867_RX = _ci(
+    r"(?<![\w])ו?ש?(?:אפשר|ניתנ|אפשרי|אפשרות|רוצה|רוצימ|מבקש\w*|אשמח|נשמח|אתנ|נתנ|אמסור|אשלח|אביא|אוכל|נוכל|תוכלו"
+    r"|מעדיפ\w*|עדיפ|לפרוס|פריסה|תשלומימ\s+נוספימ|עוד|אמ|לא)(?![\w])")
+
+
+def _checks_given_gate_867(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PLAN_REQUEST or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    m = _CG_GIVEN_867_RX.search(t)
+    if not m or "?" in t or _CG_ASK_867_RX.search(t) or _PDC_CASHED_866_RX.search(t) or _check_voided_867(t):
+        return d
+    rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+    rest = _PDC_WORD_866_RX.sub(" ", rest).strip(" ,.;:!?-־")
+    if rest and respond(rest, ctx).intent is Intent.PLAN_REQUEST:
+        return d            # יש בקשת פריסה גם בלי המשפט על הצ'קים
+    base = respond("שילמתי", ctx)             # ההשהיה והמצב של טענת תשלום — כמו צ'ק דחוי יחיד (866)
+    if base.intent is not Intent.PAID_CLAIM or base.secondary or base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    n = f"{m.group('n')} " if m.group("n") else ""
+    kind = "צ'קים דחויים" if _PDC_WORD_866_RX.search(t) else "צ'קים"
+    return replace(
+        base, reply=None, auto_send=False, paid_agorot=None,
+        escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + (POSTDATED_CHECK_TAG,),
+        owner_summary=(f"📅 {who} כתב/ה שכבר נמסרו {n}{kind} — זו לא בקשת פריסה, ולא הוצעה פריסה. צ'ק אינו כסף שהתקבל "
+                       f"עד שייפרע, ולכן זה לא נרשם כתשלום שבוצע. לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק שהצ'קים אכן אצלכם, כמה הם ומה המועדים שעליהם",
+                       "לסמן «שולם» בחשבונית ירוקה רק אחרי שהצ'קים נפרעו",
+                       "אין צ'קים אצלכם? לחזור ללקוח/ה אישית ולחדש את התזכורות"))
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:

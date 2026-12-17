@@ -19,7 +19,6 @@ CANCELLED = ["נתתי צ'ק דחוי ל-1.12 אבל ביטלתי אותו", "נ
              "נתתי צ'ק ל-1.12 אבל עשיתי עליו ביטול"]
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWW: צ'ק דחוי שבוטל ⇒ השהיה עד מועד הצ'ק")
 @pytest.mark.parametrize("text", CANCELLED)
 def test_cancelled_check_no_pause_to_check_date(text):
     d = _d(text)
@@ -35,7 +34,6 @@ def test_control_cancel_alone():
     assert _d("ביטלתי את הצ'ק").pause_until is None
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWW: מקצה לקצה — כרטיס «נמסר צ'ק דחוי» בלי אזכור הביטול")
 def test_end_to_end_cancelled(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "נתתי צ'ק דחוי ל-1.12 אבל ביטלתי אותו")
