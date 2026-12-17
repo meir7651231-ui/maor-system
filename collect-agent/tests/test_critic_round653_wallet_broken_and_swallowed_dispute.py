@@ -15,13 +15,11 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXX: תקלת גוגל/אפל פיי ⇒ DISPUTE")
 @pytest.mark.parametrize("text", ["גוגל פיי לא עובד", "אפל פיי לא עובד לי"])
 def test_wallet_broken_not_dispute(text):
     assert _d(text).intent != Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXX: «לא מבין על מה החוב» נבלע ב-payment_failed")
 def test_dispute_not_swallowed():
     d = _d("ביט לא עובד, ואני גם לא מבין על מה החוב")
     assert d.intent == Intent.DISPUTE or Intent.DISPUTE in d.secondary, (d.intent, d.secondary, d.tags)
@@ -36,7 +34,6 @@ def test_control_real_dispute(text):
     assert _d(text).intent == Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXX: מקצה לקצה — «חולק/ת על החוב» על תקלת גוגל פיי")
 def test_end_to_end_google_pay(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "גוגל פיי לא עובד")
