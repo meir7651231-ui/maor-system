@@ -383,3 +383,37 @@ describe('תבניות-הצעה (למידה מ-BuildSmart: DraftQuote + projectT
     expect(cardSrc).toContain('templatesRaw || []'); // בלי ?? בסלקטור zustand (React #185)
   });
 });
+
+/* 🐛 ratchet (לילה 17.12.2026): חיפוש-הספרות במסך-השמות הכיר רק את sp.phone ⇒ תורם שמספרו
+   נשמר ב"טלפונים נוספים" (phones[], 13.10) לא נמצא. התצוגה (phone) נשארת המספר-הראשי. */
+describe('🐛 מסך-השמות — חיפוש-ספרות מכיר טלפונים-נוספים (phones[])', () => {
+  const names = [{ id: 'n1', name: 'רפואה שלמה', eyes: 1, done: false }];
+  const list = () => [
+    supOf({ id: 's1', name: 'משה', phone: '050-1111111', phones: [{ id: 'p1', num: '+1 (718) 555-9876' }, { id: 'p2', num: '' }], ayin: caseOf({ names }) }),
+    supOf({ id: 's2', name: 'דוד', phone: '052-2222222', ayin: caseOf({ names }) }),
+  ];
+
+  it('רצף-ספרות ממספר-נוסף מוצא את התורם; המספר-הראשי ממשיך לעבוד', () => {
+    const items = ayinBoardItems(list());
+    expect(filterAyinBoard(items, '9876', null, null).map((x) => x.supporterId)).toEqual(['s1']);
+    expect(filterAyinBoard(items, '718-555', null, null).map((x) => x.supporterId)).toEqual(['s1']);
+    expect(filterAyinBoard(items, '2222', null, null).map((x) => x.supporterId)).toEqual(['s2']);
+    expect(filterAyinBoard(items, '0000', null, null)).toHaveLength(0);
+  });
+
+  it('התצוגה לא משתנה: phone = הראשי; בלי phones[] אין שדה חדש (ביט-זהה)', () => {
+    const [a, b] = ayinBoardItems(list());
+    expect(a.phone).toBe('050-1111111');
+    expect(a.morePhoneDigits).toEqual(['17185559876']); // ריק מסונן
+    expect('morePhoneDigits' in b).toBe(false);
+  });
+
+  it('חסין לרשומה פגומה (phones לא-מערך / איבר null)', () => {
+    const bad = [
+      supOf({ id: 's3', name: 'א', phones: 'x' as never, ayin: caseOf({ names }) }),
+      supOf({ id: 's4', name: 'ב', phones: [null as never, { id: 'p3', num: '03-7654321' }], ayin: caseOf({ names }) }),
+    ];
+    const items = ayinBoardItems(bad);
+    expect(filterAyinBoard(items, '7654', null, null).map((x) => x.supporterId)).toEqual(['s4']);
+  });
+});
