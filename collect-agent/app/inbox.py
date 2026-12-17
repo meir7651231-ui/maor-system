@@ -301,6 +301,15 @@ def _stop_contact_card(r, paused_reason) -> bool:
     return (paused_reason or "").split(":", 1)[0] in _STOP_CONTACT_TAGS
 
 
+# תור /owner/inbox + `_stop`: השהיית «אל תפנו אליי» חיה (soft_no_contact, כולל `:…`) ועוד לא הוסר/ה — לניתוב
+# כרטיסי /owner/inbox (הכרעת Grok 17.12). קבוע (לא קלט) ⇒ בטוח לשרשור.
+OWNER_INBOX_SQL = ("SELECT m.*, COALESCE(c.opted_out=0 AND (c.paused_reason='soft_no_contact' "
+                   "OR c.paused_reason LIKE 'soft_no_contact:%'), 0) _stop "
+                   "FROM messages m LEFT JOIN customers c ON c.id=m.customer_id "
+                   "WHERE m.needs_owner=1 ORDER BY m.id DESC")
+assert _STOP_CONTACT_TAGS == ("soft_no_contact",)
+
+
 def _card_tags(r) -> list[str]:
     try:
         raw = jsonsafe.loads(r["tags"] or "[]") if "tags" in r.keys() else []

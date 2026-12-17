@@ -449,6 +449,12 @@ function NeedsYou() {
             {/* critic סבב 172ב: «✓ טופל» סוגר רק את ההתראה; הבקשה עצמה נסגרת במרשם עם תיעוד */}
             {n.intent === 'dsr' && <a href="#/inbox?dsr=1" data-testid="notice-dsr-link"
               className="mt-1 inline-flex items-center min-h-11 text-xs font-bold text-ink-700 underline">למרשם הבקשות — סגירה עם תיעוד ←</a>}
+            {/* הכרעת Grok 17.12 (משפט 15.12 §1–§2): הלקוח/ה ביקש/ה שלא יפנו ⇒ הסרה = הפעולה המומלצת, כפתור ראשי */}
+            {n.optOutCustomerId != null && (
+              <Button size="sm" variant={armed === `oo${n.id}` ? 'dark' : 'primary'} className="mt-2 me-2" data-testid="notice-optout"
+                onClick={() => act(`oo${n.id}`, () => api.optOut(n.optOutCustomerId!), 'הלקוח/ה הוסר/ה — לא יישלחו אליו/ה עוד תזכורות')}>
+                {armed === `oo${n.id}` ? '⚠ לחצו שוב להסרה סופית' : '⛔ הסרה (מומלץ — ביקש/ה שלא יפנו)'}</Button>
+            )}
             {/* critic סבב 177א: הכרטיס לא נסגר ב«טופל» — יורד רק בחידוש המתועד בבאנר שלמעלה */}
             {n.intent === 'restore_hold' ? (
               <a href="#/dashboard" data-testid="notice-restore-link" onClick={e => { e.preventDefault(); document.getElementById('restore-hold')?.scrollIntoView({ block: 'center' }); }}

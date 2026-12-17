@@ -1,7 +1,7 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
-export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string }
+export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown; /** הכרעת Grok 17.12: לקוח/ה שביקש/ה שלא יפנו ⇒ 'owner_opt_out' */ route?: string | null }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string; /** הכרעת Grok 17.12 (משפט 15.12 §1–§2): «⛔ הסרה (מומלץ)» ככפתור ראשי בכרטיס. */ optOutCustomerId?: number }
 
 export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -216,7 +216,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
         ...(ACT_CARDS.has(r.intent ?? '') && r.customer_id != null ? { actCustomerId: r.customer_id } : {}),
         ...(r.intent === CREDIT_REVIEW && r.customer_id != null ? { creditCustomerId: r.customer_id } : {}),
         ...(sendErrorDraftId(r) != null ? { draftId: sendErrorDraftId(r) } : {}),
-        ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}) };
+        ...(resendBlockedText(r) ? { resendBlocked: resendBlockedText(r)! } : {}),
+        ...(r.route === 'owner_opt_out' && r.customer_id != null ? { optOutCustomerId: r.customer_id } : {}) };
     })
     .sort((a, b) => Number(URGENT_ORPHANS.has(b.intent)) - Number(URGENT_ORPHANS.has(a.intent))
       || Number(b.intent === 'trial_ending') - Number(a.intent === 'trial_ending') || b.id - a.id);
