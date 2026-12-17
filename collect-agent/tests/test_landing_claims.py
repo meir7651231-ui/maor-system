@@ -132,6 +132,15 @@ def _dispute():
     return d.stop != c.Stop.NONE and d.escalate == c.Escalation.URGENT
 
 
+def _opt_out_all_channels():
+    """פסיקת משפט 15.12 §1: «הסר» ⇒ עצירה קבועה, אישור אחד קצר (בלי סכום/קישור) שמחכה לאישור בעל העסק,
+    וההסרה בשירות מכניסה טלפון ומייל לרשימת ההסרה (נבדק מקצה לקצה ב-test_promise_lists)."""
+    from app import conversation as c
+    d = _respond("הסר")
+    return (d.stop == c.Stop.PERMANENT and d.auto_send is False and bool(d.reply)
+            and "https://" not in d.reply and "₪" not in d.reply)
+
+
 def _opt_out():
     from app import conversation as c
     return _respond("הסר").stop == c.Stop.PERMANENT
@@ -168,7 +177,7 @@ CLAIMS = {
     "מכין מענה עם קישור התשלום, לאישורכם": _how_to_pay,
     "מכין הצעה בלי תוספת, ומחכה לאישורכם": _plan,
     "עוצר הכול ומסמן אצלכם «דחוף»": _dispute,
-    "מפסיק לפנות ללקוח הזה": _opt_out,
+    "עוצר מיד את כל התזכורות אליו, ב-SMS ובמייל, ומכין אישור קצר לאישורכם": _opt_out_all_channels,
     "מזכיר לך להעלות חדש כשהוא בן יותר מיום": _csv_stale_flag,
     "מסמנים «שולמה» ברשימת הפתוחות": _open_list_gate,
     "מזכיר לכם להעלות חדש כשהוא בן יותר מיום": _csv_stale_flag,
