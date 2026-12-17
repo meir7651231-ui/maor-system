@@ -5,8 +5,6 @@
 (ב) ערבוב אחוז+סכום מעל החוב: «שילמתי 50% ו-700» (=1,300) ⇒ partial במקום overpaid_claim (מנגד «50% ו-600» ⇒ מלא).
 בקרות: «חצי בביט וחצי במזומן» ⇒ fraction_split; «600 בביט ו-600 בצ'ק שחזר» ⇒ paid_part_failed; «חצי ו-600» ⇒ מלא.
 """
-import pytest
-
 from app.conversation import respond
 from evals.harness import build_ctx
 
@@ -15,13 +13,11 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKK: «וחצי ממנו חזר» ⇒ fraction_split מלא")
 def test_failed_half_not_full():
     d = _d("שילמתי חצי וחצי ממנו חזר")
     assert "fraction_split" not in d.tags, d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKK: «50% ו-700» ⇒ partial במקום יתר")
 def test_mixed_over_flagged():
     assert "overpaid_claim" in _d("שילמתי 50% ו-700").tags
 
@@ -38,7 +34,6 @@ def test_control_half_and_amount():
     assert "partial" not in _d("שילמתי חצי ו-600").tags
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKK: מקצה לקצה — «עצרנו את התזכורות» על חצי שחזר")
 def test_end_to_end_failed_half(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי חצי וחצי ממנו חזר")

@@ -3627,13 +3627,23 @@ def _share_value_853(m, total_agorot: int) -> Fraction | None:
     return None
 
 
-def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
-    """(ציטוט החלוקה, הטקסט כשהחלקים ממוסכים) כשחלקים צמודים לפועל התשלום מסתכמים בדיוק למלוא החוב; אחרת ('', t).
+# מנהל 855 (מבקר 640 · KKKKKKKKKKKKKKK): (א) «שילמתי חצי וחצי ממנו חזר» — החלוקה הסתכמה למלוא החוב אף שהלקוח כתב שחלק
+# חזר / נדחה / נכשל ⇒ «עצרנו את התזכורות». עכשיו: פועל כישלון באותו משפט ⇒ לא טענה מלאה; נשאר חלקי + תג
+# paid_part_failed והערה בכרטיס. (ב) «שילמתי 50% ו-700» (1,300 על חוב 1,200) נשאר «חלק מהסכום». עכשיו: חלוקה שיש בה
+# סכום בשקלים ומסתכמת **מעל** החוב ⇒ overpaid_claim עם הסכום המחושב. חלוקה של שברים בלבד מעל החוב («חצי וחצי וחצי»)
+# נשארת חלקית כמו ב-853 — אין בה סכום שנאמר.
+_SHARE_FAILED_855_RX = _ci(r"(?<![\w])(?:" + _PAID_FAIL_VERB_848 + r"|(?:ש|ו)?(?:חזרו|הוחזרו|נדחו|נכשלו|בוטלו|סורבו)(?![\w]))")
+
+
+def _share_scan_855(t: str, total_agorot: int = 0) -> tuple[str, str, str, int]:
+    """(סוג, ציטוט החלוקה, הטקסט כשהחלקים ממוסכים, סכום באגורות). סוג: 'full' — החלקים מסתכמים בדיוק למלוא החוב;
+    'failed' — מסתכמים למלוא החוב אבל נכתב שחלק חזר / נכשל; 'over' — יש סכום בשקלים והחלקים מעל החוב; '' — אין חלוקה.
     חלוקה שכולה אחוזים נשארת אצל _percent_scan_852; סכום בשקלים נספר רק כחלק שאינו הראשון ורק כשהחוב ידוע."""
+    none = ("", "", t, 0)
     n = t.translate(_FINALS)
     m = _SHARE_FIRST_853_RX.search(n)
     if not m or m.group("amt"):
-        return "", t
+        return none
     ms = [m]
     while True:
         more = _SHARE_MORE_853_RX.match(n, ms[-1].end())
@@ -3641,19 +3651,36 @@ def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
             break
         ms.append(more)
     if len(ms) < 2 or all(x.group("pc") for x in ms):
-        return "", t
+        return none
     vals = [_share_value_853(x, total_agorot) for x in ms]
-    if None in vals or sum(vals) != 1:
-        return "", t
+    if None in vals:
+        return none
+    over = sum(vals) > 1 and any(x.group("amt") for x in ms)
+    if sum(vals) != 1 and not over:
+        return none
     start = min(m.start(k) for k in ("f12", "f13", "f23", "f14", "f34", "pc") if m.group(k))
     end = ms[-1].end()
     stop = re.search(r"[.!\n]", n[end:])
     clause_end = end + (stop.start() if stop else len(n) - end)
-    if _SHARE_BLOCK_853_RX.search(n[start:clause_end]) or _PCT_SPLIT_BLOCK_852_RX.search(n[start:clause_end]):
-        return "", t
+    clause = n[start:clause_end]
+    failed = bool(_SHARE_FAILED_855_RX.search(clause))
+    # «לא חזר» / «לא נדחה» נחסמים כאן (שלילה) ⇒ לא 'failed' ולא 'full' — נשאר חלקי בלי תג, כמו ב-853
+    if _SHARE_BLOCK_853_RX.search(clause) or _PCT_SPLIT_BLOCK_852_RX.search(clause):
+        return none
     # הטקסט מגיע לכאן אחרי קיפול אותיות סופיות («במזומנ») ⇒ מחזירים אותן לציטוט שבכרטיס
-    quote = _UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], " ".join(t[start:clause_end].split()))
-    return _clip(quote, 60), t[:start] + " " * (end - start) + t[end:]
+    quote = _clip(_UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], " ".join(t[start:clause_end].split())), 60)
+    if failed:
+        return ("" if over else "failed"), quote, t, 0
+    masked = t[:start] + " " * (end - start) + t[end:]
+    if over:
+        return "over", quote, masked, int(round(sum(vals) * total_agorot))
+    return "full", quote, masked, total_agorot
+
+
+def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
+    """(ציטוט החלוקה, הטקסט כשהחלקים ממוסכים) כשחלקים צמודים לפועל התשלום מסתכמים בדיוק למלוא החוב; אחרת ('', t)."""
+    kind, quote, masked, _ = _share_scan_855(t, total_agorot)
+    return (quote, masked) if kind == "full" else ("", t)
 
 
 # מנהל 854 (שארית 851 / 852): «שילמתי 0» / «שילמתי אפס» / «שילמתי כלום» / «paid nothing» (בלי אחוז) נשארו טענת תשלום
@@ -7719,7 +7746,8 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
                     d.owner_summary or "", "⚠️ לפי ההודעה חלק מהתשלום לא עבר (צ'ק שחזר / כרטיס שנדחה / העברה שלא "
                                            "יצאה) — החלק הזה לא נספר."),
                 owner_actions=d.owner_actions + ("לברר מול הלקוח/ה תשלום חלופי לחלק שלא עבר",))
-        if failed == 1 and not d.secondary:
+        # מנהל 855: חלוקת שברים שחלק ממנה חזר («חצי בביט וחצי בצ'ק שחזר») כבר סומנה חלקית — לא «התשלום נכשל» כולו
+        if failed == 1 and not d.secondary and PAID_PART_FAILED_TAG not in d.tags:
             base = respond(_PF_CANONICAL, ctx)
             if base.intent is Intent.HOW_TO_PAY:
                 return _payment_failure_card(
@@ -8115,8 +8143,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
         t_inv_851 = t_amt
         # מנהל 853 (מבקר 639): «חצי בביט וחצי במזומן» / «שליש ושני שליש» / «50% ו-600» — חלקים שמסתכמים למלוא החוב
-        _split_853, t_amt = _fraction_split_853(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
-        t_part_853 = t_amt if _split_853 else t   # מילות החלקיות שבתוך החלוקה («חצי») כבר אינן סימן לתשלום חלקי
+        # מנהל 855 (מבקר 640): חלוקה שחלק ממנה חזר ⇒ לא מלאה (failed); חלוקה עם סכום מעל החוב ⇒ over
+        _kind_855, _quote_855, _masked_855, _over_855 = _share_scan_855(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
+        _split_853 = _quote_855 if _kind_855 == "full" else ""
+        if _kind_855 in ("full", "over"):
+            t_amt = _masked_855
+        t_part_853 = t_amt if _kind_855 in ("full", "over") else t   # מילות החלקיות שבתוך החלוקה («חצי») כבר אינן סימן לתשלום חלקי
         if _split_853:
             tags.append(FRACTION_SPLIT_TAG)
         _pct_850, _frac_850, t_amt, _parts_852 = _percent_scan_852(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
@@ -8125,6 +8157,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
+        if _kind_855 == "over":
+            paid, pcur = (_over_855, ctx.currency) if paid is None else (None, pcur)   # סכום נוסף מחוץ לחלוקה ⇒ לא מנחשים
         # מנהל 849 (מבקר 635): עודף שכבר הוחזר מנוכה מהסכום שנאמר — הנטו הוא מה שמושווה לחוב.
         _said_849, _change_849 = paid, 0
         if paid is not None and not ctx.mixed_currency and pcur == ctx.currency:
@@ -8264,7 +8298,15 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary += f" (הזכיר/ה «{_other_851}» — אחוז, לא סכום ששולם; לבדוק אם סוכם דבר כזה.)"
         if _split_853 and summary and "partial" not in tags:
             summary += f" (תיאר/ה חלוקה: «{_split_853}» — יחד מלוא החוב.)"
+        if _kind_855 == "over" and summary and "overpaid_claim" in tags:
+            summary += f" (תיאר/ה חלוקה: «{_quote_855}» — יחד יותר מהחוב.)"
+        if _kind_855 == "failed" and summary:
+            tags.append(PAID_PART_FAILED_TAG)
+            summary += (f" ⚠️ תיאר/ה חלוקה «{_quote_855}» וכתב/ה שחלק ממנה חזר / לא עבר — לא נספר כתשלום מלא; "
+                        f"התשובה ללקוח מדברת על חלק מהסכום בלבד.")
+            actions.append("לברר מול הלקוח/ה איזה חלק חזר ותשלום חלופי עבורו")
         if _change_849 and _said_849 is not None and summary:
+
             tags.append(CHANGE_DEDUCTED_TAG)
             summary += (f" (נקב/ה בסכום {fmt_amount(_said_849, pcur)} וציין/ה שקיבל/ה בחזרה עודף "
                         f"{fmt_amount(_change_849, pcur)} — נטו {fmt_amount(paid, pcur)}.)")
