@@ -3683,6 +3683,70 @@ def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
     return (quote, masked) if kind == "full" else ("", t)
 
 
+# מנהל 856 (מבקר 641 LLLLLLLLLLLLLLL): ספירת תשלומים אינה סכום. «שילמתי 2 מתוך 3 תשלומים» נקרא כ-2 ₪ («חלק מהסכום
+# (2 ₪)»), ו«שילמתי את התשלום הראשון» / «תשלום אחד» (בלי הסדר רשום) נספר כטענת תשלום מלאה ⇒ «עצרנו את התזכורות».
+# עכשיו: «N מתוך M (תשלומים)» ⇒ המספרים ממוסכים מקריאת הסכום, N<M ⇒ חלקי; תשלום לפי סדר (ראשון…שישי, first…fourth)
+# או «תשלום אחד» ⇒ חלקי. במכוון לא: «בתשלום אחד» / «in one payment» (אופן תשלום), «התשלום האחרון», «כל התשלומים»,
+# «שני תשלומים» בלי «מתוך», וסכום שנאמר ומכסה את החוב («תשלום אחד של 1200»).
+INSTALLMENT_COUNT_TAG = "installment_count_claim"
+_CNT_N_856 = {"אחד": 1, "אחת": 1, "שניימ": 2, "שני": 2, "שתיימ": 2, "שתי": 2, "שלושה": 3, "שלוש": 3, "ארבעה": 4, "ארבע": 4,
+              "חמישה": 5, "חמש": 5, "שישה": 6, "שש": 6, "שבעה": 7, "שבע": 7, "שמונה": 8, "תשעה": 9, "תשע": 9,
+              "עשרה": 10, "עשר": 10, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+              "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+_CNT_856 = r"(\d{1,2}|" + "|".join(sorted(_CNT_N_856, key=len, reverse=True)) + r")"
+_CNT_NOUN_856 = r"(?:ה?תשלומימ|payments|installments|instalments)"
+_CNT_OF_856 = r"(?:מתוכ|out\s+of|of)\s+(?:ה-?\s*|the\s+|my\s+)?"
+_CNT_OF_M_856_RX = _ci(
+    r"(?<![\w.,₪$€])(?:(?P<pre>ה?תשלומ|payment|installment|instalment)\s+(?:מס(?:פר)?'?\s*|number\s+|#\s*)?)?"
+    + _CNT_856.replace("(", "(?P<a>", 1) + r"(?![\d.,]*\d)(?!\s*(?:₪|\$|€|ש\"ח|ש״ח|שח|שקל|nis|ils))\s+(?P<mid>" + _CNT_NOUN_856 + r"\s+)?" + _CNT_OF_856
+    + _CNT_856.replace("(", "(?P<b>", 1) + r"(?![\d.,]*\d)(?![\w])(?!\s*(?:₪|\$|€|ש\"ח|ש״ח|שח|שקל|nis|ils))(?P<post>\s+" + _CNT_NOUN_856 + r")?", re.I)
+_CNT_ORD_856_RX = _ci(
+    r"(?<![\w])ה?תשלומ\s+ה?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(?:\s+מתוכ\s+ה?-?\s*" + _CNT_856 + r"(?![\w]))?"
+    r"|\b(?<!in\s)(?:first|second|third|fourth|1st|2nd|3rd|4th)\s+(?:payment|installment|instalment)\b", re.I)
+_CNT_ONE_856_RX = _ci(
+    r"(?<![\w])תשלומ\s+(?:אחד|1)(?![\w\d])(?!\s*(?:₪|ש\"ח|ש״ח|שח|שקל))|(?<![\w])אחד\s+(?:מה|מתוכ\s+ה|ה)תשלומימ(?![\w])"
+    r"|\b(?<!in\s)(?<!in\sjust\s)(?:one|1|a\s+single)\s+(?:payment|installment|instalment)\b(?!\s+of\s+[₪$€\d])"
+    r"|\bone\s+of\s+(?:the|my)\s+(?:payments|installments|instalments)\b", re.I)
+
+
+def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str]:
+    """(סוג, ההודעה עם הספירה ממוסכת, ציטוט). סוג: 'some' = חלק מהתשלומים, 'all' = N מתוך N, '' = אין ספירה."""
+    n = t.translate(_FINALS)
+    if len(n) != len(t):
+        return "", t, ""
+
+    def num(w: str) -> int:
+        return int(w) if w.isdigit() else _CNT_N_856.get(w.lower(), 0)
+
+    def cut(m: re.Match[str]) -> tuple[str, str]:
+        # ממסכים רק את הספרות שבספירה (לא את המילים) — כדי שסכום שנאמר אחריה («…, 400») ימשיך להיקרא כרגיל
+        span = re.sub(r"\d", " ", t[m.start():m.end()])
+        quote = _UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], " ".join(t[m.start():m.end()].split()))
+        return t[:m.start()] + span + t[m.end():], _clip(quote, 60)
+
+    for m in _CNT_OF_M_856_RX.finditer(n):
+        a, b = num(m.group("a")), num(m.group("b"))
+        noun = bool(m.group("pre") or m.group("mid") or m.group("post"))
+        # בלי המילה «תשלומים»: רק ספרות קטנות שאינן יכולות להיות סכום-מתוך-החוב («שילמתי 2 מתוך 3»)
+        bare = (m.group("a").isdigit() and m.group("b").isdigit() and b <= 12 and (not total_agorot or total_agorot > b * 100))
+        if not a or not b or a > b or b > 36 or not (noun or bare):
+            continue
+        masked, quote = cut(m)
+        return ("all" if a == b and not m.group("pre") else "some"), masked, quote
+    m = _CNT_ORD_856_RX.search(n) or _CNT_ONE_856_RX.search(n)
+    if not m or re.search(r"(?:^|[\s,.])(?:ב|in\s+|in\s+just\s+)$", n[:m.start()], re.I):
+        return "", t, ""
+    masked, quote = cut(m)
+    # סכום שנאמר ומכסה את החוב («תשלום אחד של 1200») ⇒ לא חלקי; סכום קטן יותר ממילא חלקי לפי הסכום
+    for x in re.finditer(r"(?<![\d.,])\d[\d,]*(?:\.\d+)?", masked):
+        try:
+            if total_agorot and float(x.group().replace(",", "")) * 100 >= total_agorot:
+                return "", t, ""
+        except ValueError:
+            pass
+    return "some", masked, quote
+
+
 # מנהל 854 (שארית 851 / 852): «שילמתי 0» / «שילמתי אפס» / «שילמתי כלום» / «paid nothing» (בלי אחוז) נשארו טענת תשלום
 # מלאה — הלקוח שכתב שלא שילם דבר קיבל «תודה… עצרנו את התזכורות» + השהיה. עכשיו, כמו 0%: לא טענת תשלום, בלי תשובה
 # ובלי השהיה; כרטיס לבעל העסק (zero_amount_claim). רק כשהאפס צמוד לפועל התשלום ואחריו סוף / פיסוק / מילת המשך מוכרת
@@ -8142,6 +8206,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
         t_inv_851 = t_amt
+        # מנהל 856 (מבקר 641): ספירת תשלומים («2 מתוך 3 תשלומים», «התשלום הראשון», «תשלום אחד») אינה סכום ואינה תשלום מלא
+        _cnt_856, _t_cnt_856, _cnt_quote_856 = _installment_count_856(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
+        _plan_856 = bool(ctx.plan_approved and ctx.offered_plan)
+        if _cnt_856 and not (_plan_856 and not _CNT_OF_M_856_RX.search(_cnt_quote_856.translate(_FINALS))):
+            t_amt = _t_cnt_856
+        else:
+            _cnt_856 = ""
         # מנהל 853 (מבקר 639): «חצי בביט וחצי במזומן» / «שליש ושני שליש» / «50% ו-600» — חלקים שמסתכמים למלוא החוב
         # מנהל 855 (מבקר 640): חלוקה שחלק ממנה חזר ⇒ לא מלאה (failed); חלוקה עם סכום מעל החוב ⇒ over
         _kind_855, _quote_855, _masked_855, _over_855 = _share_scan_855(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
@@ -8179,7 +8250,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
-        partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or (bool(hedged) and paid is None) or (
+        partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
@@ -8292,6 +8363,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
+        if _cnt_856 and summary:
+            tags.append(INSTALLMENT_COUNT_TAG)
+            summary += (f" (כתב/ה «{_cnt_quote_856}» — ספירת תשלומים, לא סכום"
+                        + ("" if _plan_856 else "; לא רשום הסדר תשלומים במערכת — לבדוק מה סוכם") + ".)")
         _other_851 = _percent_other_851(t_inv_851)
         if _other_851 and summary:
             tags.append(PERCENT_OTHER_TAG)

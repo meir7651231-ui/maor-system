@@ -16,12 +16,10 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLL: «2 מתוך 3 תשלומים» ⇒ 2 ₪")
 def test_count_not_amount():
     assert _d("שילמתי 2 מתוך 3 תשלומים").paid_agorot != 200
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLL: תשלום ראשון ⇒ טענה מלאה")
 @pytest.mark.parametrize("text", [
     "שילמתי את התשלום הראשון", "שילמתי את התשלום הראשון מתוך שלושה", "שילמתי תשלום אחד",
 ])
@@ -42,7 +40,6 @@ def test_control_all_installments():
     assert "partial" not in _d("שילמתי את כל התשלומים").tags
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLL: מקצה לקצה — «חלק מהסכום (2 ₪)»")
 def test_end_to_end_count(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 2 מתוך 3 תשלומים")
