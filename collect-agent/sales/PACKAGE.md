@@ -68,7 +68,7 @@
 | "עד 3 תזכורות לחשבונית, ואז גבי עוצר ושואל אותך" | `tests/test_qa_round2.py::test_max_three_reminders_then_stop_and_notify_owner` |
 | "לא בשבת ולא בחג" | `tests/test_units.py::test_next_allowed_skips_shabbat` |
 | "רק בשעות סבירות (08:00–20:00), ולא בשישי אחר הצהריים" | `tests/test_qa_round2.py::test_send_window_0800_2000` |
-| "בכל הודעה יש ללקוח אפשרות הסרה, והיא נכבדת מיד, בכל הערוצים" | `tests/test_legal_requirements.py::test_r3_opt_out_blocks_all_channels_forever` |
+| "בכל הודעה יש ללקוח אפשרות הסרה, והיא נכבדת מיד, ב-SMS ובמייל" | `tests/test_legal_requirements.py::test_r3_opt_out_blocks_all_channels_forever` |
 | "לקוח אמר לך, בטלפון או בכל דרך אחרת, 'אל תפנו אליי'? מסמנים הסרה, וכל התזכורות האוטומטיות נעצרות בכל הערוצים. גבי לא שולח לו אפילו הודעת אישור" | `tests/test_legal_dont_contact_ticket.py::test_owner_ticket_opt_out_full_stop_and_silent` |
 | "לקוח כתב 'מעדיף שלא תפנו'? גבי עוצר הכול ומעביר אליך. רק אתה יכול לחדש, לא עובד ולא מעצמו" | `tests/test_legal_soft_no_contact_resume.py::test_staff_cannot_resume_soft_no_contact` |
 | "רק ללקוחות קיימים, על חשבוניות שלך" | `tests/test_promise_lists.py::test_every_promise_is_mapped_and_true_in_code` |
