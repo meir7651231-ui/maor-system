@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTT: תקלת ביט/פייבוקס ⇒ DISPUTE «חולק/ת על החוב»")
 @pytest.mark.parametrize("text", ["ביט לא עובד לי", "הפייבוקס לא עובד", "ביט לא עובד לי, איך עוד אפשר לשלם?"])
 def test_payment_app_broken_not_dispute(text):
     assert _d(text).intent != Intent.DISPUTE
@@ -31,7 +30,6 @@ def test_control_real_dispute():
     assert _d("החוב לא נכון, לא הזמנתי כלום").intent == Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTT: מקצה לקצה — כרטיס «חולק/ת על החוב» על תקלת ביט")
 def test_end_to_end_bit_broken(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "ביט לא עובד לי")
