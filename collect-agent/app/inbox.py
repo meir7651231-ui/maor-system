@@ -307,7 +307,9 @@ OWNER_INBOX_SQL = ("SELECT m.*, COALESCE(c.opted_out=0 AND (c.paused_reason='sof
                    "OR c.paused_reason LIKE 'soft_no_contact:%'), 0) _stop "
                    "FROM messages m LEFT JOIN customers c ON c.id=m.customer_id "
                    "WHERE m.needs_owner=1 ORDER BY m.id DESC")
-assert _STOP_CONTACT_TAGS == ("soft_no_contact",)
+# מנהל 860: היה assert ⇒ bandit B101 (שער test_bandit_clean_like_ci אדום); בדיקה מפורשת גם לא נמחקת ב-`python -O`
+if _STOP_CONTACT_TAGS != ("soft_no_contact",):
+    raise RuntimeError("OWNER_INBOX_SQL נכתב ל-soft_no_contact בלבד — לעדכן את השאילתה יחד עם _STOP_CONTACT_TAGS")
 
 
 def _card_tags(r) -> list[str]:
