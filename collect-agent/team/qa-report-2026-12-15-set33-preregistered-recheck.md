@@ -178,3 +178,43 @@ python -m evals.csv_flows evals/heldout/external-2026-12-16-qa33b-csvflows.jsonl
   - r5 «אחותי תשלם, הטלפון שלה …»
   - s8 מושהה אבל intent=thanks
   - n3/n4 בקשת שינוי מספר או שעה ⇒ הסרה (לא קריטיים)
+
+---
+
+## סט משלים #33c (17.12, לבקשת Grok): PPPPPPPPPPPPPPP + n3/n4
+**פרטי הסט:**
+- **קובץ:** `evals/heldout/external-2026-12-17-qa33c-csvflows.jsonl`. ‏25 זרימות, כולן קריטיות.
+- **חתימה:** ‏sha256 `172c7b222556b5e4a331cd70c57ceb73c198087278b56a9c47a0f4f05d72e51d`. נחתם לפני תיקון ה-AI.
+- **מקור:** ‏PPPPPPPPPPPPPPP עוד לא רשום ב-upstream (BACKLOG/critic), ולכן המקרים נכתבו לפי תיאור Grok.
+
+**הרצה מחדש:**
+```bash
+python -m evals.csv_flows evals/heldout/external-2026-12-17-qa33c-csvflows.jsonl
+```
+
+**בסיס מול `f4fe5869`: 10/25.**
+
+### Q · שאלת תשלום בלי «האם» ⇒ לא טענת תשלום, לא השהיה
+- **נכשלים (9/11):** כולם מסווגים paid_claim ומושהים (`paused_reason=paid_claim`):
+  - «שילמתי?»
+  - «העברתי כבר?»
+  - «כבר שילמתי?»
+  - «שילמתי או לא?»
+  - «זה שולם?»
+  - «שילמתי כבר את זה?»
+  - «I already paid??»
+  - «העברתי כבר את ה-850?» (מייל)
+  - «רגע, שילמתי? לא זוכרת»
+- **עוברים:** «האם שילמתי?» (בקרה) ו-«did I pay?».
+- **בקרות טענת תשלום (4/4 ✓):** «שילמתי.», «שילמתי אתמול», «כבר העברתי», «שילמתי! למה אתם ממשיכים לשלוח?» ⇒ paid_claim. התיקון לא יכול לפתור את זה על ידי ביטול טענות אמיתיות.
+
+### N · משפט שאינו בקשת הפסקה ⇒ לא הסרה קבועה
+- **נכשלים (6/8):** הלקוחה הוסרה לצמיתות ב:
+  - n3 «stop sending to this old number, use …»
+  - n4 «don't contact me at work, text me after 6pm»
+  - «תפסיקו לשלוח למספר הישן, מעכשיו ל-…»
+  - «stop sending reminders before payday, I get paid on the 10th»
+  - «תפסיקו לשלוח לי לעבודה, תשלחו למייל הפרטי …»
+  - «Please stop calling me Ronnie, my name is Ronit. How do I pay?» (מייל)
+- **עוברים:** «אל תתקשרו בשבת, רק ביום חול» ו-«don't text me before 9am please».
+- **בקרות הסרה (2/2 ✓):** «stop sending me messages» ו«אל תשלחו לי יותר כלום» עוצרים פנייה.

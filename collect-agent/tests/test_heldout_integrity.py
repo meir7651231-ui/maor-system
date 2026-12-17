@@ -111,6 +111,9 @@ SEALED = {
     # משלים ל-#33 (נחתם מראש): q32-a-noheader + MMMMMMMMMMMMMM (חתימות מייל / שורות סודיות)
     "external-2026-12-16-qa33b-csvflows.jsonl": ("גבי בדיקות", "(this)",
                                                  "4bf353f6516b03b75ea6667e7e94bff96c4f9da78b5503b6882e972b6540d536"),
+    # משלים ל-#33 (נחתם מראש): PPPPPPPPPPPPPPP (שאלת תשלום בלי «האם») + n3/n4 (לא-סירוב ⇒ לא הסרה)
+    "external-2026-12-17-qa33c-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                 "172c7b222556b5e4a331cd70c57ceb73c198087278b56a9c47a0f4f05d72e51d"),
 }
 
 
