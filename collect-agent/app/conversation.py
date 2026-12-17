@@ -3435,6 +3435,28 @@ _PAID_DAYNAMES_FUTURE_BEFORE_844_RX = _ci(
 _PAID_DAYNAMES_FUTURE_AFTER_844_RX = _ci(
     r"\s*(?:הבא|הבאה|הקרוב|הקרובה|הזה\s+אשלמ|next|coming|אשלמ|נשלמ|אעביר|נעביר|אשלח|אסדר|i'?ll|we'?ll|will)(?![\w])", re.I)
 
+# מנהל 846 (מבקר 632 CCCCCCCCCCCCCCC): 844 סיכם רק ימים / «אתמול-היום». חלוקה לפי אמצעי תשלום («600 בביט ו-600 בהעברה»),
+# שעה («בבוקר … בערב»), תאריך («ב-1.12 … ב-1.1») או עבר יחסי («לפני שבוע … היום») נשארה partial 600 והלקוח קיבל
+# «חלק מהסכום» על תשלום מלא. עכשיו: שני סכומים (≥ 10) שכל אחד מלווה במאפיין כזה מסוכמים — עם אותם שומרי עתיד של 844,
+# ובנוסף «דחוי» (צ'ק דחוי אינו כסף שהתקבל).
+_PAID_METHOD_846 = (r"(?:(?:ב-?\s?|דרכ\s+|by\s+|via\s+|in\s+|with\s+)?"
+                    r"(?:ביט|bit|פיי\s?בוקס|paybox|פייפאל|paypal|העברה(?:\s+בנקאית)?|מזומנ|cash|צ['׳’]?ק|שיק|המחאה|check|cheque"
+                    r"|אשראי|כרטיס(?:\s+אשראי)?|credit(?:\s+card)?|card|(?:bank\s+)?transfer|אפליקציה))")
+_PAID_TOD_846 = (r"(?:בבוקר|בצהריימ|אחר\s+הצהריימ|אחה[\"״]צ|בערב|בלילה|in\s+the\s+(?:morning|afternoon|evening)|at\s+night)")
+_PAID_DATE_846 = r"(?:(?:ב-?\s?|on\s+)\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?![\d./]))"
+_PAID_AGO_846 = (r"(?:לפני\s+(?:שבועיימ|שבוע|יומיימ|חודשיימ|חודש|שעתיימ|שעה|כמה\s+ימימ|\d{1,2}\s+(?:ימימ|שבועות|חודשימ))"
+                 r"|(?:a|an|one|two|three|a\s+few|\d{1,2})\s+(?:hours?|days?|weeks?|months?)\s+ago|last\s+month)")
+_PAID_QUAL_846 = (r"(?:" + _PAID_WHEN_844 + r"|" + _PAID_METHOD_846 + r"|" + _PAID_TOD_846 + r"|" + _PAID_DATE_846
+                  + r"|" + _PAID_AGO_846 + r")")
+_PAID_QUALS_846 = _PAID_QUAL_846 + r"(?:\s+" + _PAID_QUAL_846 + r")?"
+_PAID_TWO_QUALIFIED_846_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+" + _PAID_QUALS_846
+                                 + r"\s*,?\s+(?:ו-?|and\s+)\s*" + _PAID_NUMTOK + r"(?![\d.,]*\d)\s*(?:₪|ש[\"״]?ח|שקל\w*)?\s+"
+                                 + _PAID_QUALS_846 + r"(?![\w])", re.I)
+_PAID_POSTDATED_AFTER_846_RX = _ci(
+    r"\s*,?\s*(?:דחוי\w*|מעותד\w*|post-?\s?dated|מחר|מחרתיימ|בשבוע\s+הבא|בחודש\s+הבא|שבוע\s+הבא|חודש\s+הבא|בקרוב|בהמשכ|אחר\s+ככ"
+    r"|עוד\s+לא|עדיינ\s+לא|טרמ|נשאר\w*|נותר\w*|tomorrow|later|soon|not\s+yet|still|remaining|left|is\s+left)(?![\w])", re.I)
+
+
 
 def _paid_compound(t: str) -> int | None:
     t = t.translate(_FINALS)
@@ -3464,6 +3486,12 @@ def _paid_compound(t: str) -> int | None:
     if (m and n(m.group(1)) >= 10 and n(m.group(2)) >= 10
             and not _PAID_DAYNAMES_FUTURE_BEFORE_844_RX.search(t[:m.start()])
             and not _PAID_DAYNAMES_FUTURE_AFTER_844_RX.match(t, m.end())):
+        return (n(m.group(1)) + n(m.group(2))) * 100
+    m = _PAID_TWO_QUALIFIED_846_RX.search(t)   # מנהל 846 (מבקר 632): «600 בביט ו-600 בהעברה», «600 ב-1.12 ו-600 ב-1.1»
+    if (m and n(m.group(1)) >= 10 and n(m.group(2)) >= 10
+            and not _PAID_DAYNAMES_FUTURE_BEFORE_844_RX.search(t[:m.start()])
+            and not _PAID_DAYNAMES_FUTURE_AFTER_844_RX.match(t, m.end())
+            and not _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())):
         return (n(m.group(1)) + n(m.group(2))) * 100
     return None
 

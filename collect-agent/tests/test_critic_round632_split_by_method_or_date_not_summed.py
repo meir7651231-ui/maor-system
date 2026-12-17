@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCC: חלוקה לפי אמצעי/שעה/תאריך ⇒ partial 600")
 @pytest.mark.parametrize("text", SPLITS)
 def test_split_summed(text):
     d = _d(text)
@@ -43,7 +42,6 @@ def test_control_twice_over():
     assert "overpaid_claim" in _d("שילמתי פעמיים 700").tags
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCC: מקצה לקצה — הלקוח מקבל «חלק מהסכום»")
 def test_end_to_end_method_split(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 בביט ו-600 בהעברה")
