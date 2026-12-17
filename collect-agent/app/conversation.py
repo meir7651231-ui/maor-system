@@ -3480,6 +3480,44 @@ _PAID_AGAIN_AFTER_848_RX = _ci(r"(?<![\w])(?:ו|אז\s+|ש)?(?:שילמתי|שי
 _PAID_AMOUNTS_848_RX = re.compile(r"(?<![\d.,/])" + _PAID_NUMTOK + r"(?![\d.,/]*\d)")
 
 
+# מנהל 849 (מבקר 635 FFFFFFFFFFFFFFF): עודף שהוחזר — «שילמתי 1300 וקיבלתי עודף 100», «…והחזירו לי 100»,
+# «…קיבלתי 100 בחזרה», «got 100 back in change» — לא נוכה, ותשלום נטו מדויק קיבל overpaid_claim וכרטיס «ייתכן תשלום-יתר».
+# עכשיו: העודף מנוכה מהסכום שנאמר (תג change_deducted + הערה בכרטיס). עודף שעוד לא הוחזר («עוד לא קיבלתי עודף»,
+# «מגיע לי עודף», «תחזירו לי 100») אינו מנוכה — שם אות תשלום-היתר נשאר.
+CHANGE_DEDUCTED_TAG = "change_deducted"
+_CHANGE_CUR_849 = r"(?:\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils|shekels?))?"
+_CHANGE_NEG_849 = (r"(?:(?<![\w])(?:לא|טרמ|בלי|אל|שלא|ולא|אבל\s+לא|מתי|האמ|למה|אמ)\s+(?:(?:עוד|עדיינ|כבר|אפ\s+פעמ|באמת)\s+)?"
+                   r"|\b(?:not|never|no|did\s*n'?t|did\s+not|have\s*n'?t|has\s*n'?t|have\s+not|still\s+have\s*n'?t|without|if|when)\s+"
+                   r"(?:(?:yet|ever|even|i|we|they)\s+)*)$")
+_CHANGE_RETURNED_849_RX = _ci(
+    r"(?<![\w])ו?(?:(?P<got>קיבלתי|קיבלנו|קבלתי|קבלנו|נתנו\s+לי|נתנו\s+לנו)|(?P<ret>החזירו|החזיר|החזירה|החזרתמ|החזרת|הוחזר|הוחזרו))"
+    r"(?:\s+(?:לי|לנו|ממכמ|ממכ|מכמ|בחזרה|חזרה))*"
+    r"(?:\s+(?P<pre>עודפ)(?:\s+של)?)?\s+" + _PAID_NUMTOK + r"(?![\d.,/]*\d)" + _CHANGE_CUR_849
+    + r"(?:\s+(?P<post>עודפ|בחזרה|חזרה))?(?![\w])"
+    r"|\b(?:i\s+|we\s+)?(?:got|received|was\s+given|were\s+given|they\s+gave\s+(?:me|us)|you\s+gave\s+(?:me|us)|was\s+refunded)\s+"
+    r"(?:(?:back|my|our)\s+)?(?:(?P<epre>change\s+of|a\s+refund\s+of)\s+)?(?:₪|nis\s+|ils\s+)?" + _PAID_NUMTOK
+    + r"(?![\d.,/]*\d)" + _CHANGE_CUR_849 + r"(?:\s+(?P<epost>back(?:\s+(?:in|as)\s+change)?|(?:in|as)\s+change|change))?(?![\w])", re.I)
+
+
+def _change_returned_849(t: str) -> int:
+    """העודף (באגורות) שהלקוח אומר שכבר הוחזר לו; 0 כשאין, כשהוא שלילי / עתידי / שאלה, או כשיש יותר מאזכור אחד."""
+    t = t.translate(_FINALS)
+    found = []
+    for m in _CHANGE_RETURNED_849_RX.finditer(t):
+        nums = [g for g in m.groups() if g and g[0].isdigit()]
+        heb = m.group("got") or m.group("ret")
+        if heb and not (m.group("ret") or m.group("pre") or m.group("post")):
+            continue   # «קיבלתי 100» בלי «עודף / בחזרה» — לא עודף
+        if not heb and not (m.group("epre") or m.group("epost")):
+            continue
+        if re.search(_CHANGE_NEG_849, t[:m.start()], re.I):
+            continue
+        if not nums:
+            continue
+        found.append(int(nums[0].replace(",", "")) * 100)
+    return found[0] if len(found) == 1 else 0
+
+
 def _paid_method_failed_848(t: str) -> int:
     """0 = אין אמצעי תשלום שנכשל; 1 = תשלום יחיד שנכשל; 2 = חלק מחלוקה (שני סכומים ומעלה) נכשל."""
     t = t.translate(_FINALS)
@@ -7885,6 +7923,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
+        # מנהל 849 (מבקר 635): עודף שכבר הוחזר מנוכה מהסכום שנאמר — הנטו הוא מה שמושווה לחוב.
+        _said_849, _change_849 = paid, 0
+        if paid is not None and not ctx.mixed_currency and pcur == ctx.currency:
+            _change_849 = _change_returned_849(t_amt)
+            if 0 < _change_849 < paid:
+                paid -= _change_849
+            else:
+                _change_849 = 0
         # לולאה 18.11 (בעקבות מנהל 279, מלכודות _PAY_ALL): «הכל מלבד 300», «כמעט הכל», «everything except 200»,
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
@@ -7992,6 +8038,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
+        if _change_849 and _said_849 is not None and summary:
+            tags.append(CHANGE_DEDUCTED_TAG)
+            summary += (f" (נקב/ה בסכום {fmt_amount(_said_849, pcur)} וציין/ה שקיבל/ה בחזרה עודף "
+                        f"{fmt_amount(_change_849, pcur)} — נטו {fmt_amount(paid, pcur)}.)")
         actions.append("לבדוק בבנק/בסליקה כמה התקבל בפועל לפני שמסמנים בחשבונית ירוקה" if "overpaid_claim" in tags
                        else "לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה")
         if Intent.PLAN_REQUEST in allset:

@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFF: עודף שהוחזר ⇒ overpaid_claim שגוי")
 @pytest.mark.parametrize("text", CHANGE)
 def test_change_returned_is_exact(text):
     d = _d(text)
@@ -42,7 +41,6 @@ def test_control_exact():
     assert _d("שילמתי 1200").tags == ()
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFF: מקצה לקצה — כרטיס «⚠️ … ייתכן תשלום-יתר»")
 def test_end_to_end_change(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 1300 וקיבלתי עודף 100")
