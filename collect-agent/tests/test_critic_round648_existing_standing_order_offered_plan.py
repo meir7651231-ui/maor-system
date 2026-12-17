@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSS: הוראת קבע קיימת ⇒ PLAN_REQUEST + הצעת פריסה")
 @pytest.mark.parametrize("text", ["הוראת קבע אמורה לרדת", "יש לכם הוראת קבע שלי", "זה יורד בהוראת קבע",
                                   "זה ירד בהוראת קבע ב-10 לחודש"])
 def test_existing_standing_order_not_plan_request(text):
@@ -31,7 +30,6 @@ def test_control_auto_charge_no_plan():
     assert _d("החיוב יורד אוטומטית כל חודש").intent != Intent.PLAN_REQUEST
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSS: מקצה לקצה — «הצעה לפריסת» ללקוח עם הוראת קבע")
 def test_end_to_end_standing_order(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "יש לכם הוראת קבע שלי")

@@ -7189,7 +7189,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
                        drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d))
-    return _english_gate(text, ctx, _wrong_account_gate_862(text, ctx, d))
+    return _english_gate(text, ctx, _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d)))
 
 
 # מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין
@@ -8086,6 +8086,49 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         owner_summary=(f"{lead} לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",
                        "לחזור ללקוח/ה אישית: לאן הועבר הכסף, ואיך משלמים לחשבון הנכון"))
+
+
+# מנהל 864 (מבקר 648 · SSSSSSSSSSSSSSS): «הוראת קבע» ברשימת בקשות הפריסה ⇒ גם מי שמודיע שיש כבר הוראת קבע («יש
+# לכם הוראת קבע שלי», «זה יורד בהוראת קבע», «הוראת קבע אמורה לרדת») קיבל טיוטת «בשמחה. הצעה לפריסת 1,200 ₪…» ובעל
+# העסק ראה «בקשת פריסה». עכשיו: כשההודעה **מתארת הוראת קבע קיימת** וה-PLAN_REQUEST נשען רק על המילה — אין הצעת
+# פריסה ואין מענה אוטומטי; כרטיס «לבדוק את הוראת הקבע», וההשהיה (כמו בבקשת פריסה — עד שבעל העסק בודק) נשארת, עם
+# סיבה ייעודית. בקשה («אפשר בהוראת קבע?», «אני רוצה הוראת קבע», «אשלם בהוראת קבע»), «הוראת קבע» לבדה, שלילה («אין
+# לי הוראת קבע», «לא ירד בהוראת קבע») ושאלה בלי גוף ראשון («יש לכם הוראת קבע?») — כמו קודם.
+STANDING_ORDER_TAG = "standing_order_claim"
+_SO_PHRASE_864 = r"ה?הוראת ה?קבע"
+_SO_ANY_864_RX = _c(r"(?<![\w])[ובלשמכ]{0,2}" + _SO_PHRASE_864 + r"(?![\w])")
+_SO_EXISTING_864_RX = _c(
+    r"(?<![\w])ו?ש?(?:יש|קיימת|ישנה) (?:(?:לכם|לי|לנו|אצלכם|אצלי|כבר|פה|שם) ){0,3}(?:את )?" + _SO_PHRASE_864 + r"(?![\w])"
+    r"|(?<![\w])" + _SO_PHRASE_864 + r" (?:(?:שלי|שלנו|הזו|הזאת|כבר|עדיין) ){0,2}"
+    r"(?:(?:אמורה|צריכה|עומדת) ל(?:רדת|עבור|היכנס|הכנס|צאת)|יורדת|ירדה|תרד|פעילה|קיימת|בתוקף|עובדת|מסודרת)(?![\w])"
+    r"|(?<![\w])ו?ש?(?:יורד|יורדת|יורדים|ירד|ירדה|נגבה|נגבית|מחויב|מחויבת|משולם|משולמת|עובר|עוברת|יוצא|יוצאת|משלם"
+    r"|משלמת|משלמים|מחייבים|גובים|מורידים)(?: [^\s?!.,]+){0,3}? ו?ב" + _SO_PHRASE_864 + r"(?![\w])")
+_SO_REQUEST_864_RX = _c(
+    r"(?<![\w])ו?ש?(?:אפשר|ניתן|אפשרי|אפשרות|רוצה|רוצים|מבקש\w*|אשמח|נשמח|תעשו|לעשות|לפתוח|להקים|לסדר|להסדיר|לעבור"
+    r"|נעשה|אעשה|אוכל|נוכל|תוכלו|מעדיפ\w*|עדיף|חדשה|נוספת|לא|אין|בלי|ביטלתי|ביטלנו|בוטלה|אם)(?![\w])")
+_SO_FIRST_PERSON_864_RX = _c(r"(?<![\w])(?:שלי|שלנו|לי|לנו|אצלי|אני|אנחנו)(?![\w])")
+
+
+def _standing_order_gate_864(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PLAN_REQUEST or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    if not _SO_EXISTING_864_RX.search(t) or _SO_REQUEST_864_RX.search(t):
+        return d
+    if "?" in t and not _SO_FIRST_PERSON_864_RX.search(t):
+        return d            # «יש לכם הוראת קבע?» — שאלה על אפשרות, לא הודעה על הוראה קיימת
+    rest = _SO_ANY_864_RX.sub(" ", t).strip(" ,.;:!?-־")
+    if rest and respond(rest, ctx).intent is Intent.PLAN_REQUEST:
+        return d            # יש בקשת פריסה גם בלי המילה («יש הוראת קבע, ואת היתרה בתשלומים»)
+    who = summary_name(ctx.customer_name)
+    return replace(
+        d, intent=Intent.UNKNOWN, reply=None, auto_send=False, plan=(), promise_date=None, requested_date=None,
+        stop=Stop.PAUSE, pause_until=None, next_state=State.AWAITING_OWNER,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), tags=d.tags + (STANDING_ORDER_TAG,),
+        owner_summary=(f"🔁 {who} כתב/ה שיש הוראת קבע קיימת / שהתשלום יורד בהוראת קבע — זו לא בקשת פריסה, ולא הוצעה "
+                       f"פריסה. לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק אם יש ללקוח/ה הוראת קבע פעילה ומה נגבה בפועל",
+                       "לחזור ללקוח/ה אישית, ואז לחדש את התזכורות או לסגור"))
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:

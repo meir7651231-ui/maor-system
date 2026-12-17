@@ -377,6 +377,7 @@ const PAUSE_LABEL: Record<string, string> = {
   soft_no_contact: 'ביקש/ה שלא יפנו אליו/ה. רק בעל העסק מחליט: הסרה או חידוש',   // מנהל 815 (משפט 15.12 §2)
   channel_pref: 'ביקש/ה ערוץ אחר (מייל/SMS). עדכנו ערוץ ואז חדשו', foreign_language: 'כתב/ה בשפה זרה. כדאי לענות אישית',
   long_message: 'כתב/ה הודעה ארוכה שלא נקראה במלואה. קראו את כולה ואז חדשו',   // מנהל 824
+  standing_order_claim: 'כתב/ה שיש הוראת קבע קיימת. בדקו מה נגבה ואז חדשו',   // מנהל 864
 };
 /** critic סבב 155: סיבות שבהן חידוש עלול לשלוח תזכורת תשלום לקטין, לנפטר או למי שבהליך — אזהרה לפני החידוש. */
 const PROTECTIVE = new Set(['minor', 'deceased', 'insolvency', 'distress', 'sensitive', 'legal']);

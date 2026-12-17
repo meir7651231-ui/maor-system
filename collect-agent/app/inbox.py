@@ -952,7 +952,8 @@ class ConversationInbox:
             base = "legal" if lawyer else next(
                 (t for t in ("minor", "deceased", "insolvency", "soft_no_contact", "contact_redirect", "channel_pref",
                              "foreign_language",
-                             "long_message")   # מנהל 824: הודעה ארוכה שלא נקראה במלואה
+                             "long_message",   # מנהל 824: הודעה ארוכה שלא נקראה במלואה
+                             "standing_order_claim")   # מנהל 864: «יש לכם הוראת קבע שלי» — לבדוק, לא פריסה
                  if t in d.tags),
                 d.intent.value)
             reason = base + (f":until={d.pause_until.isoformat()}" if auto_release else "")
