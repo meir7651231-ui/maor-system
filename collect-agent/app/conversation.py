@@ -26,6 +26,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import Enum
+from fractions import Fraction
 from functools import cache
 from typing import Protocol
 
@@ -3583,6 +3584,76 @@ def _percent_scan_852(t: str) -> tuple[int | float | None, bool, str, int]:
 def _percent_claim_850(t: str) -> tuple[int | float | None, bool, str]:
     """(אחוז שנאמר צמוד לפועל התשלום או None, האם נאמר שבר, הטקסט כשהאחוז ממוסך — כדי שלא ייקרא כשקלים)."""
     return _percent_scan_852(t)[:3]
+
+
+# מנהל 853 (מבקר 639 · JJJJJJJJJJJJJJJ): חלוקת שברים באותו משפט לא הסתכמה — «שילמתי חצי בביט וחצי במזומן», «חצי וחצי»,
+# «שליש ושני שליש» ⇒ partial, והלקוח ששילם הכול קיבל «חלק מהסכום». גם ערבוב «50% ו-600» (על חוב 1,200 ₪).
+# עכשיו: חלקים צמודים לפועל התשלום ומחוברים במפורש (ו / ועוד / עוד / + / and / plus) מסתכמים; **רק** סכום של בדיוק
+# מלוא החוב הופך לטענת תשלום מלאה (תג fraction_split + הערה בכרטיס). פחות או יותר ממלוא החוב ⇒ ללא שינוי (חלקי).
+# לא מסכמים כשהמשך המשפט עתידי / שלילי / יתרה / שאלה («חצי וחצי אשלם מחר», «חצי וחצי נשאר», «חצי וחצי?»).
+FRACTION_SPLIT_TAG = "fraction_split"
+_SHARE_853 = (
+    r"(?:(?P<f23>שני\s+ה?שליש(?:ימ)?|two\s+thirds|2/3(?![\d/.]))|(?P<f34>שלוש(?:ה|ת)\s+ה?רבע(?:ימ|י)?|three\s+quarters|3/4(?![\d/.]))"
+    r"|(?P<f12>(?:את\s+)?ה?חצי(?:\s+ה(?:שני|אחר|ראשונ))?|(?:את\s+ה)?מחצית|(?:(?:the\s+other|another|a|one)\s+)?half|1/2(?![\d/.]))"
+    r"|(?P<f13>ה?שליש|(?:a|one)\s+third|1/3(?![\d/.]))|(?P<f14>ה?רבע|(?:a|one)\s+quarter|1/4(?![\d/.]))"
+    r"|(?P<pc>\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,/])(?:\s*%|\s+(?:אחוזימ|אחוז|percent)(?![\w]))"
+    r"(?!\s*(?:הנחה|ריבית|מעמ|מע\"מ|עמלה|discount|off\b|interest|vat))"
+    r"|(?P<amt>\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d.,/%])(?!\s*(?:%|אחוז|percent|\$|€|דולר|יורו|usd|eur|dollar|euro))"
+    r"(?:\s*(?:₪|ש\"ח|ש״ח|שח|שקל\w*|nis|ils|shekels?))?)"
+    r"(?![\w])(?!\s+(?:שעה|שנה|שנימ|יומ|ימימ|חודש|חודשימ|שבוע|שבועות|hours?|years?|months?|weeks?|days?|ago))")
+_SHARE_FIRST_853_RX = _ci(
+    _PAID_VERB_850 + r"(?:(?:את\s+)?(?:הכל|הכול|כל\s+ה(?:סכומ|חוב|חשבונית|יתרה))\s*[,:\-–—]?\s*|(?:everything|it\s+all|in\s+full)\s*[,:\-–—]?\s*)?"
+    + _SHARE_853)
+_SHARE_MORE_853_RX = _ci(
+    r"(?:\s+(?!אבל\b|אכ\b|but\b)[^\s.!?%\d]+){0,4}?(?:\s*[,+]\s*|\s+)"
+    r"(?:ועוד\s+|עוד\s+|ו-?\s*|and\s+(?:then\s+)?|plus\s+|\+\s*)" + _SHARE_853)
+_SHARE_BLOCK_853_RX = _ci(
+    r"(?<![\w])(?:יגיע|יגיעו|יעבור|ייכנס|יכנס|אביא|נביא|אסדר|אסגור|אפקיד|בעתיד|אחרי|לאחר|כש\w+|עד\s+ה?\w+|בסופ\s+ה?חודש|"
+    r"לא\s+\w+|בלי|רוצה|מוכנ\w*|אפשר|אוכל|נוכל|מתי|האמ|אמ)(?![\w])"
+    r"|\b(?:after|when|once|until|by\s+(?:next|tomorrow|the|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|can|could|would|want|if|not|no)\b|\?")
+_UNFOLD_FINALS_853 = {"כ": "ך", "מ": "ם", "נ": "ן", "פ": "ף", "צ": "ץ"}
+_UNFOLD_FINALS_853_RX = re.compile(r"(?<=[א-ת])[כמנפצ](?![\w'׳\"״])")
+_SHARE_VALUE_853 = {"f12": (1, 2), "f13": (1, 3), "f23": (2, 3), "f14": (1, 4), "f34": (3, 4)}
+
+
+def _share_value_853(m, total_agorot: int) -> Fraction | None:
+    for k, (a, b) in _SHARE_VALUE_853.items():
+        if m.group(k):
+            return Fraction(a, b)
+    if m.group("pc"):
+        return Fraction(m.group("pc").replace(",", ".")) / 100
+    if m.group("amt") and total_agorot:
+        return Fraction(int(m.group("amt").replace(",", "")) * 100, total_agorot)
+    return None
+
+
+def _fraction_split_853(t: str, total_agorot: int = 0) -> tuple[str, str]:
+    """(ציטוט החלוקה, הטקסט כשהחלקים ממוסכים) כשחלקים צמודים לפועל התשלום מסתכמים בדיוק למלוא החוב; אחרת ('', t).
+    חלוקה שכולה אחוזים נשארת אצל _percent_scan_852; סכום בשקלים נספר רק כחלק שאינו הראשון ורק כשהחוב ידוע."""
+    n = t.translate(_FINALS)
+    m = _SHARE_FIRST_853_RX.search(n)
+    if not m or m.group("amt"):
+        return "", t
+    ms = [m]
+    while True:
+        more = _SHARE_MORE_853_RX.match(n, ms[-1].end())
+        if not more:
+            break
+        ms.append(more)
+    if len(ms) < 2 or all(x.group("pc") for x in ms):
+        return "", t
+    vals = [_share_value_853(x, total_agorot) for x in ms]
+    if None in vals or sum(vals) != 1:
+        return "", t
+    start = min(m.start(k) for k in ("f12", "f13", "f23", "f14", "f34", "pc") if m.group(k))
+    end = ms[-1].end()
+    stop = re.search(r"[.!\n]", n[end:])
+    clause_end = end + (stop.start() if stop else len(n) - end)
+    if _SHARE_BLOCK_853_RX.search(n[start:clause_end]) or _PCT_SPLIT_BLOCK_852_RX.search(n[start:clause_end]):
+        return "", t
+    # הטקסט מגיע לכאן אחרי קיפול אותיות סופיות («במזומנ») ⇒ מחזירים אותן לציטוט שבכרטיס
+    quote = _UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], " ".join(t[start:clause_end].split()))
+    return _clip(quote, 60), t[:start] + " " * (end - start) + t[end:]
 
 
 def _percent_other_851(t: str) -> str:
@@ -8017,6 +8088,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
         t_inv_851 = t_amt
+        # מנהל 853 (מבקר 639): «חצי בביט וחצי במזומן» / «שליש ושני שליש» / «50% ו-600» — חלקים שמסתכמים למלוא החוב
+        _split_853, t_amt = _fraction_split_853(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
+        t_part_853 = t_amt if _split_853 else t   # מילות החלקיות שבתוך החלוקה («חצי») כבר אינן סימן לתשלום חלקי
+        if _split_853:
+            tags.append(FRACTION_SPLIT_TAG)
         _pct_850, _frac_850, t_amt, _parts_852 = _percent_scan_852(t_amt)   # מנהל 850: אחוז אינו סכום בשקלים
         if _parts_852 > 1:
             tags.append(PERCENT_SPLIT_TAG)   # מנהל 852: «50% בביט ו-50% במזומן» — האחוזים סוכמו
@@ -8037,13 +8113,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _part_850 = _frac_850 or (_pct_850 is not None and 0 < _pct_850 < 100)
         hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
                     r"almost|nearly|apart\s+from|other\s+than|not\s+(?:all|everything|the\s+whole))\b", t)
-        if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _PARTIAL_WORDS.search(t) and not hedged and _s(
+        if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _PARTIAL_WORDS.search(t_part_853) and not hedged and _s(
                 r"(?<![\w])(?:את\s+)?(?:הכל|הכול)(?![\w])|(?<![\w])(?:את\s+)?כל\s+ה(?:סכומ|חוב|חשבונית|יתרה)(?![\w])"
                 r"|\b(?:in\s+full|the\s+full\s+(?:amount|balance)|everything|the\s+whole\s+(?:amount|thing|bill))\b", t):
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
-        partial = bool(_PARTIAL_WORDS.search(t)) or _part_850 or (bool(hedged) and paid is None) or (
+        partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or (bool(hedged) and paid is None) or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
@@ -8160,6 +8236,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if _other_851 and summary:
             tags.append(PERCENT_OTHER_TAG)
             summary += f" (הזכיר/ה «{_other_851}» — אחוז, לא סכום ששולם; לבדוק אם סוכם דבר כזה.)"
+        if _split_853 and summary and "partial" not in tags:
+            summary += f" (תיאר/ה חלוקה: «{_split_853}» — יחד מלוא החוב.)"
         if _change_849 and _said_849 is not None and summary:
             tags.append(CHANGE_DEDUCTED_TAG)
             summary += (f" (נקב/ה בסכום {fmt_amount(_said_849, pcur)} וציין/ה שקיבל/ה בחזרה עודף "

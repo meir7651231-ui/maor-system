@@ -14,7 +14,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJ: חלוקת שברים / ערבוב ⇒ partial")
 @pytest.mark.parametrize("text", [
     "שילמתי חצי וחצי", "שילמתי חצי בביט וחצי במזומן", "שילמתי שליש ושני שליש", "שילמתי 50% ו-600",
 ])
@@ -34,7 +33,6 @@ def test_control_partial_split():
     assert "partial" in _d("שילמתי 50% ו-30%").tags
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJ: מקצה לקצה — «חלק מהסכום»")
 def test_end_to_end_half_half(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי חצי בביט וחצי במזומן")
