@@ -5042,6 +5042,36 @@ def _promise_clause_date(t: str, today: date, min_clauses: int = 2) -> date | No
             return bd
     return None
 
+
+# מנהל 847 (מבקר 633 · DDDDDDDDDDDDDDD): תשלום חלקי + הבטחה ליתרה עם מועד («שילמתי 600 ואשלם 600 מחר», «…את השאר
+# אשלם ב-20.11», «I paid 600 and will pay the rest tomorrow») — המועד נבלע: promise_date=None, השהיית ברירת-מחדל
+# של שבוע, וכרטיס בלי המועד. כאן: המועד שבמשפט של פועל ההבטחה בלבד (אחרי המפריד האחרון שלפני הפועל), כדי שתאריך
+# של התשלום שכבר בוצע («שילמתי 600 ב-1.11, את השאר אשלם») לא ייקרא כהבטחה. בלי מפריד ⇒ רק מה שאחרי הפועל.
+_REST_SEP_847_RX = re.compile(_c(r"(?:(?<!\d)\.|\.(?!\d)|[!?;\n]|,(?!\d))|\s(?:אבל|אכ|and|but|then)\s|\sו(?=[^\W\d-])"))
+_REST_PAST_847_RX = re.compile(_c(
+    r"(?<![\w])(?:ו|כבר\s+)?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שולמ|שולמו|הועבר|הועברו)(?![\w])"
+    r"|\b(?:paid|sent|transferred|wired|deposited)\b"))
+
+
+def _rest_promise_date_847(t: str, ctx: Context) -> date | None:
+    m = re.search(_c(_PROMISE_VERB_HE), t)
+    if m is None and re.search(r"[a-z]", t):
+        m = re.search(_PROMISE_VERB_EN, t)
+    if m is None:
+        return None
+    start = None
+    for sep in _REST_SEP_847_RX.finditer(t, 0, m.start() + 1):
+        if sep.start() < m.start():
+            start = sep.end()
+    clause = t[start:] if start is not None else t[m.start():]
+    # תנאי («אם תורידו 100», «if you give me a discount») אינו התחייבות למועד — בעל העסק מכריע (כמו 593)
+    if _REST_PAST_847_RX.search(clause) or _s(_DISCOUNT_ASK_593, t) or _s(r"(?<![\w])(?:אמ|בתנאי|רק אמ)(?![\w])|\bif\b|\bunless\b", clause):
+        return None
+    dd, vague = extract_date_ctx(clause, ctx)
+    if dd is None or vague or dd < ctx.today:
+        return None
+    return dd
+
 # ═══════════════════════════ סיווג ═══════════════════════════
 # critic סבב 79–80: סמני הגנה משותפים. כל חוק discard שמוריד dispute/legal מכבד אותם — אחרת כל חוק חדש מגיע עם
 # רשימת חריגים צרה משלו ומפיל בביטחון «לא חייב», «זה לא שלי» או «תפנו לעו"ד שלי» (סבב 4: 4 רגרסיות, סבב 5: 4).
@@ -7908,6 +7938,27 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             actions.append("ביקש/ה גם פריסה ליתרה")
         pause_until = ctx.today + timedelta(days=7)
         state = State.AWAITING_OWNER
+        # מנהל 847 (מבקר 633): חלקי + הבטחה ליתרה עם מועד ⇒ המועד בכרטיס; בתוך max_defer_days הוא גם נרשם
+        # (promise_date) וההשהיה לא נגמרת לפניו. מעבר לכך — רק כרטיס, בעל העסק מכריע. הבדיקה של התשלום נשארת.
+        _rest = (_rest_promise_date_847(t, ctx) if "partial" in tags and Intent.PROMISE in allset
+                 and stop != Stop.PERMANENT else None)
+        if _rest is not None:
+            _rd, _days = _he_date(_rest, ctx.today), (_rest - ctx.today).days
+            if _days <= p.max_defer_days:
+                promise_date = _rest
+                pause_until = max(pause_until, _rest + timedelta(days=1))
+                tags.append("rest_promised")
+                summary += f" התחייב/ה לשלם את היתרה עד {_rd}; התזכורות מושהות לפחות עד אז."
+                actions.append(f"היתרה הובטחה עד {_rd} — לוודא שהתקבלה")
+                _alt = reply.replace(". נבדוק מול הרישומים ונחזור אליכם לגבי היתרה. ",
+                                     f", ושהיתרה צפויה עד {_rd}. נבדוק מול הרישומים. ", 1) if reply else None
+                if _alt and _alt != reply and ctx.fits_sms(_alt):
+                    reply = _alt
+            else:
+                tags.append("rest_promise_over_limit")
+                summary += (f" מבקש/ת לשלם את היתרה עד {_rd} ({_days} ימים) — מעל {p.max_defer_days} הימים "
+                            f"שמותר לי לאשר לבד; לא אישרתי את המועד.")
+                actions.append(f"להחליט אם לאשר את {_rd} ליתרה")
     elif primary == Intent.PLAN_ACCEPT and (ctx.plan_approved or ctx.state == State.PLAN_PENDING_OWNER):
         # מנהל 265: בעל העסק כבר אישר ושלח את ההסדר, או שהלקוח כבר אישר והוא ממתין לבעל העסק.
         # היה: «ההסדר הועבר לאישור סופי, ואחרי האישור נשלח את פרטי התשלום הראשון» (הבטחה שאף אחד לא מקיים —

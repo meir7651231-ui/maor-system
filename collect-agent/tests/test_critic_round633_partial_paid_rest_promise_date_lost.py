@@ -27,7 +27,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDD: מועד היתרה לא נרשם ולא מופיע בכרטיס")
 @pytest.mark.parametrize("text,date", CASES)
 def test_rest_promise_date_kept(text, date):
     d = _d(text)
@@ -45,7 +44,6 @@ def test_control_partial_detected():
     assert d.intent == Intent.PAID_CLAIM and "partial" in d.tags and Intent.PROMISE in d.secondary
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDD: מקצה לקצה — הכרטיס בלי המועד שהובטח")
 def test_end_to_end_card_mentions_date(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "שילמתי 600 ואת השאר אשלם ב-20.11")
