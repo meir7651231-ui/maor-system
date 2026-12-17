@@ -1306,9 +1306,16 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         # מנהל 520 (מבקר 330🟡 FF): כרטיסי מערכת (DLR/bounce) כתבו «בחשבונית ירוקה» קבוע ⇒ שם המקור הנוכחי
         # בקריאה, כמו owner_actions (490). רק direction='system' — טקסט שהלקוח כתב לא משוכתב.
         system = getattr(svc.s, "source_system", None)
+        # הכרעת Grok 17.12 (משפט 15.12 §1–§2): כרטיס של לקוח/ה שביקש/ה שלא יפנו (השהיית soft_no_contact חיה, לא
+        # הוסר/ה) ⇒ `route="owner_opt_out"` — כמו בתור הטיוטות; הממשקים מציגים «⛔ הסרה (מומלץ)» ככפתור ראשי.
+        # (בשאילתה האחת של התור — LEFT JOIN, בלי שאילתה נוספת: מספר השאילתות קבוע ≤2, test_outbox_inbox_queries)
+        from .inbox import OPT_OUT_ROUTE, OWNER_INBOX_SQL
+
+        def plain(r):   # בלי העמודה העזר `_stop`
+            return {k: r[k] for k in r.keys() if k != "_stop"}
         # מנהל 626 (מבקר 407 · XXXXX): כרטיס 👥 ⇒ `linked_holds` חי — מקושרים מסומנים ר-6 / בהשהיה (⛔/⚠ ליד השם)
         # גבי עיצוב 9.12: גם בלי שמות ספקי SMS בכרטיסים ישנים מהמאגר (owner_safe_card) — הממשק לא מחזיק טבלת שמות
-        return [dict(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
+        return [plain(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
                            if r["direction"] == "system" else {})
                 | ({"linked_holds": lh} if (lh := linked_holds(svc.db, r["payload"])) else {})
                 # מנהל 757: כרטיס 🧾 ⇒ `credit_hold` חי — /ui מציג «בדקתי — חדש תזכורות» רק בהשהיית credit_review
@@ -1320,7 +1327,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                     "body": owner_safe_card(without_resend_hint(source_wording(r["body"], system)))}
                    if r["intent"] == "send_error"
                    and (rb := svc.inbox.resend_blocked_for_card(r["message_id"])) else {})
-                for r in svc.db.q("SELECT * FROM messages WHERE needs_owner=1 ORDER BY id DESC")]
+                | ({"route": OPT_OUT_ROUTE} if r["_stop"] else {})
+                for r in svc.db.q(OWNER_INBOX_SQL)]
 
     @app.post("/owner/inbox/{mid}/done", dependencies=auth)
     def owner_inbox_done(mid: int, request: Request):   # critic סבב 34: «טופל» ⇒ יורד מ«דורש טיפול שלך»
