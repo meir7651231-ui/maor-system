@@ -2,6 +2,7 @@
  * מנוע הודעה-לכיתה (פאזה 6) — אנשי-הקשר של רוסטר-החוג להודעת-WhatsApp מרוכזת.
  * נגזרת טהורה (אפס-סכמה, אפס-שרת). דדופ לפי-טלפון (משפחה עם 2 ילדים = הודעה אחת).
  */
+import { familyContactPhone } from '../families/lib';
 import type { Db } from '../../types/domain';
 
 export interface ClassContact {
@@ -19,7 +20,7 @@ export function classContacts(db: Db, courseId: string): ClassContact[] {
     for (const f of db.families) {
       const m = f.members.find((x) => x.id === e.memberId);
       if (!m) continue;
-      const phone = f.phone || m.phone || '';
+      const phone = familyContactPhone(f, m);
       if (phone && seenPhone.has(phone)) break; // אותה משפחה — הודעה אחת
       if (phone) seenPhone.add(phone);
       out.push({ id: e.id, name: m.first + ' · ' + f.name, phone });
