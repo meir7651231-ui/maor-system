@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 677 · 18.12.2026 (לולאה)
+- ship676 אומת ב-origin/collect-agent; e2e676 21✓ DONE. 676 נסגר במנהל 895 (0 xfail).
+- תקיפת 895: «the receipt still hasn't come», «waiting for the receipt», «still waiting on the invoice», «עוד אין חשבונית», «מחכה לקבלה» ⇒ receipt_request ✓; בקרות «the receipt arrived», «receipt not needed», «הקבלה הגיעה» ⇒ בלי ✓. שאריות גבוליות (לא נרשמו): «paid 1200, still no invoice», «שילמתי, אין עדיין קבלה», «חשבונית עוד לא קיבלתי», «מחכה לחשבונית», «הקבלה חסרה», «receipt is missing»; FP «הקבלה עדיין לא הגיעה? אה הגיעה, תודה» ⇒ request.
+- **ממצא VVVVVVVVVVVVVVVV 🔴 (קיים לפני 895 — נבדק ב-worktree של 05c34154):** «I paid but the invoice didn't come», «I paid in full but the invoice didn't come», «I paid everything but…», «I paid but the bank didn't send anything» ⇒ tag partial: בעל העסק «שילם/ה חלק מתוך 1,200 ₪. לבדוק ולעדכן יתרה», הלקוח «רשמנו שהעברתם חלק מהסכום». הפוך: «I paid but not the full amount» ⇒ 1,200 מלא בלי partial. בקרות: בפסיק / עם סכום / בעברית ⇒ בלי partial; «not all of it» / «half» ⇒ partial. מאומת מקצה לקצה. עוד גבולי: «I paid only part» ⇒ בלי partial; «I paid but the reminder didn't stop» ⇒ OPT_OUT קבוע.
+- בדיקה: `tests/test_critic_round677_paid_but_clause_misreads_partial.py` — 7 xfail(strict) + 6 בקרות.
+
 # סבב 676 · 18.12.2026 (לולאה)
 - ship675 אומת ב-origin/collect-agent; e2e675 21✓ DONE. 675 נסגר במנהל 894 (0 xfail).
 - תקיפת 894: «החשבונית עוד לא אצלי», «הקבלה לא התקבלה», «הקבלה לא נכונה», «paid, never got the invoice», «paid, no receipt yet» ⇒ receipt_request ✓; בקרות «הקבלה הגיעה», «אל תשלחו קבלה», «הקבלה לא חשובה», «receipt not needed» ⇒ בלי ✓. גבולי: «העברתי, ואיפה האישור?» / «לא קיבלתי אישור» (לבד «איפה האישור?» גם UNKNOWN); «בקבלה כתוב סכום לא נכון» ⇒ DISPUTE (סביר).
@@ -6343,6 +6349,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 674 · 18.12.2026 (לולאה):** ship673 אומת; 673 נסגר (892); ממצא SSSSSSSSSSSSSSSS 🟠 (טענת תשלום + בקשת חשבונית/אישור ⇒ הבקשה נבלעת). 556 קבצי מבקר.
 - **סבב 675 · 18.12.2026 (לולאה):** ship674 אומת; 674 נסגר (893); ממצא TTTTTTTTTTTTTTTT 🟠 (תלונת קבלה בסדר מילים אחר ⇒ נבלעת בטענת תשלום). 557 קבצי מבקר.
 - **סבב 676 · 18.12.2026 (לולאה):** ship675 אומת; 675 נסגר (894); ממצא UUUUUUUUUUUUUUUU 🟠 («paid, the receipt never arrived» / «שילמתי, עדיין אין קבלה» ⇒ נבלעת). 558 קבצי מבקר.
+- **סבב 677 · 18.12.2026 (לולאה):** ship676 אומת; 676 נסגר (895); ממצא VVVVVVVVVVVVVVVV 🔴 («I paid but the invoice didn't come» ⇒ partial; «I paid but not the full amount» ⇒ מלא). 559 קבצי מבקר.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
