@@ -21,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVV — «I paid but X didn't …» נקרא כתשלום חלקי")
 @pytest.mark.parametrize("text", ["I paid but the invoice didn't come", "I paid, but the receipt didn't come",
                                   "I paid in full but the invoice didn't come",
                                   "I paid everything but the invoice didn't come",
@@ -31,7 +30,6 @@ def test_full_claim_with_but_clause_not_partial(text):
     assert "partial" not in d.tags and "חלק" not in _pre(d), (d.tags, _pre(d))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVV — «not the full amount» נרשם כמלא")
 def test_not_the_full_amount_is_partial():
     d = _d("I paid but not the full amount")
     assert "partial" in d.tags and d.paid_agorot != 120000, (d.tags, d.paid_agorot, _pre(d))
@@ -48,7 +46,6 @@ def test_control_partial(text):
     assert "partial" in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVV — מקצה לקצה")
 def test_end_to_end_in_full_not_partial(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid in full but the invoice didn't come")

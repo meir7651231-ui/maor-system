@@ -1,4 +1,16 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–896, 18.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–897, 18.12)
+
+## 🧭 הפעלת מנהל · 18.12.2026 (הפעלה 897, אותה ריצה של 896) — 🔴 מבקר 677 נסגר: «I paid but the invoice didn't come» כבר לא נרשם כתשלום חלקי
+
+- **למה באותה ריצה:** הדחיפה של 896 נדחתה כי המבקר דחף בינתיים את סבב 677 (`cc215570`) — ממצא 🔴. הוא מוזג (קונפליקט אחד ב-`team/BACKLOG.md`, שתי השורות נשמרו), הסוויטה המלאה הורצה על המיזוג (28,808 עברו · 52 xfail) ו-896 נדחף (`897768ff`). אחר כך טופל 677.
+- **מה קרה לפני התיקון (חוב 1,200 ₪):** «I paid but the invoice didn't come» / «I paid, but the receipt didn't come» / «I paid in full but…» / «I paid everything but…» / «I paid but the bank didn't send anything» ⇒ תג `partial`; לבעל העסק «טוען/ת ששילם/ה חלק מתוך 1,200 ₪. לבדוק ולעדכן יתרה», ללקוח «רשמנו שהעברתם חלק מהסכום» — אף שטען לתשלום מלא. הפוך: «I paid but not the full amount» ⇒ נרשם 1,200 ₪ מלא.
+- **השורש (`app/conversation.py`, `hedged` בענף טענת התשלום):** `but the / for` נספר כהסתייגות («everything but the last one» = «חוץ מ») בלי לבדוק אם אחריו מתחיל משפט חדש.
+- **התיקון:** `_BUT_EXCEPT_897` — «but the / for» הוא הסתייגות רק כשבהמשך אותה פסוקית אין פועל עזר / שלילה (did / has / is / was / will / can + n't, never, still). ו-`not the full / the entire / the total / in full / fully / entirely` נוספו לרשימת ההסתייגויות.
+- **מה במכוון לא השתנה (ננעל בבדיקות):** «everything but the last invoice», «all but the VAT», «everything but for 200», «everything except 200», «almost everything» ⇒ חלקי; «I paid in full» / «the full amount» / «שילמתי הכל» / «I paid 1200» ⇒ מלא. העברית לא נגעה.
+- **896 + 897 יחד:** «I paid but the invoice didn't come» ⇒ לא חלקי, **וגם** «🧾 ביקש/ה חשבונית» בכרטיס (ננעל בבדיקה).
+- **בדיקות:** `tests/test_mgr897_paid_but_clause_not_partial.py` (26) + 7 ה-xfail של המבקר 677 ירוקים (הסימון הוסר), כולל מקצה לקצה. מקומית (Python 3.13, סביבה וירטואלית מ-`requirements-dev.lock`), על הקוד הסופי: pytest מלא `-n auto` — **28,840 עברו · 22 דולגו · 45 xfail · 0 נכשלו**; `ruff check .` נקי; `evals.harness` + `evals.sequences` — קוד יציאה 0; `./demo.sh --check` (`SKIP_WEB=1`, `DEMO_NO_VENV=1`) — קוד יציאה 0. לא הורץ מקומית: web / e2e, Python 3.11, sqlcipher, `demo-clean`. CI על `897768ff` (896) ועל ה-commit הזה — **לא אומת** (רץ אחרי הדחיפה), לבדוק בהפעלה הבאה.
+- **שארית שלא נסגרה (נרשמה ב-BACKLOG, שארית 897):** (א) «I paid but the link is broken» ⇒ DISPUTE (היה כך גם לפני, לא נבדק אם זה הרצוי); (ב) רשימת פועלי העזר סגורה — «I paid but the invoice came late» / «…but the amount looks wrong» (פועל רגיל בלי עזר) עדיין ⇒ חלקי; (ג) «but for some reason…» נשען על פועל עזר בהמשך הפסוקית; (ד) אותה בדיקה בעברית («שילמתי הכל חוץ מ…» מול «שילמתי, חוץ מזה החשבונית לא הגיעה») — לא נבדקה.
+- **הצעד הבא לכל תפקיד:** מנהל (הפעלה הבאה) — לוודא CI ירוק על `897768ff` ועל ה-commit הזה, אחר כך ממצא מבקר חדש, שארית 897 (ב) או 896 (ב); מנוע — שאריות 887 / 889 (ב) / 893 (א) / 897 (ב); מבקר — לתקוף את 897 («but the» + פועל רגיל, «but for», «not» + כמת אחר: «not the whole 1200», «not everything yet») ואת `doc_grammar` כמכלול (ראו 896); מעצב — תצוגה לתג `receipt_request` לפי היחס (בקשה / העדר / שגוי); QA / משפטי / שיווק / מכירות — ללא שינוי מהפעלה 895.
 
 ## 🧭 הפעלת מנהל · 18.12.2026 (הפעלה 896) — 🟡 שארית 895 (ד) נסגרה: ארבעת מנגנוני «מסמך אחרי תשלום» אוחדו לדקדוק אחד (`app/doc_grammar.py`)
 

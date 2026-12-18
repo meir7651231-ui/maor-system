@@ -4022,6 +4022,12 @@ def _discount_missing_890(t: str) -> tuple[bool, bool, int]:
     return True, bool(asks), nums[0] if len(nums) == 1 else 0
 
 
+# מנהל 897 (מבקר 677): «but the / for …» כהסתייגות («חוץ מ») — לא כשבהמשך אותה פסוקית יש פועל עזר / שלילה, כי אז
+# «but» פותח משפט חדש («but the invoice didn't come»).
+_BUT_EXCEPT_897 = (r"but\s+(?:the|for)\b(?![^.!?,;\n]*?\b(?:(?:did|does|do|has|have|had|is|are|was|were|will|would|can|could)"
+                   r"(?:n['’]?t|nt)?|never|still|won['’]?t|cannot)\b)")
+
+
 # מנהל 892–896: טענת תשלום + התייחסות למסמך (קבלה / חשבונית / אישור תשלום) — «שילמתי 1200, איפה הקבלה?» / «שילמתי,
 # אשמח לחשבונית» / «שילמתי, הקבלה לא הגיעה» / «paid, the receipt never arrived» / «שילמתי, הקבלה שגויה». לפני 892:
 # כרטיס «ששילם/ה 1,200 ₪» בלי מילה על המסמך. 892 / 893 / 894 / 895 היו ארבע רשימות ניסוחים נפרדות, וכל סבב מבקר
@@ -9535,8 +9541,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # «almost everything», «כל הסכום פחות 100» ⇒ נרשם «שילם/ה 1,200 ₪» (מלוא החוב). הסתייגות ⇒ חלקי, בלי סכום.
         # מנהל 850: «שילמתי 100%» = טענת תשלום מלאה בלי סכום (paid נשאר None, כמו «שילמתי מאה אחוז» מאז מנהל 273).
         _part_850 = _frac_850 or (_pct_850 is not None and 0 < _pct_850 < 100)
-        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|but\s+(?:the|for)|minus|less|"
-                    r"almost|nearly|apart\s+from|other\s+than|not\s+(?:all|everything|the\s+whole))\b", t)
+        # מנהל 897 (מבקר 677 · VVVVVVVVVVVVVVVV 🔴): «but the / for» הוא הסתייגות («everything but the last one») רק
+        # כשאחריו שם עצם בלבד. כשבהמשך הפסוקית בא פועל עזר / שלילה («I paid but the invoice didn't come», «…but the
+        # bank never sent anything») זה «אבל», לא «חוץ מ» — קודם נרשם תשלום חלקי, אפילו אחרי «in full» / «everything».
+        # הכיוון ההפוך: «not the full amount» / «not in full» / «not fully» ⇒ הסתייגות (קודם נרשם תשלום מלא).
+        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|" + _BUT_EXCEPT_897 + r"|minus|less|"
+                    r"almost|nearly|apart\s+from|other\s+than|not\s+(?:all|everything|the\s+whole|the\s+full|the\s+entire|"
+                    r"the\s+total|in\s+full|fully|entirely))\b", t)
         if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _PARTIAL_WORDS.search(t_part_853) and not hedged and _s(
                 r"(?<![\w])(?:את\s+)?(?:הכל|הכול)(?![\w])|(?<![\w])(?:את\s+)?כל\s+ה(?:סכומ|חוב|חשבונית|יתרה)(?![\w])"
                 r"|\b(?:in\s+full|the\s+full\s+(?:amount|balance)|everything|the\s+whole\s+(?:amount|thing|bill))\b", t):
