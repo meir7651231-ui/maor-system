@@ -367,7 +367,42 @@ def normalize(text: str) -> str:
     t = _INSOLVENCY_DENIAL_RX.sub(" ", t)   # מנהל 709 (מבקר 461🟡 VVVVVVVV)
     t = _INSOLVENCY_DENIAL_EN_RX.sub(" ", t)   # גבי מנוע (461 — המקבילה האנגלית)
     t = _LETTER_O_NUM_RX.sub(lambda m: m.group(0).replace("o", "0"), t)   # מנהל 716 (מבקר 467🟡 CCCCCCCCC)
-    return _amount_words_to_digits(re.sub(r"\s+", " ", t).strip())
+    t = _DIGIT_HUNDREDS_RX.sub(_digit_hundreds, re.sub(r"\s+", " ", t).strip())   # מנהל 873 (מבקר 657 BBBBBBBBBBBBBBBB)
+    if "hundred" in t:
+        t = _DIGIT_HUNDREDS_EN_RX.sub(_digit_hundreds, t)   # «paid 6 hundred» ⇒ היה 6 ₪
+    return _amount_words_to_digits(t)
+
+
+# מנהל 873 (מבקר 657 🟠 BBBBBBBBBBBBBBBB): «<ספרה> מאות» נקרא כיחידות — «העברתי 6 מאות» ⇒ «חלק מהסכום (6 ₪)» ללקוח,
+# «שילמתי 12 מאות» על חוב 1,200 ₪ ⇒ «חלק (12 ₪)». במילים («שש מאות») כבר היה נכון. עכשיו «N מאות» (N = 1–99, בלי אפס
+# מוביל, לא חלק ממספר / תאריך / שעה) מומר לספרות לפני כל השאר ⇒ ההחלטה זהה לצורה «600». זנב קטן מ-100 צמוד ב-ו׳
+# («6 מאות ו-50», «6 מאות וחמישים») מצטרף — כמו «שש מאות וחמישים»; זנב שאחריו מילת-דילוג / אגורות («ו-50 אגורות»,
+# «ו-3 תשלומים») נשאר בטקסט כמו שהוא, כמו אחרי «600».
+_DIGIT_HUNDREDS_RX = re.compile((
+    r"(?<![\w\d.,/:])([1-9]\d?)\s+מאות(?![\w])"
+    r"(?P<tail>\s+ו-?\s*(?:(?P<td>[1-9]\d?)(?![\d.,/:])|(?P<tw>(?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])))?"
+).translate(_FINALS))
+
+_DIGIT_HUNDREDS_EN_RX = re.compile(
+    r"(?<![\w\d.,/:])([1-9]\d?)\s+hundreds?\b"
+    r"(?P<tail>\s+and\s+(?:(?P<td>[1-9]\d?)(?![\d.,/:])|(?P<tw>(?!an?\b)(?:" + _EN_NUMTOK + r")\b(?:(?:\s+|-)(?:" + _EN_NUMTOK + r")\b)*)))?")
+
+
+
+def _digit_hundreds(m: re.Match[str]) -> str:
+    v = int(m.group(1)) * 100
+    if not m.group("tail"):
+        return str(v)
+    head = str(v) + m.group("tail")   # הזנב לא נספר ⇒ נשאר כמו שהוא אחרי «600»
+    after = m.string[m.end():m.end() + 20]
+    if _PAID_AFTER_SKIP_RX.match(after) or _AGOROT_AFTER_K_RX.match(after):
+        return head
+    try:
+        tok = _en_amount_tokens if m.re is _DIGIT_HUNDREDS_EN_RX else _he_amount_tokens
+        tv = int(m.group("td")) if m.group("td") else _words_value(tok(m.group("tw")))
+    except (KeyError, ValueError):
+        return head
+    return str(v + tv) if tv and 0 < tv < 100 else head
 
 
 # מנהל 716 (מבקר 467🟡 CCCCCCCCC): האות O במקום אפס בתוך מספר — «שילמתי 12OO» / «5oo שקל» (טעות-מקלדת נפוצה) נקרא

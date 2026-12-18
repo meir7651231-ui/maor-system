@@ -14,7 +14,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBB: «<ספרה> מאות» ⇒ יחידות")
 @pytest.mark.parametrize("text,agorot", [("העברתי 6 מאות", 60000), ("שילמתי 3 מאות", 30000),
                                          ("שילמתי 12 מאות", 120000)])
 def test_digit_hundreds(text, agorot):
@@ -26,7 +25,6 @@ def test_control_six_hundred(text):
     assert _d(text).paid_agorot == 60000
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBB: מקצה לקצה — «חלק מהסכום (6 ₪)»")
 def test_end_to_end_six_hundreds(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "העברתי 6 מאות")
