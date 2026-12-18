@@ -4138,6 +4138,52 @@ def _next_weekday(today: date, wd: int) -> date:
     return today + timedelta(days=(wd - today.weekday()) % 7 or 7)
 
 
+def _next_week_scopes_weekday_881(t: str) -> bool:
+    """מנהל 881 (מבקר 662 GGGGGGGGGGGGGGGG 🟠): «שבוע הבא» שאינו צמוד לשם היום עדיין חל עליו — «אשלם ביום שלישי,
+    לא השבוע אלא בשבוע הבא», «בשבוע הבא אני אשלם, אולי ביום רביעי», «אשלם בשבוע הבא איפשהו ביום שלישי» נרשמו ליום
+    של **השבוע** (תזכורת שבוע לפני המועד שהלקוח נתן). True ⇒ היום בשבוע שייך לשבוע שמתחיל בראשון הבא.
+    נשאר יום השבוע (False): «שבוע הבא» נשלל («לא בשבוע הבא») · «השבוע» נאמר בחיוב · חלופה / נסיגה / פיצול
+    («או בשבוע הבא», «מקסימום», «אם לא», «חצי … וחצי», «ובשבוע הבא») · «בשבוע הבא אני בחו"ל» (לא על התשלום)."""
+    hits = list(_c(r"(?:ב|ל)?(?:ה)?שבוע\s+הבא(?![\w])").finditer(t))
+    if not hits:
+        return False
+    if _s(r"(?<![\w])(?:או|מקסימום|לכל המאוחר|הכי מאוחר|אם לא|ואם|אחרת|חצי|וחצי|חלק|השאר|והשאר|היתרה|והיתרה|יתרה|שאר|עוד)(?![\w])", t):
+        return False
+    if _s(r"(?<!לא )(?<![\w])השבוע(?!\s+הבא)(?![\w])", t):   # «השבוע, ביום שלישי» — נאמר במפורש
+        return False
+    for h in hits:
+        before, after = t[:h.start()], t[h.end():]
+        if _s(r"(?:^|[^\w])ו?לא\s+(?:של\s+)?$", before) or _s(r"(?:^|[^\w])ו(?:של\s+)?$", before) or h.group(0).startswith("ו"):
+            continue
+        if _s(r"(?<![\w])(?:אני|אנחנו)\s+(?!אשלם|נשלם|אעביר|נעביר|משלם|משלמת|מעביר|מעבירה)[^\s,.]+\s+$", before):
+            continue   # «אני בחו"ל בשבוע הבא, אשלם ביום שלישי» — «שבוע הבא» לא על התשלום
+        if _s(r"^\s*,?\s*(?:אני|אנחנו)\s+(?!אשלם|נשלם|אעביר|נעביר|משלם|משלמת|משלמים|מעביר|מעבירה|אסדר|נסדר|אסגור|נסגור|אסיים)", after):
+            continue
+        return True
+    return False
+
+
+def _next_week_scopes_weekday_en_881(t: str) -> bool:
+    """כמו `_next_week_scopes_weekday_881`, באנגלית: «I'll pay next week, maybe on wednesday»,
+    «on tuesday, not this week but next week». נשלל / חלופה / פיצול / «this week» בחיוב ⇒ False."""
+    hits = list(re.finditer(r"\bnext\s+week\b", t))
+    if not hits:
+        return False
+    if re.search(r"\b(?:or|half|rest|remainder|remaining|balance|otherwise|at\s+the\s+latest|latest|if\s+not|another|part)\b", t):
+        return False
+    if re.search(r"(?<!not )(?<!n't )\bthis\s+week\b", t):
+        return False
+    for h in hits:
+        before, after = t[:h.start()], t[h.end():]
+        if re.search(r"(?:\bnot|n't|\band|\bof|\bend\s+of|\buntil|\btill)\s+(?:the\s+)?$", before) and \
+                not re.search(r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+of\s+$", before):
+            continue
+        if re.match(r"\s*,?\s*(?:i\s+am|i'm|we\s+are|we're)\b", after):
+            continue
+        return True
+    return False
+
+
 def _next_weekday_he(today: date, wd: int, nx: str) -> tuple[date | None, bool]:
     """מנהל 262: «שלישי הבא» כשהשלישי הזה עוד לפנינו *באותו שבוע* (ראשון–שבת) — שתי קריאות שגורות: השלישי הזה
     או של השבוע הבא. ניחוש מוקדם ⇒ תזכורת לפני המועד שהלקוח התכוון אליו (טעות בטוחה-בעצמה) ⇒ מעורפל ⇒ «עד איזה תאריך?».
@@ -4461,6 +4507,8 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         return _next_weekday(today, 6) + timedelta(days=(_EN_WD[m.group(1) or m.group(2)] + 1) % 7), False
     m = re.search(r"\b(?:(on|by|this|next|until|till|before)\s+)?(?:on\s+|by\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", t)
     if m and not re.search(r"\b(?:last|every)\s+" + m.group(2), t):
+        if m.group(1) not in ("this", "next") and _next_week_scopes_weekday_en_881(t):   # מנהל 881 (מבקר 662)
+            return _next_weekday(today, 6) + timedelta(days=(_EN_WD[m.group(2)] + 1) % 7), False
         return _next_weekday_he(today, _EN_WD[m.group(2)], "next" if m.group(1) == "next" else "")
     m = re.search(r"\b(?:on|by|until|till|before)?\s*the\s+(\d{1,2})(?:st|nd|rd|th)\b", t) or \
         re.search(r"\b(?:on|by|until|till|before)\s+(\d{1,2})(?:st|nd|rd|th)\b", t)
@@ -4908,6 +4956,9 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         return _next_weekday(today, 6) + timedelta(days=(_WEEKDAYS[nw.group(1) or nw.group(2)] + 1) % 7), False
     m = _s(r"(?:(?:עד |ב|ל)?יום |ב|עד ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(?:\s+(?:ה)?(הבא|הקרוב)(?![\w]))?", t)
     if m and not _s(r"(?:תשלום|חלק) (?:ה)?" + m.group(1), t):
+        # מנהל 881 (מבקר 662): «שבוע הבא» רחוק משם היום («…, לא השבוע אלא בשבוע הבא») ⇒ היום בשבוע הבא
+        if not m.group(2) and not _m(r"\s+(?:הזה|השבוע)(?![\w])", t[m.end():]) and _next_week_scopes_weekday_881(t):
+            return _next_weekday(today, 6) + timedelta(days=(_WEEKDAYS[m.group(1)] + 1) % 7), False
         return _next_weekday_he(today, _WEEKDAYS[m.group(1)], m.group(2) or "")
     # מנהל 351 (מבקר 199): «אשלם 1.500 ב-10.12» ⇒ היה «עד איזה תאריך?» — החיפוש הראשון תפס «1.50» מתוך הסכום
     # (חודש 50 ⇒ ValueError) ונעצר. עכשיו: גבולות ספרה משני הצדדים (סכום באלפים עם נקודה אינו D.M), וממשיכים
@@ -5591,6 +5642,12 @@ def _promise_clause_date(t: str, today: date, min_clauses: int = 2) -> date | No
             continue
         d, vague = extract_date(u, today)
         if d is not None and not vague and d >= today:
+            # מנהל 881 (מבקר 662): «אשלם ביום שלישי, לא השבוע אלא בשבוע הבא» — «שבוע הבא» במשפט אחר מזה של הפועל.
+            # רק כשקריאת ההודעה השלמה נותנת בדיוק אותו יום בשבוע, שבוע אחד מאוחר יותר.
+            if d < _next_weekday(today, 6) and (_next_week_scopes_weekday_881(t) or _next_week_scopes_weekday_en_881(t)):
+                full, full_vague = extract_date(t, today)
+                if full is not None and not full_vague and full == d + timedelta(days=7):
+                    return full
             return d
         bd = _bare_day(u, today, need_marker=True)
         if bd is not None:

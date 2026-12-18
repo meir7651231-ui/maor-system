@@ -5,6 +5,7 @@
 ⇒ PROMISE ל-10.11 / 11.11 (השבוע) — תזכורת לפני המועד שהלקוח נתן; ללקוח «עד יום שלישי 10.11».
 בקרות: «אשלם בשבוע הבא ביום שלישי» ⇒ 17.11; «אשלם ביום שלישי» ⇒ 10.11; «אשלם השבוע, ביום שלישי, לא בשבוע הבא»
 ⇒ 10.11 (נכון — כאן נשלל שבוע הבא).
+נסגר במנהל 881 (`_next_week_scopes_weekday_881`) — ה-xfail הוסר.
 """
 from datetime import date
 
@@ -20,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGG: מילה בין «שבוע הבא» ליום ⇒ יום השבוע")
 @pytest.mark.parametrize("text", ["אשלם בשבוע הבא אחרי יום שלישי",
                                   "אשלם ביום שלישי, לא השבוע אלא בשבוע הבא",
                                   "אשלם ביום שלישי, אבל של שבוע הבא",
@@ -38,7 +38,6 @@ def test_control_dates(text, expected):
     assert _d(text).promise_date == expected
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGG: «לא השבוע אלא בשבוע הבא» ⇒ 10.11 בטיוטה")
 def test_end_to_end_not_this_week_but_next(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "אשלם ביום שלישי, לא השבוע אלא בשבוע הבא")
