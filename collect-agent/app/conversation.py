@@ -3993,7 +3993,18 @@ _DISC_MISSING_890_RX = re.compile(
     r"|\b(?:you|they)\s+(?:forgot|missed|left\s+out|didn'?t\s+(?:apply|give\s+(?:me|us)|deduct|include)|did\s+not\s+(?:apply|deduct|include))"
     r"\s+(?:to\s+(?:apply|deduct|include)\s+)?(?:my|the|our)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
     r"|\b(?:didn'?t|did\s+not|never)\s+(?:get|receive)\s+(?:my|our|the)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
-    r"|\bwithout\s+(?:my|our|the)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\s+(?:you|we|that)\b",
+    r"|\bwithout\s+(?:my|our|the)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\s+(?:you|we|that)\b"
+    # מנהל 891 (מבקר 672 · QQQQQQQQQQQQQQQQ): אותה דרישה כשאלה / המתנה / בקשת הפרש — «איפה ההנחה?», «מה עם ההנחה
+    # שהבטחתם?», «עדיין מחכה להנחה», «תחזירו את ההפרש של ההנחה», where's / what about / still waiting for my discount.
+    r"|(?<![\w])ו?(?:איפה|היכנ)\s+ההנחה(?![\w])"
+    r"|(?<![\w])ו?מה\s+(?:עמ|לגבי|קורה\s+עמ|יהיה\s+עמ)\s+ההנחה(?![\w])"
+    r"|(?<![\w])ו?(?:מחכה|מחכימ|מחכות|ממתינ|ממתינה|ממתינימ|ממתינות|מצפה|מצפימ)\s+(?:עדיינ\s+)?להנחה(?![\w])"
+    r"|(?<![\w])(?:תחזירו|תחזיר|תחזירי|להחזיר|תזכו|לזכות)\s+(?:לי\s+|לנו\s+|אותי\s+)?(?:את\s+)?"
+    r"(?:ה?הפרש\s+של\s+|סכומ\s+)?ההנחה(?![\w])"
+    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
+    r"|\bwhat\s+about\s+(?:my|the|our)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
+    r"|\bwaiting\s+(?:for|on)\s+(?:my|the|our)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
+    r"|\b(?:refund|return|give\s+(?:me|us)\s+back)\s+(?:me\s+|us\s+)?(?:my|the|our)\s+discount(?:\s+difference)?\b",
     re.I)
 _REFUND_ASK_890_RX = re.compile(
     r"(?<![\w])(?:תחזירו|תחזיר|תחזירי|להחזיר|מגיע\s+לי\s+החזר|מבקש(?:ת)?\s+החזר|תזכו|לזכות)\s*(?:לי\s+|לנו\s+|אותי\s+)?(?:את\s+ה?)?"
