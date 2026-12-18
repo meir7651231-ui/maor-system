@@ -329,6 +329,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 IIIIIIIIIIIIIIII (מבקר 664, רגרסיה של 881): «שבוע הבא» מפסוקית אחרת דוחה את היום של השבוע — «בשבוע הבא יש לי חתונה אז אשלם ביום רביעי» ⇒ 18.11 (היה 11.11), «בשבוע הבא יש לי מבחנים, אז ביום שלישי אשלם» ⇒ 17.11, «אשלם 600 ביום שלישי ו-600 בשבוע הבא» / «…ואת היתר בשבוע הבא» ⇒ 17.11 (התשלום הראשון השבוע). `tests/test_critic_round664_next_week_other_clause_defers_weekday.py` (5 xfail).
 - [x] 🟠 HHHHHHHHHHHHHHHH (מבקר 663, שארית 880): «don't send me the link again» / «do not send me the link again» / «don't send me the payment link» ⇒ HOW_TO_PAY + קישור התשלום בטיוטה — הלקוח ביקש לא לשלוח (880 נעל רק בלי «me»). `tests/test_critic_round663_dont_send_me_the_link_gets_link.py` (4 xfail). **✓ מנהל 882:** `_NEG_SEND_ME_LINK_882` — שלילה צמודה לפועל-שליחה + «me / us» + קישור ⇒ לא HOW_TO_PAY; `tests/test_mgr882_negated_send_me_link.py`.
 - [ ] 🟠 שארית 882 (א): «don't send me the link, I'll pay tomorrow» ⇒ הבטחה, והמענה להבטחה כולל את קישור התשלום — הלקוח ביקש לא לשלוח.
 - [ ] 🟢 שארית 882 (ב): «do not send me the link, how can I pay by bank transfer?» ⇒ HOW_TO_PAY עם קישור; (ג) «if you don't send me the link I can't pay» ⇒ cant_pay ולא בקשת קישור (ישן).
