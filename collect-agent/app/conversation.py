@@ -6784,6 +6784,21 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             and channel_pref_605(t, ctx.channel if ctx else "sms") is None:
         found.discard(Intent.UNKNOWN)
         found.add(Intent.HOW_TO_PAY)
+    # מנהל 882 (מבקר 663 · HHHHHHHHHHHHHHHH 🟠): «don't send me the link again», «do not send me the link again»,
+    # «don't send me the payment link» ⇒ היו HOW_TO_PAY + קישור התשלום במענה — הלקוח ביקש במפורש לא לשלוח וקיבל.
+    # (880 נעל רק את הצורה בלי «me»; כאן הכלל הישן של 251 — «send me the link» — תפס בלי לבדוק שלילה.)
+    # פועל-שליחה בשלילה צמודה + «me / us» + קישור / פרטי תשלום ⇒ לא בקשת קישור («לא ברור» + כרטיס לבעל העסק; אם יש
+    # כוונה אחרת — היא קובעת). לא נוגע: תנאי / הצעה («if you don't send me the link…», «why don't you send me the
+    # link») = דרישה לקישור; העדפת ערוץ (605); בקשה חיובית שנשארת אחרי הסרת הפסוקית השלילית.
+    if Intent.HOW_TO_PAY in found:
+        m882 = _NEG_SEND_ME_LINK_882.search(t)
+        if m882 and not _LINK_EN_COND_882.search(t[:m882.start()]) \
+                and channel_pref_605(t, ctx.channel if ctx else "sms") is None \
+                and not RX[Intent.HOW_TO_PAY].search(t[:m882.start()] + " · " + t[m882.end():]) \
+                and not _link_request_880(t[:m882.start()] + " · " + t[m882.end():]):
+            found.discard(Intent.HOW_TO_PAY)
+            if not found:
+                found.add(Intent.UNKNOWN)
     # שאלה על עו"ד ("אתם עובדים עם עו"ד?") ≠ איום
     if Intent.LEGAL in found and "?" in t and _s(r"(?:אתם|יש לכם|האם)\W+(?:\w+\W+){0,3}(?:עו\"ד|עורכ\w* ה?דין)", t) \
             and not _s(_KEEPS_LEGAL, t):  # critic סבב 80
@@ -8878,6 +8893,17 @@ _LINK_EN_880 = _c(
     r"|\b(?:lost|can'?t\s+find|cannot\s+find|deleted|misplaced)\s+(?:the|that|my|your)\s+(?:payment\s+|pay\s+)?link\b")
 _LINK_EN_NEG_880 = _c(r"\b(?:don'?t|do\s+not|no\s+need|stop|never|not)\b")
 _LINK_EN_COND_880 = _c(r"\b(?:if|unless|until|why)\s+(?:you\s+)?(?:don'?t|do\s+not)\s*$")
+
+
+# מנהל 882 (מבקר 663): שלילה צמודה לפועל-שליחה + «me / us» + קישור / פרטי תשלום. «you didn't send me the link» (עבר —
+# תלונה שהקישור לא הגיע) אינו נתפס: רק ציווי / בקשה בשלילה.
+_NEG_SEND_ME_LINK_882 = _c(
+    r"\b(?:don'?t|do\s+not|no\s+need\s+(?:to|for\s+you\s+to)|never|not\s+to|(?:can|could|would|will)\s+you\s+(?:please\s+)?not"
+    r"|please\s+not|stop)\s+(?:(?:ever|please|just|even|bother\s+to|bother)\s+)*"
+    r"(?:re-?send|send|give|text|e-?mail|forward|share)(?:ing)?\s+(?:me|us)\s+(?:(?:the|a|that|any|another|your)\s+)?"
+    r"(?:payment\s+|pay\s+)?(?:link|account\s+details|bank\s+details|payment\s+details)\b"
+    r"(?:\s+(?:again|anymore|any\s+more|please|once\s+more))*")
+_LINK_EN_COND_882 = _c(r"\b(?:if|unless|until|why)\s+(?:you\s+)?$")
 
 
 def _link_request_880(t: str) -> bool:

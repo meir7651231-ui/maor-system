@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHH: «don't send me the link» ⇒ נשלח קישור")
 @pytest.mark.parametrize("text", ["don't send me the link again", "do not send me the link again",
                                   "don't send me the payment link"])
 def test_negated_send_me_link_does_not_get_link(text):
@@ -35,7 +34,6 @@ def test_control_negated_without_me():
     assert "https://" not in (d.reply or "")
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHH: טיוטה עם קישור ללקוח שביקש לא לשלוח")
 def test_end_to_end_dont_send_me_the_link(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "don't send me the link again")
