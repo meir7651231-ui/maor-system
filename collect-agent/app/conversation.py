@@ -4022,6 +4022,41 @@ def _discount_missing_890(t: str) -> tuple[bool, bool, int]:
     return True, bool(asks), nums[0] if len(nums) == 1 else 0
 
 
+# מנהל 892 (מבקר 673 · RRRRRRRRRRRRRRRR): טענת תשלום + בקשת קבלה — «שילמתי 1200, איפה הקבלה?» / «…מתי אקבל את
+# הקבלה?» / «…אפשר קבלה?» / «…ועדיין לא הגיעה קבלה» / «שילמתי, תשלחו קבלה» / «I paid 1200, where is my receipt?».
+# לפני התיקון: כרטיס «ששילם/ה 1,200 ₪» בלי מילה על הקבלה, וללקוח בלי התייחסות לבקשה («איפה הקבלה?» לבד ⇒
+# receipt_request). רשימה סגורה של **בקשה / תלונה** בלבד: «יש לי קבלה» / «מצרף קבלה» / «שולח לכם קבלה» / «אפשר לשלוח
+# קבלה?» (אסמכתא שהלקוח מציע) / «לא צריך קבלה» — לא בקשה, נשארים טענת תשלום רגילה.
+RECEIPT_REQUEST_TAG = "receipt_request"
+_KBL_892 = r"(?:את\s+)?ה?קבלה(?![\w])"
+_RECEIPT_ASK_892_RX = re.compile(
+    r"(?<![\w])ו?(?:איפה|היכנ)\s+הקבלה(?![\w])"
+    r"|(?<![\w])ו?מתי\s+(?:אני\s+|אנחנו\s+)?(?:אקבל|נקבל|מקבל|מקבלת|מקבלימ|תגיע|תישלח|תשלחו|תשלח|תוציאו|תנפיקו)\s+"
+    r"(?:לי\s+|לנו\s+)?" + _KBL_892 +
+    r"|(?<![\w])ו?אפשר\s+(?:בבקשה\s+)?(?:לקבל\s+(?:בבקשה\s+)?|לשלוח\s+(?:לי|לנו)\s+(?:בבקשה\s+)?)?" + _KBL_892 +
+    r"|(?<![\w])ו?(?:(?:עדיינ|עוד)\s+)?לא\s+(?:הגיעה|קיבלתי|קבלתי|קיבלנו|נשלחה|שלחת|שלחתמ|ראיתי)\s+"
+    r"(?:לי\s+|לנו\s+|אליי\s+|אלינו\s+)?(?:שומ\s+)?" + _KBL_892 +
+    r"|(?<!אל\s)(?<![\w])(?:תשלחו|תשלח|תשלחי|שלחו|שלחי|תוציאו|תוציא|תנפיקו|תעבירו)\s+(?:לי\s+|לנו\s+)?(?:בבקשה\s+)?"
+    r"(?:לי\s+|לנו\s+)?" + _KBL_892 +
+    r"|(?<![\w])ו?(?:אשמח|נשמח)\s+(?:לקבל\s+(?:את\s+)?ה?|ל)קבלה(?![\w])"
+    r"|(?<!לא\s)(?<![\w])ו?(?:מבקש|מבקשת|מבקשימ|צריכ|צריכה|צריכימ|רוצה|רוצימ)\s+(?:לקבל\s+)?" + _KBL_892 +
+    r"|(?<![\w])ו?(?:מחכה|מחכימ|מחכות|ממתינ|ממתינה|ממתינימ|ממתינות)\s+(?:עדיינ\s+)?לקבלה(?![\w])"
+    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+receipt\b"
+    r"|\b(?:send|email|e-mail|mail|text|give)\s+(?:me|us)\s+(?:a|the|my|our)\s+receipt\b"
+    r"|\b(?:can|could|may)\s+(?:i|we|you)\s+(?:please\s+)?(?:get|have|send\s+(?:me|us))\s+(?:a|the|my|our)\s+receipt\b"
+    r"|(?<!n't\s)(?<!not\s)\b(?:need|want|would\s+like|'d\s+like)\s+(?:a|the|my|our)\s+receipt\b"
+    r"|\b(?:haven'?t|didn'?t|have\s+not|did\s+not|never)\s+(?:got|gotten|get|received|receive)\s+(?:a|the|my|our|any)\s+receipt\b"
+    r"|\bwaiting\s+(?:for|on)\s+(?:a|the|my|our)\s+receipt\b"
+    r"|\bwhen\s+(?:will|do|can)\s+(?:i|we)\s+(?:get|receive|have)\s+(?:a|the|my|our)\s+receipt\b"
+    r"|\bno\s+receipt\s+yet\b"
+    r"|(?<![\w])ה?קבלה\s+בבקשה(?![\w])|\breceipt,?\s+please\b", re.I)
+
+
+def _receipt_asked_892(t: str) -> bool:
+    """הלקוח מבקש קבלה / מתלונן שלא קיבל אחת (רשימה סגורה) — לא קבלה שהוא עצמו מציג כאסמכתא."""
+    return bool(_RECEIPT_ASK_892_RX.search(t.translate(_FINALS)))
+
+
 def _change_returned_849(t: str) -> int:
     """העודף (באגורות) שהלקוח אומר שכבר הוחזר לו; 0 כשאין, כשהוא שלילי / עתידי / שאלה, או כשיש יותר מאזכור אחד."""
     t = t.translate(_FINALS)
@@ -9692,6 +9727,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                        else "לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה")
         if Intent.PLAN_REQUEST in allset:
             actions.append("ביקש/ה גם פריסה ליתרה")
+        if summary and _receipt_asked_892(t):
+            # מנהל 892 (מבקר 673): טענת תשלום + בקשת קבלה ⇒ הבקשה מגיעה לבעל העסק, והלקוח יודע שהקבלה תישלח אחרי
+            # האימות (אותו ניסוח של receipt_request). הסכום, ההשהיה והמצב — ללא שינוי; לא מבטיחים קבלה לפני אימות.
+            tags.append(RECEIPT_REQUEST_TAG)
+            summary += " 🧾 ביקש/ה קבלה — לא נשלחה; להנפיק אחרי שהתשלום יאומת."
+            actions.append("אם התשלום התקבל — להנפיק ולשלוח קבלה")
+            _note_892 = " קבלה נשלח לכם ברגע שהתשלום יאומת."
+            if reply and sig and reply.endswith(sig):
+                reply = reply[:-len(sig)] + _note_892 + sig
+            elif reply:
+                reply += _note_892
         pause_until = ctx.today + timedelta(days=7)
         state = State.AWAITING_OWNER
         # מנהל 847 (מבקר 633): חלקי + הבטחה ליתרה עם מועד ⇒ המועד בכרטיס; בתוך max_defer_days הוא גם נרשם

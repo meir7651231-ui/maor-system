@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRR: טענת תשלום + בקשת קבלה ⇒ הקבלה נבלעת")
 @pytest.mark.parametrize("text", ["שילמתי 1200, איפה הקבלה?", "שילמתי 1200, מתי אקבל את הקבלה?",
                                   "שילמתי 1200, אפשר קבלה?", "שילמתי 1200 ועדיין לא הגיעה קבלה",
                                   "I paid 1200, where is my receipt?", "שילמתי, תשלחו קבלה"])
@@ -37,7 +36,6 @@ def test_control_plain_paid():
     assert "קבלה" not in _pre(_d("שילמתי 1200"))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRR: מקצה לקצה — בעל העסק לא יודע שביקשו קבלה")
 def test_end_to_end_paid_where_is_receipt(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 1200, איפה הקבלה?")
