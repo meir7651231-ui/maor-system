@@ -25,7 +25,6 @@ def _asked(d):
     return "receipt_request" in d.tags or "קבלה" in pre or "חשבונית" in pre or "אישור" in pre
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSS — טענת תשלום בולעת בקשת חשבונית/אישור")
 @pytest.mark.parametrize("text", ["שילמתי, אשמח לחשבונית", "העברתי 1200, צריך חשבונית מס",
                                   "paid, please send the invoice", "שילמתי, תשלחו אישור תשלום",
                                   "שילמתי 1200 — קבלה למייל בבקשה", "שילמתי 1200, יש לכם קבלה?"])
@@ -50,7 +49,6 @@ def test_control_no_request(text):
     assert "receipt_request" not in d.tags and "ביקש" not in _pre(d)
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSS — מקצה לקצה")
 def test_end_to_end_paid_wants_invoice(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, אשמח לחשבונית")
