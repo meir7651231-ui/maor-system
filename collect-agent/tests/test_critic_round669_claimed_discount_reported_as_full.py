@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNN: טענת הנחה ⇒ «ששילם/ה 1,200 ₪» לבעל העסק")
 @pytest.mark.parametrize("text", ["שילמתי 1200 פחות 10% הנחה שסיכמנו", "I paid 1200 minus the 10% discount we agreed",
                                   "שילמתי עם ההנחה שהבטחתם"])
 def test_claimed_discount_not_reported_as_full_payment(text):
@@ -35,7 +34,6 @@ def test_control_full_payment():
     assert "ששילם/ה 1,200" in _pre(_d("שילמתי 1200"))
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNN: מקצה לקצה — «ששילם/ה 1,200 ₪»")
 def test_end_to_end_discount_claim(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 1200 פחות 10% הנחה שסיכמנו")

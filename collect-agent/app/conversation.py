@@ -3948,6 +3948,35 @@ def _percent_other_851(t: str) -> str:
     return " ".join(t[m.start("pct"):m.end("q")].split()) if m and m.group("q") else ""
 
 
+# מנהל 888 (מבקר 669 · NNNNNNNNNNNNNNNN): «שילמתי 1200 פחות 10% הנחה שסיכמנו» / «שילמתי עם ההנחה שהבטחתם» /
+# «I paid 1200 minus the 10% discount we agreed» ⇒ כרטיס «טוען/ת ששילם/ה 1,200 ₪» — בפועל הועבר פחות, והלקוח טוען
+# להנחה שבעל העסק אולי לא נתן. רשימה סגורה: הנחה שהלקוח **החיל על התשלום** (מילת יחס לפני «הנחה», או «ההנחה ש־
+# סיכמנו / הבטחתם / נתתם…»). לא: שלילה («בלי הנחה», «לא קיבלתי הנחה»), בקשה / שאלה («אפשר הנחה?»), «תודה על ההנחה».
+DISCOUNT_CLAIM_TAG = "discount_claim"
+_DISC_NEG_888_RX = re.compile(
+    r"(?<![\w])(?:בלי|ללא|אינ|לא\s+(?:קיבלתי|קיבלנו|נתתמ|היתה|הייתה|היה|כולל)|שומ)\s+(?:שומ\s+|אפ\s+|את\s+)?(?:ה)?הנחה"
+    r"|\b(?:without|no|not|never|didn'?t\s+get|did\s+not\s+get)\s+(?:(?:a|an|any|the|my|our)\s+)?discount\b", re.I)
+_DISC_CLAIM_888_RX = re.compile(
+    r"(?<![\w])(?:עמ|אחרי|לאחר|פחות|בניכוי|מינוס|כולל|לפי|בגלל)\s+(?:ה)?(?:\d{1,3}(?:\.\d+)?\s*%\s*|\d{1,3}\s+אחוז(?:ימ)?\s+)?"
+    r"(?:של\s+)?(?:ה)?הנחה(?![\w])"
+    r"|(?<![\w])ההנחה\s+ש(?:סיכמנו|סוכמה|סוכמ|הבטחת|הבטחתמ|הבטחתנ|הובטחה|נתת|נתתמ|קיבלתי|קיבלנו|דיברנו|אמרת|אמרתמ|אישרת|אישרתמ)"
+    r"|\b(?:with|minus|less|after|net\s+of|including)\s+(?:(?:the|a|an|my|our|your)\s+)?(?:\d{1,3}(?:\.\d+)?\s*%\s*)?"
+    r"(?:agreed\s+|promised\s+)?discount\b(?!\s+bank)"     # «with Discount Bank» = שם הבנק, לא הנחה
+    r"|\bthe\s+discount\s+(?:we\s+agreed|you\s+(?:promised|gave|offered|approved)|(?:that\s+)?was\s+(?:agreed|promised))",
+    re.I)
+_DISC_PCT_888_RX = re.compile(r"(\d{1,3})\s*(?:%|אחוז(?:ימ)?)")
+
+
+def _discount_claimed_888(t: str) -> tuple[bool, int | None]:
+    """(הלקוח כתב ששילם בניכוי הנחה, אחוז ההנחה אם נאמר אחד בלבד בטווח 1–99)."""
+    n = t.translate(_FINALS)
+    if "?" in n or _DISC_NEG_888_RX.search(n) or not _DISC_CLAIM_888_RX.search(n):
+        return False, None
+    pcts = {int(x) for x in _DISC_PCT_888_RX.findall(n)}
+    pct = next(iter(pcts)) if len(pcts) == 1 else None
+    return True, pct if pct is not None and 0 < pct < 100 else None
+
+
 def _change_returned_849(t: str) -> int:
     """העודף (באגורות) שהלקוח אומר שכבר הוחזר לו; 0 כשאין, כשהוא שלילי / עתידי / שאלה, או כשיש יותר מאזכור אחד."""
     t = t.translate(_FINALS)
@@ -9504,6 +9533,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 261ℹ️: בלי חשבונית פתוחה (אחרי מעבר בקובץ) total ריק ⇒ היה «טוען/ת ששילם/ה . התזכורות…»
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
+            _disc_888, _dpct_888 = _discount_claimed_888(t)
+            if _disc_888 and total:
+                # מנהל 888: טענת הנחה ⇒ לא «שילם/ה {total}»; הסכום שהועבר לא ידוע (לא ממציאים), ההערכה רק בכרטיס.
+                tags.append(DISCOUNT_CLAIM_TAG)
+                _est_888 = (f" לפי {_dpct_888}% הנחה: כ-"
+                            f"{fmt_amount(int(ctx.total_agorot * (100 - _dpct_888) // 100), ctx.currency)}."
+                            if _dpct_888 and ctx.total_agorot and not ctx.mixed_currency
+                            and paid in (None, ctx.total_agorot) else "")
+                summary = (f"⚠️ {name} טוען/ת ששילם/ה בניכוי הנחה שלטענתו/ה סוכמה — ייתכן שהועבר פחות מהחוב הפתוח "
+                           f"({total}).{_est_888} לא אישרתי ללקוח/ה הנחה. התזכורות הושהו עד שתבדקו.")
+                actions.append("לבדוק אם סוכמה הנחה; אם לא — היתרה עדיין פתוחה")
+                paid = None
+        if "partial" in tags and summary and DISCOUNT_CLAIM_TAG not in tags and _discount_claimed_888(t)[0]:
+            # מנהל 888: «שילמתי 1,080 אחרי ההנחה שסיכמנו» — חלקי כמו קודם, ועכשיו בעל העסק יודע למה חסר.
+            tags.append(DISCOUNT_CLAIM_TAG)
+            summary += " ⚠️ כתב/ה שהסכום בניכוי הנחה שלטענתו/ה סוכמה — לא אישרתי ללקוח/ה הנחה."
+            actions.append("לבדוק אם סוכמה הנחה; אם לא — היתרה עדיין פתוחה")
         if _cnt_856 and summary:
             tags.append(INSTALLMENT_COUNT_TAG)
             summary += (f" (כתב/ה «{_cnt_quote_856}» — ספירת תשלומים, לא סכום"
