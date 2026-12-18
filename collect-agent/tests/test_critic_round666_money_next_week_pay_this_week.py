@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKK: «בשבוע הבא יהיה לי כסף» ⇒ היום של השבוע")
 @pytest.mark.parametrize("text", ["בשבוע הבא יהיה לי כסף, אשלם ביום שלישי",
                                   "רק בשבוע הבא יהיה לי כסף, אשלם ביום רביעי",
                                   "בשבוע הבא יש לי חתונה, אז אשלם ביום רביעי בשבוע שאחריו"])
@@ -36,7 +35,6 @@ def test_control_dates(text, expected):
     assert _d(text).promise_date == expected
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKK: טיוטה «עד יום רביעי 11.11» לפני שיש כסף")
 def test_end_to_end_money_next_week(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "רק בשבוע הבא יהיה לי כסף, אשלם ביום רביעי")

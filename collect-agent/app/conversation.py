@@ -4138,6 +4138,13 @@ def _next_weekday(today: date, wd: int) -> date:
     return today + timedelta(days=(wd - today.weekday()) % 7 or 7)
 
 
+# מנהל 885 (מבקר 666): אחרי «שבוע הבא» — הכסף / המשכורת מגיעים («יהיה לי כסף», «יש לי את הכסף», «תהיה לנו המשכורת»).
+_MONEY_ARRIVES_885 = (r"^\s*,?\s*(?:כבר\s+)?(?:יש|יהיה|תהיה|יהיו)\s+(?:לי|לנו)\s+(?:כבר\s+)?(?:את\s+)?(?:ה)?"
+                      r"(?:כס[פף]\w*|משכורת|מזומנ\w*|סכומ|תשלומ)(?![\w])")
+# מנהל 885: «ביום רביעי בשבוע שאחריו» — השבוע שאחרי «שבוע הבא» שנאמר קודם.
+_WEEK_AFTER_885 = r"^\s*,?\s*(?:ב|של\s+(?:ה)?)?שבוע\s+(?:שאחריו|שלאחריו|שאחרי\s+זה|שלאחר\s+מכנ|שאחרי\s+כנ)(?![\w])"
+
+
 def _next_week_scopes_weekday_881(t: str) -> bool:
     """מנהל 881 (מבקר 662 GGGGGGGGGGGGGGGG 🟠): «שבוע הבא» שאינו צמוד לשם היום עדיין חל עליו — «אשלם ביום שלישי,
     לא השבוע אלא בשבוע הבא», «בשבוע הבא אני אשלם, אולי ביום רביעי», «אשלם בשבוע הבא איפשהו ביום שלישי» נרשמו ליום
@@ -4162,6 +4169,10 @@ def _next_week_scopes_weekday_881(t: str) -> bool:
         # מנהל 883 (מבקר 664 IIIIIIIIIIIIIIII 🟠, רגרסיה של 881): «שבוע הבא» של פסוקית אחרת לא דוחה את היום —
         # אירוע («בשבוע הבא יש לי חתונה אז אשלם ביום רביעי») או איבר שני בפיצול («600 ביום שלישי ו-600 בשבוע הבא»,
         # «ואת היתר בשבוע הבא»): התשלום (הראשון) ביום של השבוע, כמו לפני 881.
+        # מנהל 885 (מבקר 666 KKKKKKKKKKKKKKKK 🟠, רגרסיה של 883): הפסוקית אינה אירוע אלא הכסף עצמו — «בשבוע הבא
+        # יהיה לי כסף, אשלם ביום שלישי»: הכסף מגיע רק בשבוע הבא ⇒ היום בשבוע הבא (לא תזכורת לפני שיש כסף).
+        if _s(_MONEY_ARRIVES_885, after):
+            return True
         if _s(r"^\s*,?\s*(?:יש|אינ|יהיה|תהיה|יהיו|היה|מתקיימ\w*|מתחיל\w*)(?![\w])", after):
             continue
         if _s(r"(?:^|[^\w])ו-?\s*(?:את\s+)?[^\s,.]+\s+$", before):
@@ -4964,6 +4975,9 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     m = _s(r"(?:(?:עד |ב|ל)?יום |ב|עד ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(?:\s+(?:ה)?(הבא|הקרוב)(?![\w]))?", t)
     if m and not _s(r"(?:תשלום|חלק) (?:ה)?" + m.group(1), t):
         # מנהל 881 (מבקר 662): «שבוע הבא» רחוק משם היום («…, לא השבוע אלא בשבוע הבא») ⇒ היום בשבוע הבא
+        # מנהל 885 (מבקר 666): «בשבוע הבא יש לי חתונה, אז אשלם ביום רביעי בשבוע שאחריו» ⇒ שבוע אחרי השבוע הבא
+        if not m.group(2) and _s(_WEEK_AFTER_885, t[m.end():]) and _s(r"שבוע\s+הבא(?![\w])", t[:m.start()]):
+            return _next_weekday(today, 6) + timedelta(days=7 + (_WEEKDAYS[m.group(1)] + 1) % 7), False
         if not m.group(2) and not _m(r"\s+(?:הזה|השבוע)(?![\w])", t[m.end():]) and _next_week_scopes_weekday_881(t):
             return _next_weekday(today, 6) + timedelta(days=(_WEEKDAYS[m.group(1)] + 1) % 7), False
         return _next_weekday_he(today, _WEEKDAYS[m.group(1)], m.group(2) or "")
@@ -5654,6 +5668,11 @@ def _promise_clause_date(t: str, today: date, min_clauses: int = 2) -> date | No
             if d < _next_weekday(today, 6) and (_next_week_scopes_weekday_881(t) or _next_week_scopes_weekday_en_881(t)):
                 full, full_vague = extract_date(t, today)
                 if full is not None and not full_vague and full == d + timedelta(days=7):
+                    return full
+            # מנהל 885 (מבקר 666): «בשבוע הבא יש לי חתונה, אז אשלם ביום רביעי בשבוע שאחריו» — «שבוע הבא» בפסוקית אחרת
+            if d < _next_weekday(today, 6) and _s(_WEEK_AFTER_885.lstrip("^"), t):
+                full, full_vague = extract_date(t, today)
+                if full is not None and not full_vague and full == d + timedelta(days=14):
                     return full
             return d
         bd = _bare_day(u, today, need_marker=True)
