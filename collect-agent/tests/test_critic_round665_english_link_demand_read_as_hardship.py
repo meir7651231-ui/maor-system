@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJ: «if you don't send me the link I can't pay» ⇒ פריסה")
 @pytest.mark.parametrize("text", ["if you don't send me the link I can't pay",
                                   "if you dont send me the link i cant pay",
                                   "unless you send me the link I can't pay"])
@@ -34,7 +33,6 @@ def test_control_real_hardship_gets_plan():
     assert d.intent.value == "cant_pay" and "לפרוס" in (d.reply or "")
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJ: טיוטת פריסה + «סיפר/ה על קושי» לבעל העסק")
 def test_end_to_end_conditional_link_demand(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "if you don't send me the link I can't pay")

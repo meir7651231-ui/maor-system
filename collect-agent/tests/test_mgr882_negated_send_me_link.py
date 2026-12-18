@@ -67,8 +67,10 @@ def test_channel_preference_unchanged():
 
 
 def test_condition_is_not_treated_as_refusal():
-    # «if you don't send me the link…» = דרישה לקישור; הסיווג הקיים (cant_pay) לא השתנה ב-882
-    assert _d("if you don't send me the link I can't pay").intent.value == "cant_pay"
+    # «if you don't send me the link…» = דרישה לקישור. 882 נעל כאן cant_pay בלי לבדוק את התשובה (הצעת פריסה בלי
+    # קישור) — מבקר 665 / מנהל 884: זו בקשת קישור, והתשובה נושאת אותו.
+    d = _d("if you don't send me the link I can't pay")
+    assert d.intent.value == "how_to_pay" and "https://" in (d.reply or "")
 
 
 def test_end_to_end_no_link_draft(svc):

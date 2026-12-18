@@ -6806,6 +6806,19 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             found.discard(Intent.HOW_TO_PAY)
             if not found:
                 found.add(Intent.UNKNOWN)
+    # מנהל 884 (מבקר 665 · JJJJJJJJJJJJJJJJ 🟠): «if you don't send me the link I can't pay», «unless you send me the link
+    # I can't pay», «I can't pay without the link», «אני לא יכול לשלם בלי הקישור» ⇒ היו CANT_PAY + הצעת פריסה + «סיפר/ה
+    # על קושי» לבעל העסק, בלי קישור. ה«לא יכול לשלם» כאן מותנה בקישור — הלקוח מבקש אותו, הוא לא בקושי (בעברית «לא אוכל
+    # לשלם» כבר קיבל קישור ב-880). רק כשאי-היכולת צמודה לתנאי על הקישור באותו משפט, ואין אמירת קושי אחרת בשאר ההודעה
+    # («…, and I have no money» ⇒ נשאר קושי). כוונות אחרות (שילמתי, הבטחה, מחלוקת) נשארות וקובעות כרגיל.
+    # גם כשהניסוח לא זוהה כקושי כלל («אי אפשר לשלם בלי הקישור» — היה «לא ברור» בלי מענה) ⇒ קישור.
+    if Intent.CANT_PAY in found or not (found - {Intent.UNKNOWN, Intent.THANKS}):
+        m884 = _CANT_PAY_NEEDS_LINK_884.search(t)
+        if m884 and channel_pref_605(t, ctx.channel if ctx else "sms") is None \
+                and not RX[Intent.CANT_PAY].search(t[:m884.start()] + " · " + t[m884.end():]):
+            found.discard(Intent.CANT_PAY)
+            found.discard(Intent.UNKNOWN)
+            found.add(Intent.HOW_TO_PAY)
     # שאלה על עו"ד ("אתם עובדים עם עו"ד?") ≠ איום
     if Intent.LEGAL in found and "?" in t and _s(r"(?:אתם|יש לכם|האם)\W+(?:\w+\W+){0,3}(?:עו\"ד|עורכ\w* ה?דין)", t) \
             and not _s(_KEEPS_LEGAL, t):  # critic סבב 80
@@ -8911,6 +8924,20 @@ _NEG_SEND_ME_LINK_882 = _c(
     r"(?:payment\s+|pay\s+)?(?:link|account\s+details|bank\s+details|payment\s+details)\b"
     r"(?:\s+(?:again|anymore|any\s+more|please|once\s+more))*")
 _LINK_EN_COND_882 = _c(r"\b(?:if|unless|until|why)\s+(?:you\s+)?$")
+
+
+# מנהל 884 (מבקר 665): «לא יכול לשלם» שמותנה בקישור התשלום — תנאי + קישור + אי-יכולת, או אי-יכולת + תנאי + קישור,
+# באותו משפט. «right now / כרגע / החודש» אחרי «pay» לא נתפס בצורה השנייה (שם ה«לא יכול» עומד בפני עצמו).
+_CANT_EN_884 = (r"(?:i|we)\s+(?:can'?t|cannot|can\s+not|won'?t\s+be\s+able\s+to|will\s+not\s+be\s+able\s+to|am\s+not\s+able\s+to"
+                r"|are\s+not\s+able\s+to|couldn'?t|am\s+unable\s+to|are\s+unable\s+to)\s+pay(?:\s+(?:it|you|this|that|the\s+(?:bill|invoice|debt)))?")
+_CANT_HE_884 = (r"(?:אני\s+|אנחנו\s+)?(?:לא\s+(?:יכול|יכולה|יכולימ|מסוגל|מסוגלת|אוכל|נוכל|מצליח|מצליחה|מצליחימ)|אינ\s+(?:לי|לנו)\s+(?:איכ|דרכ)"
+                r"|אי\s+אפשר|אינ\s+אפשרות)\s+לשלמ(?![\w])")
+_LINK_EN_884 = r"(?:payment\s+|pay\s+)?link\b"
+_CANT_PAY_NEEDS_LINK_884 = _c(
+    r"(?<!\beven\s)\b(?:if|unless|until|without)\b[^.!?\n;]{0,60}?\b" + _LINK_EN_884 + r"[^.!?\n;]{0,12}?\b" + _CANT_EN_884 + r"\b"
+    r"|\b" + _CANT_EN_884 + r"\s*,?\s+(?<!\beven\s)(?:if|unless|until|without)\b[^.!?\n;]{0,60}?\b" + _LINK_EN_884
+    + r"|(?<![\w])(?<!גמ\s)(?:(?:אמ|כל\s+עוד|בלי|ללא)(?![\w])|עד\s+ש)[^.!?\n;]{0,60}?" + _LINK_880 + r"[^.!?\n;]{0,12}?" + _CANT_HE_884
+    + r"|" + _CANT_HE_884 + r"\s*,?\s+(?<!גמ\s)(?:(?:אמ|כל\s+עוד|בלי|ללא)(?![\w])|עד\s+ש)[^.!?\n;]{0,60}?" + _LINK_880)
 
 
 def _link_request_880(t: str) -> bool:
