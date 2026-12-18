@@ -7945,8 +7945,16 @@ _PF_WALLET_869 = (
     r"|פייפאל|פיי\s*פאל|פייפל|paypal|pay\s*pal|פפר|pepper|כספיט|caspit"
     r"|(?:גוגל|אפל|סמסונג)\s+וו?לט|(?:google|apple|samsung)\s+wallet"
     r"|ארנק\s+(?:ה?דיגיטלי|ה?אלקטרוני|של\s+(?:גוגל|אפל|סמסונג))")
+# מנהל 870 (מבקר 655 ZZZZZZZZZZZZZZZ): אמצעי תשלום שאינם ארנק / «…פיי» — כרטיס עם שם מותג («כרטיס מקס», «הכרטיס של כאל»),
+# מותגי אשראי בשמם (דיינרס, אמקס, ויזה…), הוראת קבע והעברה בנקאית. «מקס» / «כאל» לבדם לא נכללים (שם פרטי / מילה רגילה).
+_PF_BRAND_870 = (r"מקס|max|כאל|cal|ישראכרט|isracard|דיינרס|דינרס|diners|אמקס|amex|אמריקן\s+אקספרס|american\s+express"
+                 r"|לאומי\s+קארד|ויזה|visa|מאסטרקארד|מסטרקארד|מאסטרכארד|mastercard|דיירקט")
+_PF_MEANS_870 = (
+    r"כרטיס(?:\s+ה?אשראי)?\s+(?:של\s+)?(?:" + _PF_BRAND_870 + r")"
+    r"|דיינרס|דינרס|diners|אמקס|amex|אמריקן\s+אקספרס|american\s+express|לאומי\s+קארד|ויזה|מאסטרקארד|מסטרקארד|ישראכרט"
+    r"|הוראת\s+ה?קבע|הו\"ק|העברה\s+ה?בנקאית")
 _PF_APP_865 = (
-    r"|(?<![\w])ה?(?:" + _PF_WALLET_869 +
+    r"|(?<![\w])ה?(?:" + _PF_WALLET_869 + "|" + _PF_MEANS_870 +
     r"|אפליקצי(?:ה|ית)\s+(?:של\s+)?ה?(?:תשלום|תשלומים|בנק|אשראי|כרטיס\s+ה?אשראי|" + _PF_WALLET_869 + r"))"
     r"(?:\s+(?:של(?:י|נו)|אצל(?:י|נו)))?\s+(?:כרגע\s+|שוב\s+|פשוט\s+|עדיין\s+|כבר\s+)?"
     r"(?:לא\s+(?:עובד|עובדת|נפתח|נפתחת|נטען|נטענת|מגיב|מגיבה|זמין|זמינה|עובר|עוברת|מתחבר|מתחברת)"
@@ -8388,7 +8396,14 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
     m = _PAY_FAILED.search(t)
     if d.intent is Intent.HOW_TO_PAY:
         return _payment_failure_card(d, text, ctx) if m or _PAY_FAILED_KNOWN.search(t) else d
-    if not m or d.secondary:
+    # מנהל 870: «הוראת קבע לא עובדת» (בלי ה״א) נושאת כוונה משנית «בקשת פריסה» רק בגלל הצירוף «הוראת קבע» עצמו.
+    # בקשת פריסה אמיתית לצד התקלה («…, אפשר לפרוס ל-3 תשלומים?») ⇒ ללא שינוי.
+    so_only = bool(m) and d.secondary == (Intent.PLAN_REQUEST,) and "הוראת" in m.group()
+    if so_only:
+        so_rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+        so_d = respond(so_rest, ctx) if so_rest else None
+        so_only = so_d is None or (so_d.intent is not Intent.PLAN_REQUEST and Intent.PLAN_REQUEST not in so_d.secondary)
+    if not m or (d.secondary and not so_only):
         return d
     if d.intent is Intent.UNKNOWN:
         if d.stop is not Stop.NONE or set(d.tags) - {EN_FREE_TEXT_TAG}:

@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZ: תקלת כרטיס/הו״ק/העברה ⇒ DISPUTE")
 @pytest.mark.parametrize("text", ["כרטיס מקס לא עובד", "הכרטיס של מקס לא עובד", "דיינרס לא עובד",
                                   "הוראת הקבע לא עובדת", "ההעברה הבנקאית לא עובדת"])
 def test_payment_means_failure_not_dispute(text):
@@ -32,7 +31,6 @@ def test_control_product_dispute(text):
     assert _d(text).intent == Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZ: מקצה לקצה — «חולק/ת על החוב» על «ההעברה הבנקאית לא עובדת»")
 def test_end_to_end_bank_transfer(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "ההעברה הבנקאית לא עובדת")
