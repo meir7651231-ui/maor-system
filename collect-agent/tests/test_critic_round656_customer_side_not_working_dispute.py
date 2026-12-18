@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAA: תקלה בצד הלקוח ⇒ DISPUTE")
 @pytest.mark.parametrize("text", ["הבנק לא עובד היום", "החשבון שלי בבנק לא עובד", "הכרטיס החדש עוד לא עובד",
                                   "הטלפון שלי לא עובד"])
 def test_customer_side_failure_not_dispute(text):
@@ -31,7 +30,6 @@ def test_control_product_dispute(text):
     assert _d(text).intent == Intent.DISPUTE
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAA: מקצה לקצה — «חולק/ת על החוב» על «הטלפון שלי לא עובד»")
 def test_end_to_end_phone(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "הטלפון שלי לא עובד")

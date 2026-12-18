@@ -7188,7 +7188,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
 def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                        drafter: LLMDrafter | None = None) -> Decision:
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
-    d = _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d))
+    d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     return _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d))
@@ -7952,11 +7952,14 @@ _PF_BRAND_870 = (r"מקס|max|כאל|cal|ישראכרט|isracard|דיינרס|ד
 _PF_MEANS_870 = (
     r"כרטיס(?:\s+ה?אשראי)?\s+(?:של\s+)?(?:" + _PF_BRAND_870 + r")"
     r"|דיינרס|דינרס|diners|אמקס|amex|אמריקן\s+אקספרס|american\s+express|לאומי\s+קארד|ויזה|מאסטרקארד|מסטרקארד|ישראכרט"
-    r"|הוראת\s+ה?קבע|הו\"ק|העברה\s+ה?בנקאית")
+    r"|הוראת\s+ה?קבע|הו\"ק|העברה\s+ה?בנקאית"
+    # מנהל 871 (מבקר 656 AAAAAAAAAAAAAAAA): הבנק / חשבון הבנק / הכרטיס החדש של הלקוח — תקלה בצד שלו, לא טענה נגד החוב.
+    # «החשבון שלי לא עובד» בלי «בנק» לא נכלל (יכול להיות חשבון המשתמש אצל העסק).
+    r"|בנק|סניף\s+ה?בנק|חשבון\s+ה?בנק|חשבון(?:\s+של(?:י|נו))?\s+בבנק|כרטיס(?:\s+ה?אשראי)?\s+ה?חדש")
 _PF_APP_865 = (
     r"|(?<![\w])ה?(?:" + _PF_WALLET_869 + "|" + _PF_MEANS_870 +
     r"|אפליקצי(?:ה|ית)\s+(?:של\s+)?ה?(?:תשלום|תשלומים|בנק|אשראי|כרטיס\s+ה?אשראי|" + _PF_WALLET_869 + r"))"
-    r"(?:\s+(?:של(?:י|נו)|אצל(?:י|נו)))?\s+(?:כרגע\s+|שוב\s+|פשוט\s+|עדיין\s+|כבר\s+)?"
+    r"(?:\s+(?:של(?:י|נו)|אצל(?:י|נו)))?\s+(?:כרגע\s+|שוב\s+|פשוט\s+|עדיין\s+|כבר\s+|עוד\s+)?"
     r"(?:לא\s+(?:עובד|עובדת|נפתח|נפתחת|נטען|נטענת|מגיב|מגיבה|זמין|זמינה|עובר|עוברת|מתחבר|מתחברת)"
     r"|קורס\w*|קרס\w*|תקוע\w*|נתקע\w*)(?![\w])")
 _PF_NOT_MONEY = r"(?!\s+(?:לגמור|לסגור|לסיים|לעמוד|להשיג|לגייס|למצוא|להתפרנס))"
@@ -8403,6 +8406,16 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
         so_rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
         so_d = respond(so_rest, ctx) if so_rest else None
         so_only = so_d is None or (so_d.intent is not Intent.PLAN_REQUEST and Intent.PLAN_REQUEST not in so_d.secondary)
+    # מנהל 871: תקלת אמצעי תשלום לצד הבטחה («ביט לא עובד, אשלם מחר», «הבנק לא עובד היום, אשלם מחר») נקראה כמחלוקת עם
+    # הבטחה משנית ⇒ «🔴 חולק/ת על החוב» ללקוח שמבטיח לשלם. בלי התקלה ההודעה היא הבטחה נקייה ⇒ ההבטחה, עם הערת 💳.
+    # אותו דבר לבקשת פריסה (שארית 870 א): «הוראת הקבע לא עובדת, אפשר לפרוס ל-3 תשלומים?» ⇒ בקשת פריסה עם הערת 💳.
+    if m and d.intent is Intent.DISPUTE and d.secondary in ((Intent.PROMISE,), (Intent.PLAN_REQUEST,)) and not _PF_KEEPS_DISPUTE.search(t):
+        pr_rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+        pr_d = respond(pr_rest, ctx) if pr_rest else None
+        if pr_d is not None and pr_d.intent is d.secondary[0] and not pr_d.secondary:
+            return replace(pr_d, owner_summary=_note_before_quote_848(
+                (pr_d.owner_summary or "").replace(_clip(pr_rest), _clip(text)),
+                "💳 לפי ההודעה אמצעי תשלום לא עבד — כדאי להציע דרך תשלום אחרת."))
     if not m or (d.secondary and not so_only):
         return d
     if d.intent is Intent.UNKNOWN:
@@ -8425,6 +8438,41 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
     if base.intent is not Intent.HOW_TO_PAY:
         return d
     return _payment_failure_card(replace(base, tags=tuple(x for x in base.tags if x != PAYMENT_FAILED_TAG)), text, ctx)
+
+
+# מנהל 871 (מבקר 656 AAAAAAAAAAAAAAAA): מכשיר / חיבור **של הלקוח** שלא עובד («הטלפון שלי לא עובד», «האינטרנט אצלנו לא
+# עובד») נקרא כמחלוקת רק בגלל «לא עובד»: «🔴 חולק/ת על החוב» + עצירת תזכורות. שייכות מפורשת (שלי / שלנו / אצלי / אצלנו)
+# ⇒ לא מחלוקת: כרטיס ניטרלי לבעל העסק, בלי מענה אוטומטי ובלי עצירה. בלי שייכות («הטלפון לא עובד», «המחשב לא עובד») ⇒
+# נשאר מחלוקת — יכול להיות המוצר שהעסק מכר / תיקן. טענה אמיתית נגד החוב לצד התקלה ⇒ נשאר מחלוקת.
+CUSTOMER_SIDE_TAG = "customer_side_issue"
+_OWN_SIDE_FAIL_871 = _c(
+    r"(?<![\w])ה?(?:טלפון|פלאפון|נייד|סלולרי|סמארטפון|אייפון|מחשב|לפטופ|טאבלט|אינטרנט|וויי?פיי?|wifi|רשת|מייל|אימייל|וואטסאפ|ווטסאפ)"
+    r"\s+(?:של(?:י|נו)|אצל(?:י|נו))\s+(?:כרגע\s+|שוב\s+|פשוט\s+|עדיין\s+|כבר\s+|עוד\s+)?"
+    r"(?:לא\s+(?:עובד|עובדת|נדלק|נדלקת|מגיב|מגיבה|מתחבר|מתחברת|תקין|תקינה)|נשבר\w*|התקלקל\w*|מקולקל\w*|תקוע\w*|נתקע\w*|קרס\w*|מת)(?![\w])")
+
+# «הטלפון שלי לא עובד מאז שתיקנתם אותו» / «…שקניתי אצלכם» — פנייה לעסק (גוף שני רבים) ⇒ המכשיר הוא המוצר ⇒ מחלוקת.
+_BUSINESS_REF_871 = _c(r"(?<![\w])(?:[א-ת]{2,}תם|אצלכם|מכם|שלכם|אתם|אצלך|ממך|שלך)(?![\w])|(?<![\w])ש?(?:תיקנת|מכרת|התקנת|סיפקת|החלפת)\w*")
+
+
+def _customer_side_gate_871(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or d.secondary or CRISIS_TAG in d.tags or PAYMENT_FAILED_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    m = _OWN_SIDE_FAIL_871.search(t)
+    if not m or _PF_KEEPS_DISPUTE.search(t):
+        return d
+    rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
+    if rest and (respond(rest, ctx).intent is not Intent.UNKNOWN or _PF_DEBT_UNCLEAR_868.search(rest)
+                 or _BUSINESS_REF_871.search(rest)):
+        return d
+    return Decision(
+        intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
+        escalate=Escalation.NORMAL, stop=Stop.NONE, pause_until=None, next_state=State.AWAITING_OWNER,
+        owner_summary=(f"🔧 {summary_name(ctx.customer_name)} מדווח/ת על תקלה אצלו/ה (מכשיר / חיבור), לא על החוב: "
+                       f"\"{_clip(text)}\". התזכורות ממשיכות כרגיל."),
+        owner_actions=("לקרוא ולהשיב אישית", "אם מדובר במוצר / שירות שסיפקתם — לסמן כמחלוקת ולעצור תזכורות"),
+        tags=(CUSTOMER_SIDE_TAG,), confidence="rules")
 
 
 # מנהל 725: לאיזו שפה שייך ביטוי-עצירה לטיני שנמצא (על טקסט בלי סימני ניקוד) — רק לתווית בסיכום לבעלים.
