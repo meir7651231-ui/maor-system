@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCC: בקשת הפסקה חוזרת ⇒ לא OPT_OUT")
 @pytest.mark.parametrize("text", ["כבר ביקשתי שתפסיקו", "אמרתי לכם להפסיק", "ביקשתי שתפסיקו",
                                   "מאות פעמים ביקשתי שתפסיקו", "כמה פעמים אני צריך לבקש שתפסיקו?"])
 def test_repeated_stop_is_opt_out(text):
@@ -31,7 +30,6 @@ def test_control_plan_request():
     assert _d("כמה תשלומים אפשר?").intent == Intent.PLAN_REQUEST
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCC: מקצה לקצה — הצעת פריסה על «כמה פעמים לבקש שתפסיקו?»")
 def test_end_to_end_frustrated_stop(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "כמה פעמים אני צריך לבקש שתפסיקו?")
