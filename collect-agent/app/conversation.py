@@ -4087,14 +4087,44 @@ _RECEIPT_ASK_893_RX = re.compile(
     r"|(?<![\w])יש\s+לכמ\s+קבלה(?:\s+(?:בשבילי|עבורי|בשבילנו|עבורנו))?\s*\?")
 
 
+# מנהל 894 (מבקר 675 · TTTTTTTTTTTTTTTT, שארית 892/893): אותה תלונה בסדר מילים אחר — השם לפני הפועל («שילמתי, הקבלה
+# לא הגיעה» / «…החשבונית עדיין לא הגיעה»), «איפה החשבונית?» (892 הכיר רק «איפה הקבלה»), «ואין לי קבלה», ובאנגלית
+# «never got the invoice» / «where is the invoice?». וגם «שילמתי, הקבלה שגויה» — לא בקשה למסמך אלא תלונה על מסמך
+# שכבר נשלח, ולכן נוסח נפרד (WRONG_RECEIPT_894). רשימה סגורה: השם מיודע («הקבלה», לא «קבלה לא הגיעה» שכבר ב-892),
+# «הקבלה הגיעה» / «את הקבלה כבר קיבלתי» — לא; «אין לי קבלה להראות / לשלוח» (אין אסמכתא) — לא בקשה.
+WRONG_RECEIPT_894 = "קבלה שגויה"
+_NOT_ARRIVED_894 = (r"(?:\s+מס(?:\s+קבלה)?)?(?:\s+שלי|\s+שלנו)?\s+(?:(?:עדיינ|עוד|בכלל)\s+)?לא\s+"
+                    r"(?:הגיעה|התקבלה|נשלחה|אצלי|אצלנו)(?![\w])")
+_NO_DOC_894 = (r"(?<![\w])ו?(?:עדיינ\s+)?אינ\s+(?:לי|לנו)\s+(?:עדיינ\s+)?(?:שומ\s+)?%s(?![\w])"
+               r"(?!\s+(?:להראות|להציג|לשלוח|לצרפ|להביא|להעביר))")
+_RECEIPT_ASK_894_RX = re.compile(r"(?<![\w])הקבלה" + _NOT_ARRIVED_894 + r"|" + _NO_DOC_894 % "קבלה")
+_INVOICE_ASK_894_RX = re.compile(
+    r"(?<![\w])החשבונית" + _NOT_ARRIVED_894 + r"|" + _NO_DOC_894 % "חשבונית"
+    + r"|(?<![\w])ו?(?:איפה|היכנ)\s+החשבונית(?![\w])"
+    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+(?:tax\s+)?invoice\b(?!\s+(?:number|no\b|#|link|amount|total|date))"
+    r"|\b(?:haven'?t|didn'?t|have\s+not|did\s+not|never)\s+(?:got|gotten|get|received|receive)\s+"
+    r"(?:an?|the|my|our|any)\s+(?:tax\s+)?invoice\b"
+    r"|\bwaiting\s+(?:for|on)\s+(?:an?|the|my|our)\s+(?:tax\s+)?invoice\b|\bno\s+invoice\s+yet\b", re.I)
+_CONFIRM_ASK_894_RX = re.compile(
+    r"(?<![\w])ה?אישור\s+(?:על\s+)?ה?תשלומ(?:\s+שלי)?\s+(?:(?:עדיינ|עוד|בכלל)\s+)?לא\s+(?:הגיע|התקבל|נשלח)(?![\w])"
+    r"|(?<![\w])ו?(?:איפה|היכנ)\s+ה?אישור\s+(?:על\s+)?ה?תשלומ(?![\w])"
+    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+(?:payment\s+confirmation|proof\s+of\s+payment)\b", re.I)
+_RECEIPT_WRONG_894_RX = re.compile(
+    r"(?<![\w])הקבלה(?:\s+שלי|\s+ש(?:קיבלתי|קיבלנו|שלחתמ|הגיעה))?\s+"
+    r"(?:לא\s+(?:נכונה|תקינה|מדויקת)|שגויה|עמ\s+טעות)(?![\w])")
+
+
 def _doc_asked_893(t: str) -> str:
-    """המסמך שהלקוח מבקש לצד טענת תשלום: «קבלה» / «חשבונית» / «אישור תשלום»; "" כשאין בקשה (רשימה סגורה)."""
+    """המסמך שהלקוח מבקש לצד טענת תשלום: «קבלה» / «חשבונית» / «אישור תשלום», או WRONG_RECEIPT_894 כשהתלונה היא
+    שהקבלה שנשלחה שגויה; "" כשאין בקשה (רשימה סגורה)."""
     n = t.translate(_FINALS)
-    if _receipt_asked_892(t) or _RECEIPT_ASK_893_RX.search(n):
+    if _RECEIPT_WRONG_894_RX.search(n):
+        return WRONG_RECEIPT_894
+    if _receipt_asked_892(t) or _RECEIPT_ASK_893_RX.search(n) or _RECEIPT_ASK_894_RX.search(n):
         return "קבלה"
-    if _INVOICE_ASK_893_RX.search(n):
+    if _INVOICE_ASK_893_RX.search(n) or _INVOICE_ASK_894_RX.search(n):
         return "חשבונית"
-    if _CONFIRM_ASK_893_RX.search(n):
+    if _CONFIRM_ASK_893_RX.search(n) or _CONFIRM_ASK_894_RX.search(n):
         return "אישור תשלום"
     return ""
 
@@ -9770,7 +9800,18 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if Intent.PLAN_REQUEST in allset:
             actions.append("ביקש/ה גם פריסה ליתרה")
         _doc_893 = _doc_asked_893(t) if summary else ""
-        if _doc_893 and _doc_893 != "קבלה":
+        if _doc_893 == WRONG_RECEIPT_894:
+            # מנהל 894 (מבקר 675): טענת תשלום + «הקבלה שגויה» ⇒ התלונה מגיעה לבעל העסק (אותו תג כמו ההודעה לבדה).
+            # ללקוח לא מבטיחים קבלה מתוקנת — רק שההערה הועברה. סכום, השהיה ומצב — ללא שינוי.
+            tags.append(RECEIPT_REQUEST_TAG)
+            summary += " 🧾 כתב/ה שהקבלה שקיבל/ה שגויה — לבדוק אותה אחרי שהתשלום יאומת."
+            actions.append("לבדוק את הקבלה שנשלחה ולתקן אם צריך")
+            _note_894 = " את ההערה על הקבלה העברנו לבעל העסק."
+            if reply and sig and reply.endswith(sig):
+                reply = reply[:-len(sig)] + _note_894 + sig
+            elif reply:
+                reply += _note_894
+        elif _doc_893 and _doc_893 != "קבלה":
             # מנהל 893 (מבקר 674): טענת תשלום + בקשת חשבונית / אישור תשלום ⇒ הבקשה מגיעה לבעל העסק. ללקוח לא
             # מבטיחים מסמך — רק שהבקשה הועברה (בעל העסק מכריע איזה מסמך ומתי). סכום, השהיה ומצב — ללא שינוי.
             tags.append(RECEIPT_REQUEST_TAG)
