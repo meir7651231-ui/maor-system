@@ -4454,6 +4454,11 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
                   r"(?!\s*(?:payments|installments|days|weeks|months|dollars|shekels|nis|%))", t)
     if m:
         return _weekday_with_day(today, _EN_WD[m.group(1)], int(m.group(2)))
+    # מנהל 879 (מבקר 661): «next week on tuesday» / «tuesday (of) next week» ⇒ היה יום שלישי השבוע
+    _wd = r"(monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+    m = re.search(r"\bnext\s+week\s*,?\s+(?:on\s+|by\s+)?" + _wd + r"\b|\b" + _wd + r"\s*,?\s+(?:of\s+)?next\s+week\b", t)
+    if m and not re.search(r"\b(?:last|every)\s+" + (m.group(1) or m.group(2)), t):
+        return _next_weekday(today, 6) + timedelta(days=(_EN_WD[m.group(1) or m.group(2)] + 1) % 7), False
     m = re.search(r"\b(?:(on|by|this|next|until|till|before)\s+)?(?:on\s+|by\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", t)
     if m and not re.search(r"\b(?:last|every)\s+" + m.group(2), t):
         return _next_weekday_he(today, _EN_WD[m.group(2)], "next" if m.group(1) == "next" else "")
@@ -4895,6 +4900,12 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     wd_dom = _s(r"(ראשון|שני|שלישי|רביעי|חמישי|שישי)\s*,?\s*(?:ה|ב)?-?(\d{1,2})(?![\d./:]|\s*(?:תשלומ|ש\"?ח|₪|שקל|אלף|חשבונ|ימים|יום|שבוע|חודש|%))", t)
     if wd_dom:
         return _weekday_with_day(today, _WEEKDAYS[wd_dom.group(1)], int(wd_dom.group(2)))
+    # מנהל 879 (מבקר 661 FFFFFFFFFFFFFFFF 🟠): «בשבוע הבא ביום שלישי» / «ביום שלישי בשבוע הבא» ⇒ היה יום שלישי **השבוע**
+    # («שבוע הבא» נבלע) — תזכורת שבוע לפני המועד המפורש. «שבוע הבא» צמוד ליום ⇒ היום הזה בשבוע שמתחיל בראשון הבא.
+    nw = _s(r"(?:ב|ל)?שבוע\s+הבא\s*,?\s*(?:(?:ב|ל|עד\s+)?יומ\s+|ב|עד\s+ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(?!\s+(?:ל|ב)(?:ה)?חודש)"
+            r"|(?:(?:עד\s+|ב|ל)?יומ\s+|ב|עד\s+ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)\s*,?\s*(?:ב|של\s+(?:ה)?)?שבוע\s+הבא(?![\w])", t)
+    if nw and not _s(r"(?:תשלום|חלק) (?:ה)?" + (nw.group(1) or nw.group(2)), t):
+        return _next_weekday(today, 6) + timedelta(days=(_WEEKDAYS[nw.group(1) or nw.group(2)] + 1) % 7), False
     m = _s(r"(?:(?:עד |ב|ל)?יום |ב|עד ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(?:\s+(?:ה)?(הבא|הקרוב)(?![\w]))?", t)
     if m and not _s(r"(?:תשלום|חלק) (?:ה)?" + m.group(1), t):
         return _next_weekday_he(today, _WEEKDAYS[m.group(1)], m.group(2) or "")
