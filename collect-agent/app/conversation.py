@@ -4113,6 +4113,36 @@ _RECEIPT_WRONG_894_RX = re.compile(
     r"(?<![\w])הקבלה(?:\s+שלי|\s+ש(?:קיבלתי|קיבלנו|שלחתמ|הגיעה))?\s+"
     r"(?:לא\s+(?:נכונה|תקינה|מדויקת)|שגויה|עמ\s+טעות)(?![\w])")
 
+# מנהל 895 (מבקר 676 · UUUUUUUUUUUUUUUU, שארית 894): במקום עוד רשימת ניסוחים — דקדוק אחד ל«המסמך לא אצלי»:
+# (א) שם המסמך (מיודע או לא, עברית / אנגלית) + שלילה + פועל הגעה («קבלה עוד לא הגיעה», «the receipt never arrived»,
+# «receipt didn't arrive», «the invoice never came», «receipt not received yet», «invoice hasn't been sent»);
+# (ב) העדר עם סמן המתנה («עדיין אין קבלה», «I still don't have the receipt», «don't have the invoice yet»).
+# בלי סמן המתנה «אין קבלה» / «I don't have a receipt» נשאר בחוץ (ייתכן «אין לי אסמכתא»); «receipt not needed»,
+# «הקבלה הגיעה», «אין לי עדיין קבלה להראות» — לא; נמען שאינו הלקוח («…not received by the bank», «…sent to you»,
+# «…לא נשלחה אליכם») — לא. פסיק בין השם לשלילה שובר את ההתאמה («paid the invoice, not sent…»).
+_HE_DOC_895 = r"(?<![\w])ו?ה?(?P<he>קבלה|חשבונית)"
+_EN_DOC_895 = r"\b(?:tax\s+)?(?P<en>receipt|invoice)"
+_DOC_ABSENT_895_RX = re.compile(
+    _HE_DOC_895 + _NOT_ARRIVED_894 + r"(?!\s+(?:אליכמ|לכמ|אצלכמ|לבנק|מהבנק|בבנק))"
+    + r"|(?<![\w])ו?(?:עדיינ|עוד)\s+אינ\s+(?:לי\s+|לנו\s+)?(?:שומ\s+)?(?P<he2>קבלה|חשבונית)(?![\w])"
+      r"(?!\s+(?:להראות|להציג|לשלוח|לצרפ|להביא|להעביר))"
+    + r"|" + _EN_DOC_895 + r"\s+(?:still\s+)?(?:(?:has|have|did|was|is)(?:n['’]?t|\s+not)|never|not)\s+"
+      r"(?:yet\s+)?(?:been\s+)?(?:arrived?|came|come|show(?:n|ed)?\s+up|turned\s+up|received|sent|issued|"
+      r"reached\s+(?:me|us)|here)\b(?!\s+(?:by\b|(?:to|from|at)\s+(?:you|your|the\s+bank)\b))"
+    + r"|\b(?:i|we)\s+still\s+(?:do\s+not|don['’]?t|have\s+not|haven['’]?t)\s+(?:have|got)\s+"
+      r"(?:the|a|an|my|our|any)\s+(?:tax\s+)?(?P<en2>receipt|invoice)\b(?!\s+(?:to\s|number|no\b|#))"
+    + r"|\b(?:do\s+not|don['’]?t|have\s+not|haven['’]?t)\s+(?:have|got)\s+"
+      r"(?:the|a|an|my|our|any)\s+(?:tax\s+)?(?P<en3>receipt|invoice)\s+yet\b", re.I)
+
+
+def _doc_absent_895(n: str) -> str:
+    """«קבלה» / «חשבונית» כשהלקוח כותב שהמסמך עדיין לא הגיע אליו; "" אחרת. n — אחרי נרמול סופיות."""
+    m = _DOC_ABSENT_895_RX.search(n)
+    if not m:
+        return ""
+    w = next(v for v in m.groupdict().values() if v).lower()
+    return "קבלה" if w in ("קבלה", "receipt") else "חשבונית"
+
 
 def _doc_asked_893(t: str) -> str:
     """המסמך שהלקוח מבקש לצד טענת תשלום: «קבלה» / «חשבונית» / «אישור תשלום», או WRONG_RECEIPT_894 כשהתלונה היא
@@ -4126,7 +4156,7 @@ def _doc_asked_893(t: str) -> str:
         return "חשבונית"
     if _CONFIRM_ASK_893_RX.search(n) or _CONFIRM_ASK_894_RX.search(n):
         return "אישור תשלום"
-    return ""
+    return _doc_absent_895(n)
 
 
 def _change_returned_849(t: str) -> int:

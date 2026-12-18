@@ -21,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUU — תלונה שהקבלה לא הגיעה נבלעת בטענת תשלום")
 @pytest.mark.parametrize("text", ["paid, the receipt never arrived", "paid, the invoice never came",
                                   "paid, receipt didn't arrive", "I paid, receipt not received yet",
                                   "paid, I still don't have the receipt", "שילמתי, עדיין אין קבלה",
@@ -48,7 +47,6 @@ def test_control_no_request(text):
     assert "receipt_request" not in d.tags and "ביקש" not in _pre(d)
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUU — מקצה לקצה")
 def test_end_to_end_receipt_never_arrived(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "paid, the receipt never arrived")
