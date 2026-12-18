@@ -6719,6 +6719,14 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             found.discard(Intent.COPY_REQUEST)
             if not found:
                 found.add(Intent.UNKNOWN)
+    # מנהל 880 (שארית 878 (א) 🟠): «תשלחו (לי) שוב את הקישור», «תשלחו לי את הקישור», «איבדתי את הקישור», «please resend
+    # the link» ⇒ היו «לא ברור» בלי מענה — לקוח שמבקש את קישור התשלום לא קיבל אותו (רק «תשלחו (לי) קישור» בלי «את / שוב»
+    # זוהה). רק כשאין שום כוונה אחרת בהודעה; שלילה («אל תשלחו שוב את הקישור»), נמען אחר («…לבעלי») וערוץ («…במייל»)
+    # נשארים כמו קודם. תנאי («אם לא תשלחו את הקישור לא אוכל לשלם») = דרישה לקישור.
+    if not (found - {Intent.UNKNOWN, Intent.THANKS}) and _link_request_880(t) \
+            and channel_pref_605(t, ctx.channel if ctx else "sms") is None:
+        found.discard(Intent.UNKNOWN)
+        found.add(Intent.HOW_TO_PAY)
     # שאלה על עו"ד ("אתם עובדים עם עו"ד?") ≠ איום
     if Intent.LEGAL in found and "?" in t and _s(r"(?:אתם|יש לכם|האם)\W+(?:\w+\W+){0,3}(?:עו\"ד|עורכ\w* ה?דין)", t) \
             and not _s(_KEEPS_LEGAL, t):  # critic סבב 80
@@ -8793,6 +8801,43 @@ _NEG_SEND_DOC_877 = (
     r"(?:\s+again)?")
 # תנאי / הצעה לפני השלילה ⇒ דרישה לשלוח, לא בקשה שלא לשלוח
 _NEG_SEND_COND_877 = r"(?:(?<![\w])(?:אמ|עד|כל עוד|למה|מדוע|איכ זה|כש|אולי)|\b(?:if|unless|until|why|how come))\W*(?:ש|you\s+)?$"
+# מנהל 880 (שארית 878 (א)): בקשת קישור התשלום — פועל-שליחה / קבלה + «(את) הקישור», או «איבדתי / לא מוצא את הקישור».
+_LINK_880 = r"(?:ה)?(?:קישור|לינק)(?![\w])"
+_LINK_TAIL_880 = (r"(?:\s+(?:לתשלומ|לשלמ|שוב\s+פעמ|שוב|עוד\s+פעמ|מחדש|בבקשה|החדש|הזה|ששלחתמ|שלכמ)(?![\w]))*"
+                  # לא נמען אחר («לבעלי», «למספר…») ולא ערוץ («במייל», «בוואטסאפ») — אלה נשארים אצל בעל העסק / 605
+                  r"(?!\s+(?:ל(?!א(?![\w])(?!\s+ל)|תשלומ|שלמ|י(?![\w])|נו(?![\w])|פה(?![\w])|כאנ(?![\w]))|אל(?![\w])|ב(?!בקשה)|דרכ(?![\w])|ש(?!וב)))")
+_LINK_SEND_880 = _c(
+    r"(?<![\w])(?:תשלחו|שלחו|תשלח|תשלחי|שלח|שלחי|תעבירו|העבירו|תעביר|תעבירי|לשלוח|לקבל|אפשר)(?![\w])"
+    r"(?:\s+(?:לי|לנו|אליי|אלי|אלינו|בבקשה|שוב\s+פעמ|שוב|עוד\s+פעמ|מחדש|רק|כבר|עכשיו|גמ)(?![\w]))*"
+    r"\s+(?:את\s+)?" + _LINK_880 + _LINK_TAIL_880)
+_LINK_LOST_880 = _c(
+    r"(?<![\w])(?:איבדתי|אבד\s+לי|נמחק\s+לי|נעלמ\s+לי|מחקתי(?:\s+בטעות)?|חסר\s+לי"
+    r"|לא\s+(?:מוצא|מוצאת|מוצאימ|מצאתי|מצאנו)|אינ\s+(?:לי|לנו))\s+(?:את\s+)?(?:ההודעה\s+עמ\s+)?" + _LINK_880 + _LINK_TAIL_880)
+_LINK_NEG_880 = _c(r"(?<![\w])(?:ש|ו)?(?:אל|לא|בלי|מבלי|אינ\s+(?:צורכ|טעמ|סיבה)|תפסיקו|להפסיק|הפסיקו)(?![\w])")
+_LINK_COND_880 = _c(r"(?<![\w])(?:אמ|עד|כל\s+עוד|למה|מדוע)\s+(?:ש)?לא\s*$")
+_LINK_EN_880 = _c(
+    r"\b(?:re-?send|send|share|text|forward)\b(?:\s+(?:me|us|over|please|again))*\s+(?:the|a|that|my|your)\s+(?:payment\s+|pay\s+)?link\b"
+    r"(?!\s+(?:to\s+(?!me\b|us\b|pay\b)|by\b|via\b|on\b|through\b))"
+    r"|\b(?:lost|can'?t\s+find|cannot\s+find|deleted|misplaced)\s+(?:the|that|my|your)\s+(?:payment\s+|pay\s+)?link\b")
+_LINK_EN_NEG_880 = _c(r"\b(?:don'?t|do\s+not|no\s+need|stop|never|not)\b")
+_LINK_EN_COND_880 = _c(r"\b(?:if|unless|until|why)\s+(?:you\s+)?(?:don'?t|do\s+not)\s*$")
+
+
+def _link_request_880(t: str) -> bool:
+    """t מנורמל. True אם יש בקשה חיובית לקישור התשלום (או הודעה שהקישור אבד), בלי שלילה באותה פסוקית."""
+    for m in _LINK_SEND_880.finditer(t):
+        pre = re.split(r"[.!?\n,;]", t[:m.start()])[-1]
+        if not _LINK_NEG_880.search(pre) or _LINK_COND_880.search(pre):
+            return True
+    if _LINK_LOST_880.search(t):
+        return True
+    for m in _LINK_EN_880.finditer(t):
+        pre = re.split(r"[.!?\n,;]", t[:m.start()])[-1]
+        if not _LINK_EN_NEG_880.search(pre) or _LINK_EN_COND_880.search(pre):
+            return True
+    return False
+
+
 # מנהל 878: «לא לשלוח שוב» שהמושא שלו מסמך / קישור (לא ההודעות עצמן). שלושה מקרים, כולם בלי מילת תמידיות
 # («יותר / לעולם / אף פעם / בכלל / עוד») באותה פסוקית — עם מילה כזאת ההסרה נשארת (שארית 877 (ד), הכרעת מוצר):
 #   1. מסמך מפורש: «אל תשלחו (לי) שוב את החשבונית», «אל תשלחו את הקישור שוב», «אם לא תשלחו שוב את החשבונית…»
