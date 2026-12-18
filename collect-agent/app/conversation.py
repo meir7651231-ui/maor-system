@@ -6207,6 +6207,15 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_hw = _HE_WINDOW_ONCE_PERMIT.sub(" ", t)
         if not (t_hw.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_hw, ctx, _split)):
             found.discard(Intent.OPT_OUT)
+    # מנהל 878 (שארית 877 (א) 🔴): «אם לא תשלחו שוב את החשבונית לא אשלם» / «החשבונית אצלי, אל תשלחו אותה שוב» /
+    # «קיבלתי חשבונית. אל תשלחו שוב. תשלחו פירוט» — «(אל|לא) תשלחו … שוב» על **מסמך** נקרא «אל תשלחו יותר» ⇒ הסרה
+    # לצמיתות של לקוח שדורש חשבונית. הסרה רק אם נשארת גם בלי קטע «לא לשלוח שוב את המסמך» (ראו _resend_doc_spans_878).
+    if Intent.OPT_OUT in found:
+        t_rd = _strip_resend_doc_878(t)
+        if t_rd != t and not (t_rd.strip(" ,.;!?-·") and Intent.OPT_OUT in _detect(t_rd, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
+            if not found:
+                found.add(Intent.UNKNOWN)
     # מנהל 804 (ג): «אל תפנו אליי היום ואף פעם» — חלון זמן בעברית שאחריו תמידיות ⇒ הסרה
     if Intent.OPT_OUT not in found and _HE_WINDOW_THEN_FOREVER.search(t):
         found.add(Intent.OPT_OUT)
@@ -8773,6 +8782,56 @@ _NEG_SEND_DOC_877 = (
     r"(?:\s+again)?")
 # תנאי / הצעה לפני השלילה ⇒ דרישה לשלוח, לא בקשה שלא לשלוח
 _NEG_SEND_COND_877 = r"(?:(?<![\w])(?:אמ|עד|כל עוד|למה|מדוע|איכ זה|כש|אולי)|\b(?:if|unless|until|why|how come))\W*(?:ש|you\s+)?$"
+# מנהל 878: «לא לשלוח שוב» שהמושא שלו מסמך / קישור (לא ההודעות עצמן). שלושה מקרים, כולם בלי מילת תמידיות
+# («יותר / לעולם / אף פעם / בכלל / עוד») באותה פסוקית — עם מילה כזאת ההסרה נשארת (שארית 877 (ד), הכרעת מוצר):
+#   1. מסמך מפורש: «אל תשלחו (לי) שוב את החשבונית», «אל תשלחו את הקישור שוב», «אם לא תשלחו שוב את החשבונית…»
+#   2. כינוי עם מסמך קודם בהודעה: «החשבונית אצלי, אל תשלחו אותה שוב»
+#   3. «אל תשלחו (לי) שוב» חשוף אחרי מסמך, כשבהמשך יש בקשת שליחה חיובית: «קיבלתי חשבונית. אל תשלחו שוב. תשלחו פירוט»
+# «אל תשלחו (לי) שוב» חשוף בלי בקשה חיובית, «אל תשלחו לי את זה שוב», «אל תשלחו אותו שוב» בלי מסמך — נשארים הסרה.
+_DOC_878 = r"(?:ה)?(?:חשבונית|חשבוניות|פירוט|העתק|עותק|קבלה|קבלות|קישור|לינק|מסמכ|מסמכימ|קובצ|הצעת\s+(?:ה)?מחיר|דוח)"
+_NEGV_878 = (r"(?<![\w])(?:ש|ו)?(?:אל|לא)\s+(?:תשלחו|תשלח|תשלחי|לשלוח)(?![\w])(?:\s+(?:לי|לנו|אליי|אלי|אלינו))?")
+_AGAIN_878 = r"(?:שוב\s+פעמ|שוב|מחדש|עוד\s+פעמ)(?![\w])"
+_PRON_878 = r"(?:אותה|אותו|אותמ|אותנ)(?![\w])"
+_RESEND_DOC_EXPL_878 = _c(
+    _NEGV_878 + r"\s+(?:" + _AGAIN_878 + r"\s+(?:את\s+)?" + _DOC_878 + r"(?![\w])"
+    r"|(?:את\s+)?" + _DOC_878 + r"(?![\w])(?:\s+(?:הזאת|הזה|הזו|שלי|שלנו))?\s+" + _AGAIN_878 + r")")
+_RESEND_DOC_PRON_878 = _c(_NEGV_878 + r"\s+(?:" + _PRON_878 + r"\s+" + _AGAIN_878 + r"|" + _AGAIN_878 + r"\s+" + _PRON_878 + r")")
+_RESEND_BARE_878 = _c(_NEGV_878 + r"\s+" + _AGAIN_878 + r"(?=\s*(?:[.,;!?\n]|$))")
+_DOC_MENTION_878 = _c(r"(?<![\w])(?:ו|ש|את\s+)?" + _DOC_878 + r"(?![\w])")
+_POS_SEND_DOC_878 = _c(r"(?<![\w])(?<!אל\s)(?<!לא\s)(?:תשלחו|שלחו|תשלח|תשלחי|שלח|שלחי|תעבירו|העבירו)(?![\w])(?:\s+(?:לי|לנו|רק|במקומ|בבקשה))*"
+                       r"\s+(?:את\s+)?" + _DOC_878 + r"(?![\w])")
+_FOREVER_878 = _c(r"(?<![\w])(?:יותר|לעולמ|אפ\s+פעמ|בכלל|בשומ|עוד(?!\s+פעמ))(?![\w])")
+
+
+def _strip_resend_doc_878(t: str) -> str:
+    """מוחק מ-t את קטעי «לא לשלוח שוב את המסמך» (ראו ההערה למעלה). t מנורמל."""
+    spans: list[tuple[int, int]] = []
+
+    def _clause(a: int, b: int) -> str:
+        return re.split(r"[.!?\n]", t[:a])[-1] + t[a:b] + re.split(r"[.!?\n]", t[b:])[0]
+
+    for m in _RESEND_DOC_EXPL_878.finditer(t):
+        if not _FOREVER_878.search(_clause(m.start(), m.end())):
+            spans.append(m.span())
+    for m in _RESEND_DOC_PRON_878.finditer(t):
+        if _DOC_MENTION_878.search(t[:m.start()]) and not _FOREVER_878.search(_clause(m.start(), m.end())):
+            spans.append(m.span())
+    for m in _RESEND_BARE_878.finditer(t):
+        if _DOC_MENTION_878.search(t[:m.start()]) and _POS_SEND_DOC_878.search(t[m.end():]) \
+                and not _FOREVER_878.search(_clause(m.start(), m.end())):
+            spans.append(m.span())
+    if not spans:
+        return t
+    out, last = [], 0
+    for a, b in sorted(spans):
+        if a < last:
+            continue
+        out.append(t[last:a])
+        last = b
+    out.append(t[last:])
+    return " · ".join(out)
+
+
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
 
 
