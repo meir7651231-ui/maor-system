@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEE: «כמה פעמים…» (לא על תשלום) ⇒ PLAN_REQUEST")
 @pytest.mark.parametrize("text", ["כמה פעמים אני צריך לבקש קבלה?", "כמה פעמים אני צריך לבקש שתתקנו את החשבונית?",
                                   "כמה פעמים שלחתם לי את זה?", "כמה פעמים כבר שילמתי לכם?"])
 def test_how_many_times_not_plan(text):
@@ -27,7 +26,6 @@ def test_control_real_plan(text):
     assert _d(text).intent == Intent.PLAN_REQUEST
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEE: מקצה לקצה — «הצעה לפריסת» על בקשת קבלה")
 def test_end_to_end_receipt(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "כמה פעמים אני צריך לבקש קבלה?")
