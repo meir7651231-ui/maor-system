@@ -4145,6 +4145,57 @@ _MONEY_ARRIVES_885 = (r"^\s*,?\s*(?:כבר\s+)?(?:יש|יהיה|תהיה|יהי�
 _WEEK_AFTER_885 = r"^\s*,?\s*(?:ב|של\s+(?:ה)?)?שבוע\s+(?:שאחריו|שלאחריו|שאחרי\s+זה|שלאחר\s+מכנ|שאחרי\s+כנ)(?![\w])"
 
 
+# מנהל 887 (מבקר 668 MMMMMMMMMMMMMMMM 🟠, שארית 885): הלקוח אומר מתי **אין** כסף / מתי הוא יגיע, ואז נוקב ביום בשבוע —
+# «השבוע אין לי כסף, אשלם ביום שלישי» / «no money this week, I'll pay tuesday» נרשמו ליום של **השבוע** (השבוע שאין בו
+# כסף); «בחודש הבא יהיה לי כסף, אשלם ביום שלישי» ⇒ שלישי הקרוב. עכשיו: «השבוע אין כסף» ⇒ היום בשבוע הבא; «בחודש הבא
+# יהיה כסף» ⇒ המופע הראשון של היום בחודש הבא. רשימה סגורה של ניסוחים; שלילה («גם בחודש הבא לא יהיה»), חלופה / פיצול,
+# או «שבוע הבא» מפורש (881 / 885 מטפלים) ⇒ ללא שינוי.
+_MONEY_NOUN_887 = r"(?:(?:ה)?כס[פף]\w*|(?:ה)?משכורת|(?:ה)?מזומנ\w*|שקל|אגורה|גרוש)"
+_NO_MONEY_THIS_WEEK_887 = (
+    r"(?<![\w])השבוע\s+(?:(?:אני|אנחנו)\s+)?(?:(?:ממש\s+|פשוט\s+)?אינ\s+(?:לי|לנו)\s+(?:בכלל\s+)?(?:את\s+)?" + _MONEY_NOUN_887
+    + r"|(?:בלי|ללא)\s+" + _MONEY_NOUN_887 + r")(?![\w])"
+    r"|(?<![\w])אינ\s+(?:לי|לנו)\s+(?:בכלל\s+)?(?:את\s+)?" + _MONEY_NOUN_887 + r"\s+השבוע(?!\s+הבא)(?![\w])")
+_MONEY_NEXT_MONTH_887 = (
+    r"(?<![\w])(?:רק\s+)?(?:ב)?חודש\s+הבא\s*,?\s*(?:כבר\s+)?(?:יש|יהיה|תהיה|יהיו)\s+(?:לי|לנו)\s+(?:כבר\s+)?(?:את\s+)?"
+    + _MONEY_NOUN_887 + r"(?![\w])"
+    r"|(?<![\w])(?:יהיה|תהיה|יהיו)\s+(?:לי|לנו)\s+(?:את\s+)?" + _MONEY_NOUN_887 + r"\s+(?:רק\s+)?(?:ב)?חודש\s+הבא(?![\w])")
+_NO_MONEY_THIS_WEEK_EN_887 = (
+    r"\b(?:no|don'?t\s+have(?:\s+(?:any|the))?|do\s+not\s+have(?:\s+(?:any|the))?|haven'?t\s+got(?:\s+(?:any|the))?|out\s+of|without)"
+    r"\s+(?:money|cash|funds)\s+this\s+week\b"
+    r"|\bthis\s+week\s*,?\s+(?:i|we)(?:\s+have|'ve\s+got|\s+have\s+got)\s+no\s+(?:money|cash|funds)\b"
+    r"|\bthis\s+week\s*,?\s+(?:i|we)\s+(?:don'?t|do\s+not)\s+have\s+(?:any\s+|the\s+)?(?:money|cash|funds)\b")
+_MONEY_NEXT_MONTH_EN_887 = (
+    r"\b(?:i|we)(?:'ll|\s+will)\s+(?:have|get)\s+(?:the\s+|my\s+|our\s+)?(?:money|cash|funds|salary|paycheck)\s+(?:only\s+)?next\s+month\b"
+    r"|\bnext\s+month\s*,?\s+(?:i|we)(?:'ll|\s+will)\s+(?:have|get)\s+(?:the\s+|my\s+|our\s+)?(?:money|cash|funds|salary|paycheck)\b")
+
+
+def _money_window_887(t: str) -> str | None:
+    """'week' — הלקוח אמר שהשבוע אין כסף; 'month' — הכסף יגיע בחודש הבא; None — אין אמירה כזאת (או שהיא נשללה /
+    מלווה בחלופה, פיצול או «שבוע הבא» מפורש). ראו ההערה מעל `_MONEY_NOUN_887`."""
+    if _s(r"(?<![\w])(?:או|מקסימום|לכל המאוחר|הכי מאוחר|אם לא|ואם|אחרת|חצי|וחצי|חלק|השאר|והשאר|היתרה|והיתרה|היתר|והיתר|יתרה|שאר"
+          r"|עוד|ועוד|אבל|אולי|אנסה|ננסה|בכל זאת|למרות)(?![\w])", t) or _s(r"שבוע\s+הבא(?![\w])", t):
+        return None
+    if re.search(r"\b(?:or|half|rest|remainder|remaining|balance|otherwise|latest|if\s+not|another|part|but|maybe|try"
+                 r"|anyway|still|next\s+week)\b", t):
+        return None
+    if _s(_MONEY_NEXT_MONTH_887, t) or re.search(_MONEY_NEXT_MONTH_EN_887, t):
+        return None if _s(r"(?<![\w])(?:לא|גמ)\s+(?:רק\s+)?(?:ב)?חודש\s+הבא", t) or re.search(r"\bnot\s+next\s+month\b", t) else "month"
+    if _s(_NO_MONEY_THIS_WEEK_887, t) or re.search(_NO_MONEY_THIS_WEEK_EN_887, t):
+        return "week"
+    return None
+
+
+def _weekday_in_money_window_887(t: str, today: date, wd: int) -> date | None:
+    """היום בשבוע `wd` בחלון שבו ללקוח יש כסף (מנהל 887), או None כשאין אמירה על חלון כזה."""
+    win = _money_window_887(t)
+    if win == "week":
+        return _next_weekday(today, 6) + timedelta(days=(wd + 1) % 7)
+    if win == "month":
+        first = date(today.year + 1, 1, 1) if today.month == 12 else date(today.year, today.month + 1, 1)
+        return first + timedelta(days=(wd - first.weekday()) % 7)
+    return None
+
+
 def _next_week_scopes_weekday_881(t: str) -> bool:
     """מנהל 881 (מבקר 662 GGGGGGGGGGGGGGGG 🟠): «שבוע הבא» שאינו צמוד לשם היום עדיין חל עליו — «אשלם ביום שלישי,
     לא השבוע אלא בשבוע הבא», «בשבוע הבא אני אשלם, אולי ביום רביעי», «אשלם בשבוע הבא איפשהו ביום שלישי» נרשמו ליום
@@ -4527,6 +4578,10 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if m and not re.search(r"\b(?:last|every)\s+" + m.group(2), t):
         if m.group(1) not in ("this", "next") and _next_week_scopes_weekday_en_881(t):   # מנהל 881 (מבקר 662)
             return _next_weekday(today, 6) + timedelta(days=(_EN_WD[m.group(2)] + 1) % 7), False
+        if m.group(1) not in ("this", "next"):   # מנהל 887 (מבקר 668): «no money this week, I'll pay tuesday»
+            shifted = _weekday_in_money_window_887(t, today, _EN_WD[m.group(2)])
+            if shifted is not None:
+                return shifted, False
         return _next_weekday_he(today, _EN_WD[m.group(2)], "next" if m.group(1) == "next" else "")
     m = re.search(r"\b(?:on|by|until|till|before)?\s*the\s+(\d{1,2})(?:st|nd|rd|th)\b", t) or \
         re.search(r"\b(?:on|by|until|till|before)\s+(\d{1,2})(?:st|nd|rd|th)\b", t)
@@ -4980,6 +5035,11 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
             return _next_weekday(today, 6) + timedelta(days=7 + (_WEEKDAYS[m.group(1)] + 1) % 7), False
         if not m.group(2) and not _m(r"\s+(?:הזה|השבוע)(?![\w])", t[m.end():]) and _next_week_scopes_weekday_881(t):
             return _next_weekday(today, 6) + timedelta(days=(_WEEKDAYS[m.group(1)] + 1) % 7), False
+        # מנהל 887 (מבקר 668): «השבוע אין לי כסף, אשלם ביום שלישי» ⇒ שלישי בשבוע הבא; «בחודש הבא יהיה לי כסף…» ⇒ בחודש הבא
+        if not m.group(2) and not _m(r"\s+(?:הזה|השבוע)(?![\w])", t[m.end():]):
+            shifted = _weekday_in_money_window_887(t, today, _WEEKDAYS[m.group(1)])
+            if shifted is not None:
+                return shifted, False
         return _next_weekday_he(today, _WEEKDAYS[m.group(1)], m.group(2) or "")
     # מנהל 351 (מבקר 199): «אשלם 1.500 ב-10.12» ⇒ היה «עד איזה תאריך?» — החיפוש הראשון תפס «1.50» מתוך הסכום
     # (חודש 50 ⇒ ValueError) ונעצר. עכשיו: גבולות ספרה משני הצדדים (סכום באלפים עם נקודה אינו D.M), וממשיכים
@@ -5503,12 +5563,32 @@ def _far_anchor_guard_604(t: str, ctx: Context) -> tuple[date | None, bool]:
     return None, True
 
 
+def _shift_to_money_window_887(t: str, today: date, d: date) -> date:
+    """מנהל 887 (מבקר 668): `d` חולץ מהודעה שהפסוקית «השבוע אין לי כסף» כבר נוקתה ממנה (`_strip_neg_now`) — בודקים את
+    ההודעה **המקורית**: יום בשבוע יחיד, בלי «הזה / השבוע / הבא / הקרוב» צמוד, ש-`d` הוא המופע הקרוב שלו ⇒ היום הזה
+    בחלון שבו יש כסף. כל מועד אחר («מחר», «ב-20.11», «ביום שלישי ה-17») ⇒ `d` כמו שהוא."""
+    t = t.translate(_FINALS)
+    if _money_window_887(t) is None:
+        return d
+    he = list(_c(r"(?:(?:עד |ב|ל)?יומ |ב|עד ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(\s+(?:ה)?(?:הבא|הקרוב|זה|שבוע)(?![\w]))?").finditer(t))
+    en = list(re.finditer(r"\b(this\s+|next\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", t))
+    if len(he) + len(en) != 1 or len(_c(r"(?<![\w])השבוע(?![\w])").findall(t)) + len(re.findall(r"\bthis\s+week\b", t)) > 1:
+        return d
+    if (he and he[0].group(2)) or (en and en[0].group(1)):
+        return d
+    wd = _WEEKDAYS[he[0].group(1)] if he else _EN_WD[en[0].group(2)]
+    if d != _next_weekday(today, wd):
+        return d
+    return _weekday_in_money_window_887(t, today, wd) or d
+
+
 def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[date | None, bool]:
     """extract_date + יום בחודש לבד כשההקשר הוא תשובה ל«עד מתי?» (או עדכון מועד אחרי הבטחה)."""
     if ctx is None:
         return None, False
     if _guard:
         return _far_anchor_guard_604(t, ctx)   # מנהל 814: עוגן רחוק + יום בשבוע
+    t_orig_887 = t
     t = _promise_prep(t)   # מנהל 263
     t = _bare_next_unit(t, t)   # מנהל 505: «not this week but next» ⇒ «next week» (רק כששלילת שבוע/חודש קרוב)
     t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
@@ -5524,8 +5604,10 @@ def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[
     t = _strip_ref_dates(t, ctx.today)   # «;» = גבול משפט: «קיבלתי את ההודעה מה-3.11 אשלם ב-20» ⇒ 20
     pc = _promise_clause_date(t, ctx.today)   # מנהל 260: תאריך של משפט ההבטחה גובר
     if pc is not None:
-        return pc, False
+        return _shift_to_money_window_887(t_orig_887, ctx.today, pc), False
     d, vague = extract_date(t, ctx.today)
+    if d is not None and not vague:
+        d = _shift_to_money_window_887(t_orig_887, ctx.today, d)
     if d is None and ctx.state in (State.AWAITING_DATE, State.PROMISED):
         # מנהל 260 (q12-16): «שלישי הבא» / «יום חמישי» לבד כתשובה ל«עד מתי?» (בלי «ב»/«ביום»)
         wm = _fm(r"\W*(?:יום\s+)?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?:\s+(?:ה)?(הבא|הקרוב))?\W*", t)
@@ -5668,6 +5750,12 @@ def _promise_clause_date(t: str, today: date, min_clauses: int = 2) -> date | No
             if d < _next_weekday(today, 6) and (_next_week_scopes_weekday_881(t) or _next_week_scopes_weekday_en_881(t)):
                 full, full_vague = extract_date(t, today)
                 if full is not None and not full_vague and full == d + timedelta(days=7):
+                    return full
+            # מנהל 887 (מבקר 668): «השבוע אין לי כסף, אשלם ביום שלישי» — האמירה על הכסף בפסוקית אחרת מזו של הפועל.
+            # רק כשקריאת ההודעה השלמה נותנת אותו יום בשבוע, מאוחר יותר.
+            if _money_window_887(t) is not None:
+                full, full_vague = extract_date(t, today)
+                if full is not None and not full_vague and full > d and full.weekday() == d.weekday():
                     return full
             # מנהל 885 (מבקר 666): «בשבוע הבא יש לי חתונה, אז אשלם ביום רביעי בשבוע שאחריו» — «שבוע הבא» בפסוקית אחרת
             if d < _next_weekday(today, 6) and _s(_WEEK_AFTER_885.lstrip("^"), t):

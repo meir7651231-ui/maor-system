@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMM: «השבוע אין לי כסף» / «בחודש הבא יהיה» ⇒ היום של השבוע")
 @pytest.mark.parametrize("text", ["השבוע אין לי כסף, אשלם ביום שלישי", "השבוע אני בלי כסף, ביום רביעי אשלם",
                                   "no money this week, I'll pay tuesday", "בחודש הבא יהיה לי כסף, אשלם ביום שלישי",
                                   "I'll have money next month, I'll pay on tuesday"])
@@ -37,7 +36,6 @@ def test_control_no_money_this_week_alone():
     assert _d("השבוע אין לי כסף").intent.value == "cant_pay"
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMM: «רשמנו… עד יום שלישי 10.11» לשבוע בלי כסף")
 def test_end_to_end_no_money_this_week(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "השבוע אין לי כסף, אשלם ביום שלישי")
