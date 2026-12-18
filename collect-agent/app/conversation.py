@@ -8624,6 +8624,41 @@ def _note_before_quote_848(summary: str, note: str) -> str:
     return f"{head} {note}{sep}{tail}".strip() if sep else f"{summary} {note}".strip()
 
 
+# מנהל 886 (מבקר 667 LLLLLLLLLLLLLLLL): «לא יכול לשלם» שכל הסיבה שלו היא תקלה טכנית — «I can't pay, my card was declined»,
+# «לא יכול לשלם, הקישור לא עובד», «I can't pay because the link is broken» — נקרא כקושי כספי (הצעת פריסה + «סיפר/ה על
+# קושי») או כמחלוקת, אף שהלקוח רוצה לשלם עכשיו והתשלום נתקע. עכשיו: כשמלבד התקלה נשאר רק פתיח «לא יכול לשלם» חשוף (או
+# כלום — «the link is broken» לבדו) ⇒ כרטיס 💳 payment_failed כמו 730. כל מילה נוספת («אין לי כסף», «פוטרתי», «כרגע»,
+# «על זה») ⇒ ללא שינוי: קושי אמיתי / מחלוקת אמיתית נשארים.
+_PF_LINK_EN_886 = _ci(
+    r"\b(?:the\s+|your\s+|this\s+|that\s+)?(?:payment\s+|pay\s+)?link\s+(?:you\s+sent\s+(?:me\s+)?)?"
+    r"(?:is\s+|was\s+|'s\s+)?(?:not\s+working|broken|dead|down|expired|invalid"
+    r"|(?:does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|did\s*n'?t|did\s+not|is\s*n'?t|is\s+not)\s+(?:work|open|load)(?:ing)?)\b")
+_PF_BARE_CANT_886 = _ci(
+    r"(?:(?:i|we)\s+)?(?:can\s*n?o?'?t|cannot|can\s+not|am\s+unable\s+to|are\s+unable\s+to|unable\s+to|could\s*n'?t|could\s+not)"
+    r"\s+pay(?:\s+(?:it|this|the\s+(?:invoice|bill)))?(?:\s*,?\s*(?:because|since|as|cause|coz|cuz|-))?"
+    r"|(?:(?:אני|אנחנו)\s+)?לא\s+(?:יכול|יכולה|יכולים|יכולות|מצליח|מצליחה|מצליחים|הצלחתי|הצלחנו)\s+לשלם"
+    r"(?:\s+(?:את\s+זה|את\s+החשבונית|את\s+החוב))?(?:\s*,?\s*(?:כי|בגלל\s+ש|מכיוון\s+ש|-))?")
+
+
+def _cant_pay_is_technical_886(t: str, d: Decision, m: re.Match[str] | None) -> bool:
+    if d.intent not in (Intent.CANT_PAY, Intent.DISPUTE, Intent.UNKNOWN) or d.stop is Stop.PERMANENT:
+        return False
+    if set(d.secondary) - {Intent.CANT_PAY, Intent.HOW_TO_PAY}:
+        return False
+    link = _PF_LINK_EN_886.search(t)
+    f = link or m or _PAY_FAILED_KNOWN.search(t)
+    if not f:
+        return False
+    trim = " ,.;:!?-־"
+    rest = (t[:f.start()] + " " + t[f.end():]).strip(trim)
+    rest = re.sub(r"\s+(?:לי|לנו|אצלי|אצלנו|for\s+me|for\s+us|at\s+all)$", "", rest).strip(trim)
+    rest = re.sub(r"(?:^|\s+)(?:my|our|the|your)$", "", rest).strip(trim)   # «…, my | card was declined»
+    if not rest:
+        # התקלה לבדה: רק הניסוח האנגלי החדש (היתר כבר מטופל למטה, עם בדיקות המחלוקת שלו)
+        return link is not None and d.intent is not Intent.CANT_PAY
+    return bool(_PF_BARE_CANT_886.fullmatch(rest))
+
+
 def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
     if CRISIS_TAG in d.tags or PAYMENT_FAILED_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
         return d
@@ -8651,6 +8686,13 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
     m = _PAY_FAILED.search(t)
     if d.intent is Intent.HOW_TO_PAY:
         return _payment_failure_card(d, text, ctx) if m or _PAY_FAILED_KNOWN.search(t) else d
+    bare = _cant_pay_is_technical_886(t, d, m)
+    if bare:
+        base = respond(_PF_CANONICAL, ctx)
+        if base.intent is Intent.HOW_TO_PAY:
+            return _payment_failure_card(
+                replace(base, tags=tuple(x for x in base.tags if x != PAYMENT_FAILED_TAG)
+                        + tuple(x for x in d.tags if x == EN_FREE_TEXT_TAG and x not in base.tags)), text, ctx)
     # מנהל 870: «הוראת קבע לא עובדת» (בלי ה״א) נושאת כוונה משנית «בקשת פריסה» רק בגלל הצירוף «הוראת קבע» עצמו.
     # בקשת פריסה אמיתית לצד התקלה («…, אפשר לפרוס ל-3 תשלומים?») ⇒ ללא שינוי.
     so_only = bool(m) and d.secondary == (Intent.PLAN_REQUEST,) and "הוראת" in m.group()
