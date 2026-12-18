@@ -280,9 +280,11 @@ _EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+
 # רק בשורת הסיכום. בלי סוגריים בתוך הרשימה: web/tests/card-tags.check.ts קורא אותה ב-regex עד הסוגר הראשון.
 # גבי עיצוב 16.12 (מנהל 839 «נשאר פתוח» א): ⚠️ `overpaid_claim` — «שילמתי 2400» על חוב 1,200 ₪; בלי התג הכרטיס
 # נראה כמו תשלום מדויק והכפתור «✓ שולם» הציע לסגור את החשבונית בלי לומר שהסכום שנכתב גבוה מהחוב.
+# מנהל 872 (שארית 871 ב): 🔧 `customer_side_issue` — «הטלפון שלי לא עובד» (תקלה אצל הלקוח, לא על החוב, 871): הכרטיס
+# הוצג כ«לא זיהיתי» רגיל, וההסבר «לא מחלוקת — התזכורות ממשיכות» הופיע רק בתוך שורת הסיכום.
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
-              "language_barrier", "payment_failed", "overpaid_claim")
+              "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue")
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,

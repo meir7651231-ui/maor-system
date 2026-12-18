@@ -53,7 +53,7 @@ try {
       text: li.innerText })));
     ok(shown.length === drafts.length, `${scheme}: ${shown.length} כרטיסים ב-/ui מול ${drafts.length} בשרת`);
     for (const s of shown) {
-      const known = (want[s.id] || []).filter(t => ['owner_hold_money', 'hard_pause_money', 'en_free_text', 'detail_correction', 'doc_contact', 'stop_after_pay_q'].includes(t));
+      const known = (want[s.id] || []).filter(t => ['owner_hold_money', 'hard_pause_money', 'en_free_text', 'detail_correction', 'doc_contact', 'stop_after_pay_q', 'customer_side_issue'].includes(t));
       ok(JSON.stringify([...s.tags].sort()) === JSON.stringify([...known].sort()), `${scheme}: כרטיס ${s.id} — תגים ${s.tags} מול השרת ${known}`);
       ok(JSON.stringify(s.why) === JSON.stringify(s.tags), `${scheme}: כרטיס ${s.id} — שורות ההסבר לא תואמות לצ׳יפים`);
     }
@@ -71,6 +71,31 @@ try {
     if (out) await p.locator(`#cmList li[data-did="${rB.draft_id}"]`).screenshot({ path: `${out}/design-ui-card-tags-detail-390-${scheme}.png` });
     await ctx.close();
   }
+  // מנהל 872 (שארית 871 ב): 🔧 תקלה אצל הלקוח — התג לא עבר לכרטיס, והכרטיס נראה «לא זיהיתי» רגיל. בדמו רק שלושה
+  // לקוחות פעילים ⇒ ההודעה נשלחת מלקוח הבקרה, אחרי שהבקרה נבדקה בשתי הערכות.
+  const rD = await say(C, 'הטלפון שלי לא עובד');
+  ok(rD.intent === 'unknown' && rD.tags.includes('customer_side_issue'), 'D בלי 🔧: ' + JSON.stringify(rD));
+  const dD = (await api('/conversation/drafts')).find(d => d.id === rD.draft_id);
+  ok(JSON.stringify(dD?.tags) === '["customer_side_issue"]', '/conversation/drafts בלי 🔧: ' + JSON.stringify(dD?.tags));
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
+    await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+    p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
+    const li = p.locator(`#cmList li[data-did="${rD.draft_id}"]`);
+    await li.waitFor();
+    ok(JSON.stringify(await li.locator('.hd .tag').evaluateAll(ts => ts.map(t => t.dataset.tag))) === '["customer_side_issue"]', `${scheme}: D — צ׳יפים`);
+    const text = await li.innerText();
+    ok(text.includes('🔧 תקלה אצל הלקוח') && /לא מחלוקת על החוב/.test(text) && /התזכורות ממשיכות/.test(text), `${scheme}: D בלי 🔧 + הסבר: ${text}`);
+    const m = await p.evaluate(measure390);
+    ok(m.pageScroll <= 0 && !m.overflow.length && !m.clipped.length && !m.small.length, `${scheme}: D — גלישה / חיתוך / יעד קטן ${JSON.stringify(m)}`.slice(0, 400));
+    const { fails } = await scan(p);
+    ok(!fails.length, `${scheme}: D — ניגודיות < AA: ` + JSON.stringify(fails.slice(0, 3)));
+    if (out) await li.screenshot({ path: `${out}/mgr872-ui-customer-side-390-${scheme}.png` });
+    await ctx.close();
+  }
   ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
-  console.log('✓ ui-card-tags: 🌐/✏️ ב-/ui — צ׳יפ + «מה לעשות» תואמים לשרת, בקרה בלי צ׳יפ, 390 בהיר+כהה, AA, ≥44px, אפס שגיאות');
+  console.log('✓ ui-card-tags: 🌐/✏️/🔧 ב-/ui — צ׳יפ + «מה לעשות» תואמים לשרת, בקרה בלי צ׳יפ, 390 בהיר+כהה, AA, ≥44px, אפס שגיאות');
 } finally { await b.close(); srv.kill(); }
