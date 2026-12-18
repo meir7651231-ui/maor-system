@@ -6685,6 +6685,20 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     if not (found - {Intent.UNKNOWN, Intent.THANKS}) and (_s(_RECEIPT, t) or _s(r"\b(?:re)?send\b.{0,20}\binvoice\b", t)):
         found.discard(Intent.UNKNOWN)
         found.add(Intent.COPY_REQUEST)
+    # מנהל 877 (שארית 876 (ו) 🟠): «ביקשתי שלא תשלחו לי חשבונית נוספת», «אל תשלחו חשבונית», «אל תשלחו לי פירוט»,
+    # «don't send me the invoice again» ⇒ היה «בקשת העתק» עם מענה «בטח. נשלח לכם שוב את החשבונית» — הפוך מהבקשה.
+    # פועל-שליחה בשלילה + מסמך ⇒ זו לא בקשת העתק (נשאר «לא ברור» + כרטיס לבעל העסק; אם יש כוונה אחרת — היא קובעת).
+    # לא נוגע: תנאי / הצעה («אם לא תשלחו…», «למה שלא תשלחו…?», «why don't you send…») = דרישה לשלוח; בקשה חיובית
+    # שנשארת אחרי הסרת הפסוקית השלילית («אל תשלחו במייל, שלחו בוואטסאפ»; «לא קיבלתי חשבונית, תשלחו»).
+    if Intent.COPY_REQUEST in found:
+        m877 = _s(_NEG_SEND_DOC_877, t)
+        if m877 and not _s(_NEG_SEND_COND_877, t[:m877.start()]) \
+                and channel_pref_605(t, ctx.channel if ctx else "sms") is None \
+                and not _s(r"(?<![\w])(?:ב|ל)?(?:מייל|אימייל|דוא\"ל|וואטסאפ|ווטסאפ|סמס|הודעה)(?![\w])|\b(?:e-?mail|whatsapp|sms|text)\b", t) \
+                and not RX[Intent.COPY_REQUEST].search(t[:m877.start()] + " · " + t[m877.end():]):
+            found.discard(Intent.COPY_REQUEST)
+            if not found:
+                found.add(Intent.UNKNOWN)
     # שאלה על עו"ד ("אתם עובדים עם עו"ד?") ≠ איום
     if Intent.LEGAL in found and "?" in t and _s(r"(?:אתם|יש לכם|האם)\W+(?:\w+\W+){0,3}(?:עו\"ד|עורכ\w* ה?דין)", t) \
             and not _s(_KEEPS_LEGAL, t):  # critic סבב 80
@@ -8734,6 +8748,16 @@ _FOREIGN_HINTS = (   # (תבנית, רמז בעברית, דחוף?)
     (re.compile(r"уже (?:за)?платил|уже оплатил|я оплатил|دفعت|تم الدفع|سددت", re.I), "טוען/ת ששילם/ה", False),
 )
 _RECEIPT = r"(?<![\w])(?:ה|ו)?(?:קבלה|קבלות)(?![\w])|\breceipts?\b"
+# מנהל 877: פועל-שליחה בשלילה + מסמך («(ש)לא תשלחו (לי) (עוד) חשבונית», «אל תשלחו לי פירוט», «do not resend the invoice»)
+_NEG_SEND_DOC_877 = (
+    r"(?<![\w])(?:(?:ש|ו)?(?:לא|אל)\s+(?:צריכ\s+(?:ש)?)?|אינ\s+(?:צורכ|טעמ|סיבה)\s+)(?:תשלחו|תשלח|תשלחי|לשלוח|שלחו)(?![\w])(?:\s+(?!(?:אל|לא|אבל|רק|אלא)(?![\w]))[\w\"'׳״-]+){0,4}?"
+    r"\s+(?:את\s+)?(?:ה)?(?:חשבונית|חשבוניות|פירוט|העתק|עותק|קבלה|קבלות)(?![\w])(?:\s+(?:נוספת|נוספות|נוספ|שוב|מחדש|עוד פעמ))?"
+    # «קיבלתי את החשבונית, לא צריך לשלוח שוב» — המסמך לפני הפועל
+    r"|(?<![\w])(?:(?:ש|ו)?(?:לא|אל)\s+(?:צריכ\s+(?:ש)?)?|אינ\s+(?:צורכ|טעמ|סיבה)\s+)(?:תשלחו|תשלח|תשלחי|לשלוח|שלחו)\s+(?:(?:לי|אותה|אותו|את זה)\s+)?(?:שוב|מחדש|עוד פעמ)(?![\w])"
+    r"|\b(?:don'?t|do\s+not|no\s+need\s+to|stop)\s+(?:re)?send(?:ing)?\b(?:\s+(?!but\b)[\w']+){0,4}?\s+(?:invoices?|bills?|receipts?|cop(?:y|ies))\b"
+    r"(?:\s+again)?")
+# תנאי / הצעה לפני השלילה ⇒ דרישה לשלוח, לא בקשה שלא לשלוח
+_NEG_SEND_COND_877 = r"(?:(?<![\w])(?:אמ|עד|כל עוד|למה|מדוע|איכ זה|כש|אולי)|\b(?:if|unless|until|why|how come))\W*(?:ש|you\s+)?$"
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
 
 
