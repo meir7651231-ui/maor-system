@@ -4188,6 +4188,21 @@ _MONEY_NEXT_MONTH_887 = (
     r"(?<![\w])(?:רק\s+)?(?:ב)?חודש\s+הבא\s*,?\s*(?:כבר\s+)?(?:יש|יהיה|תהיה|יהיו)\s+(?:לי|לנו)\s+(?:כבר\s+)?(?:את\s+)?"
     + _MONEY_NOUN_887 + r"(?![\w])"
     r"|(?<![\w])(?:יהיה|תהיה|יהיו)\s+(?:לי|לנו)\s+(?:את\s+)?" + _MONEY_NOUN_887 + r"\s+(?:רק\s+)?(?:ב)?חודש\s+הבא(?![\w])")
+# מנהל 889 (מבקר 670 OOOOOOOOOOOOOOOO 🟠): עוד שני ניסוחים של אותו חלון 'month' — «בחודש הבא אקבל משכורת / ייכנס לי
+# כסף» ו«החודש אין לי כסף» / «אין לי כסף החודש» (וכן I get paid next month / no money this month).
+_MONEY_NEXT_MONTH_889 = (
+    r"(?<![\w])(?:רק\s+)?(?:ב)?חודש\s+הבא\s*,?\s*(?:(?:אני|אנחנו)\s+)?(?:אקבל|נקבל|מקבל|מקבלת|מקבלימ|ייכנס|יכנס|תיכנס|תכנס|יגיע|תגיע)"
+    r"\s+(?:(?:לי|לנו)\s+)?(?:את\s+)?" + _MONEY_NOUN_887 + r"(?![\w])"
+    r"|(?<![\w])(?:אקבל|נקבל)\s+(?:את\s+)?" + _MONEY_NOUN_887 + r"\s+(?:רק\s+)?(?:ב)?חודש\s+הבא(?![\w])")
+_NO_MONEY_THIS_MONTH_889 = (
+    r"(?<![\w])החודש\s+(?:(?:אני|אנחנו)\s+)?(?:(?:ממש\s+|פשוט\s+)?אינ\s+(?:לי|לנו)\s+(?:בכלל\s+)?(?:את\s+)?" + _MONEY_NOUN_887
+    + r"|(?:בלי|ללא)\s+" + _MONEY_NOUN_887 + r")(?![\w])"
+    r"|(?<![\w])אינ\s+(?:לי|לנו)\s+(?:בכלל\s+)?(?:את\s+)?" + _MONEY_NOUN_887 + r"\s+החודש(?![\w])")
+_MONEY_MONTH_EN_889 = (
+    r"\b(?:i|we)\s+get\s+paid\s+(?:only\s+)?next\s+month\b|\bnext\s+month\s*,?\s+(?:i|we)\s+get\s+paid\b"
+    r"|\b(?:no|don'?t\s+have(?:\s+(?:any|the))?|do\s+not\s+have(?:\s+(?:any|the))?|out\s+of|without)"
+    r"\s+(?:money|cash|funds)\s+this\s+month\b"
+    r"|\bthis\s+month\s*,?\s+(?:i|we)\s+(?:have\s+no|(?:don'?t|do\s+not)\s+have\s+(?:any\s+|the\s+)?)\s*(?:money|cash|funds)\b")
 _NO_MONEY_THIS_WEEK_EN_887 = (
     r"\b(?:no|don'?t\s+have(?:\s+(?:any|the))?|do\s+not\s+have(?:\s+(?:any|the))?|haven'?t\s+got(?:\s+(?:any|the))?|out\s+of|without)"
     r"\s+(?:money|cash|funds)\s+this\s+week\b"
@@ -4207,7 +4222,8 @@ def _money_window_887(t: str) -> str | None:
     if re.search(r"\b(?:or|half|rest|remainder|remaining|balance|otherwise|latest|if\s+not|another|part|but|maybe|try"
                  r"|anyway|still|next\s+week)\b", t):
         return None
-    if _s(_MONEY_NEXT_MONTH_887, t) or re.search(_MONEY_NEXT_MONTH_EN_887, t):
+    if (_s(_MONEY_NEXT_MONTH_887, t) or re.search(_MONEY_NEXT_MONTH_EN_887, t) or _s(_MONEY_NEXT_MONTH_889, t)
+            or _s(_NO_MONEY_THIS_MONTH_889, t) or re.search(_MONEY_MONTH_EN_889, t)):
         return None if _s(r"(?<![\w])(?:לא|גמ)\s+(?:רק\s+)?(?:ב)?חודש\s+הבא", t) or re.search(r"\bnot\s+next\s+month\b", t) else "month"
     if _s(_NO_MONEY_THIS_WEEK_887, t) or re.search(_NO_MONEY_THIS_WEEK_EN_887, t):
         return "week"
@@ -5592,6 +5608,32 @@ def _far_anchor_guard_604(t: str, ctx: Context) -> tuple[date | None, bool]:
     return None, True
 
 
+def _numeric_day_in_money_month_889(t: str, today: date, d: date) -> date | None:
+    """מנהל 889 (מבקר 670 OOOOOOOOOOOOOOOO 🟠): «בחודש הבא יהיה לי כסף, אשלם ב-10» / «החודש אין לי כסף, אשלם ב-20» /
+    «I'll have money next month, I'll pay on the 10th» נרשמו ל-10 / 20 של החודש **הנוכחי** — לפני שיש כסף. כשחלון
+    הכסף הוא 'month', בהודעה מספר אחד בלבד, הוא יום בחודש בלי חודש מפורש («ב-10», «ב10», «עד ה-10», «ב-10 לחודש»,
+    on / by the 10th), ו-`d` הוא היום הזה בחודש הנוכחי ⇒ אותו יום בחודש הבא (מקוצץ לסוף החודש). אחרת None.
+    `t` כבר אחרי `_FINALS`."""
+    if _money_window_887(t) != "month":
+        return None
+    first = date(today.year + 1, 1, 1) if today.month == 12 else date(today.year, today.month + 1, 1)
+    nums = re.findall(r"\d+", t)
+    if d >= first or len(nums) != 1:
+        return None
+    n = int(nums[0])
+    if n != d.day and not (n > d.day and n <= 31 and d == first - timedelta(days=1)):   # «ב-31» בחודש של 30 ⇒ קוצץ לסוף החודש
+        return None
+    if _s(r"חודש\s+(?:ה)?זה(?![\w])", t) or re.search(r"\bof\s+this\s+month\b", t):
+        return None   # «ב-10 לחודש הזה» — החודש נאמר במפורש
+    if _s(r"(?<![\w])(?:ב|ל)?" + _MONTH_BARE + r"(?![\w])", t) or re.search(r"\b" + _MONTH_EN + r"\b", t):
+        return None   # «ב-10 בנובמבר» / «the 10th of november» — חודש בשם
+    if not (_s(r"(?<![\w])(?:ב|ל|עד\s+(?:ה)?)\s*-?\s*(?:ה-?)?\d{1,2}(?:\s+(?:ל|ב)חודש)?(?![\w.:/%₪-])", t)
+            or re.search(r"\b(?:on|by|until)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?(?:\s+of\s+the\s+month)?(?![\w.:/%-])", t)):
+        return None
+    after = date(first.year + 1, 1, 1) if first.month == 12 else date(first.year, first.month + 1, 1)
+    return min(first + timedelta(days=n - 1), after - timedelta(days=1))
+
+
 def _shift_to_money_window_887(t: str, today: date, d: date) -> date:
     """מנהל 887 (מבקר 668): `d` חולץ מהודעה שהפסוקית «השבוע אין לי כסף» כבר נוקתה ממנה (`_strip_neg_now`) — בודקים את
     ההודעה **המקורית**: יום בשבוע יחיד, בלי «הזה / השבוע / הבא / הקרוב» צמוד, ש-`d` הוא המופע הקרוב שלו ⇒ היום הזה
@@ -5599,6 +5641,9 @@ def _shift_to_money_window_887(t: str, today: date, d: date) -> date:
     t = t.translate(_FINALS)
     if _money_window_887(t) is None:
         return d
+    nd = _numeric_day_in_money_month_889(t, today, d)   # מנהל 889 (מבקר 670): יום בחודש בספרות
+    if nd is not None:
+        return nd
     he = list(_c(r"(?:(?:עד |ב|ל)?יומ |ב|עד ה?|ל)-?(ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])(\s+(?:ה)?(?:הבא|הקרוב|זה|שבוע)(?![\w]))?").finditer(t))
     en = list(re.finditer(r"\b(this\s+|next\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", t))
     if len(he) + len(en) != 1 or len(_c(r"(?<![\w])השבוע(?![\w])").findall(t)) + len(re.findall(r"\bthis\s+week\b", t)) > 1:
@@ -5652,11 +5697,12 @@ def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[
         if bd is None:
             bd = _bare_day_positive(t, ctx.today)   # מנהל 511 (מבקר 323🟡 BB)
         if bd is not None:
-            return bd, False
+            return _numeric_day_in_money_month_889(t_orig_887.translate(_FINALS), ctx.today, bd) or bd, False   # מנהל 889
     if d is None:
         bd = _promise_clause_day(t, ctx.today)
         if bd is not None:
-            return bd, False
+            # מנהל 889 (מבקר 670): «החודש אין לי כסף, אשלם ב-20» — הפסוקית על הכסף נמחקה ב-`_strip_neg_now`
+            return _numeric_day_in_money_month_889(t_orig_887.translate(_FINALS), ctx.today, bd) or bd, False
     if d is None:
         bd = _owner_correction_day(t, ctx)
         if bd is not None:
@@ -5786,6 +5832,9 @@ def _promise_clause_date(t: str, today: date, min_clauses: int = 2) -> date | No
                 full, full_vague = extract_date(t, today)
                 if full is not None and not full_vague and full > d and full.weekday() == d.weekday():
                     return full
+                nd = _numeric_day_in_money_month_889(t, today, d)   # מנהל 889 (מבקר 670): יום בחודש בספרות
+                if nd is not None:
+                    return nd
             # מנהל 885 (מבקר 666): «בשבוע הבא יש לי חתונה, אז אשלם ביום רביעי בשבוע שאחריו» — «שבוע הבא» בפסוקית אחרת
             if d < _next_weekday(today, 6) and _s(_WEEK_AFTER_885.lstrip("^"), t):
                 full, full_vague = extract_date(t, today)

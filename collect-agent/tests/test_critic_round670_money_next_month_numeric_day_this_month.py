@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOO: כסף בחודש הבא + יום בספרות ⇒ החודש")
 @pytest.mark.parametrize("text", ["בחודש הבא יהיה לי כסף, אשלם ב-10", "בחודש הבא יהיה לי כסף, אשלם ב-10 לחודש",
                                   "רק בחודש הבא יהיה לי כסף, אשלם ב10",
                                   "I'll have money next month, I'll pay on the 10th",
@@ -36,7 +35,6 @@ def test_control_next_month_reply(text):
     assert "10.12" in (_d(text).reply or "")
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOO: «רשמנו… עד יום שלישי 10.11»")
 def test_end_to_end_money_next_month_on_10(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "בחודש הבא יהיה לי כסף, אשלם ב-10")
