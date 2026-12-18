@@ -23,7 +23,8 @@ APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 # תו לא-סופי שאחריו סוף מילה: לא אות עברית, לא מחלקה/כמת (אופציונלי = «דינ?» תואם את התחילית «די»)
 _NONFIN_END = re.compile(r"[א-ת][כמנפצ](?![א-ת\[\]?*+{])")
 # (קובץ, שם-משתנה) שהטקסט שלהם מנורמל לפני ההתאמה — כל תוספת כאן דורשת translate מוכח במקור
-ALLOWED = {("channels.py", "_SIG_TITLE"), ("channels.py", "_SIG_MINE")}
+ALLOWED = {("channels.py", "_SIG_TITLE"), ("channels.py", "_SIG_MINE"),
+           ("doc_grammar.py", "_WRONG_RX")}   # מנהל 896: `classify` עושה translate(_FINALS) לפני כל התאמה
 RE_FUNCS = {"compile", "search", "match", "fullmatch", "sub", "subn", "findall", "finditer", "split"}
 
 

@@ -30,7 +30,7 @@ from fractions import Fraction
 from functools import cache
 from typing import Protocol
 
-from . import compliance
+from . import compliance, doc_grammar
 from .confusables import fold as _fold
 from .confusables import skeleton as _skeleton
 from .plans import Installment, _add_months
@@ -4022,141 +4022,33 @@ def _discount_missing_890(t: str) -> tuple[bool, bool, int]:
     return True, bool(asks), nums[0] if len(nums) == 1 else 0
 
 
-# מנהל 892 (מבקר 673 · RRRRRRRRRRRRRRRR): טענת תשלום + בקשת קבלה — «שילמתי 1200, איפה הקבלה?» / «…מתי אקבל את
-# הקבלה?» / «…אפשר קבלה?» / «…ועדיין לא הגיעה קבלה» / «שילמתי, תשלחו קבלה» / «I paid 1200, where is my receipt?».
-# לפני התיקון: כרטיס «ששילם/ה 1,200 ₪» בלי מילה על הקבלה, וללקוח בלי התייחסות לבקשה («איפה הקבלה?» לבד ⇒
-# receipt_request). רשימה סגורה של **בקשה / תלונה** בלבד: «יש לי קבלה» / «מצרף קבלה» / «שולח לכם קבלה» / «אפשר לשלוח
-# קבלה?» (אסמכתא שהלקוח מציע) / «לא צריך קבלה» — לא בקשה, נשארים טענת תשלום רגילה.
+# מנהל 892–896: טענת תשלום + התייחסות למסמך (קבלה / חשבונית / אישור תשלום) — «שילמתי 1200, איפה הקבלה?» / «שילמתי,
+# אשמח לחשבונית» / «שילמתי, הקבלה לא הגיעה» / «paid, the receipt never arrived» / «שילמתי, הקבלה שגויה». לפני 892:
+# כרטיס «ששילם/ה 1,200 ₪» בלי מילה על המסמך. 892 / 893 / 894 / 895 היו ארבע רשימות ניסוחים נפרדות, וכל סבב מבקר
+# מצא את הצירוף (מסמך × ניסוח) שחסר; מנהל 896 (שארית 895 ד) איחד אותן לדקדוק אחד ב-`doc_grammar` — כל תבנית
+# נכתבת פעם אחת ומורכבת עם כל סוג מסמך. מה שאינו בקשה נשאר נעול בבדיקות 892–895: «יש לי קבלה» / «מצרף קבלה» /
+# «אפשר לשלוח קבלה?» (אסמכתא), «לא צריך קבלה», «שילמתי את החשבונית» (החוב עצמו), «שלחו לי חשבונית ושילמתי» (עבר).
 RECEIPT_REQUEST_TAG = "receipt_request"
-_KBL_892 = r"(?:את\s+)?ה?קבלה(?![\w])"
-_RECEIPT_ASK_892_RX = re.compile(
-    r"(?<![\w])ו?(?:איפה|היכנ)\s+הקבלה(?![\w])"
-    r"|(?<![\w])ו?מתי\s+(?:אני\s+|אנחנו\s+)?(?:אקבל|נקבל|מקבל|מקבלת|מקבלימ|תגיע|תישלח|תשלחו|תשלח|תוציאו|תנפיקו)\s+"
-    r"(?:לי\s+|לנו\s+)?" + _KBL_892 +
-    r"|(?<![\w])ו?אפשר\s+(?:בבקשה\s+)?(?:לקבל\s+(?:בבקשה\s+)?|לשלוח\s+(?:לי|לנו)\s+(?:בבקשה\s+)?)?" + _KBL_892 +
-    r"|(?<![\w])ו?(?:(?:עדיינ|עוד)\s+)?לא\s+(?:הגיעה|קיבלתי|קבלתי|קיבלנו|נשלחה|שלחת|שלחתמ|ראיתי)\s+"
-    r"(?:לי\s+|לנו\s+|אליי\s+|אלינו\s+)?(?:שומ\s+)?" + _KBL_892 +
-    r"|(?<!אל\s)(?<![\w])(?:תשלחו|תשלח|תשלחי|שלחו|שלחי|תוציאו|תוציא|תנפיקו|תעבירו)\s+(?:לי\s+|לנו\s+)?(?:בבקשה\s+)?"
-    r"(?:לי\s+|לנו\s+)?" + _KBL_892 +
-    r"|(?<![\w])ו?(?:אשמח|נשמח)\s+(?:לקבל\s+(?:את\s+)?ה?|ל)קבלה(?![\w])"
-    r"|(?<!לא\s)(?<![\w])ו?(?:מבקש|מבקשת|מבקשימ|צריכ|צריכה|צריכימ|רוצה|רוצימ)\s+(?:לקבל\s+)?" + _KBL_892 +
-    r"|(?<![\w])ו?(?:מחכה|מחכימ|מחכות|ממתינ|ממתינה|ממתינימ|ממתינות)\s+(?:עדיינ\s+)?לקבלה(?![\w])"
-    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+receipt\b"
-    r"|\b(?:send|email|e-mail|mail|text|give)\s+(?:me|us)\s+(?:a|the|my|our)\s+receipt\b"
-    r"|\b(?:can|could|may)\s+(?:i|we|you)\s+(?:please\s+)?(?:get|have|send\s+(?:me|us))\s+(?:a|the|my|our)\s+receipt\b"
-    r"|(?<!n't\s)(?<!not\s)\b(?:need|want|would\s+like|'d\s+like)\s+(?:a|the|my|our)\s+receipt\b"
-    r"|\b(?:haven'?t|didn'?t|have\s+not|did\s+not|never)\s+(?:got|gotten|get|received|receive)\s+(?:a|the|my|our|any)\s+receipt\b"
-    r"|\bwaiting\s+(?:for|on)\s+(?:a|the|my|our)\s+receipt\b"
-    r"|\bwhen\s+(?:will|do|can)\s+(?:i|we)\s+(?:get|receive|have)\s+(?:a|the|my|our)\s+receipt\b"
-    r"|\bno\s+receipt\s+yet\b"
-    r"|(?<![\w])ה?קבלה\s+בבקשה(?![\w])|\breceipt,?\s+please\b", re.I)
+WRONG_RECEIPT_894 = "קבלה שגויה"
 
 
 def _receipt_asked_892(t: str) -> bool:
-    """הלקוח מבקש קבלה / מתלונן שלא קיבל אחת (רשימה סגורה) — לא קבלה שהוא עצמו מציג כאסמכתא."""
-    return bool(_RECEIPT_ASK_892_RX.search(t.translate(_FINALS)))
-
-
-# מנהל 893 (מבקר 674 · SSSSSSSSSSSSSSSS, שארית 892 א+ב): טענת תשלום + בקשת **חשבונית / אישור תשלום** — «שילמתי, אשמח
-# לחשבונית» / «העברתי 1200, צריך חשבונית מס» / «paid, please send the invoice» / «שילמתי, תשלחו אישור תשלום», וגם
-# «…קבלה למייל בבקשה» / «…יש לכם קבלה?». לפני התיקון: כרטיס «ששילם/ה 1,200 ₪» בלבד, אף שאותן בקשות לבד נקלטות.
-# רשימה סגורה של פועל-בקשה + מסמך: «שילמתי את החשבונית» / «על חשבונית 1234» / «paid the invoice» (החוב עצמו),
-# «מצרף אישור תשלום» / «יש לי אישור» (אסמכתא), «לא צריך חשבונית» / «אל תשלחו חשבונית» — לא בקשה. «שלחו» לבד לא
-# נכלל («שלחו לי חשבונית ושילמתי» = עבר).
-_INV_893 = r"(?:את\s+)?ה?חשבונית(?![\w])"
-_CONF_893 = r"(?:את\s+)?ה?אישור\s+(?:על\s+)?ה?תשלומ(?![\w])"
-_REQ_PRE_893 = (
-    r"(?:(?<![\w])ו?(?:אשמח|נשמח)\s+(?:לקבל\s+|ל(?=חשבונית|אישור))"
-    r"|(?<!לא\s)(?<![\w])ו?(?:מבקש|מבקשת|מבקשימ|צריכ|צריכה|צריכימ|רוצה|רוצימ)\s+(?:לקבל\s+)?"
-    r"|(?<!אל\s)(?<!לא\s)(?<![\w])(?:תשלחו|תשלח|תשלחי|תוציאו|תוציא|תנפיקו|תעבירו)\s+(?:לי\s+|לנו\s+)?"
-    r"(?:בבקשה\s+)?(?:לי\s+|לנו\s+)?"
-    r"|(?<![\w])ו?אפשר\s+(?:בבקשה\s+)?(?:לקבל\s+(?:בבקשה\s+)?)?"
-    r"|(?<![\w])ו?(?:(?:עדיינ|עוד)\s+)?לא\s+(?:הגיעה|הגיע|קיבלתי|קבלתי|קיבלנו)\s+(?:לי\s+|לנו\s+|אליי\s+)?)")
-_EN_REQ_893 = (
-    r"(?:(?<!n't\s)(?<!not\s)\b(?:send|email|e-mail|mail|issue)\s+(?:me\s+|us\s+)?"
-    r"|\b(?:can|could|may)\s+(?:i|we|you)\s+(?:please\s+)?(?:get|have|send\s+(?:me|us))\s+"
-    r"|(?<!n't\s)(?<!not\s)\b(?:need|want|would\s+like|'d\s+like)\s+)(?:an?|the|my|our)\s+")
-_INVOICE_ASK_893_RX = re.compile(
-    _REQ_PRE_893 + _INV_893 + r"|(?<![\w])ה?חשבונית(?:\s+מס(?:\s+קבלה)?)?\s+בבקשה(?![\w])"
-    r"|" + _EN_REQ_893 + r"(?:tax\s+)?invoice\b", re.I)
-_CONFIRM_ASK_893_RX = re.compile(
-    _REQ_PRE_893 + _CONF_893 + r"|(?<![\w])אישור\s+תשלומ\s+בבקשה(?![\w])"
-    r"|" + _EN_REQ_893 + r"(?:payment\s+confirmation|confirmation\s+of\s+payment|proof\s+of\s+payment)\b", re.I)
-_RECEIPT_ASK_893_RX = re.compile(
-    r"(?<![\w])ה?קבלה\s+[לב](?:מייל|אימייל|מיל|וואטסאפ|ווטסאפ)(?:\s+שלי)?\s+בבקשה(?![\w])"
-    r"|(?<![\w])יש\s+לכמ\s+קבלה(?:\s+(?:בשבילי|עבורי|בשבילנו|עבורנו))?\s*\?")
-
-
-# מנהל 894 (מבקר 675 · TTTTTTTTTTTTTTTT, שארית 892/893): אותה תלונה בסדר מילים אחר — השם לפני הפועל («שילמתי, הקבלה
-# לא הגיעה» / «…החשבונית עדיין לא הגיעה»), «איפה החשבונית?» (892 הכיר רק «איפה הקבלה»), «ואין לי קבלה», ובאנגלית
-# «never got the invoice» / «where is the invoice?». וגם «שילמתי, הקבלה שגויה» — לא בקשה למסמך אלא תלונה על מסמך
-# שכבר נשלח, ולכן נוסח נפרד (WRONG_RECEIPT_894). רשימה סגורה: השם מיודע («הקבלה», לא «קבלה לא הגיעה» שכבר ב-892),
-# «הקבלה הגיעה» / «את הקבלה כבר קיבלתי» — לא; «אין לי קבלה להראות / לשלוח» (אין אסמכתא) — לא בקשה.
-WRONG_RECEIPT_894 = "קבלה שגויה"
-_NOT_ARRIVED_894 = (r"(?:\s+מס(?:\s+קבלה)?)?(?:\s+שלי|\s+שלנו)?\s+(?:(?:עדיינ|עוד|בכלל)\s+)?לא\s+"
-                    r"(?:הגיעה|התקבלה|נשלחה|אצלי|אצלנו)(?![\w])")
-_NO_DOC_894 = (r"(?<![\w])ו?(?:עדיינ\s+)?אינ\s+(?:לי|לנו)\s+(?:עדיינ\s+)?(?:שומ\s+)?%s(?![\w])"
-               r"(?!\s+(?:להראות|להציג|לשלוח|לצרפ|להביא|להעביר))")
-_RECEIPT_ASK_894_RX = re.compile(r"(?<![\w])הקבלה" + _NOT_ARRIVED_894 + r"|" + _NO_DOC_894 % "קבלה")
-_INVOICE_ASK_894_RX = re.compile(
-    r"(?<![\w])החשבונית" + _NOT_ARRIVED_894 + r"|" + _NO_DOC_894 % "חשבונית"
-    + r"|(?<![\w])ו?(?:איפה|היכנ)\s+החשבונית(?![\w])"
-    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+(?:tax\s+)?invoice\b(?!\s+(?:number|no\b|#|link|amount|total|date))"
-    r"|\b(?:haven'?t|didn'?t|have\s+not|did\s+not|never)\s+(?:got|gotten|get|received|receive)\s+"
-    r"(?:an?|the|my|our|any)\s+(?:tax\s+)?invoice\b"
-    r"|\bwaiting\s+(?:for|on)\s+(?:an?|the|my|our)\s+(?:tax\s+)?invoice\b|\bno\s+invoice\s+yet\b", re.I)
-_CONFIRM_ASK_894_RX = re.compile(
-    r"(?<![\w])ה?אישור\s+(?:על\s+)?ה?תשלומ(?:\s+שלי)?\s+(?:(?:עדיינ|עוד|בכלל)\s+)?לא\s+(?:הגיע|התקבל|נשלח)(?![\w])"
-    r"|(?<![\w])ו?(?:איפה|היכנ)\s+ה?אישור\s+(?:על\s+)?ה?תשלומ(?![\w])"
-    r"|\bwhere(?:'s|\s+is)\s+(?:my|the|our)\s+(?:payment\s+confirmation|proof\s+of\s+payment)\b", re.I)
-_RECEIPT_WRONG_894_RX = re.compile(
-    r"(?<![\w])הקבלה(?:\s+שלי|\s+ש(?:קיבלתי|קיבלנו|שלחתמ|הגיעה))?\s+"
-    r"(?:לא\s+(?:נכונה|תקינה|מדויקת)|שגויה|עמ\s+טעות)(?![\w])")
-
-# מנהל 895 (מבקר 676 · UUUUUUUUUUUUUUUU, שארית 894): במקום עוד רשימת ניסוחים — דקדוק אחד ל«המסמך לא אצלי»:
-# (א) שם המסמך (מיודע או לא, עברית / אנגלית) + שלילה + פועל הגעה («קבלה עוד לא הגיעה», «the receipt never arrived»,
-# «receipt didn't arrive», «the invoice never came», «receipt not received yet», «invoice hasn't been sent»);
-# (ב) העדר עם סמן המתנה («עדיין אין קבלה», «I still don't have the receipt», «don't have the invoice yet»).
-# בלי סמן המתנה «אין קבלה» / «I don't have a receipt» נשאר בחוץ (ייתכן «אין לי אסמכתא»); «receipt not needed»,
-# «הקבלה הגיעה», «אין לי עדיין קבלה להראות» — לא; נמען שאינו הלקוח («…not received by the bank», «…sent to you»,
-# «…לא נשלחה אליכם») — לא. פסיק בין השם לשלילה שובר את ההתאמה («paid the invoice, not sent…»).
-_HE_DOC_895 = r"(?<![\w])ו?ה?(?P<he>קבלה|חשבונית)"
-_EN_DOC_895 = r"\b(?:tax\s+)?(?P<en>receipt|invoice)"
-_DOC_ABSENT_895_RX = re.compile(
-    _HE_DOC_895 + _NOT_ARRIVED_894 + r"(?!\s+(?:אליכמ|לכמ|אצלכמ|לבנק|מהבנק|בבנק))"
-    + r"|(?<![\w])ו?(?:עדיינ|עוד)\s+אינ\s+(?:לי\s+|לנו\s+)?(?:שומ\s+)?(?P<he2>קבלה|חשבונית)(?![\w])"
-      r"(?!\s+(?:להראות|להציג|לשלוח|לצרפ|להביא|להעביר))"
-    + r"|" + _EN_DOC_895 + r"\s+(?:still\s+)?(?:(?:has|have|did|was|is)(?:n['’]?t|\s+not)|never|not)\s+"
-      r"(?:yet\s+)?(?:been\s+)?(?:arrived?|came|come|show(?:n|ed)?\s+up|turned\s+up|received|sent|issued|"
-      r"reached\s+(?:me|us)|here)\b(?!\s+(?:by\b|(?:to|from|at)\s+(?:you|your|the\s+bank)\b))"
-    + r"|\b(?:i|we)\s+still\s+(?:do\s+not|don['’]?t|have\s+not|haven['’]?t)\s+(?:have|got)\s+"
-      r"(?:the|a|an|my|our|any)\s+(?:tax\s+)?(?P<en2>receipt|invoice)\b(?!\s+(?:to\s|number|no\b|#))"
-    + r"|\b(?:do\s+not|don['’]?t|have\s+not|haven['’]?t)\s+(?:have|got)\s+"
-      r"(?:the|a|an|my|our|any)\s+(?:tax\s+)?(?P<en3>receipt|invoice)\s+yet\b", re.I)
+    """הלקוח מבקש קבלה / מתלונן שלא קיבל אחת — לא קבלה שהוא עצמו מציג כאסמכתא."""
+    doc, rel = doc_grammar.classify(t.translate(_FINALS))
+    return doc == "קבלה" and rel in (doc_grammar.REQUEST, doc_grammar.ABSENT)
 
 
 def _doc_absent_895(n: str) -> str:
-    """«קבלה» / «חשבונית» כשהלקוח כותב שהמסמך עדיין לא הגיע אליו; "" אחרת. n — אחרי נרמול סופיות."""
-    m = _DOC_ABSENT_895_RX.search(n)
-    if not m:
-        return ""
-    w = next(v for v in m.groupdict().values() if v).lower()
-    return "קבלה" if w in ("קבלה", "receipt") else "חשבונית"
+    """שם המסמך כשהלקוח כותב שהוא עדיין לא הגיע אליו; "" אחרת. n — אחרי נרמול סופיות."""
+    doc, rel = doc_grammar.classify(n)
+    return doc if rel == doc_grammar.ABSENT else ""
 
 
 def _doc_asked_893(t: str) -> str:
-    """המסמך שהלקוח מבקש לצד טענת תשלום: «קבלה» / «חשבונית» / «אישור תשלום», או WRONG_RECEIPT_894 כשהתלונה היא
-    שהקבלה שנשלחה שגויה; "" כשאין בקשה (רשימה סגורה)."""
-    n = t.translate(_FINALS)
-    if _RECEIPT_WRONG_894_RX.search(n):
-        return WRONG_RECEIPT_894
-    if _receipt_asked_892(t) or _RECEIPT_ASK_893_RX.search(n) or _RECEIPT_ASK_894_RX.search(n):
-        return "קבלה"
-    if _INVOICE_ASK_893_RX.search(n) or _INVOICE_ASK_894_RX.search(n):
-        return "חשבונית"
-    if _CONFIRM_ASK_893_RX.search(n) or _CONFIRM_ASK_894_RX.search(n):
-        return "אישור תשלום"
-    return _doc_absent_895(n)
+    """המסמך שהלקוח מבקש / שלא הגיע אליו, לצד טענת תשלום: «קבלה» / «חשבונית» / «אישור תשלום», או
+    WRONG_RECEIPT_894 כשהתלונה היא שהקבלה שנשלחה שגויה; "" כשאין התייחסות כזו."""
+    doc, rel = doc_grammar.classify(t.translate(_FINALS))
+    return WRONG_RECEIPT_894 if rel == doc_grammar.WRONG else doc
 
 
 def _change_returned_849(t: str) -> int:
