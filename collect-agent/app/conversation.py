@@ -3977,6 +3977,40 @@ def _discount_claimed_888(t: str) -> tuple[bool, int | None]:
     return True, pct if pct is not None and 0 < pct < 100 else None
 
 
+# מנהל 890 (מבקר 671 · PPPPPPPPPPPPPPPP, שארית 888): המקרה ההפוך — הלקוח שילם את **מלוא** הסכום ותובע הנחה שלטענתו
+# הובטחה ולא נוכתה (= החזר / זיכוי): «שילמתי 1200 אבל שכחתם את ההנחה» / «…בלי ההנחה שהבטחתם, תחזירו לי 120» /
+# «…ולא קיבלתי את ההנחה שהבטחתם» / «I paid 1200 but you forgot my discount». לפני התיקון: «ששילם/ה 1,200 ₪» בלי זכר
+# לדרישה, או ⚠️ «ייתכן שהועבר פחות» (הפוך — «ולא» עקף את השלילה של 888). רשימה סגורה, רק הנחה **מיודעת** («ההנחה»,
+# my / the discount): «בלי הנחה» / «לא קיבלתי הנחה» / without a discount = תיאור ניטרלי, נשאר טענת תשלום רגילה.
+DISCOUNT_MISSING_TAG = "discount_missing_claim"
+_DISC_REL_890 = (r"ש(?:סיכמנו|סוכמה|סוכמ|הבטחת|הבטחתמ|הבטחתנ|הובטחה|דיברנו|אמרת|אמרתמ|אישרת|אישרתמ|מגיעה|הגיעה)")
+_DISC_MISSING_890_RX = re.compile(
+    r"(?<![\w])ו?(?:שכחת|שכחתמ|שכחתנ|שכחו)\s+(?:לי\s+|לנו\s+)?(?:את\s+ההנחה|להוריד\s+(?:לי\s+|לנו\s+)?את\s+ההנחה"
+    r"|לנכות\s+(?:לי\s+|לנו\s+)?את\s+ההנחה|לקזז\s+(?:לי\s+|לנו\s+)?את\s+ההנחה)(?![\w])"
+    r"|(?<![\w])ו?(?:בלי|ללא)\s+ההנחה\s+" + _DISC_REL_890 +
+    r"|(?<![\w])ו?לא\s+(?:קיבלתי|קיבלנו|נתת|נתתמ|הורדת|הורדתמ|ניכית|ניכיתמ|קיזזת|קיזזתמ|חישבת|חישבתמ)\s+"
+    r"(?:לי\s+|לנו\s+)?את\s+ההנחה(?![\w])"
+    r"|\b(?:you|they)\s+(?:forgot|missed|left\s+out|didn'?t\s+(?:apply|give\s+(?:me|us)|deduct|include)|did\s+not\s+(?:apply|deduct|include))"
+    r"\s+(?:to\s+(?:apply|deduct|include)\s+)?(?:my|the|our)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
+    r"|\b(?:didn'?t|did\s+not|never)\s+(?:get|receive)\s+(?:my|our|the)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\b"
+    r"|\bwithout\s+(?:my|our|the)\s+(?:\d{1,3}\s*%\s*)?(?:agreed\s+|promised\s+)?discount\s+(?:you|we|that)\b",
+    re.I)
+_REFUND_ASK_890_RX = re.compile(
+    r"(?<![\w])(?:תחזירו|תחזיר|תחזירי|להחזיר|מגיע\s+לי\s+החזר|מבקש(?:ת)?\s+החזר|תזכו|לזכות)\s*(?:לי\s+|לנו\s+|אותי\s+)?(?:את\s+ה?)?"
+    r"(?:(?:של|על|ב-?|ב)\s*)?(?:₪\s*)?(?P<h>\d[\d,]*)?"
+    r"|\b(?:refund|give\s+(?:me|us)\s+back|return|credit)\s+(?:me\s+|us\s+)?(?:the\s+)?(?:₪\s*)?(?P<e>\d[\d,]*)?", re.I)
+
+
+def _discount_missing_890(t: str) -> tuple[bool, bool, int]:
+    """(הלקוח תובע הנחה מובטחת שלא נוכתה, ביקש החזר במפורש, סכום ההחזר באגורות אם נאמר אחד — אחרת 0)."""
+    n = t.translate(_FINALS)
+    if not _DISC_MISSING_890_RX.search(n):   # גם כשאלה («שכחתם את ההנחה?») — זו תלונה, לא בקשת מידע
+        return False, False, 0
+    asks = list(_REFUND_ASK_890_RX.finditer(n))
+    nums = [int((m.group("h") or m.group("e")).replace(",", "")) * 100 for m in asks if m.group("h") or m.group("e")]
+    return True, bool(asks), nums[0] if len(nums) == 1 else 0
+
+
 def _change_returned_849(t: str) -> int:
     """העודף (באגורות) שהלקוח אומר שכבר הוחזר לו; 0 כשאין, כשהוא שלילי / עתידי / שאלה, או כשיש יותר מאזכור אחד."""
     t = t.translate(_FINALS)
@@ -9583,7 +9617,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} טוען/ת ששילם/ה {total}. התזכורות הושהו עד שתבדקו." if total else
                        f"{name} טוען/ת ששילם/ה (אין כרגע חשבונית פתוחה על שמו/ה). התזכורות הושהו עד שתבדקו.")
             _disc_888, _dpct_888 = _discount_claimed_888(t)
-            if _disc_888 and total:
+            _miss_890, _ask_890, _ref_890 = _discount_missing_890(t)
+            if _miss_890 and total:
+                # מנהל 890: שילם מלא ותובע הנחה שלא נוכתה ⇒ הסכום ששולם נשאר כפי שנטען; הדרישה עולה לבעל העסק.
+                tags.append(DISCOUNT_MISSING_TAG)
+                _want_890 = ((f" מבקש/ת החזר של {fmt_amount(_ref_890, ctx.currency)}." if _ref_890
+                              and not ctx.mixed_currency else " מבקש/ת החזר.") if _ask_890
+                             else " ייתכן שמצפה להחזר / זיכוי.")
+                summary = (f"⚠️ {name} טוען/ת ששילם/ה {total}, וכותב/ת שהנחה שלטענתו/ה הובטחה לא נוכתה."
+                           f"{_want_890} לא אישרתי ללקוח/ה הנחה או החזר. התזכורות הושהו עד שתבדקו.")
+                actions.append("לבדוק אם סוכמה הנחה; אם כן — להחזיר / לזכות את ההפרש, אם לא — להסביר ללקוח/ה")
+            elif _disc_888 and total:
                 # מנהל 888: טענת הנחה ⇒ לא «שילם/ה {total}»; הסכום שהועבר לא ידוע (לא ממציאים), ההערכה רק בכרטיס.
                 tags.append(DISCOUNT_CLAIM_TAG)
                 _est_888 = (f" לפי {_dpct_888}% הנחה: כ-"
@@ -9594,7 +9638,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                            f"({total}).{_est_888} לא אישרתי ללקוח/ה הנחה. התזכורות הושהו עד שתבדקו.")
                 actions.append("לבדוק אם סוכמה הנחה; אם לא — היתרה עדיין פתוחה")
                 paid = None
-        if "partial" in tags and summary and DISCOUNT_CLAIM_TAG not in tags and _discount_claimed_888(t)[0]:
+        if "partial" in tags and summary and _discount_missing_890(t)[0]:
+            # מנהל 890: «שילמתי 1,000 אבל שכחתם את ההנחה» — חלקי כמו קודם, ובעל העסק יודע שהלקוח רואה בהנחה את הפער.
+            tags.append(DISCOUNT_MISSING_TAG)
+            summary += " ⚠️ כתב/ה שהנחה שלטענתו/ה הובטחה לא נוכתה — לא אישרתי ללקוח/ה הנחה."
+            actions.append("לבדוק אם סוכמה הנחה; אם לא — היתרה עדיין פתוחה")
+        elif "partial" in tags and summary and DISCOUNT_CLAIM_TAG not in tags and _discount_claimed_888(t)[0]:
             # מנהל 888: «שילמתי 1,080 אחרי ההנחה שסיכמנו» — חלקי כמו קודם, ועכשיו בעל העסק יודע למה חסר.
             tags.append(DISCOUNT_CLAIM_TAG)
             summary += " ⚠️ כתב/ה שהסכום בניכוי הנחה שלטענתו/ה סוכמה — לא אישרתי ללקוח/ה הנחה."

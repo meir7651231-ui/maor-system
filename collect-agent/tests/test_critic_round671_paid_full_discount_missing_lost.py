@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPP: שילם מלא + דורש הנחה ⇒ נבלע / «הועבר פחות»")
 @pytest.mark.parametrize("text", ["שילמתי 1200 אבל שכחתם את ההנחה", "I paid 1200 but you forgot my discount",
                                   "שילמתי 1200 בלי ההנחה שהבטחתם, תחזירו לי 120",
                                   "שילמתי 1200 ולא קיבלתי את ההנחה שהבטחתם"])
@@ -37,7 +36,6 @@ def test_control_paid_net_of_discount():
     assert "discount_claim" in _d("שילמתי 1200 בניכוי ההנחה").tags
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPP: מקצה לקצה — דרישת ההחזר לא מגיעה לבעל העסק")
 def test_end_to_end_refund_of_promised_discount(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 1200 בלי ההנחה שהבטחתם, תחזירו לי 120")
