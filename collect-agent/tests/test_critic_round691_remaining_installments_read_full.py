@@ -5,6 +5,7 @@ installments still missing», «שילמתי, יש עוד 2 תשלומים», «
 partial: בעל העסק «טוען/ת ששילם/ה 1,200 ₪. התזכורות הושהו» — הלקוח עצמו אמר שנשארו תשלומים.
 בקרות: «שילמתי, נשארו עוד 2 תשלומים» / «שילמתי, נשאר עוד תשלום אחד» / «I paid 2 of 3 installments» / «I paid the
 first installment» ⇒ partial; «שילמתי, חסר עוד 0» ⇒ מלא.
+תוקן במנהל 916 (`installments_remaining_916`) — ה-xfail הוסר.
 """
 import pytest
 
@@ -20,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJ: תשלומים שנותרו נקראים כתשלום מלא")
 @pytest.mark.parametrize("text", ["I paid, 2 installments left", "I paid, one more installment left",
                                   "I paid, 2 installments still missing", "שילמתי, יש עוד 2 תשלומים",
                                   "שילמתי, חסרים עוד 2 תשלומים"])
@@ -39,7 +39,6 @@ def test_control_zero_missing():
     assert "partial" not in _d("שילמתי, חסר עוד 0").tags
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJ: מקצה לקצה")
 def test_end_to_end_installments_left(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid, 2 installments left")

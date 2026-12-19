@@ -4432,6 +4432,34 @@ def _declared_only_911(t: str) -> str:
     return " ; ".join(out)
 
 
+# מנהל 916 (מבקר 691 · JJJJJJJJJJJJJJJJJ 🔴): תשלומים שנותרו זוהו רק בתבנית «נשארו עוד 2 תשלומים» (פועל-שארית + ספרה,
+# דרך 899). «I paid, 2 installments left» / «one more installment left» / «2 installments still missing» / «שילמתי, יש
+# עוד 2 תשלומים» / «חסרים עוד 2 תשלומים» / «נשארו עוד שני תשלומים» ⇒ נרשם 1,200 מלא + השהיית תזכורות, אף שהלקוח עצמו
+# אמר שנשארו תשלומים. כאן דקדוק אחד: פועל-קיום / שארית × כמות (ספרה / מילה / «כמה») × «תשלומים». «יש» דורש «עוד /
+# עדיין» («יש 3 תשלומים בהסדר» אינו שארית). נבדק רק על מה שהלקוח מצהיר (`_declared_only_911`): שאלה / תנאי / ציטוט /
+# שלילה («יש עוד 2 תשלומים?», «אין עוד תשלומים», «no installments left») נשארים כמו קודם. תשלומים למקום אחר
+# («נשארו 2 תשלומים למשכנתא», «2 payments left on my car») אינם החוב לעסק.
+_INST_NUM_HE_916 = r"(?:[1-9]\d?|שני|שתי|שלושה|שלוש|ארבעה|ארבע|חמישה|חמש|שישה|שש|שבעה|שבע|שמונה|תשעה|תשע|עשרה|עשר|כמה|מספר)"
+_INST_NUM_EN_916 = r"(?:[1-9]\d?|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|a\s+couple(?:\s+of)?|several|some|another|a)"
+_INST_EN_916 = r"(?:installments?|instalments?|payments?)"
+_INST_LEFT_916_RX = _c(
+    r"(?<![\w])(?:ו|ש)?(?:(?:יש|ישנמ)\s+(?:לי\s+|לנו\s+)?(?:עוד|עדיינ)\s+(?:עוד\s+)?"
+    r"|(?:נשאר|נותר)(?:ו|ימ)?\s+(?:לי\s+|לנו\s+)?(?:עוד\s+|רק\s+|עדיינ\s+)*"
+    r"|חסר(?:ימ|ה|ות)?\s+(?:לי\s+|לנו\s+)?(?:עוד\s+|רק\s+|עדיינ\s+)*)"
+    r"(?:" + _INST_NUM_HE_916 + r"\s+תשלומימ|תשלומ\s+(?:אחד|אחרונ|נוספ)|תשלומ(?:ימ)?)(?![\w])"
+    r"(?!\s+(?:ל|על\s+ה?|ב|של\s+ה?)(?:משכנתא|רכב|אוטו|הלוואה|בנק|דירה|ליסינג|ביטוח|גנ(?![\w])|שכירות)\w*)"
+    r"|\b" + _INST_NUM_EN_916 + r"\s+(?:more\s+|last\s+|final\s+|other\s+)?" + _INST_EN_916
+    + r"\s+(?:(?:is|are)\s+)?(?:still\s+)?(?:left|remaining|missing|outstanding|unpaid|to\s+go|to\s+pay)\b"
+    r"(?!\s+(?:on|for|with|to|at)\s+(?:my|our|the|a)\s+(?!debt|bill|invoice|balance|plan|account\s+with\s+you))"
+    r"|\bstill\s+(?:have|owe|got)\s+(?:you\s+)?" + _INST_NUM_EN_916 + r"\s+(?:more\s+)?" + _INST_EN_916 + r"\b"
+    r"(?!\s+(?:on|for|with|to|at)\s+(?:my|our|the|a)\s+(?!debt|bill|invoice|balance|plan|account\s+with\s+you))")
+
+
+def installments_remaining_916(t: str) -> bool:
+    """הלקוח מצהיר בעצמו שנשארו לו תשלומים לשלם (ספירה, לא סכום)."""
+    return bool(_INST_LEFT_916_RX.search(_declared_only_911(t.translate(_FINALS))))
+
+
 # מנהל 912 (מבקר 688 · GGGGGGGGGGGGGGGGG 🔴): החוסר זוהה רק כשהסכום בספרות. «שילמתי, חסר עוד שלוש מאות» / «נשארו עוד
 # שלוש מאות» / «I paid, three hundred still missing» / «1k still missing» ⇒ נרשם 1,200 מלא + השהיה. ההמרה ממילים
 # לספרות (273) רצה רק צמוד לפועל-תשלום או לעוגן חודשי. כאן: רצף מילות-מספר **צמוד לפועל-שארית** (אחריו בעברית /
@@ -10131,6 +10159,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                           and stated_remainder_905(t_amt, ctx.currency) is None
                           and stated_remainder_905(_declared_only_911(t_amt), ctx.currency, min_bare=10) is not None)
         _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912 or _rem_small_914
+        # מנהל 916 (מבקר 691): «I paid, 2 installments left» / «יש עוד 2 תשלומים» — הלקוח מצהיר שנשארו תשלומים ⇒ חלקי
+        _rem_899 = _rem_899 or (paid is None and bool(ctx.total_agorot) and installments_remaining_916(t))
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
