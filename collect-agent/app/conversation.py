@@ -4454,7 +4454,7 @@ _REM_WORDS_EN_BEFORE_912_RX = re.compile(
 _REM_K_912_RX = _c(r"(?<![\d.,])(\d{1,3})(?:[.,](\d))?\s*(?:k(?![a-z])|אלפ(?:ימ|י)?(?![\w])|thousands?\b)")
 
 
-def _rem_words_to_digits_912(t: str) -> str:
+def _rem_words_to_digits_912(t: str, min_bare: int = 100) -> str:
     """«חסר עוד שלוש מאות» ⇒ «חסר עוד 300»; «three hundred still missing» ⇒ «300 still missing»; «1k» ⇒ «1000»."""
     def rep(tok: Callable[[str], list[int | str]]) -> Callable[[re.Match[str]], str]:
         def inner(m: re.Match[str]) -> str:
@@ -4462,7 +4462,7 @@ def _rem_words_to_digits_912(t: str) -> str:
                 v = _words_value(tok(m.group(2)))
             except KeyError:
                 return m.group(0)
-            if v is None or (v < 100 and not m.group("cur")):
+            if v is None or (v < min_bare and not m.group("cur")):
                 return m.group(0)
             return m.group(1) + str(v)
         return inner
@@ -4510,12 +4510,21 @@ def _owe_you_to_rem_913(t: str) -> str:
     return _OWE_YOU_HE_913_RX.sub(rep, t)
 
 
-def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False) -> int | None:
+# מנהל 914: אחרי מספר קטן מ-100 בלי מטבע מותרת רק מילה שלא הופכת אותו לספירת חפצים («חסרות 2 קבלות», «חסרים 3
+# פריטים», «missing 2 receipts» נשארים כמו קודם). רשימה סגורה במכוון — מילה לא מוכרת ⇒ לא חוסר כספי.
+_SMALL_REM_OK_AFTER_914 = _c(
+    r"לשלמ|לתשלומ|בלבד|עדיינ|עוד|מהחוב|מהסכומ|מהחשבונ\w*|מהיתרה|אגורות|אגורה|כי|אבל|אז|ואני|ו[אנ]\w+"
+    r"|still|more|left|remaining|missing|short|outstanding|to|only|and|but|because|agorot")
+
+
+def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False, min_bare: int = 100) -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
     («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None.
-    `any_currency` (מנהל 912): גם סכום במטבע אחר נחשב — רק כדי לדעת **שהוצהר** חוסר; הסכום עצמו לא מוצג."""
+    `any_currency` (מנהל 912): גם סכום במטבע אחר נחשב — רק כדי לדעת **שהוצהר** חוסר; הסכום עצמו לא מוצג.
+    `min_bare` (מנהל 914): הסף למספר בלי מטבע (ברירת מחדל 100). 10 ⇒ גם «חסר עוד 50» נחשב — שוב רק כדי לדעת
+    **שהוצהר** חוסר; סכום קטן מ-100 בלי מטבע לא מוצג לבעל העסק."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
-    t = _rem_words_to_digits_912(_owe_you_to_rem_913(t))
+    t = _rem_words_to_digits_912(_owe_you_to_rem_913(t), min_bare)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
@@ -4532,8 +4541,12 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
                 if rx is _REM_AMOUNT_905_RX and _personal_left_909(clause, m.start()):   # מנהל 909: «נשאר לי 300 לחגים»
                     continue
                 whole = _paid_whole(m.group(2))
-                if whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
+                if whole == 0 or whole > 10_000_000 or (cur is None and whole < min_bare):
                     continue
+                if cur is None and whole < 100:   # מנהל 914: «חסרות 2 קבלות» / «missing 2 receipts» — לא כסף
+                    nxt = _m(r"\s*([א-תa-z]+)", clause[e:e + 24])
+                    if nxt and not _SMALL_REM_OK_AFTER_914.fullmatch(nxt.group(1)):
+                        continue
                 return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
     for part in _rem_exist_parts_906(t):   # מנהל 906: «יש עוד 300 לשלם» / «still a balance of 300»
         for rx in (_REM_AMOUNT_HE_906_RX, _REM_AMOUNT_EN_906_RX):
@@ -4543,7 +4556,7 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
             e = m.end(2) if m.group(3) is None else m.end(3)
             cur = _cur_at(part, m.start(2), e)
             whole = _paid_whole(m.group(2))
-            if (cur is not None and cur != own and not any_currency) or whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
+            if (cur is not None and cur != own and not any_currency) or whole == 0 or whole > 10_000_000 or (cur is None and whole < min_bare):
                 continue
             return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
     return None
@@ -10096,7 +10109,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _rem_foreign_912 = (paid is None and bool(ctx.total_agorot) and not ctx.mixed_currency and _rem_amt_905 is None
                             and not _rem_over_911 and stated_remainder_905(t_amt, ctx.currency) is None
                             and stated_remainder_905(_declared_only_911(t_amt), ctx.currency, any_currency=True) is not None)
-        _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912
+        # מנהל 914 (מבקר 690 · IIIIIIIIIIIIIIIII 🔴): «שילמתי, חסר עוד 50» / «חסרים 50» / «חסר עוד חמישים» / «I paid, 50
+        # still missing» ⇒ נרשם 1,200 מלא + השהיה — מספר קטן מ-100 בלי מטבע נזרק **יחד עם** אות-החלקיות (אותה תקלה של
+        # 911 / 912, דרך סף ה-100), בעוד «נשארו עוד 50» כבר היה חלקי דרך 899. עכשיו: הסכום לא מוצג (בלי מטבע הוא
+        # דו-משמעי), אבל ההצהרה שחסר משהו נשארת ⇒ חלקי, «לבדוק ולעדכן יתרה». יחידה שאינה כסף («חסרים 2 תשלומים»),
+        # מחסור אישי (907 / 909), 0, שאלה / תנאי / ציטוט / שלילה (`_declared_only_911`) — נשארים כמו קודם.
+        # חד-ספרתי («חסר עוד אחד», «two left», «חסר 2») נשאר מלא: סביר יותר ספירה (תשלומים / פריטים) — ננעל ב-912.
+        _rem_small_914 = (paid is None and bool(ctx.total_agorot) and not ctx.mixed_currency and _rem_amt_905 is None
+                          and not _rem_over_911 and not _rem_foreign_912
+                          and stated_remainder_905(t_amt, ctx.currency) is None
+                          and stated_remainder_905(_declared_only_911(t_amt), ctx.currency, min_bare=10) is not None)
+        _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912 or _rem_small_914
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
