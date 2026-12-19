@@ -10089,11 +10089,22 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
-        _rem_899 = paid is None and remainder_declared_899(t)   # מנהל 899: «שילמתי אבל נשאר עוד 300» ⇒ חלקי
-        _rem_899 = _rem_899 or (paid is None and bool(_rem_exist_parts_906(t)))   # מנהל 906: «יש עוד יתרה»
         # מנהל 905 (מבקר 681 ב׳): הלקוח נקב כמה נשאר («חסר 300») ⇒ חלקי, והסכום מגיע לבעל העסק בסיכום
         _rem_amt_905 = (stated_remainder_905(t_amt, ctx.currency)
                         if paid is None and ctx.total_agorot and not ctx.mixed_currency else None)
+        # מנהל 915 (שארית 911 (א)): סכום-חוסר **סביר** שאינו הצהרה — «שילמתי, לא חסר 300» / «חסר 300?» / «אם חסר 300
+        # תגידו» / «כתוב שחסר 300 אבל שילמתי» ⇒ לבעל העסק הגיע «לדבריו/ה נשארו 300 ₪ — כלומר שולמו כ-900 ₪», דברים
+        # שהלקוח לא אמר (ב«לא חסר 300» — ההפך). אותו כלל של 911 לסכום לא-סביר: רק מה שהלקוח מצהיר בעצמו
+        # (`_declared_only_911`) נחשב. כשהסכום הופיע רק בשאלה / תנאי / ציטוט / שלילה — הוא לא מוצג, וגם אות-החלקיות
+        # של 899 נבדק על הטקסט המוצהר בלבד (אחרת «נשאר 300?» היה נשאר חלקי בלי סכום).
+        _undeclared_915 = (_rem_amt_905 is not None and 0 < _rem_amt_905 < ctx.total_agorot
+                           and stated_remainder_905(_declared_only_911(t_amt), ctx.currency) != _rem_amt_905)
+        _t_decl_915 = _declared_only_911(t) if _undeclared_915 else t
+        _rem_899 = paid is None and remainder_declared_899(_t_decl_915)   # מנהל 899: «שילמתי אבל נשאר עוד 300» ⇒ חלקי
+        _rem_899 = _rem_899 or (paid is None and bool(_rem_exist_parts_906(t)))   # מנהל 906: «יש עוד יתרה»
+        if _undeclared_915:
+            # הסכום המוצהר (אם יש) מחליף את הלא-מוצהר; סכום מוצהר לא-סביר ממשיך ל-`_rem_over_911` למטה
+            _rem_amt_905 = stated_remainder_905(_declared_only_911(t_amt), ctx.currency)
         # מנהל 911 (מבקר 687 · FFFFFFFFFFFFFFFFF 🔴): «שילמתי, חסר עוד 1500» / «חסר עוד 1200» / «2000 still missing» בחוב
         # של 1,200 — הסכום שננקב כחסר שווה לחוב או גדול ממנו. קודם הסכום נזרק **יחד עם** אות-החלקיות, ונרשם תשלום מלא
         # + השהיית תזכורות, אף שהלקוח עצמו אמר שחסר כסף. עכשיו: הסכום הלא-סביר לא מוצג (כמו «יש עוד 1500 לשלם» ב-906),
