@@ -4063,7 +4063,8 @@ _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s
 # מנהל 923 (מבקר 696 · OOOOOOOOOOOOOOOOO 🟠): המקבילה האנגלית של 909 — «I have 300 left in my account» / «only 300 left
 # in my bank account / in my wallet» / «my account has 300 left»: הכסף שנשאר **ללקוח**, לא יתרת החוב. רק מקום עם
 # «my / our» (או «the bank»); «in my account with you» / «on the account» / «300 left to pay» נשארים יתרה.
-_OWN_PLACE_EN_923 = r"(?:(?:bank|checking|current|savings)\s+)?(?:account|wallet|pocket|purse|card)"
+# מנהל 925 (מבקר 697 · PPPPPPPPPPPPPPPPP 🟠, שארית 923): גם בלי המילה «account» — «in my bank / checking / savings».
+_OWN_PLACE_EN_923 = r"(?:(?:(?:bank|checking|current|savings)\s+)?(?:account|wallet|pocket|purse|card)|bank|checking|savings)"
 _LEFT_PERSONAL_EN_AFTER_923_RX = _c(
     r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"|the\s+bank)\b(?!\s+(?:with|at)\s+(?:you|your)\b)")
 _LEFT_PERSONAL_EN_BEFORE_923_RX = _c(
@@ -4301,7 +4302,7 @@ _LEFT_PERSONAL_909_RX = _c(
     + r"|ל(?!\d|-|שלמ|תשלומ|סגור|סגיר|העביר|העבר|הסדיר|הסדר|השלי|השלמ|כיסוי|כסות|גמור|סיומ|מלוא|כל(?![\w])"
     r"|חוב|חשבונ|יתר|סכומ|קבל|כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|זה(?![\w])|צער|דעת|פי(?![\w])|פחות|עכשיו|בינתיי|ערכ|גמרי|מרות|כאורה"
     r"|חודש|שבוע|מחר|אחר|המשכ|פעמ|עוד|יומ|שנה|תחיל|אמצע|תאריכ|ראשונ|שני(?![\w])|שלישי|רביעי|חמישי|שישי|שבת(?![\w])|בוקר|ערב(?![\w])|עתיד|קרוב)\w{2,}"
-    r"|(?:בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו\"ש|בכרטיס)(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
+    r"|(?:בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו[\"״”]?ש|בעובר\s+ושב|בחי?סכונ(?:ות)?|בכרטיס)(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
 
 
 def _personal_left_909(clause: str, start: int) -> bool:
