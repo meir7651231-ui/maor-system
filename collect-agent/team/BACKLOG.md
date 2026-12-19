@@ -329,6 +329,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 PPPPPPPPPPPPPPPPP (מבקר 697, שארית 923): כסף אישי בבנק נקרא כיתרת חוב — «I paid, 300 left in my bank» / «in my checking» / «in my savings» / «שילמתי, נשאר לי 300 בעובר ושב» ⇒ partial + «נשארו 300 ₪ לתשלום»; מול «300 left in my bank account» / «נשאר לי 300 בבנק» / «בעו"ש» ⇒ מלא. בדיקה: tests/test_critic_round697_own_bank_left_residual_923.py
 - [x] שארית 921 (ד) (נסגר במנהל 924, `_balance_after_pay_verb_924`): «שילמתי היום היתרה 300» / «העברתי אתמול היתרה היא 300» / «I paid today the balance is 300» (בלי פסיק / «ו») ⇒ חלקי + «נשארו 300 ₪». בדיקה: tests/test_mgr924_balance_after_pay_verb.py
 - [ ] שארית 924: (א) «שילמתי היתרה 300» (בלי תואר-זמן ובלי «את») ⇒ נשאר מלא; (ב) «I paid today balance 300» / «I already paid the balance is 300» (בלי אוגד, או תואר לפני הפועל) ⇒ מלא; (ג) תוארי-זמן שלא ברשימה («שילמתי בשבוע שעבר היתרה 300», «שילמתי בביט היתרה 300») ⇒ מלא; (ד) «שילמתי היום היתרה 1200» (≥ החוב) ⇒ חלקי בלי סכום (כמו 921 (ב)). בדיקה: tests/test_mgr924_balance_after_pay_verb.py [בעלים: מנוע]
 - [ ] שארית 923 (696): (א) «the account» בלי «my» («300 left in the account») ⇒ נשאר יתרה; (ב) «300 left in my account» אחרי סכום ששולם — בלי אות; (ג) «my balance / my savings has 300 left», «left on me» — לא נבדקו. בדיקה: tests/test_mgr923_en_own_account_left.py
