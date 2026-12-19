@@ -4199,6 +4199,16 @@ def _amount_split_repaid_859(t: str) -> str:
     return (t[:m.start()].rstrip(" ,") + " " + t[m.end():].lstrip(" ,")).strip()
 
 
+_PAID_REMAINING_904_RX = _c(
+    r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|סגרתי|סגרנו)|\b(?:paid|payed|transferred|wired|deposited|sent|settled))"
+    r"\s+(?:(?:לכם|לך|כבר|גם|you|u|already|just|also|now)\s+)*"
+    r"(?:(?:the|my|that)\s+(?:remaining|outstanding)\s+"
+    r"|(?:the\s+)?(?:rest|remainder|balance)\s*(?:of\s+(?:the\s+)?|[,:\-–—(]\s*)"
+    r"|את\s+(?:היתרה|השאר|יתרת\s+החוב)\s*(?:של\s+|בסך\s+|על\s+סך\s+|[,:\-–—(]\s*)"
+    r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+
+
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
     t = _amount_split_repaid_859(t)
     own = currency if currency in _PAID_CUR_RX else "ILS"
@@ -4270,6 +4280,20 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         whole = _paid_whole(m.group(2))
         frac = int((m.group(3) or "0").ljust(2, "0"))
         # עד 2 ספרות בלי מטבע ⇒ לא סכום («חצי, 15 בחודש», «half, 3rd»)
+        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
+            continue
+        return whole * 100 + frac
+    # מנהל 904 (שארית 899 (ב)): «I paid the remaining 300» / «שילמתי את היתרה של 300» / «שילמתי את ה-300 שנשארו» —
+    # השארית היא מושא התשלום והסכום נקוב ⇒ זה הסכום ששולם (היה: None ⇒ «ששילם/ה 1,200 ₪»). «נשאר 300» (בלי פועל
+    # תשלום צמוד) ו-«I paid the rest» (בלי סכום) לא נוגעים.
+    for m in _PAID_REMAINING_904_RX.finditer(t):
+        cur = ((m.group(1) or "") + (m.group(4) or "")).strip()
+        e = m.end(2) if m.group(3) is None else m.end(3)
+        if foreign(m.start(2), e) or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20]) or _m(
+                r"\s*(?:(?:is|are|עוד|עדיינ)\s+)?(?:still\s+)?(?:left|remaining|outstanding|to\s+(?:pay|go))\b", t[m.end():m.end() + 30]):
+            continue
+        whole = _paid_whole(m.group(2))
+        frac = int((m.group(3) or "0").ljust(2, "0"))
         if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
             continue
         return whole * 100 + frac
@@ -6001,6 +6025,32 @@ def _rest_promise_date_847(t: str, ctx: Context) -> date | None:
     clause = t[start:] if start is not None else t[m.start():]
     # תנאי («אם תורידו 100», «if you give me a discount») אינו התחייבות למועד — בעל העסק מכריע (כמו 593)
     if _REST_PAST_847_RX.search(clause) or _s(_DISCOUNT_ASK_593, t) or _s(r"(?<![\w])(?:אמ|בתנאי|רק אמ)(?![\w])|\bif\b|\bunless\b", clause):
+        return None
+    dd, vague = extract_date_ctx(clause, ctx)
+    if dd is None or vague or dd < ctx.today:
+        return None
+    return dd
+
+
+# מנהל 904 (שארית 899 (א)): היתרה כנושא של פועל עתידי, בלי גוף ראשון — «the rest is coming next week», «the balance
+# will follow tomorrow», «היתרה תגיע בשבוע הבא», «השאר יועבר מחר». 847 דרש פועל הבטחה («אשלם», «I'll pay»), ולכן
+# המועד לא נרשם וההשהיה נגמרה לפניו. שלילה / תנאי / היסוס בפסוקית ⇒ None (בעל העסק מכריע, כמו 847).
+_REST_COMING_904_RX = re.compile(_c(
+    r"(?<![\w])(?:היתרה|השאר|שאר\s+ה(?:סכום|חוב|כסף)|יתרת\s+ה(?:חוב|סכום))\s+(?:כבר\s+)?"
+    r"(?:תגיע|יגיע|תשולם|ישולם|תועבר|יועבר|תיכנס|ייכנס|תכנס|יכנס|תיסגר|ייסגר|תוסדר|יוסדר)(?![\w])"
+    r"|\bthe\s+(?:rest|remainder|remaining(?:\s+(?!is\b|will\b)\w+)?|balance)\s+"
+    r"(?:(?:is|'s|’s)\s+(?:coming|arriving|following|on\s+(?:its|the)\s+way|due|going\s+to\s+(?:come|follow|arrive|be\s+\w+))"
+    r"|(?:will|'ll|’ll|should|shall)\s+(?:come|follow|arrive|be\s+(?:paid|sent|transferred|wired|settled|covered|there|with\s+you|in))"
+    r"|comes|follows|arrives)\b"))
+
+
+def _rest_coming_date_904(t: str, ctx: Context) -> date | None:
+    m = _REST_COMING_904_RX.search(t)
+    if m is None:
+        return None
+    end = re.search(r"(?<!\d)\.|\.(?!\d)|[!?;\n]", t[m.end():])
+    clause = t[m.start():m.end() + end.start()] if end else t[m.start():]
+    if _s(_DISCOUNT_ASK_593, t) or _s(r"(?<![\w])(?:אמ|בתנאי|רק אמ|לא|אולי|כנראה)(?![\w])|\b(?:if|unless|not|maybe|perhaps|probably|hopefully)\b|n['’]t\b", clause):
         return None
     dd, vague = extract_date_ctx(clause, ctx)
     if dd is None or vague or dd < ctx.today:
@@ -9892,6 +9942,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # (promise_date) וההשהיה לא נגמרת לפניו. מעבר לכך — רק כרטיס, בעל העסק מכריע. הבדיקה של התשלום נשארת.
         _rest = (_rest_promise_date_847(t, ctx) if "partial" in tags and Intent.PROMISE in allset
                  and stop != Stop.PERMANENT else None)
+        if _rest is None and "partial" in tags and stop != Stop.PERMANENT:
+            _rest = _rest_coming_date_904(t, ctx)   # מנהל 904: «the rest is coming next week» / «היתרה תגיע מחר»
         if _rest is not None:
             _rd, _days = _he_date(_rest, ctx.today), (_rest - ctx.today).days
             if _days <= p.max_defer_days:
