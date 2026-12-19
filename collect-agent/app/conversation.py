@@ -4648,14 +4648,32 @@ _BAL_NOUN_DEFINITE_HE_924 = _c(r"ו?(?:היתרה|יתרת\s+ה)")
 _BAL_NOUN_COPULA_EN_924 = _c(r"\b(?:is|stands\s+at)\b|[:\-–]")
 
 
-def _balance_after_pay_verb_924(lead: str, matched: str, hebrew: bool) -> bool:
+# מנהל 926 (מבקר 698 · QQQQQQQQQQQQQQQQQ 🟠, רגרסיה של 924): «העברתי היום היתרה 300» / «שילמתי אתמול היתרה 300» /
+# «שילמתי היום היתרה של 300 שקל» — בעברית מדוברת «את» נשמטת, ולכן זה יכול להיות גם «שילמתי את היתרה» וגם «שילמתי,
+# והיתרה 300». 924 הכריע «נשארו 300 ₪», לפניו הוכרע «שולם הכול» — שתי ההכרעות ניחוש. עכשיו ההמרה ל«נשאר עוד»
+# אחרי פועל-תשלום + תואר-זמן דורשת בעברית **אוגד / מפריד** («היתרה היא 300», «היתרה עומדת על», «היתרה: 300») —
+# כמו שנדרש באנגלית מאז 924. הצורה החשופה («היתרה 300» / «היתרה של 300») מומרת רק כש-`bare_after_verb=True`,
+# ומשמשת רק את `ambiguous_balance_926` — שם בעל העסק מקבל «לא ברור אם שולמה או נשארה», בלי ניחוש.
+_BAL_NOUN_COPULA_HE_926 = _c(r"(?<![\w])(?:היא|הינה|עומדת\s+על|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת)(?![\w])|[:\-–]")
+
+
+def _balance_after_pay_verb_924(lead: str, matched: str, hebrew: bool, bare_after_verb: bool = False) -> bool:
     """היתרה באה מיד אחרי «שילמתי היום» / «I paid today» בלי פיסוק, ואינה המושא של הפועל (ראו ההערה למעלה)."""
     if hebrew:
-        return bool(_BAL_NOUN_VERB_LEAD_HE_924.fullmatch(lead) and _BAL_NOUN_DEFINITE_HE_924.match(matched))
+        return bool(_BAL_NOUN_VERB_LEAD_HE_924.fullmatch(lead) and _BAL_NOUN_DEFINITE_HE_924.match(matched)
+                    and (bare_after_verb or _BAL_NOUN_COPULA_HE_926.search(matched)))
     return bool(_BAL_NOUN_VERB_LEAD_EN_924.fullmatch(lead) and _BAL_NOUN_COPULA_EN_924.search(matched))
 
 
-def _balance_noun_to_rem_921(t: str) -> str:
+def ambiguous_balance_926(t: str, currency: str = "ILS") -> int | None:
+    """הסכום (באגורות) ב«שילמתי היום היתרה 300» — יתרה מיודעת, בלי «את» ובלי אוגד, מיד אחרי פועל-תשלום + תואר-זמן:
+    לא ברור אם זו היתרה ששולמה או היתרה שנשארה. None כשהניסוח חד-משמעי (או שאין בו יתרה כזו)."""
+    if stated_remainder_905(t, currency) is not None:
+        return None
+    return stated_remainder_905(t, currency, bare_after_verb=True) or None
+
+
+def _balance_noun_to_rem_921(t: str, bare_after_verb: bool = False) -> str:
     """«היתרה היא 300» ⇒ «נשאר עוד 300» (כמו 913); «remaining balance of 300» ⇒ «there's a balance of 300» — רק בפתח חלק-משפט."""
     if "יתרה" not in t and "יתרת" not in t and "balance" not in t:
         return t
@@ -4663,7 +4681,7 @@ def _balance_noun_to_rem_921(t: str) -> str:
         def rep(m: re.Match[str], canon: str = canon, src: str = t) -> str:
             lead = re.split(r"[,.;!?\n]|(?<![\w])אבל(?![\w])|\bbut\b", src[:m.start()])[-1]
             if not (m.group("and") or _BAL_NOUN_LEAD_OK_921.fullmatch(lead)
-                    or _balance_after_pay_verb_924(lead, m.group(0), canon == "נשאר עוד ")):
+                    or _balance_after_pay_verb_924(lead, m.group(0), canon == "נשאר עוד ", bare_after_verb)):
                 return m.group(0)
             if _BAL_NOUN_SKIP_AFTER_921.match(src[m.end():m.end() + 60].lstrip("₪$ ")):
                 return m.group(0)
@@ -4672,14 +4690,15 @@ def _balance_noun_to_rem_921(t: str) -> str:
     return t
 
 
-def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False, min_bare: int = 100) -> int | None:
+def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False, min_bare: int = 100,
+                         bare_after_verb: bool = False) -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
     («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None.
     `any_currency` (מנהל 912): גם סכום במטבע אחר נחשב — רק כדי לדעת **שהוצהר** חוסר; הסכום עצמו לא מוצג.
     `min_bare` (מנהל 914): הסף למספר בלי מטבע (ברירת מחדל 100). 10 ⇒ גם «חסר עוד 50» נחשב — שוב רק כדי לדעת
     **שהוצהר** חוסר; סכום קטן מ-100 בלי מטבע לא מוצג לבעל העסק."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
-    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(t)), min_bare)
+    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(t, bare_after_verb)), min_bare)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
@@ -9668,6 +9687,7 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
 # נשאר מחלוקת — יכול להיות המוצר שהעסק מכר / תיקן. טענה אמיתית נגד החוב לצד התקלה ⇒ נשאר מחלוקת.
 CUSTOMER_SIDE_TAG = "customer_side_issue"
 INSTALLMENTS_LEFT_TAG = "installments_left_claim"   # מנהל 920: הלקוח הצהיר כמה תשלומים נשארו — מצוטט בכרטיס
+BALANCE_AMBIGUOUS_TAG = "balance_ambiguous"   # מנהל 926: «שילמתי היום היתרה 300» — שולמה או נשארה?
 REMAINDER_MISMATCH_TAG = "remainder_mismatch"   # מנהל 918: סכום ששולם + סכום שנשאר לא מסתכמים לחוב
 _OWN_SIDE_FAIL_871 = _c(
     r"(?<![\w])ה?(?:טלפון|פלאפון|נייד|סלולרי|סמארטפון|אייפון|מחשב|לפטופ|טאבלט|אינטרנט|וויי?פיי?|wifi|רשת|מייל|אימייל|וואטסאפ|ווטסאפ)"
@@ -10290,6 +10310,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                           and stated_remainder_905(t_amt, ctx.currency) is None
                           and stated_remainder_905(_declared_only_911(t_amt), ctx.currency, min_bare=10) is not None)
         _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912 or _rem_small_914
+        # מנהל 926 (מבקר 698): «העברתי היום היתרה 300» — לא ברור אם היתרה שולמה או נשארה ⇒ חלקי בלי סכום-יתרה,
+        # עם הערה לבעל העסק (ראו `ambiguous_balance_926`). רק הצהרה (`_declared_only_911`), ורק סכום קטן מהחוב.
+        _amb_926 = (ambiguous_balance_926(_declared_only_911(t_amt), ctx.currency)
+                    if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _rem_899 else None)
+        if _amb_926 is not None and not 0 < _amb_926 < ctx.total_agorot:
+            _amb_926 = None
+        _rem_899 = _rem_899 or _amb_926 is not None
         # מנהל 916 (מבקר 691): «I paid, 2 installments left» / «יש עוד 2 תשלומים» — הלקוח מצהיר שנשארו תשלומים ⇒ חלקי
         _rem_899 = _rem_899 or (paid is None and bool(ctx.total_agorot) and installments_remaining_916(t))
         # מנהל 919 (מבקר 693): «שילמתי, חסר עוד 50%» / «a quarter still missing» — חוסר באחוז / שבר ⇒ חלקי, בלי סכום
@@ -10392,9 +10419,19 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + ". "
                      f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
             summary = (f"{name} טוען/ת ששילם/ה חלק{got} מתוך {total}. לבדוק ולעדכן יתרה.")
+            if _amb_926 is not None and paid is None and _rem_amt_905 is None:
+                # מנהל 926: לא ידוע אם שולם חלק או הכול ⇒ התשובה ללקוח לא קובעת «חלק מהסכום»
+                reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! נבדוק את התשלום מול "
+                         f"הרישומים שלנו ונחזור אליכם. אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
+                summary = (f"{name} טוען/ת ששילם/ה — לא ברור אם חלק או את כל היתרה (החוב הפתוח {total}). "
+                           f"לבדוק ולעדכן יתרה.")
             if _rem_amt_905 is not None and paid is None:
                 summary += (f" (לדבריו/ה נשארו {fmt_amount(_rem_amt_905, ctx.currency)} לתשלום — כלומר שולמו כ-"
                             f"{fmt_amount(ctx.total_agorot - _rem_amt_905, ctx.currency)}; הסכום לא אושר ללקוח.)")
+            if _amb_926 is not None and paid is None and _rem_amt_905 is None:
+                tags.append(BALANCE_AMBIGUOUS_TAG)
+                summary += (f" (כתב/ה «היתרה {fmt_amount(_amb_926, ctx.currency)}» — לא ברור אם זו היתרה ששולמה"
+                            f" או היתרה שעדיין פתוחה; הסכום לא אושר ללקוח.)")
             if _pct_850 is not None and 0 < _pct_850 < 100:
                 tags.append(PERCENT_CLAIM_TAG)
                 _est = (f" — כ-{fmt_amount(int(ctx.total_agorot * _pct_850 // 100), ctx.currency)} מהחוב הפתוח"

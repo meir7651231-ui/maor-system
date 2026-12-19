@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQ: תשלום היתרה עם תואר-זמן נקרא כיתרה שנשארה")
 @pytest.mark.parametrize("text", ["העברתי היום היתרה 300", "שילמתי אתמול היתרה 300", "שילמתי היום היתרה של 300 שקל"])
 def test_paid_the_balance_not_remainder(text):
     assert "נשארו 300 ₪" not in _pre(_d(text))
@@ -36,7 +35,6 @@ def test_control_balance_is_remainder():
     assert "נשארו 300 ₪" in _pre(_d("שילמתי, היתרה היא 300"))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQ: מקצה לקצה")
 def test_end_to_end_transferred_balance_today(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "העברתי היום היתרה 300")
