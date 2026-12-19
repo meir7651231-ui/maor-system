@@ -4598,12 +4598,13 @@ _SMALL_REM_OK_AFTER_914 = _c(
 # `stated_remainder_905` (כמו 913) — רק כשהיתרה פותחת חלק-משפט (אחרי פסיק / «אבל» / «ו» / and / but), כדי ש«שילמתי את
 # היתרה של 300» / «I paid the balance of 300» (היתרה היא מה ששולם), «אם היתרה היא 300», «כתוב שהיתרה 300», «אין יתרה
 # של 300» יישארו כמו קודם. שאלה / שלילה / יתרה בבנק — מטופלים הלאה באותם כללים של «נשאר» (915 / 908).
+# מנהל 922 (שארית 921 (א)): גם «היתרה: 300» / «balance: 300» / «balance - 300» (מפריד צמוד למילה, בלי רווח) ו«יתרת חוב: 300».
 _BAL_NOUN_HE_921_RX = _c(
-    r"(?<![\w])(?P<and>ו)?ה?יתרה(?:\s+(?:שלי|שלנו))?\s+"
-    r"(?:(?:היא|הינה|עומדת\s+על|של|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת)\s+)*(?:[:\-–]\s*)?(?=(?:₪\s*)?\d)")
+    r"(?<![\w])(?P<and>ו)?(?:ה?יתרה|יתרת\s+ה?חוב)(?:\s+(?:שלי|שלנו))?"
+    r"(?:\s+(?:היא|הינה|עומדת\s+על|של|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת))*(?:\s*[:\-–]\s*|\s+)(?=(?:₪\s*)?\d)")
 _BAL_NOUN_EN_921_RX = _c(
-    r"\b(?:(?P<and>and|but|so)\s+)?(?:(?:the|a|my|our)\s+)?(?:(?:remaining|outstanding|open|unpaid|current)\s+)?balance\s+"
-    r"(?:(?:is|of|stands\s+at|due|now|still)\s+)*(?::\s*)?(?=[$₪]?\s*\d)")
+    r"\b(?:(?P<and>and|but|so)\s+)?(?:(?:the|a|my|our)\s+)?(?:(?:remaining|outstanding|open|unpaid|current)\s+)?balance"
+    r"(?:\s+(?:is|of|stands\s+at|due|now|still))*(?:\s*[:\-–]\s*|\s+)(?=[$₪]?\s*\d)")
 # אחרי הסכום: היתרה כבר שולמה / יתרת זכות / יתרה בבנק ⇒ זו לא יתרת חוב שנשארה
 _BAL_NOUN_SKIP_AFTER_921 = _c(
     r"[\d.,\s]*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?|\$)?\s*(?:כבר\s+|already\s+)?"
@@ -4615,7 +4616,7 @@ _BAL_NOUN_LEAD_OK_921 = _c(r"(?:\s|אז|עכשיו|כרגע|now|so|well|ok(?:ay)
 
 def _balance_noun_to_rem_921(t: str) -> str:
     """«היתרה היא 300» ⇒ «נשאר עוד 300» (כמו 913); «remaining balance of 300» ⇒ «there's a balance of 300» — רק בפתח חלק-משפט."""
-    if "יתרה" not in t and "balance" not in t:
+    if "יתרה" not in t and "יתרת" not in t and "balance" not in t:
         return t
     for rx, canon in ((_BAL_NOUN_HE_921_RX, "נשאר עוד "), (_BAL_NOUN_EN_921_RX, "there's a balance of ")):
         def rep(m: re.Match[str], canon: str = canon, src: str = t) -> str:
