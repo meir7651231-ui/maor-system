@@ -4466,6 +4466,27 @@ def installments_remaining_916(t: str) -> bool:
     return bool(_INST_LEFT_916_RX.search(_declared_only_911(t.translate(_FINALS))))
 
 
+def installments_remaining_quote_920(t: str) -> str:
+    """מנהל 920 (שארית 916 (ג)): הניסוח שבו הלקוח הצהיר שנשארו תשלומים — כלשונו, להצגה בכרטיס של בעל העסק.
+    הספירה לא מומרת למספר ולא לסכום; ריק כשאין הצהרה כזו (אותו זיהוי של `installments_remaining_916`)."""
+    tt = t.translate(_FINALS)   # המרת אותיות סופיות היא תו-לתו ⇒ המיקומים זהים לטקסט המקורי
+    m = _INST_LEFT_916_RX.search(_declared_only_911(tt))
+    if m:
+        i, n = tt.find(m.group(0)), len(m.group(0))
+    else:
+        # «אני חייב לכם עוד 2 תשלומים» — חלקי דרך ההמרה של 913 («חייב לכם» ⇒ «נשאר»); מצטטים את מה שנכתב, לא את ההמרה
+        if not _INST_LEFT_916_RX.search(_declared_only_911(_owe_you_to_rem_913(tt))):
+            return ""
+        o = _OWE_YOU_HE_913_RX.search(tt)
+        e = re.match(r"[^,.;!?\n]{0,50}?תשלומ(?:ימ)?(?:\s+(?:אחד|אחרונ|נוספ))?(?![\w])", tt[o.start():]) if o else None
+        i, n = (o.start(), e.end()) if (o and e) else (-1, 0)
+    if i < 0:
+        return ""
+    # הטקסט מגיע לכאן כבר בלי אותיות סופיות ⇒ מחזירים אותן לציטוט (כמו 853 / 856)
+    quote = " ".join(t[i:i + n].split())
+    return _clip(_UNFOLD_FINALS_853_RX.sub(lambda x: _UNFOLD_FINALS_853[x.group()], quote), 60)
+
+
 # מנהל 919 (מבקר 693 · LLLLLLLLLLLLLLLLL 🔴): חוסר שנכתב כאחוז או כשבר עם פועל-חוסר — «שילמתי, חסר עוד 50%» / «חסרים
 # עוד 30 אחוז» / «חסר עוד רבע» / «I paid, 50% still missing» / «a quarter still missing» ⇒ נרשם 1,200 מלא + השהיה,
 # בעוד «נשארו עוד 50%» / «חסר עוד חצי» כבר היו חלקי. דקדוק אחד: פועל-חוסר × (N% / N אחוז / רבע / שליש / שני שליש /
@@ -9564,6 +9585,7 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
 # ⇒ לא מחלוקת: כרטיס ניטרלי לבעל העסק, בלי מענה אוטומטי ובלי עצירה. בלי שייכות («הטלפון לא עובד», «המחשב לא עובד») ⇒
 # נשאר מחלוקת — יכול להיות המוצר שהעסק מכר / תיקן. טענה אמיתית נגד החוב לצד התקלה ⇒ נשאר מחלוקת.
 CUSTOMER_SIDE_TAG = "customer_side_issue"
+INSTALLMENTS_LEFT_TAG = "installments_left_claim"   # מנהל 920: הלקוח הצהיר כמה תשלומים נשארו — מצוטט בכרטיס
 REMAINDER_MISMATCH_TAG = "remainder_mismatch"   # מנהל 918: סכום ששולם + סכום שנשאר לא מסתכמים לחוב
 _OWN_SIDE_FAIL_871 = _c(
     r"(?<![\w])ה?(?:טלפון|פלאפון|נייד|סלולרי|סמארטפון|אייפון|מחשב|לפטופ|טאבלט|אינטרנט|וויי?פיי?|wifi|רשת|מייל|אימייל|וואטסאפ|ווטסאפ)"
@@ -10352,6 +10374,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         if _cnt_856 and summary:
             tags.append(INSTALLMENT_COUNT_TAG)
             summary += (f" (כתב/ה «{_cnt_quote_856}» — ספירת תשלומים, לא סכום"
+                        + ("" if _plan_856 else "; לא רשום הסדר תשלומים במערכת — לבדוק מה סוכם") + ".)")
+        # מנהל 920 (שארית 916 (ג)): «שילמתי, יש עוד 2 תשלומים» ⇒ חלקי (916), אבל הכרטיס אמר רק «חלק מתוך 1,200 ₪» —
+        # כמה תשלומים נשארו לדברי הלקוח נעלם. עכשיו הניסוח מצוטט כלשונו (לא מומר לסכום). רק בחלקי בלי סכום ששולם,
+        # לא כשכבר יש ציטוט ספירה של 856 ולא בתשלום מהסדר; הסיווג והתשובה ללקוח לא משתנים.
+        _inst_quote_920 = (installments_remaining_quote_920(t)
+                           if summary and "partial" in tags and paid is None and not _cnt_856 and ctx.total_agorot
+                           and not any(x.startswith("plan_installment") for x in tags) else "")
+        if _inst_quote_920:
+            tags.append(INSTALLMENTS_LEFT_TAG)
+            summary += (f" (כתב/ה «{_inst_quote_920}» — מספר התשלומים שנותרו לדבריו/ה, לא סכום"
                         + ("" if _plan_856 else "; לא רשום הסדר תשלומים במערכת — לבדוק מה סוכם") + ".)")
         _other_851 = _percent_other_851(t_inv_851)
         if _other_851 and summary:

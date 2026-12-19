@@ -3,6 +3,8 @@
 ששילם/ה 1,200 ₪. התזכורות הושהו» — בעוד «I paid, I still owe you 300» ⇒ חלקי. עכשיו «חייב/ת/ים/ות» + סכום, עם נמען
 («לכם / לך / לעסק») או «עוד / עדיין», מתנהג בדיוק כמו «נשאר עוד <סכום>» (`_owe_you_to_rem_913`).
 """
+import re
+
 import pytest
 
 from app.conversation import _owe_you_to_rem_913, respond, stated_remainder_905
@@ -73,7 +75,8 @@ def test_negated_is_not_rewritten(text):
 def test_same_as_nishar(owe, rem):
     a, b = _d(owe), _d(rem)
     assert ("partial" in a.tags) == ("partial" in b.tags)
-    assert _pre(a) == _pre(b)
+    # מנהל 920: הכרטיס מצטט את ניסוח הלקוח כלשונו («חייב לכם עוד 2 תשלומים» / «נשאר עוד 2 תשלומים») ⇒ משווים בלי הציטוט
+    assert re.sub(r"«[^»]*»", "«»", _pre(a)) == re.sub(r"«[^»]*»", "«»", _pre(b))
 
 
 def test_owe_only_is_not_paid_amount():
