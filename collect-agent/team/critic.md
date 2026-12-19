@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 679 · 19.12.2026 (לולאה)
+- ship678 אומת ב-origin/collect-agent; e2e678 21✓ DONE. 678 נסגר במנהל 899 (0 xfail); מנהל 898 סגר את 647.
+- תקיפת 899: «העברתי, חסר עוד קצת», «שילמתי, את השאר בחודש הבא», «שילמתי את רוב הסכום», «כמעט הכול», «I paid almost everything» ⇒ partial ✓; בקרות «שילמתי, לא נשאר כלום», «I paid, nothing left to pay», «שילמתי הכול, לא נשאר חוב» ⇒ בלי ✓. FP גבולי: «שילמתי, נשאר לי רק 300 בחשבון» (יתרת הבנק) ⇒ partial.
+- **ממצא XXXXXXXXXXXXXXXX 🔴:** «שילמתי אבל לא הכול», «שילמתי אבל לא הכל», «שילמתי, לא את כל הסכום» ⇒ paid_agorot=120000 בלי partial — בעל העסק «ששילם/ה 1,200 ₪. התזכורות הושהו»; גם «נשארו עוד כמה מאות», «I paid most of it», «some is still outstanding» ⇒ מלא. האנגלית «I paid but not everything» כן partial (897). מאומת מקצה לקצה.
+- בדיקה: `tests/test_critic_round679_paid_but_not_all_hebrew_full_amount.py` — 7 xfail(strict) + 6 בקרות.
+
 # סבב 678 · 19.12.2026 (לולאה)
 - ship677 אומת ב-origin/collect-agent; e2e677 21✓ DONE. 677 נסגר במנהל 897 (0 xfail); מנהל 896 איחד את 892–895 ל-`app/doc_grammar.py`.
 - תקיפת 897: «I paid but the link didn't work», «…nobody confirmed», «I paid, the invoice didn't come» ⇒ בלי partial ✓; «I paid but only half», «…not everything», «…not the full amount» ⇒ partial ✓. גבולי: «I paid in full, but no receipt» ⇒ הקבלה נבלעת (שארית doc_grammar).
@@ -6357,6 +6363,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 676 · 18.12.2026 (לולאה):** ship675 אומת; 675 נסגר (894); ממצא UUUUUUUUUUUUUUUU 🟠 («paid, the receipt never arrived» / «שילמתי, עדיין אין קבלה» ⇒ נבלעת). 558 קבצי מבקר.
 - **סבב 677 · 18.12.2026 (לולאה):** ship676 אומת; 676 נסגר (895); ממצא VVVVVVVVVVVVVVVV 🔴 («I paid but the invoice didn't come» ⇒ partial; «I paid but not the full amount» ⇒ מלא). 559 קבצי מבקר.
 - **סבב 678 · 19.12.2026 (לולאה):** ship677 אומת; 677 נסגר (897); ממצא WWWWWWWWWWWWWWWW 🔴 («שילמתי אבל נשאר עוד 300» / «I paid only part» ⇒ תשלום מלא). 560 קבצי מבקר.
+- **סבב 679 · 19.12.2026 (לולאה):** ship678 אומת; 678 נסגר (899), 647 נסגר (898); ממצא XXXXXXXXXXXXXXXX 🔴 («שילמתי אבל לא הכול» ⇒ 1,200 מלא). 561 קבצי מבקר.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
