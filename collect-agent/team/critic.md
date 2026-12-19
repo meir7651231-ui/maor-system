@@ -19,7 +19,7 @@
 - ship681 אומת ב-origin/collect-agent; e2e681 21✓ DONE. 681 עדיין פתוח (5 xfail); מנהל 904 סגר שארית 899 (א)+(ב).
 - תקיפת 904: «I paid the remaining 300» / «שילמתי את היתרה של 300» ⇒ 300 ✓; «I paid, the rest is coming from my husband next week» ⇒ מועד 15.11 ✓; «I paid the remaining balance» / «שילמתי את היתרה» ⇒ מלא ✓. גבולי: «היתרה תגיע מחר» לבד ⇒ UNKNOWN; «שילמתי את היתרה של 300 בחודש שעבר» ⇒ partial בלי סכום.
 - **ממצא AAAAAAAAAAAAAAAAA 🔴 (שארית 899):** «שילמתי, חסר עוד 300», «חסרים 300», «יש עוד 300 לשלם», «יש עוד יתרה», «I paid, 300 still missing», «there's still a balance», «still a balance of 300», «I paid, remaining 300» ⇒ PAID_CLAIM מלא, בעל העסק «ששילם/ה 1,200 ₪. התזכורות הושהו». «נשאר עוד 300» / «300 left to pay» כן partial (899). מאומת מקצה לקצה.
-- בדיקה: `tests/test_critic_round682_paid_claim_shortfall_words_full.py` — 9 xfail(strict) + 5 בקרות.
+- בדיקה: `tests/test_critic_round682_paid_claim_shortfall_words_full.py` — 5 xfail(strict) + 9 בקרות (אחרי rebase: 905 סגר במקביל את «חסר»/«חסרים»/«still missing»/«remaining 300» — הועברו לבקרות; נשארו «יש עוד 300 לשלם», «יש עוד יתרה», «there's still a balance», «still a balance of 300»).
 
 # סבב 681 · 19.12.2026 (לולאה)
 - **✓ נסגר במנהל 905:** הסכום אחרי ההסתייגות נרשם; היתרה שהלקוח נקב מוצגת לבעל העסק בסיכום (`paid_agorot` נשאר None). סימוני ה-xfail הוסרו.
