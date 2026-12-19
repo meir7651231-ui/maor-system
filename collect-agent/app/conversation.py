@@ -4427,9 +4427,15 @@ def _declared_only_911(t: str) -> str:
     for sm in re.finditer(r"[^.!?;\n]+(?:\.(?=\d)[^.!?;\n]*)*([.!?;\n]*)", t):
         if "?" in sm.group(1):
             continue
-        out.extend(part for part in re.split(r",(?!\d)|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", sm.group(0))
-                   if not _s(_REM_EXIST_SKIP_906, part) and not _s(_REM_DENIED_911, part))
-    return " ; ".join(out)
+        for part in re.split(r",(?!\d)|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", sm.group(0)):
+            if _s(_REM_DENIED_911, part):
+                continue
+            # מנהל 917 (מבקר 692 · KKKKKKKKKKKKKKKKK 🔴, רגרסיה של 915): מילת תנאי / ציטוט מבטלת רק את מה שבא **אחריה**.
+            # «חסר 300 ואם תרצו אשלים מחר» / «חסר 300 — כתוב לי בחשבונית» — ההצהרה שלפני המילה נשארת הצהרה; קודם כל
+            # החלק נזרק, ונרשם תשלום מלא. «אם חסר 300 תגידו» / «כתוב שחסר 300» — המילה לפני הסכום ⇒ לא נשאר דבר.
+            m = _s(_REM_EXIST_SKIP_906, part)
+            out.append(part[:m.start()] if m else part)
+    return " ; ".join(o for o in out if o.strip())
 
 
 # מנהל 916 (מבקר 691 · JJJJJJJJJJJJJJJJJ 🔴): תשלומים שנותרו זוהו רק בתבנית «נשארו עוד 2 תשלומים» (פועל-שארית + ספרה,
