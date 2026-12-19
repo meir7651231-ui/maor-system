@@ -4519,7 +4519,7 @@ _REM_WORDS_HE_912_RX = re.compile((
     r"(?=\s*(?P<cur>ש\"ח|שח|שקל\w*|₪)?)" + _PAID_WORDS_GUARD).translate(_FINALS))
 _EN_NUMSEQ_912 = r"((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)"
 _REM_WORDS_EN_AFTER_912_RX = re.compile(
-    r"(\b(?:still\s+owe(?:\s+you)?|(?:left|remaining|missing|short|outstanding)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
+    r"(\b(?:still\s+owe(?:\s+you)?|(?:left|remaining|missing|short|outstanding|balance)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
     r"(?:only\s+|just\s+|about\s+|around\s+)?)" + _EN_NUMSEQ_912
     + r"(?=\s*(?P<cur>shekels?|nis|ils|dollars?|bucks)?)" + _PAID_WORDS_GUARD)
 _REM_WORDS_EN_BEFORE_912_RX = re.compile(
@@ -4598,16 +4598,18 @@ _SMALL_REM_OK_AFTER_914 = _c(
 # `stated_remainder_905` (כמו 913) — רק כשהיתרה פותחת חלק-משפט (אחרי פסיק / «אבל» / «ו» / and / but), כדי ש«שילמתי את
 # היתרה של 300» / «I paid the balance of 300» (היתרה היא מה ששולם), «אם היתרה היא 300», «כתוב שהיתרה 300», «אין יתרה
 # של 300» יישארו כמו קודם. שאלה / שלילה / יתרה בבנק — מטופלים הלאה באותם כללים של «נשאר» (915 / 908).
-# מנהל 922 (שארית 921 (א)): גם «היתרה: 300» / «balance: 300» / «balance - 300» (מפריד צמוד למילה, בלי רווח) ו«יתרת חוב: 300».
+# מנהל 922 (שארית 921 (א) + מבקר 695 · NNNNNNNNNNNNNNNNN 🔴): גם «היתרה: 300» / «balance: 300» / «balance - 300» (מפריד
+# צמוד למילה), סמיכות («יתרת חוב / החוב / התשלום 300») וסכום במילים («היתרה היא שלוש מאות» / «the balance is three
+# hundred» — ההמרה לספרות נעשית ב-912, שמכיר עכשיו גם «balance of / is»).
 _BAL_NOUN_HE_921_RX = _c(
-    r"(?<![\w])(?P<and>ו)?(?:ה?יתרה|יתרת\s+ה?חוב)(?:\s+(?:שלי|שלנו))?"
-    r"(?:\s+(?:היא|הינה|עומדת\s+על|של|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת))*(?:\s*[:\-–]\s*|\s+)(?=(?:₪\s*)?\d)")
+    r"(?<![\w])(?P<and>ו)?(?:ה?יתרה|יתרת\s+ה?(?:חוב|תשלומ))(?:\s+(?:שלי|שלנו))?"
+    r"(?:\s+(?:היא|הינה|עומדת\s+על|של|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת))*(?:\s*[:\-–]\s*|\s+)(?=(?:₪\s*)?\d|(?:" + _HE_NUMTOK + r")(?![\w]))")
 _BAL_NOUN_EN_921_RX = _c(
     r"\b(?:(?P<and>and|but|so)\s+)?(?:(?:the|a|my|our)\s+)?(?:(?:remaining|outstanding|open|unpaid|current)\s+)?balance"
-    r"(?:\s+(?:is|of|stands\s+at|due|now|still))*(?:\s*[:\-–]\s*|\s+)(?=[$₪]?\s*\d)")
+    r"(?:\s+(?:is|of|stands\s+at|due|now|still))*(?:\s*[:\-–]\s*|\s+)(?=[$₪]?\s*\d|(?:" + _EN_NUMTOK + r")\b)")
 # אחרי הסכום: היתרה כבר שולמה / יתרת זכות / יתרה בבנק ⇒ זו לא יתרת חוב שנשארה
 _BAL_NOUN_SKIP_AFTER_921 = _c(
-    r"[\d.,\s]*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?|\$)?\s*(?:כבר\s+|already\s+)?"
+    r"(?:[\d.,\s]|(?:" + _HE_NUMTOK + r"|" + _EN_NUMTOK + r")(?![\w])|ו(?=" + _HE_NUMTOK + r")|and\b|-)*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?|\$)?\s*(?:כבר\s+|already\s+)?"
     r"(?:ש?שולמ|ש?שילמ|ש?הועבר|ש?העבר|נסגר|סגור|לזכות|בזכות|זכות|בבנק|בחשבונ|בעו\"ש"
     r"|(?:(?:was|were|is|are|has\s+been|got)\s+)?(?:already\s+)?(?:paid|settled|cleared|sent|transferred)\b"
     r"|in\s+(?:my|our)\s+(?:favou?r|account|bank)|(?:in\s+)?credit\b)")

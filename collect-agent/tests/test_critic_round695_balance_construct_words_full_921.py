@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNN: יתרה בסמיכות / במילים / עם נקודתיים נקראת כתשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי, יתרת החוב 300", "שילמתי, יתרת החוב היא 300", "שילמתי, יתרת התשלום 300",
                                   "שילמתי, יתרת חוב 300", "שילמתי, היתרה היא שלוש מאות",
                                   "I paid, the balance is three hundred", "שילמתי, יתרה לתשלום: 300 ₪"])
@@ -40,7 +39,6 @@ def test_control_full(text):
     assert "partial" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNN: מקצה לקצה")
 def test_end_to_end_debt_balance(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, יתרת החוב 300")
