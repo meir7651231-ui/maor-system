@@ -84,3 +84,23 @@ test('872: 🔧 תקלה אצל הלקוח = info; אחרי תגי ה-warn; מו
   const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
   assert.match(ui, /"tag":"customer_side_issue","label":"🔧 תקלה אצל הלקוח"/);
 });
+
+// מנהל 923 (שארית 918 ב + 920 א): ⚠️ הסכומים לא מסתכמים / 🔢 ספירת תשלומים שנותרו — הופיעו רק בשורת הסיכום.
+test('923: ⚠️ לא מסתכמים = warn; 🔢 תשלומים שנשארו = info; סדר; מותרים בשרת; שם זהה במנוע; מוזרקים ל-/ui', async () => {
+  const { MISMATCH_TAG, INSTALLMENTS_TAG, OVER_TAG, DETAIL_TAG, SIDE_TAG } = await import('../src/lib/cardTags.ts');
+  const [m] = cardBadges({ tags: [MISMATCH_TAG] });
+  assert.equal(m.tone, 'warn'); assert.match(m.label, /^⚠️/); assert.match(m.title, /לא מסתכמים/); assert.match(m.title, /בדקו בבנק/);
+  const [i] = cardBadges({ tags: [INSTALLMENTS_TAG] });
+  assert.equal(i.tone, 'info'); assert.match(i.label, /^🔢/); assert.match(i.title, /לא סכום/); assert.match(i.title, /בדקו מה סוכם/);
+  assert.deepEqual(cardBadges({ tags: [SIDE_TAG, INSTALLMENTS_TAG, DETAIL_TAG, MISMATCH_TAG, OVER_TAG] }).map(x => x.tag),
+    [OVER_TAG, MISMATCH_TAG, INSTALLMENTS_TAG, DETAIL_TAG, SIDE_TAG]);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  const allowed = py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1];
+  for (const t of [MISMATCH_TAG, INSTALLMENTS_TAG]) assert.ok(allowed.includes(`"${t}"`), t);
+  const conv = readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8');
+  assert.match(conv, new RegExp(`REMAINDER_MISMATCH_TAG = "${MISMATCH_TAG}"`));
+  assert.match(conv, new RegExp(`INSTALLMENTS_LEFT_TAG = "${INSTALLMENTS_TAG}"`));
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /"tag":"remainder_mismatch","label":"⚠️ הסכומים לא מסתכמים"/);
+  assert.match(ui, /"tag":"installments_left_claim","label":"🔢 כתב\/ה כמה תשלומים נשארו"/);
+});

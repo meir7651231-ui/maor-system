@@ -96,6 +96,36 @@ try {
     if (out) await li.screenshot({ path: `${out}/mgr872-ui-customer-side-390-${scheme}.png` });
     await ctx.close();
   }
+  // מנהל 923 (שארית 918 ב + 920 א): ⚠️ «הסכומים לא מסתכמים» ו-🔢 «כמה תשלומים נשארו» — האותות הופיעו רק בשורת
+  // הסיכום. A (יוסי) ו-C (גל) הם בעלי חוב פתוח בדמו; B (מיכל) כבר שילמה ⇒ אין לה חשבונית פתוחה ואין אות.
+  const rE = await say(A, 'שילמתי 400, חסר עוד 1700');
+  ok(rE.tags.includes('remainder_mismatch'), 'E בלי ⚠️: ' + JSON.stringify(rE));
+  const rF = await say(C, 'שילמתי, יש עוד 2 תשלומים');
+  ok(rF.tags.includes('installments_left_claim'), 'F בלי 🔢: ' + JSON.stringify(rF));
+  const dEF = await api('/conversation/drafts');
+  const want923 = [[rE, 'remainder_mismatch', '⚠️ הסכומים לא מסתכמים', /בדקו בבנק/], [rF, 'installments_left_claim', '🔢 כתב/ה כמה תשלומים נשארו', /בדקו מה סוכם/]];
+  for (const [r, tag] of want923) ok(dEF.find(d => d.id === r.draft_id)?.tags.includes(tag), `/conversation/drafts בלי ${tag}`);
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
+    await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+    p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
+    for (const [r, tag, label, todo] of want923) {
+      const li = p.locator(`#cmList li[data-did="${r.draft_id}"]`);
+      await li.waitFor();
+      ok((await li.locator('.hd .tag').evaluateAll(ts => ts.map(t => t.dataset.tag))).includes(tag), `${scheme}: ${tag} — אין צ׳יפ`);
+      const text = await li.innerText();
+      ok(text.includes(label) && todo.test(text), `${scheme}: ${tag} בלי צ׳יפ + הסבר: ${text}`);
+      if (out) await li.screenshot({ path: `${out}/mgr923-ui-${tag}-390-${scheme}.png` });
+    }
+    const m = await p.evaluate(measure390);
+    ok(m.pageScroll <= 0 && !m.overflow.length && !m.clipped.length && !m.small.length, `${scheme}: E/F — גלישה / חיתוך / יעד קטן ${JSON.stringify(m)}`.slice(0, 400));
+    const { fails } = await scan(p);
+    ok(!fails.length, `${scheme}: E/F — ניגודיות < AA: ` + JSON.stringify(fails.slice(0, 3)));
+    await ctx.close();
+  }
   ok(!errors.length, 'שגיאות: ' + errors.join(' | '));
-  console.log('✓ ui-card-tags: 🌐/✏️/🔧 ב-/ui — צ׳יפ + «מה לעשות» תואמים לשרת, בקרה בלי צ׳יפ, 390 בהיר+כהה, AA, ≥44px, אפס שגיאות');
+  console.log('✓ ui-card-tags: 🌐/✏️/🔧/⚠️/🔢 ב-/ui — צ׳יפ + «מה לעשות» תואמים לשרת, בקרה בלי צ׳יפ, 390 בהיר+כהה, AA, ≥44px, אפס שגיאות');
 } finally { await b.close(); srv.kill(); }
