@@ -4060,6 +4060,23 @@ _MOST_HE_902 = (r"(?<![\w])(?:ו|ש)?(?:שילמתי|שילמנו|העברתי|�
 _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s+(?:paid\s+)?(?:a\s+)?part\b"
 
 
+# מנהל 923 (מבקר 696 · OOOOOOOOOOOOOOOOO 🟠): המקבילה האנגלית של 909 — «I have 300 left in my account» / «only 300 left
+# in my bank account / in my wallet» / «my account has 300 left»: הכסף שנשאר **ללקוח**, לא יתרת החוב. רק מקום עם
+# «my / our» (או «the bank»); «in my account with you» / «on the account» / «300 left to pay» נשארים יתרה.
+_OWN_PLACE_EN_923 = r"(?:(?:bank|checking|current|savings)\s+)?(?:account|wallet|pocket|purse|card)"
+_LEFT_PERSONAL_EN_AFTER_923_RX = _c(
+    r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"|the\s+bank)\b(?!\s+(?:with|at)\s+(?:you|your)\b)")
+_LEFT_PERSONAL_EN_BEFORE_923_RX = _c(
+    r"\b(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"\s+(?:only\s+|still\s+|now\s+)?(?:has|have|shows?)\s+(?:only\s+|just\s+|about\s+)?\W*$")
+
+
+def _personal_left_en_923(clause: str, start: int, end: int) -> bool:
+    """«I have 300 left in my account» / «my account has 300 left» — מה שנשאר ללקוח בחשבון שלו, לא יתרת החוב."""
+    return bool(_LEFT_PERSONAL_EN_AFTER_923_RX.match(clause, end)
+                or (_LEFT_PERSONAL_EN_BEFORE_923_RX.search(clause[max(0, start - 48):start])
+                    and not _m(r"\s*(?:to\s+(?:pay|go)|outstanding|owed|due|unpaid)\b", clause[end:end + 16])))
+
+
 _REM_VERB_899_RX = _c(_REM_VERB_899)
 
 
@@ -4072,6 +4089,7 @@ def remainder_declared_899(t: str) -> bool:
         if _s(_REM_NEG_899, clause):
             continue
         if any(not _personal_left_909(clause, m.start()) and not _owe_third_party_910(clause, m)   # מנהל 909 / 910
+               and not _personal_left_en_923(clause, m.start(), m.end())   # מנהל 923: «300 left in my account»
                for m in _REM_VERB_899_RX.finditer(clause)):
             return True
         for part in re.split(r",|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", clause):
@@ -4654,6 +4672,8 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
                 if _personal_shortfall_907(clause, m, e):   # מנהל 907: «חסר לי 300 לשכר דירה» — הכיס של הלקוח
                     continue
                 if rx is _REM_AMOUNT_905_RX and _personal_left_909(clause, m.start()):   # מנהל 909: «נשאר לי 300 לחגים»
+                    continue
+                if _personal_left_en_923(clause, m.start(), m.end()):   # מנהל 923: «300 left in my account»
                     continue
                 whole = _paid_whole(m.group(2))
                 if whole == 0 or whole > 10_000_000 or (cur is None and whole < min_bare):

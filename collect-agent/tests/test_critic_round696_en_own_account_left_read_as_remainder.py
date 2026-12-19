@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOO: כסף בחשבון האישי באנגלית נקרא כיתרת חוב")
 @pytest.mark.parametrize("text", ["I paid, I have 300 left in my account", "I paid, only 300 left in my account",
                                   "I paid, my account has 300 left"])
 def test_own_account_not_remainder(text):
@@ -37,7 +36,6 @@ def test_control_remainder(text):
     assert "נשארו 300 ₪" in _pre(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOO: מקצה לקצה")
 def test_end_to_end_own_account(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid, I have 300 left in my account")
