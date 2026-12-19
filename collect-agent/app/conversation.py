@@ -4238,6 +4238,35 @@ _REM_UNIT_AFTER_905 = (r"\s*(?:תשלומים|תשלומ|ימים|יום|שבו�
                        r"|payments?|installments?|instalments?|days?|weeks?|months?|invoices?|hours?|minutes?|percent|\.\d|/|:)")
 
 
+# מנהל 907 (מבקר 683 · BBBBBBBBBBBBBBBBB 🔴, רגרסיה של 905): «חסר לי 300 לשכר דירה» / «חסרים לי 300 לסוף החודש» /
+# «I'm 300 short for rent» / «I'm 300 short this month» — הלקוח מספר על הכיס שלו, לא על יתרת החוב, ו-905 קרא את זה
+# כ«נשארו 300 ₪ לתשלום». מחסור אישי = «חסר» + «לי / לנו» + סכום + **מטרה או זמן שאינם התשלום** (עברית), או
+# «I'm / we're N short» + «for / on <משהו שאינו החוב>» / «this month» (אנגלית). נשאר יתרה (ננעל בבדיקות): «חסר לי
+# 300» בלי המשך, «חסר לי 300 לשלם / לסגירת החוב / להשלמת התשלום / לכם», «חסר 300 לשכר דירה» בלי «לי» (לא ברור של מי),
+# «I'm 300 short» בלי המשך, «I'm 300 short on the payment / for the invoice», וכל «נשאר / נותר» (שארית 907).
+_SHORT_HE_HEAD_907 = _c(r"^(?:ו|ש)?חסר\w{0,2}\s+(?:לי|לנו)\s")
+_SHORT_HE_TAIL_907 = _c(
+    r"\s*(?:כרגע\s+|עכשיו\s+|עדיינ\s+)?(?:ל(?!שלמ|תשלומ|סגור|סגיר|העביר|העבר|הסדיר|הסדר|השלי|השלמ|כיסוי|כסות|גמור|סיומ|מלוא|כל(?![\w])"
+    r"|חוב|חשבונ|יתר|סכומ|קבל|כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|זה(?![\w])|צער|דעת|פי(?![\w])|פחות|עכשיו|בינתיי|ערכ|גמרי|מרות|כאורה)\w{2,}"
+    r"|(?:ה(?:חודש|שבוע|יומ)|עד\s+\w+|בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו\"ש)(?![\w]))")
+_SHORT_EN_HEAD_907 = _c(r"\b(?:i\s*['’]?\s*m|i\s+am|we\s*['’]?\s*re|we\s+are)\s+(?:now\s+|still\s+|currently\s+|about\s+|around\s+|like\s+)*$")
+_SHORT_EN_TAIL_907 = _c(
+    r"\s+(?:(?:for|on)\s+(?!(?:(?:the|this|that|my|our|your)\s+)?(?:payment|bill|invoice|debt|balance|amount|total|sum|one)\b"
+    r"|(?:it|this|that|you|now|sure)\b(?!\s+(?:month|week|year)))(?:my\s+|our\s+|the\s+)?[a-z]{3,}"
+    r"|(?:this|next)\s+(?:month|week|year)\b|(?:until|till|before)\s+\w+|in\s+(?:my|our|the)\s+(?:bank|account|pocket|wallet)\b"
+    r"|at\s+the\s+end\s+of\s+the\s+month\b)")
+
+
+def _personal_shortfall_907(clause: str, m: re.Match, e: int) -> bool:
+    """ההתאמה של «כמה נשאר» היא מחסור כספי אישי («חסר לי 300 לשכר דירה», «I'm 300 short for rent») ולא יתרת חוב."""
+    head, tail = m.group(0), clause[m.end():m.end() + 40]
+    if _SHORT_HE_HEAD_907.search(head):
+        return bool(_SHORT_HE_TAIL_907.match(tail))
+    if re.search(r"\bshort\b", head, re.I) or re.match(r"\s*short\b", clause[m.end():m.end() + 8], re.I):
+        return bool(_SHORT_EN_HEAD_907.search(clause[:m.start()]) and _SHORT_EN_TAIL_907.match(clause[m.end():m.end() + 48]))
+    return False
+
+
 # מנהל 906 (מבקר 682 · AAAAAAAAAAAAAAAAA 🔴, שארית 899): הלקוח מצהיר שהיתרה **קיימת** — «שילמתי, יש עוד 300 לשלם»,
 # «שילמתי, יש עוד יתרה», «I paid, there's still a balance», «I paid, still a balance of 300» — ונרשם 1,200 מלא +
 # השהיה. 899 הכיר רק פועל-שארית («נשאר / נותר / still owe / left»); כאן האות הוא «יש עוד / עדיין» + שם-חוב, או
@@ -4289,6 +4318,8 @@ def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
                 if (cur is not None and cur != own) or _m(_REM_UNIT_AFTER_905, clause[e:e + 16]):
                     continue
                 if rx is _REM_AMOUNT_905_RX and _m(r"\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?)?\s*(?:אשלמ|אעביר|ששילמתי|שהעברתי)", clause[e:e + 24]):
+                    continue
+                if _personal_shortfall_907(clause, m, e):   # מנהל 907: «חסר לי 300 לשכר דירה» — הכיס של הלקוח
                     continue
                 whole = _paid_whole(m.group(2))
                 if whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
