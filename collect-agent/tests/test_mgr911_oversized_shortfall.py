@@ -35,7 +35,7 @@ def test_oversized_shortfall_is_partial_without_amount(text):
 @pytest.mark.parametrize("text", [
     "שילמתי, חסר 1500?", "שילמתי, אם חסר 1500 תגידו", "שילמתי, לא חסר 1500", "שילמתי, לא חסרים 1500 שקל",
     "כתוב שחסר 1500 אבל שילמתי", "I paid, it says 1500 missing", "I paid, 1500 is not missing",
-    "שילמתי, חסר עוד 0", "שילמתי, חסר עוד 1500 דולר",
+    "שילמתי, חסר עוד 0",   # «חסר עוד 1500 דולר» עבר ל-912: חוסר במטבע אחר ⇒ חלקי בלי סכום
     "שילמתי, חסר לי 1500 לשכר דירה", "I paid, I'm 1500 short for rent", "שילמתי, נשאר לי 1500 לחגים",
 ])
 def test_not_a_declaration_stays_full(text):

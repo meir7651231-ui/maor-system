@@ -4293,6 +4293,8 @@ def _personal_left_909(clause: str, start: int) -> bool:
 def _personal_shortfall_907(clause: str, m: re.Match, e: int) -> bool:
     """ההתאמה של «כמה נשאר» היא מחסור כספי אישי («חסר לי 300 לשכר דירה», «I'm 300 short for rent») ולא יתרת חוב."""
     head, tail = m.group(0), clause[m.end():m.end() + 40]
+    # מנהל 912: מטבע אחר אחרי הסכום («חסר לי 300 דולר לשכר דירה») אינו חלק מההתאמה ⇒ מדלגים עליו לפני בדיקת המטרה
+    tail = re.sub(r"^\s*(?:דולר\w*|יורו|אירו|euros?|eur|€)(?![\w])", "", tail)
     if _SHORT_HE_HEAD_907.search(head):
         return bool(_SHORT_HE_TAIL_907.match(tail))
     if re.search(r"\bshort\b", head, re.I) or re.match(r"\s*short\b", clause[m.end():m.end() + 8], re.I):
@@ -4429,10 +4431,53 @@ def _declared_only_911(t: str) -> str:
     return " ; ".join(out)
 
 
-def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
+# מנהל 912 (מבקר 688 · GGGGGGGGGGGGGGGGG 🔴): החוסר זוהה רק כשהסכום בספרות. «שילמתי, חסר עוד שלוש מאות» / «נשארו עוד
+# שלוש מאות» / «I paid, three hundred still missing» / «1k still missing» ⇒ נרשם 1,200 מלא + השהיה. ההמרה ממילים
+# לספרות (273) רצה רק צמוד לפועל-תשלום או לעוגן חודשי. כאן: רצף מילות-מספר **צמוד לפועל-שארית** (אחריו בעברית /
+# באנגלית, או לפניו באנגלית: «three hundred still missing») ⇒ ספרות, באותם תנאים של 273 (≥100 או מטבע מפורש, ולא
+# לפני תשלומים / ימים / אחוז). ומכפיל-אלפים צמוד לספרות («1k», «1.5k», «2 אלף») ⇒ הסכום המלא. הכול מקומי
+# ל-`stated_remainder_905` — הטקסט שרואים שאר המסלולים לא משתנה.
+_REM_HEAD_HE_912 = (r"((?<![\w])(?:ו|ש)?(?:נשאר|נותר|חסר)(?:ו|ה|ימ|ות)?\s+(?:לי\s+|לנו\s+|לכמ\s+)?(?:לשלמ\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?)")
+_REM_WORDS_HE_912_RX = re.compile((
+    _REM_HEAD_HE_912 + r"((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    r"(?=\s*(?P<cur>ש\"ח|שח|שקל\w*|₪)?)" + _PAID_WORDS_GUARD).translate(_FINALS))
+_EN_NUMSEQ_912 = r"((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)"
+_REM_WORDS_EN_AFTER_912_RX = re.compile(
+    r"(\b(?:still\s+owe(?:\s+you)?|(?:left|remaining|missing|short|outstanding)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
+    r"(?:only\s+|just\s+|about\s+|around\s+)?)" + _EN_NUMSEQ_912
+    + r"(?=\s*(?P<cur>shekels?|nis|ils|dollars?|bucks)?)" + _PAID_WORDS_GUARD)
+_REM_WORDS_EN_BEFORE_912_RX = re.compile(
+    r"((?<![\w.,$₪]))" + _EN_NUMSEQ_912
+    + r"(?=\s*(?P<cur>shekels?|nis|ils|dollars?|bucks)?\s+(?:more\s+)?(?:(?:is|are)\s+)?(?:still\s+)?"
+      r"(?:left|remaining|outstanding|missing|short|to\s+go|to\s+pay)\b)")
+_REM_K_912_RX = _c(r"(?<![\d.,])(\d{1,3})(?:[.,](\d))?\s*(?:k(?![a-z])|אלפ(?:ימ|י)?(?![\w])|thousands?\b)")
+
+
+def _rem_words_to_digits_912(t: str) -> str:
+    """«חסר עוד שלוש מאות» ⇒ «חסר עוד 300»; «three hundred still missing» ⇒ «300 still missing»; «1k» ⇒ «1000»."""
+    def rep(tok: Callable[[str], list[int | str]]) -> Callable[[re.Match[str]], str]:
+        def inner(m: re.Match[str]) -> str:
+            try:
+                v = _words_value(tok(m.group(2)))
+            except KeyError:
+                return m.group(0)
+            if v is None or (v < 100 and not m.group("cur")):
+                return m.group(0)
+            return m.group(1) + str(v)
+        return inner
+    t = _REM_WORDS_HE_912_RX.sub(rep(_he_amount_tokens), t)
+    if any(c.isascii() and c.isalpha() for c in t):
+        t = _REM_WORDS_EN_AFTER_912_RX.sub(rep(_en_amount_tokens), t)
+        t = _REM_WORDS_EN_BEFORE_912_RX.sub(rep(_en_amount_tokens), t)
+    return _REM_K_912_RX.sub(lambda m: str(int(m.group(1)) * 1000 + int(m.group(2) or 0) * 100), t)
+
+
+def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False) -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
-    («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None."""
+    («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None.
+    `any_currency` (מנהל 912): גם סכום במטבע אחר נחשב — רק כדי לדעת **שהוצהר** חוסר; הסכום עצמו לא מוצג."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
+    t = _rem_words_to_digits_912(t)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
@@ -4440,7 +4485,7 @@ def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
             for m in rx.finditer(clause):
                 e = m.end(2) if m.group(3) is None else m.end(3)
                 cur = _cur_at(clause, m.start(2), e)
-                if (cur is not None and cur != own) or _m(_REM_UNIT_AFTER_905, clause[e:e + 16]):
+                if (cur is not None and cur != own and not any_currency) or _m(_REM_UNIT_AFTER_905, clause[e:e + 16]):
                     continue
                 if rx is _REM_AMOUNT_905_RX and _m(r"\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?)?\s*(?:אשלמ|אעביר|ששילמתי|שהעברתי)", clause[e:e + 24]):
                     continue
@@ -4460,7 +4505,7 @@ def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
             e = m.end(2) if m.group(3) is None else m.end(3)
             cur = _cur_at(part, m.start(2), e)
             whole = _paid_whole(m.group(2))
-            if (cur is not None and cur != own) or whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
+            if (cur is not None and cur != own and not any_currency) or whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
                 continue
             return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
     return None
@@ -10007,7 +10052,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                          and (stated_remainder_905(_declared_only_911(t_amt), ctx.currency) or 0) >= ctx.total_agorot)
         if _rem_amt_905 is not None and not 0 < _rem_amt_905 < ctx.total_agorot:
             _rem_amt_905 = None
-        _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911
+        # מנהל 912 (מבקר 688): חוסר שהוצהר במטבע אחר («$300 still missing», «חסר עוד 300 דולר» בחוב שקלי) — לא
+        # ממירים ולא מציגים סכום, אבל ההצהרה שחסר כסף נשארת ⇒ חלקי, «לבדוק ולעדכן יתרה» (כמו «נשאר 300 דולר»,
+        # שכבר היה חלקי דרך 899). רק הצהרה: שאלה / תנאי / ציטוט / שלילה נשארים כמו קודם (`_declared_only_911`).
+        _rem_foreign_912 = (paid is None and bool(ctx.total_agorot) and not ctx.mixed_currency and _rem_amt_905 is None
+                            and not _rem_over_911 and stated_remainder_905(t_amt, ctx.currency) is None
+                            and stated_remainder_905(_declared_only_911(t_amt), ctx.currency, any_currency=True) is not None)
+        _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
