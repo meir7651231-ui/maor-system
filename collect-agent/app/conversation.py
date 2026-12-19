@@ -9544,6 +9544,7 @@ def _payment_failure_gate(text: str, ctx: Context, d: Decision) -> Decision:
 # ⇒ לא מחלוקת: כרטיס ניטרלי לבעל העסק, בלי מענה אוטומטי ובלי עצירה. בלי שייכות («הטלפון לא עובד», «המחשב לא עובד») ⇒
 # נשאר מחלוקת — יכול להיות המוצר שהעסק מכר / תיקן. טענה אמיתית נגד החוב לצד התקלה ⇒ נשאר מחלוקת.
 CUSTOMER_SIDE_TAG = "customer_side_issue"
+REMAINDER_MISMATCH_TAG = "remainder_mismatch"   # מנהל 918: סכום ששולם + סכום שנשאר לא מסתכמים לחוב
 _OWN_SIDE_FAIL_871 = _c(
     r"(?<![\w])ה?(?:טלפון|פלאפון|נייד|סלולרי|סמארטפון|אייפון|מחשב|לפטופ|טאבלט|אינטרנט|וויי?פיי?|wifi|רשת|מייל|אימייל|וואטסאפ|ווטסאפ)"
     r"\s+(?:של(?:י|נו)|אצל(?:י|נו))\s+(?:כרגע\s+|שוב\s+|פשוט\s+|עדיין\s+|כבר\s+|עוד\s+)?"
@@ -10315,6 +10316,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             tags.append(DISCOUNT_CLAIM_TAG)
             summary += " ⚠️ כתב/ה שהסכום בניכוי הנחה שלטענתו/ה סוכמה — לא אישרתי ללקוח/ה הנחה."
             actions.append("לבדוק אם סוכמה הנחה; אם לא — היתרה עדיין פתוחה")
+        # מנהל 918 (שארית 911 (ב)): «שילמתי 900, חסר עוד 1500» / «שילמתי 1200, חסר עוד 300» בחוב של 1,200 — הלקוח נקב
+        # גם בסכום ששילם וגם בסכום שנשאר, והשניים לא מסתכמים לחוב. קודם הכרטיס הציג רק את הסכום ששולם, והסתירה
+        # נעלמה. הסיווג (חלקי / מלא + השהיה) לא משתנה — «הסכום ששולם גובר» (911) — רק אות לבעל העסק. רק הצהרה
+        # (`_declared_only_911`): שאלה / תנאי / ציטוט / שלילה לא נחשבים. «שילמתי 900, חסר 300» (מסתכם) ⇒ בלי אות.
+        if (summary and paid is not None and pcur == ctx.currency and ctx.total_agorot and not ctx.mixed_currency
+                and not any(x.startswith("plan_installment") or x in ("paid_foreign_currency", "overpaid_claim") for x in tags)):
+            _rem_918 = stated_remainder_905(_declared_only_911(t_amt), ctx.currency)
+            if _rem_918 and _rem_918 != paid and paid + _rem_918 != ctx.total_agorot:
+                tags.append(REMAINDER_MISMATCH_TAG)
+                summary += (f" ⚠️ כתב/ה גם שנשארו {fmt_amount(_rem_918, ctx.currency)} לתשלום — לא מסתכם עם "
+                            f"{fmt_amount(paid, ctx.currency)} ששולמו לחוב הפתוח ({total}); לבדוק מה הסכום הנכון.")
         if _cnt_856 and summary:
             tags.append(INSTALLMENT_COUNT_TAG)
             summary += (f" (כתב/ה «{_cnt_quote_856}» — ספירת תשלומים, לא סכום"
