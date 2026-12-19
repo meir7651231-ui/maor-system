@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFF — «חסר עוד X» כש-X ≥ החוב ⇒ תשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי, חסר עוד 1500", "שילמתי, חסר עוד 1200", "I paid, 2000 still missing"])
 def test_oversized_shortfall_not_full(text):
     d = _d(text)
@@ -37,7 +36,6 @@ def test_control_zero_missing():
     assert "partial" not in _d("שילמתי, חסר עוד 0").tags
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFF — מקצה לקצה")
 def test_end_to_end_missing_1500(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, חסר עוד 1500")

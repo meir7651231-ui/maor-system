@@ -4414,6 +4414,21 @@ def _rem_exist_parts_906(t: str) -> list[str]:
     return out
 
 
+_REM_DENIED_911 = r"(?<![\w])(?:ו|ש)?לא\s+(?:נשאר|נותר|חסר)|\b(?:nothing|not|no)\s+(?:is\s+)?(?:left|remaining|missing|short|outstanding)\b"
+
+
+def _declared_only_911(t: str) -> str:
+    """הטקסט בלי משפטי שאלה ובלי חלקים שהם תנאי / ציטוט / שלילה — מה שנשאר הוא מה שהלקוח מצהיר בעצמו.
+    אותו פיצול ואותה רשימת דילוג של `_rem_exist_parts_906`."""
+    out: list[str] = []
+    for sm in re.finditer(r"[^.!?;\n]+(?:\.(?=\d)[^.!?;\n]*)*([.!?;\n]*)", t):
+        if "?" in sm.group(1):
+            continue
+        out.extend(part for part in re.split(r",(?!\d)|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", sm.group(0))
+                   if not _s(_REM_EXIST_SKIP_906, part) and not _s(_REM_DENIED_911, part))
+    return " ; ".join(out)
+
+
 def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
     («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None."""
@@ -9983,9 +9998,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מנהל 905 (מבקר 681 ב׳): הלקוח נקב כמה נשאר («חסר 300») ⇒ חלקי, והסכום מגיע לבעל העסק בסיכום
         _rem_amt_905 = (stated_remainder_905(t_amt, ctx.currency)
                         if paid is None and ctx.total_agorot and not ctx.mixed_currency else None)
+        # מנהל 911 (מבקר 687 · FFFFFFFFFFFFFFFFF 🔴): «שילמתי, חסר עוד 1500» / «חסר עוד 1200» / «2000 still missing» בחוב
+        # של 1,200 — הסכום שננקב כחסר שווה לחוב או גדול ממנו. קודם הסכום נזרק **יחד עם** אות-החלקיות, ונרשם תשלום מלא
+        # + השהיית תזכורות, אף שהלקוח עצמו אמר שחסר כסף. עכשיו: הסכום הלא-סביר לא מוצג (כמו «יש עוד 1500 לשלם» ב-906),
+        # אבל ההצהרה שחסר משהו נשארת ⇒ חלקי, «לבדוק ולעדכן יתרה».
+        # שאלה / תנאי / ציטוט / שלילה («חסר 1500?», «אם חסר 1500 תגידו», «לא חסר 1500») אינם הצהרה ⇒ נשאר מלא, כמו קודם.
+        _rem_over_911 = (_rem_amt_905 is not None and _rem_amt_905 >= ctx.total_agorot
+                         and (stated_remainder_905(_declared_only_911(t_amt), ctx.currency) or 0) >= ctx.total_agorot)
         if _rem_amt_905 is not None and not 0 < _rem_amt_905 < ctx.total_agorot:
             _rem_amt_905 = None
-        _rem_899 = _rem_899 or _rem_amt_905 is not None
+        _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
