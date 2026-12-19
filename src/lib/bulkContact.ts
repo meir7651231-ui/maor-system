@@ -44,18 +44,36 @@ export function bulkMailRecipients<T extends { id: string; name: string; email?:
   return out;
 }
 
-/** נמעני-וואטסאפ מרוכזים — מסונן ומדוד לפי-ספרות. */
-export function bulkWaRecipients<T extends { id: string; name: string; phone?: string }>(
+/** המספר שאליו נשלח הוואטסאפ: הראשי אם תקין (ביט-זהה להיום); אחרת מתוך "טלפונים נוספים" —
+ *  קודם מספר שסומן וואטסאפ, אחרת הראשון התקין. אין מספר תקין ⇒ null. טהור. */
+export function bulkWaPhone(sp: { phone?: string; phones?: readonly { num?: string; wa?: boolean }[] }): { phone: string; digits: string } | null {
+  const main = (sp.phone || '').trim();
+  const mainDigits = waDigits(main);
+  if (mainDigits) return { phone: main, digits: mainDigits };
+  const extras = (sp.phones ?? []).filter((x) => !!x && typeof x.num === 'string');
+  for (const x of [...extras.filter((e) => e.wa), ...extras.filter((e) => !e.wa)]) {
+    const num = (x.num || '').trim();
+    const digits = waDigits(num);
+    if (digits) return { phone: num, digits };
+  }
+  return null;
+}
+
+/** נמעני-וואטסאפ מרוכזים — מסונן ומדוד לפי-ספרות.
+ *  🐛 עד 19.12: רק `phone` הראשי — תורם שהמספר שלו שמור רק ב"טלפונים נוספים" (phones[], 13.10)
+ *  נשר בשקט מהשליחה-המרוכזת. עכשיו נופלים ל-phones[] דרך bulkWaPhone. */
+export function bulkWaRecipients<T extends { id: string; name: string; phone?: string; phones?: readonly { num?: string; wa?: boolean }[] }>(
   sups: readonly T[],
 ): BulkWaRow[] {
   const seen = new Set<string>();
   const out: BulkWaRow[] = [];
   for (const sp of sups) {
-    const digits = waDigits(sp.phone || '');
-    if (!digits) continue;
-    if (seen.has(digits)) continue;
-    seen.add(digits);
-    out.push({ id: sp.id, name: sp.name || '', phone: sp.phone!, digits });
+    const hit = bulkWaPhone(sp);
+    if (!hit) continue;
+    if (seen.has(hit.digits)) continue;
+    seen.add(hit.digits);
+    // הראשי התקין נשמר כפי-שהוא (בלי trim) — ביט-זהה לפלט ההיסטורי.
+    out.push({ id: sp.id, name: sp.name || '', phone: waDigits(sp.phone || '') ? sp.phone! : hit.phone, digits: hit.digits });
   }
   return out;
 }
