@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHHH: «אני חייב לכם עוד 300» נקרא כתשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי, אני חייב לכם עוד 300", "שילמתי, אני עדיין חייב לכם 300",
                                   "שילמתי אבל אני חייב לכם עוד 300", "שילמתי, אני חייבת לכם עוד 80"])
 def test_owe_you_hebrew_not_full(text):
@@ -39,7 +38,6 @@ def test_control_third_party_full(text):
     assert "partial" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHHH: מקצה לקצה")
 def test_end_to_end_owe_you(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, אני חייב לכם עוד 300")
