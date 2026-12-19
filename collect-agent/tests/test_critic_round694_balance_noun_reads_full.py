@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMM: יתרה כשם-עצם נקראת כתשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי, היתרה היא 300", "שילמתי, יתרה של 300", "שילמתי, יתרה 300 ₪",
                                   "I paid, remaining balance of 300", "I paid, a balance of 300 remains"])
 def test_balance_noun_not_full(text):
@@ -38,7 +37,6 @@ def test_control_zero_missing():
     assert "partial" not in _d("שילמתי, חסר עוד 0").tags
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMM: מקצה לקצה")
 def test_end_to_end_balance_is(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, היתרה היא 300")

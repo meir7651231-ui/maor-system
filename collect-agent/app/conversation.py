@@ -4592,6 +4592,43 @@ _SMALL_REM_OK_AFTER_914 = _c(
     r"|still|more|left|remaining|missing|short|outstanding|to|only|and|but|because|agorot")
 
 
+# מנהל 921 (מבקר 694 · MMMMMMMMMMMMMMMMM 🔴): יתרה שנאמרת כשם-עצם בלי פועל «נשאר / יש» — «שילמתי, היתרה היא 300» /
+# «יתרה של 300» / «יתרה 300 ₪» / «I paid, remaining balance of 300» / «a balance of 300 remains» ⇒ נרשם 1,200 מלא +
+# השהיה, בעוד «נשארה יתרה של 300» / «there's a balance of 300» כבר היו חלקי. כאן הניסוח מומר לצורה המוכרת לפני
+# `stated_remainder_905` (כמו 913) — רק כשהיתרה פותחת חלק-משפט (אחרי פסיק / «אבל» / «ו» / and / but), כדי ש«שילמתי את
+# היתרה של 300» / «I paid the balance of 300» (היתרה היא מה ששולם), «אם היתרה היא 300», «כתוב שהיתרה 300», «אין יתרה
+# של 300» יישארו כמו קודם. שאלה / שלילה / יתרה בבנק — מטופלים הלאה באותם כללים של «נשאר» (915 / 908).
+_BAL_NOUN_HE_921_RX = _c(
+    r"(?<![\w])(?P<and>ו)?ה?יתרה(?:\s+(?:שלי|שלנו))?\s+"
+    r"(?:(?:היא|הינה|עומדת\s+על|של|לתשלומ|שנשארה|שנותרה|עכשיו|כרגע|כעת)\s+)*(?:[:\-–]\s*)?(?=(?:₪\s*)?\d)")
+_BAL_NOUN_EN_921_RX = _c(
+    r"\b(?:(?P<and>and|but|so)\s+)?(?:(?:the|a|my|our)\s+)?(?:(?:remaining|outstanding|open|unpaid|current)\s+)?balance\s+"
+    r"(?:(?:is|of|stands\s+at|due|now|still)\s+)*(?::\s*)?(?=[$₪]?\s*\d)")
+# אחרי הסכום: היתרה כבר שולמה / יתרת זכות / יתרה בבנק ⇒ זו לא יתרת חוב שנשארה
+_BAL_NOUN_SKIP_AFTER_921 = _c(
+    r"[\d.,\s]*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?|\$)?\s*(?:כבר\s+|already\s+)?"
+    r"(?:ש?שולמ|ש?שילמ|ש?הועבר|ש?העבר|נסגר|סגור|לזכות|בזכות|זכות|בבנק|בחשבונ|בעו\"ש"
+    r"|(?:(?:was|were|is|are|has\s+been|got)\s+)?(?:already\s+)?(?:paid|settled|cleared|sent|transferred)\b"
+    r"|in\s+(?:my|our)\s+(?:favou?r|account|bank)|(?:in\s+)?credit\b)")
+_BAL_NOUN_LEAD_OK_921 = _c(r"(?:\s|אז|עכשיו|כרגע|now|so|well|ok(?:ay)?)*")
+
+
+def _balance_noun_to_rem_921(t: str) -> str:
+    """«היתרה היא 300» ⇒ «נשאר עוד 300» (כמו 913); «remaining balance of 300» ⇒ «there's a balance of 300» — רק בפתח חלק-משפט."""
+    if "יתרה" not in t and "balance" not in t:
+        return t
+    for rx, canon in ((_BAL_NOUN_HE_921_RX, "נשאר עוד "), (_BAL_NOUN_EN_921_RX, "there's a balance of ")):
+        def rep(m: re.Match[str], canon: str = canon, src: str = t) -> str:
+            lead = re.split(r"[,.;!?\n]|(?<![\w])אבל(?![\w])|\bbut\b", src[:m.start()])[-1]
+            if not (m.group("and") or _BAL_NOUN_LEAD_OK_921.fullmatch(lead)):
+                return m.group(0)
+            if _BAL_NOUN_SKIP_AFTER_921.match(src[m.end():m.end() + 60].lstrip("₪$ ")):
+                return m.group(0)
+            return canon
+        t = rx.sub(rep, t)
+    return t
+
+
 def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False, min_bare: int = 100) -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
     («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None.
@@ -4599,7 +4636,7 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
     `min_bare` (מנהל 914): הסף למספר בלי מטבע (ברירת מחדל 100). 10 ⇒ גם «חסר עוד 50» נחשב — שוב רק כדי לדעת
     **שהוצהר** חוסר; סכום קטן מ-100 בלי מטבע לא מוצג לבעל העסק."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
-    t = _rem_words_to_digits_912(_owe_you_to_rem_913(t), min_bare)
+    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(t)), min_bare)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
