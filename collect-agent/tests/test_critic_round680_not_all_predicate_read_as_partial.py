@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYY — «לא הכול» עם נשוא אחר נקרא כתשלום חלקי")
 @pytest.mark.parametrize("text", ["שילמתי, לא הכל היה ברור לי בחשבון", "שילמתי, אבל לא הכל בסדר עם הקישור",
                                   "שילמתי, לא הכל עבר חלק באתר", "שילמתי את הכול, לא את חלקו",
                                   "I paid, not everything was clear on the site", "I paid it all, not part of it"])
@@ -40,7 +39,6 @@ def test_control_full(text):
     assert "partial" not in d.tags and d.paid_agorot == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYY — מקצה לקצה")
 def test_end_to_end_link_issue_not_partial(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, אבל לא הכל בסדר עם הקישור")
