@@ -7737,7 +7737,53 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
-    return _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d))
+    return _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
+
+
+# מנהל 900 (שארית 882 (א) 🟠): «don't send me the link, I'll pay tomorrow» / «אל תשלחו לי את הקישור, אשלם מחר» /
+# «אין צורך בקישור, אשלם מחר בהעברה» ⇒ הבטחה, והמענה להבטחה נגמר ב«לתשלום: <קישור>» — הלקוח ביקש במפורש לא לקבל
+# את הקישור וקיבל אותו. 882 סגר רק את המקרה שבו בקשת הקישור היא הכוונה עצמה; כאן הקישור הוא נספח למענה על כוונה אחרת.
+# שער אחרון, מצמצם בלבד: כשהלקוח סירב לקישור — הנספח « לתשלום: <קישור>» יורד מהטיוטה. הכוונה, ההשהיה, המועד,
+# המצב וההסלמה לא משתנים. לא נוגע: מענה «איך משלמים» (שם הקישור הוא התשובה — 882 / שארית 882 (ב)), תנאי («אם לא
+# תשלחו לי את הקישור…» = דרישה לקישור), ובקשה חיובית לקישור באותה הודעה («…, I lost the link»).
+LINK_DECLINED_TAG = "link_declined"
+_LINK_DECLINED_EN_900 = _c(
+    r"\b(?:don'?t|do\s+not|no\s+need\s+(?:to|for\s+you\s+to)|never|not\s+to|(?:can|could|would|will)\s+you\s+(?:please\s+)?not"
+    r"|please\s+not|stop)\s+(?:(?:ever|please|just|even|bother\s+to|bother)\s+)*"
+    r"(?:re-?send|send|give|text|e-?mail|forward|share)(?:ing)?\s+(?:(?:me|us|over)\s+)*(?:(?:the|a|that|any|another|your)\s+)?"
+    r"(?:payment\s+|pay\s+)?link\b"
+    r"|\b(?:no\s+need\s+for|(?:i|we)\s+(?:don'?t|do\s+not|won'?t)\s+need|(?:i|we)\s+don'?t\s+want)\s+(?:(?:the|a|that|any|another|your)\s+)?"
+    r"(?:payment\s+|pay\s+)?link\b")
+_LINK_HE_900 = r"(?:ה)?(?:קישור|לינק)(?![\w])"   # זהה ל-_LINK_880 (מוגדר בהמשך הקובץ)
+_LINK_DECLINED_HE_900 = _c(
+    r"(?<![\w])(?:ו|ש)?(?:אל|לא)\s+(?:תשלחו|תשלח|תשלחי|לשלוח)(?![\w])"
+    r"(?:\s+(?:לי|לנו|אליי|אלי|אלינו|שוב\s+פעמ|שוב|עוד\s+פעמ|מחדש|בבקשה|עכשיו|עדיינ|כרגע)(?![\w]))*\s+(?:את\s+)?" + _LINK_HE_900
+    + r"|(?<![\w])(?:אינ\s+(?:לי\s+|לנו\s+)?(?:צורכ|טעמ)|(?:אני\s+|אנחנו\s+)?לא\s+(?:צריכ|צריכה|צריכימ|רוצה|רוצימ))(?![\w])"
+    r"(?:\s+(?:לשלוח|שתשלחו|לקבל)(?![\w]))?(?:\s+(?:לי|לנו)(?![\w]))?\s+(?:את\s+|ב)?" + _LINK_HE_900)
+_LINK_DECLINED_COND_900 = _c(r"(?:\b(?:if|unless|until|why)\s+(?:you\s+)?|(?<![\w])(?:אמ|עד\s+ש|עד|כל\s+עוד|למה|מדוע)\s+(?:ש)?)$")
+
+
+def link_declined_900(t: str) -> bool:
+    """t מנורמל. True אם הלקוח ביקש לא לקבל את קישור התשלום (ציווי בשלילה / «אין צורך בקישור»), בלי תנאי לפניו
+    ובלי בקשה חיובית לקישור במקום אחר בהודעה."""
+    hit = False
+    for rx in (_LINK_DECLINED_EN_900, _LINK_DECLINED_HE_900):
+        for m in rx.finditer(t):
+            if not _LINK_DECLINED_COND_900.search(t[:m.start()]):
+                hit = True
+                t = t[:m.start()] + " · " + t[m.end():]
+                break
+    return hit and not _link_request_880(t) and not RX[Intent.HOW_TO_PAY].search(t)
+
+
+def _link_declined_gate_900(text: str, ctx: Context, d: Decision) -> Decision:
+    link = ctx.payment_link
+    if not link or not d.reply or link not in d.reply or Intent.HOW_TO_PAY in d.all_intents:
+        return d
+    tail = f" לתשלום: {link}"
+    if tail not in d.reply or not link_declined_900(normalize(text or "")):
+        return d
+    return replace(d, reply=d.reply.replace(tail, ""), tags=d.tags + (LINK_DECLINED_TAG,))
 
 
 # מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין
