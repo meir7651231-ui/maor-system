@@ -329,6 +329,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 QQQQQQQQQQQQQQQQQ (מבקר 698, רגרסיה של 924): תשלום היתרה עם תואר-זמן נקרא כיתרה שנשארה — «העברתי היום היתרה 300» / «שילמתי אתמול היתרה 300» / «שילמתי היום היתרה של 300 שקל» ⇒ partial + «נשארו 300 ₪» (לפני 924: מלא); מול «שילמתי היתרה 300» / «שילמתי בביט היתרה 300» / «שילמתי היום את היתרה 300» ⇒ מלא. בדיקה: tests/test_critic_round698_paid_the_balance_with_time_adverb_924.py
 - [ ] שארית 925: (א) «I have 300 left until payday» / «I have 300 left» / «my balance is now 300» ⇒ עדיין חלקי + 300 (גבולי, המבקר לא רשם); (ב) «in my PayPal / Bit», «בביט», «בפייבוקס», «במזומן» לא נבדקו; (ג) «נשאר 300 בעובר ושב» בלי «לי» ⇒ יתרה, לפי כלל 909.
 - [x] 🟠 PPPPPPPPPPPPPPPPP (מבקר 697, שארית 923 — נסגר במנהל 925, בדיקה נוספת: tests/test_mgr925_own_bank_no_account_word.py): כסף אישי בבנק נקרא כיתרת חוב — «I paid, 300 left in my bank» / «in my checking» / «in my savings» / «שילמתי, נשאר לי 300 בעובר ושב» ⇒ partial + «נשארו 300 ₪ לתשלום»; מול «300 left in my bank account» / «נשאר לי 300 בבנק» / «בעו"ש» ⇒ מלא. בדיקה: tests/test_critic_round697_own_bank_left_residual_923.py
 - [x] שארית 921 (ד) (נסגר במנהל 924, `_balance_after_pay_verb_924`): «שילמתי היום היתרה 300» / «העברתי אתמול היתרה היא 300» / «I paid today the balance is 300» (בלי פסיק / «ו») ⇒ חלקי + «נשארו 300 ₪». בדיקה: tests/test_mgr924_balance_after_pay_verb.py
