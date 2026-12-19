@@ -4060,6 +4060,9 @@ _MOST_HE_902 = (r"(?<![\w])(?:ו|ש)?(?:שילמתי|שילמנו|העברתי|�
 _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s+(?:paid\s+)?(?:a\s+)?part\b"
 
 
+_REM_VERB_899_RX = _c(_REM_VERB_899)
+
+
 def remainder_declared_899(t: str) -> bool:
     """הלקוח אומר בעצמו שחלק מהחוב עדיין פתוח (בלי לנקוב כמה שילם)."""
     if _s(_REM_PART_899, t):
@@ -4067,7 +4070,7 @@ def remainder_declared_899(t: str) -> bool:
     for clause in re.split(r"[.!?;\n]+", t):
         if _s(_REM_NEG_899, clause):
             continue
-        if _s(_REM_VERB_899, clause):
+        if any(not _personal_left_909(clause, m.start()) for m in _REM_VERB_899_RX.finditer(clause)):   # מנהל 909
             return True
         for part in re.split(r",|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", clause):
             if _s(_REM_NOUN_899, part) and _s(_REM_LATER_899, part):
@@ -4244,9 +4247,20 @@ _REM_UNIT_AFTER_905 = (r"\s*(?:תשלומים|תשלומ|ימים|יום|שבו�
 # «I'm / we're N short» + «for / on <משהו שאינו החוב>» / «this month» (אנגלית). נשאר יתרה (ננעל בבדיקות): «חסר לי
 # 300» בלי המשך, «חסר לי 300 לשלם / לסגירת החוב / להשלמת התשלום / לכם», «חסר 300 לשכר דירה» בלי «לי» (לא ברור של מי),
 # «I'm 300 short» בלי המשך, «I'm 300 short on the payment / for the invoice», וכל «נשאר / נותר» (שארית 907).
+# מנהל 909 (מבקר 685, שארית 907): «לשלם» עם מושא שאינו החוב — «חסר לי 300 לשלם את השכירות / את החשמל / על הגן»,
+# «I'm 300 short to pay the rent / my bills». המושא נבדק ברשימה הפוכה: כל מה שאינו החוב / התשלום / שירות של העסק ⇒
+# הוצאה אחרת של הלקוח. «לשלם את החשבון» סתם נשאר יתרה (אולי החשבון אצל העסק); «את חשבון החשמל» — הוצאה אחרת.
+_PAY_OTHER_HE_909 = (
+    r"ל(?:שלמ|כסות|ממנ)\s+(?:גמ\s+)?(?:את|על)\s+(?:חשבונ\s+ה?(?:חשמל|מימ|גז|ארנונה|טלפונ|אינטרנט|סלולר|ו?ועד)"
+    r"|(?!ה?(?:חוב|חשבונ|יתר|שאר|סכומ|תשלומ|כל(?![\w])|כול|מלוא|קבל|עסק|שירות|טיפול|הזמנ|עבוד|פרויקט|מוצר|שיעור|חוג|קורס|מנוי"
+    r"|חלק|כספ|עמל|ריבית|הפרש|מקדמ|חיוב|דרישה|עניינ|דבר|זה(?![\w])|זאת|מה(?![\w])|שלכ|לכמ)|כמ(?![\w])|כנ(?![\w]))\w{3,})")
+_SHORT_EN_PAY_909 = (
+    r"to\s+(?:pay|cover|afford)\s+(?:for\s+)?(?:(?:the|my|our)\s+(?!(?:payments?|bill|invoices?|debt|balance|amount|total|sum|rest|remainder"
+    r"|remaining|whole|full|entire|one|account|fee|charge|order|service|session|lesson|treatment|subscription|membership|course|class"
+    r"|thing|difference|last|other|same)\b)[a-z]{3,}|(?:rent|bills|groceries|tuition|utilities|electricity|taxes|daycare|childcare)\b)")
 _SHORT_HE_HEAD_907 = _c(r"^(?:ו|ש)?חסר\w{0,2}\s+(?:לי|לנו)\s")
 _SHORT_HE_TAIL_907 = _c(
-    r"\s*(?:כרגע\s+|עכשיו\s+|עדיינ\s+)?(?:ל(?!שלמ|תשלומ|סגור|סגיר|העביר|העבר|הסדיר|הסדר|השלי|השלמ|כיסוי|כסות|גמור|סיומ|מלוא|כל(?![\w])"
+    r"\s*(?:כרגע\s+|עכשיו\s+|עדיינ\s+)?(?:" + _PAY_OTHER_HE_909 + r"|ל(?!שלמ|תשלומ|סגור|סגיר|העביר|העבר|הסדיר|הסדר|השלי|השלמ|כיסוי|כסות|גמור|סיומ|מלוא|כל(?![\w])"
     r"|חוב|חשבונ|יתר|סכומ|קבל|כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|זה(?![\w])|צער|דעת|פי(?![\w])|פחות|עכשיו|בינתיי|ערכ|גמרי|מרות|כאורה)\w{2,}"
     r"|(?:ה(?:חודש|שבוע|יומ)|עד\s+\w+|בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו\"ש)(?![\w]))")
 _SHORT_EN_HEAD_907 = _c(r"\b(?:i\s*['’]?\s*m|i\s+am|we\s*['’]?\s*re|we\s+are)\s+(?:now\s+|still\s+|currently\s+|about\s+|around\s+|like\s+)*$")
@@ -4254,7 +4268,25 @@ _SHORT_EN_TAIL_907 = _c(
     r"\s+(?:(?:for|on)\s+(?!(?:(?:the|this|that|my|our|your)\s+)?(?:payment|bill|invoice|debt|balance|amount|total|sum|one)\b"
     r"|(?:it|this|that|you|now|sure)\b(?!\s+(?:month|week|year)))(?:my\s+|our\s+|the\s+)?[a-z]{3,}"
     r"|(?:this|next)\s+(?:month|week|year)\b|(?:until|till|before)\s+\w+|in\s+(?:my|our|the)\s+(?:bank|account|pocket|wallet)\b"
-    r"|at\s+the\s+end\s+of\s+the\s+month\b)")
+    r"|at\s+the\s+end\s+of\s+the\s+month\b"
+    r"|" + _SHORT_EN_PAY_909 + r")")
+# מנהל 909 (מבקר 685 · DDDDDDDDDDDDDDDDD 🔴, שארית 907): «נשאר / נותר לי 300 לחגים / לקניות / לסוף החודש / בכיס» — הכסף
+# שנשאר ללקוח, לא יתרת החוב. תבנית אחת מלאה (פועל + «לי / לנו» + סכום + מטרה אישית), משמשת גם את 899 וגם את 905.
+# נשאר יתרה (ננעל בבדיקות): «נשאר לי 300» בלי המשך, «נשאר 300 לחגים» בלי «לי», «נשאר לי לשלם 300», «נשאר לי 300
+# לשלם / לכם / לסגירת החוב», וכל דחייה בזמן — «נשאר לי 300 לחודש הבא / לשבוע הבא / למחר / ליום ראשון / ל-10 בחודש /
+# עד יום ראשון» (כאן «נשאר» = נשאר לשלם, בשונה מ«חסר»).
+_LEFT_PERSONAL_909_RX = _c(
+    r"(?<![\w])(?:ו|ש)?(?:נשאר|נותר)\w{0,2}\s+(?:לי|לנו)\s+(?:עוד\s+|רק\s+|בקושי\s+)?(?:כ-?\s*)?(?:₪\s*)?\d[\d,.]*\s*(?:₪|ש\"ח|שח|שקלים|שקל)?"
+    r"\s*(?:כרגע\s+|עכשיו\s+|בקושי\s+)?(?:" + _PAY_OTHER_HE_909
+    + r"|ל(?!\d|-|שלמ|תשלומ|סגור|סגיר|העביר|העבר|הסדיר|הסדר|השלי|השלמ|כיסוי|כסות|גמור|סיומ|מלוא|כל(?![\w])"
+    r"|חוב|חשבונ|יתר|סכומ|קבל|כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|זה(?![\w])|צער|דעת|פי(?![\w])|פחות|עכשיו|בינתיי|ערכ|גמרי|מרות|כאורה"
+    r"|חודש|שבוע|מחר|אחר|המשכ|פעמ|עוד|יומ|שנה|תחיל|אמצע|תאריכ|ראשונ|שני(?![\w])|שלישי|רביעי|חמישי|שישי|שבת(?![\w])|בוקר|ערב(?![\w])|עתיד|קרוב)\w{2,}"
+    r"|(?:בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו\"ש|בכרטיס)(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
+
+
+def _personal_left_909(clause: str, start: int) -> bool:
+    """«נשאר לי 300 לחגים» — מה שנשאר בכיס של הלקוח, לא יתרת החוב."""
+    return bool(_LEFT_PERSONAL_909_RX.match(clause, start))
 
 
 def _personal_shortfall_907(clause: str, m: re.Match, e: int) -> bool:
@@ -4364,6 +4396,8 @@ def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
                 if rx is _REM_AMOUNT_905_RX and _m(r"\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?)?\s*(?:אשלמ|אעביר|ששילמתי|שהעברתי)", clause[e:e + 24]):
                     continue
                 if _personal_shortfall_907(clause, m, e):   # מנהל 907: «חסר לי 300 לשכר דירה» — הכיס של הלקוח
+                    continue
+                if rx is _REM_AMOUNT_905_RX and _personal_left_909(clause, m.start()):   # מנהל 909: «נשאר לי 300 לחגים»
                     continue
                 whole = _paid_whole(m.group(2))
                 if whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):

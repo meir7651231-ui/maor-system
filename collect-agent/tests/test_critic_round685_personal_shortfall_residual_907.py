@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDD — מחסור אישי («לשלם את X» / «נשאר לי») נקרא כיתרת חוב")
 @pytest.mark.parametrize("text", ["שילמתי, חסר לי 300 לשלם את השכירות", "שילמתי, חסר לי 300 לשלם את החשמל",
                                   "I paid, I'm 300 short to pay the rent", "I paid, now I'm 300 short to pay my bills",
                                   "שילמתי, נשאר לי 300 לחגים", "שילמתי, נשאר לי 300 לקניות",
@@ -40,7 +39,6 @@ def test_control_debt_remainder(text):
     assert "partial" in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDD — מקצה לקצה")
 def test_end_to_end_pay_the_rent(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, חסר לי 300 לשלם את השכירות")
