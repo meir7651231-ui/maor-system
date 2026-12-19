@@ -71,7 +71,9 @@ def test_marked_partial_not_full(text):
 def test_remaining_not_reported_as_paid(text):
     d = _d(text)
     assert d.intent == Intent.PAID_CLAIM and "partial" in d.tags and d.paid_agorot is None
-    assert "600" not in d.owner_summary.split("ההודעה")[0]
+    # מנהל 905: היתרה שהלקוח נקב מוצגת עכשיו לבעל העסק — מסומנת כיתרה («לדבריו/ה נשארו 600 ₪»), לא כסכום ששולם.
+    pre = d.owner_summary.split("ההודעה")[0]
+    assert "חלק (" not in pre and "600" not in pre.split("(לדבריו/ה נשארו")[0]
 
 
 def test_full_amount_still_full():

@@ -4208,6 +4208,57 @@ _PAID_REMAINING_904_RX = _c(
     r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 
+# מנהל 905 (מבקר 681 · ZZZZZZZZZZZZZZZZ 🟠): הסכום ששולם בא אחרי הסתייגות / פסיק ולא צמוד לפועל — «שילמתי, לא הכל, רק
+# 900» / «I paid, not everything, only 900» ⇒ חלקי בלי סכום; «שילמתי, רק 900» ⇒ נרשם מלוא החוב (אין סכום, אין מילת
+# חלקיות). עכשיו: פועל תשלום ⇒ עד 40 תווים באותו משפט, בלי ספרות ובלי מילים שהופכות את המספר למשהו אחר (יתרה, חוב,
+# עתיד, עמלה…) ⇒ «רק / only / just / סה"כ» ⇒ סכום. פחות מ-100 בלי מטבע, מטבע זר, או יחידה / יתרה אחרי המספר ⇒ לא סכום.
+_PAID_ONLY_GAP_BLOCK_905 = _c(
+    r"(?<![\w])(?:ו|ש)?(?:נשאר\w*|נותר\w*|חסר\w*|ה?יתרה|יתרת|ה?שאר|עוד|אשלמ|אעביר|נשלמ|נעביר|אשלח|אסדר|ה?חוב\w*|ה?חשבונית|חשבוניות"
+    r"|ה?עמלה|עמלת|ה?ריבית|לקח|עלה|היה|היתה|הייתה|ביקשת\w*|דרשת\w*|אמרת\w*)(?![\w])"
+    r"|\b(?:left|remaining|remains?|missing|short|owe[ds]?|will|i'?ll|we'?ll|debt|invoices?|bill|fee|was|were|is|are|took|cost|due"
+    r"|asked|said|charged?)\b")
+_PAID_ONLY_905_RX = _c(
+    r"(?:(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|הפקד\w*|שלחת\w*|נתתי|מסרתי)|\b(?:paid|payed|transferred|wired|deposited|sent))"
+    r"([^.!?;\n\d]{0,40}?)(?<![\w])(?:רק|בסכ\s+הכו?ל|בסה\"כ|סה\"כ|only|just)\s+(?:כ-?\s*|about\s+|around\s+)?"
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+_PAID_NEG_BEFORE_905 = r"(?:(?<![\w])(?:לא|עוד\s+לא|טרמ)|\b(?:not|never|didn'?t|haven'?t|hasn'?t|did\s+not|have\s+not))\s+(?:\w+\s+)?$"
+
+# מנהל 905 (מבקר 681, חלק ב׳): הלקוח אומר כמה **נשאר** — «שילמתי, לא הכל — חסר 300» / «שילמתי חלק, נשאר 300» / «300 is
+# still missing». הסכום לא הגיע לבעל העסק בכלל. עכשיו הוא מוצג בסיכום (עם ההפרש מהחוב); `paid_agorot` נשאר None —
+# לא גוזרים סכום ששולם מדברי הלקוח על היתרה, ולא מאשרים אותו ללקוח.
+_REM_AMOUNT_905_RX = _c(
+    r"(?:(?<![\w])(?:ו|ש)?(?:נשאר|נותר|חסר)(?:ו|ה|ימ|ות)?\s+(?:לי\s+|לנו\s+|לכמ\s+)?(?:לשלמ\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?"
+    r"|\b(?:still\s+owe(?:\s+you)?|(?:left|remaining|missing|short|outstanding)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
+    r"(?:only\s+|just\s+|about\s+|around\s+)?)"
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+_REM_AMOUNT_EN_905_RX = _c(
+    r"(?<![\w.,])(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?"
+    r"\s+(?:more\s+)?(?:(?:is|are)\s+)?(?:still\s+)?(?:left|remaining|outstanding|missing|short|to\s+go|to\s+pay)\b")
+_REM_UNIT_AFTER_905 = (r"\s*(?:תשלומים|תשלומ|ימים|יום|שבועות|שבוע|חודשים|חודש|חשבוניות|חשבונית|שעות|דקות|%|אחוז"
+                       r"|payments?|installments?|instalments?|days?|weeks?|months?|invoices?|hours?|minutes?|percent|\.\d|/|:)")
+
+
+def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
+    """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
+    («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None."""
+    own = currency if currency in _PAID_CUR_RX else "ILS"
+    for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
+        if _s(_REM_NEG_899, clause):
+            continue
+        for rx in (_REM_AMOUNT_905_RX, _REM_AMOUNT_EN_905_RX):
+            for m in rx.finditer(clause):
+                e = m.end(2) if m.group(3) is None else m.end(3)
+                cur = _cur_at(clause, m.start(2), e)
+                if (cur is not None and cur != own) or _m(_REM_UNIT_AFTER_905, clause[e:e + 16]):
+                    continue
+                if rx is _REM_AMOUNT_905_RX and _m(r"\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?)?\s*(?:אשלמ|אעביר|ששילמתי|שהעברתי)", clause[e:e + 24]):
+                    continue
+                whole = _paid_whole(m.group(2))
+                if whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
+                    continue
+                return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
+    return None
+
 
 def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
     t = _amount_split_repaid_859(t)
@@ -4294,6 +4345,19 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
             continue
         whole = _paid_whole(m.group(2))
         frac = int((m.group(3) or "0").ljust(2, "0"))
+        if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
+            continue
+        return whole * 100 + frac
+    # מנהל 905 (מבקר 681): «שילמתי, לא הכל, רק 900» / «I paid, not everything, only 900» / «שילמתי, רק 900» — ראו ההערה
+    # מעל `_PAID_ONLY_905_RX`. אחרון בתור: כל מסלול קודם שמצא סכום — גובר.
+    for m in _PAID_ONLY_905_RX.finditer(t):
+        cur = ((m.group(2) or "") + (m.group(5) or "")).strip()
+        e = m.end(3) if m.group(4) is None else m.end(4)
+        if (_PAID_ONLY_GAP_BLOCK_905.search(m.group(1)) or _s(_PAID_NEG_BEFORE_905, t[max(0, m.start() - 24):m.start()])
+                or foreign(m.start(3), e) or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20])):
+            continue
+        whole = _paid_whole(m.group(3))
+        frac = int((m.group(4) or "0").ljust(2, "0"))
         if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
             continue
         return whole * 100 + frac
@@ -9724,6 +9788,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
         _rem_899 = paid is None and remainder_declared_899(t)   # מנהל 899: «שילמתי אבל נשאר עוד 300» ⇒ חלקי
+        # מנהל 905 (מבקר 681 ב׳): הלקוח נקב כמה נשאר («חסר 300») ⇒ חלקי, והסכום מגיע לבעל העסק בסיכום
+        _rem_amt_905 = (stated_remainder_905(t_amt, ctx.currency)
+                        if paid is None and ctx.total_agorot and not ctx.mixed_currency else None)
+        if _rem_amt_905 is not None and not 0 < _rem_amt_905 < ctx.total_agorot:
+            _rem_amt_905 = None
+        _rem_899 = _rem_899 or _rem_amt_905 is not None
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
@@ -9822,6 +9892,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + ". "
                      f"אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
             summary = (f"{name} טוען/ת ששילם/ה חלק{got} מתוך {total}. לבדוק ולעדכן יתרה.")
+            if _rem_amt_905 is not None and paid is None:
+                summary += (f" (לדבריו/ה נשארו {fmt_amount(_rem_amt_905, ctx.currency)} לתשלום — כלומר שולמו כ-"
+                            f"{fmt_amount(ctx.total_agorot - _rem_amt_905, ctx.currency)}; הסכום לא אושר ללקוח.)")
             if _pct_850 is not None and 0 < _pct_850 < 100:
                 tags.append(PERCENT_CLAIM_TAG)
                 _est = (f" — כ-{fmt_amount(int(ctx.total_agorot * _pct_850 // 100), ctx.currency)} מהחוב הפתוח"
