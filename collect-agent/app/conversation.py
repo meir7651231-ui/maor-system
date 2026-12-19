@@ -4466,6 +4466,26 @@ def installments_remaining_916(t: str) -> bool:
     return bool(_INST_LEFT_916_RX.search(_declared_only_911(t.translate(_FINALS))))
 
 
+# מנהל 919 (מבקר 693 · LLLLLLLLLLLLLLLLL 🔴): חוסר שנכתב כאחוז או כשבר עם פועל-חוסר — «שילמתי, חסר עוד 50%» / «חסרים
+# עוד 30 אחוז» / «חסר עוד רבע» / «I paid, 50% still missing» / «a quarter still missing» ⇒ נרשם 1,200 מלא + השהיה,
+# בעוד «נשארו עוד 50%» / «חסר עוד חצי» כבר היו חלקי. דקדוק אחד: פועל-חוסר × (N% / N אחוז / רבע / שליש / שני שליש /
+# מחצית), ובאנגלית כמות × (still) missing / short / unpaid / outstanding («נשארו N%» — כבר דרך 899). ההצהרה ⇒ חלקי, בלי סכום
+# (לא ממירים אחוז לסכום). 0% ⇒ לא חוסר. מחסור אישי («חסר לי 50%») ושאלה / תנאי / ציטוט / שלילה — לא נחשבים.
+_FRAC_HE_919 = r"(?:רבע|שליש|שני\s+שליש(?:ימ)?|שלושה\s+רבעימ|מחצית|חמישית|עשירית)"
+_PCT_919 = r"(?:(?!0+(?:[.,]0+)?\s*(?:%|אחוז|percent|per\s*cent))\d{1,3}(?:[.,]\d+)?\s*(?:%|אחוז(?:ימ)?|percent|per\s*cent)(?![\w]))"
+_PCT_FRAC_MISSING_919_RX = _c(
+    r"(?<![\w])(?:ו|ש)?חסר(?:ימ|ות|ה)?\s+(?!לי\s|לנו\s)(?:עוד\s+|עדיינ\s+|רק\s+)?(?:כ-?\s*)?"
+    r"(?:" + _PCT_919 + r"|[א-ת]+(?:\s+ו?[א-ת]+)?\s+אחוז(?:ימ)?(?![\w])|" + _FRAC_HE_919 + r"(?![\w])(?!\s+(?:שעה|שעות|שנה|קילו|ליטר|כוס|דקה|עמוד)))"
+    r"|(?:" + _PCT_919 + r"|\b(?:a|one|two|three)\s+(?:quarters?|thirds?|fifths?|tenths?)\b)"
+    r"(?:\s+of\s+(?:it|the\s+\w+))?\s+(?:is\s+|are\s+)?(?:still\s+)?(?:missing|short|unpaid|outstanding)\b"
+    r"|\b(?:still\s+)?(?:missing|short)\s+(?:another\s+|about\s+)?(?:" + _PCT_919 + r"|(?:a|one|two|three)\s+(?:quarters?|thirds?)\b)")
+
+
+def shortfall_fraction_919(t: str) -> bool:
+    """הלקוח מצהיר שחסר אחוז / שבר מהחוב («חסר עוד 50%», «a quarter still missing»)."""
+    return bool(_PCT_FRAC_MISSING_919_RX.search(_declared_only_911(t.translate(_FINALS))))
+
+
 # מנהל 912 (מבקר 688 · GGGGGGGGGGGGGGGGG 🔴): החוסר זוהה רק כשהסכום בספרות. «שילמתי, חסר עוד שלוש מאות» / «נשארו עוד
 # שלוש מאות» / «I paid, three hundred still missing» / «1k still missing» ⇒ נרשם 1,200 מלא + השהיה. ההמרה ממילים
 # לספרות (273) רצה רק צמוד לפועל-תשלום או לעוגן חודשי. כאן: רצף מילות-מספר **צמוד לפועל-שארית** (אחריו בעברית /
@@ -10168,6 +10188,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912 or _rem_small_914
         # מנהל 916 (מבקר 691): «I paid, 2 installments left» / «יש עוד 2 תשלומים» — הלקוח מצהיר שנשארו תשלומים ⇒ חלקי
         _rem_899 = _rem_899 or (paid is None and bool(ctx.total_agorot) and installments_remaining_916(t))
+        # מנהל 919 (מבקר 693): «שילמתי, חסר עוד 50%» / «a quarter still missing» — חוסר באחוז / שבר ⇒ חלקי, בלי סכום
+        _rem_899 = _rem_899 or (paid is None and bool(ctx.total_agorot) and shortfall_fraction_919(t))
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
