@@ -4024,6 +4024,42 @@ def _discount_missing_890(t: str) -> tuple[bool, bool, int]:
 
 # מנהל 897 (מבקר 677): «but the / for …» כהסתייגות («חוץ מ») — לא כשבהמשך אותה פסוקית יש פועל עזר / שלילה, כי אז
 # «but» פותח משפט חדש («but the invoice didn't come»).
+# מנהל 899 (מבקר 678 · WWWWWWWWWWWWWWWW 🔴): הלקוח עצמו מצהיר שנשארה יתרה — «שילמתי אבל נשאר עוד 300», «שילמתי, את
+# היתרה אשלם בשבוע הבא», «I paid but I still owe 300», «I paid only part» — ונרשם תשלום מלא + השהיה. שלושה אותות,
+# כל אחד נכתב פעם אחת: (1) פועל-שארית עם כמות / «לשלם» («נשאר עוד 300», «still owe», «300 left»); (2) שם-השארית
+# («היתרה», «השאר», the rest / the balance) יחד עם סמן עתיד או «עוד לא» באותה פסוקית; (3) «part» חשוף אחרי paid.
+# לא אות: שארית שלולה («לא נשאר כלום», «nothing left», «נשאר 0») ושם-השארית כמושא התשלום («שילמתי את היתרה»,
+# «I paid the rest») — אלה תשלום מלא.
+_REM_NEG_899 = (r"(?<![\w])(?:לא|אינ|שומ|כלומ|אפס)(?![\w])[^.!?,;\n]{0,12}?(?<![\w])(?:נשאר|נותר)"
+                r"|(?<![\w])(?:נשאר|נותר)\w{0,2}\s+(?:לי\s+|לנו\s+)?(?:0(?![\d.,])|אפס|כלומ)"
+                r"|\b(?:nothing|no\s+\w+|not\s+\w+|zero|0)\s+(?:is\s+)?(?:left|remaining|outstanding)\b"
+                r"|\b(?:don'?t|do\s+not|no\s+longer|doesn'?t)\s+(?:still\s+)?owe\b")
+_REM_VERB_899 = (r"(?<![\w])(?:נשאר|נותר)(?:ו|ה|ימ)?\s+(?:לי\s+|לנו\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?(?:\d|לשלמ|להעביר|יתרה|חוב|תשלומ)"
+                 r"|\b(?:i|we)\s+still\s+owe\b|\bstill\s+(?:have\s+)?(?:\w+\s+)?\d[\d,.]*\s*(?:nis|ils|shekels?|₪)?\s*(?:left|remaining|outstanding|to\s+(?:pay|go))\b"
+                 r"|\b\d[\d,.]*\s*(?:nis|ils|shekels?|₪)?\s*(?:is\s+|are\s+)?(?:still\s+)?(?:left|remaining|outstanding)\b"
+                 r"|\b(?:left|remaining)\s+to\s+pay\b")
+_REM_NOUN_899 = r"(?:(?<![\w])(?:את\s+)?(?:היתרה|השאר|שאר\s+ה(?:סכומ|חוב|כספ)|יתרת\s+ה(?:חוב|סכומ))(?![\w])|\bthe\s+(?:rest|remainder|remaining(?:\s+\w+)?|balance)\b)"
+_REM_LATER_899 = (r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אסדר|אסגור|אשלימ|בהמשכ|בקרוב|מחר|מחרתיימ|בשבוע|שבוע\s+הבא|בחודש|חודש\s+הבא"
+                  r"|עוד\s+לא|עדיינ\s+לא|אחר\s+ככ|ביומ\s+\w+)(?![\w])"
+                  r"|\b(?:will|i'?ll|we'?ll|coming|later|soon|tomorrow|next|not\s+yet|still|haven'?t|didn'?t)\b")
+_REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s+(?:paid\s+)?(?:a\s+)?part\b"
+
+
+def remainder_declared_899(t: str) -> bool:
+    """הלקוח אומר בעצמו שחלק מהחוב עדיין פתוח (בלי לנקוב כמה שילם)."""
+    if _s(_REM_PART_899, t):
+        return True
+    for clause in re.split(r"[.!?;\n]+", t):
+        if _s(_REM_NEG_899, clause):
+            continue
+        if _s(_REM_VERB_899, clause):
+            return True
+        for part in re.split(r",|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", clause):
+            if _s(_REM_NOUN_899, part) and _s(_REM_LATER_899, part):
+                return True
+    return False
+
+
 _BUT_EXCEPT_897 = (r"but\s+(?:the|for)\b(?![^.!?,;\n]*?\b(?:(?:did|does|do|has|have|had|is|are|was|were|will|would|can|could)"
                    r"(?:n['’]?t|nt)?|never|still|won['’]?t|cannot)\b)")
 
@@ -9566,7 +9602,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             paid = ctx.total_agorot   # qa16 (q16-21/40): «שילמתי הכל» / «את כל הסכום» = מלוא החוב (לא «לא ידוע»)
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
-        partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or (
+        _rem_899 = paid is None and remainder_declared_899(t)   # מנהל 899: «שילמתי אבל נשאר עוד 300» ⇒ חלקי
+        partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
