@@ -4070,7 +4070,8 @@ def remainder_declared_899(t: str) -> bool:
     for clause in re.split(r"[.!?;\n]+", t):
         if _s(_REM_NEG_899, clause):
             continue
-        if any(not _personal_left_909(clause, m.start()) for m in _REM_VERB_899_RX.finditer(clause)):   # מנהל 909
+        if any(not _personal_left_909(clause, m.start()) and not _owe_third_party_910(clause, m)   # מנהל 909 / 910
+               for m in _REM_VERB_899_RX.finditer(clause)):
             return True
         for part in re.split(r",|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", clause):
             if _s(_REM_NOUN_899, part) and _s(_REM_LATER_899, part):
@@ -4337,8 +4338,41 @@ _THIRD_HE_TAIL_908 = _c(
     r"\s+(?:(?:קטנה|גדולה|קטנ|גדול|יפה|מספיק\w*|זכות|חיובית|שלילית)\s+)?(?:(?:שלי|שלנו)\s+)?"
     r"(?:ב(?:כרטיס\w*|בנק\w*|ארנק\w*|כיס\w*|עו\"ש|עוש|ביט|פייבוקס|פייפאל|פלאפונ|סימ|תו(?![\w])|גיפט\s*קארד|אשראי|ויזה|מקס|כאל|ישראכרט"
     r"|חשבונ\s+(?:ה?בנק\w*|ה?עו\"ש|ה?עוש|ה?חיסכונ|שלי|שלנו)(?![\w]))(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ|אצל\s+ה?עסק)(?![\w])))")
+# מנהל 910 (מבקר 686 · EEEEEEEEEEEEEEEEE 🔴, שארית 908): «I paid, I still owe the bank / my landlord / my mom / the city /
+# the electric company 300», «שילמתי, יש לי עוד חוב לחברת החשמל», «שילמתי, נשאר לי חוב לבנק» — החוב הוא לנושה אחר,
+# ו-899 / 908 קראו אותו כיתרת החוב לעסק. שלושה תיקונים, כל אחד נכתב פעם אחת: (א) «חוב לחברת ה<תשתית>» (רשימה סגורה:
+# חשמל, גז, מים, ביטוח, אשראי, טלפון…) הוא נושה אחר — «חוב לחברה» סתם נשאר יתרה (אולי העסק); (ב) «נשאר / נותר (לי)
+# חוב» + אותו זנב-נושה של 908; (ג) «still owe» + נמען: «the <מוסד מרשימה סגורה>» או «my / our <מישהו>» שאינו שם-חוב
+# («my share / part / balance / bill / last payment» נשארים יתרה). «still owe you / the company / the clinic / 300»
+# נשארים יתרה, וכך גם «the bank transfer fee» (המוסד הוא תואר של עמלה). הכלל של 907: כשלא ברור — יתרה.
+_UTILITY_CO_HE_910 = (r"לחברת\s+ה?(?:חשמל|גז|מימ|ביטוח|אשראי|טלפונ|סלולר|כבלימ|אינטרנט|ליסינג|תקשורת|ניהול|גבייה)(?![\w])"
+                      r"|ל(?:תאגיד\s+ה?מימ|ועד\s+ה?בית|בעל\s+ה?(?:בית|דירה)|בעלת\s+ה?(?:בית|דירה))(?![\w])")
+_OWE_THIRD_EN_910 = _c(
+    r"\s+(?:(?:the|a|an)\s+(?:(?:local|city|state|national|tax|electric(?:ity)?|power|gas|water|phone|cell(?:ular)?|mobile|internet"
+    r"|cable|insurance|credit\s+card|utility|utilities|leasing|mortgage|loan|collection)\s+)?"
+    r"(?:bank|city|municipality|council|government|state|irs|tax(?:es|man)?\s*(?:authority|office)?|landlord|landlady|insurance"
+    r"|electric(?:ity)?\s+(?:company|bill)|power\s+company|gas\s+company|water\s+company|phone\s+company|cable\s+company"
+    r"|internet\s+(?:company|provider)|insurance\s+company|credit\s+card(?:\s+company)?|utility\s+company|utilities"
+    r"|mortgage(?:\s+company)?|leasing\s+company|loan\s+company|collection\s+agency|court|school|university|kindergarten|daycare|garage|supermarket|grocery(?:\s+store)?)\b"
+    r"|(?:my|our)\s+(?!(?:own\s+)?(?:share|part|portion|half|balance|bill|debt|dues?|fees?|payments?|invoices?|installments?|instalments?|rest|remainder"
+    r"|remaining|last|final|first|second|next|other|full|whole|entire|account|tab|subscription|membership|order|treatments?|lessons?"
+    r"|sessions?|course|class(?:es)?|appointments?|deposit|down\s*payment|outstanding|unpaid|usual|monthly|weekly|annual|yearly)\b)[a-z]{2,})"
+    r"(?!\s+(?:transfer|wire|fees?|charges?|commission|payments?|details|part|share)\b)"
+    r"(?!.{0,24}\b(?:with\s+you|at\s+your|with\s+your|of\s+yours)\b)")
+
+
+def _owe_third_party_910(clause: str, m: re.Match) -> bool:
+    """פועל-השארית של 899 מדבר על חוב לנושה אחר («still owe my landlord», «נשאר לי חוב לבנק»), לא על החוב לעסק."""
+    word, tail = m.group(0), clause[m.end():m.end() + 64]
+    if re.search(r"\bowe$", word, re.I):
+        return bool(_OWE_THIRD_EN_910.match(tail))
+    if re.search(r"חוב$", word):
+        return bool(_THIRD_HE_CREDITOR_908.match(tail))
+    return False
+
+
 _THIRD_HE_CREDITOR_908 = _c(
-    r"\s+(?:(?:קטנ|גדול|ישנ|אחר|נוספ)\w{0,2}\s+)?(?:גמ\s+)?(?:ל(?!כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|חבר[הת]|שלמ|תשלומ|סגור|סגיר|הסדיר|הסדר|העביר|העבר"
+    r"\s+(?:(?:קטנ|גדול|ישנ|אחר|נוספ)\w{0,2}\s+)?(?:גמ\s+)?(?:" + _UTILITY_CO_HE_910 + r"|ל(?!כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|חבר[הת]|שלמ|תשלומ|סגור|סגיר|הסדיר|הסדר|העביר|העבר"
     r"|השלי|השלמ|צער|פי(?![\w])|דעת|פחות|כאורה|מרות|א(?![\w])|עת\s|בינתיי|גמרי|זה(?![\w])|כל(?![\w])"
     r"|חשבונ|חוב|יתר|קבל|שנ[הת]|חודש|שבוע|תקופ|שירות|טיפול|הזמנ|עבוד|פרויקט|מוצר|שיעור|חוג|קורס|מנוי)\w{2,}"
     r"|ב(?:בנק\w*|כרטיס\w*|מכולת|סופר|חנות\s+אחרת|עו\"ש|עוש|ארנונה|אשראי)|אצל\s+(?!כמ(?![\w])|כ(?![\w])|כנ(?![\w])|ה?עסק)\w{2,})")

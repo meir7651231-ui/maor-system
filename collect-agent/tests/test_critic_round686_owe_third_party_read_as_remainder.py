@@ -21,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEE — חוב לצד שלישי נקרא כיתרת החוב")
 @pytest.mark.parametrize("text", ["I paid, I still owe the bank 300", "I paid, I still owe my landlord 300",
                                   "I paid, I still owe my mom 300", "I paid, I still owe the city 300",
                                   "I paid, I still owe the electric company", "שילמתי, יש לי עוד חוב לחברת החשמל",
@@ -42,7 +41,6 @@ def test_control_908_third_party_full(text):
     assert "partial" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEE — מקצה לקצה")
 def test_end_to_end_owe_landlord(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid, I still owe my landlord 300")
