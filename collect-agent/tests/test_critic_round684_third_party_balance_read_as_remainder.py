@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCC — יתרה של צד שלישי נקראת כיתרת החוב")
 @pytest.mark.parametrize("text", ["שילמתי, יש לי עוד יתרה בכרטיס", "שילמתי, יש עוד יתרה בחשבון הבנק",
                                   "שילמתי, יש עוד חוב לביטוח לאומי", "שילמתי, יש לי עוד חוב למכולת",
                                   "I paid, there's still a balance in my account",
@@ -39,7 +38,6 @@ def test_control_no_balance():
     assert "partial" not in _d("שילמתי, אין עוד יתרה").tags
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCC — מקצה לקצה")
 def test_end_to_end_bank_balance(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, יש עוד יתרה בחשבון הבנק")

@@ -4292,6 +4292,47 @@ _REM_AMOUNT_EN_906_RX = _c(
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?")
 
 
+_REM_EXIST_HE_906_RX = _c(_REM_EXIST_HE_906)
+_REM_EXIST_EN_906_RX = _c(_REM_EXIST_EN_906)
+# מנהל 908 (מבקר 684 · CCCCCCCCCCCCCCCCC 🔴, רגרסיה של 906): «שילמתי, יש לי עוד יתרה בכרטיס», «יש עוד יתרה בחשבון
+# הבנק», «יש עוד חוב לביטוח לאומי», «יש לי עוד חוב למכולת», «there's still a balance in my account / on the gift
+# card» — היתרה / החוב שייכים למקום אחר, ו-906 קרא אותם כיתרת החוב לעסק. צד שלישי = שם-החוב + **מקום כספי של הלקוח**
+# (רשימה סגורה: כרטיס, בנק, חשבון הבנק / החשבון שלי, ארנק, כיס, עו"ש, אפליקציית תשלום) או «חוב ל<נושה שאינו העסק>».
+# נשאר יתרה (ננעל בבדיקות): «יש עוד יתרה» / «יש עוד חוב» בלי המשך, «יתרה בחשבון» סתם (אולי החשבון אצל העסק),
+# «יתרה בחשבון שלי אצלכם», «יתרה בחשבונית», «חוב לכם / לעסק / לשלם / לצערי», «a balance on the account / on my
+# account / on the invoice», «in my account with you», «a debt to you». הכלל של 907: כשלא ברור — יתרה.
+_THIRD_HE_TAIL_908 = _c(
+    r"\s+(?:(?:קטנה|גדולה|קטנ|גדול|יפה|מספיק\w*|זכות|חיובית|שלילית)\s+)?(?:(?:שלי|שלנו)\s+)?"
+    r"(?:ב(?:כרטיס\w*|בנק\w*|ארנק\w*|כיס\w*|עו\"ש|עוש|ביט|פייבוקס|פייפאל|פלאפונ|סימ|תו(?![\w])|גיפט\s*קארד|אשראי|ויזה|מקס|כאל|ישראכרט"
+    r"|חשבונ\s+(?:ה?בנק\w*|ה?עו\"ש|ה?עוש|ה?חיסכונ|שלי|שלנו)(?![\w]))(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ|אצל\s+ה?עסק)(?![\w])))")
+_THIRD_HE_CREDITOR_908 = _c(
+    r"\s+(?:(?:קטנ|גדול|ישנ|אחר|נוספ)\w{0,2}\s+)?(?:גמ\s+)?(?:ל(?!כמ(?![\w])|כ(?![\w])|כנ(?![\w])|עסק|חבר[הת]|שלמ|תשלומ|סגור|סגיר|הסדיר|הסדר|העביר|העבר"
+    r"|השלי|השלמ|צער|פי(?![\w])|דעת|פחות|כאורה|מרות|א(?![\w])|עת\s|בינתיי|גמרי|זה(?![\w])|כל(?![\w])"
+    r"|חשבונ|חוב|יתר|קבל|שנ[הת]|חודש|שבוע|תקופ|שירות|טיפול|הזמנ|עבוד|פרויקט|מוצר|שיעור|חוג|קורס|מנוי)\w{2,}"
+    r"|ב(?:בנק\w*|כרטיס\w*|מכולת|סופר|חנות\s+אחרת|עו\"ש|עוש|ארנונה|אשראי)|אצל\s+(?!כמ(?![\w])|כ(?![\w])|כנ(?![\w])|ה?עסק)\w{2,})")
+_THIRD_EN_TAIL_908 = _c(
+    r"\s+(?:(?:in|on|at|with)\s+(?:(?:my|our|the|a|an)\s+)?(?:own\s+)?(?:bank|credit\s+card|debit\s+card|gift\s+card|card|wallet|paypal|bit"
+    r"|venmo|savings|checking|current\s+account|bank\s+account|phone|sim|visa|mastercard|voucher|store\s+credit|pocket)\b"
+    r"|in\s+(?:my|our)\s+(?:own\s+)?account\b"
+    r"|(?:to|with)\s+(?!you\b|your\b|u\b|ya\b|pay\b|be\b|settle\b|close\b|cover\b|clear\b|transfer\b|send\b)(?:(?:the|my|our|a|an)\s+)?[a-z]{3,})"
+    r"(?!.{0,24}\b(?:with\s+you|at\s+your|with\s+your|of\s+yours)\b)")
+
+
+def _third_party_balance_908(part: str, m: re.Match) -> bool:
+    """ההצהרה «יש עוד יתרה / חוב» מדברת על מקום כספי אחר של הלקוח או על נושה אחר, לא על החוב לעסק."""
+    word, tail = m.group(0), part[m.end():m.end() + 48]
+    if re.search(r"יתרה$", word):
+        return bool(_THIRD_HE_TAIL_908.match(tail))
+    if re.search(r"חוב$", word):
+        return bool(_THIRD_HE_CREDITOR_908.match(tail))
+    if re.search(r"\b(?:balance|amount|sum)$", word, re.I):
+        mm = _THIRD_EN_TAIL_908.match(tail)
+        return bool(mm and not re.match(r"\s+(?:to|with)\b", tail, re.I))
+    if re.search(r"\bdebt$", word, re.I):
+        return bool(_THIRD_EN_TAIL_908.match(tail))
+    return False
+
+
 def _rem_exist_parts_906(t: str) -> list[str]:
     """חלקי המשפט שבהם הלקוח מצהיר שעדיין קיימת יתרה (לא שאלה, לא ציטוט, לא תנאי, לא שלילה)."""
     out: list[str] = []
@@ -4299,7 +4340,10 @@ def _rem_exist_parts_906(t: str) -> list[str]:
         if "?" in sm.group(1):
             continue
         for part in re.split(r",(?!\d)|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", sm.group(0)):
-            if (_s(_REM_EXIST_HE_906, part) or _s(_REM_EXIST_EN_906, part)) and not _s(_REM_EXIST_SKIP_906, part):
+            if _s(_REM_EXIST_SKIP_906, part):
+                continue
+            hits = [m for rx in (_REM_EXIST_HE_906_RX, _REM_EXIST_EN_906_RX) for m in rx.finditer(part)]
+            if any(not _third_party_balance_908(part, m) for m in hits):   # מנהל 908: «יתרה בחשבון הבנק» אינה יתרת החוב
                 out.append(part)
     return out
 
