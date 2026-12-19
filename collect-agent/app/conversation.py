@@ -4632,6 +4632,26 @@ _BAL_NOUN_SKIP_AFTER_921 = _c(
     r"|(?:(?:was|were|is|are|has\s+been|got)\s+)?(?:already\s+)?(?:paid|settled|cleared|sent|transferred)\b"
     r"|in\s+(?:my|our)\s+(?:favou?r|account|bank)|(?:in\s+)?credit\b)")
 _BAL_NOUN_LEAD_OK_921 = _c(r"(?:\s|אז|עכשיו|כרגע|now|so|well|ok(?:ay)?)*")
+# מנהל 924 (שארית 921 (ד)): «שילמתי היום היתרה 300» / «העברתי אתמול היתרה היא 300» — בלי פסיק / «ו» לפני היתרה ⇒
+# נרשם 1,200 מלא + השהיה. כאן היתרה נחשבת פתח חלק-משפט גם מיד אחרי פועל-תשלום + תואר-זמן, בתנאי שהיא **מיודעת**
+# («היתרה» / «יתרת החוב»): מושא מיודע דורש «את», ולכן בלי «את» זו לא «שילמתי את היתרה» אלא משפט חדש. «שילמתי היום
+# יתרה של 300» (מושא לא-מיודע), «שילמתי היום את היתרה 300» ו«שילמתי היתרה 300» (בלי תואר-זמן) נשארים כמו קודם.
+# באנגלית «paid today the balance of 300» הוא מושא תקין ⇒ נדרש אוגד / מפריד («the balance is 300», «balance: 300»).
+_BAL_NOUN_VERB_LEAD_HE_924 = _c(
+    r"\s*(?:(?:אז|כבר|אני|אנחנו|אנו)\s+)*(?:שילמתי|שילמנו|העברתי|העברנו|שולמ|הועבר)"
+    r"(?:\s+(?:כבר|היומ|אתמול|שלשומ|הבוקר|הערב|עכשיו|כרגע|השבוע))+\s*")
+_BAL_NOUN_VERB_LEAD_EN_924 = _c(
+    r"\s*(?:(?:so|well|ok(?:ay)?)\s+)*(?:(?:i|we)(?:\s+have|'ve)?\s+)?(?:already\s+|just\s+)?(?:paid|sent|transferred)"
+    r"(?:\s+(?:it|already|today|yesterday|this\s+(?:morning|week)|last\s+(?:night|week)|just\s+now|now))+\s*")
+_BAL_NOUN_DEFINITE_HE_924 = _c(r"ו?(?:היתרה|יתרת\s+ה)")
+_BAL_NOUN_COPULA_EN_924 = _c(r"\b(?:is|stands\s+at)\b|[:\-–]")
+
+
+def _balance_after_pay_verb_924(lead: str, matched: str, hebrew: bool) -> bool:
+    """היתרה באה מיד אחרי «שילמתי היום» / «I paid today» בלי פיסוק, ואינה המושא של הפועל (ראו ההערה למעלה)."""
+    if hebrew:
+        return bool(_BAL_NOUN_VERB_LEAD_HE_924.fullmatch(lead) and _BAL_NOUN_DEFINITE_HE_924.match(matched))
+    return bool(_BAL_NOUN_VERB_LEAD_EN_924.fullmatch(lead) and _BAL_NOUN_COPULA_EN_924.search(matched))
 
 
 def _balance_noun_to_rem_921(t: str) -> str:
@@ -4641,7 +4661,8 @@ def _balance_noun_to_rem_921(t: str) -> str:
     for rx, canon in ((_BAL_NOUN_HE_921_RX, "נשאר עוד "), (_BAL_NOUN_EN_921_RX, "there's a balance of ")):
         def rep(m: re.Match[str], canon: str = canon, src: str = t) -> str:
             lead = re.split(r"[,.;!?\n]|(?<![\w])אבל(?![\w])|\bbut\b", src[:m.start()])[-1]
-            if not (m.group("and") or _BAL_NOUN_LEAD_OK_921.fullmatch(lead)):
+            if not (m.group("and") or _BAL_NOUN_LEAD_OK_921.fullmatch(lead)
+                    or _balance_after_pay_verb_924(lead, m.group(0), canon == "נשאר עוד ")):
                 return m.group(0)
             if _BAL_NOUN_SKIP_AFTER_921.match(src[m.end():m.end() + 60].lstrip("₪$ ")):
                 return m.group(0)
