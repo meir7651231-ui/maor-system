@@ -4238,6 +4238,43 @@ _REM_UNIT_AFTER_905 = (r"\s*(?:תשלומים|תשלומ|ימים|יום|שבו�
                        r"|payments?|installments?|instalments?|days?|weeks?|months?|invoices?|hours?|minutes?|percent|\.\d|/|:)")
 
 
+# מנהל 906 (מבקר 682 · AAAAAAAAAAAAAAAAA 🔴, שארית 899): הלקוח מצהיר שהיתרה **קיימת** — «שילמתי, יש עוד 300 לשלם»,
+# «שילמתי, יש עוד יתרה», «I paid, there's still a balance», «I paid, still a balance of 300» — ונרשם 1,200 מלא +
+# השהיה. 899 הכיר רק פועל-שארית («נשאר / נותר / still owe / left»); כאן האות הוא «יש עוד / עדיין» + שם-חוב, או
+# «still a balance». לא אות (ננעל בבדיקות): שאלה («יש עוד יתרה?», «למה יש עוד יתרה», «why is there still a
+# balance») — הלקוח תמה, לא מצהיר; ציטוט של הצד השני («אתם אומרים שיש עוד יתרה», «it says there's still a balance»);
+# תנאי («אם יש עוד יתרה תגידו», «if there's still a balance»); שלילה («אין עוד יתרה», «there isn't still a balance»).
+_REM_EXIST_HE_906 = (r"(?<![\w])(?:ו|ש)?(?:יש|ישנ[הו])\s+(?:לי\s+|לנו\s+|שמ\s+)?(?:עוד|עדיינ)\s+(?:לי\s+|לנו\s+)?"
+                     r"(?:(?:כ-?\s*)?(?:₪\s*)?\d[\d,.]*\s*(?:₪|ש\"ח|שח|שקלים|שקל)?\s+(?:לשלמ|לתשלומ|להעביר|לסגור|להסדיר|פתוח\w*)"
+                     r"|יתרה(?![\w])|חוב(?![\w])|סכומ\s+(?:פתוח|לתשלומ)|(?:מה|משהו|קצת|כספ)\s+לשלמ)")
+_REM_EXIST_EN_906 = (r"\bstill\s+(?:a|an|some)\s+(?:small\s+|open\s+|outstanding\s+|remaining\s+|unpaid\s+)?(?:balance|amount|debt|sum)\b"
+                     r"|\bthere(?:'s|’s|\s+is)\s+(?:a|an|some)\s+(?:small\s+|open\s+|outstanding\s+|remaining\s+|unpaid\s+)?"
+                     r"(?:balance|amount)\s+(?:still\s+)?(?:left|remaining|outstanding|open|due|unpaid|of\s+[\d₪$])")
+_REM_EXIST_SKIP_906 = (r"(?<![\w])(?:ו|ש)?(?:למה|מדוע|איכ|האמ|אמ|אולי|כאילו|אומר\w*|אמר\w*|טוענ\w*|כתוב\w*|כתבת\w*|רשומ\w*|מופיע\w*|מראה|מראימ|לפי|לטענת\w*"
+                       r"|לא\s+(?:נכונ|יכול|ייתכנ|הגיוני)|אינ|איפה)(?![\w])"
+                       r"|\b(?:why|how|if|whether|unless|maybe|says?|said|saying|shows?|showing|claims?|claiming|according|thinks?|told|tells?"
+                       r"|is\s+there|are\s+there|isn'?t|is\s+not|not|no\s+longer|never|can'?t|cannot|shouldn'?t|should\s+not|wrong)\b")
+_REM_AMOUNT_HE_906_RX = _c(
+    r"(?<![\w])(?:ו|ש)?(?:יש|ישנ[הו])\s+(?:לי\s+|לנו\s+|שמ\s+)?(?:עוד|עדיינ)\s+(?:לי\s+|לנו\s+)?(?:כ-?\s*)?"
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?"
+    r"\s+(?:לשלמ|לתשלומ|להעביר|לסגור|להסדיר|פתוח\w*)")
+_REM_AMOUNT_EN_906_RX = _c(
+    r"\b(?:balance|amount|debt|sum)\s+(?:of|is|:)\s*(?:only\s+|just\s+|about\s+|around\s+)?"
+    r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?")
+
+
+def _rem_exist_parts_906(t: str) -> list[str]:
+    """חלקי המשפט שבהם הלקוח מצהיר שעדיין קיימת יתרה (לא שאלה, לא ציטוט, לא תנאי, לא שלילה)."""
+    out: list[str] = []
+    for sm in re.finditer(r"[^.!?;\n]+(?:\.(?=\d)[^.!?;\n]*)*([.!?;\n]*)", t):
+        if "?" in sm.group(1):
+            continue
+        for part in re.split(r",(?!\d)|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", sm.group(0)):
+            if (_s(_REM_EXIST_HE_906, part) or _s(_REM_EXIST_EN_906, part)) and not _s(_REM_EXIST_SKIP_906, part):
+                out.append(part)
+    return out
+
+
 def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
     («נשארו 2 תשלומים»), מטבע שאינו מטבע החוב, או מספר קטן מ-100 בלי מטבע ⇒ None."""
@@ -4257,6 +4294,17 @@ def stated_remainder_905(t: str, currency: str = "ILS") -> int | None:
                 if whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
                     continue
                 return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
+    for part in _rem_exist_parts_906(t):   # מנהל 906: «יש עוד 300 לשלם» / «still a balance of 300»
+        for rx in (_REM_AMOUNT_HE_906_RX, _REM_AMOUNT_EN_906_RX):
+            m = rx.search(part)
+            if not m:
+                continue
+            e = m.end(2) if m.group(3) is None else m.end(3)
+            cur = _cur_at(part, m.start(2), e)
+            whole = _paid_whole(m.group(2))
+            if (cur is not None and cur != own) or whole == 0 or whole > 10_000_000 or (cur is None and whole < 100):
+                continue
+            return whole * 100 + int((m.group(3) or "0").ljust(2, "0"))
     return None
 
 
@@ -9788,6 +9836,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 340 YY: חוב מעורב + סכום מפורש ⇒ תמיד חלקי (סכום במטבע אחד לא מכסה את שני המטבעות; total_agorot
         # מחבר שקלים ודולרים ⇒ ההשוואה חסרת משמעות)
         _rem_899 = paid is None and remainder_declared_899(t)   # מנהל 899: «שילמתי אבל נשאר עוד 300» ⇒ חלקי
+        _rem_899 = _rem_899 or (paid is None and bool(_rem_exist_parts_906(t)))   # מנהל 906: «יש עוד יתרה»
         # מנהל 905 (מבקר 681 ב׳): הלקוח נקב כמה נשאר («חסר 300») ⇒ חלקי, והסכום מגיע לבעל העסק בסיכום
         _rem_amt_905 = (stated_remainder_905(t_amt, ctx.currency)
                         if paid is None and ctx.total_agorot and not ctx.mixed_currency else None)
