@@ -4034,14 +4034,19 @@ _REM_NEG_899 = (r"(?<![\w])(?:לא|אינ|שומ|כלומ|אפס)(?![\w])[^.!?,;
                 r"|(?<![\w])(?:נשאר|נותר)\w{0,2}\s+(?:לי\s+|לנו\s+)?(?:0(?![\d.,])|אפס|כלומ)"
                 r"|\b(?:nothing|no\s+\w+|not\s+\w+|zero|0)\s+(?:is\s+)?(?:left|remaining|outstanding)\b"
                 r"|\b(?:don'?t|do\s+not|no\s+longer|doesn'?t)\s+(?:still\s+)?owe\b")
-_REM_VERB_899 = (r"(?<![\w])(?:נשאר|נותר)(?:ו|ה|ימ)?\s+(?:לי\s+|לנו\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?(?:\d|לשלמ|להעביר|יתרה|חוב|תשלומ)"
+_REM_VERB_899 = (r"(?<![\w])(?:נשאר|נותר)(?:ו|ה|ימ)?\s+(?:לי\s+|לנו\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?(?:\d|לשלמ|להעביר|יתרה|חוב|תשלומ|כמה\s+(?:מאות|אלפימ|שקלימ|עשרות)|קצת(?![\w])|מעט(?![\w])|חלק(?![\w])|משהו\s+לשלמ)"
                  r"|\b(?:i|we)\s+still\s+owe\b|\bstill\s+(?:have\s+)?(?:\w+\s+)?\d[\d,.]*\s*(?:nis|ils|shekels?|₪)?\s*(?:left|remaining|outstanding|to\s+(?:pay|go))\b"
                  r"|\b\d[\d,.]*\s*(?:nis|ils|shekels?|₪)?\s*(?:is\s+|are\s+)?(?:still\s+)?(?:left|remaining|outstanding)\b"
-                 r"|\b(?:left|remaining)\s+to\s+pay\b")
+                 r"|\b(?:left|remaining)\s+to\s+pay\b"
+                 r"|\b(?:some|part|a\s+bit|a\s+little|a\s+few\s+hundred)(?:\s+of\s+(?:it|the\s+\w+))?\s+(?:is\s+|are\s+)?still\s+(?:left|remaining|outstanding|open|unpaid|due)\b")
 _REM_NOUN_899 = r"(?:(?<![\w])(?:את\s+)?(?:היתרה|השאר|שאר\s+ה(?:סכומ|חוב|כספ)|יתרת\s+ה(?:חוב|סכומ))(?![\w])|\bthe\s+(?:rest|remainder|remaining(?:\s+\w+)?|balance)\b)"
 _REM_LATER_899 = (r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אסדר|אסגור|אשלימ|בהמשכ|בקרוב|מחר|מחרתיימ|בשבוע|שבוע\s+הבא|בחודש|חודש\s+הבא"
                   r"|עוד\s+לא|עדיינ\s+לא|אחר\s+ככ|ביומ\s+\w+)(?![\w])"
                   r"|\b(?:will|i'?ll|we'?ll|coming|later|soon|tomorrow|next|not\s+yet|still|haven'?t|didn'?t)\b")
+# מנהל 901 (מבקר 679): כמת-מלא בשלילה צמודה — «לא הכול», «לא את כל הסכום», «לא עד הסוף», «לא במלואו», «לא את כולו».
+# רק «לא» צמוד לכמת: «שילמתי הכול, לא נשאר חוב» / «לא, שילמתי הכול» אינם נתפסים.
+_NOT_ALL_HE_901 = (r"(?<![\w])(?:ו|ש)?(?:עוד\s+|עדיינ\s+)?לא\s+(?:עדיינ\s+)?(?:את\s+)?(?:הכל|הכול|כולו|כולה|כולמ|עד\s+הסופ|במלוא[וה]?|מלוא\s+ה\w+"
+                   r"|כל\s+ה(?:סכומ|חוב|חשבונית|יתרה|כספ|תשלומ))(?![\w])")
 _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s+(?:paid\s+)?(?:a\s+)?part\b"
 
 
@@ -9639,8 +9644,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # כשאחריו שם עצם בלבד. כשבהמשך הפסוקית בא פועל עזר / שלילה («I paid but the invoice didn't come», «…but the
         # bank never sent anything») זה «אבל», לא «חוץ מ» — קודם נרשם תשלום חלקי, אפילו אחרי «in full» / «everything».
         # הכיוון ההפוך: «not the full amount» / «not in full» / «not fully» ⇒ הסתייגות (קודם נרשם תשלום מלא).
-        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|\b(?:except|" + _BUT_EXCEPT_897 + r"|minus|less|"
-                    r"almost|nearly|apart\s+from|other\s+than|not\s+(?:all|everything|the\s+whole|the\s+full|the\s+entire|"
+        # מנהל 901 (מבקר 679 · XXXXXXXXXXXXXXXX 🔴): «שילמתי אבל לא הכול» / «שילמתי, לא את כל הסכום» ⇒ נרשם 1,200 מלא —
+        # «לא» נבלע ו«הכול» נקרא כ«שילמתי הכול». כמת-מלא בשלילה צמודה (`_NOT_ALL_HE_901`) = הסתייגות, כמו «not
+        # everything» באנגלית (897). ו-«most of it / the amount» = הסתייגות (לא הכול).
+        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|" + _NOT_ALL_HE_901
+                    + r"|\b(?:except|" + _BUT_EXCEPT_897 + r"|minus|less|"
+                    r"almost|nearly|apart\s+from|other\s+than|most\s+of\s+(?:it|what|the\s+(?:amount|bill|debt|invoice|balance|sum|money))|"
+                    r"not\s+(?:all|everything|the\s+whole|the\s+full|the\s+entire|"
                     r"the\s+total|in\s+full|fully|entirely))\b", t)
         if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _PARTIAL_WORDS.search(t_part_853) and not hedged and _s(
                 r"(?<![\w])(?:את\s+)?(?:הכל|הכול)(?![\w])|(?<![\w])(?:את\s+)?כל\s+ה(?:סכומ|חוב|חשבונית|יתרה)(?![\w])"

@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXX — «לא הכול» נקרא כתשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי אבל לא הכול", "שילמתי אבל לא הכל", "שילמתי, לא את כל הסכום",
                                   "שילמתי, נשארו עוד כמה מאות", "I paid most of it",
                                   "I paid, some is still outstanding"])
@@ -39,7 +38,6 @@ def test_control_paid_all():
     assert "partial" not in d.tags and d.paid_agorot == 120000
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXX — מקצה לקצה")
 def test_end_to_end_not_all(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי אבל לא הכול")
