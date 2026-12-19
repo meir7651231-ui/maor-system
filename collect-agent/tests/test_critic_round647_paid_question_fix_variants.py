@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRR: שאלה עם פתיח/המשך-ספק ⇒ PAID_CLAIM + השהיה")
 @pytest.mark.parametrize("text", ["היי, שילמתי?", "רגע, שילמתי?", "תגידו, שילמתי?", "שילמתי או שלא?",
                                   "שילמתי?? בטוח?", "שילמתי? כי אני לא בטוח", "שילמתי? לא נראה לי"])
 def test_question_variant_not_claim(text):
@@ -33,7 +32,6 @@ def test_control_claim(text):
     assert _d(text).intent == Intent.PAID_CLAIM
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRR: מקצה לקצה — «עצרנו את התזכורות» על «היי, שילמתי?»")
 def test_end_to_end_greeting_question(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "היי, שילמתי?")
