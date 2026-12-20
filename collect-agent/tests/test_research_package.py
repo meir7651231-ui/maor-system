@@ -282,3 +282,34 @@ def test_mcp_section_sourced_and_cautious():
     assert WINDOWS[6] == (time(8), time(20)) and WINDOWS[4] == (time(8), time(12))
     # הסדר: לא לבנות עכשיו, הכרעה של מאיר
     assert "לא עכשיו" in sec and "מאיר" in sec
+
+
+def test_handoff_closures_verified_in_files():
+    """research-handoffs.md (20.12): כל סגירה ✅ של H1/H10-R4/H11/H12-מכירות — מאומתת בקבצים של הצוות המקבל."""
+    root = ROOT
+    def rd(p):
+        return (root / p).read_text(encoding="utf-8")
+    # H1: זמן ההקמה ב-beta-kit כולל את אימות שם השולח
+    assert "אימות שם השולח ל-SMS" in rd("team/beta-kit.md")
+    # H10 · R4: שרת + מסך
+    assert '@app.get("/contact-coverage"' in rd("app/main.py") and "def contact_coverage" in rd("app/service.py")
+    assert "contactCoverage" in rd("web/src/pages/Settings.tsx")
+    # H10: תוויות המקורות תואמות את §2.6–§2.7
+    labels = rd("web/src/lib/settings.ts")
+    assert "ייבוא קובץ בלבד" in labels and "תוסף בתשלום" in labels
+    # H11: EZcount בלי «בבדיקה» בדף הנחיתה
+    assert "EZcount: דרך ייבוא קובץ CSV" in rd("web/src/pages/Landing.tsx")
+    assert "EZcount: דרך ייבוא קובץ CSV" in rd("marketing/landing/index.html")
+    # H12 (מכירות): ההתנגדות בתסריט ובחבילה
+    for p in ("sales/call-script.md", "team/sales.md"):
+        assert "אני פשוט אשאל את ChatGPT" in rd(p), p
+    # H10 · R1/R2/R3/R7 (עיצוב ceee28d5): הנוסח במסך תואם את המחקר ואת הקוד
+    copy = rd("web/src/lib/connectCopy.ts")
+    assert "בשלב הבא תדביק/י מפתח API" not in rd("web/src/pages/Signup.tsx")
+    assert "אחרי ההרשמה, בהגדרות" in copy and "מוצג פעם אחת בלבד" in copy and "חיובים פתוחים" in copy
+    # R7: שישי בבוקר מותר (WINDOWS[4] = 08–12) ⇒ הנוסח לא שולל את שישי כולו
+    assert "לא בשישי אחה״צ" in copy and "08:00 ל-20:00" in copy
+    from datetime import time
+
+    from app.policy import WINDOWS
+    assert WINDOWS[4] == (time(8), time(12))
