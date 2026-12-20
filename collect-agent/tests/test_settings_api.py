@@ -143,5 +143,6 @@ def test_source_csv_contract(api):
     # critic 35 · הפעלה 124 · מנהל 682: no_due (אין בקובץ עמודת מועד ⇒ חשבונית 5 נקלטה בלי מועד)
     assert r == {"imported": 1, "credits": 0, "closed": 0, "date_order": "dmy",
                  "amount_check": [], "no_due": ["5"], "due_guessed": "",   # מנהל 681 → חיבורים
+                 "contacts": {"invoices": 1, "sms": 1, "email_only": 0, "none": 0},   # H10 · R4
                  "number_aliases": [],   # מנהל 743
                  "rejected": [{"row": 3, "reason": "אין טלפון ואין מייל"}]}
