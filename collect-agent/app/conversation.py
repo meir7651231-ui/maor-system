@@ -4068,13 +4068,20 @@ _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s
 # מנהל 927 (מבקר 699 · RRRRRRRRRRRRRRRRR 🟠, שארית 925): גם אפליקציות-תשלום אישיות — «in my PayPal / Venmo / Bit».
 # מנהל 929 (מבקר 701 · TTTTTTTTTTTTTTTTT 🟠, שארית 927): גם ארנקים דיגיטליים — «in my Apple Pay / Google Pay / Samsung Pay /
 # GPay». שם-מותג של ארנק אינו דורש «my» («300 left in Google Pay»); שאר המקומות עדיין דורשים «my / our».
-_WALLET_BRAND_EN_929 = r"(?:(?:google|apple|samsung)\s?pay|g\s?pay)(?:\s+(?:account|wallet|balance))?"
+# מנהל 931 (מבקר 703 · VVVVVVVVVVVVVVVVV 🟠, שארית 929): במקום להוסיף עוד שמות לרשימה — כלל: «in / on my <כל דבר>» הוא
+# מקום של הלקוח, אלא אם שם-העצם הוא החוב עצמו («on my invoice / bill / balance / debt / tab / order / payment plan»).
+# שמות-מותג בלי «my» הורחבו: Google Wallet / Apple Cash / Apple Wallet / Wise / PayPal / Venmo / Zelle / Revolut / Cash App.
+_WALLET_BRAND_EN_929 = (r"(?:(?:google|apple|samsung)\s?(?:pay|wallet|cash)|g\s?pay|wise|paypal|venmo|zelle|revolut|cash\s?app|paybox)"
+                        r"(?:\s+(?:account|wallet|balance))?")
+_DEBT_NOUN_EN_931 = (r"(?:invoices?|bills?|debts?|balance|tab|orders?|payments?|plan|loan|installments?|instalments?|subscription"
+                     r"|contract|dues|fees?|total|amount|side|end|part|share|behalf|way)\b")
+_OWN_ANY_EN_931 = r"(?!" + _DEBT_NOUN_EN_931 + r")[a-z][\w'’&.-]*(?:\s+(?!" + _DEBT_NOUN_EN_931 + r"|with\b|at\b|to\b|for\b)[a-z][\w'’&.-]*){0,2}"
 _OWN_PLACE_EN_923 = (r"(?:(?:(?:bank|checking|current|savings)\s+)?(?:account|wallet|pocket|purse|card)|bank|checking|savings"
                      r"|(?:paypal|venmo|bit|paybox|pepper|zelle|revolut|cash\s?app)(?:\s+(?:account|wallet|balance))?"
                      r"|" + _WALLET_BRAND_EN_929 + r")")
 _LEFT_PERSONAL_EN_AFTER_923_RX = _c(
-    r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"|the\s+bank|" + _WALLET_BRAND_EN_929
-    + r")\b(?!\s+(?:with|at)\s+(?:you|your)\b)")
+    r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+(?:" + _OWN_PLACE_EN_923 + r"|" + _OWN_ANY_EN_931 + r")|the\s+bank|" + _WALLET_BRAND_EN_929
+    + r")(?![\w])(?!\s+(?:[\w'’&.-]+\s+){0,2}(?:with|at)\s+(?:you|your)\b)(?!\s+" + _DEBT_NOUN_EN_931 + r")")
 _LEFT_PERSONAL_EN_BEFORE_923_RX = _c(
     r"\b(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"\s+(?:only\s+|still\s+|now\s+)?(?:has|have|shows?)\s+(?:only\s+|just\s+|about\s+)?\W*$")
 
@@ -4324,7 +4331,12 @@ _LEFT_PERSONAL_909_RX = _c(
     r"|(?:בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו[\"״”]?ש|בעובר\s+ושב|בחי?סכונ(?:ות)?|בכרטיס"
     # מנהל 927 (מבקר 699 · RRRRRRRRRRRRRRRRR, שארית 925): אפליקציות-תשלום אישיות ומזומן — «נשאר לי 300 בביט / בפייבוקס / במזומן».
     # מנהל 929 (מבקר 701 · TTTTTTTTTTTTTTTTT, שארית 927): ארנקים דיגיטליים — «בגוגל פיי / באפל פיי / בסמסונג פיי / ב-GPay».
-    r"|בביט|בפיי\s?בוקס|בפיי\s?פא?ל|בפפר|במזומנ|ב-?(?:גוגל|אפל|סמסונג)\s?פיי|ב-?\s?(?:(?:google|apple|samsung)\s?pay|g\s?pay))(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
+    r"|בביט|בפיי\s?בוקס|בפיי\s?פא?ל|בפפר|במזומנ|ב-?(?:גוגל|אפל|סמסונג)\s?פיי|ב-?\s?(?:(?:google|apple|samsung)\s?pay|g\s?pay)"
+    # מנהל 931 (מבקר 703 · VVVVVVVVVVVVVVVVV, שארית 929): עוד ארנקים בשמם, וכלל: «ב<משהו> שלי / שלנו» הוא מקום של הלקוח,
+    # אלא אם שם-העצם הוא החוב עצמו («בחשבונית שלי», «בחוב שלי», «ביתרה שלי», «בתשלומים שלי»).
+    r"|ב-?(?:גוגל|אפל|סמסונג)\s?(?:וולט|קאש|ווא?לט)|ב-?וו?ייז|בוונמו|בונמו|ברבולוט|בזל(?![\w])|בקאש\s?אפ"
+    r"|ב-?\s?(?:(?:google|apple|samsung)\s?(?:wallet|cash)|wise|paypal|venmo|zelle|revolut|cash\s?app|paybox|bit)"
+    r"|ב-?(?!חשבונית|חוב|יתר|תשלומ|הסדר|הזמנ|עסקה|חיוב|קבל|סכומ|צד(?![\w])|חלק)[\w\"״”'-]{2,}(?:\s+(?!אצל|של(?![יוהמנ\w]))[\w\"״”'-]+){0,2}?\s+(?:שלי|שלנו))(?![\w])(?!\s+(?:(?:שלי|שלנו)\s+)?(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
 
 
 def _personal_left_909(clause: str, start: int) -> bool:
