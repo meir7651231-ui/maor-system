@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZ: סדר-מילים / בלי ה׳ ⇒ 1,200 מלא בלי עמימות")
 @pytest.mark.parametrize("text", ["שילמתי היתרה היום 300", "שילמתי היתרה אתמול 300", "שילמתי היום יתרה 300",
                                   "העברתי אתמול יתרה 300", "שילמתי אתמול יתרה של 300"])
 def test_reordered_balance_not_silent_full(text):
@@ -37,7 +36,6 @@ def test_control_whole_balance_full():
     assert "partial" not in d.tags and BALANCE_AMBIGUOUS_TAG not in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZ: מקצה לקצה — הכרטיס בלי צ׳יפ")
 def test_end_to_end_reordered(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי היתרה היום 300")
