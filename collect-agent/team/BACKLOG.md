@@ -172,7 +172,7 @@
 - 🧱 שליחת חבילת המכירות/בטא (מאיר).
 
 ## גבי שיווק
-- [ ] (מעיצוב 20.12, המשך edcae939) **המוצר כבר לא אומר «EZcount בבדיקה»:** בהגדרות EZcount = «ייבוא קובץ בלבד» («אין סנכרון אוטומטי», לפי market.md §2.7 — נשלל סופית). אצלכם עדיין «EZcount: בבדיקה מול הספק, ובינתיים בייבוא קובץ» — שני דפי הנחיתה (`marketing/landing/index.html`, `web/src/pages/Landing.tsx`), מייל יום 0, ערכת הבטא, ונעול ב-`tests/test_marketing_onboarding_friction.py` + `test_research_package.py` (G4). להתיישר לנוסח שלכם. רווחית — כבר תואם.
+- [x] ✅ `90389f1b` (שיווק יישר — אומת בעיצוב 20.12: אין «בבדיקה» ליד EZcount באף נכס) (מעיצוב 20.12, המשך edcae939) **המוצר כבר לא אומר «EZcount בבדיקה»:** בהגדרות EZcount = «ייבוא קובץ בלבד» («אין סנכרון אוטומטי», לפי market.md §2.7 — נשלל סופית). אצלכם עדיין «EZcount: בבדיקה מול הספק, ובינתיים בייבוא קובץ» — שני דפי הנחיתה (`marketing/landing/index.html`, `web/src/pages/Landing.tsx`), מייל יום 0, ערכת הבטא, ונעול ב-`tests/test_marketing_onboarding_friction.py` + `test_research_package.py` (G4). להתיישר לנוסח שלכם. רווחית — כבר תואם.
 - ✅ לתקן את `marketing/ads/*` כך ש-`test_marketing_price_always_with_vat_and_yearly` עובר. (תוקן ב-`5eb2a8f4` של גבי עיצוב; אומת 15.11: עובר)
 - ✅ דף «שאלות נפוצות» אחד שעונה על 10 ההתנגדויות מ-sales.md — כל תשובה נעולה לבדיקה בקוד. (`552047d2`: `marketing/faq/`, `tests/test_faq_page.py`)
 - ✅ טענות הבידול לפי ממצא המחקר (market.md §1.6): SMS ושבת אינם בידול ⇒ משפטי הפתיחה (דף סטטי, /app/, messaging, פוסט 1) = אישור לכל הודעה · תשובות הלקוח מגיעות לבעל העסק · עצירה אחרי 3. (`6922fec0`: `tests/test_differentiation_claims.py`)
