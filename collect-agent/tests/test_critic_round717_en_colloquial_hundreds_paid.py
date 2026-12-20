@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJ: «two fifty» בטענת תשלום נקרא מלא")
 @pytest.mark.parametrize("text", ["I paid two fifty", "I paid two-fifty", "I paid three fifty",
                                   "I paid four twenty", "I paid nine ninety"])
 def test_bare_colloquial_not_full(text):
@@ -28,7 +27,6 @@ def test_bare_colloquial_not_full(text):
     assert "partial" in d.tags and "ששילם/ה 1,200" not in _pre(d), (d.tags, _pre(d))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJ: «two fifty shekels» נקרא 52")
 @pytest.mark.parametrize("text,amt", [("I paid two fifty shekels", 25000), ("I paid three fifty shekels", 35000),
                                       ("I paid nine ninety nis", 99000), ("I paid two-fifty ILS", 25000)])
 def test_colloquial_with_currency_amount(text, amt):
@@ -41,7 +39,6 @@ def test_control_hundreds(text, amt):
     assert _d(text).paid_agorot == amt
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJ")
 def test_end_to_end_two_fifty(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid two fifty")
