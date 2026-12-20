@@ -12,6 +12,7 @@ import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/da
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { TeamCard } from '../components/TeamCard.tsx';
 import { failPrefix } from '../lib/failure.ts';
+import { coverageNotice, type ContactCoverage } from '../lib/contactCoverage.ts';
 
 /** מבקר 194: תווית ליד כותרת סעיף שנעול לעובד/ת */
 
@@ -54,7 +55,9 @@ export function Settings() {
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [csvErr, setCsvErr] = useState<string | null>(null);
-  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; due_guessed?: string; number_aliases?: { file: string; existing: string }[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
+  // גבי עיצוב 20.12 (H10 · R4): כיסוי פרטי הקשר — נטען בחי, ומתרענן אחרי סנכרון/ייבוא (dataSeq). כשל ⇒ פשוט לא מוצג.
+  const [cov, setCov] = useState<ContactCoverage | null>(null);
+  const [csv, setCsv] = useState<{ imported: number; credits?: number; closed?: number; date_order?: string; no_due?: string[]; due_guessed?: string; number_aliases?: { file: string; existing: string }[]; contacts?: ContactCoverage | null; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] } | null>(null);
 
   // הפעלה 143: בחי הטופס נטען מהשרת פעם אחת בכניסה למסך. קודם האפקט היה תלוי גם ב-mockForm, שמתחלף בכל
   // רענון ברקע (שם העסק מהשרת) ⇒ GET /settings נוסף שדרס את מה שהמשתמש כבר הקליד, ו«שמירה» נשארה כבויה.
@@ -82,6 +85,12 @@ export function Settings() {
       loaded.current = true; setServer(s); setOrig(m.orig); setF(m.f); setLoadErr(null);
       if (!Object.keys(diffPatch(m.orig, m.f)).length) setSaveErr(null);   // מה שהוקלד כבר בשרת ⇒ הודעת «לא ידוע אם נרשם» מיותרת
     }).catch(e => { if (on && !loaded.current) setLoadErr((e as Error).message); });   // כשל ברענון רקע ⇒ הפס בשלד
+    return () => { on = false; };
+  }, [live, dataSeq]);
+  useEffect(() => {
+    if (!live) { setCov(null); return; }
+    let on = true;
+    api.contactCoverage().then(c => { if (on) setCov(c); }).catch(() => { if (on) setCov(null); });
     return () => { on = false; };
   }, [live, dataSeq]);
 
@@ -205,6 +214,7 @@ export function Settings() {
           const note = live ? sourceSwitchNotice(orig.source_system, f.source_system, server?.source.switch_preview) : null;
           return note && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" data-testid="source-switch-notice">⚠️ {note}</p>;
         })()}
+        {!csv && <CoverageBox c={cov} testid="source-contacts" />}
         <div id="csv-import" />
         <Field label="📄 חלופה: ייבוא קובץ CSV של חשבוניות פתוחות" hint="עמודות: מספר חשבונית, שם לקוח, טלפון, מייל, סכום/יתרה, תאריך לתשלום. שורה לא תקינה מדווחת ולא מפילה את הקובץ.">
           {/* קלט קובץ נייטיב מציג טקסט באנגלית ⇒ מוסתר, ותווית-כפתור בעברית במקומו */}
@@ -220,6 +230,7 @@ export function Settings() {
         {csv && (
           <div className="rounded-xl bg-white border border-ink-200 p-3 text-sm" data-testid="csv-result">
             ✓ יובאו <b className="num">{csv.imported}</b> חשבוניות{csv.rejected.length ? ` · ${csv.rejected.length} שורות נדחו:` : ''}
+            <CoverageBox c={csv.contacts} testid="csv-contacts" />
             {(csv.closed ?? 0) > 0 && <p className="mt-1 text-xs text-ink-700" data-testid="csv-closed">✓ <span className="num">{csv.closed}</span> חשבוניות סומנו בקובץ כשולמו / יתרה 0 — נסגרו, ותזכורות עליהן בוטלו.</p>}
             {csv.rejected.length > 0 && <ul className="mt-1 text-xs text-critical-ink">{csv.rejected.map(r => <li key={r.row}>שורה <span className="num">{r.row}</span>: {r.reason}</li>)}</ul>}
             {csv.date_order === 'mdy' && <p className="mt-1 text-xs text-amber-700" data-testid="csv-date-order">📅 התאריכים בקובץ זוהו בפורמט אמריקאי (חודש/יום) ונקראו כך. אם זו טעות — ייצאו מחדש בפורמט YYYY-MM-DD.</p>}
@@ -301,6 +312,19 @@ export function Settings() {
         {dirty && !saveErr && <span className="text-sm text-ink-500" data-testid="settings-dirty">{restored ? 'החזרנו את מה שהקלדתם לפני שתוקף הכניסה פג. עדיין לא נשמר' : 'יש שינויים שלא נשמרו'}</span>}
         {saveErr && <span role="alert" className="text-sm text-critical-ink font-bold" data-testid="settings-error">{saveErr}</span>}
       </div>
+    </div>
+  );
+}
+
+/** גבי עיצוב 20.12 — H10 · R4: «מתוך N פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר» + רמז כש-Z>0. */
+function CoverageBox({ c, testid }: { c: ContactCoverage | null | undefined; testid: string }) {
+  const cn = coverageNotice(c);
+  if (!cn) return null;
+  return (
+    <div role="status" data-testid={testid} data-tone={cn.tone}
+      className={`mt-2 rounded-xl p-3 text-sm ${cn.tone === 'warn' ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'bg-ink-50 text-ink-700'}`}>
+      <p className="font-bold">📇 {cn.line}</p>
+      {cn.hint && <p className="mt-1 text-ink-700" data-testid={`${testid}-hint`}>{cn.hint}</p>}
     </div>
   );
 }

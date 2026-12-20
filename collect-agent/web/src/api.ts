@@ -188,7 +188,11 @@ export interface OpenItem { id: number; number: string; customer: string; amount
   /** d018a41: אין מועד במקור ⇒ הנפקה+30; ניתן לתיקון באישור */ due_estimated?: boolean }
 export interface OpenList { enabled: boolean; pending: OpenItem[]; confirmed: OpenItem[]; planned?: number[]; already_closed?: number[] }
 
+import type { ContactCoverage } from './lib/contactCoverage.ts';
+
 export const api = {
+  /** H10 · R4 (גבי חיבורים a9fa8f7f): כיסוי פרטי הקשר של החשבוניות הפתוחות — מספרים בלבד. */
+  contactCoverage: () => j<ContactCoverage>('/contact-coverage'),
   openList: () => j<OpenList>('/open-list'),
   /** stillOpen ⇒ מותר לתזכר · paid ⇒ שולם מחוץ למערכת: נסגר כאן ולא יתוזכר */
   confirmOpenList: (stillOpen: number[], paid: number[], due: Record<string, string> = {}) =>
@@ -264,7 +268,7 @@ export const api = {
   saveSettings: (patch: Record<string, unknown>) => j<DesignSettings>('/settings', { method: 'PUT', body: JSON.stringify(patch) }),
   /** גבי חיבורים: הקובץ נשלח כבייטים (File/Blob) — Excel עברי שומר Windows-1255/UTF-16, והשרת מזהה את הקידוד.
    *  `file.text()` פענח תמיד כ-UTF-8 ⇒ העברית הפכה ל-� ⇒ «חסרות עמודות חובה». */
-  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; closed?: number; date_order?: string; /** מנהל 681: מספרי חשבוניות שנקלטו בלי מועד (לא תצא תזכורת) */ no_due?: string[]; /** 3a8f8b1a: שם עמודה עמומה («תאריך תשלום») שפורשה כמועד; ריק ⇒ לא פורשה */ due_guessed?: string; /** מנהל 743: מספר בקובץ שזוהה כחשבונית קיימת למרות אפסים מובילים שונים (Excel) */ number_aliases?: { file: string; existing: string }[]; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
+  importCsv: (csv: Blob | string) => j<{ imported: number; credits?: number; closed?: number; date_order?: string; /** מנהל 681: מספרי חשבוניות שנקלטו בלי מועד (לא תצא תזכורת) */ no_due?: string[]; /** 3a8f8b1a: שם עמודה עמומה («תאריך תשלום») שפורשה כמועד; ריק ⇒ לא פורשה */ due_guessed?: string; /** מנהל 743: מספר בקובץ שזוהה כחשבונית קיימת למרות אפסים מובילים שונים (Excel) */ number_aliases?: { file: string; existing: string }[]; /** H10 · R4: כיסוי פרטי קשר אחרי הייבוא (חסר בשרת ישן) */ contacts?: ContactCoverage | null; amount_check?: AmountCheck[]; rejected: { row: number; reason: string }[] }>('/settings/source/csv',
     { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
   inbound: (channel: 'sms' | 'email', sender: string, text: string) =>
     j<InboundResult>('/inbound', { method: 'POST', body: JSON.stringify({ channel, sender, text }) }),
