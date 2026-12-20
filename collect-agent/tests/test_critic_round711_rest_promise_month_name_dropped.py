@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDD: הבטחה ליתרה בשם-חודש נבלעת")
 @pytest.mark.parametrize("text", ["שילמתי 600, את השאר אשלם בפברואר", "שילמתי 600, את השאר אשלם בדצמבר",
                                   "שילמתי 600, את השאר אשלם בינואר", "I paid 600, will pay the rest in February"])
 def test_month_name_rest_promise_flagged(text):
@@ -32,7 +31,6 @@ def test_control(text, tag):
     assert tag in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDD: מקצה לקצה")
 def test_end_to_end(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 600, את השאר אשלם בפברואר")

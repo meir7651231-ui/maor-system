@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEE: שבת / מוצ\"ש ⇒ השהיה נגמרת לפני המועד")
 @pytest.mark.parametrize("text", ["אשלם במוצאי שבת", 'אשלם במוצ"ש', "אשלם בשבת", "אשלם אחרי שבת",
                                   "I'll pay after Shabbat", "I'll pay this weekend"])
 def test_shabbat_promise_not_reminded_before(text):
@@ -35,7 +34,6 @@ def test_control_vague():
     assert "vague_date" in _d("אשלם בטבת").tags
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEE: מקצה לקצה")
 def test_end_to_end(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אשלם במוצאי שבת")
