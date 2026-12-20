@@ -6,7 +6,7 @@ import { fmtMoney } from '../lib/format.ts';
 import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
 import { numberAliasNotice } from '../lib/csvNumberAlias.ts';
 import { RULES } from '../lib/domain.ts';
-import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -204,8 +204,8 @@ export function Settings() {
                 : f.source_system !== orig.source_system ? 'יתעדכן אחרי שמירה'
                 : server?.source.api_connected ? <span className="text-brand-700 font-bold">מחובר (סביבת בדיקה)</span> : 'לא מחובר'}
               <div className="text-xs text-ink-500 mt-1">חיבור מפתח מהמסך <b>עדיין לא זמין</b>. בשלב הבטא המפתח לא נקלט כאן ולא נשמר (כל עסק יחבר מפתח משלו בגרסה הבאה).</div>
-              {f.source_system === 'ezcount' && (
-                <div className="text-xs text-amber-900 mt-1" data-testid="source-unverified">⚠️ ממשק הקריאה של EZcount עדיין בבדיקה מול הספק. עד שיאומת, אפשר לייבא גם קובץ CSV.</div>
+              {SOURCE_EXPLAIN[f.source_system] && (
+                <div className="text-xs text-amber-900 mt-1" data-testid={`source-explain-${f.source_system}`}>{SOURCE_EXPLAIN[f.source_system]}</div>
               )}
             </>
           )}
