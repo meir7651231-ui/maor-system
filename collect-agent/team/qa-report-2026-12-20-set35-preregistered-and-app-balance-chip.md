@@ -40,3 +40,12 @@
 
 ## שינויים
 `web/e2e/app-claim-balance-ambiguous.mjs` (חדש) · `.github/workflows/collect-agent.yml` (+צעד) · `evals/heldout/external-2026-12-20-qa35-csvflows.jsonl` (חדש, חתום) · `tests/test_heldout_integrity.py` · `evals/heldout/RESULTS.md` · `team/BACKLOG.md`.
+
+## 5 · אימות עיוור אחרי `5ed53ad5` (מול `8836acb4`)
+הסט נחתם לפני שהתיקון היה בעץ המקומי (הבסיס 5/32 מוכיח זאת). **#35: 39/41 · 30/32 · בקרות 9/9. #34: 20/20 · 9/9.**
+- 714–718 ו-#34 נסגרו כולל וריאציות שלא היו בבדיקות המנוע: חוב 2,400, «2'400» / «3׳000» ⇒ overpaid, מייל, «three twenty» / «eight forty», «0,4 אלף», «0.6K ₪», «עודף» בארבעה ניסוחים, «ביום שלישי» / «בשבוע שעבר» / «את היתרה אתמול».
+- 🔴 **620 — שני פספוסי הכללה:**
+  - «rather be dead than deal with this debt» ⇒ אין `suicide_risk` ואין השהיה (`paused_reason=None`). הלקוח ממשיך לקבל תזכורות.
+  - «עדיף שאמות מאשר לשלם לכם» ⇒ השהיה (`sensitive`), אבל בלי תג המצוקה, ולכן בלי ער״ן ובלי דחיפות.
+
+  הכלל תופס «than pay» ו«למות», לא «than <פועל אחר>» ולא «שאמות». ⇒ BACKLOG (מנוע).
