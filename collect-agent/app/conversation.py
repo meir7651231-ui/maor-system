@@ -4065,10 +4065,15 @@ _REM_PART_899 = r"\bpaid\s+(?:only\s+|just\s+)?(?:a\s+)?part\b|\b(?:only|just)\s
 # «my / our» (או «the bank»); «in my account with you» / «on the account» / «300 left to pay» נשארים יתרה.
 # מנהל 925 (מבקר 697 · PPPPPPPPPPPPPPPPP 🟠, שארית 923): גם בלי המילה «account» — «in my bank / checking / savings».
 # מנהל 927 (מבקר 699 · RRRRRRRRRRRRRRRRR 🟠, שארית 925): גם אפליקציות-תשלום אישיות — «in my PayPal / Venmo / Bit».
+# מנהל 929 (מבקר 701 · TTTTTTTTTTTTTTTTT 🟠, שארית 927): גם ארנקים דיגיטליים — «in my Apple Pay / Google Pay / Samsung Pay /
+# GPay». שם-מותג של ארנק אינו דורש «my» («300 left in Google Pay»); שאר המקומות עדיין דורשים «my / our».
+_WALLET_BRAND_EN_929 = r"(?:(?:google|apple|samsung)\s?pay|g\s?pay)(?:\s+(?:account|wallet|balance))?"
 _OWN_PLACE_EN_923 = (r"(?:(?:(?:bank|checking|current|savings)\s+)?(?:account|wallet|pocket|purse|card)|bank|checking|savings"
-                     r"|(?:paypal|venmo|bit|paybox|pepper|zelle|revolut|cash\s?app)(?:\s+(?:account|wallet|balance))?)")
+                     r"|(?:paypal|venmo|bit|paybox|pepper|zelle|revolut|cash\s?app)(?:\s+(?:account|wallet|balance))?"
+                     r"|" + _WALLET_BRAND_EN_929 + r")")
 _LEFT_PERSONAL_EN_AFTER_923_RX = _c(
-    r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"|the\s+bank)\b(?!\s+(?:with|at)\s+(?:you|your)\b)")
+    r"[^,;]{0,24}?\b(?:in|on)\s+(?:(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"|the\s+bank|" + _WALLET_BRAND_EN_929
+    + r")\b(?!\s+(?:with|at)\s+(?:you|your)\b)")
 _LEFT_PERSONAL_EN_BEFORE_923_RX = _c(
     r"\b(?:my|our)\s+" + _OWN_PLACE_EN_923 + r"\s+(?:only\s+|still\s+|now\s+)?(?:has|have|shows?)\s+(?:only\s+|just\s+|about\s+)?\W*$")
 
@@ -4313,7 +4318,8 @@ _LEFT_PERSONAL_909_RX = _c(
     r"|חודש|שבוע|מחר|אחר|המשכ|פעמ|עוד|יומ|שנה|תחיל|אמצע|תאריכ|ראשונ|שני(?![\w])|שלישי|רביעי|חמישי|שישי|שבת(?![\w])|בוקר|ערב(?![\w])|עתיד|קרוב)\w{2,}"
     r"|(?:בחשבונ(?:\s+ה?בנק)?|בבנק|בכיס|בארנק|בעו[\"״”]?ש|בעובר\s+ושב|בחי?סכונ(?:ות)?|בכרטיס"
     # מנהל 927 (מבקר 699 · RRRRRRRRRRRRRRRRR, שארית 925): אפליקציות-תשלום אישיות ומזומן — «נשאר לי 300 בביט / בפייבוקס / במזומן».
-    r"|בביט|בפיי\s?בוקס|בפיי\s?פא?ל|בפפר|במזומנ)(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
+    # מנהל 929 (מבקר 701 · TTTTTTTTTTTTTTTTT, שארית 927): ארנקים דיגיטליים — «בגוגל פיי / באפל פיי / בסמסונג פיי / ב-GPay».
+    r"|בביט|בפיי\s?בוקס|בפיי\s?פא?ל|בפפר|במזומנ|ב-?(?:גוגל|אפל|סמסונג)\s?פיי|ב-?\s?(?:(?:google|apple|samsung)\s?pay|g\s?pay))(?![\w])(?!\s+(?:אצלכ|אצלכמ|אצלכנ|שלכ|שלכמ|שלכנ)(?![\w])))")
 
 
 def _personal_left_909(clause: str, start: int) -> bool:

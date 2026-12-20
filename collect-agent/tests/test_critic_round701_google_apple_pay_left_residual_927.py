@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTTTT: Google/Apple Pay אישי נקרא כיתרת חוב")
 @pytest.mark.parametrize("text", ["שילמתי, נשאר לי 300 בגוגל פיי", "שילמתי, נשאר לי 300 באפל פיי",
                                   "I paid, 300 left in my Apple Pay", "I paid, 300 left in Google Pay"])
 def test_google_apple_pay_not_remainder(text):
@@ -37,7 +36,6 @@ def test_control_remainder(text):
     assert "נשארו 300 ₪" in _pre(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTTTT: מקצה לקצה")
 def test_end_to_end_google_pay(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי, נשאר לי 300 בגוגל פיי")
