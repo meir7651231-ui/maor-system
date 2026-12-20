@@ -800,6 +800,11 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return guard(lambda: svc.confirm_open_list(ids["still_open"], ids["paid"], due=due, actor=actor,
                                                 plan_now=True))   # מנהל 488 (מבקר 305🟡 J)
 
+    @app.get("/contact-coverage", dependencies=auth)
+    def contact_coverage():
+        """H10 · R4: כמה חשבוניות פתוחות עם נייד / מייל בלבד / בלי פרטי קשר (מספרים בלבד, אחרי סנכרון או ייבוא)."""
+        return svc.contact_coverage()
+
     @app.get("/dashboard", dependencies=auth)
     def dashboard(request: Request, view: str | None = None):
         # הפעלה 170: `view=list` = השדות ש-`/ui` מציג בלבד (כמו `/reminders?view=list`, 162), דחוס
@@ -1293,6 +1298,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 # מנהל 682: `no_due` (681) נבנה בשירות אבל נשמט כאן ⇒ המסך לא קיבל אותו לעולם
                 "no_due": r.get("no_due", []),
                 "due_guessed": r.get("due_guessed", ""),                     # מנהל 681 → חיבורים
+                "contacts": r.get("contacts"),                               # H10 · R4: כיסוי פרטי קשר
                 "number_aliases": r.get("number_aliases", []),               # מנהל 743: אפס מוביל שנמחק ב-Excel
                 "rejected": [{"row": e["row"], "reason": e["error"]} for e in r["errors"]]}
 

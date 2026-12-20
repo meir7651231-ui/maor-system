@@ -98,7 +98,8 @@ _URL = re.compile(r"https?://[^\s<\"']+")
 
 def _is_ack(text: str) -> bool:
     """אישור העצירה המותר: בלי סכום, בלי קישור תשלום, בלי בקשת תשלום. קישור יחיד שמותר: קישור ההסרה (`/u/`) —
-    מנגנון הסירוב של §30א עצמו (באישור «עצרנו» של `soft_no_contact` — שאלת נוסח פתוחה ל-legal, לא שליחה)."""
+    מנגנון הסירוב של §30א עצמו. משפט §2א (17.12): מותר ומומלץ באישור «עצרנו» של `soft_no_contact`; בהסרה מלאה —
+    בלי קישור כלל (נאכף ב-`_assert_silent`)."""
     if any(s in text for s in ("1,200", "1200", "₪", "לתשלום", "greeninvoice")):
         return False
     return all(u.startswith("https://gabi.example/u/") for u in _URL.findall(text))
@@ -160,6 +161,11 @@ def _assert_silent(net, since, kind):
         return
     bad = [h for h in got if not _is_ack(h[2])]
     assert not bad, bad                                         # שום תזכורת / קישור / סכום
+    if kind == "soft_no_contact" and got:
+        assert "https://gabi.example/u/" in got[0][2], got        # §2א: «יכול וצריך» — הלקוח הופך השהיה להסרה בעצמו
+    if kind != "soft_no_contact":
+        # משפט §2א (17.12): הסרה מלאה ⇒ האישור יוצא **בלי** קישור הסרה (הלקוח כבר הוסר) — בלי שום קישור
+        assert not any(_URL.findall(h[2]) for h in got), got
     assert len(got) <= 1, got                                   # לכל היותר אישור העצירה, פעם אחת, בערוץ אחד
 
 

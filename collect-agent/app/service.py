@@ -2426,6 +2426,23 @@ class CollectService:
             self._resolve_plan_cards()   # מבקר 237 (plan_amount_changed גם בסנכרון API)
         return out
 
+    def contact_coverage(self) -> dict[str, int]:
+        """H10 · R4 (מחקר אונבורדינג 17.12, G6): כיסוי פרטי הקשר של החשבוניות הפתוחות — לפני שבעל העסק עובר על
+        הרשימה: «מתוך N חשבוניות פתוחות: X עם נייד, Y עם מייל בלבד, Z בלי פרטי קשר». בלי זה הוא רואה «פחות תזכורות»
+        ולא יודע למה. ספירה לפי חשבונית; אותם כללים כמו בבניית התזכורת: SMS רק לנייד ישראלי תקין (קווי ⇒ לא),
+        מייל רק לכתובת תקינה. לא תלוי בערוצים שנבחרו — זה מצב הנתונים במקור, לא מה שייצא. בלי PII: רק מספרים."""
+        out = {"invoices": 0, "sms": 0, "email_only": 0, "none": 0}
+        for r in self.db.q("SELECT c.phone, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id "
+                           "WHERE i.status='open'"):
+            out["invoices"] += 1
+            if is_il_mobile(normalize_il_phone(r["phone"])):
+                out["sms"] += 1
+            elif valid_email(r["email"]):
+                out["email_only"] += 1
+            else:
+                out["none"] += 1
+        return out
+
     CREDIT_REVIEW = "credit_review"
 
     def _hold_for_credit_review(self, review: list[tuple[Invoice, str]]) -> int:
@@ -2572,6 +2589,7 @@ class CollectService:
                 "no_due": [i.number for i in res.invoices if i.due is None],
                 # מנהל 681 → חיבורים: «תאריך תשלום» פורש כמועד (היו ערכים בעתיד) ⇒ שם העמודה, אחרת ""
                 "due_guessed": res.due_guessed,
+                "contacts": self.contact_coverage(),   # H10 · R4: כיסוי פרטי קשר אחרי הייבוא
                 "amount_check": self._csv_amount_check(res.invoices)}
 
     def _csv_leading_zero_aliases(self, res) -> dict[str, str]:
