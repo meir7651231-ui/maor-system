@@ -104,3 +104,18 @@ test('923: ⚠️ לא מסתכמים = warn; 🔢 תשלומים שנשארו =
   assert.match(ui, /"tag":"remainder_mismatch","label":"⚠️ הסכומים לא מסתכמים"/);
   assert.match(ui, /"tag":"installments_left_claim","label":"🔢 כתב\/ה כמה תשלומים נשארו"/);
 });
+
+// מנהל 934 (שארית 926 א): ❔ «שילמתי היום היתרה 300» — שולמה או נשארה? המנוע לא מנחש (926); האות הופיע רק בסיכום.
+test('934: ❔ לא ברור שולם-או-נשאר = warn; אחרי ⚠️ לא-מסתכמים ולפני 🔢; מותר בשרת; שם זהה במנוע; מוזרק ל-/ui', async () => {
+  const { AMBIGUOUS_TAG, MISMATCH_TAG, INSTALLMENTS_TAG, DETAIL_TAG } = await import('../src/lib/cardTags.ts');
+  const [a] = cardBadges({ tags: [AMBIGUOUS_TAG] });
+  assert.equal(a.tone, 'warn'); assert.match(a.label, /^❔/); assert.match(a.title, /לא ניחשנו/); assert.match(a.title, /בדקו בבנק/);
+  assert.deepEqual(cardBadges({ tags: [DETAIL_TAG, INSTALLMENTS_TAG, AMBIGUOUS_TAG, MISMATCH_TAG] }).map(x => x.tag),
+    [MISMATCH_TAG, AMBIGUOUS_TAG, INSTALLMENTS_TAG, DETAIL_TAG]);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  assert.ok(py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1].includes(`"${AMBIGUOUS_TAG}"`));
+  const conv = readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8');
+  assert.match(conv, new RegExp(`BALANCE_AMBIGUOUS_TAG = "${AMBIGUOUS_TAG}"`));
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /"tag":"balance_ambiguous","label":"❔ לא ברור: שולם או נשאר"/);
+});

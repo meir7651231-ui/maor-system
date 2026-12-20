@@ -285,10 +285,12 @@ _EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+
 # מנהל 923 (שארית 918 ב + 920 א): ⚠️ `remainder_mismatch` («שילמתי 900, חסר עוד 1500» — הסכומים לא מסתכמים לחוב)
 # ו-🔢 `installments_left_claim` («שילמתי, יש עוד 2 תשלומים» — ספירת תשלומים, לא סכום): שני האותות הופיעו רק
 # בתוך שורת הסיכום, והכרטיס נראה כמו כל טענת תשלום.
+# מנהל 934 (שארית 926 א): ❔ `balance_ambiguous` («שילמתי היום היתרה 300» — היתרה ששולמה או היתרה שנשארה?): המנוע
+# לא מנחש מאז 926, אבל ההסבר הופיע רק בשורת הסיכום — בכרטיס זה נראה כמו כל תשלום חלקי.
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
               "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue",
-              "remainder_mismatch", "installments_left_claim")
+              "remainder_mismatch", "installments_left_claim", "balance_ambiguous")
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,

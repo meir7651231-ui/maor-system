@@ -32,6 +32,10 @@ export const SIDE_TAG = 'customer_side_issue';
 export const MISMATCH_TAG = 'remainder_mismatch';
 export const INSTALLMENTS_TAG = 'installments_left_claim';
 
+/** מנהל 934 (שארית 926 א): ❔ balance_ambiguous — «שילמתי היום היתרה 300»: לא ברור אם 300 היא היתרה ששולמה או
+ *  היתרה שעדיין פתוחה (926 — המנוע לא מנחש). warn: לברר לפני «✓ שולם» או עדכון יתרה. */
+export const AMBIGUOUS_TAG = 'balance_ambiguous';
+
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
 /** גבי עיצוב 9.12: מוזרק גם ל-/ui (web/scripts/sync-ui-notices.ts ⇒ NT.badges) — טבלה אחת לשני הממשקים. */
@@ -50,6 +54,8 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הלקוח כתב ששילם יותר מהחוב הפתוח. ייתכן תשלום-יתר, טעות בסכום או תשלום על חוב אחר. בדקו בבנק כמה נכנס בפועל לפני שמסמנים «שולם»; עודף — מטפלים בנפרד (החזר או זיכוי).' },
   { tag: MISMATCH_TAG, label: '⚠️ הסכומים לא מסתכמים', tone: 'warn',
     title: 'הלקוח כתב כמה שילם וכמה נשאר, והשניים לא מסתכמים לחוב הפתוח. ייתכן שטעה באחד הסכומים. בדקו בבנק כמה נכנס בפועל לפני שמסמנים «שולם» או מעדכנים יתרה.' },
+  { tag: AMBIGUOUS_TAG, label: '❔ לא ברור: שולם או נשאר', tone: 'warn',
+    title: 'הלקוח כתב ששילם והזכיר יתרה עם סכום, ולא ברור אם זה הסכום ששולם או הסכום שעדיין פתוח. לא ניחשנו, והסכום לא אושר ללקוח. בדקו בבנק כמה נכנס בפועל לפני שמסמנים «שולם» או מעדכנים יתרה.' },
   { tag: INSTALLMENTS_TAG, label: '🔢 כתב/ה כמה תשלומים נשארו', tone: 'info',
     title: 'הלקוח כתב שנשארו לו תשלומים — מספר תשלומים, לא סכום. במערכת לא רשום הסדר תשלומים, ולכן היתרה לא חושבה: בדקו מה סוכם איתו ועדכנו את היתרה.' },
   { tag: DETAIL_TAG, label: '✏️ תיקון פרט', tone: 'info',
