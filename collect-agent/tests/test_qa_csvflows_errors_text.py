@@ -111,3 +111,16 @@ def test_sent_out_unknown_customer_is_not_ok():
     bad = {"sent_out": {"customer": "אין כזו", "body": "x"}, "expect": {"ok": True}}
     fails, _ = run_flow({"id": "t", "steps": [{"csv": _ROW33, "expect": {"imported": 1}}, bad]})
     assert fails
+
+
+# גבי בדיקות 20.12 (סט #34): tags_has / tags_not בודקים את out["tags"] — בשני הכיוונים
+def test_tags_keys_registered():
+    assert {"tags_has", "tags_not"} <= _CHECKED
+
+
+def test_tags_has_and_not_both_directions():
+    amb = "שילמתי היום היתרה 300"   # מנהל 926/934: balance_ambiguous
+    assert _flow(amb, {"tags_has": ["balance_ambiguous"]}) == []
+    assert _flow(amb, {"tags_not": ["balance_ambiguous"]})
+    assert _flow("מה שלומכם", {"tags_has": ["balance_ambiguous"]})
+    assert _flow("מה שלומכם", {"tags_not": ["balance_ambiguous"]}) == []

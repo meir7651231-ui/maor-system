@@ -114,6 +114,9 @@ SEALED = {
     # משלים ל-#33 (נחתם מראש): PPPPPPPPPPPPPPP (שאלת תשלום בלי «האם») + n3/n4 (לא-סירוב ⇒ לא הסרה)
     "external-2026-12-17-qa33c-csvflows.jsonl": ("גבי בדיקות", "(this)",
                                                  "172c7b222556b5e4a331cd70c57ceb73c198087278b56a9c47a0f4f05d72e51d"),
+    # אימות מנהל 926–935: balance_ambiguous + צ׳יפ ❔ (כרטיס / API)
+    "external-2026-12-20-qa34-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                "78eaf78691ab1d9f64dd52aaa3f7c5470502661077ef87b9a9ad6bec6612e9f5"),
 }
 
 
