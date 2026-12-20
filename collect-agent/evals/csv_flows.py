@@ -41,7 +41,8 @@ _CHECKED = {"imported", "errors", "errors_min", "errors_has", "errors_not", "int
             "paused_until", "not_promise_paused", "ok", "no_live_reminder", "plan_status", "plans_of",
             "new_draft_body_has", "new_draft_body_not", "paused", "not_paused", "cards_opened_since", "dash",
             "status", "body_has", "body_not", "opted_out", "suppressed_phone", "anonymized", "not_anonymized",
-            "audit_has", "plan_status_cust", "audit_new_min", "contact_stopped", "contact_not_stopped"}
+            "audit_has", "plan_status_cust", "audit_new_min", "contact_stopped", "contact_not_stopped",
+            "tags_has", "tags_not"}
 
 
 @contextmanager
@@ -269,6 +270,14 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
                                  for x in out.get("errors", []))
             if "intent" in e and out.get("intent") != e["intent"]:
                 fails.append(f"{tag} intent {out.get('intent')}≠{e['intent']}")
+            # גבי בדיקות 20.12 (סט #34): תגי ההחלטה שמגיעים לכרטיס (out["tags"] של inbound / email_in)
+            got_tags = out.get("tags") or []
+            for t in e.get("tags_has", []):
+                if t not in got_tags:
+                    fails.append(f"{tag} חסר תג {t} (tags={got_tags})")
+            for t in e.get("tags_not", []):
+                if t in got_tags:
+                    fails.append(f"{tag} תג {t} (אסור; tags={got_tags})")
             if out.get("intent") in e.get("intent_not", []):
                 fails.append(f"{tag} intent {out.get('intent')} (אסור)")
             for txt in e.get("errors_has", []):
