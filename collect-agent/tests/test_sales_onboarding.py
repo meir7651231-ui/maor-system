@@ -104,3 +104,25 @@ def test_script_and_package_answer_the_onboarding_fears():
     assert ai in (ROOT / "team/sales.md").read_text(encoding="utf-8"), "H12: גם בטבלת ההתנגדויות של team/sales.md"
     brief = (SALES / "MEIR-5MIN.md").read_text(encoding="utf-8")
     assert "«ומה אם הלקוח כבר שילם?»" in brief and "«כמה זמן להתחיל?»" in brief
+
+
+def test_beta_kit_connection_checklist_matches_research_and_product():
+    """H1 + חיבורים a9fa8f7f: רשימת החיבור (beta-kit §2) — המסלול, הסוד, הכיסוי ושם השולח."""
+    kit = (ROOT / "team/beta-kit.md").read_text(encoding="utf-8")
+    sec = kit[kit.index("## 2. רשימת חיבור"):kit.index("\n## 3.")]
+    for must in ("Best ומעלה", "Advanced ומעלה", "מוצג פעם אחת", "ייבוא קובץ CSV",
+                 "«מתוך N חשבוניות פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר»", "טלפון קווי",
+                 "שם שולח ל-SMS", "מתחילים במייל"):
+        assert must in sec, must
+    nums = [int(r.split("|")[1]) for r in sec.splitlines() if re.match(r"^\| \d+ \|", r)]
+    assert nums == list(range(1, len(nums) + 1)), nums
+
+
+def test_h2_threshold_is_an_estimate_not_a_gate():
+    """H2: הסף (~13 פתוחות בחודש) נשאל ונרשם, מסומן «הערכה», ולא פוסל ולא מבטיח חיסכון."""
+    script = (SALES / "call-script.md").read_text(encoding="utf-8")
+    q = next(ln for ln in script.splitlines() if ln.startswith('2. "בערך כמה חשבוניות פתוחות'))
+    for must in ("כמה חדשות נפתחות בחודש", "הערכה, מחקר H2", "13", "לא פוסלים", "לא מבטיחים"):
+        assert must in q, must
+    plan = (ROOT / "team/sales.md").read_text(encoding="utf-8")
+    assert "סף כלכלי (הערכה, מחקר H2" in plan and "ולא נפסל" in plan
