@@ -54,6 +54,7 @@ from .policy import (
     SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
     SEND_CUT_SHORT_REFUSED_HE,
+    SOFT_NO_CONTACT,
     TZ,
     Policy,
     amount_outlier,
@@ -6855,11 +6856,23 @@ class CollectService:
         ההסרה (כתובת משותפת, טיוטות ממתינות) — סופי, כמו כל הסרה."""
         if not self.db.one("SELECT 1 FROM customers WHERE id=?", (customer_id,)):
             raise KeyError(customer_id)
-        self._opt_out(customer_id, "owner", actor)
-        if self._table_exists("drafts"):   # הכרטיס שממנו בעל העסק הסיר — נסגר (הוא זה שפעל, אין צורך בהודעה)
+        soft = (self.db.one("SELECT paused_reason FROM customers WHERE id=?", (customer_id,))["paused_reason"]
+                or "").split(":", 1)[0] == SOFT_NO_CONTACT
+        # הכרטיס שממנו בעל העסק הסיר — נסגר (הוא זה שפעל, אין צורך בהודעה).
+        # משפט 20.12 N-1 (Grok): הסגירה רצה **אחרי** `_opt_out`, שכבר עצר את הטיוטה הממתינה עם הודעת
+        # `draft_stopped_opt_out` («הלקוח ביקש הסרה… פנו ללקוח אישית») — הודעה מטעה על פעולה של בעל העסק עצמו.
+        # עכשיו לפני: טיוטה שלא אושרה נסגרת בשקט; תשובה **שאושרה** ונעצרת — עדיין מודיעה (מידע אמיתי).
+        if self._table_exists("drafts"):
             self.db.x("UPDATE drafts SET status='superseded', decided_by=? WHERE customer_id=? AND "
                       "status IN ('needs_owner','pending_approval')", (f"{actor}:opt_out", customer_id))
-        self.audit(actor, "owner_opt_out", {"customer": customer_id})
+        self._opt_out(customer_id, "owner", actor)
+        closed = 0
+        if soft:
+            # N-1: ההודעה הנכנסת «אל תפנו אליי» נשארה `needs_owner` ב-/owner/inbox גם אחרי ההסרה ממנה.
+            # רק כשהלקוח/ה בהשהיית soft_no_contact (זה הכרטיס עם כפתור «⛔ הסרה»); הודעה רגילה לא נסגרת.
+            closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND direction='in' "
+                                    "AND needs_owner=1", (customer_id,))
+        self.audit(actor, "owner_opt_out", {"customer": customer_id, **({"closed_cards": closed} if closed else {})})
         return dict(self.db.one("SELECT id, opted_out FROM customers WHERE id=?", (customer_id,)))
 
     def restore_hold(self) -> dict | None:
