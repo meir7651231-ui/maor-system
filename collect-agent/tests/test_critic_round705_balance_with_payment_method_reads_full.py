@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXX: אמצעי-תשלום ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["I paid the remaining balance via Bit: 300",
                                   "I paid the remaining balance by transfer: 300",
                                   "I paid the remaining balance with my card: 300", "שילמתי בביט את היתרה, 300",
@@ -40,7 +39,6 @@ def test_control_whole_balance_full():
     assert "partial" not in _d("I paid the whole balance last week: 300").tags
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXX: מקצה לקצה")
 def test_end_to_end_bit(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי בביט את היתרה, 300")

@@ -4271,15 +4271,40 @@ _HE_TIME_932 = (
     r"|(?:ב-?\s*)?יום\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)|ב(?:שבת|מוצ\"ש|מוצאי\s+שבת)"
     r"|ב-?\s*\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?![\d])"
     r"|ב(?:בוקר|צהריים|ערב|לילה))(?![\w])")
+# מנהל 933 (מבקר 705 · XXXXXXXXXXXXXXXXX 🟠, שארית 932 (ב)): אמצעי-התשלום בתוך המשפט — «I paid the remaining balance
+# via Bit / by transfer / with my card: 300», «שילמתי בביט / בהעברה את היתרה, 300», «שילמתי את היתרה בביט, 300» ⇒
+# הסכום נעלם ונרשם 1,200 מלא. עכשיו «איך שולם» מותר בדיוק איפה ש-«מתי שולם» מותר (בין הפועל למושא, בין המושא למפריד),
+# ועד שני מאפיינים ברצף («אתמול בביט», «via Bit yesterday»). כלל ולא רשימה למילות-היחס שאין להן קריאה אחרת —
+# «by / via / through / using <עד 3 מילים>», «דרך / באמצעות <עד 2 מילים>»; ל-«with / in / from», «ב-», «עם» (שיש להן
+# קריאות אחרות: «in full», «בחשבונית») — רק אמצעי תשלום מוכר. מילות המושא («the / whole / balance», «את / כל / היתרה»)
+# לא נבלעות במאפיין ⇒ «by transfer the whole balance: 300» ו-«את כל היתרה בביט, 300» נשארים מלא (928 (ד)).
+_EN_OBJ_WORD_933 = r"(?:the|my|that|this|whole|entire|full|all|total|rest|remainder|balance|remaining|outstanding|amount|sum|debt|of|and|but|not|only|just)"
+_EN_METHOD_NOUN_933 = (r"(?:bit|pay\s?box|paypal|cash|che(?:ck|que)|(?:credit|debit)(?:\s+card)?|card|(?:(?:bank|wire)\s+)?transfer|wire"
+                       r"|apple\s+pay|google\s+pay|standing\s+order|direct\s+debit|app)")
+_EN_METHOD_933 = (
+    r"(?:(?:by|via|through|using)\s+(?!" + _EN_OBJ_WORD_933 + r"(?![\w]))[a-z][a-z'’-]*"
+    r"(?:\s+(?!" + _EN_OBJ_WORD_933 + r"(?![\w]))[a-z][a-z'’-]*){0,2}"
+    r"|(?:by|via|through|using|with|in|from)\s+(?:(?:my|the|a|an|our)\s+)?" + _EN_METHOD_NOUN_933 + r")(?![\w])")
+_HE_OBJ_WORD_933 = r"(?:את|כל|ה?יתרה|יתרת|ה?שאר|ה?חוב|ה?סכום|של|רק|לא|אבל|ועוד|עוד)"
+_HE_METHOD_NOUN_933 = (r"(?:ביט|פיי\s?בוקס|פייפאל|העבר[הת](?:\s+(?:בנקאית|זהב))?|מזומן|צ['׳’]?ק|שיק|המחאה|אשראי|כרטיס(?:\s+ה?אשראי)?"
+                       r"|אפליקציה|אפל\s+פיי|גוגל\s+פיי|הוראת\s+קבע|בנק|bit|paybox|paypal)")
+_HE_METHOD_933 = (
+    r"(?:(?:דרך|באמצעות)\s+(?!" + _HE_OBJ_WORD_933 + r"(?![\w]))[א-ת][א-ת\"'׳’-]*"
+    r"(?:\s+(?!" + _HE_OBJ_WORD_933 + r"(?![\w]))[א-ת][א-ת\"'׳’-]*)?"
+    r"|(?:ב-?\s?|עם\s+|דרך\s+|באמצעות\s+)ה?" + _HE_METHOD_NOUN_933 + r")(?![\w])")
+_EN_QUAL_933 = r"(?:" + _EN_TIME_932 + r"|" + _EN_METHOD_933 + r")"
+_HE_QUAL_933 = r"(?:" + _HE_TIME_932 + r"|" + _HE_METHOD_933 + r")"
+_EN_QUALS_933 = r"(?:\s+" + _EN_QUAL_933 + r"){0,2}"
+_HE_QUALS_933 = r"(?:\s+" + _HE_QUAL_933 + r"){0,2}"
 _PAID_REMAINING_904_RX = _c(
     r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|סגרתי|סגרנו)|\b(?:paid|payed|transferred|wired|deposited|sent|settled))"
-    r"\s+(?:(?:לכם|לך|כבר|גם|" + _HE_TIME_932 + r"|you|u|already|just|also|now|off)\s+)*"
+    r"\s+(?:(?:לכם|לך|כבר|גם|" + _HE_QUAL_933 + r"|" + _EN_METHOD_933 + r"|you|u|already|just|also|now|off)\s+)*"
     # תואר-זמן באנגלית רק לפני מושא מפורש («today the remaining 300» / «today the balance of 300»); «paid yesterday
     # balance: 300» נשאר יתרה שנשארה (924)
-    r"(?:(?:" + _EN_TIME_932 + r"\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*|\s+))?"
+    r"(?:(?:" + _EN_TIME_932 + r"\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|" + _EN_QUALS_933 + r"\s*[,:\-–—(]\s*|\s+))?"
     r"|(?:" + _EN_TIME_932 + r"\s+)?(?:the\s+)?(?:rest|remainder|balance)\s*of\s+(?:the\s+)?"
-    r"|(?:the\s+)?(?:rest|remainder|balance)" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*"
-    r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|(?:\s+" + _HE_TIME_932 + r")?\s*[,:\-–—(]\s*|\s+)"
+    r"|(?:the\s+)?(?:rest|remainder|balance)" + _EN_QUALS_933 + r"\s*[,:\-–—(]\s*"
+    r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|" + _HE_QUALS_933 + r"\s*[,:\-–—(]\s*|\s+)"
     r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 
