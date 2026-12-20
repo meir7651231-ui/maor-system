@@ -244,7 +244,10 @@ def test_onboarding_friction_research():
     assert "תקציר, לא אומת" in doc and "לא נבדק" in doc, "חסר סימון של מה שלא אומת"
     # הפערים מבוססים על הקוד: הטקסט שמצוטט באמת שם
     signup = (ROOT / "web" / "src" / "pages" / "Signup.tsx").read_text(encoding="utf-8")
-    assert "בשלב הבא תדביק/י מפתח API" in signup, "G1 טופל? לעדכן את המסמך"
+    # G1 טופל (גבי עיצוב 20.12, H10 R1): הנוסח השגוי ירד; המסמך מתעד את היישום
+    copy = (ROOT / "web" / "src" / "lib" / "connectCopy.ts").read_text(encoding="utf-8")
+    assert "בשלב הבא תדביק/י מפתח API" not in signup + copy and "אחרי ההרשמה, בהגדרות" in copy
+    assert "יושם בעיצוב 20.12" in doc
     assert "EZcount בבדיקה מול הספק" in (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8"), \
         "G4 טופל? לעדכן את המסמך"
     # R7 נשען על הקוד: רענון לפני שליחה, ושישי 08–12

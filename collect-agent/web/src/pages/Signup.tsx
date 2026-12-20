@@ -3,8 +3,10 @@ import { Logo } from '../components/Logo.tsx';
 import { Button, Field, inputCls } from '../components/ui.tsx';
 import { isIlMobile } from '../lib/format.ts';
 import { go } from '../router.ts';
+import { CSV_ROUTE, KEY_GUIDE, KEY_GUIDE_TITLE, KEY_WHEN, SAFETY_LINE } from '../lib/connectCopy.ts';
 
 const STEPS = ['פרטים', 'חיבור חשבוניות', 'ערוצים'];
+
 
 export function Signup() {
   const [s, setS] = useState(0);
@@ -49,7 +51,18 @@ export function Signup() {
                   <span className="font-bold">{t}</span><span className="ms-auto text-xs text-ink-500">{tag}</span>
                 </label>
               ))}
-              <div className="rounded-xl bg-ink-50 p-3 text-sm text-ink-700">🔒 בשלב הבא תדביק/י מפתח API לקריאה בלבד. גבי לא יוצר ולא משנה מסמכים.</div>
+              {/* גבי עיצוב 20.12 (מחקר H10 — R1/R2/R3/R7, team/research-onboarding-friction.md §4): הנוסח הישן («בשלב הבא» + הדבקת מפתח)
+                  היה שגוי (השלב הבא = ערוצים, G1) · אין הדרכה איפה יוצרים מפתח ושהסוד מוצג פעם אחת (G2) · אין מסלול CSV
+                  למי שבלי Best (R3) · ההגנות שכבר קיימות לא נאמרו (R7). נוסח כן: קליטת המפתח מהמסך עוד לא זמינה בבטא. */}
+              <div className="rounded-xl bg-ink-50 p-3 text-sm text-ink-700" data-testid="gi-key-when">{KEY_WHEN}</div>
+              {f.gi === 'greeninvoice' && (
+                <details className="rounded-xl border border-ink-200 p-3 text-sm text-ink-700" data-testid="gi-key-guide">
+                  <summary className="min-h-11 flex items-center cursor-pointer font-bold text-ink-900">{KEY_GUIDE_TITLE}</summary>
+                  <ol className="mt-2 list-decimal ps-5 space-y-1.5">{KEY_GUIDE.map(t => <li key={t}>{t}</li>)}</ol>
+                </details>
+              )}
+              <div className="rounded-xl border border-ink-200 p-3 text-sm text-ink-700" data-testid="gi-csv-route">{CSV_ROUTE}</div>
+              <div className="rounded-xl bg-brand-50 p-3 text-sm text-ink-700" data-testid="gi-safety">{SAFETY_LINE}</div>
               {/* הכרעת מאיר 6.11: זמינות ה-API לפי מסלול היא הערכה לא מאומתת — נוסח מחייב עד אימות רשמי */}
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-ink-700" data-testid="gi-plan-note">ℹ️ ייתכן שנדרש מסלול Best ומעלה ב-morning; יש לאמת מול הספק.</div>
               <div className="flex gap-2"><Button variant="ghost" onClick={() => setS(0)}>חזרה</Button><Button className="flex-1" onClick={() => setS(2)}>המשך</Button></div>
