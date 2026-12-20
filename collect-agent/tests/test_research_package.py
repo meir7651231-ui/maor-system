@@ -250,7 +250,7 @@ def test_onboarding_friction_research():
     assert "יושם בעיצוב 20.12" in doc
     # G4 (שיווק, 20.12): הדף והמסמך מסונכרנים — טופל בדף ⇔ מסומן ✅ במסמך
     landing = (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8")
-    assert ("EZcount: בבדיקה מול הספק, ובינתיים בייבוא קובץ CSV" in landing) == ("G4 ✅" in doc), \
+    assert ("EZcount: דרך ייבוא קובץ CSV" in landing) == ("G4 ✅" in doc), \
         "G4: הדף והמסמך לא מסונכרנים — לעדכן את המסמך"
     # R7 נשען על הקוד: רענון לפני שליחה, ושישי 08–12
     service = (ROOT / "app" / "service.py").read_text(encoding="utf-8")

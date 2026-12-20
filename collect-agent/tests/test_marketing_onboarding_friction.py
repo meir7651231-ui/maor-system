@@ -6,7 +6,8 @@
   • iCount — ה-API לא כלול במסלול Express. morning — Best ומעלה, והמפתח הסודי מוצג פעם אחת.
   • «בערך 10 דקות» — בלי אימות שם השולח ל-SMS (וידאו + תעודה מזהה, זמן לא מפורסם) זו הבטחה שלא תתקיים.
 נועל: שני דפי הנחיתה, מייל הניסיון של יום 0 וערכת הבטא אומרים את זה; ו«10 דקות» לא מופיע בלי ההסתייגות.
-(«EZcount בבדיקה מול הספק» נשאר כל עוד זה הנוסח במוצר — `web/src/lib/settings.ts`, נעול ב-test_marketing_sources.)
+(20.12, מקשר: גם «EZcount בבדיקה» לא כן — §2.7 «נשלל סופית» ⇒ «דרך ייבוא קובץ CSV».
+התווית במוצר, `settings.ts`, אצל העיצוב.)
 """
 import re
 from pathlib import Path
@@ -26,7 +27,7 @@ def _faq(rel):
 def test_sources_answer_matches_the_market(rel):
     faq = _faq(rel)
     assert "רווחית: ה-API אצלם הוא תוסף בתשלום, ולכן אפשר גם לייבא קובץ" in faq
-    assert "EZcount: בבדיקה מול הספק, ובינתיים בייבוא קובץ CSV" in faq
+    assert "EZcount: דרך ייבוא קובץ CSV (אין להם API לקריאת חשבוניות)" in faq
     assert "ב-iCount ה-API לא כלול במסלול Express" in faq
     assert "ייתכן שנדרש מסלול Best ומעלה ב-morning; יש לאמת מול הספק" in faq   # נוסח מאיר
     assert "iCount ורווחית; EZcount" not in faq, "הנוסח הישן הציג את רווחית כאילו API בלי תנאי"
@@ -37,7 +38,7 @@ def test_day0_email_and_beta_welcome_guide_the_key_and_csv():
     day0 = mail[mail.index("## 1 · יום 0"):mail.index("## 2 · ")]
     for phrase in ("אזור אישי ← כלים למפתחים ← מפתחות API", "המפתח הסודי מוצג פעם אחת בלבד",
                    "הכנסות ← חיובים פתוחים ← הורדת דוח חייבים", "ברווחית ה-API הוא תוסף בתשלום אצלם",
-                   "EZcount בבדיקה מול הספק, ובינתיים בייבוא קובץ"):
+                   "ב-EZcount דרך ייבוא קובץ, כי אין להם API לקריאת חשבוניות"):
         assert phrase in day0, phrase
     kit = (ROOT / "team/beta-kit.md").read_text(encoding="utf-8")
     assert "ברווחית ה-API הוא תוסף בתשלום אצלם" in kit and "המפתח הסודי מוצג פעם אחת בלבד" in kit
@@ -59,3 +60,22 @@ def test_research_sources_still_say_so():
     research = (ROOT / "team/research-onboarding-friction.md").read_text(encoding="utf-8")
     assert "₪199" in market and "נשלל סופית" in market and "Express" in market
     assert "מוצג פעם אחת בלבד" in research and "חיובים פתוחים" in research and "R8." in research
+
+
+MARKETING_TEXTS = [*(ROOT / "marketing").glob("*.md"), *(ROOT / "marketing/seo").glob("*.md"),
+                   ROOT / "marketing/landing/index.html", *(ROOT / "marketing/landing/for").glob("*.html"),
+                   ROOT / "marketing/faq/index.html", ROOT / "marketing/library/index.html",
+                   ROOT / "web/src/pages/Landing.tsx", ROOT / "team/messaging.md", ROOT / "team/beta-kit.md",
+                   *(ROOT / "sales").glob("*.md")]
+
+
+@pytest.mark.parametrize("p", MARKETING_TEXTS, ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_ezcount_is_never_presented_as_pending_or_api(p):
+    """§2.7: ה-API של EZcount «נשלל סופית — רק הפקה». «בבדיקה מול הספק» מרמז שיבוא חיבור ⇒ אסור בשיווק;
+    אזכור בהקשר חיבור מגיע עם «קובץ»."""
+    t = p.read_text(encoding="utf-8")
+    for m in re.finditer(r"EZcount", t):
+        ctx = t[max(0, m.start() - 60): m.end() + 80]
+        assert "בבדיקה" not in ctx, f"{p.name}: «בבדיקה» ליד EZcount — {ctx}"
+        if re.search(r"API|מתחבר|חיבור|עובד עם|מערכות חשבוניות", ctx):   # הקשר של חיבור (לא השוואת מתחרים)
+            assert "קובץ" in ctx or "CSV" in ctx, f"{p.name}: EZcount בהקשר חיבור בלי «קובץ» — {ctx}"
