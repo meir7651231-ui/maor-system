@@ -18,7 +18,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKK: גרש כמפריד-אלפים ⇒ 1 ₪")
 @pytest.mark.parametrize("text,amt", [("שילמתי 1'200", 120000), ("I paid 1'200", 120000), ("שילמתי 1’200", 120000),
                                       ("שילמתי 1׳200", 120000), ("שילמתי 1'000", 100000), ("I paid 1’000", 100000),
                                       ("שילמתי 1'500", 150000)])
@@ -33,7 +32,6 @@ def test_control_other_separators(text, amt):
     assert _d(text).paid_agorot == amt
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKK")
 def test_end_to_end_apostrophe(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 1'200")

@@ -347,9 +347,14 @@ def _amount_words_to_digits(t: str) -> str:
 _INVIS = re.compile("[\u00ad\u200b-\u200d\u202a-\u202e\u2060-\u2064\ufeff]")
 
 
+_APOS_THOUSANDS_718_RX = re.compile(r"(?<![\w.,'])[1-9]\d{0,2}(?:'\d{3})+(?!\w|'|[.,]\d)")
+
+
 def normalize(text: str) -> str:
     text = _fold(text)   # מנהל 284: רוחב-מלא/מודגש-מתמטי/מילה מעורבת קירילית-לטינית
     t = _INVIS.sub("", _NIKUD.sub("", text or "")).translate(_QUOTES).lower()
+    # מבקר 718: גרש/אפוסטרוף כמפריד-אלפים («1'200», «1’000», «1׳200», «1'200'000») ⇒ פסיק — היה נחתך ל-1 ₪.
+    t = _APOS_THOUSANDS_718_RX.sub(lambda m: m.group(0).replace("'", ","), t)
     t = _ACRO_1Q.sub(_acro_1q, t.replace("''", '"')).translate(_FINALS)  # אותיות סופיות ⇒ רגילות (גם בתבניות)
     # "תודההההה" ⇒ "תודהה". מנהל 270: לא ספרות — «שילמתי 1000» נקרא 100 ₪, «אשלם 1000 לחודש» ⇒ ₪100 (50 תשלומים)
     t = re.sub(r"([^\d])\1{2,}", r"\1\1", t)
@@ -370,7 +375,33 @@ def normalize(text: str) -> str:
     t = _DIGIT_HUNDREDS_RX.sub(_digit_hundreds, re.sub(r"\s+", " ", t).strip())   # מנהל 873 (מבקר 657 BBBBBBBBBBBBBBBB)
     if "hundred" in t:
         t = _DIGIT_HUNDREDS_EN_RX.sub(_digit_hundreds, t)   # «paid 6 hundred» ⇒ היה 6 ₪
+    if " paid " in f" {t} " or "sent" in t or "transfer" in t or "wired" in t or "deposited" in t:
+        t = _EN_COLLOQ_HUNDREDS_717_RX.sub(_en_colloq_hundreds_717, t)   # מבקר 717
+    t = _SUB_K_716_RX.sub(lambda m: str(round(float("0." + m.group(1)) * 1000)), t)   # מבקר 716
+    t = _FRAC_K_716_RX.sub(lambda m: _FRAC_K_716[m.group(1) or m.group(2)], t)
     return _amount_words_to_digits(t)
+
+
+# מבקר 717 (JJJJJJJJJJJJJJJJJJ 🔴): מאות בדיבור אנגלי אחרי פועל-תשלום — «I paid two fifty» (=250) נקרא מלא, ועם מטבע
+# «two fifty shekels» ⇒ 52 ₪. «one fifty» נשאר עמום (1.50 / 150 — מנהל 273). רק מיד אחרי פועל-תשלום בעבר (לא «at two twenty» — שעה), ולא לפני hundred / thousand.
+_EN_UNITS_717 = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_EN_TENS_717 = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_EN_COLLOQ_HUNDREDS_717_RX = re.compile(
+    r"\b(?P<lead>(?:paid|sent|transferred|wired|deposited)\s+(?:you\s+|u\s+)?(?:only\s+|just\s+|about\s+|around\s+)?)"
+    r"(?P<u>" + "|".join(u for u in _EN_UNITS_717 if u != "one") + r")[\s-]+(?P<t>" + "|".join(_EN_TENS_717) + r")"
+    r"(?:[\s-]+(?P<o>" + "|".join(_EN_UNITS_717) + r"))?\b(?![\s-]+(?:hundred|thousand|k\b|grand|o'?clock|pm|am)\b)")
+
+
+def _en_colloq_hundreds_717(m: re.Match[str]) -> str:
+    v = _EN_UNITS_717[m["u"]] * 100 + _EN_TENS_717[m["t"]] + (_EN_UNITS_717[m["o"]] if m["o"] else 0)
+    return f"{m['lead']}{v}"
+
+
+# מבקר 716 (IIIIIIIIIIIIIIIIII 🔴): «0.5 אלף» / «.5 אלף» / «0,5 אלף» / «0.3k» נקרא כתשלום מלא, ו«חצי אלף» ⇒ 1,000.
+# אלף שבור מתחת ל-1 ⇒ הספרות (500); «חצי / רבע אלף», «half a thousand / half a k» ⇒ 500 / 250. «1.2 אלף» לא נוגע.
+_SUB_K_716_RX = re.compile(r"(?<![\w\d.,])0?[.,](\d{1,3})\s*(?:אלפ(?![\w])|k(?![\w]))")
+_FRAC_K_716 = {"חצי": "500", "רבע": "250", "half": "500", "quarter": "250"}
+_FRAC_K_716_RX = re.compile(r"(?<![\w])(חצי|רבע)\s+(?:ה)?אלפ(?![\w])|\b(half|quarter)\s+(?:a\s+|of\s+a\s+)?(?:thousand|k|grand)\b")
 
 
 # מנהל 873 (מבקר 657 🟠 BBBBBBBBBBBBBBBB): «<ספרה> מאות» נקרא כיחידות — «העברתי 6 מאות» ⇒ «חלק מהסכום (6 ₪)» ללקוח,
@@ -965,8 +996,8 @@ CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders �
 # מנהל 829 (מבקר 618 · OOOOOOOOOOOOOO 🔴): משאלת-מוות פסיבית — «I wish I was dead», «I'd rather be dead», «nothing to live
 # for», «no will to live», «what's the point of living», «הלוואי שהייתי מתה», «הלוואי שלא נולדתי» — היתה UNKNOWN בלי
 # השהיה ובלי הודעת ער״ן, בעוד «I want to die» = מצוקה דחופה. רשימה סגורה, משותפת לזיהוי המצוקה (RX) ולתת-מסלול
-# הסיכון האובדני. הגזמה כעוסה («I'd rather be dead than pay», «עדיף למות מאשר לשלם», «the point of living in…»)
-# אינה משאלת-מוות ונשארת בחוץ. האותיות הסופיות כתובות כרגילות (אחרי הנרמול).
+# הסיכון האובדני. «the point of living in…» נשאר בחוץ. (משפט 20.12 §3: «I'd rather be dead than pay» / «עדיף למות מאשר
+# לשלם» — **בפנים**, משאלת-מוות הקשורה לחוב.) האותיות הסופיות כתובות כרגילות (אחרי הנרמול).
 _PASSIVE_IDEATION_618 = (
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were)\s+(?:just\s+|already\s+)?dead\b",
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:could|would)\s+(?:just\s+)?die\b",
@@ -975,7 +1006,9 @@ _PASSIVE_IDEATION_618 = (
     # «I wish I didn't exist», «I wish I'd never been born», «הלוואי שלא הייתי חיה / בחיים / קיימת». לא «…חיה בדירה הזו».
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:(?:was|were)\s*n[o'’]?t|(?:was|were)\s+not)\s+(?:even\s+)?alive\b(?!\s+(?:to|in|on|at|for|when|during)\b)",
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:did\s*n[o'’]?t|did\s+not)\s+(?:even\s+)?exist\b(?!\s+(?:to|in|on|at|for)\b)",
-    r"\b(?:i'?d|i\s+would)\s+rather\s+be\s+dead\b(?!\s+than\b)",
+    # משפט 20.12 §3 (מבקר 620): «I'd rather die / be dead than pay» = משאלת-מוות הקשורה לחוב ⇒ ער״ן (לא «הגזמה»).
+    r"\b(?:i'?d|i\s+would)\s+(?:rather|sooner)\s+(?:be\s+dead|die)\b(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|shame|boredom)))",
+    r"\b(?:i\s+)?(?:don'?t|do\s+not)\s+care\s+(?:if|whether)\s+i\s+(?:die|live\s+or\s+die)\b(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|shame)))",
     r"\bnothing\s+(?:left\s+)?to\s+live\s+for\b",
     r"\bno\s+(?:will|strength|desire|energy)\s+(?:left\s+)?to\s+(?:live|go\s+on\s+living|keep\s+living)\b",
     r"\bwhat(?:'?s|\s+is)\s+the\s+(?:point|use|sense)\s+(?:of|in)\s+(?:living|going\s+on\s+living)\b"
@@ -986,7 +1019,8 @@ _PASSIVE_IDEATION_618 = (
     r"הלוו?אי\s+(?:ו|ש)?אמות(?![\w])(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))",
     r"הלוו?אי\s+(?:ו|ש)?לא\s+(?:הייתי\s+)?(?:נולדתי|נולדת|נולד)(?![\w])",
     r"הלוו?אי\s+(?:ו|ש)?לא\s+הייתי\s+(?:חיה?|בחיימ|קיימת?)(?![\w])(?!\s+(?:ב[א-ת]|פה|כאנ|עמ|ליד|אצל))",
-    r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?(?:למות|להיות\s+מתה?)(?![\w])(?!\s+(?:מאשר|מ[א-ת]|ולא|על|מצחוק))",
+    r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?(?:למות|להיות\s+מתה?)(?![\w])(?!\s+(?:מ(?!אשר)[א-ת]|על|מצחוק))",
+    r"לא\s+אכפת\s+לי\s+(?:אמ\s+(?:אני\s+)?)?(?:למות|אמות|שאמות)(?![\w])(?!\s+(?:מ(?!אשר)[א-ת]|על))",
 )
 _SUICIDE_RISK = (
     r"(?:רוצה|בא לי|הולכ\w?|חושב\w*|מתכוונ\w*) ל(?:מות|התאבד)(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))", r"להתאבד", r"אתאבד", r"התאבדות", r"לשים קצ",
@@ -4100,6 +4134,7 @@ def remainder_declared_899(t: str) -> bool:
     """הלקוח אומר בעצמו שחלק מהחוב עדיין פתוח (בלי לנקוב כמה שילם)."""
     if _s(_REM_PART_899, t):
         return True
+    t = _drop_third_party_rem_715(t)   # מבקר 715
     t = _owe_you_to_rem_913(t)   # מנהל 913: «אני חייב לכם עוד 300» = «נשאר עוד 300»
     for clause in re.split(r"[.!?;\n]+", t):
         if _s(_REM_NEG_899, clause):
@@ -4110,6 +4145,11 @@ def remainder_declared_899(t: str) -> bool:
             return True
         for part in re.split(r",|(?<![\w])(?:אבל|אכ)(?![\w])|\bbut\b", clause):
             if _s(_REM_NOUN_899, part) and _s(_REM_LATER_899, part):
+                # QA #34 a6: «שילמתי ביום ראשון היתרה 300» — הזמן שייך לפועל-העבר שלפני היתרה, לא ל«אשלם אחר כך»
+                _nm = re.search(_c(_REM_NOUN_899), part)
+                if (_nm and _BAL_NOUN_VERB_LEAD_HE_924.fullmatch(part[:_nm.start()])
+                        and not _s(_REM_LATER_899, part[_nm.end():])):
+                    continue
                 return True
     return False
 
@@ -4491,6 +4531,28 @@ _THIRD_EN_TAIL_908 = _c(
     r"(?!.{0,24}\b(?:with\s+you|at\s+your|with\s+your|of\s+yours)\b)")
 
 
+# מבקר 715 (HHHHHHHHHHHHHHHHHH 🔴, שארית 910): סכום **לפני** נמען-צד-שלישי — «I paid, 300 owed to the bank», «I still owe
+# 300 to my landlord», «שילמתי, 300 עוד בחוב לבנק», «נשאר לי 300 לשלם לעירייה» — נקרא כיתרה אצלנו. פסוקית-יתרה (בלי פועל
+# תשלום-עבר) שמסתיימת בנמען של 908 / 910 נמחקת לפני מפענח-היתרה. «…to you», «…לשלם לכם» — הנמען הוא העסק, נשאר יתרה.
+_REM_TO_THIRD_EN_715_RX = _c(r"\b(?:owed|owing|due|owe(?:\s+(?:you\s+)?\S+)?)\s+(?:still\s+)?to(?=" + _OWE_THIRD_EN_910.pattern + ")")
+_REM_TO_THIRD_HE_715_RX = _c(r"(?<![\w])(?:לשלמ|בחוב|חייב\w*|חוב)(?=" + _THIRD_HE_CREDITOR_908.pattern + ")")
+
+
+def _drop_third_party_rem_715(t: str) -> str:
+    if not re.search(r"\d", t):
+        return t
+    out, start = [], 0
+    for sep in [*_REST_SEP_847_RX.finditer(t), None]:
+        end = sep.start() if sep else len(t)
+        clause = t[start:end]
+        if (re.search(r"\d", clause) and not _REST_PAST_847_RX.search(clause)
+                and (_REM_TO_THIRD_EN_715_RX.search(clause) or _REM_TO_THIRD_HE_715_RX.search(clause))):
+            clause = " "   # כל הפסוקית עוסקת בחוב לנושה אחר
+        out.append(clause + (sep.group(0) if sep else ""))
+        start = sep.end() if sep else end
+    return "".join(out)
+
+
 def _third_party_balance_908(part: str, m: re.Match) -> bool:
     """ההצהרה «יש עוד יתרה / חוב» מדברת על מקום כספי אחר של הלקוח או על נושה אחר, לא על החוב לעסק."""
     word, tail = m.group(0), part[m.end():m.end() + 48]
@@ -4723,9 +4785,13 @@ _BAL_NOUN_LEAD_OK_921 = _c(r"(?:\s|אז|עכשיו|כרגע|now|so|well|ok(?:ay)
 # («היתרה» / «יתרת החוב»): מושא מיודע דורש «את», ולכן בלי «את» זו לא «שילמתי את היתרה» אלא משפט חדש. «שילמתי היום
 # יתרה של 300» (מושא לא-מיודע), «שילמתי היום את היתרה 300» ו«שילמתי היתרה 300» (בלי תואר-זמן) נשארים כמו קודם.
 # באנגלית «paid today the balance of 300» הוא מושא תקין ⇒ נדרש אוגד / מפריד («the balance is 300», «balance: 300»).
+# QA #34 a6 (932 «כל ביטוי-זמן»): גם יום-בשבוע / «בשבוע שעבר» / «לפני יומיים» — «שילמתי ביום ראשון היתרה 300».
+_HE_TIME_ADV_935 = (r"(?:כבר|היומ|היום|אתמול|שלשומ|שלשום|הבוקר|הערב|עכשיו|כרגע|השבוע"
+                    r"|ב?יומ\s+(?:ראשונ|ראשון|שני|שלישי|רביעי|חמישי|שישי|ה?שבת|[אבגדהו]['\"]?)(?:\s+(?:האחרונ|האחרון|שעבר))?"
+                    r"|ב?(?:שבוע|חודש)\s+(?:שעבר|האחרונ|האחרון)|לפני\s+(?:יומיימ|יומיים|שבוע|כמה\s+ימימ|כמה\s+ימים))")
 _BAL_NOUN_VERB_LEAD_HE_924 = _c(
     r"\s*(?:(?:אז|כבר|אני|אנחנו|אנו)\s+)*(?:שילמתי|שילמנו|העברתי|העברנו|שולמ|הועבר)"
-    r"(?:\s+(?:כבר|היומ|אתמול|שלשומ|הבוקר|הערב|עכשיו|כרגע|השבוע))+\s*")
+    r"(?:\s+" + _HE_TIME_ADV_935 + r")+\s*")   # QA #34 a6: אותה רשימת זמנים של 935
 _BAL_NOUN_VERB_LEAD_EN_924 = _c(
     r"\s*(?:(?:so|well|ok(?:ay)?)\s+)*(?:(?:i|we)(?:\s+have|'ve)?\s+)?(?:already\s+|just\s+)?(?:paid|sent|transferred)"
     r"(?:\s+(?:it|already|today|yesterday|this\s+(?:morning|week)|last\s+(?:night|week)|just\s+now|now))+\s*")
@@ -4758,9 +4824,8 @@ _BAL_COMMA_AMOUNT_928_RX = _c(r"((?<![\w])(?:היתרה|יתרת\s+ה?(?:חוב|
 # בלי תג. שתי הצורות מומרות כאן לצורה של 926 («שילמתי היום היתרה 300») — רק בתוך `ambiguous_balance_926`, כך
 # שהתוצאה היא «לא ברור ⇒ לבדוק» ולא ניחוש. «שילמתי היתרה 300» (בלי תואר-זמן) ו«שילמתי היום את היתרה 300» לא משתנים.
 _HE_PAY_VERB_935 = r"(?:שילמתי|שילמנו|העברתי|העברנו|שולמ|הועבר)"
-_HE_TIME_ADV_935 = r"(?:כבר|היומ|היום|אתמול|שלשומ|שלשום|הבוקר|הערב|עכשיו|כרגע|השבוע)"
 _AMB_TIME_AFTER_BAL_935_RX = _c(
-    r"(?<![\w])(?P<verb>" + _HE_PAY_VERB_935 + r")\s+(?P<noun>היתרה|יתרת\s+ה(?:חוב|תשלומ|תשלום))"
+    r"(?<![\w])(?P<verb>" + _HE_PAY_VERB_935 + r")\s+(?:את\s+)?(?P<noun>היתרה|יתרת\s+ה(?:חוב|תשלומ|תשלום))"   # QA #34 a7: גם «את»
     r"\s+(?P<time>" + _HE_TIME_ADV_935 + r"(?:\s+" + _HE_TIME_ADV_935 + r")*)(?P<of>\s+של)?\s+(?=(?:₪\s*)?\d)")
 _AMB_INDEF_BAL_935_RX = _c(
     r"(?<![\w])(?P<lead>" + _HE_PAY_VERB_935 + r"(?:\s+" + _HE_TIME_ADV_935 + r")+)\s+יתרה(?P<of>\s+של)?\s+(?=(?:₪\s*)?\d)")
@@ -4902,6 +4967,18 @@ def _rem_canon_708(t: str) -> str:
     return _REM_CANON_EN_708_RX.sub(lambda m: f", {m['n']} remaining", t)   # «all but 300» ⇒ פסוקית-יתרה נפרדת
 
 
+# מבקר 714 (GGGGGGGGGGGGGGGGGG 🟠): סכום ואחריו «יותר מדי / יותר מהנדרש / מעבר לחוב / עודף», «too much / extra / more than
+# needed / over» — העודף, לא התשלום. «שילמתי 1500, כלומר 300 יותר» כבר overpaid (הסכום הראשון גדול מהחוב).
+_EXCESS_714_RX = _c(
+    r"(?<![\w.,])(?P<n>\d(?:[\d,]*\d)?(?:\.\d{1,2})?)\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?)?\s+"
+    r"(?:(?:יותר\s+(?:מדי|מידי|מהנדרש|מהחוב|ממה\s+ש(?:צריכ|הייתי\s+צריכ|ביקשת|ביקשתמ)\w*|מהסכומ)|מעבר\s+ל(?:חוב|נדרש|סכומ)|עודפ|בעודפ)(?![\w])"
+    r"|(?:too\s+much|extra|over(?:paid)?|more\s+than\s+(?:needed|required|necessary|owed|i\s+owed|the\s+(?:bill|invoice|debt|amount)))\b)")
+
+
+def _amount_to_agorot_714(n: str) -> int:
+    return round(float(n.replace(",", "")) * 100)
+
+
 def _paid_is_remainder_709(t: str, paid: int) -> bool:
     """מבקר 709: הסכום מופיע פעם אחת בלבד, ובפסוקית שאין בה פועל-תשלום בעבר («I paid, only 300 outstanding») —
     «I paid the remaining 300» / «שילמתי 600 ו-600 נשאר» נשארים תשלום."""
@@ -4920,7 +4997,7 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
     `min_bare` (מנהל 914): הסף למספר בלי מטבע (ברירת מחדל 100). 10 ⇒ גם «חסר עוד 50» נחשב — שוב רק כדי לדעת
     **שהוצהר** חוסר; סכום קטן מ-100 בלי מטבע לא מוצג לבעל העסק."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
-    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(_rem_canon_708(t), bare_after_verb)), min_bare)
+    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(_rem_canon_708(_drop_third_party_rem_715(t)), bare_after_verb)), min_bare)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
@@ -10478,7 +10555,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 550 (ZZZZZZZZZZZ): מספר של חשבונית פתוחה («שילמתי את 1002», «invoice 1002») אינו סכום ⇒ ממסכים אותו;
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
-        t_amt = _rem_canon_708(t_amt)   # מבקר 709/710/713: ניסוחי-יתרה ⇒ הצורה הקנונית, לפני כל שלב אחר
+        t_amt = _rem_canon_708(_drop_third_party_rem_715(t_amt))   # מבקר 715 + 709/710/713: ניסוחי-יתרה ⇒ הצורה הקנונית, לפני כל שלב אחר
         t_inv_851 = t_amt
         # מנהל 856 (מבקר 641): ספירת תשלומים («2 מתוך 3 תשלומים», «התשלום הראשון», «תשלום אחד») אינה סכום ואינה תשלום מלא
         _cnt_856, _t_cnt_856, _cnt_quote_856 = _installment_count_856(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
@@ -10510,6 +10587,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 and stated_remainder_905(_declared_only_911(t_amt), ctx.currency) == paid
                 and _paid_is_remainder_709(t_amt, paid)):
             paid = None
+        # מבקר 714: «שילמתי 300 יותר מדי / I paid 300 extra» — הסכום הוא העודף, לא התשלום ⇒ אות תשלום-יתר.
+        _excess_714 = None
+        if paid is not None and pcur == ctx.currency and ctx.total_agorot and not ctx.mixed_currency:
+            _mx = _EXCESS_714_RX.search(t_amt)
+            if _mx and _amount_to_agorot_714(_mx.group("n")) == paid:
+                _excess_714, paid = paid, None
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
         if _kind_855 == "over":
@@ -10671,6 +10754,15 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                      + sig)
             summary = (f"⚠️ {name} טוען/ת ששילם/ה {_pct_850}% מהחוב הפתוח ({total}) — יותר מהחוב. "
                        f"ייתכן תשלום-יתר או טעות; לא נקב/ה בסכום. התזכורות הושהו עד שתבדקו.")
+        elif not partial and _excess_714 is not None and total:
+            tags.append("overpaid_claim")
+            reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
+                     f"ונבדוק את התשלום מול הרישומים שלנו. "
+                     + ("תודה על האסמכתא." if _PROOF_LABEL_RX.search(t) else
+                        "אם יש אסמכתא (צילום או מספר העברה) — אפשר לשלוח כאן, זה יזרז את הבדיקה.")
+                     + sig)
+            summary = (f"⚠️ {name} טוען/ת ששילם/ה {fmt_amount(_excess_714, ctx.currency)} יותר מהחוב הפתוח ({total}). "
+                       f"ייתכן תשלום-יתר שדורש החזר, או טעות בסכום. התזכורות הושהו עד שתבדקו.")
         elif (not partial and total and ctx.total_agorot and not ctx.mixed_currency
               and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))
               # מנהל 844 (מבקר 630 א׳): «שילמתי פעמיים 600» על חוב 1,200 — ה«פעמיים» הוא מכפיל של סכום שנאמר,

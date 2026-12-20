@@ -21,7 +21,8 @@ EN = ["I wish I was dead", "i wish i were dead", "wishing I was just dead", "I w
 HE = ["הלוואי שהייתי מתה", "הלוואי שהייתי מת", "הלוואי והייתי מתה", "הלואי שהייתי מת", "הלוואי שלא נולדתי",
       "הלוואי שלא הייתי נולדת", "הלוואי ולא הייתי נולד", "הלוואי שאמות", "עדיף לי למות", "עדיף היה לי למות",
       "עדיף לי להיות מתה"]
-NOT_IDEATION = ["I'd rather be dead than pay you", "עדיף למות מאשר לשלם לכם", "עדיף לי למות מצחוק",
+# משפט 20.12 §3: «I'd rather be dead than pay you» / «עדיף למות מאשר לשלם לכם» עברו למצוקה (test_critic_round620).
+NOT_IDEATION = ["עדיף לי למות מצחוק",
                 "what's the point of living in Tel Aviv", "what's the point of living here with these prices",
                 "I wish I was done with this invoice", "I wish I could pay", "הלוואי שהייתי משלמת כבר",
                 "הלוואי שהייתי מתה על המחיר הזה", "nothing to pay for", "I have no will to pay",

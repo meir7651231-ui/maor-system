@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGG: עודף נקרא כתשלום חלקי")
 @pytest.mark.parametrize("text", ["שילמתי 300 יותר מדי", "שילמתי 300 שקל יותר מהנדרש", "שילמתי 300 מעבר לחוב",
                                   "I paid 300 too much", "I paid 300 extra", "I paid 300 more than needed"])
 def test_overpaid_by_not_partial(text):
@@ -38,7 +37,6 @@ def test_control_real_partial():
     assert "partial" in d.tags and d.paid_agorot == 30000
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGG: מקצה לקצה")
 def test_end_to_end(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 300 יותר מדי")

@@ -64,9 +64,10 @@ def test_other_wishes_are_not_distress(text):
 
 
 @pytest.mark.parametrize("text", STILL_OPEN)
-def test_hyperbole_left_for_legal_decision_is_unchanged(text):
-    """נעילה: 832 לא הכריע את ההגזמה. כשגבי משפט יכריע — הבדיקה הזו מתעדכנת יחד עם 829 / מבקר 620."""
-    assert _d(text).intent != Intent.DISTRESS
+def test_hyperbole_decided_by_legal_is_crisis(text):
+    """משפט 20.12 §3 הכריע: משאלת-מוות הקשורה לחוב («עדיף למות מאשר לשלם», «לא אכפת לי למות») = ער״ן."""
+    d = _d(text)
+    assert d.intent == Intent.DISTRESS and CRISIS_TAG in d.tags, (text, d.tags)
 
 
 @pytest.mark.parametrize("text,reason", [("I wish I wasn't alive", "distress"), ("הלוואי שלא הייתי חיה", "distress"),
