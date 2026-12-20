@@ -3,7 +3,8 @@
 הבעיה שנמצאה: השאלות הנפוצות ענו «צריך חשבון בחשבונית ירוקה? — כן», אבל מאז נבנו מקורות iCount, רווחית
 ו-EZcount (app/integrations), ומסך ההגדרות מציע אותם. המקור היחיד לרשימה: web/src/lib/settings.ts SOURCE_SYSTEMS.
 נועל: (1) כל מקור שמוזכר בנכס שיווק קיים ב-SOURCE_SYSTEMS · (2) אף נכס לא מתנה את השימוש בחשבונית ירוקה
-· (3) EZcount, כל עוד מסומן «בבדיקה», לא מוצג כנתמך בלי הסתייגות · (4) בשאלות הנפוצות מופיעים כל המקורות.
+· (3) EZcount לא מוצג כ-API נתמך (20.12: לפי `team/market.md` §2.7 — «נשלל סופית»; הניסוח בשיווק = «דרך ייבוא קובץ»,
+  נעול ב-test_marketing_onboarding_friction, גם אם התווית במוצר עוד «בבדיקה») · (4) בשאלות הנפוצות מופיעים כל המקורות.
 """
 import re
 from pathlib import Path
@@ -31,10 +32,9 @@ def test_asset_mentions_only_supported_sources_and_no_gi_requirement(p):
         assert prod not in t, f"מקור שלא קיים במוצר: {prod}"
     gi_required = r"צריך חשבון ב[^?]*(?:חשבונית ירוקה|morning)[^?]*\?[^<'\"]{0,40}כן"
     assert not re.search(gi_required, t), "מתנה את השימוש בחשבונית ירוקה"
-    if "בבדיקה" in SOURCES["ezcount"][1]:
-        for m in re.finditer(r"EZcount", t):
-            ctx = t[max(0, m.start() - 80): m.end() + 80]
-            assert "בבדיקה" in ctx or "settings" in p.name, ("EZcount בלי הסתייגות", ctx)
+    for m in re.finditer(r"EZcount", t):
+        ctx = t[max(0, m.start() - 80): m.end() + 80]
+        assert "קובץ" in ctx or "CSV" in ctx or "settings" in p.name, ("EZcount בלי «קובץ» (אין API לקריאה)", ctx)
 
 
 @pytest.mark.parametrize("p", [ROOT / "marketing/landing/index.html", ROOT / "web/src/pages/Landing.tsx"],
@@ -67,8 +67,7 @@ VIDEO = [ROOT / "marketing/video/compose/endcard.mjs", ROOT / "marketing/video/c
 
 @pytest.mark.parametrize("p", VIDEO, ids=lambda p: p.name)
 def test_video_endcard_does_not_claim_ezcount(p):
-    if "בבדיקה" not in SOURCES["ezcount"][1]:
-        pytest.skip("EZcount כבר לא בבדיקה")
+    # בסרטון אין מקום להסתייגות «דרך קובץ» ⇒ EZcount לא ברשימת «עובד עם» בכלל (ה-API שלהם לא מאפשר קריאה, §2.7)
     for m in re.finditer(r"עובד עם[^<\n]*", p.read_text(encoding="utf-8")):
         assert "EZcount" not in m.group(0), (p.name, m.group(0))
 
