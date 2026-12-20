@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWW: ביטוי-זמן מחוץ לרשימה ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["I paid the remaining balance on Monday: 300",
                                   "I paid the remaining balance an hour ago: 300",
                                   "I paid the remaining balance last week: 300",
@@ -41,7 +40,6 @@ def test_control_whole_balance_full():
     assert "partial" not in _d("I paid off the whole balance: 300").tags
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWW: מקצה לקצה")
 def test_end_to_end_on_monday(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid the remaining balance on Monday: 300")

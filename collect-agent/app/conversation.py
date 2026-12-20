@@ -4245,16 +4245,41 @@ def _amount_split_repaid_859(t: str) -> str:
 # מנהל 930 (מבקר 702 · UUUUUUUUUUUUUUUUU 🟠, שארית 928): באנגלית תואר-הזמן בא **אחרי** המושא («I paid the remaining
 # balance today: 300» / «I paid the balance yesterday, 300») והפועל «paid off» («I paid off the balance: 300») ⇒ הסכום
 # נעלם ונרשם 1,200 מלא. תואר-הזמן מותר רק לפני מפריד (, : -) — «the balance today 300» בלי מפריד לא נוגעים.
-_EN_WHEN_930 = r"(?:\s+(?:today|yesterday|(?:this|yesterday)\s+(?:morning|afternoon|evening)|tonight|last\s+night|just\s+now|already))"
+# מנהל 932 (מבקר 704 · WWWWWWWWWWWWWWWWW 🟠, שארית 930): רשימת תוארי-הזמן של 930 הייתה סגורה — «on Monday», «an hour
+# ago», «2 days ago», «last week», «this week», «on 15.12», «לפני יומיים», וגם «את היתרה אתמול, 300» (זמן אחרי המושא
+# בעברית) ⇒ הסכום נעלם ונרשם 1,200 מלא. עכשיו כלל ולא רשימה: כל ביטוי-זמן בעבר — יום בשבוע, «לפני <משך>» / «<משך> ago»,
+# «this / last <יחידה>», «בשבוע / בחודש שעבר», תאריך, שעה — מותר בין הפועל למושא ובין המושא למפריד, בשתי השפות.
+# במכוון לא: מילת יחס שאינה זמן («the balance on the invoice: 300», «on my card») — לא נוגעים.
+_EN_DAY_932 = r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?)"
+_EN_MONTH_932 = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_EN_DATE_932 = (r"(?:\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?![\d])|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)(?:\s+of\s+" + _EN_MONTH_932 + r")?(?![\w])"
+                r"|" + _EN_MONTH_932 + r"\s+\d{1,2}(?:st|nd|rd|th)?(?![\w.,/]*\d)|\d{1,2}\s+" + _EN_MONTH_932 + r"(?![\w]))")
+_EN_TIME_932 = (
+    r"(?:today|yesterday|tonight|already|just\s+now|earlier(?:\s+today)?|recently"
+    r"|(?:(?:earlier\s+)?this|last|yesterday)\s+(?:morning|afternoon|evening|night|week|weekend|month|" + _EN_DAY_932 + r")"
+    r"|(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3}|a\s+few|a\s+couple\s+of|several|few)\s+"
+    r"(?:min(?:ute)?s?|hours?|hrs?|days?|weeks?|months?)\s+ago"
+    r"|(?:on\s+)?" + _EN_DAY_932 + r"(?:\s+(?:morning|afternoon|evening|night))?"
+    r"|on\s+" + _EN_DATE_932 +
+    r"|at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?![\w])")
+_EN_WHEN_930 = r"(?:\s+" + _EN_TIME_932 + r")"
+_HE_TIME_932 = (
+    r"(?:היום|אתמול|שלשום|הבוקר|הערב|אמש|הלילה|עכשיו|השבוע|החודש"
+    r"|לפני\s+(?:כ-?\s*)?(?:יומיים|שבועיים|חודשיים|שעתיים|שעה|שבוע|חודש|יום|רגע|"
+    r"(?:כמה|מספר|\d{1,3}|שתי|שני|שלוש\w*|ארבע\w*|חמש\w*|שש\w*|שבע\w*|שמונה|תשע\w*|עשר\w*)\s+(?:דקות|שעות|ימים|שבועות|חודשים))"
+    r"|ב(?:שבוע|חודש)\s+(?:שעבר|האחרון)"
+    r"|(?:ב-?\s*)?יום\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)|ב(?:שבת|מוצ\"ש|מוצאי\s+שבת)"
+    r"|ב-?\s*\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?![\d])"
+    r"|ב(?:בוקר|צהריים|ערב|לילה))(?![\w])")
 _PAID_REMAINING_904_RX = _c(
     r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|סגרתי|סגרנו)|\b(?:paid|payed|transferred|wired|deposited|sent|settled))"
-    r"\s+(?:(?:לכם|לך|כבר|גם|היום|אתמול|שלשום|הבוקר|הערב|עכשיו|השבוע|you|u|already|just|also|now|off)\s+)*"
+    r"\s+(?:(?:לכם|לך|כבר|גם|" + _HE_TIME_932 + r"|you|u|already|just|also|now|off)\s+)*"
     # תואר-זמן באנגלית רק לפני מושא מפורש («today the remaining 300» / «today the balance of 300»); «paid yesterday
     # balance: 300» נשאר יתרה שנשארה (924)
-    r"(?:(?:(?:today|yesterday)\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*|\s+))?"
-    r"|(?:(?:today|yesterday)\s+)?(?:the\s+)?(?:rest|remainder|balance)\s*of\s+(?:the\s+)?"
+    r"(?:(?:" + _EN_TIME_932 + r"\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*|\s+))?"
+    r"|(?:" + _EN_TIME_932 + r"\s+)?(?:the\s+)?(?:rest|remainder|balance)\s*of\s+(?:the\s+)?"
     r"|(?:the\s+)?(?:rest|remainder|balance)" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*"
-    r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|\s*[,:\-–—(]\s*|\s+)"
+    r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|(?:\s+" + _HE_TIME_932 + r")?\s*[,:\-–—(]\s*|\s+)"
     r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 
