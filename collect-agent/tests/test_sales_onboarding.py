@@ -40,6 +40,8 @@ def test_ten_minutes_to_connect_always_comes_with_sender_verification(path):
 BAD = {
     "EZcount ב-API / בבדיקה": r"EZcount\s+בבדיקה|EZcount[^.\n]{0,30}מפתח API|מפתח API[^.\n]{0,60}EZcount",
     "API לריווחית": r"(?:iCount\s+או\s+)?רווחית;|מפתח API[^.\n(]{0,40}ר[ו]?ווחית",
+    "«ה-AI לא יכול לשלוח» (H12, לא נבדק)": r"(?:AI|ChatGPT|Claude|Gemini|עוזר)[^.\n|]{0,25}לא\s+(?:יכול|מסוגל)\s+לשלוח",
+    "MCP כהשוואה בשם (H12)": r"MCP",
     "קליטה ישירה של «חיובים פתוחים»": r"חיובים פתוחים[^.\n]{0,40}(?:נקלט|מתחבר|ישירות)",
 }
 
@@ -55,7 +57,8 @@ def test_no_connection_promise_against_the_research(path):
 def test_bad_patterns_catch_the_old_beta_kit_wording():
     """בקרה: הנוסח הישן ב-beta-kit (לפני H11) היה נתפס."""
     old = "ליצור מפתח API במערכת החשבוניות שלך (חשבונית ירוקה, iCount או רווחית; EZcount בבדיקה מול הספק)."
-    assert all(re.search(rx, old) for k, rx in BAD.items() if "חיובים" not in k)
+    assert all(re.search(BAD[k], old) for k in ("EZcount ב-API / בבדיקה", "API לריווחית"))
+    assert re.search(BAD["«ה-AI לא יכול לשלוח» (H12, לא נבדק)"], "בניגוד לגבי, ChatGPT לא יכול לשלוח הודעות")
 
 
 def test_script_and_package_answer_the_onboarding_fears():
@@ -70,5 +73,10 @@ def test_script_and_package_answer_the_onboarding_fears():
     pkg = (SALES / "PACKAGE.md").read_text(encoding="utf-8")
     assert "`tests/test_legal_requirements.py::test_r4_status_closed_at_source_cancels`" in pkg
     assert "בלי טלפון ובלי מייל" in pkg and "team/research-onboarding-friction.md" in pkg
+    ai = rows['"אני פשוט אשאל את ChatGPT מי לא שילם"']
+    for must in ("שולח את ההודעה עצמה", "ב-SMS ובמייל", "בשם העסק", "קישור תשלום", "אפשרות הסרה",
+                 "בין 08:00 ל-20:00", "בודק שוב את החשבונית", "אישור לכל הודעה", "עוצר אחרי 3"):
+        assert must in ai, must
+    assert ai in (ROOT / "team/sales.md").read_text(encoding="utf-8"), "H12: גם בטבלת ההתנגדויות של team/sales.md"
     brief = (SALES / "MEIR-5MIN.md").read_text(encoding="utf-8")
     assert "«ומה אם הלקוח כבר שילם?»" in brief and "«כמה זמן להתחיל?»" in brief
