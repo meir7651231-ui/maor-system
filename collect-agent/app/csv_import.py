@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from .contact import clean_email, normalize_il_phone
+from .contact import clean_email, is_il_mobile, normalize_il_phone
 from .greeninvoice import DEFAULT_TERMS_DAYS, MAX_TERMS_DAYS, Invoice, as_of, issued_in_far_future
 from .integrations.base import parse_amount_agorot, parse_currency
 from .security import DOC_NUMBER_MAX, clean_doc_number
@@ -235,7 +235,7 @@ def _amount_cell(v: str, dot_decimal: bool = False) -> tuple[int, str | None]:
 _EXCEL_NUM_PHONE = re.compile(r"(?:[57]\d{8}|[23489]\d{7}|972[2-9]\d{7,8})")
 
 
-def _csv_phone(v: str) -> str:
+def _csv_phone_one(v: str) -> str:
     s = v.strip()
     m = re.fullmatch(r"(\d+)\.0+", s)
     if m:
@@ -243,6 +243,23 @@ def _csv_phone(v: str) -> str:
     if _EXCEL_NUM_PHONE.fullmatch(s):
         return s if s.startswith("972") else "0" + s
     return v.strip()
+
+
+_PHONE_SPLIT = re.compile(r"\s*[/,;|\n]\s*")
+
+
+def _csv_phone(v: str) -> str:
+    """גבי בדיקות 20.12 (דוח §3): תא עם כמה טלפונים («03-5555555 / 050-1234567») ⇒ השורה נדחתה כ«טלפון לא מזוהה»
+    אף שיש בו נייד תקין, והלקוח נעלם מהרשימה. עכשיו: תא שאינו מספר אחד תקין מפוצל לפי / , ; | ⇒ הנייד התקין הראשון
+    (SMS יוצא רק לנייד), אחרת המספר התקין הראשון (קווי ⇒ מייל), אחרת התא כמו שהוא (השגיאה הקיימת)."""
+    one = _csv_phone_one(v)
+    if not _PHONE_SPLIT.search(v.strip()):
+        return one
+    parts = [_csv_phone_one(x) for x in _PHONE_SPLIT.split(v.strip()) if x.strip()]
+    valid = [x for x in parts if normalize_il_phone(x)]
+    mobile = [x for x in valid if is_il_mobile(normalize_il_phone(x))]
+    # אף חלק לא תקין לבדו («050/1234567» — הקו בתוך המספר) ⇒ התא כולו, כמו קודם
+    return (mobile or valid or [one])[0]
 
 
 def decode(raw: bytes) -> tuple[str, str]:
