@@ -279,6 +279,8 @@ jobs:
         run: TZ=UTC node e2e/app-claim-paid.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — ⚠️ «סכום גבוה מהחוב» (overpaid_claim, מנהל 839 א): צ׳יפ בשני הממשקים, כותרת+חימוש «סכום החשבונית בלבד», בקרה ביט-זהה; 390 בהיר+כהה (גבי עיצוב 16.12)"
         run: TZ=UTC node e2e/app-claim-overpaid.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ הרשמה — מסך החיבור לפי מחקר H10 (R1/R2/R3/R7): בלי «בשלב הבא», מדריך מפתח 3 צעדים, מסלול CSV, שורת ההגנות; 390 בהיר+כהה (גבי עיצוב 20.12)"
+        run: TZ=UTC node e2e/signup-connect.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"

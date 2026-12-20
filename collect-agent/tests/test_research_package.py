@@ -244,7 +244,10 @@ def test_onboarding_friction_research():
     assert "תקציר, לא אומת" in doc and "לא נבדק" in doc, "חסר סימון של מה שלא אומת"
     # הפערים מבוססים על הקוד: הטקסט שמצוטט באמת שם
     signup = (ROOT / "web" / "src" / "pages" / "Signup.tsx").read_text(encoding="utf-8")
-    assert "בשלב הבא תדביק/י מפתח API" in signup, "G1 טופל? לעדכן את המסמך"
+    # G1 טופל (גבי עיצוב 20.12, H10 R1): הנוסח השגוי ירד; המסמך מתעד את היישום
+    copy = (ROOT / "web" / "src" / "lib" / "connectCopy.ts").read_text(encoding="utf-8")
+    assert "בשלב הבא תדביק/י מפתח API" not in signup + copy and "אחרי ההרשמה, בהגדרות" in copy
+    assert "יושם בעיצוב 20.12" in doc
     assert "EZcount בבדיקה מול הספק" in (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8"), \
         "G4 טופל? לעדכן את המסמך"
     # R7 נשען על הקוד: רענון לפני שליחה, ושישי 08–12
@@ -259,3 +262,21 @@ def test_onboarding_friction_research():
     assert not re.search(r"\b0(?:5\d|[2-9])[-\s]?\d{7}\b", doc)
     # הסיכום ב-market.md מפנה למסמך
     assert "research-onboarding-friction.md" in MARKET.split("### 2.8")[1].split("## 3.")[0]
+
+
+def test_mcp_section_sourced_and_cautious():
+    """market.md §2.9 (20.12): MCP של morning/iCount — מקור רשמי לכל טענה, ובלי טענה שלא נבדקה על המתחרה."""
+    sec = MARKET.split("### 2.9")[1].split("## 3.")[0]
+    for url in ("greeninvoice.co.il/help-center/morning-mcp", "greeninvoice.co.il/mcp", "icount.co.il/mcp"):
+        assert url in sec, url
+    assert "Best ומעלה" in sec and "Advanced ומעלה" in sec and "בגרסת בטא" in sec
+    assert "/mcp" in sec and "קריאה בלבד" in sec
+    # מה שגבי עושה נשען על הקוד, ומה שלא נבדק על ה-AI מסומן ככזה
+    assert "app/policy.py" in sec and "_refresh_before_send" in sec
+    assert "לא נבדק" in sec and "לא טוענים" in sec
+    from datetime import time
+
+    from app.policy import WINDOWS
+    assert WINDOWS[6] == (time(8), time(20)) and WINDOWS[4] == (time(8), time(12))
+    # הסדר: לא לבנות עכשיו, הכרעה של מאיר
+    assert "לא עכשיו" in sec and "מאיר" in sec
