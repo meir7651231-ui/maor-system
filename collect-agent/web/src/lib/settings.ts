@@ -8,16 +8,17 @@ export const RIVHIT_NOTE = 'סנכרון אוטומטי בתשלום נוסף ל
 export const EZCOUNT_NOTE = 'ייבוא קובץ בלבד';
 /** הסבר גלוי מתחת לבחירה (ה-note הוא רק title — לא נראה במגע). */
 export const SOURCE_EXPLAIN: Partial<Record<SourceSystem, string>> = {
-  rivhit: 'ℹ️ ברווחית החיבור האוטומטי הוא תוסף בתשלום אצלם (לפי המחירון שלהם: ₪199 + מע״מ לחודש). בלי התוסף — מייבאים קובץ CSV (למטה).',
+  rivhit: 'ℹ️ ברווחית החיבור האוטומטי הוא תוסף בתשלום לספק (לפי המחירון של רווחית: ₪199 + מע״מ לחודש). בלי התוסף — מייבאים קובץ CSV (למטה).',
   ezcount: '⚠️ ל-EZcount אין דרך שמאפשרת לגבי לקרוא חשבוניות פתוחות (לפי התיעוד הרשמי שלהם), ולכן אין סנכרון אוטומטי. מייבאים קובץ CSV (למטה).',
 };
 export const SOURCE_SYSTEMS: { key: SourceSystem; label: string; note: string }[] = [
   { key: 'greeninvoice', label: 'חשבונית ירוקה (morning)', note: 'מומלץ · סנכרון אוטומטי' },
   { key: 'icount', label: 'iCount', note: 'סנכרון אוטומטי' },
-  // גבי עיצוב 20.12 (שיווק edcae939 · market.md §2.6–§2.7): רווחית — החיבור האוטומטי הוא תוסף בתשלום אצלם (₪199 + מע״מ
+  // גבי עיצוב 20.12 (שיווק edcae939 · market.md §2.6–§2.7): רווחית — החיבור האוטומטי הוא תוסף בתשלום לספק (₪199 + מע״מ
   // לחודש); EZcount — אין להם דרך לקרוא חשבוניות פתוחות (נשלל סופית בתיעוד הרשמי). נעול ב-tests/source-labels.check.ts.
-  { key: 'rivhit', label: 'רווחית', note: RIVHIT_NOTE },
-  { key: 'ezcount', label: 'EZcount', note: EZCOUNT_NOTE },
+  // literal (לא קבוע): tests/test_marketing_sources.py קורא את התוויות ב-regex מהמקור
+  { key: 'rivhit', label: 'רווחית', note: 'סנכרון אוטומטי בתשלום נוסף לרווחית, או ייבוא קובץ' },
+  { key: 'ezcount', label: 'EZcount', note: 'ייבוא קובץ בלבד' },
   { key: 'csv', label: 'קובץ CSV', note: 'ייבוא ידני' },
 ];
 export const sourceLabel = (k: SourceSystem | undefined) => SOURCE_SYSTEMS.find(x => x.key === k)?.label ?? 'חשבונית ירוקה (morning)';

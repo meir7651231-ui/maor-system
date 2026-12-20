@@ -33,7 +33,7 @@ try {
     p.on('response', x => { if (x.status() >= 400) errors.push(`${x.status()} ${x.url()}`); });
     await p.goto(`${base}/app/#/settings`);
     for (const [key, title, re] of [
-      ['rivhit', 'סנכרון אוטומטי בתשלום נוסף לרווחית, או ייבוא קובץ', /תוסף בתשלום אצלם.*₪199 \+ מע״מ לחודש.*CSV/s],
+      ['rivhit', 'סנכרון אוטומטי בתשלום נוסף לרווחית, או ייבוא קובץ', /תוסף בתשלום לספק.*₪199 \+ מע״מ לחודש.*CSV/s],
       ['ezcount', 'ייבוא קובץ בלבד', /אין סנכרון אוטומטי.*CSV/s]]) {
       const chip = p.getByTestId(`source-${key}`);
       await chip.waitFor();
