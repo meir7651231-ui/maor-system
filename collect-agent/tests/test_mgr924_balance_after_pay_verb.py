@@ -36,12 +36,11 @@ def test_balance_right_after_pay_verb_is_partial_with_remainder(text):
 
 
 @pytest.mark.parametrize("text", [
-    "שילמתי היום את היתרה 300",          # «את» ⇒ היתרה היא מה ששולם
+    # מנהל 928: «שילמתי היום את היתרה 300» / «I paid today the balance of 300» עברו ל-test_mgr928 (חלקי 300)
     "שילמתי היום יתרה של 300",           # מושא לא-מיודע — תקין בלי «את»
     "שילמתי היתרה 300",                  # בלי תואר-זמן — לא הורחב (שארית)
     "שילמתי היום היתרה 300 שולמה", "שילמתי היום היתרה 300?", "שילמתי היום היתרה 0",
     "שילמתי היום היתרה שלי בבנק 300", "שילמתי היום היתרה 300 לזכותי",
-    "I paid today the balance of 300",   # מושא תקין באנגלית
     "I paid today balance 300", "I already paid the balance is 300", "I paid the balance is 300",
     "I paid today the balance is 300 paid", "I paid today my bank balance is 300",
 ])

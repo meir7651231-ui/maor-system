@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSS: סכום היתרה ששולמה נעלם ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["שילמתי היום היתרה, 300", 'העברתי היום את היתרה, 300 ש"ח',
                                   "I paid the remaining balance: 300", "העברתי את יתרת החוב 300"])
 def test_paid_balance_amount_not_dropped(text):
@@ -37,7 +36,6 @@ def test_control_all_balance_full():
     assert "partial" not in _d('שילמתי את כל היתרה, 300 ש"ח').tags
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSS: מקצה לקצה")
 def test_end_to_end_paid_balance_comma(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי היום היתרה, 300")

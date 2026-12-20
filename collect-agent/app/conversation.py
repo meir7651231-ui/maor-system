@@ -4225,12 +4225,19 @@ def _amount_split_repaid_859(t: str) -> str:
     return (t[:m.start()].rstrip(" ,") + " " + t[m.end():].lstrip(" ,")).strip()
 
 
+# מנהל 928 (מבקר 700 · SSSSSSSSSSSSSSSSS 🟠): היתרה כמושא התשלום + סכום נקוב ⇒ הסכום ששולם, גם כש (א) יש תואר-זמן
+# בין הפועל למושא («העברתי היום את היתרה, 300»), (ב) אין מפריד אחרי «את היתרה / את יתרת החוב» («העברתי את יתרת החוב
+# 300»), (ג) באנגלית «the remaining balance: 300 / of 300». היה: הסכום נעלם ⇒ «ששילם/ה 1,200 ₪». בלי «את» («שילמתי היום
+# היתרה, 300») — לא כאן: זה דו-משמעי כמו 926 ⇒ `ambiguous_balance_926`.
 _PAID_REMAINING_904_RX = _c(
     r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|סגרתי|סגרנו)|\b(?:paid|payed|transferred|wired|deposited|sent|settled))"
-    r"\s+(?:(?:לכם|לך|כבר|גם|you|u|already|just|also|now)\s+)*"
-    r"(?:(?:the|my|that)\s+(?:remaining|outstanding)\s+"
-    r"|(?:the\s+)?(?:rest|remainder|balance)\s*(?:of\s+(?:the\s+)?|[,:\-–—(]\s*)"
-    r"|את\s+(?:היתרה|השאר|יתרת\s+החוב)\s*(?:של\s+|בסך\s+|על\s+סך\s+|[,:\-–—(]\s*)"
+    r"\s+(?:(?:לכם|לך|כבר|גם|היום|אתמול|שלשום|הבוקר|הערב|עכשיו|השבוע|you|u|already|just|also|now)\s+)*"
+    # תואר-זמן באנגלית רק לפני מושא מפורש («today the remaining 300» / «today the balance of 300»); «paid yesterday
+    # balance: 300» נשאר יתרה שנשארה (924)
+    r"(?:(?:(?:today|yesterday)\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|\s*[,:\-–—(]\s*|\s+))?"
+    r"|(?:(?:today|yesterday)\s+)?(?:the\s+)?(?:rest|remainder|balance)\s*of\s+(?:the\s+)?"
+    r"|(?:the\s+)?(?:rest|remainder|balance)\s*[,:\-–—(]\s*"
+    r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|\s*[,:\-–—(]\s*|\s+)"
     r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 
@@ -4669,11 +4676,16 @@ def _balance_after_pay_verb_924(lead: str, matched: str, hebrew: bool, bare_afte
     return bool(_BAL_NOUN_VERB_LEAD_EN_924.fullmatch(lead) and _BAL_NOUN_COPULA_EN_924.search(matched))
 
 
+_BAL_COMMA_AMOUNT_928_RX = _c(r"((?<![\w])(?:היתרה|יתרת\s+ה?(?:חוב|תשלום)))\s*,\s*(?=(?:₪\s*)?\d)")
+
+
 def ambiguous_balance_926(t: str, currency: str = "ILS") -> int | None:
     """הסכום (באגורות) ב«שילמתי היום היתרה 300» — יתרה מיודעת, בלי «את» ובלי אוגד, מיד אחרי פועל-תשלום + תואר-זמן:
     לא ברור אם זו היתרה ששולמה או היתרה שנשארה. None כשהניסוח חד-משמעי (או שאין בו יתרה כזו)."""
     if stated_remainder_905(t, currency) is not None:
         return None
+    # מנהל 928 (מבקר 700): «שילמתי היום היתרה, 300» — פסיק בין היתרה לסכום לא מכריע שולמה / נשארה ⇒ אותו דין
+    t = _BAL_COMMA_AMOUNT_928_RX.sub(r"\1 ", t)
     return stated_remainder_905(t, currency, bare_after_verb=True) or None
 
 
@@ -10316,7 +10328,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _rem_899 = _rem_899 or _rem_amt_905 is not None or _rem_over_911 or _rem_foreign_912 or _rem_small_914
         # מנהל 926 (מבקר 698): «העברתי היום היתרה 300» — לא ברור אם היתרה שולמה או נשארה ⇒ חלקי בלי סכום-יתרה,
         # עם הערה לבעל העסק (ראו `ambiguous_balance_926`). רק הצהרה (`_declared_only_911`), ורק סכום קטן מהחוב.
-        _amb_926 = (ambiguous_balance_926(_declared_only_911(t_amt), ctx.currency)
+        _amb_926 = (ambiguous_balance_926(_declared_only_911(_BAL_COMMA_AMOUNT_928_RX.sub(r"\1 ", t_amt)), ctx.currency)
                     if paid is None and ctx.total_agorot and not ctx.mixed_currency and not _rem_899 else None)
         if _amb_926 is not None and not 0 < _amb_926 < ctx.total_agorot:
             _amb_926 = None

@@ -46,10 +46,11 @@ def test_copula_or_separator_is_still_a_stated_remainder(text):
 
 
 @pytest.mark.parametrize("text", [
-    "שילמתי היתרה 300", "שילמתי היום את היתרה 300", "שילמתי היום יתרה של 300", "שילמתי בביט היתרה 300",
+    "שילמתי היתרה 300", "שילמתי היום יתרה של 300", "שילמתי בביט היתרה 300",
     "שילמתי היום היתרה 300 שולמה", "שילמתי היום היתרה 300?", "שילמתי היום היתרה 0",
     "שילמתי היום היתרה 1500", "שילמתי היום היתרה 1200",          # סכום שאינו קטן מהחוב ⇒ לא מסומן
-    "I paid today the balance of 300", "I paid today balance 300",
+    # מנהל 928: «שילמתי היום את היתרה 300» / «I paid today the balance of 300» ⇒ test_mgr928 (חלקי 300)
+    "I paid today balance 300",
 ])
 def test_unambiguous_forms_are_untouched(text):
     d = _d(text)
