@@ -25,6 +25,7 @@ from . import compliance, jsonsafe
 from .channels import Message, internal_error, is_il_mobile, normalize_il_phone, owner_safe, valid_email
 from .conversation import (
     CRISIS_TAG,
+    LONG_MESSAGE_CHARS_824,
     Context,
     Decision,
     Escalation,
@@ -34,6 +35,7 @@ from .conversation import (
     OwnerPolicy,
     State,
     Stop,
+    _long_parts_824,
     detect,
     frame,
     respond,
@@ -339,6 +341,23 @@ def _drop_link_claim(summary: str) -> str:
     """מנהל 626 (מבקר 407 · YYYYY 🟢): תחת ר-6 התשובה לא נוסחה ⇒ הסיכום לא אומר «נשלח קישור (תשלום)»."""
     return re.sub(r" — נשלח קישור[^.]*\.", ".", summary)
 
+
+
+def _detect_bounded(text: str) -> set:
+    """מנהל 824 · Grok 20.12 (BACKLOG 541): שולח לא מזוהה / כתובת משותפת קראו `detect` על **כל** הטקסט ⇒ זמן
+    לינארי באורך (51K תווים ≈ 14 ש׳, מייל של 1MB ≈ דקות — worker חסום). כמו `respond()` ללקוח מזוהה: מעל 4,000
+    תווים קוראים רק התחלה+סוף ומאחדים (רק מחמיר — «הסר»/מצוקה בסוף עדיין נתפסים). הטקסט עצמו נשמר במלואו."""
+    if len(text) <= LONG_MESSAGE_CHARS_824:
+        return set(detect(text))
+    head, tail = _long_parts_824(text)
+    return set(detect(head)) | (set(detect(tail)) if tail.strip() else set())
+
+
+def _soft_no_contact_bounded(text: str) -> bool:
+    if len(text) <= LONG_MESSAGE_CHARS_824:
+        return soft_no_contact_request(text)
+    head, tail = _long_parts_824(text)
+    return soft_no_contact_request(head) or soft_no_contact_request(tail)
 
 class ConversationInbox:
     def __init__(self, svc: Any, policy: OwnerPolicy | None = None, llm: Any = "env") -> None:
@@ -684,7 +703,7 @@ class ConversationInbox:
         # כרטיס בעל עסק **אחד** עם כל הלקוחות המקושרים, בלי שיוך אוטומטי (גם אם אפשר היה לנחש לפי ההודעה
         # היוצאת האחרונה) ובלי תשובה ללקוח עד שבעל העסק בוחר (assign_shared_card).
         linked = self.svc._find_customers(channel, sender)
-        found = set(detect(text)) if len(linked) > 1 else set()
+        found = _detect_bounded(text) if len(linked) > 1 else set()
         shared_urgent = next((i.value for i in _SHARED_URGENT if i in found), None)
         if shared_urgent:
             return self._shared_urgent_card(channel, sender, text, linked, shared_urgent, found, now)
@@ -692,7 +711,7 @@ class ConversationInbox:
         # shared_contact_ambiguous **בלי השהיה** — 4 תזכורות לכל אחד ב-10 ימים, כולל למי שביקש/ה. הסירוב חל על
         # הכתובת, לא על רשומת הלקוח ⇒ כמו בניסוח המפורש: כרטיס אחד, כל המקושרים מושהים עד שבעל העסק מכריע.
         # בלי רשימת הסרה (זו לא הסרה מפורשת), ובשיוך — המנוע משהה את הנבחר/ת ב-`soft_no_contact` כמו בפנייה ישירה.
-        if len(linked) > 1 and soft_no_contact_request(text):
+        if len(linked) > 1 and _soft_no_contact_bounded(text):
             return self._shared_urgent_card(channel, sender, text, linked, SOFT_NO_CONTACT, found, now)
         if cust is None and ambiguous and Intent.PAID_CLAIM in found:
             return self._shared_urgent_card(channel, sender, text, linked, Intent.PAID_CLAIM.value, found, now,
@@ -706,17 +725,17 @@ class ConversationInbox:
         if cust is None and ambiguous:
             # critic סבב 27: כתובת של כמה לקוחות ואף אחד מהם לא קיבל הודעה ⇒ לא משייכים ולא מנסחים
             # (אין טיוטה עם חוב של אדם אחר). «הסר» ⇒ רשימת ההסרה לפי הכתובת ⇒ חל על כולם.
-            if {Intent.OPT_OUT, Intent.WRONG_PERSON} & set(detect(text)):
+            if {Intent.OPT_OUT, Intent.WRONG_PERSON} & _detect_bounded(text):
                 self.svc.suppress(channel, sender, "shared_contact_opt_out")
             mid = self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                             "created_at) VALUES(NULL,'in',?,?, 'shared_contact_ambiguous', 1, ?)",
                             (channel, text, _iso(now)))
             # מנהל 319: «מה המידע שיש לכם עליי» מכתובת משותפת לא נרשם כלל (לא דחוף ⇒ לא כרטיס שיוך). עכשיו במרשם.
-            self._register_unlinked_dsr(mid, channel, text, set(detect(text)), {})
+            self._register_unlinked_dsr(mid, channel, text, _detect_bounded(text), {})
             return {"intent": "shared_contact_ambiguous", "escalate": True, "escalation": "normal",
                     "draft_id": None, "auto_reply": None, "plan_id": None}
         if cust is None:
-            found = set(detect(text))
+            found = _detect_bounded(text)
             # מבקר סבב 3: «הסר» ממספר/כתובת שעוד לא ב-DB ⇒ רשימת ההסרה (גם ללקוח עתידי)
             if Intent.OPT_OUT in found:
                 self.svc.suppress(channel, sender, "unknown_sender_opt_out")

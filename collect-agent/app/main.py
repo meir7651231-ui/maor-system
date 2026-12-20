@@ -104,6 +104,12 @@ UI_CSP = csp.inline_script_csp(UI_HTML)
 MAX_WEBHOOK_BODY = 16 * 1024
 
 
+# מנהל 824 → backend 20.12: תקרת התצוגה של הודעה נכנסת בכרטיס /owner/inbox (= InboundIn.text). האחסון לא מקוצר.
+CARD_BODY_MAX = 4000
+CARD_BODY_CUT_HE = ("\n\n… [ההודעה ארוכה — מוצגים כאן 4,000 התווים הראשונים מתוך {n}. הטקסט המלא נשמר, "
+                    "ומופיע בעיון בנתוני הלקוח/ה]")
+
+
 class EmailIn(BaseModel):
     sender: str
     text: str
@@ -1312,7 +1318,15 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         from .inbox import OPT_OUT_ROUTE, OWNER_INBOX_SQL
 
         def plain(r):   # בלי העמודה העזר `_stop`
-            return {k: r[k] for k in r.keys() if k != "_stop"}
+            d = {k: r[k] for k in r.keys() if k != "_stop"}
+            # מנהל 824 → backend 20.12 (הוראת Grok): מייל נכנס ארוך (עד ~1MB, `EmailIn.text` בלי תקרה) הוחזר במלואו
+            # בכל טעינת התור (960KB לשורה, נמדד) ⇒ בכרטיס רק CARD_BODY_MAX תווים + הערה; הטקסט המלא **נשמר** ב-messages
+            # (ראיה, עיון/ייצוא ב-/customers/{cid}/data) — רק התצוגה מקוצרת. גבול = InboundIn.text (4000).
+            if d.get("direction") == "in" and isinstance(d.get("body"), str) and len(d["body"]) > CARD_BODY_MAX:
+                full = len(d["body"])
+                d |= {"body": d["body"][:CARD_BODY_MAX] + CARD_BODY_CUT_HE.format(n=f"{full:,}"),
+                      "body_truncated": True, "body_len": full}
+            return d
         # מנהל 626 (מבקר 407 · XXXXX): כרטיס 👥 ⇒ `linked_holds` חי — מקושרים מסומנים ר-6 / בהשהיה (⛔/⚠ ליד השם)
         # גבי עיצוב 9.12: גם בלי שמות ספקי SMS בכרטיסים ישנים מהמאגר (owner_safe_card) — הממשק לא מחזיק טבלת שמות
         return [plain(r) | ({"body": owner_safe_card(source_wording(r["body"], system))}
