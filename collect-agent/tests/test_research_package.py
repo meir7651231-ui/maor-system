@@ -313,3 +313,23 @@ def test_handoff_closures_verified_in_files():
 
     from app.policy import WINDOWS
     assert WINDOWS[4] == (time(8), time(12))
+
+
+def test_competitor_prices_refreshed():
+    """רענון 20.12: מחירון morning הרשמי נקרא ישירות; מחירי המתחרים נבדקו שוב.
+
+    אם מישהו מחזיר את הטענה שהדף חוסם fetch, או מוחק את תאריך הבדיקה — נכשל.
+    """
+    text = MARKET
+    s14 = text[text.index("### 1.4 morning"):text.index("### 1.4א")]
+    assert "greeninvoice.co.il/pricing" in s14
+    assert "20.12.2026" in s14
+    assert "דף המחירים הרשמי חוסם" not in s14
+    for price in ("348 ₪", "540 ₪", "888 ₪", "1,548 ₪", "155 ₪"):
+        assert price in s14, price
+    # שיוך ה-API למסלול עדיין לא מאומת — אסור להציג אותו כוודאי
+    assert "🟡 API" in s14
+    s12 = text[text.index("### 1.2 עולם"):text.index("### 1.4 morning")]
+    assert s12.count("נבדק שוב 20.12.2026") == 3
+    s16 = text[text.index("### 1.6"):text.index("### 1.3")]
+    assert "icount.co.il/pricing" in s16 and "₪29 לחודש" in s16
