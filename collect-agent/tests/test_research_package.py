@@ -248,8 +248,10 @@ def test_onboarding_friction_research():
     copy = (ROOT / "web" / "src" / "lib" / "connectCopy.ts").read_text(encoding="utf-8")
     assert "בשלב הבא תדביק/י מפתח API" not in signup + copy and "אחרי ההרשמה, בהגדרות" in copy
     assert "יושם בעיצוב 20.12" in doc
-    assert "EZcount בבדיקה מול הספק" in (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8"), \
-        "G4 טופל? לעדכן את המסמך"
+    # G4 (שיווק, 20.12): הדף והמסמך מסונכרנים — טופל בדף ⇔ מסומן ✅ במסמך
+    landing = (ROOT / "web" / "src" / "pages" / "Landing.tsx").read_text(encoding="utf-8")
+    assert ("EZcount: בבדיקה מול הספק, ובינתיים בייבוא קובץ CSV" in landing) == ("G4 ✅" in doc), \
+        "G4: הדף והמסמך לא מסונכרנים — לעדכן את המסמך"
     # R7 נשען על הקוד: רענון לפני שליחה, ושישי 08–12
     service = (ROOT / "app" / "service.py").read_text(encoding="utf-8")
     assert "def _refresh_before_send" in service
