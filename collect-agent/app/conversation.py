@@ -3169,8 +3169,9 @@ _PAID_AMOUNT_RX = _c(
     r"(?:(?:₪|ש\"ח|\$|€|usd|eur|nis|ils)\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
 # מנהל 271: סכום ששולם באנגלית — «I paid 1000» / «I paid 1500 nis» (חוב 5,000) ⇒ היה «טוען/ת ששילם/ה 5,000 ₪»
 # (מלוא החוב, בלי «חלקי») כי רק הפעלים העבריים נקראו. דולר מפורש ⇒ לא מחולץ (המטבע של החוב שקלי; לא ממירים).
+# מנהל 930: גם «I paid off 300» («off» בין הפועל לסכום) — היה: אין סכום ⇒ מלוא החוב.
 _PAID_AMOUNT_EN_RX = _c(
-    r"\b(?:paid|payed|transferred|wired|deposited|sent|made)\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|"
+    r"\b(?:paid|payed|transferred|wired|deposited|sent|made)\s+(?:(?:you|u|it|over|off|already|just|only|about|around|like|today|"
     r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
     # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
@@ -4234,14 +4235,18 @@ def _amount_split_repaid_859(t: str) -> str:
 # בין הפועל למושא («העברתי היום את היתרה, 300»), (ב) אין מפריד אחרי «את היתרה / את יתרת החוב» («העברתי את יתרת החוב
 # 300»), (ג) באנגלית «the remaining balance: 300 / of 300». היה: הסכום נעלם ⇒ «ששילם/ה 1,200 ₪». בלי «את» («שילמתי היום
 # היתרה, 300») — לא כאן: זה דו-משמעי כמו 926 ⇒ `ambiguous_balance_926`.
+# מנהל 930 (מבקר 702 · UUUUUUUUUUUUUUUUU 🟠, שארית 928): באנגלית תואר-הזמן בא **אחרי** המושא («I paid the remaining
+# balance today: 300» / «I paid the balance yesterday, 300») והפועל «paid off» («I paid off the balance: 300») ⇒ הסכום
+# נעלם ונרשם 1,200 מלא. תואר-הזמן מותר רק לפני מפריד (, : -) — «the balance today 300» בלי מפריד לא נוגעים.
+_EN_WHEN_930 = r"(?:\s+(?:today|yesterday|(?:this|yesterday)\s+(?:morning|afternoon|evening)|tonight|last\s+night|just\s+now|already))"
 _PAID_REMAINING_904_RX = _c(
     r"(?:(?<![\w])(?:שילמ\w*|העבר\w*|הפקד\w*|סגרתי|סגרנו)|\b(?:paid|payed|transferred|wired|deposited|sent|settled))"
-    r"\s+(?:(?:לכם|לך|כבר|גם|היום|אתמול|שלשום|הבוקר|הערב|עכשיו|השבוע|you|u|already|just|also|now)\s+)*"
+    r"\s+(?:(?:לכם|לך|כבר|גם|היום|אתמול|שלשום|הבוקר|הערב|עכשיו|השבוע|you|u|already|just|also|now|off)\s+)*"
     # תואר-זמן באנגלית רק לפני מושא מפורש («today the remaining 300» / «today the balance of 300»); «paid yesterday
     # balance: 300» נשאר יתרה שנשארה (924)
-    r"(?:(?:(?:today|yesterday)\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|\s*[,:\-–—(]\s*|\s+))?"
+    r"(?:(?:(?:today|yesterday)\s+)?(?:the|my|that)\s+(?:remaining|outstanding)\s+(?:(?:balance|amount|sum|debt)(?:\s+of\s+|" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*|\s+))?"
     r"|(?:(?:today|yesterday)\s+)?(?:the\s+)?(?:rest|remainder|balance)\s*of\s+(?:the\s+)?"
-    r"|(?:the\s+)?(?:rest|remainder|balance)\s*[,:\-–—(]\s*"
+    r"|(?:the\s+)?(?:rest|remainder|balance)" + _EN_WHEN_930 + r"?\s*[,:\-–—(]\s*"
     r"|את\s+(?:היתרה|השאר|יתרת\s+ה?(?:חוב|תשלום))(?:\s+של\s+|\s+בסך\s+|\s+על\s+סך\s+|\s*[,:\-–—(]\s*|\s+)"
     r"|את\s+ה-?\s*(?=[\d₪][^.!?,;\n]{0,24}?(?<![\w])(?:ש(?:נשאר|נותר)|הנותר|האחרונ)))"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")

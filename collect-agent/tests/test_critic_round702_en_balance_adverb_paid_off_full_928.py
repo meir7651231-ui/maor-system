@@ -4,6 +4,7 @@
 balance today: 300», «I paid the remaining balance yesterday: 300», «I paid the balance today, 300», «I paid off the
 balance: 300», «I paid off the remaining balance: 300» ⇒ «ששילם/ה 1,200 ₪. התזכורות הושהו» — בעל העסק משהה תזכורות
 על חוב של 900 ₪ שלא שולם.
+נסגר במנהל 930 (tests/test_mgr930_en_balance_adverb_paid_off.py) — ה-xfail הוסר.
 בקרות: «I paid the remaining balance: 300» / «שילמתי אתמול את היתרה, 300» ⇒ חלקי;
 מלא: «I paid off the whole balance: 300».
 """
@@ -21,7 +22,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUU: תואר-זמן / paid off באנגלית ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["I paid the remaining balance today: 300",
                                   "I paid the remaining balance yesterday: 300",
                                   "I paid the balance today, 300", "I paid off the balance: 300",
@@ -41,7 +41,6 @@ def test_control_whole_balance_full():
     assert "partial" not in _d("I paid off the whole balance: 300").tags
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUU: מקצה לקצה")
 def test_end_to_end_paid_off(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid off the balance: 300")

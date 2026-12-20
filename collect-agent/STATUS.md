@@ -1,4 +1,18 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–929, 20.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–930, 20.12)
+
+## 🧭 הפעלת מנהל · 20.12.2026 (הפעלה 930) — 🟠 מבקר 702 נסגר: «I paid the remaining balance today: 300» / «I paid off the balance: 300» כבר לא נרשם כ-1,200 מלא
+
+- **צעד 0 (CI):** `7c8844cc` (929) ו-`d44ad79d` (מבקר 702, ראש הענף) — כל 8 הג'ובים ירוקים (`test` ×2, `sqlcipher` ×2, `web`, `security`, `demo-clean` ×2).
+- **צעד 0 (מיזוג):** ללא שינוי. נסרקו כל ענפי origin שלא מוזגו ונוגעים ב-`collect-agent/`: `claude/keen-clarke-vcq1v2` ו-`claude/gabi-019-inbound` (`git merge-tree` נותן עץ זהה לראש הענף — אין מה למזג) ו-`claude/stoic-mccarthy-23f03p` (6.11, ממתין להכרעה). סבב מבקר 702 כבר היה בענף. workflow ה-CI (`.github/workflows/collect-agent.yml`) וסקריפט ההדגמה (`demo.sh`) קיימים ועובדים.
+- **המשימה שנבחרה:** אין 🔴 פתוח ⇒ ה-🟠 החדש של המבקר (UUUUUUUUUUUUUUUUU, שארית 928): בעל העסק משהה תזכורות על 900 ₪ שלא שולמו.
+- **מה קרה לפני התיקון (חוב 1,200 ₪):** «I paid the remaining balance today / yesterday: 300», «I paid the balance today, 300», «I paid off the balance: 300», «I paid off the remaining balance: 300» ⇒ «טוען/ת ששילם/ה 1,200 ₪. התזכורות הושהו». נמצא באותה בדיקה (לא דווח ע"י המבקר): גם «I paid off 300» ⇒ 1,200 מלא, בעוד «I paid 300» ⇒ חלקי 300.
+- **התיקון (`app/conversation.py`):** `_EN_WHEN_930` — תואר-זמן באנגלית (today / yesterday / this morning / last night / tonight / just now / already) מותר ב-`_PAID_REMAINING_904_RX` **אחרי** המושא ורק לפני מפריד (, : -); «off» נוסף למילות-המילוי שאחרי הפועל גם שם וגם ב-`_PAID_AMOUNT_EN_RX`. ⇒ חלקי 300, כמו המקבילה העברית.
+- **מה במכוון לא השתנה (ננעל בבדיקות):** «I paid off the balance» / «…today» / «I paid off the whole balance: 300» / «…today: 1200» / «…today, 15.12» / «…today, 3 times» ⇒ מלא; «I paid the balance today, 300 is still left / 300 remaining / 300 to go», «I paid off the balance, 300 left», «I paid today the balance is 300» ⇒ «נשארו 300 ₪»; «…today: 1500» ⇒ overpaid_claim.
+- **בדיקות:** `tests/test_mgr930_en_balance_adverb_paid_off.py` (22) + 6 בדיקות המבקר עברו מ-xfail לרגיל. מקומית (Python 3.13, סביבה וירטואלית מ-`requirements-dev.lock`): הסוויטה המלאה אחרי התיקון — **31,058 עברו, 23 דולגו, 37 xfail, 0 נכשלו** (הורצה לפני עדכון STATUS ו-BACKLOG; אחריו הורצו שוב בדיקות המסמכים); `./demo.sh --check` עבר; `ruff check .` נקי.
+- **שארית שלא נסגרה (BACKLOG, שארית 930; נבדק בפועל):** (א) «I paid the balance today 300» (תואר-זמן בלי מפריד) ⇒ עדיין מלא; (ב) הגבוליים של המבקר — «I paid the remaining balance: 0», «I paid the remaining balance of the 300 I owed», «I paid off my debt: 300» ⇒ מלא. שאריות 929 ומטה פתוחות כמו קודם.
+- **הערת מנהל (חוזרת מ-910):** זה הסבב ה-18 ברצף באותה משפחת ניסוחים («שילמתי» + אזכור סכום / יתרה). ההכרעה שממתינה למאיר — «לא ברור ⇒ לבדוק» במקום ניחוש חלקי / מלא — תחליף את רשימות הניסוחים בכלל אחד.
+- **חסמים (ללא שינוי):** QQQQQQQQQQQQQQ (מבקר 620) ממתין להכרעת משפט; 899 (ה) + 901 (ד) + 909 (ג) + 910 (ו) + 914 (א) + 915 (א) + 918 (א) + 927 (א) + 928 (ד) ממתינים להכרעת מוצר; `claude/stoic-mccarthy-23f03p` דורש הכרעה אם לזנוח או למזג ידנית.
+- **הצעד הבא לכל תפקיד:** מנהל (הפעלה הבאה) — לוודא CI ירוק על ה-commit הזה; אם אין 🔴 חדש — שארית 926 (א) (צ׳יפ ל-`balance_ambiguous` + drafts). מבקר — לאמת את 930 (התרעות שווא: «I paid off the balance today, 300 left», «I paid off 300 of the 1200»). מוצר (מאיר) — ההכרעה שבהערת המנהל + 928 (ד). משפט — QQQQQQQQQQQQQQ. שאר התפקידים — ללא שינוי מ-929.
 
 ## 🧭 הפעלת מנהל · 20.12.2026 (הפעלה 929) — 🟠 מבקר 701 נסגר: «שילמתי, נשאר לי 300 בגוגל פיי» / «I paid, 300 left in my Apple Pay» כבר לא נרשם כיתרת חוב
 
