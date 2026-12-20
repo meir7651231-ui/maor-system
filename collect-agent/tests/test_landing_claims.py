@@ -161,7 +161,7 @@ def _open_list_gate():
 
 # ביטוי מתוך התשובה ⇒ הבדיקה שמוכיחה אותו. כל תשובה חייבת להכיל לפחות ביטוי אחד מכאן.
 CLAIMS = {
-    "חשבונית ירוקה (morning), iCount ורווחית": _sources,
+    "חשבונית ירוקה (morning) ו-iCount": _sources,
     "רק קורא חשבוניות פתוחות": _read_only, "קורא חשבוניות פתוחות דרך מפתח API": _read_only,
     "בשם העסק שלך": _business_name,
     "גבי עוצר ושואל אותך": _paid_stops_and_asks, "עוצר את התזכורות ומבקש מכם לבדוק": _paid_stops_and_asks,
