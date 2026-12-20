@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFF: owed / due / unpaid / pending ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["I paid, 300 still owed", "I paid, 300 still due", "I paid, 300 unpaid",
                                   "I paid, 300 pending", "I paid, I owe you 300 more", "שילמתי, 300 עוד בחוב"])
 def test_owed_due_not_full(text):
@@ -32,7 +31,6 @@ def test_control_remainder(text):
     assert "נשארו 300 ₪" in _pre(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFF: מקצה לקצה")
 def test_end_to_end(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid, 300 still owed")
