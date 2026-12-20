@@ -282,3 +282,54 @@ def test_mcp_section_sourced_and_cautious():
     assert WINDOWS[6] == (time(8), time(20)) and WINDOWS[4] == (time(8), time(12))
     # הסדר: לא לבנות עכשיו, הכרעה של מאיר
     assert "לא עכשיו" in sec and "מאיר" in sec
+
+
+def test_handoff_closures_verified_in_files():
+    """research-handoffs.md (20.12): כל סגירה ✅ של H1/H10-R4/H11/H12-מכירות — מאומתת בקבצים של הצוות המקבל."""
+    root = ROOT
+    def rd(p):
+        return (root / p).read_text(encoding="utf-8")
+    # H1: זמן ההקמה ב-beta-kit כולל את אימות שם השולח
+    assert "אימות שם השולח ל-SMS" in rd("team/beta-kit.md")
+    # H10 · R4: שרת + מסך
+    assert '@app.get("/contact-coverage"' in rd("app/main.py") and "def contact_coverage" in rd("app/service.py")
+    assert "contactCoverage" in rd("web/src/pages/Settings.tsx")
+    # H10: תוויות המקורות תואמות את §2.6–§2.7
+    labels = rd("web/src/lib/settings.ts")
+    assert "ייבוא קובץ בלבד" in labels and "תוסף בתשלום" in labels
+    # H11: EZcount בלי «בבדיקה» בדף הנחיתה
+    assert "EZcount: דרך ייבוא קובץ CSV" in rd("web/src/pages/Landing.tsx")
+    assert "EZcount: דרך ייבוא קובץ CSV" in rd("marketing/landing/index.html")
+    # H12 (מכירות): ההתנגדות בתסריט ובחבילה
+    for p in ("sales/call-script.md", "team/sales.md"):
+        assert "אני פשוט אשאל את ChatGPT" in rd(p), p
+    # H10 · R1/R2/R3/R7 (עיצוב ceee28d5): הנוסח במסך תואם את המחקר ואת הקוד
+    copy = rd("web/src/lib/connectCopy.ts")
+    assert "בשלב הבא תדביק/י מפתח API" not in rd("web/src/pages/Signup.tsx")
+    assert "אחרי ההרשמה, בהגדרות" in copy and "מוצג פעם אחת בלבד" in copy and "חיובים פתוחים" in copy
+    # R7: שישי בבוקר מותר (WINDOWS[4] = 08–12) ⇒ הנוסח לא שולל את שישי כולו
+    assert "לא בשישי אחה״צ" in copy and "08:00 ל-20:00" in copy
+    from datetime import time
+
+    from app.policy import WINDOWS
+    assert WINDOWS[4] == (time(8), time(12))
+
+
+def test_competitor_prices_refreshed():
+    """רענון 20.12: מחירון morning הרשמי נקרא ישירות; מחירי המתחרים נבדקו שוב.
+
+    אם מישהו מחזיר את הטענה שהדף חוסם fetch, או מוחק את תאריך הבדיקה — נכשל.
+    """
+    text = MARKET
+    s14 = text[text.index("### 1.4 morning"):text.index("### 1.4א")]
+    assert "greeninvoice.co.il/pricing" in s14
+    assert "20.12.2026" in s14
+    assert "דף המחירים הרשמי חוסם" not in s14
+    for price in ("348 ₪", "540 ₪", "888 ₪", "1,548 ₪", "155 ₪"):
+        assert price in s14, price
+    # שיוך ה-API למסלול עדיין לא מאומת — אסור להציג אותו כוודאי
+    assert "🟡 API" in s14
+    s12 = text[text.index("### 1.2 עולם"):text.index("### 1.4 morning")]
+    assert s12.count("נבדק שוב 20.12.2026") == 3
+    s16 = text[text.index("### 1.6"):text.index("### 1.3")]
+    assert "icount.co.il/pricing" in s16 and "₪29 לחודש" in s16
