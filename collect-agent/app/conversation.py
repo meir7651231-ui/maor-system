@@ -4328,12 +4328,13 @@ _PAID_NEG_BEFORE_905 = r"(?:(?<![\w])(?:לא|עוד\s+לא|טרמ)|\b(?:not|neve
 # לא גוזרים סכום ששולם מדברי הלקוח על היתרה, ולא מאשרים אותו ללקוח.
 _REM_AMOUNT_905_RX = _c(
     r"(?:(?<![\w])(?:ו|ש)?(?:נשאר|נותר|חסר)(?:ו|ה|ימ|ות)?\s+(?:לי\s+|לנו\s+|לכמ\s+)?(?:לשלמ\s+)?(?:עוד\s+|רק\s+)?(?:כ-?\s*)?"
-    r"|\b(?:still\s+owe(?:\s+you)?|(?:left|remaining|missing|short|outstanding)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
+    r"|\b(?:still\s+owe(?:\s+you)?|owe\s+you(?:\s+another)?|(?:left|remaining|missing|short|outstanding)(?:\s+to\s+pay)?(?:\s+is|\s+of|\s+by|\s*:)?)\s+"
     r"(?:only\s+|just\s+|about\s+|around\s+)?)"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
 _REM_AMOUNT_EN_905_RX = _c(
     r"(?<![\w.,])(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis|ils|shekels?|dollars?|usd|\$)?"
-    r"\s+(?:more\s+)?(?:(?:is|are)\s+)?(?:still\s+)?(?:left|remaining|outstanding|missing|short|to\s+go|to\s+pay)\b")
+    r"\s+(?:more\s+)?(?:(?:is|are)\s+)?(?:still\s+)?(?:left|remaining|outstanding|missing|short|to\s+go|to\s+pay"
+    r"|owed|owing|due|unpaid|pending)\b")   # מבקר 713: «300 still owed / due / unpaid / pending»
 _REM_UNIT_AFTER_905 = (r"\s*(?:תשלומים|תשלומ|ימים|יום|שבועות|שבוע|חודשים|חודש|חשבוניות|חשבונית|שעות|דקות|%|אחוז"
                        r"|payments?|installments?|instalments?|days?|weeks?|months?|invoices?|hours?|minutes?|percent|\.\d|/|:)")
 
@@ -4765,6 +4766,19 @@ _AMB_INDEF_BAL_935_RX = _c(
     r"(?<![\w])(?P<lead>" + _HE_PAY_VERB_935 + r"(?:\s+" + _HE_TIME_ADV_935 + r")+)\s+יתרה(?P<of>\s+של)?\s+(?=(?:₪\s*)?\d)")
 
 
+# גבי מנוע (מבקר 708 · AAAAAAAAAAAAAAAAAA, שארית 935): השילוב שנשאר — «יתרה» בלי ה׳ **ותואר-זמן אחריה» («שילמתי יתרה
+# היום 300»), ובאנגלית בלי מפריד («I paid the (remaining) balance today 300», «I paid balance yesterday 300») — נקרא
+# 1,200 מלא. אותו דין של 926/935: מומר לצורה העמומה, ובעל העסק מקבל «לא ברור אם שולמה או נשארה». עם פסיק באנגלית
+# («…today, 300») — חלקי כמו קודם (928).
+_AMB_INDEF_TIME_AFTER_708_RX = _c(
+    r"(?<![\w])(?P<verb>" + _HE_PAY_VERB_935 + r")\s+יתרה\s+(?P<time>" + _HE_TIME_ADV_935 + r"(?:\s+" + _HE_TIME_ADV_935
+    + r")*)(?P<of>\s+של)?\s+(?=(?:₪\s*)?\d)")
+_AMB_EN_BAL_TIME_708_RX = _c(
+    r"\b(?P<verb>paid|sent|transferred|wired)\s+(?:the\s+)?(?:remaining\s+|outstanding\s+)?balance\s+"
+    r"(?P<time>(?:today|yesterday|this\s+(?:morning|week)|last\s+(?:night|week)|already|just\s+now|now)"
+    r"(?:\s+(?:today|yesterday|already|now))*)\s+(?=(?:₪|\$|nis\s*|ils\s*)?\d)")
+
+
 def ambiguous_balance_926(t: str, currency: str = "ILS") -> int | None:
     """הסכום (באגורות) ב«שילמתי היום היתרה 300» — יתרה מיודעת, בלי «את» ובלי אוגד, מיד אחרי פועל-תשלום + תואר-זמן:
     לא ברור אם זו היתרה ששולמה או היתרה שנשארה. None כשהניסוח חד-משמעי (או שאין בו יתרה כזו)."""
@@ -4775,6 +4789,8 @@ def ambiguous_balance_926(t: str, currency: str = "ILS") -> int | None:
     # מנהל 935: סדר-מילים אחר / יתרה לא-מיודעת ⇒ אותה צורה, אותו דין
     t = _AMB_TIME_AFTER_BAL_935_RX.sub(lambda m: f"{m['verb']} {m['time']} {m['noun']}{m['of'] or ''} ", t)
     t = _AMB_INDEF_BAL_935_RX.sub(lambda m: f"{m['lead']} היתרה{m['of'] or ''} ", t)
+    t = _AMB_INDEF_TIME_AFTER_708_RX.sub(lambda m: f"{m['verb']} {m['time']} היתרה{m['of'] or ''} ", t)   # מבקר 708
+    t = _AMB_EN_BAL_TIME_708_RX.sub(lambda m: f"{m['verb']} {m['time']}, balance is ", t)
     return stated_remainder_905(t, currency, bare_after_verb=True) or None
 
 
@@ -4795,6 +4811,107 @@ def _balance_noun_to_rem_921(t: str, bare_after_verb: bool = False) -> str:
     return t
 
 
+# גבי מנוע (מבקר 709/710/713 · BBBBBBBBBBBBBBBBBB/CCCCCCCCCCCCCCCCCC, Grok 20.12): **סכום שמסומן כיתרה הוא לעולם לא סכום
+# ששולם.** הסימון לפני הסכום («the last / other / remaining 300», «all but 300», «owe (you) 300») או אחריו («300 נשארו /
+# בחוב / עוד לא / הנותרים / האחרונים / אשלם», «300 (is) still owed / due / unpaid / pending / outstanding / left», «300
+# I'll pay»). קודם: «I paid, only 300 outstanding» ⇒ «שילם/ה חלק (300 ₪)» (הפוך), «שילמתי, רק 300 נשארו» ⇒ 1,200 מלא.
+_REM_MARK_PRE_708 = (r"(?:\bthe\s+(?:last|other|remaining|outstanding|final)|\ball\s+but|\beverything\s+(?:but|except)"
+                       r"|\bowe\s+(?:you\s+|u\s+)?(?:another\s+)?|(?<![\w])(?:חייב|חייבת|חייבימ)\s+(?:לכמ\s+|לכ\s+|לך\s+)?(?:עוד\s+))"
+                       r"\s*(?:only\s+|just\s+)?(?:₪|\$|nis\s*|ils\s*)?$")
+_REM_MARK_POST_708 = (r"^\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?)?\s*(?:(?:is|are)\s+)?(?:still\s+|more\s+|עוד\s+|עדיינ\s+)?"
+                        r"(?:left|remaining|outstanding|owed|owing|due|unpaid|pending|missing|to\s+go|to\s+pay"
+                        r"|i\s*(?:'ll|will)\s+(?:pay|send|transfer)|will\s+(?:be\s+paid|follow|come)"
+                        r"|נשאר\w*|נותר\w*|חסר\w*|בחוב|פתוח\w*|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!]))|האחרונ\w*|הנותר\w*|הנוספ\w*"
+                        r"|אשלמ\w*|אעביר\w*|נשלמ|נעביר|ישולמ\w*|יועבר\w*)(?![\w])")
+_REM_NUM_708 = _c(r"(?<![\w.,:/])(?:ה-?|ה)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?![\d:/]|\.\d)")
+
+
+def remainder_marked_708(t: str, currency: str = "ILS") -> int | None:
+    """סכום (באגורות) שהלקוח סימן כ**יתרה** (ראו ההערה למעלה), או None. במטבע אחר / יחידה שאינה כסף ⇒ None."""
+    own = currency if currency in _PAID_CUR_RX else "ILS"
+    t = t.translate(_FINALS)
+    for m in _REM_NUM_708.finditer(t):
+        whole = int(m.group(1).replace(",", ""))
+        if whole < 10 or whole > 10_000_000 or _m(_REM_UNIT_AFTER_905, t[m.end():m.end() + 16]):
+            continue
+        cur = _cur_at(t, m.start(1), m.end())
+        if cur is not None and cur != own:
+            continue
+        before = t[max(0, m.start() - 40):m.start()]
+        if _s(_REM_MARK_PRE_708, before) or _m(_REM_MARK_POST_708, t[m.end():m.end() + 40]):
+            if _s(r"(?<![\w])(?:לא|אינ)\s*$|\bnot\s*$|\bno\s*$", before):
+                continue
+            return whole * 100 + int((m.group(2) or "0").ljust(2, "0"))
+    return None
+
+
+_REST_REF_708 = (r"(?<![\w])(?:ה?יתרה|יתרת|השאר|שאר\s+ה\w+|האחרונ\w*|הנותר\w*)(?![\w])"
+                 r"|\b(?:the\s+)?(?:rest|remainder|remaining|balance)\b|\bthe\s+(?:last|other)\b")
+
+
+def _rest_clause_date_708(t: str, ctx: Context) -> tuple[date | None, bool]:
+    """מבקר 710/711: פסוקית אחרי טענת התשלום שמדברת על היתרה (או על סכום-יתרה) ובה מועד — גם בלי פועל
+    («השאר בסוף החודש», «ה-300 האחרונים בשבוע הבא»), וגם מועד לא-מדויק («את השאר אשלם בפברואר») ⇒ (None, True)."""
+    start = 0
+    clauses = []
+    for sep in _REST_SEP_847_RX.finditer(t):
+        clauses.append(t[start:sep.start()])
+        start = sep.end()
+    clauses.append(t[start:])
+    for clause in clauses[1:]:
+        if _REST_PAST_847_RX.search(clause) or not (_s(_REST_REF_708, clause) or remainder_marked_708(clause, ctx.currency)):
+            continue
+        if _s(_DISCOUNT_ASK_593, clause) or _s(r"(?<![\w])(?:אמ|בתנאי|אולי|לא|אינ\w*|בלי)(?![\w])|\b(?:if|unless|maybe|not|never|no)\b|n['’]t\b", clause):
+            continue
+        dd, vague = extract_date_ctx(clause, ctx)
+        if dd is not None and not vague and dd >= ctx.today:
+            return dd, False
+        if vague:
+            return None, True
+    return None, False
+
+
+# גבי מנוע (מבקר 709/710/713, Grok 20.12 «כלל נקי»): ניסוחי-יתרה נוספים **מנורמלים לצורה הקנונית** שהמפענח כבר מכיר
+# («נשאר עוד 300» / «300 remaining») — כך שכל מסנני 907–931 (הכסף הפרטי, ארנק, בנק, צד שלישי) חלים עליהם אוטומטית,
+# בלי מפענח שני: סדר הפוך («רק 300 נשארו», «300 עוד בחוב», «300 עוד לא»), «ה-300 האחרונים / הנותרים», «the last /
+# other / remaining 300», «all but 300». כשאחרי הסכום בא כיס/חשבון של הלקוח («300 נשארו לי בחשבון») — לא נוגעים.
+_REM_N_708 = r"(?P<n>(?:₪\s*)?\d(?:[\d,]*\d)?(?:\.\d{1,2})?(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל))?)"
+_REM_N_EN_708 = r"(?P<n>(?:₪|\$|nis\s*|ils\s*)?\d(?:[\d,]*\d)?(?:\.\d{1,2})?(?:\s*(?:₪|nis|ils|shekels?|dollars?|usd))?)(?![\d])"
+_REM_NOT_MINE_708 = r"(?!\s+(?:לי|לנו|אצלי|אצלנו|בחשבונ|בכיס|בארנק|בבנק)(?![\w]))"
+# סדר הפוך — הסימן אחרי הסכום («רק 300 נשארו», «300 עוד בחוב», «300 עוד לא») — אינו יכול להיות מושא-התשלום
+_REM_CANON_HE_708_RX = _c(
+    r"(?<![\w.,:/])(?:רק\s+)?(?:(?:את\s+)?ה-?\s*)?" + _REM_N_708
+    + r"\s+(?:(?:עוד|עדיינ)\s+)?(?:נשאר\w*|נותר\w*|בחוב|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!;])))(?![\w])" + _REM_NOT_MINE_708)
+_REM_CANON_EN_708_RX = _c(r"\b(?:all\s+but|everything\s+(?:but|except))\s+" + _REM_N_EN_708)
+# צורה מיודעת («ה-300 האחרונים», «the last 300») — יתרה רק כשאין בפסוקית שלה פועל-תשלום בעבר:
+# «I paid the remaining 300» = שילם 300, לא נשארו 300.
+_REM_CANON_DEF_HE_708_RX = _c(
+    r"(?<![\w.,:/])(?:(?:את\s+)?ה-?\s*)" + _REM_N_708 + r"\s+(?:האחרונ\w*|הנותר\w*)(?![\w])" + _REM_NOT_MINE_708)
+_REM_CANON_DEF_EN_708_RX = _c(
+    r"\bthe\s+(?:last|other|remaining|outstanding|final)\s+" + _REM_N_EN_708
+    + r"(?!\s*(?:invoices?|bills?|payments?|installments?|instalments?|days?|weeks?|months?|years?)\b)")
+
+
+def _rem_canon_708(t: str) -> str:
+    def _def(m: re.Match[str], out: str) -> str:
+        lead = _REST_SEP_847_RX.split(m.string[:m.start()])[-1]
+        return m.group(0) if _REST_PAST_847_RX.search(lead) else out
+    t = _REM_CANON_DEF_HE_708_RX.sub(lambda m: _def(m, f"נשאר עוד {m['n']}"), t)
+    t = _REM_CANON_DEF_EN_708_RX.sub(lambda m: _def(m, f"{m['n']} remaining"), t)
+    t = _REM_CANON_HE_708_RX.sub(lambda m: f"נשאר עוד {m['n']}", t)
+    return _REM_CANON_EN_708_RX.sub(lambda m: f", {m['n']} remaining", t)   # «all but 300» ⇒ פסוקית-יתרה נפרדת
+
+
+def _paid_is_remainder_709(t: str, paid: int) -> bool:
+    """מבקר 709: הסכום מופיע פעם אחת בלבד, ובפסוקית שאין בה פועל-תשלום בעבר («I paid, only 300 outstanding») —
+    «I paid the remaining 300» / «שילמתי 600 ו-600 נשאר» נשארים תשלום."""
+    hits = list(re.finditer(r"(?<![\d.,])" + re.escape(str(paid // 100)) + r"(?![\d])", t))
+    if len(hits) != 1:
+        return False
+    lead = _REST_SEP_847_RX.split(t[:hits[0].start()])[-1]
+    return not _REST_PAST_847_RX.search(lead)
+
+
 def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = False, min_bare: int = 100,
                          bare_after_verb: bool = False) -> int | None:
     """הסכום שהלקוח אומר שעדיין **נשאר** לשלם (באגורות), או None. שלילה («לא נשאר 300»), יחידה שאינה כסף
@@ -4803,7 +4920,7 @@ def stated_remainder_905(t: str, currency: str = "ILS", any_currency: bool = Fal
     `min_bare` (מנהל 914): הסף למספר בלי מטבע (ברירת מחדל 100). 10 ⇒ גם «חסר עוד 50» נחשב — שוב רק כדי לדעת
     **שהוצהר** חוסר; סכום קטן מ-100 בלי מטבע לא מוצג לבעל העסק."""
     own = currency if currency in _PAID_CUR_RX else "ILS"
-    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(t, bare_after_verb)), min_bare)
+    t = _rem_words_to_digits_912(_owe_you_to_rem_913(_balance_noun_to_rem_921(_rem_canon_708(t), bare_after_verb)), min_bare)
     for clause in re.split(r"\.(?!\d)|[!?;\n]", t):
         if _s(_REM_NEG_899, clause):
             continue
@@ -5786,7 +5903,32 @@ def _strip_neg_now(t: str, sep: str = " ; ") -> str:
     return _NEG_REV_RX.sub(sep, _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t)))
 
 
+# גבי מנוע (מבקר 712 · EEEEEEEEEEEEEEEEEE): «אשלם במוצאי שבת / במוצ"ש / בשבת / בסופ"ש», «I'll pay this weekend / after
+# Shabbat» ⇒ בלי מועד ⇒ השהיית ברירת-מחדל של 3 ימים נגמרה **לפני** המועד שנקב (תזכורת ביום רביעי על הבטחה למוצ"ש).
+# כלל: שבת / סוף-השבוע = השבת הקרובה; «אחרי שבת» = יום ראשון שאחריה. רק כשאין מועד מפורש אחר בהודעה.
+_SHABBAT_712 = _c(r"(?<![\w])(?:ב|עד\s+)?(?:מוצאי\s+שבת|מוצ\"?ש|שבת(?![\w])|סופ\"?ש)"
+                  r"|\b(?:this|the|over\s+the|on\s+the|by\s+the)\s+weekend\b|\bon\s+shabbat\b|\bsaturday\s+night\b")
+_AFTER_SHABBAT_712 = _c(r"(?<![\w])(?:אחרי|לאחר|אחרי\s+ה)\s*שבת(?![\w])|\bafter\s+(?:the\s+)?(?:shabbat|shabbos|sabbath|the\s+weekend)\b")
+
+
+def _shabbat_date_712(t: str, today: date) -> date | None:
+    if _AFTER_SHABBAT_712.search(t):
+        return _next_weekday(today, 5) + timedelta(days=1)
+    if _SHABBAT_712.search(t):
+        return _next_weekday(today, 5)
+    return None
+
+
 def extract_date(t: str, today: date) -> tuple[date | None, bool]:
+    got = _extract_date_main(t, today)
+    if got[0] is None:
+        sh = _shabbat_date_712(t.translate(_FINALS), today)
+        if sh is not None:
+            return sh, False
+    return got
+
+
+def _extract_date_main(t: str, today: date) -> tuple[date | None, bool]:
     """מחזיר (תאריך, מעורפל?). מעורפל = יש כוונה לתאריך אבל אי אפשר לקבע אותו."""
     # q21 המשך: «Auto-reply: away until Dec 1. Payment will be sent on the 20th» ⇒ ההבטחה נקבעה ל-1.12 (מועד החזרה
     # מהיעדרות) במקום ה-20. «עד <תאריך>» של היעדרות = מתי חוזרים, לא מתי משלמים — אלא אם זה התאריך היחיד
@@ -7026,19 +7168,41 @@ _PAID_Q_TAIL = (r"(?:\s*(?:(?:כי|because|cause|cuz)\s+)?(?:" + _PAID_Q_UNSURE 
                 r"|בטוח(?:ה|ימ)?|(?:זה\s+)?לא\s+נראה\s+לי|נראה\s+לי\s+שלא|(?:אני\s+)?לא\s+חושב(?:ת)?(?:\s+ש(?:כנ|שילמתי))?"
                 r"|או\s+(?:ש)?לא|(?:are\s+you\s+|you\s+)?sure|i\s+don'?t\s+think\s+so|or\s+not)[?.\s]*)*")
 _PAID_Q_BARE = (r"^\s*" + _PAID_Q_LEAD + r"(?:"
-                r"(?:(?:ו)?כבר\s+)?(?:שילמתי|שילמנו|שולמ|שולמה|זה\s+שולמ|זה\s+כבר\s+שולמ|החשבונית\s+שולמה|החוב\s+שולמ"
+                r"(?:(?:ו)?כבר\s+)?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שולמ|שולמה|זה\s+שולמ|זה\s+כבר\s+שולמ"
+                r"|החשבונית\s+שולמה|החוב\s+שולמ"
                 r"|סיימתי\s+לשלמ|גמרתי\s+לשלמ|סיימנו\s+לשלמ)"
-                r"(?:\s+(?:כבר|את\s+זה|את\s+החשבונ\w*|את\s+החוב|או\s+(?:ש)?לא|בעצמ|לכמ|הכל|הכול|את\s+הכל|את\s+הכול))*"
+                r"(?:\s+(?:כבר|את\s+זה|את\s+החשבונ\w*|את\s+החוב|את\s+הכספ|או\s+(?:ש)?לא|בעצמ|לכמ|הכל|הכול|את\s+הכל|את\s+הכול"
+                r"|(?:את\s+)?ה-?\s*(?:₪\s*)?\d[\d,.]*(?:\s*(?:₪|ש\"ח|שח|שקל\w*))?))*"
                 r"|(?:i|we)\s+(?:already\s+)?paid(?:\s+(?:it|this|already|you|or\s+not))*"
                 r"|(?:is|was)\s+(?:it|this|that|the\s+(?:invoice|bill))\s+(?:already\s+)?paid(?:\s+(?:already|yet|or\s+not))*"
                 r"|(?:already\s+)?paid(?:\s+(?:already|yet|or\s+not))*"
                 r")\s*\?+" + _PAID_Q_TAIL + r"\s*$")
 
 
+# QA 33c · n7: עצירה **עד מועד** — «stop sending reminders before payday, I get paid on the 10th», «עד המשכורת» ⇒
+# הפניה בזמן (השהיה + כרטיס), לא הסרה. רק «עד/לפני» משכורת / קבלת-כסף / תאריך-בחודש (חלון-ערב נשאר מדיניות 805–810).
+_REDIR_UNTIL_33C = (r"\b(?:before|until|till|til)\s+(?:my\s+|the\s+)?(?:payday|pay\s+day|salary|paycheck|pay\s*check|i\s+get\s+paid"
+                    r"|the\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)\b|next\s+month|the\s+(?:start|beginning|end)\s+of)"
+                    r"|(?<![\w])(?:עד|לפני)\s+(?:ש)?(?:ה)?(?:משכורת|אקבל\s+(?:את\s+)?(?:ה)?משכורת|תיכנס\s+(?:ה)?משכורת"
+                    r")")   # «עד ה-15 / סוף החודש» — חלון-זמן של 804
+# QA 33c · n10: «Please stop calling me Ronnie, my name is Ronit» / «תפסיקו לקרוא לי רוני, קוראים לי רונית» — תיקון שם,
+# לא בקשה להפסיק פנייה.
+_NAME_FIX_33C = (r"\bstop\s+calling\s+me\s+(?!at\b|on\b|every\b|so\b|again\b|anymore\b|now\b|please\b|daily\b|all\b"
+                 r"|in\b|during\b|before\b|after\b|ever\b|or\b|and\b|about\b)[a-z]+\b.{0,40}?\b(?:my\s+name\s+is|my\s+name'?s"
+                 r"|name\s+is|it'?s\s+[a-z]+\s+not|i'?m\s+[a-z]+\s+not)"
+                 r"|(?<![\w])(?:תפסיקו|תפסיק|תפסיקי|די)\s+לקרוא\s+לי\s+\S+.{0,40}?(?<![\w])(?:קוראימ\s+לי|שמי|השמ\s+שלי)(?![\w])")
+
+
+def name_correction_33c(t: str) -> bool:
+    return bool(_s(_NAME_FIX_33C, t)) and not _s(_REDIR_ABSOLUTE, t)
+
+
 def contact_redirect_33(t: str) -> str | None:
     """«לא כאן/עכשיו — כן שם/אז»: 'number' / 'time' / None."""
     if _s(_REDIR_ABSOLUTE, t):
         return None
+    if _s(_REDIR_UNTIL_33C, t) and not _s(_REDIR_OTHER_CH_33, t):
+        return "time"
     if _s(_REDIR_NEW_NUMBER, t) and _PHONE_ANY_33.search(t):
         return "number"
     if _s(_REDIR_TIME_PLACE, t) and _s(_REDIR_ALT_33, t) and not _s(_REDIR_OTHER_CH_33, t) \
@@ -7703,6 +7867,10 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # השגוי**, לא ההודעות ⇒ מחלוקת על סכום, לא הסרה לצמיתות. רק כשאין בהודעה סירוב אחר להודעות עצמן.
     if Intent.PAID_CLAIM in found and _s(_PAID_Q_BARE, t):   # PPPPPPPPPPPPPPP: «שילמתי?» = «האם שילמתי?»
         found.discard(Intent.PAID_CLAIM)
+        if not found:
+            found.add(Intent.UNKNOWN)
+    if Intent.OPT_OUT in found and name_correction_33c(t):   # QA 33c · n10: תיקון שם, לא הסרה
+        found.discard(Intent.OPT_OUT)
         if not found:
             found.add(Intent.UNKNOWN)
     if Intent.OPT_OUT in found and contact_redirect_33(t):   # QA 33 · n3/n4: הפניה ⇒ לא הסרה (טופל בהשהיה למטה)
@@ -10310,6 +10478,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 550 (ZZZZZZZZZZZ): מספר של חשבונית פתוחה («שילמתי את 1002», «invoice 1002») אינו סכום ⇒ ממסכים אותו;
         # חשבוניות שנקבו בשמן (מטבע אחד) ⇒ הסכום שלהן, לא כל החוב.
         t_amt, inv_refs = _mask_invoice_numbers(t, ctx.invoices)
+        t_amt = _rem_canon_708(t_amt)   # מבקר 709/710/713: ניסוחי-יתרה ⇒ הצורה הקנונית, לפני כל שלב אחר
         t_inv_851 = t_amt
         # מנהל 856 (מבקר 641): ספירת תשלומים («2 מתוך 3 תשלומים», «התשלום הראשון», «תשלום אחד») אינה סכום ואינה תשלום מלא
         _cnt_856, _t_cnt_856, _cnt_quote_856 = _installment_count_856(t_amt, 0 if ctx.mixed_currency else ctx.total_agorot)
@@ -10335,6 +10504,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מנהל 860: «…שחזר אבל העברתי שוב» בחלוקת סכומים (859) — אותו אות לכרטיס כמו בחלוקת שברים (857)
         _repaid_860 = _repaid_860 or _amount_split_repaid_859(t_amt) != t_amt
         paid, pcur = extract_paid_in_debt(t_amt, tuple(i.currency for i in ctx.invoices) or (ctx.currency,))
+        # מבקר 709 (א): הסכום שנקרא כ«ששולם» הוא בעצם היתרה שהלקוח הצהיר («I paid, only 300 outstanding») ⇒ לא התשלום.
+        # אותו מפענח-יתרה (905, עם כל מסנני הכסף-הפרטי) מכריע — לא מפענח נוסף.
+        if (paid is not None and pcur == ctx.currency and ctx.total_agorot and not ctx.mixed_currency
+                and stated_remainder_905(_declared_only_911(t_amt), ctx.currency) == paid
+                and _paid_is_remainder_709(t_amt, paid)):
+            paid = None
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
         if _kind_855 == "over":
@@ -10428,6 +10603,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         _rem_899 = _rem_899 or (paid is None and bool(ctx.total_agorot) and shortfall_fraction_919(t))
         partial = bool(_PARTIAL_WORDS.search(t_part_853)) or _part_850 or _cnt_856 == "some" or (bool(hedged) and paid is None) or _rem_899 or (
             paid is not None and ctx.total_agorot and (paid < ctx.total_agorot or ctx.mixed_currency))
+        # מבקר 710 — «מלא» בלי סכום, אבל פסוקית על היתרה עם מועד ⇒ היתרה עוד פתוחה
+        if (not partial and paid is None and ctx.total_agorot and not ctx.mixed_currency and _amb_926 is None
+                and not _split_853 and not _cnt_856 and _pct_850 is None):
+            # מבקר 710: «שילמתי, השאר בסוף החודש» — פסוקית על היתרה עם מועד ⇒ היתרה עוד פתוחה
+            partial = _rest_clause_date_708(t, ctx) != (None, False)
         inst = paid_installment(t, ctx.offered_plan) if (ctx.plan_approved and ctx.offered_plan) else None
         if inst is not None and paid not in (None, inst.amount_agorot):
             inst = None   # סכום מפורש אחר מהתשלום בהסדר ⇒ נשאר כמו קודם (חלקי עם הסכום שנאמר)
@@ -10680,6 +10860,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                  and stop != Stop.PERMANENT else None)
         if _rest is None and "partial" in tags and stop != Stop.PERMANENT:
             _rest = _rest_coming_date_904(t, ctx)   # מנהל 904: «the rest is coming next week» / «היתרה תגיע מחר»
+        _rest_vague_708 = False
+        if _rest is None and "partial" in tags and stop != Stop.PERMANENT:
+            _rest, _rest_vague_708 = _rest_clause_date_708(t, ctx)   # מבקר 710/711
+        if _rest is None and _rest_vague_708:
+            tags.append("vague_date")
+            summary += " התחייב/ה לשלם את היתרה במועד לא מדויק — לא אישרתי מועד; לברר מתי בדיוק."
+            actions.append("לברר מועד מדויק ליתרה")
         if _rest is not None:
             _rd, _days = _he_date(_rest, ctx.today), (_rest - ctx.today).days
             if _days <= p.max_defer_days:
@@ -11290,6 +11477,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
     # אבל **השהיה מיידית של כל התזכורות** עד ההכרעה — ברירת מחדל שמרנית; legal יאשר מול 30א, ואם יפסוק אחרת נשנה.
+    if stop != Stop.PERMANENT and name_correction_33c(t):   # QA 33c · n10
+        bump(Escalation.NORMAL)
+        tags.append("name_correction")
+        actions.append("הלקוח/ה ביקש/ה לתקן את השם שבו פונים אליו/ה — לעדכן בפרטי הלקוח/ה")
     _cr33 = contact_redirect_33(t) if stop != Stop.PERMANENT and (
         _hits(RX[Intent.OPT_OUT], t) or _s(r"(?<![\w])אל\s+(?:תפנו|תתקשרו|תכתבו|תשלחו)(?![\w])", t)) else None
     if _cr33 and (_s(r"(?<![\w])(?:תפסיקו|תפסיק|הפסיקו|אל|לא)(?![\w])", t)

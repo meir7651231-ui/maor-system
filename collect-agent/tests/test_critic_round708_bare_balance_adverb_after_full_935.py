@@ -21,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAA: «יתרה» בלי ה׳ + תואר אחרי / אנגלית בלי מפריד ⇒ 1,200 מלא")
 @pytest.mark.parametrize("text", ["שילמתי יתרה היום 300", "שילמתי יתרה אתמול 300",
                                   "I paid the remaining balance today 300", "I paid the balance today 300",
                                   "I paid balance yesterday 300"])
@@ -44,7 +43,6 @@ def test_control_full_amount():
     assert "partial" not in d.tags and BALANCE_AMBIGUOUS_TAG not in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAA: מקצה לקצה")
 def test_end_to_end(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי יתרה היום 300")
