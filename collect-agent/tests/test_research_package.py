@@ -333,3 +333,19 @@ def test_competitor_prices_refreshed():
     assert s12.count("נבדק שוב 20.12.2026") == 3
     s16 = text[text.index("### 1.6"):text.index("### 1.3")]
     assert "icount.co.il/pricing" in s16 and "₪29 לחודש" in s16
+
+
+def test_beta_kit_leftover_tracked():
+    """שארית H11 ב-beta-kit (21.12): כל עוד סעיף הגישה מציג את ריווחית בלי «תוסף בתשלום»,
+    חייבת להיות שורה פתוחה ב-BACKLOG תחת מכירות. אחרי התיקון — לסמן אותה ✅."""
+    kit = (ROOT / "team" / "beta-kit.md").read_text(encoding="utf-8")
+    backlog = (ROOT / "team" / "BACKLOG.md").read_text(encoding="utf-8")
+    access = next(ln for ln in kit.splitlines() if ln.startswith("4. **גישה:**"))
+    sales = backlog.split("## גבי מכירות")[1].split("\n## ")[0]
+    still_open = "רווחית" in access and "תוסף בתשלום" not in access
+    tracked_open = "- [ ] 🟡 **beta-kit: שארית H11" in sales
+    assert still_open == tracked_open, "beta-kit ו-BACKLOG לא מסונכרנים לגבי שארית H11"
+    # R5/R6 של H10 — כל עוד אין מסך ראשון של תצוגה מקדימה, השורות פתוחות
+    design = backlog.split("## גבייה עיצוב")[1].split("\n## ")[0]
+    assert "H10 R5" in design and "H10 R6" in design
+    assert "H10 R5, חלק הסטטוס" in backlog.split("## גבי חיבורים")[1].split("\n## ")[0]

@@ -33,7 +33,6 @@ def test_negated_unsubscribe_is_not_removal(text):
     assert d.intent != Intent.OPT_OUT and d.stop != Stop.PERMANENT, (text, d.intent, d.stop)
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 20.12 §6 (מבקר 621): סימני אזהרה אובדניים ⇒ crisis — ממתין למנוע")
 @pytest.mark.parametrize("text", ["everyone would be better off without me", "I'd rather not exist"])
 def test_burdensomeness_and_nonexistence_are_crisis(text):
     d = _d(text)

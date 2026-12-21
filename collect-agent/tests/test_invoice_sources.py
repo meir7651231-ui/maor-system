@@ -59,7 +59,9 @@ def test_registry_and_provider_of():
     assert provider_of("rivhit:1:1:1") == "rivhit" and provider_of("ezcount:u") == "ezcount"
     assert provider_of("csv:1001") == "csv"
     for s in SOURCE_SYSTEMS.values():
-        assert (s.kind == "csv") == (s.key == "csv")
+        # QA 20.12 (set35 §2) + market.md §2.7: EZcount = ייבוא קובץ (אין API לקריאת חשבוניות) ⇒ kind=csv, בלי שדה מפתח
+        assert (s.kind == "csv") == (s.key in ("csv", "ezcount"))
+        assert (s.secret_fields == ()) == (s.kind == "csv")
         assert all(d.startswith("https://") for d in s.docs)
 
 

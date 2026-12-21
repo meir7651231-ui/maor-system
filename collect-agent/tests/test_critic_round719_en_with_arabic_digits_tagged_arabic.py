@@ -19,7 +19,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLL: אנגלית + ספרות ערביות ⇒ «בערבית»")
 @pytest.mark.parametrize("text", ["I paid ٣٠٠", "I paid ۳۰۰", "paid ١٢٠٠", "I paid ٣٠٠ shekels",
                                   "I'll pay ٣٠٠ tomorrow"])
 def test_english_arabic_digits_not_arabic(text):
@@ -27,7 +26,6 @@ def test_english_arabic_digits_not_arabic(text):
     assert "foreign_language" not in d.tags and "בערבית" not in _pre(d), (d.tags, _pre(d))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLL")
 def test_english_arabic_digits_amount():
     assert _d("I paid ٣٠٠").paid_agorot == 30000
 
@@ -45,7 +43,6 @@ def test_control_hebrew_promise_arabic_digits():
     assert _d("אשלם ٣٠٠ מחר").intent.name == "PROMISE"
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLL")
 def test_end_to_end_en_arabic_digits(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid ٣٠٠")
