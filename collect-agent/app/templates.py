@@ -163,6 +163,64 @@ STEPS_MULTI_EN: tuple[MultiStep, ...] = (
 )
 
 
+# ═══ מבקר 333 · הכרעת Grok 21.12: התזכורת הראשונה אחרי הבטחה שפגה ═══
+# «אשלם עד חמישי», חמישי עבר בלי תשלום ⇒ התזכורת הבאה הייתה «תזכורת ידידותית» גנרית שמתעלמת מההבטחה. עכשיו — נוסח
+# מנומס ולא מאשים שמזכיר את התאריך שהלקוח/ה ציינ/ה. אותו תנאי של האות לבעלים (`promise_lapsed`). רק במקום שלב
+# ידידותית/פריסה; «תזכורת אוטומטית אחרונה» נשארת כפי שהיא (הודעה מהותית — בעל העסק ייצור קשר). שדה נוסף: {date}
+# (יום.חודש). אין «חוב» (גם כשבא במקום שלב 2). המפתח בפועל = מפתח השלב שהנוסח בא במקומו (`lapsed_step`).
+# SMS ≤2 חלקים: בלי מספר/סכום (הם במייל ובעמוד הקישור); באנגלית בלי «—» ⇒ GSM-7.
+PROMISE_LAPSED = Step(
+    "promise_lapsed",
+    "{biz}: שלום {first}, ציינת שתוכל/י לשלם עד {date} — רק מוודאים שהכול בסדר. לתשלום: {short} {stop}",
+    "חשבונית {num} מ-{biz}: רק מוודאים שהכול בסדר",
+    "שלום {name},\n\nציינת שתוכל/י לשלם את חשבונית {num} על סך {amount} עד {date} — רק מוודאים שהכול בסדר.\n"
+    "כאן הקישור לתשלום: {link}\n\nאם כבר שילמתם — תודה רבה, ואפשר להתעלם מהודעה זו.\n\nבברכה,\n{biz}")
+PROMISE_LAPSED_MULTI = MultiStep(
+    "promise_lapsed",
+    "{biz}: שלום {first}, ציינת שתוכל/י לשלם עד {date} — רק מוודאים שהכול בסדר. לתשלום: {short} {stop}",
+    "{biz}: שלום {first}, ציינת שתוכל/י לשלם עד {date} — רק מוודאים שהכול בסדר. לתשלום: {short} {stop}",
+    "{count} חשבוניות מ-{biz}: רק מוודאים שהכול בסדר",
+    "שלום {name},\n\nציינת שתוכל/י לשלם עד {date} — רק מוודאים שהכול בסדר. {count} חשבוניות על סך כולל של "
+    "{amount}:\n{lines}\nכאן הקישור לפירוט ולתשלום: {link}\n\nאם כבר שילמתם — תודה רבה, ואפשר להתעלם מהודעה זו."
+    "\n\nבברכה,\n{biz}")
+PROMISE_LAPSED_EN = Step(
+    "promise_lapsed",
+    "{biz}: Hi {first}, you mentioned you could pay by {date}, just checking that all is well. "
+    "To pay: {short} {stop}",
+    "Invoice {num} from {biz}: just checking in",
+    "Hello {name},\n\nYou mentioned you could pay invoice {num} for {amount} by {date} — just checking that all "
+    "is well.\nHere is the payment link: {link}\n\nIf you've already paid — thank you, please ignore this "
+    "message.\n\nBest regards,\n{biz}")
+PROMISE_LAPSED_MULTI_EN = MultiStep(
+    "promise_lapsed",
+    "{biz}: Hi {first}, you mentioned you could pay by {date}, just checking that all is well. "
+    "To pay: {short} {stop}",
+    "{biz}: Hi {first}, you mentioned you could pay by {date}, just checking that all is well. "
+    "To pay: {short} {stop}",
+    "{count} invoices from {biz}: just checking in",
+    "Hello {name},\n\nYou mentioned you could pay by {date} — just checking that all is well. {count} invoices "
+    "totaling {amount}:\n{lines}\nDetails and payment: {link}\n\nIf you've already paid — thank you, please "
+    "ignore this message.\n\nBest regards,\n{biz}")
+PROMISE_LAPSED_STEPS = ("friendly", "plan_offer")   # לא במקום «אחרונה»
+
+
+def lapsed_step(step: Step | MultiStep, *, lang: str = "he") -> Step | MultiStep:
+    """נוסח «הבטחה שפגה» במקום שלב ידידותית/פריסה, עם המפתח של השלב המקורי (סולם, כללי «חוב», רישום)."""
+    from dataclasses import replace
+    if step.key not in PROMISE_LAPSED_STEPS:
+        return step
+    multi = isinstance(step, MultiStep)
+    base = (PROMISE_LAPSED_MULTI_EN if multi else PROMISE_LAPSED_EN) if lang == "en" else \
+        (PROMISE_LAPSED_MULTI if multi else PROMISE_LAPSED)
+    return replace(base, key=step.key)
+
+
+def fmt_promise_date(iso: str) -> str:
+    """«2026-11-13» ⇒ «13.11» (כמו בצ׳יפ לבעלים)."""
+    y, m, d = iso.split("-")
+    return f"{int(d)}.{int(m)}"
+
+
 # §3.1 סעיף 4 (team/legal.md): המילה «חוב» אסורה בשתי התזכורות הראשונות. מקור יחיד — השירות וספריית
 # הנוסחים שואלים כאן (באג 15.11: השירות בדק שם שלב "second" שכבר לא קיים ⇒ «חוב» הותר בתזכורת השנייה).
 DEBT_WORD_FORBIDDEN_STEPS = tuple(s.key for s in STEPS[:2])
@@ -359,6 +417,9 @@ def template_version() -> str:
     # §6 צ'קליסט legal: גם הסטים האנגליים — שינוי נוסח אנגלי ⇒ גרסה חדשה ⇒ אישורים קודמים בטלים.
     src = json.dumps([s.__dict__ for s in (*STEPS, *STEPS_MULTI, *STEPS_EN, *STEPS_MULTI_EN)],
                      ensure_ascii=False, sort_keys=True)
+    # מבקר 333: גם נוסח «הבטחה שפגה» (שני השפות, יחידה+מאוחדת) — שינוי בו ⇒ גרסה חדשה (ר-12)
+    src += json.dumps([s.__dict__ for s in (PROMISE_LAPSED, PROMISE_LAPSED_MULTI, PROMISE_LAPSED_EN,
+                                            PROMISE_LAPSED_MULTI_EN)], ensure_ascii=False, sort_keys=True)
     # חוסם משפט D (Grok 15.12): גם מה שהמנוע מוסיף סביב הנוסח — הוראת הסרה, ברירת מחדל לשם חסר, שורת הסרה,
     # כפתור ופוטר במייל, בעברית ובאנגלית — חלק מהנוסח שאושר. רינדור-דוגמה דטרמיניסטי של כל שלב בשתי השפות
     # ובשני סוגי השולח ⇒ שינוי באחת המחרוזות האלה ⇒ גרסה חדשה ⇒ אישורים קודמים בטלים (ר-12).
@@ -377,4 +438,8 @@ def _render_fingerprint_samples() -> list:
                 fm = fields_multi(invoices=[("1001", 100000), ("1002", 23456)], **base)
                 out += [[lang, two_way, name, st.key, render_sms(st, f1), *render_email(st, f1)] for st in single]
                 out += [[lang, two_way, name, st.key, render_sms(st, fm), *render_email(st, fm)] for st in multi]
+                f1d, fmd = {**f1, "date": "13.11"}, {**fm, "date": "13.11"}
+                out += [[lang, two_way, name, "lapsed", render_sms(lapsed_step(single[0], lang=lang), f1d),
+                         *render_email(lapsed_step(single[0], lang=lang), f1d),
+                         render_sms(lapsed_step(multi[0], lang=lang), fmd)]]
     return out
