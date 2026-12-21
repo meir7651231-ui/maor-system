@@ -50,12 +50,13 @@ def test_faq_lists_every_source(p):
 @pytest.mark.parametrize("p", [ROOT / "marketing/landing/index.html", ROOT / "web/src/pages/Landing.tsx",
                                ROOT / "team/messaging.md"], ids=lambda p: p.name)
 def test_main_message_names_supported_sources(p):
-    """המסר הראשי לא מצמצם את הקהל לחשבונית ירוקה בלבד (iCount ורווחית נתמכים; EZcount לא כ«נתמך»)."""
+    """המסר הראשי לא מצמצם את הקהל לחשבונית ירוקה בלבד, ולא מציג את רווחית/EZcount כחיבור API (משפט 20.12 M-2)."""
     t = p.read_text(encoding="utf-8")
     assert "מתחבר לחשבונית ירוקה," not in t
     m = re.search(r"גבי מתחבר למערכת החשבוניות של(?:ך|כם) \(([^)]+)\)", t)
     assert m, "המסר הראשי לא מזכיר את מערכות החשבוניות"
-    assert all(x in m.group(1) for x in ("חשבונית ירוקה", "iCount", "רווחית")) and "EZcount" not in m.group(1)
+    # משפט 20.12 §5 M-2: ריווחית ו-EZcount מחוברות דרך קובץ — אומרים את זה כבר במסר הראשי
+    assert m.group(1) == "חשבונית ירוקה או iCount, ועם רווחית ו-EZcount דרך קובץ", m.group(1)
 
 
 # critic סבב 82: ASSETS מחריג את compose/ ואת transcript.html ⇒ כרטיס הסיום של הסרטונים (endcard/overlays),

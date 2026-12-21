@@ -26,9 +26,10 @@ def _faq(rel):
 @pytest.mark.parametrize("rel", FAQ_PAGES)
 def test_sources_answer_matches_the_market(rel):
     faq = _faq(rel)
-    assert "רווחית: ה-API אצלם הוא תוסף בתשלום, ולכן אפשר גם לייבא קובץ" in faq
-    assert "EZcount: דרך ייבוא קובץ CSV (אין להם API לקריאת חשבוניות)" in faq
-    assert "ב-iCount ה-API לא כלול במסלול Express" in faq
+    # משפט 20.12 §5 M-1: על מוצר של צד שלישי מנסחים מצדנו, עם תאריך ומקור
+    assert "רווחית: חיבור אוטומטי דרך תוסף בתשלום אצל רווחית (לפי המחירון שלהם, נכון ל-12.2026), או ייבוא קובץ" in faq
+    assert "EZcount: דרך ייבוא קובץ CSV." in faq
+    assert "ב-iCount ה-API לא כלול במסלול Express (נכון ל-12.2026, לפי התיעוד הציבורי)" in faq
     assert "ייתכן שנדרש מסלול Best ומעלה ב-morning; יש לאמת מול הספק" in faq   # נוסח מאיר
     assert "iCount ורווחית; EZcount" not in faq, "הנוסח הישן הציג את רווחית כאילו API בלי תנאי"
 
@@ -37,11 +38,13 @@ def test_day0_email_and_beta_welcome_guide_the_key_and_csv():
     mail = (ROOT / "marketing/emails-trial.md").read_text(encoding="utf-8")
     day0 = mail[mail.index("## 1 · יום 0"):mail.index("## 2 · ")]
     for phrase in ("אזור אישי ← כלים למפתחים ← מפתחות API", "המפתח הסודי מוצג פעם אחת בלבד",
-                   "הכנסות ← חיובים פתוחים ← הורדת דוח חייבים", "ברווחית ה-API הוא תוסף בתשלום אצלם",
-                   "ב-EZcount דרך ייבוא קובץ, כי אין להם API לקריאת חשבוניות"):
+                   "הכנסות ← חיובים פתוחים ← הורדת דוח חייבים",
+                   "ברווחית החיבור האוטומטי הוא תוסף בתשלום אצל רווחית, לפי המחירון שלהם נכון ל-12.2026",
+                   "ב-EZcount דרך ייבוא קובץ"):
         assert phrase in day0, phrase
     kit = (ROOT / "team/beta-kit.md").read_text(encoding="utf-8")
-    assert "ברווחית ה-API הוא תוסף בתשלום אצלם" in kit and "המפתח הסודי מוצג פעם אחת בלבד" in kit
+    # ערכת הבטא משותפת עם המכירות (05985f7e): בודקים משמעות, לא ניסוח מדויק
+    assert "תוסף בתשלום" in kit and "נכון ל-12.2026" in kit and "המפתח הסודי מוצג פעם אחת בלבד" in kit
 
 
 @pytest.mark.parametrize("rel", ["marketing/emails-trial.md", "team/beta-kit.md", "marketing/landing/index.html",
@@ -79,3 +82,27 @@ def test_ezcount_is_never_presented_as_pending_or_api(p):
         assert "בבדיקה" not in ctx, f"{p.name}: «בבדיקה» ליד EZcount — {ctx}"
         if re.search(r"API|מתחבר|חיבור|עובד עם|מערכות חשבוניות", ctx):   # הקשר של חיבור (לא השוואת מתחרים)
             assert "קובץ" in ctx or "CSV" in ctx, f"{p.name}: EZcount בהקשר חיבור בלי «קובץ» — {ctx}"
+
+
+# ── משפט 20.12 §5 (M-1 · M-2 · M-3) ⇒ בכל נכסי השיווק ───────────────────────────────────────────────────
+LEGAL_M = {
+    "M-1 · טענה מוחלטת על מוצר של צד שלישי": r"אין להם API",
+    "M-1 · מחיר של רווחית בלי «לפי המחירון… נכון ל-»": r"תוסף בתשלום(?![^.\n]{0,40}נכון ל-)",
+    "M-2 · רווחית ברשימת «מתחבר/חיבור» בלי «קובץ»": r"(?:iCount או רווחית|iCount ורווחית|iCount / רווחית)",
+    "M-3 · דרישה שמיוחסת ישירות למשרד התקשורת": r"(?<!הנחיית )(?<!על פי )לפי דרישת משרד התקשורת",
+}
+
+
+# 21.12: המכירות תיקנו את call-script/PACKAGE (05985f7e) ⇒ גם sales/ בבדיקה.
+OWN_TEXTS = MARKETING_TEXTS
+
+
+@pytest.mark.parametrize("p", OWN_TEXTS, ids=lambda p: p.relative_to(ROOT).as_posix())
+def test_legal_ruling_2012_wording(p):
+    t = p.read_text(encoding="utf-8")
+    bad = []
+    for n, line in enumerate(t.splitlines(), 1):
+        if "M-1" in line or "M-2" in line or "M-3" in line:   # השורה שמתעדת את הפסיקה עצמה
+            continue
+        bad += [f"{n}: {k}" for k, rx in LEGAL_M.items() if re.search(rx, line)]
+    assert not bad, f"{p.relative_to(ROOT)}: {bad}"
