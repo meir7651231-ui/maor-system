@@ -15,6 +15,10 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 732 · 19.12.2026 (לולאה)
+אין תיקוני מנוע חדשים (730/731 פתוחים). סריקת גילויים רגישים: «אני מאושפז», «בעלי נפטר», «we're sitting shiva», «אני במילואים» ⇒ CANT_PAY + sensitive/reservist — תקין. שוליים: «I'm abroad until January», «I'm away on miluim until the 20th» ⇒ UNKNOWN.
+**ממצא YYYYYYYYYYYYYYYYYY 🔴:** פטירת החייב/ת בשמו/ה — «Dana has died», «Dana died last week» ⇒ UNKNOWN (end-to-end: paused_reason=None, התזכורות ממשיכות); «דנה נפטרה», «Dana Cohen passed away», «דנה ז"ל» ⇒ sensitive בלי deceased (הסיכום: «מוצע לבדוק שוב סביב 8.12»), בעוד «she passed away» / «היא נפטרה» ⇒ deceased («לא פונים שוב, החוב מול העיזבון»). 8 xfail(strict) + 7 בקרות; `--runxfail` ⇒ 8 failed.
+
 # סבב 731 · 19.12.2026 (לולאה)
 **תקיפת 4ea1ed17 (סגר 719–729):** 729 החזיק — «what's your IBAN?» ⇒ HOW_TO_PAY; «I already did a bank transfer», «עשיתי העברה בנקאית», «I paid with bit» ⇒ PAID_CLAIM (לא נבלעו ל-HOW_TO_PAY). 727: «דנה החליפה מספר אבל היא תשלם» ⇒ WRONG_PERSON; «I changed my number» ⇒ UNKNOWN (גוף ראשון — לא מושהה, תקין). 725/726: «the product never arrived», «אשלם כשתסיימו», «you never finished the job» ⇒ DISPUTE; 722: «I paid too much» ⇒ overpaid_claim. שאריות («I'll pay after you fix it», «אשלם כשהמוצר יגיע» ⇒ הבטחה רגילה; «לא סיפקתם את השירות» ⇒ UNKNOWN) כבר בשורת אימות-עיוור #36 — לא נרשמו שוב. שוליים: «can I wire the money?», «your bank details are wrong» ⇒ UNKNOWN; «Dana changed her mind, she will pay friday» ⇒ הבטחה על שם דנה.
 **ממצא XXXXXXXXXXXXXXXXXX 🟠:** «ניסיתי לשלם ולא הצלחתי», «ניסיתי לשלם, יש שגיאה», «the site won't let me pay», «got an error trying to pay», «error when paying» ⇒ UNKNOWN, בעוד «מנסה לשלם ולא מצליחה» / «לא נותן לי לשלם» ⇒ payment_failed. 7 xfail(strict) + 7 בקרות; `--runxfail` ⇒ 7 failed.
@@ -6677,6 +6681,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 729 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא VVVVVVVVVVVVVVVVVV 🟠 — «what are your bank details?» / «אפשר העברה בנקאית?» ⇒ UNKNOWN.
 - **סבב 730 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא WWWWWWWWWWWWWWWWWW 🟠 — «על מה החוב?» / «what's this for?» ⇒ UNKNOWN.
 - **סבב 731 · 19.12.2026 (לולאה):** 4ea1ed17 החזיק בבקרות (729 לא בולע «שילמתי בהעברה»); ממצא XXXXXXXXXXXXXXXXXX 🟠 — «ניסיתי לשלם ולא הצלחתי» / «the site won't let me pay» ⇒ UNKNOWN.
+- **סבב 732 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא YYYYYYYYYYYYYYYYYY 🔴 — «Dana has died» ⇒ UNKNOWN בלי השהיה; «דנה נפטרה» ⇒ בלי deceased.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
