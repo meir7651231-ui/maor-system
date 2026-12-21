@@ -54,6 +54,7 @@ from .policy import (
     SEND_CUT_REFUSED_HE,
     SEND_CUT_SHORT_HE,
     SEND_CUT_SHORT_REFUSED_HE,
+    SOFT_NO_CONTACT,
     TZ,
     Policy,
     amount_outlier,
@@ -4110,17 +4111,38 @@ class CollectService:
                 "תשלום, ולכן גבי לא שולחת עליה תזכורות. השלימו תאריך במערכת החשבוניות.")
 
     # ---------- הפעלה 123: סכום חריג (נקודה עשרונית במקום הלא נכון?) ----------
-    def _amount_outliers(self, invs) -> list[tuple]:
-        """החשבוניות שבהודעה שסכומן חריג מול שאר החשבוניות של אותו לקוח (אותו מטבע) ⇒ [(row, רגיל)]."""
+    def _amount_outliers(self, invs, *, include_confirmed: bool = False) -> list[tuple]:
+        """החשבוניות שבהודעה שסכומן חריג מול שאר החשבוניות של אותו לקוח (אותו מטבע) ⇒ [(row, רגיל)].
+        מנהל 772 · הכרעת Grok 21.12: חשבונית שבעל העסק כבר אישר במפורש את הסכום **הזה** שלה (`amount_confirmed`)
+        לא נחשבת חריגה — השלב הבא לא נתקע ב-confirm_amount בלי כרטיס. סכום שהשתנה ⇒ חריגה רגילה (שואלים שוב).
+        `include_confirmed` — לבדיקת העובדה עצמה (האם הסכום חריג), בלי הזיכרון."""
         out = []
         for inv in invs:
             hist = [h["amount_agorot"] for h in self.db.q(
                 "SELECT amount_agorot FROM invoices WHERE customer_id=? AND currency=? AND id<>?",
                 (inv["customer_id"], inv["currency"], inv["id"]))]
             usual = amount_outlier(inv["amount_agorot"], hist)
-            if usual is not None:
+            if usual is not None and (include_confirmed or not self._amount_confirmed(inv)):
                 out.append((inv, usual))
         return out
+
+    # (SQL קבוע — tests/test_security + ruff S608)
+    _AMOUNT_CONFIRMED_SQL = (
+        "SELECT 1 FROM audit WHERE action='amount_confirmed' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.invoice')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.amount')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.currency') IS ? LIMIT 1")
+
+    def _amount_confirmed(self, inv) -> bool:
+        """מנהל 772: בעל העסק אישר במפורש (confirm_amount באישור תזכורת) את הסכום הזה, במטבע הזה, לחשבונית הזו."""
+        return self.db.one(self._AMOUNT_CONFIRMED_SQL,
+                           (inv["id"], inv["amount_agorot"], inv["currency"])) is not None
+
+    def _remember_amount_confirm(self, invs, actor: str) -> None:
+        for inv, _usual in self._amount_outliers(invs, include_confirmed=True):
+            if not self._amount_confirmed(inv):
+                self.audit(actor, "amount_confirmed", {"invoice": inv["id"], "amount": inv["amount_agorot"],
+                                                       "currency": inv["currency"]})
 
     def _notify_amount_check(self, inv_row, cust, usual: int) -> None:
         """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה). מנהל 772: כרטיס שירד **לבד** והסכום שוב חריג ⇒
@@ -4168,7 +4190,7 @@ class CollectService:
                 why = "not_open"
             elif inv["amount_agorot"] != amount:
                 why = "amount_changed"
-            elif not self._amount_outliers([inv]):
+            elif not self._amount_outliers([inv], include_confirmed=True):
                 why = "not_unusual"
             elif confirmed and only is not None:
                 why, mark = "confirmed", None
@@ -5017,6 +5039,7 @@ class CollectService:
                                       "confirm_open": bool(confirm_open),
                                       "confirm_amount": bool(confirm_amount)})
         if confirm_amount:   # מנהל 772: בעל העסק אישר במפורש שהסכום נכון ⇒ כרטיס «סכום חריג» יורד
+            self._remember_amount_confirm(invs, actor)   # הכרעת Grok 21.12: נזכר לחשבונית ולסכום הזה
             for i in invs:
                 self._resolve_amount_check_cards(i["id"], confirmed=True)
         return dict(self._reminder(reminder_id))
@@ -6885,11 +6908,23 @@ class CollectService:
         ההסרה (כתובת משותפת, טיוטות ממתינות) — סופי, כמו כל הסרה."""
         if not self.db.one("SELECT 1 FROM customers WHERE id=?", (customer_id,)):
             raise KeyError(customer_id)
-        self._opt_out(customer_id, "owner", actor)
-        if self._table_exists("drafts"):   # הכרטיס שממנו בעל העסק הסיר — נסגר (הוא זה שפעל, אין צורך בהודעה)
+        soft = (self.db.one("SELECT paused_reason FROM customers WHERE id=?", (customer_id,))["paused_reason"]
+                or "").split(":", 1)[0] == SOFT_NO_CONTACT
+        # הכרטיס שממנו בעל העסק הסיר — נסגר (הוא זה שפעל, אין צורך בהודעה).
+        # משפט 20.12 N-1 (Grok): הסגירה רצה **אחרי** `_opt_out`, שכבר עצר את הטיוטה הממתינה עם הודעת
+        # `draft_stopped_opt_out` («הלקוח ביקש הסרה… פנו ללקוח אישית») — הודעה מטעה על פעולה של בעל העסק עצמו.
+        # עכשיו לפני: טיוטה שלא אושרה נסגרת בשקט; תשובה **שאושרה** ונעצרת — עדיין מודיעה (מידע אמיתי).
+        if self._table_exists("drafts"):
             self.db.x("UPDATE drafts SET status='superseded', decided_by=? WHERE customer_id=? AND "
                       "status IN ('needs_owner','pending_approval')", (f"{actor}:opt_out", customer_id))
-        self.audit(actor, "owner_opt_out", {"customer": customer_id})
+        self._opt_out(customer_id, "owner", actor)
+        closed = 0
+        if soft:
+            # N-1: ההודעה הנכנסת «אל תפנו אליי» נשארה `needs_owner` ב-/owner/inbox גם אחרי ההסרה ממנה.
+            # רק כשהלקוח/ה בהשהיית soft_no_contact (זה הכרטיס עם כפתור «⛔ הסרה»); הודעה רגילה לא נסגרת.
+            closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND direction='in' "
+                                    "AND needs_owner=1", (customer_id,))
+        self.audit(actor, "owner_opt_out", {"customer": customer_id, **({"closed_cards": closed} if closed else {})})
         return dict(self.db.one("SELECT id, opted_out FROM customers WHERE id=?", (customer_id,)))
 
     def restore_hold(self) -> dict | None:
