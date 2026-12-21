@@ -361,9 +361,7 @@ def design_view(s: Settings, db, *, api_connected: bool, has_csv: bool,
                    "docs_verified": sysdef.docs_verified, "webhook": sysdef.webhook,
                    "secrets": source_secrets_status(s, s.source_system, stored_secrets),
                    # שלב 1: POST /settings/source/key ⇒ 501. מפתח לא נקלט ולא נשמר.
-                   # set35 §2: מקור «file» (EZcount/CSV) ⇒ אין מפתח בכלל, לא «בגרסה הבאה».
-                   "connect": sysdef.connect,
-                   "key_intake": "file_only" if sysdef.connect == "file" else "not_available_stage1",
+                   "key_intake": "not_available_stage1",
                    "systems": public_systems()},
         "cadence_days": [1, 7, 14],
         "rules": {"max_reminders": MAX_REMINDERS_PER_INVOICE, "window": "08:00-20:00",

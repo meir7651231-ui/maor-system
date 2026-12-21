@@ -130,10 +130,6 @@ class SourceSystem:
     docs: tuple[str, ...]            # התיעוד הציבורי שעליו נבנה ה-adapter
     docs_verified: str               # partial = לפי תיעוד, לא נבדק מול חשבון · read_api_undocumented
     id_prefix: str = ""
-    # גבי בדיקות 20.12 (set35 §2, הוראת Grok 21.12): איך עסק מחבר את המקור — key (מפתח API, «בגרסה הבאה») |
-    # file (ייבוא קובץ בלבד — אין API קריאה אצל הספק; לא מבטיחים חיבור מפתח). EZcount = file לפי market.md §2.7
-    # («נשלל סופית — רק הפקה»). ה-adapter `EZcountClient` נשאר רדום (mock בלבד) למקרה שהספק יפתח קריאה.
-    connect: str = "key"
 
 
 SOURCE_SYSTEMS: dict[str, SourceSystem] = {
@@ -147,14 +143,13 @@ SOURCE_SYSTEMS: dict[str, SourceSystem] = {
         "rivhit", "רווחית", "api", ("rivhit_api_token",), "none",
         ("https://api.rivhit.co.il/online/RivhitOnlineAPI.svc/help",), "partial", "rivhit:"),
     "ezcount": SourceSystem(
-        "ezcount", "EZcount", "api", (), "none",
+        "ezcount", "EZcount", "api", ("ezcount_api_key",), "none",
         ("https://documenter.getpostman.com/view/16363118/TzkyNLWB",), "read_api_undocumented",
-        "ezcount:", connect="file"),
-    "csv": SourceSystem("csv", "קובץ CSV", "csv", (), "none", (), "n/a", "csv:", connect="file"),
+        "ezcount:"),
+    "csv": SourceSystem("csv", "קובץ CSV", "csv", (), "none", (), "n/a", "csv:"),
 }
 SOURCE_KEYS = tuple(SOURCE_SYSTEMS)
 API_SOURCES = tuple(k for k, v in SOURCE_SYSTEMS.items() if v.kind == "api")
-KEY_SOURCES = tuple(k for k, v in SOURCE_SYSTEMS.items() if v.connect == "key")   # רק להם מבטיחים חיבור מפתח
 
 
 def provider_of(external_id: str) -> str:
@@ -172,7 +167,7 @@ def source_provider(src: object) -> str:
 def public_systems() -> list[dict]:
     """לממשק: אילו מערכות אפשר לבחור, ומה ידוע על התיעוד שלהן. בלי סודות."""
     return [{"key": s.key, "label": s.label, "kind": s.kind, "webhook": s.webhook,
-             "docs_verified": s.docs_verified, "needs": list(s.secret_fields), "connect": s.connect}
+             "docs_verified": s.docs_verified, "needs": list(s.secret_fields)}
             for s in SOURCE_SYSTEMS.values()]
 
 
