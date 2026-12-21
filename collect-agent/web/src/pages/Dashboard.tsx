@@ -9,6 +9,8 @@ import { Button, Card, LateBadge, ShowMore, inputCls } from '../components/ui.ts
 import { PAGE_SIZE, pageOf } from '../lib/paging.ts';
 import { MessagePreview } from '../components/MessagePreview.tsx';
 import { OpenListCard } from '../components/OpenListCard.tsx';
+import { FirstPreviewCard } from '../components/FirstPreviewCard.tsx';
+import { firstPreviewMode } from '../lib/firstPreview.ts';
 import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
@@ -109,6 +111,11 @@ export function Dashboard() {
       {live && <HolidayBanner where="dashboard" />}
       {live && <CsvFreshBanner />}
       {live && <OpenListCard count={totals?.open_unreviewed ?? 0} />}
+      {/* R6 (Grok 21.12): עד שיוצאת התזכורת הראשונה — «ככה ייראו התזכורות · שום דבר לא נשלח עד שתאשר/י» */}
+      {(() => { const fm = firstPreviewMode({ live, remindersSent: totals?.reminders_sent, queueLen: queue.length, openUnreviewed: totals?.open_unreviewed });
+        const q0 = fm === 'preview' ? queue[0] : undefined;
+        return <FirstPreviewCard mode={fm} reminderId={q0 ? pendingOf(q0.id)?.reminderId : undefined}
+          name={q0 ? customerOf(q0.customerId).name : undefined} onOpen={() => q0 && setOpen(q0)} />; })()}
       <section aria-label="מדדי גבייה" className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" data-testid="kpis">
         <Kpi hero label="נגבה" value={fmtIls(collected)} sub={sub(live ? `${totals?.closed_invoices ?? 0} חשבוניות שולמו` : 'יוני–נובמבר', 'collected_agorot')} tone="good" />
         <Kpi hero label="שיעור החזר" value={`${recovery}%`} sub={oc?.length ? 'מסך החשבוניות הפתוחות ב-₪' : 'מסך החשבוניות הפתוחות'} tone="good" meter={recovery} />
