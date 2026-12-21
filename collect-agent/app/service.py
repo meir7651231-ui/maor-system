@@ -4102,17 +4102,38 @@ class CollectService:
                 "תשלום, ולכן גבי לא שולחת עליה תזכורות. השלימו תאריך במערכת החשבוניות.")
 
     # ---------- הפעלה 123: סכום חריג (נקודה עשרונית במקום הלא נכון?) ----------
-    def _amount_outliers(self, invs) -> list[tuple]:
-        """החשבוניות שבהודעה שסכומן חריג מול שאר החשבוניות של אותו לקוח (אותו מטבע) ⇒ [(row, רגיל)]."""
+    def _amount_outliers(self, invs, *, include_confirmed: bool = False) -> list[tuple]:
+        """החשבוניות שבהודעה שסכומן חריג מול שאר החשבוניות של אותו לקוח (אותו מטבע) ⇒ [(row, רגיל)].
+        מנהל 772 · הכרעת Grok 21.12: חשבונית שבעל העסק כבר אישר במפורש את הסכום **הזה** שלה (`amount_confirmed`)
+        לא נחשבת חריגה — השלב הבא לא נתקע ב-confirm_amount בלי כרטיס. סכום שהשתנה ⇒ חריגה רגילה (שואלים שוב).
+        `include_confirmed` — לבדיקת העובדה עצמה (האם הסכום חריג), בלי הזיכרון."""
         out = []
         for inv in invs:
             hist = [h["amount_agorot"] for h in self.db.q(
                 "SELECT amount_agorot FROM invoices WHERE customer_id=? AND currency=? AND id<>?",
                 (inv["customer_id"], inv["currency"], inv["id"]))]
             usual = amount_outlier(inv["amount_agorot"], hist)
-            if usual is not None:
+            if usual is not None and (include_confirmed or not self._amount_confirmed(inv)):
                 out.append((inv, usual))
         return out
+
+    # (SQL קבוע — tests/test_security + ruff S608)
+    _AMOUNT_CONFIRMED_SQL = (
+        "SELECT 1 FROM audit WHERE action='amount_confirmed' AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.invoice')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.amount')=? AND "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.currency') IS ? LIMIT 1")
+
+    def _amount_confirmed(self, inv) -> bool:
+        """מנהל 772: בעל העסק אישר במפורש (confirm_amount באישור תזכורת) את הסכום הזה, במטבע הזה, לחשבונית הזו."""
+        return self.db.one(self._AMOUNT_CONFIRMED_SQL,
+                           (inv["id"], inv["amount_agorot"], inv["currency"])) is not None
+
+    def _remember_amount_confirm(self, invs, actor: str) -> None:
+        for inv, _usual in self._amount_outliers(invs, include_confirmed=True):
+            if not self._amount_confirmed(inv):
+                self.audit(actor, "amount_confirmed", {"invoice": inv["id"], "amount": inv["amount_agorot"],
+                                                       "currency": inv["currency"]})
 
     def _notify_amount_check(self, inv_row, cust, usual: int) -> None:
         """התראה אחת לחשבונית ולסכום (סכום אחר ⇒ התראה חדשה). מנהל 772: כרטיס שירד **לבד** והסכום שוב חריג ⇒
@@ -4160,7 +4181,7 @@ class CollectService:
                 why = "not_open"
             elif inv["amount_agorot"] != amount:
                 why = "amount_changed"
-            elif not self._amount_outliers([inv]):
+            elif not self._amount_outliers([inv], include_confirmed=True):
                 why = "not_unusual"
             elif confirmed and only is not None:
                 why, mark = "confirmed", None
@@ -5009,6 +5030,7 @@ class CollectService:
                                       "confirm_open": bool(confirm_open),
                                       "confirm_amount": bool(confirm_amount)})
         if confirm_amount:   # מנהל 772: בעל העסק אישר במפורש שהסכום נכון ⇒ כרטיס «סכום חריג» יורד
+            self._remember_amount_confirm(invs, actor)   # הכרעת Grok 21.12: נזכר לחשבונית ולסכום הזה
             for i in invs:
                 self._resolve_amount_check_cards(i["id"], confirmed=True)
         return dict(self._reminder(reminder_id))

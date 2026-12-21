@@ -1279,8 +1279,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         """שלב 1: לא קולטים מפתחות אמיתיים (business_secrets.py; אין הרשמה/חיבור אמיתי).
         הגוף לא נקרא ולא נשמר — 501 מפורש, כדי שהממשק יציג «בקרוב»."""
         from .integrations.sources import SOURCE_SYSTEMS
-        label = SOURCE_SYSTEMS[svc.s.source_system].label
-        raise HTTPException(501, f"שלב 1 (בטא, dry-run): חיבור מפתח API של {label} עדיין "
+        sysdef = SOURCE_SYSTEMS[svc.s.source_system]
+        if sysdef.connect == "file":   # set35 §2: לא מבטיחים חיבור מפתח שלא יגיע (EZcount — market.md §2.7)
+            raise HTTPException(501, f"ל-{sysdef.label} אין חיבור מפתח — החשבוניות מגיעות מייבוא קובץ CSV "
+                                     "בלבד. המפתח לא נשמר." if sysdef.key != "csv" else
+                                     "מקור CSV לא צריך מפתח — מייבאים קובץ. המפתח לא נשמר.")
+        raise HTTPException(501, f"שלב 1 (בטא, dry-run): חיבור מפתח API של {sysdef.label} עדיין "
                                  "לא פעיל. הנתונים מגיעים מה-mock או מ-CSV. המפתח לא נשמר.")
 
     @app.post("/settings/source/csv", dependencies=auth)
