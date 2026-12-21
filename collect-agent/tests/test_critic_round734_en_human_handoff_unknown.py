@@ -28,7 +28,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAAA: בקשת אדם באנגלית ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", EN_HANDOFF)
 def test_en_human_handoff_is_callback(text):
     d = _d(text)
@@ -45,7 +44,6 @@ def test_controls_no_call_not_callback(text):
     assert _d(text).intent.name != "CALLBACK"
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAAA: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_en_handoff_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I want to talk to a human")

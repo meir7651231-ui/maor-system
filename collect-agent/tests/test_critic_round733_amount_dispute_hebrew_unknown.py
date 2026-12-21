@@ -30,7 +30,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZ: מחלוקת על הסכום ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", AMOUNT_DISPUTE)
 def test_amount_dispute_detected(text):
     d = _d(text)
@@ -47,7 +46,6 @@ def test_controls_paid_amount_not_dispute(text):
     assert _d(text).intent.name != "DISPUTE"
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZ: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_amount_dispute_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "גביתם ממני יותר מדי")

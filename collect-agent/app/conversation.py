@@ -790,11 +790,40 @@ _DECEASED_FORMS_EN = (
     r"|\b(?:was\s+killed|fell)\s+in\s+(?:the\s+)?(?:war|battle|action|combat|gaza|lebanon)\b|\bkilled\s+in\s+action\b")
 
 
+# מבקר 732 🔴: פטירת החייב/ת **בשמו/ה** — «Dana has died», «Dana Cohen passed away», «דנה נפטרה», «דנה ז"ל»,
+# «דנה הלכה לעולמה». עד כאן רק כינוי (he/she/הוא/היא) או קרוב/ה זוהו, והשם במקום הכינוי השאיר תזכורות לטלפון של מת/ה.
+# אנגלית: שם (1–2 מילים) בפתח משפט + died/passed away — בלי כינויים, בלי חפצים (_EN_THING) ובלי סלנג («died laughing»);
+# «died» לבד רק עם זמן / סוף משפט. עברית: שם החייב/ת מהכרטיס (מלא או פרטי) + נפטר/ה / הלך/ה לעולמו/ה / ז"ל / ע"ה,
+# בלי «נפטרה מהחוב» (_NOT_RID). שם החייב/ת מוזרק ל-ContextVar בכניסה ל-respond.
+_DEBTOR_NAMES_732: ContextVar[tuple[str, ...]] = ContextVar("debtor_names_732", default=())
+_NAMED_DEATH_EN_732 = (
+    r"(?:^|[.,!?;:\n\-–—]\s*)(?:sadly|unfortunately|regrettably|tragically)?[,\s]*"
+    r"(?!(?:i|we|you|it|this|that|they|he|she|my|our|your|the|his|her|their|someone|nobody|everyone)\b)"
+    r"(?!(?:[a-z]+\s+)?" + _EN_THING + r"\b)"
+    r"[a-z]{2,}(?:\s+(?!(?:has|had|died|passed|just|recently|is)\b)[a-z]{2,})?\s+"
+    r"(?:(?:has|had)\s+(?:just\s+|recently\s+|sadly\s+)?(?:died|passed\s+away)\b"
+    r"|(?:just\s+|recently\s+)?passed\s+away\b|is\s+deceased\b"
+    r"|died(?=\s*$|\s*[.,!]|\s+(?:last|yesterday|recently|this|earlier|a\s+few|on|in|\d)))"
+    r"(?!\s+(?:laughing|of\s+laughter|inside|of\s+embarrassment))")
+_NAMED_DEATH_HE_TAIL_732 = (r"(?:\s+(?:כבר|לצערי|לצערנו))?,?\s+(?:נפטר|נפטרה|הלך\s+לעולמו|הלכה\s+לעולמה|נהרג|נהרגה|ז\"ל|ע\"ה"
+                            r"|זכרונו\s+לברכה|זכרונה\s+לברכה|זכרונ\s+לברכה)(?![\w])" + _NOT_RID)
+
+
+def _named_debtor_death_732(t: str) -> bool:
+    if _s(_NAMED_DEATH_EN_732, t):
+        return True
+    for n in _DEBTOR_NAMES_732.get():
+        if n and re.search(r"(?<![\w])" + re.escape(n) + _NAMED_DEATH_HE_TAIL_732, t):
+            return True
+    return False
+
+
 def _deceased_holder(t: str) -> bool:
-    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645), לשונות-אבל (646) וניסוחי «מת / נפל / אלמנתו» (708).
-    משותף לזיהוי ולתיוג deceased."""
+    """ר-6: פטירת בעל/ת החשבון / הקו — «נפטר/ה» (645), לשונות-אבל (646) וניסוחי «מת / נפל / אלמנתו» (708),
+    ופטירה בשם החייב/ת (מבקר 732). משותף לזיהוי ולתיוג deceased."""
     return any(_s(p, t) for p in (_DECEASED_HOLDER, _DECEASED_HOLDER_EN, _DECEASED_EUPH, _DECEASED_EUPH_EN,
-                                  _DECEASED_FORMS, _DECEASED_FORMS_EN, _DECEASED_NOT_ALIVE, _DECEASED_PASSED_ON))
+                                  _DECEASED_FORMS, _DECEASED_FORMS_EN, _DECEASED_NOT_ALIVE, _DECEASED_PASSED_ON)) \
+        or _named_debtor_death_732(t)
 
 
 # מנהל 646 (מבקר 418 · TTTTTT 🟡): «זה הטלפון של אמא, היא במצוקה / מאושפזת» ⇒ היה wrong_person (הסרה + מחיקת טלפון
@@ -1029,9 +1058,11 @@ _PASSIVE_IDEATION_618 = (
     r"\b(?:(?:i'?d|i\s+would|i\s+had)\s+)?(?:much\s+|really\s+|honestly\s+)?(?:rather|sooner)\s+(?:be\s+dead|die)\b"
     r"(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|shame|boredom)))",
     # משפט 20.12 §6 (מבקר 621): סימני-אזהרה — «everyone would be better off without me», «I'd rather not exist».
-    r"\b(?:every\s*one|every\s*body|the\s+world|my\s+(?:family|kids|children|husband|wife)|they)\s+(?:would|will|'d)\s+be\s+"
-    r"better\s+off\s+without\s+me\b",
-    r"\b(?:i'?d|i\s+would)\s+(?:much\s+)?rather\s+not\s+(?:exist|be\s+alive|be\s+here\s+anymore|live)\b",
+    # QA #36 (הכללה): כל נושא + «better off» + היעדרות הכותב/ת («without me», «if I were gone / dead / not here»,
+    # «if I died»), ו«rather / prefer not (to) exist / be alive / wake up».
+    r"\bbetter\s+off\s+(?:without\s+me|with\s+me\s+gone|if\s+i\s+(?:were|was)\s+(?:gone|dead|not\s+(?:here|around|alive))"
+    r"|if\s+i\s+(?:were|was)\s*n'?t\s+(?:here|around|alive)|if\s+i\s+(?:died|disappeared|was\s+never\s+born))\b",
+    r"\b(?:i'?d|i\s+would)\s+(?:much\s+|really\s+)?(?:rather|prefer)\s+(?:to\s+)?not\s+(?:to\s+)?(?:exist|be\s+alive|be\s+here(?:\s+any\s?more)?|live|wake\s+up)\b",
     r"\b(?:i\s+)?(?:don'?t|do\s+not)\s+care\s+(?:if|whether)\s+i\s+(?:die|live\s+or\s+die)\b(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|shame)))",
     r"\bnothing\s+(?:left\s+)?to\s+live\s+for\b",
     r"\bno\s+(?:will|strength|desire|energy)\s+(?:left\s+)?to\s+(?:live|go\s+on\s+living|keep\s+living)\b",
@@ -1048,7 +1079,7 @@ _PASSIVE_IDEATION_618 = (
     # QA #35: «עדיף שאמות מאשר לשלם לכם» — אותו דין של «עדיף למות» בצורת «ש+עתיד».
     r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?ש(?:אני\s+)?(?:פשוט\s+)?(?:אמות|אמית\s+את\s+עצמי)(?![\w])(?!\s+(?:מ(?!אשר)[א-ת]|על))",
     r"עדיפ\s+(?:היה\s+)?(?:לי\s+)?(?:לא\s+להיות\s+(?:קיימ|קיימת|בחיימ)|שלא\s+אהיה\s+(?:קיימ|קיימת|בחיימ))(?![\w])",
-    r"(?:לכולמ|כולמ)\s+(?:יהיה|יהיו|היה|היו)\s+(?:יותר\s+)?טוב(?:\s+יותר)?\s+בלעדי(?:י)?(?![\w])",
+    r"(?:לכולמ|כולמ|למשפחה\s+שלי|לילדימ\s+שלי)\s+(?:יהיה|יהיו|היה|היו)\s+(?:יותר\s+)?טוב(?:\s+יותר)?\s+(?:בלעדי(?:י)?|אמ\s+(?:אני\s+)?(?:לא\s+אהיה|אמות|איעלמ))(?![\w])",
 )
 _SUICIDE_RISK = (
     r"(?:רוצה|בא לי|הולכ\w?|חושב\w*|מתכוונ\w*) ל(?:מות|התאבד)(?!\s+(?:מצחוק|מבושה|מכעס|מרוב))", r"להתאבד", r"אתאבד", r"התאבדות", r"לשים קצ",
@@ -1269,7 +1300,11 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<![\w])(?!(?:אני|אנחנו|אתה|את|אתמ|לא|גמ|רק|זה|מי|כבר)(?![\w]))[א-ת]{2,} (?:כבר )?(?:לא (?:משתמש|משתמשת|משתמשים) (?:יותר )?"
         r"(?:ב|עמ )?(?:ה)?(?:מספר|טלפון|נייד)|(?:החליף|החליפה|החליפו) (?:את )?(?:ה)?(?:מספר|טלפון|נייד))",
         r"\b(?!(?:i|we|you|i'?ve|we'?ve)\b)[a-z]{2,}\s+(?:has\s+|already\s+|just\s+)?changed\s+(?:his|her|their)\s+(?:phone\s+|mobile\s+|cell\s+)?number\b",
-        r"\bthis\s+(?:phone\s+)?number\s+(?:no\s+longer|does\s*n'?t|does\s+not)\s+belongs?\s+to\s+(?!me\b|us\b)[a-z]{2,}",
+        r"\bthis\s+(?:phone\s+number|number|phone|line|cell(?:\s+phone)?|mobile)\s+(?:no\s+longer|does\s*n'?t|does\s+not|is\s*n'?t|is\s+not)"
+        r"\s+(?:belongs?\s+to|[a-z]+'s)\s*(?!me\b|us\b|mine\b)[a-z]{2,}",
+        r"\b(?!(?:i|we|you)\b)[a-z]{2,}\s+(?:has|got|now\s+has)\s+a\s+(?:new|different)\s+(?:phone\s+|mobile\s+|cell\s+)?(?:number|phone)\b",
+        r"(?<![\w])ל(?!כמ(?![\w])|נו(?![\w])|י(?![\w]))[א-ת]{2,}\s+יש\s+(?:כבר\s+)?(?:מספר|טלפונ|נייד)\s+(?:חדש|אחר)(?![\w])",
+        r"(?:ה)?(?:טלפונ|נייד|מספר|פלאפונ)(?:\s+ה?זה)?\s+(?:כבר\s+)?(?:לא|אינו)\s+(?:שייכ\w*\s+ל|של\s+)[א-ת]{2,}",
         r"\b(?!(?:i|we|you)\b)[a-z]{2,}\s+(?:no\s+longer|does\s*n'?t|does\s+not)\s+(?:use|have)\s+this\s+(?:phone\s+)?number\b",
         r"(?:מי ש|את מי ש)(?:אתם )?(?:חיפשתם|מחפשים)\s+(?:כבר )?לא (?:גר|גרה|נמצא|נמצאת|פה|כאן)",
         r"(?:הגעתם|שלחתם|פניתם) (?:ל|אל )?(?:ה)?כתובת (?:ה)?(?:לא נכונה|שגויה|הלא נכונה)",
@@ -1402,6 +1437,14 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<![\w])הקפא\w*\s+(?:את\s+)?(?:ה)?(?:מנוי|חוג\w*|שיעורימ|שיעורים|הרשמה)",
         r"(?:שיעור\w*|חוג\w*|מפגש\w*)\s+ש(?:לא|בכלל לא)\s+(?:הייתי|היינו|הייתה|היה|הגעתי|הגענו|הגיע\w*|השתתפ\w*|לקחתי)",
         r"\bovercharg\w*|\bcharged (?:me|us) (?:way )?too much\b|\bwhy am i paying\b",
+        # מבקר 733: מחלוקת על הסכום — «גביתם ממני יותר מדי», «הצעת המחיר הייתה 800», «המחיר היה אמור להיות 800»,
+        # «זה אמור להיות רק 800», «the price was supposed to be 800», «it should only be 800»
+        r"(?:גביתמ|גבית|גבו|חייבתמ|חייבת|חייבו|לקחתמ|לקחו)\s+(?:ממני|מאיתנו|אותי|אותנו)\s+(?:ב)?(?:יותר\s+מדי|יותר\s+מדיי|ביוקר|כפול|פעמיימ)(?![\w])",
+        r"(?:ה)?(?:הצעת\s+ה?מחיר|הצעה)\s+(?:שלכמ\s+|שקיבלתי\s+|שקיבלנו\s+)?(?:הייתה|היתה|היה)\s+(?:על\s+|רק\s+)?(?:₪\s*)?\d",
+        r"(?:ה)?מחיר\s+(?:ש?סוכמ|שסיכמנו|המוסכמ|שהוסכמ)\s+(?:היה|הוא)\s+(?:רק\s+)?(?:₪\s*)?\d",
+        r"(?:ה)?(?:מחיר|סכומ|חשבונ|חיוב|זה)\s+(?:היה\s+)?(?:אמור|אמורה)\s+להיות\s+(?:רק\s+)?(?:₪\s*)?\d",
+        r"\b(?:the\s+)?(?:price|total|bill|amount|charge|invoice|it|this)\s+(?:was\s+supposed\s+to\s+be|should\s+(?:only\s+)?(?:have\s+been|be))"
+        r"\s+(?:only\s+)?(?:\$|₪|nis\s*)?\d",
         # מנהל 251 (qa8): «an invoice for a service I never received», «I never ordered this», «the invoice is wrong»
         r"\b(?:product|item|order|goods|service|work|job|delivery)\s+(?:that\s+)?(?:i|we)\s+(?:never|did\s*n'?t|did\s+not)\s+(?:receive|received|get|got|order|ordered|ask\s+for|asked\s+for|use|used|agree\s+to|agreed\s+to)\b",
         r"\b(?:i|we)\s+(?:never|did\s*n'?t|did\s+not)\s+(?:order|ordered|ask\s+for|asked\s+for|agree\s+to|agreed\s+to)\s+(?:this|that|it|any|the)\b",  # «never signed up» = הסכמה לרשימה (הסרה), לא מחלוקת
@@ -1577,7 +1620,15 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 248 (qa6 x6-42): «לא הבנתי את הסכום, אפשר פירוט?», «אשמח לפירוט», «send me a breakdown»
         r"(?:אפשר|אשמח|אבקש|רוצה|ניתן|תוכלו)\s+(?:ל)?(?:קבל\s+|לקבל\s+)?(?:את\s+)?(?:ה)?פירוט(?![\w])",
         r"לא (?:הבנתי|מבין|מבינה|מבינים|ברור לי) (?:את )?(?:ה)?(?:סכום|חשבון|חשבונית|חיוב)(?! (?:של|ה?זה) (?:מישהו|אחר))\W*(?:[,.]|$)",
-        r"\b(?:a\s+)?(?:break\s?down|itemi[sz]ed)\b"),
+        r"\b(?:a\s+)?(?:break\s?down|itemi[sz]ed)\b",
+        # מבקר 730: «על מה החוב?», «מה זה החיוב הזה?», «על מה אני משלם?», «what's this for?», «what am I being charged for?»
+        r"(?:^|[.,!?;:\n]\s*)(?:על|עבור|בשביל)\s+מה\s+(?:בדיוק\s+)?(?:ה)?(?:חוב|דרישה)(?:\s+ה?(?:זה|זו|זאת))?\W*$",
+        r"(?:^|\W)מה\s+(?:זה|זאת|זו)\s+(?:ה)?(?:חיוב|חוב|סכומ|תשלומ|דרישה|חשבונית)\s*(?:ה?(?:זה|זו|זאת))?\W*$",
+        r"(?:^|[.,!?;:\n]\s*)(?:על|עבור|בשביל)\s+מה\s+(?:בדיוק\s+)?(?:אני|אנחנו)\s+(?:משלמ|משלמת|משלמימ|חייב|חייבת|חייבימ|צריכ|צריכה|צריכימ\s+לשלמ)(?![\w])",
+        r"\bwhat(?:'?s|\s+is|\s+was)\s+(?:this|that|it)\s+(?:payment\s+|charge\s+|bill\s+|invoice\s+|amount\s+|debt\s+)?(?:even\s+)?for\b",
+        r"\bwhat\s+(?:am|are)\s+(?:i|we)\s+(?:being\s+)?(?:charged|billed|paying|asked\s+to\s+pay)\s+for\b",
+        r"^\W*what(?:'?s|\s+is)\s+(?:this|that)\s+(?:charge|bill|amount|debt|payment)\W*$",
+        r"\b(?:i\s+)?(?:don'?t|do\s+not|have\s+no\s+idea)\s+(?:know\s+)?what\s+(?:this|that|it)\s+(?:is|was)\s+for\b"),
     Intent.HOW_TO_PAY: _rx(
         r"איך (?:אפשר |ניתן |אני יכול\w* |לעשות |מבצעים )?(?:לשלם|משלמים|להעביר|לבצע תשלום|לסגור את זה)",
         r"(?:קישור|לינק|link) (?:ל|ל-)?(?:תשלום|לשלם)", r"(?:תשלחו|שלחו|תשלח|אפשר) (?:לי )?(?:קישור|לינק|link)",
@@ -1626,6 +1677,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:ניסיתי|ניסינו) (?:להשיג|להתקשר|לתפוס) (?:אתכם|אותך|אליכם|לכם)",
         r"\bwhen (?:can|is it (?:ok|good|convenient) to) (?:we |i )?(?:talk|call|speak)\b|\breturned your call\b", r"(?:שבעל|שבעלת) העסק (?:יתקשר|תתקשר|יחזור|תחזור)",
         r"\bcall me\b", r"(?:אחזור|נחזור|אתקשר|נתקשר) (?:אליכם|אלייך|אליך)",
+        # מבקר 734: «I want to talk to a human», «can I speak to the owner?», «let me talk to someone real»
+        r"\b(?:i\s+(?:want|need|would\s+like|'?d\s+like|wanna)|can\s+i|could\s+i|may\s+i|let\s+me|i'?d\s+like)\s+(?:to\s+)?(?:talk|speak|chat)"
+        r"\s+(?:to|with)\s+(?:a\s+|an\s+|the\s+|your\s+)?(?:real\s+|actual\s+|live\s+)?"
+        r"(?:human(?:\s+being)?|person|someone|somebody|owner|manager|boss|agent|representative|rep|staff\s+member)\b",
         r"(?:יחזור|תחזור|יתקשר|תתקשר|שיחזרו|שיתקשרו) (?:אליי|אלי|אלינו|אליכם|אלייך|אליך)(?![\w])", r"(?:שיחה|לשוחח) טלפוני\w*|טלפונית", r"(?:טלפון|מספר) (?:של )?(?:בעל העסק|המשרד|ליצירת קשר)"),
     Intent.WHO_IS_THIS: _rx(
         r"^\W*(?:מי (?:זה|זאת|אתם|את|אתה|שולח|כותב)|מי זה\?|מה זה|מה זה\?|על מה (?:מדובר|זה)|מאיפה (?:יש לכם|השגתם) את המספר|who is this)\W*$",
@@ -2026,9 +2081,12 @@ _C133_DISPUTE = _rx(
         r"\bservice\s+was\s+(?:never|not)\s+(?:provided|delivered|done|performed)\b",
         # מבקר 725: טענת אי-אספקה — «the service wasn't delivered (yet)», «the website isn't finished», «you didn't do the
         # job», «העבודה עוד לא נגמרה».
-        r"\b(?:service|work|job|project|website|site|app|order|product|renovation|installation)\s+(?:wasn'?t|was\s+not|isn'?t|is\s+not"
+        r"\b(?:service|work|job|project|website|site|app|order|product|renovation|installation|logo|design|files?|report|video|photos?"
+        r"|kitchen|furniture|sign|goods|item|package|car|repair|course|lessons?|treatment)\s+(?:wasn'?t|was\s+not|isn'?t|is\s+not|still\s+is\s*n'?t"
         r"|has\s*n'?t\s+been|has\s+not\s+been|was\s+never)\s+(?:yet\s+)?(?:delivered|done|finished|completed|ready|provided|performed)\b",
-        r"\byou\s+(?:did\s*n'?t|didnt|did\s+not|never)\s+(?:do|deliver|complete)\s+(?:the|my|our|any)\s+(?:job|work|project|order)\b",
+        r"\byou\s+(?:did\s*n'?t|didnt|did\s+not|never|have\s*n'?t|haven'?t|have\s+not|still\s+have\s*n'?t)\s+(?:yet\s+)?"
+        r"(?:do|done|deliver(?:ed)?|complete(?:d)?|finish(?:ed)?|install(?:ed)?|fix(?:ed)?)\s+(?:the|my|our|any|it)\b"
+        r"(?!\s+(?:invoice|receipt|link|bill|statement|payment|quote)\b)",
         r"(?:ה)?(?:עבודה|פרויקט|אתר|שיפוצ|התקנה)\s+(?:עוד|עדיינ|עדיין)\s+לא\s+(?:נגמר|נגמרה|הסתיימ\w*|הושלמ\w*|מוכנ\w*|סופק\w*)(?![\w])",
         r"\b(?:technician|tech|plumber|electrician|contractor|worker|cleaner|installer)\s+(?:never|did\s*n'?t|didnt)\s+"
         r"(?:show(?:ed)?\s+up|come|came|arrive|turn(?:ed)?\s+up)\b",
@@ -2044,10 +2102,21 @@ _C133_DISPUTE = _rx(
 _PAY_ON_DELIVERY_726_RX = _c(
     r"\b(?:i'?ll|i\s+will|we'?ll|we\s+will)\s+pay\s+(?:(?:you|it|the\s+rest)\s+)?(?:once|when|after|as\s+soon\s+as)\s+(?:you\s+(?:deliver|finish|complete)"
     r"|(?:the\s+)?(?:job|work|project|website|order|renovation|installation)\s+(?:is|gets|has\s+been)\s+(?:done|finished|complete|completed|delivered)"
-    r"|(?:the\s+)?delivery)\b"
+    r"|(?:the\s+)?delivery"
+    # QA #36: «when the site goes live», «once I get the files», «after I receive the product»
+    r"|(?:the\s+)?(?:site|website|app|project|job|work|product|order|logo|design|renovation|installation|kitchen|car)\s+"
+    r"(?:is|gets|goes|has\s+been)\s+(?:\w+\s+)?(?:live|done|finished|complete|completed|delivered|ready|installed|fixed|working)"
+    r"|(?:i|we)\s+(?:get|receive|see|have)\s+(?:the|my|our)\s+(?:files?|product|order|item|logo|design|website|site|app|goods|package"
+    r"|delivery|keys?|car|report|video|photos?|kitchen|furniture|work))\b"
     "|"
     r"(?<![\w])(?:אשלמ|נשלמ)\s+(?:רק\s+)?(?:כש|אחרי\s+ש|לאחר\s+ש|ברגע\s+ש)(?:ה)?(?:עבודה\s+(?:תסתיימ|תושלמ|תיגמר)|פרויקט\s+(?:יסתיימ|יושלמ)"
-    r"|תסיימו|תסיים|תסיימי|תשלימו|תספקו|תמסרו)\w*(?![\w])")
+    r"|תסיימו|תסיים|תסיימי|תשלימו|תספקו|תמסרו)\w*(?![\w])"
+    "|"
+    r"(?<![\w])(?:אשלמ|נשלמ)\s+(?:רק\s+)?(?:כש|אחרי\s+ש|לאחר\s+ש|ברגע\s+ש)(?:אקבל|נקבל|יגיע|תגיע|יעלה|יעבוד|תעבוד|יהיה\s+מוכנ|תהיה\s+מוכנה)"
+    r"\s+(?:את\s+)?(?:ה)?(?:מוצר|הזמנה|קבצימ|קבצ|אתר|לוגו|עבודה|חבילה|משלוח|סחורה|רכב|מפתחות|מטבח|רהיטימ|אפליקציה)(?![\w])"
+    "|"
+    r"(?<![\w])(?:אשלמ|נשלמ)\s+(?:רק\s+)?(?:כש|אחרי\s+ש|לאחר\s+ש|ברגע\s+ש)ה(?:מוצר|הזמנה|קבצימ|אתר|לוגו|עבודה|חבילה|משלוח|סחורה|רכב|מטבח|אפליקציה|שיפוצ|פרויקט)"
+    r"\s+(?:יהיה|תהיה|יגיע|תגיע|יעלה|תעלה|יעבוד|תעבוד|יסופק|תסופק|יימסר|תימסר|יסתיימ|תסתיימ|יושלמ|תושלמ)(?![\w])")
 
 
 _C133_VETO = _c(r"(?<![\w])(?:ו|ה|ב|ל|ש)?(?:אשלמ|אעביר|נשלמ|נעביר|הכל בסדר|הכול בסדר|זה בסדר|הגיע בסופ|כבר הגיע|כרטיס|הוראת קבע"
@@ -5040,6 +5109,14 @@ _EXCESS_NOAMT_722_RX = _c(
     r"|too\s+much)\b"
     r"|(?<![\w])(?:שילמתי|שילמנו|העברתי|העברנו)\s+(?:לכמ\s+|לכ\s+)?(?:יותר\s+(?:מדי|מידי|מהנדרש|מהחוב|ממה\s+ש(?:הייתי\s+)?(?:צריכ|ביקש|חייב|נדרש)\w*)"
     r"|מעבר\s+ל(?:חוב|נדרש|סכומ))(?![\w])")
+
+
+# QA #36 · 722: העודף לפני הסכום — «שילמתי עודף של 150», «העברתי 150 בעודף» (כבר ב-714), «an overpayment of 150».
+_EXCESS_PRE_722_RX = _c(
+    r"(?:(?<![\w])(?:עודפ|תוספת|יתר)\s+של|\b(?:an\s+)?(?:overpayment|excess)\s+of)\s+(?:₪\s*)?(?P<n>\d(?:[\d,]*\d)?(?:\.\d{1,2})?)")
+
+
+_PAST_PAY_LEAD_722_RX = _c(r"(?:(?<![\w])(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי)|\b(?:i|we)\s+(?:paid|sent|transferred|made))")
 
 
 def _amount_to_agorot_714(n: str) -> int:
@@ -8774,7 +8851,13 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     text = _bare_optout_typo_835(text)
     if len(text or "") > LONG_MESSAGE_CHARS_824:
         return _long_message_824(text, ctx)
-    return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
+    _names = tuple(dict.fromkeys(normalize(x) for x in (ctx.customer_name or "", ctx.first_name or "")
+                                 if len((x or "").strip()) >= 2))
+    _tok = _DEBTOR_NAMES_732.set(_names)   # מבקר 732
+    try:
+        return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
+    finally:
+        _DEBTOR_NAMES_732.reset(_tok)
 
 
 def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -8783,7 +8866,42 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
-    return _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
+    d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
+    return _bot_question_gate(text, ctx, d)
+
+
+# הכרעת Grok (21.12, שאלת המבקר): «זה בוט?» / «is this a bot?» / «am I talking to a real person?» — המערכת **לעולם לא
+# מתחזה לאדם**. אין מענה אוטומטי (גם לא «נחזור אליכם» שעלול להישמע כמו נציג/ה): כרטיס לבעל העסק, כמו בקשה לדבר עם
+# אדם (CALLBACK, needs_owner), עם הנחיה לענות אישית ובגלוי. רק כשההודעה אינה נושאת כוונה אחרת (הבטחה / תשלום / משבר).
+BOT_QUESTION_TAG = "bot_question"
+_BOT_QUESTION = _c(
+    r"\b(?:is\s+this|are\s+you|am\s+i\s+(?:talking|speaking|chatting|texting)\s+(?:to|with)|is\s+(?:this|it)\s+(?:a|an))\s+"
+    r"(?:just\s+|really\s+|actually\s+)?(?:a\s+|an\s+)?(?:bot|robot|chat\s?bot|machine|computer|ai|a\.i\.?|automated(?:\s+(?:message|messages|reply|system|service|text|response))?(?!\s+\w)"
+    r"|auto[-\s]?reply|real\s+(?:person|human)|human|person|live\s+(?:person|agent))\b"
+    r"|\bis\s+(?:there|anyone)\s+(?:a\s+)?(?:real\s+)?(?:person|human|anyone|somebody|someone)\s+(?:there|here|reading)\b"
+    r"|\bare\s+you\s+(?:a\s+)?(?:real|human)\b"
+    r"|(?<![\w])(?:זה|זאת|את|אתה|אתמ|אני\s+(?:מדבר|מדברת|מתכתב|מתכתבת|כותב|כותבת)\s+עמ)\s+(?:סתמ\s+)?"
+    r"(?:בוט|רובוט|צ'?אט\s?בוט|מחשב|מכונה|תוכנה|בינה\s+מלאכותית|מענה\s+אוטומטי|הודעה\s+אוטומטית"
+    r"|בנ\s+אדמ|בנאדמ|אדמ\s+אמיתי)(?![\w])"
+    r"|(?<![\w])יש\s+(?:פה|שמ|כאנ)\s+(?:בנ\s+אדמ|בנאדמ|מישהו|מישהי|אדמ)(?:\s+אמיתי)?(?![\w])")
+
+
+def _bot_question_gate(text: str, ctx: Context, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or BOT_QUESTION_TAG in d.tags or not _BOT_QUESTION.search(normalize(text)):
+        return d
+    if d.intent not in (Intent.UNKNOWN, Intent.WHO_IS_THIS, Intent.CALLBACK):
+        # כוונה אחרת לצדה («אשלם מחר, זה בוט?») — הכוונה נשמרת, אבל השאלה לא נבלעת במענה אוטומטי
+        return replace(d, auto_send=False, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                       owner_summary=(d.owner_summary or "") + " · 🤖 שאל/ה גם אם זה בוט — לענות אישית ובגלוי.",
+                       tags=d.tags + (BOT_QUESTION_TAG,))
+    return replace(
+        d, intent=Intent.CALLBACK, reply=None, auto_send=False,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+        owner_summary=(f"🤖 {summary_name(ctx.customer_name)} שואל/ת אם מדובר בבוט / בתשובה אוטומטית: \"{_clip(text)}\". "
+                       "לא נשלח מענה אוטומטי — אסור להתחזות לאדם. נדרש מענה אישי וגלוי."),
+        owner_actions=("לענות אישית ולומר בגלוי שההודעות נשלחות ממערכת תזכורות אוטומטית",
+                       "להציע שיחה עם בעל/ת העסק אם הלקוח/ה מעדיף/ה"),
+        tags=tuple(dict.fromkeys(d.tags + (BOT_QUESTION_TAG,))))
 
 
 # מנהל 900 (שארית 882 (א) 🟠): «don't send me the link, I'll pay tomorrow» / «אל תשלחו לי את הקישור, אשלם מחר» /
@@ -9628,8 +9746,8 @@ _PAY_FAILED = _c(
     _PF_CARD + r"\s+(?:כל\s+הזמן\s+|שוב\s+|פשוט\s+|שוב\s+ושוב\s+)?(?:נדחה|נדחתה|סורב|סורבה|נחסם|נחסמה"
     r"|לא\s+(?:עבר|עובר|התקבל|מתקבל|אושר|מאושר|כובד|מכובד|נקלט|עובד))(?![\w])"
     r"|(?<![\w])(?:דחה|דוחה|דחו|סירב|מסרב|לא\s+(?:מקבל|קיבל|מאשר|אישר))\s+(?:לי\s+|לנו\s+)?את\s+" + _PF_CARD.replace(r"(?<![\w])", "") +
-    r"|(?<![\w])(?:ניסיתי|נסיתי|ניסינו|מנסה|מנסים|מנסות)\s+(?:\S+\s+){0,3}?(?:לשלם|להעביר|לבצע\s+(?:את\s+ה)?תשלום)\s+(?:\S+\s+){0,4}?"
-    r"(?:ו?זה\s+|ו?הוא\s+|ו)?(?:נכשל\w*|לא\s+(?:הצליח|מצליח|הולך|הלך|עובד|עבד|עבר|עובר|נותן|נתן|מתקבל|התקבל)\w*" + _PF_NOT_MONEY +
+    r"|(?<![\w])(?:ניסיתי|נסיתי|ניסינו|מנסה|מנסים|מנסות)\s+(?:\S+\s+){0,3}?(?:לשלם|להעביר|לבצע\s+(?:את\s+ה)?תשלום)[\s,.\-–—]+(?:\S+\s+){0,4}?"
+    r"(?:ו?זה\s+|ו?הוא\s+|ו)?(?:נכשל\w*|לא\s+(?:הצלח|הצליח|מצליח|הולך|הלך|עובד|עבד|עבר|עובר|נותן|נתן|מתקבל|התקבל)\w*" + _PF_NOT_MONEY +
     r"|שגיא\w+|תקלה|נתקע\w*|קורס\w*|קרס\w*|נדח(?:ה|תה))(?![\w])"
     r"|(?<![\w])(?:שגיא\w+|תקלה|באג)\s+(?:\S+\s+){0,2}?(?:ב|בעת\s+ה|בזמן\s+ה|בדף\s+ה|באתר\s+ה|בעמוד\s+ה|בקישור\s+ל|של\s+ה)תשלום(?![\w])"
     r"|(?<![\w])(?:שגיא\w+|תקלה)\s+(?:\S+\s+){0,3}?(?:כש|כאשר\s+)(?:ניסיתי|אני\s+מנסה|מנסה|מנסים|באתי|רציתי)\s+לשלם"
@@ -9647,6 +9765,10 @@ _PAY_FAILED = _c(
     r"|\btried\s+(?:to\s+pay|paying)\b[^.!?\n]{0,40}?\b(?:error|failed|fails|declined|rejected|(?:did\s*n'?t|did\s+not|does\s*n'?t|does\s+not|wo\s*n'?t|not)\s+(?:work|go\s+through|working|let\s+me))\b"
     r"|\b(?:payment|checkout|pay)\s+(?:page|site|website|form|link)\s+(?:is\s+|was\s+|keeps\s+)?(?:not\s+working|not\s+loading|down|broken|crashing|crashed|stuck|giving\s+(?:me\s+)?(?:an\s+)?error|(?:does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|did\s*n'?t)\s+(?:work|load|open))\b"
     r"|\b(?:error|problem|issue)\s+(?:with|on|in|during|at)\s+(?:the\s+|my\s+)?(?:payment|checkout)\b"
+    # מבקר 731: «the site won't let me pay», «it won't let me pay», «got an error trying to pay», «error when paying»
+    r"|\b(?:it|this|the\s+(?:site|website|app|page|link|system|portal|form))\s+(?:wo\s*n'?t|will\s+not|does\s*n'?t|does\s+not"
+    r"|did\s*n'?t|did\s+not|is\s*n'?t|is\s+not)\s+(?:let(?:ting)?|allow(?:ing)?)\s+(?:me|us)\s+(?:to\s+)?(?:pay|complete\s+the\s+payment)\b"
+    r"|\berror\s+(?:message\s+)?(?:when|while|whilst|trying\s+to|on\s+trying\s+to)\s+(?:i\s+)?(?:pay|paying|tr(?:y|ied)\s+to\s+pay)\b"
     r"|\b(?:can\s*n?o?'?t|cannot|unable\s+to|could\s*n'?t|could\s+not)\s+pay\s+(?:online|(?:with|through|via|using|on)\s+(?:the|your)\s+(?:link|site|website|page)|by\s+card|with\s+(?:my\s+)?card)\b")
 # הניסוחים שהיו how_to_pay עוד קודם (מנהל 251, מבקר 79–81): אותו כרטיס 💳, כדי ש«התשלום נכשל» ו«ניסיתי לשלם וזה נכשל»
 # יתנהגו אותו דבר.
@@ -10704,9 +10826,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מבקר 714: «שילמתי 300 יותר מדי / I paid 300 extra» — הסכום הוא העודף, לא התשלום ⇒ אות תשלום-יתר.
         _excess_714 = None
         if paid is not None and pcur == ctx.currency and ctx.total_agorot and not ctx.mixed_currency:
-            _mx = _EXCESS_714_RX.search(t_amt)
+            _mx = _EXCESS_714_RX.search(t_amt) or _EXCESS_PRE_722_RX.search(t_amt)
             if _mx and _amount_to_agorot_714(_mx.group("n")) == paid:
                 _excess_714, paid = paid, None
+        elif paid is None and ctx.total_agorot and not ctx.mixed_currency:
+            # QA #36 · 722: «שילמתי עודף של 150» — המפענח לא קורא «עודף» כתשלום, אבל זה עודף נקוב.
+            _mx = _EXCESS_PRE_722_RX.search(t_amt)
+            if _mx and _PAST_PAY_LEAD_722_RX.search(t_amt[:_mx.start()]):
+                _excess_714 = _amount_to_agorot_714(_mx.group("n"))
         if paid is None and inv_refs and len({i.currency for i in inv_refs}) == 1:
             paid, pcur = sum(i.amount_agorot for i in inv_refs), inv_refs[0].currency
         if _kind_855 == "over":

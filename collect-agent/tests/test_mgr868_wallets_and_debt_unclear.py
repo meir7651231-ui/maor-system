@@ -67,11 +67,17 @@ def test_plain_app_failure_unchanged(text):
     assert "גם אמצעי התשלום" not in d.owner_summary
 
 
-@pytest.mark.parametrize("text", ["לא מבין על מה החוב", "על מה החוב?"])
+@pytest.mark.parametrize("text", ["לא מבין על מה החוב"])
 def test_debt_question_alone_unchanged(text):
     # שארית 868: לבדה השאלה עדיין «לא זיהיתי» (בלי מענה אוטומטי) — הכרעת מוצר, לא שונה כאן.
     d = _d(text)
     assert d.intent is Intent.UNKNOWN and d.auto_send is False
+
+
+def test_debt_question_bare_is_detail_request_730():
+    # מבקר 730 (21.12) מכריע במפורש: «על מה החוב?» לבדה = בקשת פירוט (COPY_REQUEST), לא «לא זיהיתי».
+    d = _d("על מה החוב?")
+    assert d.intent is Intent.COPY_REQUEST and d.auto_send is False
 
 
 def test_end_to_end_wallet_card(svc):

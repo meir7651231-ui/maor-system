@@ -29,7 +29,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXX: תקלת תשלום ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", FAILED)
 def test_failed_payment_variant_detected(text):
     d = _d(text)
@@ -47,7 +46,6 @@ def test_controls_money_shortage_not_tech(text):
     assert _d(text).intent.name == "CANT_PAY"
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXX: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_failed_variant_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "ניסיתי לשלם ולא הצלחתי")

@@ -27,7 +27,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWW: «על מה החוב?» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", WHAT_FOR)
 def test_what_is_this_charge_for_is_detail_request(text):
     d = _d(text)
@@ -44,7 +43,6 @@ def test_controls_not_detail(text):
     assert _d(text).intent.name != "COPY_REQUEST"
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWW: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_what_for_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "על מה החוב?")
