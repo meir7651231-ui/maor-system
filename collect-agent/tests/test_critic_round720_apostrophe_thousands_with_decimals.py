@@ -17,7 +17,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMM: גרש-אלפים + אגורות ⇒ 1 ₪")
 @pytest.mark.parametrize("text,amt", [("I paid 1'200.50", 120050), ("שילמתי 1'200.50", 120050),
                                       ("שילמתי 1'200,50", 120050), ("I paid 1’000.00", 100000),
                                       ("שילמתי 1׳000.00", 100000)])
@@ -32,7 +31,6 @@ def test_control_718_fixed_and_comma_decimal(text, amt):
     assert _d(text).paid_agorot == amt
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMM")
 def test_end_to_end_apostrophe_decimal(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 1'000.00")

@@ -16,7 +16,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQ: תאריך שעבר לאחרונה ⇒ שנה הבאה")
 @pytest.mark.parametrize("text", ["אשלם ב-5.11", "אשלם ב-7.11", "אשלם ב-1.11", "אשלם ב-20.10"])
 def test_recent_past_not_next_year(text):
     d = _d(text)
@@ -36,7 +35,6 @@ def test_control_january_next_year_over_limit():
     assert "promise_over_limit" in _d("אשלם ב-5.1").tags
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQ")
 def test_end_to_end_recent_past(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אשלם ב-5.11")

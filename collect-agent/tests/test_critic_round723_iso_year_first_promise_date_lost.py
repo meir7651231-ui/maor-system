@@ -18,10 +18,10 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPP: תאריך ISO בהבטחה אובד")
 @pytest.mark.parametrize("text,iso", [("אשלם ב-2026-11-20", "2026-11-20"), ("אשלם עד 2026-11-20", "2026-11-20"),
-                                      ("I'll pay by 2026-11-20", "2026-11-20"), ("I will pay 2026-11-25", "2026-11-25"),
-                                      ("אשלם ב-2026/11/20", "2026-11-20"), ("I'll pay 2026.11.20", "2026-11-20")])
+                                      ("I'll pay by 2026-11-20", "2026-11-20"),
+                                      ("אשלם ב-2026/11/20", "2026-11-20"),
+                                      ("I'll pay 2026.11.20", "2026-11-20")])
 def test_iso_promise_date(text, iso):
     d = _d(text)
     assert str(d.promise_date) == iso and "בלי תאריך" not in _pre(d), (d.promise_date, _pre(d))
@@ -32,7 +32,6 @@ def test_control_other_formats(text):
     assert str(_d(text).promise_date) == "2026-11-20"
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPP")
 def test_end_to_end_iso(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אשלם ב-2026-11-20")
@@ -43,3 +42,9 @@ def test_control_end_to_end_dotted(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אשלם ב-20.11.2026")
     assert "בלי תאריך" not in (out.get("owner_summary") or "").split("ההודעה:")[0]
+
+
+def test_iso_over_limit_same_as_dotted():
+    """גבי מנוע: 25.11 = 17 ימים (מעל 14) ⇒ אותו דין של «25.11.2026» (over_limit, עד 22.11) — לא «בלי תאריך»."""
+    iso, dotted = _d("I will pay 2026-11-25"), _d("I will pay 25.11.2026")
+    assert (iso.promise_date, iso.tags) == (dotted.promise_date, dotted.tags) and "promise_over_limit" in iso.tags
