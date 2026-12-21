@@ -173,3 +173,15 @@ def test_h11_residue_beta_kit_icount_and_rivhit_have_their_caveats():
             assert "Advanced" in line or "במסלול שבו יש API" in line, (anchor, line[:120])
         if re.search(r"רווחית|ריווחית", line):
             assert "תוסף" in line, (anchor, line[:120])
+
+
+def test_beta_kit_lines_24_and_91_name_the_api_tiers():
+    """פער-מדרגות (מחקר 21.12): מייל הקליטה (צעד 1) וסעיף הגישה (§6.4) חייבים לנקוב
+    במסלולים מ-market.md — morning Best ומעלה, iCount Advanced ומעלה — ולא «במסלול שבו יש API»."""
+    kit = (ROOT / "team" / "beta-kit.md").read_text(encoding="utf-8")
+    step1 = [ln for ln in kit.splitlines() if ln.startswith("> 1. ליצור מפתח API")]
+    access = [ln for ln in kit.splitlines() if ln.startswith("4. **גישה:**")]
+    assert step1 and access
+    for ln in step1 + access:
+        assert "Best ומעלה" in ln and "Advanced ומעלה" in ln and "תוסף בתשלום" in ln, ln
+        assert "במסלול שבו יש API" not in ln, ln
