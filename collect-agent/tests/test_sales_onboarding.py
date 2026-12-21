@@ -126,3 +126,50 @@ def test_h2_threshold_is_an_estimate_not_a_gate():
         assert must in q, must
     plan = (ROOT / "team/sales.md").read_text(encoding="utf-8")
     assert "סף כלכלי (הערכה, מחקר H2" in plan and "ולא נפסל" in plan
+
+
+# ── משפט 20.12 §5 (team/legal-rulings-2026-12-20.md): הערות נוסח M-1/M-2/M-3 + שארית H11 ב-beta-kit (05985f7e) ──
+LEGAL_FILES = [*FILES, ROOT / "team/messaging.md"]
+
+
+@pytest.mark.parametrize("path", LEGAL_FILES, ids=lambda p: p.name)
+def test_m3_sender_id_requirement_attributed_to_the_provider(path):
+    """M-3: המקור הוא ספק ההודעות שמצטט הנחיה — לא לייחס לרגולטור דרישה שלא ראינו במקור."""
+    t = _body(path)
+    for m in re.finditer(r"לפי דרישת משרד התקשורת|בעקבות רגולציה של משרד התקשורת", t):
+        raise AssertionError(f"{path.name}: «{m.group(0)}» ⇒ «לפי דרישת ספק ההודעות (על פי הנחיית משרד התקשורת)»")
+    for m in re.finditer(r"משרד התקשורת", t):
+        ctx = t[max(0, m.start() - 60): m.end() + 10]
+        assert "ספק ההודעות" in ctx or "ספק" in ctx, (path.name, ctx)
+
+
+@pytest.mark.parametrize("path", LEGAL_FILES, ids=lambda p: p.name)
+def test_m1_no_factual_claims_about_a_third_party_product(path):
+    """M-1: «אין להם API» = תיאור מוצר של עסק אחר ⇒ מנסחים מצדנו («דרך ייבוא קובץ CSV»)."""
+    t = _body(path)
+    bad = re.findall(r"אין להם API[^.\n|)]{0,30}|ל-EZcount אין API[^.\n|)]{0,30}", t)
+    assert not bad, f"{path.name}: {bad}"
+
+
+def test_m1_vendor_plan_and_price_claims_are_dated_in_the_script():
+    script = (SALES / "call-script.md").read_text(encoding="utf-8")
+    row = next(ln for ln in script.splitlines() if ln.startswith('| "אני עובד עם EZcount / ריווחית / iCount"'))
+    assert row.count("נכון ל-12.2026") == 2 and "לפי המחירון שלהם" in row
+
+
+def test_m2_messaging_allowed_line_has_the_caveat():
+    msg = (ROOT / "team/messaging.md").read_text(encoding="utf-8")
+    assert "מתחבר לחשבונית ירוקה / iCount / רווחית" not in msg
+    assert "עובד עם חשבונית ירוקה ו-iCount (במסלולים מתאימים), ועם רווחית ו-EZcount דרך קובץ" in msg
+
+
+def test_h11_residue_beta_kit_icount_and_rivhit_have_their_caveats():
+    """05985f7e: ב-beta-kit (מייל הקליטה, רשימת החיבור, סעיף הגישה) iCount תמיד עם «Advanced», ורווחית
+    כמקור API תמיד עם «תוסף»."""
+    kit = (ROOT / "team/beta-kit.md").read_text(encoding="utf-8")
+    for anchor in ("> 1. ליצור מפתח API", "| 1 | מפתח API נוצר", "4. **גישה:**"):
+        line = next(ln for ln in kit.splitlines() if ln.startswith(anchor))
+        if "iCount" in line:
+            assert "Advanced" in line or "במסלול שבו יש API" in line, (anchor, line[:120])
+        if re.search(r"רווחית|ריווחית", line):
+            assert "תוסף" in line, (anchor, line[:120])
