@@ -37,8 +37,9 @@ EXTRACT = [("שילמתי שש מאות", 60000), ("I paid six hundred", 60000),
            ("I paid a deposit of five hundred", 50000), ("העברתי מקדמה של חמש מאות", 50000),
            ("שילמתי עשרים שקל", 2000), ("שילמתי חמש מאות, השאר אשלם מחר", 50000)]
 
+# «I paid one fifty» הוצא: = 150 (הכרעת Grok 21.12, מבקר 721)
 NOT_EXTRACTED = ["I paid two payments", "שילמתי שני תשלומים", "שילמתי מאה אחוז", "I paid a hundred percent",
-                 "I sent a hundred emails", "שלחתי מאה הודעות", "I paid two hundred dollars", "I paid one fifty",
+                 "I sent a hundred emails", "שלחתי מאה הודעות", "I paid two hundred dollars",
                  "I paid twenty", "שילמתי עשרים", "שילמתי אלף פעמים", "I paid a thousand times over",
                  "I paid two of them", "paid it", "I paid all of it", "שילמתי את הכל", "paid a lot",
                  "שילמתי חצי", "I paid half", "I paid three days ago", "שילמתי לפני שלושה ימים",
