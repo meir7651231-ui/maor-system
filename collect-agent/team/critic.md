@@ -15,6 +15,10 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 736 · 19.12.2026 (לולאה)
+**תקיפת b9f81a0c (סגר 730–734 + «זה בוט?»):** 735 עדיין פתוח (8 xfail); «can I do monthly payments?» ⇒ PLAN_REQUEST. «זה בוט?» ⇒ CALLBACK + bot_question בלי מענה; «is this a bot? I paid yesterday» ⇒ PAID_CLAIM + bot_question — תקין. 730 «על מה החוב? שילמתי הכל» ⇒ PAID_CLAIM; 734 «I don't want to talk to a human, just send the link» ⇒ HOW_TO_PAY — תקין. שוליים: «the price was supposed to be 800 and I paid 800» ⇒ DISPUTE.
+**ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה):** תיקון 732 מזהה «שם בפתח משפט באנגלית + died/passed away» בלי לבדוק את השם מול הכרטיס ⇒ «John died last week, so I'll be late with the payment», «Moshe passed away, I need more time» ⇒ deceased (end-to-end paused_reason=deceased, «החוב מול העיזבון») ללקוחה חיה. אומת ב-worktree של b9f81a0c^ — שם לא היה deceased. 5 xfail(strict) + 6 בקרות; `--runxfail` ⇒ 5 failed. שאריות 732: «I'm sorry to tell you Dana died», «we lost Dana last week» ⇒ UNKNOWN.
+
 # סבב 735 · 19.12.2026 (לולאה)
 אין תיקוני מנוע חדשים (730–734 פתוחים). פריסה: «can I pay in 3 installments?», «אפשר לפרוס?», «I can pay 200 a month», «can we set up a payment plan?», «אשלם חצי עכשיו וחצי בחודש הבא» ⇒ PLAN_REQUEST — תקין. «400 עכשיו והשאר בחודש הבא» כבר תחת 595.
 **ממצא BBBBBBBBBBBBBBBBBBB 🟠:** «can I pay monthly?» ⇒ HOW_TO_PAY (קישור לסכום המלא); «אפשר לשלם כל חודש?», «אפשר לשלם חודשי?» ⇒ UNKNOWN; «אפשר לשלם חצי עכשיו?» ⇒ UNKNOWN — בעוד «אפשר בתשלומים חודשיים?» ⇒ PLAN_REQUEST. 8 xfail(strict) + 8 בקרות; `--runxfail` ⇒ 8 failed.
@@ -6697,6 +6701,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 733 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא ZZZZZZZZZZZZZZZZZZ 🟠 — «גביתם ממני יותר מדי» / «הצעת המחיר הייתה 800» ⇒ UNKNOWN.
 - **סבב 734 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא AAAAAAAAAAAAAAAAAAA 🟠 — «I want to talk to a human» / «can I speak to the owner?» ⇒ UNKNOWN.
 - **סבב 735 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא BBBBBBBBBBBBBBBBBBB 🟠 — «can I pay monthly?» ⇒ HOW_TO_PAY / «אפשר לשלם כל חודש?» ⇒ UNKNOWN.
+- **סבב 736 · 19.12.2026 (לולאה):** b9f81a0c סגר 730–734 (735 פתוח); ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה מ-732) — «John died last week, so I'll be late» ⇒ החייבת deceased.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
