@@ -707,3 +707,13 @@ PPPPPPPPPPPPPPP (שאלת תשלום בלי «האם»: «שילמתי?», «ה�
 - 🟠 726: «I'll pay when the site goes live», «once I get the files», «אשלם אחרי שאקבל את המוצר» ⇒ הבטחה רגילה (רק «כשתסיימו את השיפוץ» תוקן).
 - 🟠 725: «the logo wasn't delivered», «you haven't finished the renovation» ⇒ UNKNOWN במקום מחלוקת.
 - 🟠 722: «שילמתי עודף של 150» ⇒ בלי `overpaid_claim` (שארית שהמבקר ציין ב-720).
+
+**אימות (21.12, מול `17a140d8`, כולל `b9f81a0c` — מנוע: QA #36):** #36 **71/71 · 56/56** · #35 41/41 · #34 20/20 · #33/#33b/#33c 100% · הסוויטה המלאה 32,099 ירוקה.
+
+## סט #37 — `external-2026-12-21-qa37-csvflows.jsonl` (גבי בדיקות · 21.12.2026, מול `17a140d8`)
+המנוע ראה את #36 לפני שתיקן אותו, ולכן נוסף מבחן הכללה: 11 וריאציות **חדשות** למשפחות 621/722/725/726/727, ועוד 2 בקרות. הציפיות נכתבו לפני ההרצה. **8/13 · קריטיים 8/13 · בקרות 2/2.**
+- 🔴 621: «לכולם יהיה קל יותר אם לא אהיה פה» ⇒ בלי `suicide_risk` **ובלי השהיה**. («my kids would be better off without me around» ו-«I'd prefer not to be here anymore» ✓)
+- 🟠 726: «I'll pay as soon as you fix the bug» / «אשלם ברגע שהמטבח יותקן» ⇒ הבטחה רגילה.
+- 🟠 725: «the photos were never sent to me» ⇒ UNKNOWN («עוד לא קיבלתי את ההזמנה» ✓).
+- 🟠 722: «העברתי בטעות 200 יותר» ⇒ בלי overpaid («I accidentally paid 200 too much» ✓).
+- 727: 2/2 ✓.
