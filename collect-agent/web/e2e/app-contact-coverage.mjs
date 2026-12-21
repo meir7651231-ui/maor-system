@@ -2,7 +2,7 @@
 //  (1) בכניסה: «📇 מתוך N חשבוניות פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר» — זהה בדיוק ל-GET /contact-coverage.
 //  (2) ייבוא CSV עם שורות בלי נייד (קווי / ריק) ⇒ בתוצאת הייבוא אותה שורה מ-`contacts`, ורמז «לא תצא תזכורת… איך משלימים».
 //      המצב הקיים מוסתר כל עוד תוצאת הייבוא מוצגת (לא שתי ספירות במסך).
-//  390 + דסקטופ 1366 · בהיר+כהה ב-390: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, 0 שגיאות, אפס יציאות.
+//  390 + דסקטופ 1366 · בהיר ב-390: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, 0 שגיאות, אפס יציאות.
 // הרצה: node e2e/app-contact-coverage.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -42,7 +42,8 @@ const check = async (p, tag, mobile) => {
 };
 try {
   let i = 0;
-  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [390, 844, 'dark', '390-dark'], [1366, 900, 'light', 'desktop']]) {
+  // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
+  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [1366, 900, 'light', 'desktop']]) {
     i++;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
@@ -83,5 +84,5 @@ try {
   }
   ok((await api('/outbox')).messages.length === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ app-contact-coverage: H10·R4 — מצב קיים = GET /contact-coverage, אחרי ייבוא = contacts + רמז «לא תצא תזכורת», ספירה אחת במסך; 390 בהיר+כהה + דסקטופ, AA, ≥44px, אפס יציאות, 0 שגיאות');
+  console.log('✓ app-contact-coverage: H10·R4 — מצב קיים = GET /contact-coverage, אחרי ייבוא = contacts + רמז «לא תצא תזכורת», ספירה אחת במסך; 390 בהיר + דסקטופ, AA, ≥44px, אפס יציאות, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

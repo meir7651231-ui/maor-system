@@ -5365,7 +5365,16 @@ class CollectService:
         "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was FROM audit "
         "WHERE action='pause_expired' GROUP BY lp_c) lp ON lp.lp_c={cust}")
     PROMISE_LAPSED_COL = (
-        "CASE WHEN r.status IN ('pending_approval','approved') AND lp.lp_at IS NOT NULL AND NOT EXISTS "
+        "CASE WHEN r.status IN ('pending_approval','approved') AND lp.lp_at IS NOT NULL "
+        # QA 21.12 (c72b7dc5): רק לחוב שבו ההבטחה נשברה — (א) באפיזודת החוב הנוכחית (episode_since לפני הפקיעה), וגם
+        # (ב) עדיין פתוחה חשבונית שכבר קיבלה תזכורת לפני הפקיעה — כלומר הייתה בחוב שעליו הובטח. חוב ששולם ⇒ חשבונית
+        # חדשה מתחילה נקי, גם כשהתשלום והחשבונית החדשה הגיעו לפני סבב תכנון שמאפס את האפיזודה (לא לפי תאריך הנפקה:
+        # יש חשבוניות בתאריך אחורה). הבטחה בלי תזכורת קודמת ⇒ בלי אות (שמרני: לא מאשימים בלי בסיס).
+        "AND EXISTS (SELECT 1 FROM customers lc WHERE lc.id=lp.lp_c AND lc.episode_since IS NOT NULL "
+        "AND lc.episode_since<=lp.lp_at) "
+        "AND EXISTS (SELECT 1 FROM invoices li JOIN reminder_invoices lx ON lx.invoice_id=li.id "
+        "JOIN reminders lr ON lr.id=lx.reminder_id WHERE li.customer_id=lp.lp_c AND li.status='open' "
+        "AND lr.sent_at IS NOT NULL AND lr.sent_at<lp.lp_at) AND NOT EXISTS "
         "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
         "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was")
 

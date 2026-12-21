@@ -51,15 +51,6 @@ try {
     for (const scheme of ['light', 'dark']) {
       outage = true;
       const { ctx, p } = await page(vw, scheme);
-      // /app/
-      await p.goto(`${base}/app/#/dashboard`);
-      const banner = p.getByTestId('sms-outage-banner');
-      await banner.waitFor();
-      const txt = await banner.textContent();
-      ok(txt.includes(TEXT), `${tag}/${scheme}: /app/ טקסט: ${txt}`);
-      ok(!/019|InforU|ספק|API|provider/i.test(txt), `${tag}/${scheme}: מונח טכני/שם ספק בבאנר: ${txt}`);
-      ok((await p.getByTestId('sms-outage-since').textContent()) === '05.12 18:40', `${tag}: «מאז» לא בשעון ישראל`);
-      ok(await banner.getAttribute('role') === 'alert', 'role=alert');
       const order = async (sinceSel, scope) => p.evaluate(([sel, root]) => {
         const r = document.querySelector(root), d = r.querySelector(sel), rg = document.createRange();
         const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); let n, at = null;
@@ -67,10 +58,22 @@ try {
         const db = d.getBoundingClientRect(), rects = d.getClientRects().length;
         return { rtl: at && at.left > db.left, oneLine: rects === 1 };
       }, [sinceSel, scope]);
-      const oa = await order('[data-testid="sms-outage-since"]', '[data-testid="sms-outage-banner"]');
-      ok(oa.rtl && oa.oneLine, `${tag}: /app/ «מאז» לפני התאריך (ימין) ובשורה אחת: ${JSON.stringify(oa)}`);
-      await noH(p, `/app/ ${tag}`); await aa(p, `/app/ ${tag} ${scheme}`);
-      if (out) await banner.screenshot({ path: `${out}/sms-outage-app-${tag}-${scheme}.png` });
+      // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
+      if (scheme === 'light') {
+        // /app/
+        await p.goto(`${base}/app/#/dashboard`);
+        const banner = p.getByTestId('sms-outage-banner');
+        await banner.waitFor();
+        const txt = await banner.textContent();
+        ok(txt.includes(TEXT), `${tag}/${scheme}: /app/ טקסט: ${txt}`);
+        ok(!/019|InforU|ספק|API|provider/i.test(txt), `${tag}/${scheme}: מונח טכני/שם ספק בבאנר: ${txt}`);
+        ok((await p.getByTestId('sms-outage-since').textContent()) === '05.12 18:40', `${tag}: «מאז» לא בשעון ישראל`);
+        ok(await banner.getAttribute('role') === 'alert', 'role=alert');
+        const oa = await order('[data-testid="sms-outage-since"]', '[data-testid="sms-outage-banner"]');
+        ok(oa.rtl && oa.oneLine, `${tag}: /app/ «מאז» לפני התאריך (ימין) ובשורה אחת: ${JSON.stringify(oa)}`);
+        await noH(p, `/app/ ${tag}`); await aa(p, `/app/ ${tag} ${scheme}`);
+        if (out) await banner.screenshot({ path: `${out}/sms-outage-app-${tag}-${scheme}.png` });
+      }
       // /ui
       await p.goto(`${base}/ui`);
       const w = p.locator('#smsWarn:not([hidden])');

@@ -57,28 +57,31 @@ try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
     const p = await ctx.newPage(); watch(p);
-    // /app
-    await p.goto(`${base}/app/#/inbox`);
-    const card = p.getByTestId(`draft-${rA.draft_id}`), ctl = p.getByTestId(`draft-${rC.draft_id}`);
-    await card.waitFor(); await ctl.waitFor();
-    const chip = card.getByTestId('draft-tag-overpaid_claim');
-    ok(await chip.textContent() === '⚠️ סכום גבוה מהחוב', `${scheme}: צ׳יפ: ` + await chip.textContent().catch(() => '—'));
-    ok(/בדקו בבנק/.test(await chip.getAttribute('title')), `${scheme}: title בלי הנחיה`);
-    const head = await card.getByTestId('paid-claim-head').textContent();
-    ok(/סכום גבוה מהחוב/.test(head) && /רק את סכום החשבונית/.test(head), `${scheme}: כותרת: ${head}`);
-    ok(await ctl.getByTestId('draft-tag-overpaid_claim').count() === 0, `${scheme}: בקרה עם צ׳יפ`);
-    ok((await ctl.getByTestId('paid-claim-head').textContent()).startsWith('בדקת והכסף נכנס?'), `${scheme}: בקרה — הכותרת השתנתה`);
-    await check390(p, `/app ${scheme}`);
-    if (out) await card.screenshot({ path: `${out}/design-overpaid-claim-app-390-${scheme}.png` });
+    // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
     if (scheme === 'light') {
-      const open0 = (await api('/dashboard')).invoices.filter(i => i.status === 'open').length;
-      await card.getByTestId('claim-mark-paid').first().click();
-      await card.getByRole('button', { name: /^לאשר: #\S+ שולם — סכום החשבונית בלבד\?$/ }).waitFor();
-      ok((await api('/dashboard')).invoices.filter(i => i.status === 'open').length === open0, 'לחיצה ראשונה סגרה חשבונית');
-      await ctl.getByTestId('claim-mark-paid').first().click();
-      await ctl.getByRole('button', { name: /^לאשר: #\S+ שולם\?$/ }).waitFor();
-      await check390(p, '/app armed');
-      if (out) await card.screenshot({ path: `${out}/design-overpaid-claim-app-390-armed.png` });
+      // /app
+      await p.goto(`${base}/app/#/inbox`);
+      const card = p.getByTestId(`draft-${rA.draft_id}`), ctl = p.getByTestId(`draft-${rC.draft_id}`);
+      await card.waitFor(); await ctl.waitFor();
+      const chip = card.getByTestId('draft-tag-overpaid_claim');
+      ok(await chip.textContent() === '⚠️ סכום גבוה מהחוב', `${scheme}: צ׳יפ: ` + await chip.textContent().catch(() => '—'));
+      ok(/בדקו בבנק/.test(await chip.getAttribute('title')), `${scheme}: title בלי הנחיה`);
+      const head = await card.getByTestId('paid-claim-head').textContent();
+      ok(/סכום גבוה מהחוב/.test(head) && /רק את סכום החשבונית/.test(head), `${scheme}: כותרת: ${head}`);
+      ok(await ctl.getByTestId('draft-tag-overpaid_claim').count() === 0, `${scheme}: בקרה עם צ׳יפ`);
+      ok((await ctl.getByTestId('paid-claim-head').textContent()).startsWith('בדקת והכסף נכנס?'), `${scheme}: בקרה — הכותרת השתנתה`);
+      await check390(p, `/app ${scheme}`);
+      if (out) await card.screenshot({ path: `${out}/design-overpaid-claim-app-390-${scheme}.png` });
+      if (scheme === 'light') {
+        const open0 = (await api('/dashboard')).invoices.filter(i => i.status === 'open').length;
+        await card.getByTestId('claim-mark-paid').first().click();
+        await card.getByRole('button', { name: /^לאשר: #\S+ שולם — סכום החשבונית בלבד\?$/ }).waitFor();
+        ok((await api('/dashboard')).invoices.filter(i => i.status === 'open').length === open0, 'לחיצה ראשונה סגרה חשבונית');
+        await ctl.getByTestId('claim-mark-paid').first().click();
+        await ctl.getByRole('button', { name: /^לאשר: #\S+ שולם\?$/ }).waitFor();
+        await check390(p, '/app armed');
+        if (out) await card.screenshot({ path: `${out}/design-overpaid-claim-app-390-armed.png` });
+      }
     }
     // /ui
     await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
