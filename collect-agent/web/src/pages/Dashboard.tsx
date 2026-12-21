@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { found } from '../lib/search.ts';
 import { useApp } from '../store.tsx';
 import { agingBuckets, capDrift, kpis, mockOtherCurrency } from '../lib/stats.ts';
@@ -12,6 +12,9 @@ import { OpenListCard } from '../components/OpenListCard.tsx';
 import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
+import { lapsedChip } from '../lib/promiseLapsed.ts';
+import { CoverageBox } from '../components/CoverageBox.tsx';
+import type { ContactCoverage } from '../lib/contactCoverage.ts';
 import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
@@ -28,7 +31,7 @@ import { planApproveToast, replySummary, replySummaryText, type PlanApproveResul
 const AGING_COLOR: Record<Aging, string> = { notDue: 'bg-ink-400', d0_30: 'bg-due', d31_60: 'bg-late', d61_90: 'bg-red-500', d90p: 'bg-red-700' };
 
 export function Dashboard() {
-  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts, notices } = useApp();
+  const { invoices, today, customerOf, business, queue, mode, totals, pendingOf, series, health, drafts, notices, dataSeq } = useApp();
   // מבקר 306 K: הסימולציה רק כשהשרת מצהיר הדגמה (אין כניסת עובד/נתונים אמיתיים) — אחרת POST /inbound ⇒ 403
   const demoSim = health?.demo_sim === true;
   const live = mode === 'live';
@@ -46,6 +49,15 @@ export function Dashboard() {
   const oc = live ? t?.other_currency : mockOtherCurrency(invoices, today);
   const sub = (base: string, field: 'open_agorot' | 'overdue_agorot' | 'at_risk_agorot' | 'collected_agorot') => [base, plusOther(oc, field)].filter(Boolean).join(' · ');
   const [open, setOpen] = useState<Invoice | null>(null);
+  // גבי עיצוב 21.12 (H10 · R4, Grok): כיסוי פרטי הקשר «לפני המעבר על הרשימה» — במסך הבית, ליד תור האישורים. נטען
+  // בכניסה ובכל רענון (dataSeq — גם אחרי ייבוא קובץ); מוצג רק כשיש חשבוניות בלי פרטי קשר (Z>0). כשל ⇒ לא מוצג.
+  const [cov, setCov] = useState<ContactCoverage | null>(null);
+  useEffect(() => {
+    if (!live) { setCov(null); return; }
+    let on = true;
+    api.contactCoverage().then(c => { if (on) setCov(c); }).catch(() => { if (on) setCov(null); });
+    return () => { on = false; };
+  }, [live, dataSeq]);
   const drift = capDrift(live ? invoices : []);
   // הפעלה 171: חיפוש בתור האישורים — שם, טלפון, וכל מספרי החשבוניות של תזכורת מאוחדת (לא רק העוגן), כמו ב-/ui
   const [qq, setQq] = useState('');
@@ -74,6 +86,8 @@ export function Dashboard() {
           <a href="#/settings" className="font-bold underline whitespace-nowrap">ייבוא קובץ מעודכן ←</a>
         </div>
       )}
+      {live && <CoverageBox c={cov} testid="home-contacts" warnOnly className=""
+        action={<a href="#/settings" className="mt-2 inline-flex items-center min-h-11 font-bold underline text-amber-900">למקור החשבוניות בהגדרות ←</a>} />}
       {/* מנהל 650: תשובות של לקוחות שממתינות לבעל העסק (אותו קריטריון של סיכום הבוקר: replies_to_approve / urgent) */}
       {live && (() => {
         // מנהל 653 (CCCCCCC): גם כרטיס דחוף בלי לקוח (טלפון משותף/מספר זר) — הוא ב«דורש טיפול שלך», לא בתשובות
@@ -151,6 +165,7 @@ export function Dashboard() {
                       : <b className="text-ink-900">{fmtMoney(i.amount, i.currency)}</b>} · <LateBadge days={daysOverdue(i.dueAt, today)} />{i.dueEstimated && <DueEstimatedBadge />} · {STEP_LABEL[nextStep(i)]}
                       {live && blockKind(pendingOf(i.id)?.block) === 'hard' && <span className="text-critical-ink font-bold"> · ⛔ {BLOCK_LABEL[pendingOf(i.id)!.block!] ?? pendingOf(i.id)!.block}</span>}
                       {live && blockKind(pendingOf(i.id)?.block) === 'reapprove' && <span className="text-amber-700 font-bold"> · ⏳ {REAPPROVE_LABEL[pendingOf(i.id)!.block!]}</span>}
+                      {live && lapsedChip(pendingOf(i.id)?.promiseLapsed) && <span className="block text-critical-ink font-bold" data-testid="queue-promise-lapsed">{lapsedChip(pendingOf(i.id)?.promiseLapsed)}</span>}
                       {!live && mockAmountCheck(i, invoices).length > 0 && <span className="text-amber-700 font-bold" data-testid="mock-amount-check"> · ⏳ {REAPPROVE_LABEL.amount_check}</span>}</div>
                   </div>
                   <Button size="sm" onClick={() => setOpen(i)}>תצוגה ואישור</Button>

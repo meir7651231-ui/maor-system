@@ -43,6 +43,14 @@ try {
       await ex.waitFor();
       const t = await ex.innerText();
       ok(re.test(t) && !/בבדיקה/.test(t), `${tag}/${key}: «${t}»`);
+      // גבי עיצוב 21.12 (גבי בדיקות 20.12 🟠): EZcount = מסלול CSV נקי — בלי סטטוס חיבור ובלי הבטחת מפתח עתידית
+      const st = await p.getByTestId('source-status').innerText();
+      if (key === 'ezcount') {
+        ok(await p.getByTestId('source-file-only').isVisible(), `${tag}/ezcount: אין מסלול קובץ`);
+        for (const bad of ['🔌', 'לא מחובר', 'יתעדכן אחרי שמירה', 'בגרסה הבאה', 'חיבור מפתח'])
+          ok(!st.includes(bad), `${tag}/ezcount: «${bad}» עדיין בקופסה: «${st}»`);
+        ok(/ייבוא קובץ CSV בלבד/.test(st) && /לאשר שהסכום עדיין פתוח/.test(st), `${tag}/ezcount: «${st}»`);
+      } else ok(await p.getByTestId('source-file-only').count() === 0, `${tag}/${key}: מסלול קובץ במקור עם API`);
       await p.getByTestId('source-status').evaluate(e => e.scrollIntoView({ block: 'center' }));
       if (w === 390) {
         const m = await p.evaluate(measure390);

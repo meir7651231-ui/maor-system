@@ -9,8 +9,15 @@ export const EZCOUNT_NOTE = 'ייבוא קובץ בלבד';
 /** הסבר גלוי מתחת לבחירה (ה-note הוא רק title — לא נראה במגע). */
 export const SOURCE_EXPLAIN: Partial<Record<SourceSystem, string>> = {
   rivhit: 'ℹ️ ברווחית החיבור האוטומטי הוא תוסף בתשלום לספק (לפי המחירון של רווחית: ₪199 + מע״מ לחודש). בלי התוסף — מייבאים קובץ CSV (למטה).',
-  ezcount: '⚠️ ל-EZcount אין דרך שמאפשרת לגבי לקרוא חשבוניות פתוחות (לפי התיעוד הרשמי שלהם), ולכן אין סנכרון אוטומטי. מייבאים קובץ CSV (למטה).',
+  ezcount: 'ל-EZcount אין דרך שמאפשרת לגבי לקרוא חשבוניות פתוחות (לפי התיעוד הרשמי שלהם), ולכן אין סנכרון אוטומטי. מייבאים קובץ CSV (למטה).',
 };
+/** גבי עיצוב 21.12 (גבי בדיקות 20.12 🟠, Grok): מקור שעובד רק בייבוא קובץ ⇒ קופסת הסטטוס כמו CSV — בלי 🔌, בלי
+ *  «לא מחובר / יתעדכן אחרי שמירה» ובלי «מפתח… בגרסה הבאה» (הבטחה לחיבור שלא יגיע, market.md §2.7). */
+export const FILE_ONLY_SOURCES: readonly SourceSystem[] = ['ezcount'];
+export const isFileOnlySource = (k: SourceSystem | undefined) => !!k && FILE_ONLY_SOURCES.includes(k);
+export const FILE_ONLY_HEAD = 'ייבוא קובץ CSV בלבד';
+export const CONFIRM_OPEN_LINE = 'לפני כל תזכורת תתבקשו לאשר שהסכום עדיין פתוח.';
+export const CSV_CONFIRM_LINE = `אין סנכרון אוטומטי, ולכן ${CONFIRM_OPEN_LINE}`;
 export const SOURCE_SYSTEMS: { key: SourceSystem; label: string; note: string }[] = [
   { key: 'greeninvoice', label: 'חשבונית ירוקה (morning)', note: 'מומלץ · סנכרון אוטומטי' },
   { key: 'icount', label: 'iCount', note: 'סנכרון אוטומטי' },

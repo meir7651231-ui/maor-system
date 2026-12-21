@@ -46,3 +46,25 @@ test('מסונכרן עם השיווק ברווחית (תוסף בתשלום, א
     assert.ok(t.includes('רווחית: חיבור אוטומטי דרך תוסף בתשלום אצל רווחית (לפי המחירון שלהם, נכון ל-12.2026), או ייבוא קובץ'), p);
   }
 });
+
+// גבי עיצוב 21.12 (גבי בדיקות 20.12 🟠, Grok): EZcount במסך ההגדרות סתר את עצמו — «🔌 EZcount: לא מחובר / יתעדכן
+// אחרי שמירה» + «כל עסק יחבר מפתח משלו בגרסה הבאה», ומיד אחריו «אין סנכרון אוטומטי». עכשיו: מסלול CSV נקי.
+test('EZcount = מקור של ייבוא קובץ בלבד; השאר לא', async () => {
+  const { isFileOnlySource, FILE_ONLY_SOURCES } = await import('../src/lib/settings.ts');
+  assert.deepEqual([...FILE_ONLY_SOURCES], ['ezcount']);
+  for (const k of ['greeninvoice', 'icount', 'rivhit', 'csv', undefined] as const) assert.equal(isFileOnlySource(k), false, String(k));
+  assert.doesNotMatch(SOURCE_EXPLAIN.ezcount!, /⚠️/);   // זה לא אזהרה — זה המסלול
+});
+
+test('מקור: קופסת EZcount בלי 🔌 / «לא מחובר» / «יתעדכן אחרי שמירה» / «בגרסה הבאה»', () => {
+  const s = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');
+  const a = s.indexOf('isFileOnlySource(f.source_system) ? ('), b = s.indexOf(') : (', a + 40);
+  assert.ok(a > 0 && b > a, 'ענף file-only בקופסת הסטטוס');
+  const branch = s.slice(a, b);
+  assert.match(branch, /data-testid="source-file-only"/);
+  assert.match(branch, /FILE_ONLY_HEAD/);
+  assert.match(branch, /CONFIRM_OPEN_LINE/);   // «אין סנכרון אוטומטי» כבר בהסבר — לא פעמיים
+  for (const bad of ['🔌', 'לא מחובר', 'יתעדכן אחרי שמירה', 'בגרסה הבאה', 'api_connected']) assert.ok(!branch.includes(bad), bad);
+  // הענף בא **לפני** ענף ה-API (שבו נשארים «לא מחובר» ו«מפתח… בגרסה הבאה» לספקים עם API)
+  assert.ok(a < s.indexOf("'יתעדכן אחרי שמירה'"));
+});

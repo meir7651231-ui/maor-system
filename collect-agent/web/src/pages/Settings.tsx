@@ -6,13 +6,14 @@ import { fmtMoney } from '../lib/format.ts';
 import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
 import { numberAliasNotice } from '../lib/csvNumberAlias.ts';
 import { RULES } from '../lib/domain.ts';
-import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, isFileOnlySource, FILE_ONLY_HEAD, CSV_CONFIRM_LINE, CONFIRM_OPEN_LINE, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { TeamCard } from '../components/TeamCard.tsx';
 import { failPrefix } from '../lib/failure.ts';
-import { coverageNotice, type ContactCoverage } from '../lib/contactCoverage.ts';
+import { type ContactCoverage } from '../lib/contactCoverage.ts';
+import { CoverageBox } from '../components/CoverageBox.tsx';
 
 /** מבקר 194: תווית ליד כותרת סעיף שנעול לעובד/ת */
 
@@ -196,7 +197,14 @@ export function Settings() {
         </div>
         <div className="rounded-xl bg-ink-50 p-3 text-sm" data-testid="source-status">
           {f.source_system === 'csv' ? (
-            <>📄 <b>קובץ CSV</b>: מייבאים קובץ חשבוניות פתוחות (למטה). אין סנכרון אוטומטי, ולכן לפני כל תזכורת תתבקשו לאשר שהסכום עדיין פתוח.</>
+            <>📄 <b>קובץ CSV</b>: מייבאים קובץ חשבוניות פתוחות (למטה). {CSV_CONFIRM_LINE}</>
+          ) : isFileOnlySource(f.source_system) ? (
+            // גבי עיצוב 21.12: EZcount = ייבוא קובץ בלבד ⇒ מסלול CSV נקי, בלי סטטוס חיבור ובלי הבטחת מפתח עתידית
+            <div data-testid="source-file-only">
+              📄 <b>{sourceLabel(f.source_system)}</b>: {FILE_ONLY_HEAD}.
+              {SOURCE_EXPLAIN[f.source_system] && <div className="mt-1" data-testid={`source-explain-${f.source_system}`}>{SOURCE_EXPLAIN[f.source_system]}</div>}
+              <div className="mt-1">{CONFIRM_OPEN_LINE}</div>
+            </div>
           ) : (
             <>
               🔌 <b>{sourceLabel(f.source_system)}</b>{f.source_system === 'greeninvoice' && ' (מומלץ)'}:{' '}
@@ -317,14 +325,3 @@ export function Settings() {
 }
 
 /** גבי עיצוב 20.12 — H10 · R4: «מתוך N פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר» + רמז כש-Z>0. */
-function CoverageBox({ c, testid }: { c: ContactCoverage | null | undefined; testid: string }) {
-  const cn = coverageNotice(c);
-  if (!cn) return null;
-  return (
-    <div role="status" data-testid={testid} data-tone={cn.tone}
-      className={`mt-2 rounded-xl p-3 text-sm ${cn.tone === 'warn' ? 'bg-amber-50 border border-amber-200 text-amber-900' : 'bg-ink-50 text-ink-700'}`}>
-      <p className="font-bold">📇 {cn.line}</p>
-      {cn.hint && <p className="mt-1 text-ink-700" data-testid={`${testid}-hint`}>{cn.hint}</p>}
-    </div>
-  );
-}

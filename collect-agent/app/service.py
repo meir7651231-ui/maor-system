@@ -5354,6 +5354,27 @@ class CollectService:
             "SELECT message_id FROM messages WHERE intent='send_unknown' AND payload=? "
             "AND message_id IN (SELECT value FROM json_each(?))", (self.SEND_CUT_NOT_SENT_PAYLOAD, json.dumps(mids)))}
 
+    # גבי עיצוב 20.12 (מבקר 333ℹ️, חלק העיצוב): הלקוח הבטיח «אשלם עד שישי», שישי עבר בלי תשלום ⇒ ההשהיה פגה
+    # (`pause_expired`, was=promise:until=…) והתזכורת הבאה היא תזכורת רגילה שלא מזכירה את ההבטחה. כאן רק **אות לבעל
+    # העסק**: תאריך ההבטחה, לתזכורת שממתינה/מאושרת, כשהשחרור האחרון של הלקוח היה הבטחה ומאז לא יצאה אליו אף תזכורת.
+    # הנוסח ללקוח לא משתנה (הצעת המוצר ממתינה). נבנה **בתוך** השאילתה הראשית של `/reminders` (מעבר אחד על audit,
+    # בלי שאילתה נוספת — תקציב השאילתות של הרשימה, test_reminders_batched). audit פגום ⇒ json_valid מדלג (מנהל 601).
+    # {cust} = עמודת מזהה הלקוח בשאילתה המארחת; `r` = התזכורת. SQLite: עמודה חשופה עם MAX ⇒ מאותה שורה.
+    PROMISE_LAPSED_JOIN = (
+        " LEFT JOIN (SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') lp_c, "
+        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was FROM audit "
+        "WHERE action='pause_expired' GROUP BY lp_c) lp ON lp.lp_c={cust}")
+    PROMISE_LAPSED_COL = (
+        "CASE WHEN r.status IN ('pending_approval','approved') AND lp.lp_at IS NOT NULL AND NOT EXISTS "
+        "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
+        "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was")
+
+    @staticmethod
+    def promise_lapsed_of(row) -> str | None:
+        """תאריך ההבטחה שפגה (ISO) מתוך עמודת `lp_was` של השאילתה — רק `promise:until=YYYY-MM-DD`, אחרת None."""
+        m = re.match(r"promise:until=(\d{4}-\d{2}-\d{2})$", row["lp_was"] or "")
+        return m.group(1) if m else None
+
     def reminders_cut_refused(self, rows) -> set[int]:
         """מנהל 789: אילו מהתזכורות (שורות עם id + status) נקטעו והספק סירב להן ⇒ «לא יצאה» גם ב-`/reminders`
         ובתצוגה המקדימה (778 סימן רק את טבלת החשבוניות). שאילתה אחת לכל הרשימה; אין `send_unknown` ⇒ בלי שאילתה."""
