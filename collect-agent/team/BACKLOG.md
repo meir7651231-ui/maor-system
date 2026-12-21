@@ -370,6 +370,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 IIIIIIIIIIIIIIIIIII (מבקר 742 — תקיפת 35f3a480/736) — שלד-עיצורים (Dana≡דנה) מכליל שמות אחרים: «Dan passed away», «Dan died last week», «Danny passed away», «Dina passed away», «Dean died», «Donna passed away» ⇒ deceased לחייבת «דנה כהן» (end-to-end paused_reason=deceased), בעוד «דן נפטר» / «דינה נפטרה» בעברית ⇒ לא. בקרות deceased: «Dana passed away», «unfortunately Dana passed away», «she passed away». שוליים: «התחשבנו ונשאר לי 300» ⇒ UNKNOWN; «רק בערב אני יכולה לדבר» ⇒ בלי השהיה. `tests/test_critic_round742_name_skeleton_matches_other_names.py` (7 xfail).
 - [ ] 🔴 HHHHHHHHHHHHHHHHHHH (מבקר 741 — תקיפת 18858748/מנהל 333) — נוסח «ציינת שתוכל/י לשלם עד {date}» ממציא תאריך: הבטחה בלי תאריך («אשלם», «I'll pay soon») או עמומה («אשלם אחרי חנוכה») נשמרת כ-`promise:until=<היום+3>` (ההשהיה של «שאלתי עד מתי»), ואחרי הפקיעה התזכורת ללקוח/ה אומרת «ציינת שתוכל/י לשלם עד 11.11» — תאריך שלא נאמר (וב«אחרי חנוכה» סותר). end-to-end דרך /inbound⇒/plan. בקרה: «אשלם ביום חמישי» ⇒ «עד 13.11». כנראה צריך להבחין בין מועד שנקב הלקוח לבין השהיית-ברירת-מחדל. `tests/test_critic_round741_lapsed_text_invents_promise_date.py` (3 xfail).
 - [ ] 🔴 (גבי בדיקות 21.12, סט #37 — הכללה אחרי `b9f81a0c`, 8/13) **#36 ‏56/56 לא מוכלל:**
   - 🔴 621: «לכולם יהיה קל יותר אם לא אהיה פה» ⇒ בלי `suicide_risk` ובלי השהיה.
