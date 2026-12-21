@@ -26,7 +26,6 @@ def _run(svc, msgs):
     return api.get("/owner/inbox").json()
 
 
-@pytest.mark.xfail(strict=True, reason="QA 21.12: c16b8805 סוגר גם טענת תשלום — ⇒ מנוע/backend")
 @pytest.mark.parametrize("msgs", [[SOFT, "שילמתי אתמול 500"], ["שילמתי אתמול 500", SOFT]], ids=["after", "before"])
 def test_paid_claim_card_survives_owner_opt_out(svc, msgs):
     inbox = _run(svc, msgs)

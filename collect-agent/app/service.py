@@ -2558,11 +2558,36 @@ class CollectService:
         self.audit("system", "credit_review_orphan", {"docs": len(docs),
                                                       "reasons": sorted(set(docs.values()))})
 
+    def _csv_prefer_known_phone(self, res) -> None:
+        """QA 21.12 §1א (Grok): תא עם כמה מספרים שאחד מהם כבר רשום ללקוח/ה **באותו שם** («052… / 050…» אחרי
+        שנקלט 050) ⇒ בחרנו את הנייד הראשון ⇒ לקוח כפול, החשבונית עברה אליו ותזכורת חדשה למספר השני — אף שהקובץ לא
+        שינה פרטי קשר, רק את הסדר בתא. עכשיו: מספר שכבר רשום ללקוח/ה באותו שם (או בלי שם) עדיף; אחרת — כמו קודם.
+        לקוח בשם אחר על אותו מספר לא נחשב (טלפון משותף ⇒ נשאר המסלול הקיים)."""
+        if not res.phone_options:
+            return
+        for lst in (res.invoices, res.credits):
+            for k, inv in enumerate(lst):
+                opts = res.phone_options.get(inv.number)
+                if not opts:
+                    continue
+                name = self._norm_name(inv.client_name)
+                for o in opts:
+                    norm = normalize_il_phone(o)
+                    rows = self.db.q("SELECT name, phone FROM customers WHERE external_id=? OR phone=?",
+                                     ("phone:" + norm, o))
+                    if any((not self._norm_name(r["name"]) or self._norm_name(r["name"]) == name)
+                           and normalize_il_phone(r["phone"]) == norm for r in rows):
+                        if o != inv.client_phone:
+                            lst[k] = replace(inv, client_phone=o)
+                            self.audit("system", "csv_phone_known_preferred", {"number": inv.number})
+                        break
+
     def import_csv(self, raw: bytes, actor: str = "owner") -> dict:
         """חלופה ל-API: ייבוא חלקי (לא סוגר חשבוניות שלא בקובץ). שגיאות לפי שורה."""
         from . import csv_import
         from .morning import CSV_LAST_IMPORT_KEY
         res = csv_import.parse(raw, today=self.clock().date())
+        self._csv_prefer_known_phone(res)   # QA 21.12 §1א
         aliases = self._csv_leading_zero_aliases(res)   # מנהל 743 (מבקר 489)
         if not self.s.real_data_allowed:
             # גבי משפט (שער בטא 4): גם שורות **זיכוי** (968e9ee: «(500)»/«500-») נושאות שם/טלפון/מייל ונכנסות
@@ -6922,8 +6947,15 @@ class CollectService:
         if soft:
             # N-1: ההודעה הנכנסת «אל תפנו אליי» נשארה `needs_owner` ב-/owner/inbox גם אחרי ההסרה ממנה.
             # רק כשהלקוח/ה בהשהיית soft_no_contact (זה הכרטיס עם כפתור «⛔ הסרה»); הודעה רגילה לא נסגרת.
-            closed = self.db.update("UPDATE messages SET needs_owner=0 WHERE customer_id=? AND direction='in' "
-                                    "AND needs_owner=1", (customer_id,))
+            # QA 21.12 (3fa3e118, רגרסיה של c16b8805): נסגרו **כל** ההודעות הנכנסות — גם «שילמתי אתמול 500» ⇒ בעל
+            # העסק לא ידע שיש 500 ₪ לבדוק בבנק. עכשיו רק כרטיסי «אל תפנו» / לא מזוהה (intent=unknown), ולא בקשת
+            # עיון/תיקון/מחיקה (גם היא unknown — יש לה מועד חוקי). טענת תשלום / מחלוקת / כל כוונה אחרת — נשארות.
+            from . import dsr
+            for m in self.db.q("SELECT id, body FROM messages WHERE customer_id=? AND direction='in' AND "
+                               "needs_owner=1 AND intent='unknown'", (customer_id,)):
+                if not dsr.detect(m["body"] or ""):
+                    closed += self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1",
+                                             (m["id"],))
         self.audit(actor, "owner_opt_out", {"customer": customer_id, **({"closed_cards": closed} if closed else {})})
         return dict(self.db.one("SELECT id, opted_out FROM customers WHERE id=?", (customer_id,)))
 

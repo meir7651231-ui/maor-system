@@ -70,6 +70,9 @@ class CsvResult:
     cancelled: list[str] = field(default_factory=list)   # מבקר 557: תת-קבוצה של closed — ביטול, לא תשלום
     # מנהל 681 → חיבורים (הכרעה 8.12): שם העמודה העמומה שפורשה כמועד («תאריך תשלום»), או "" ⇒ גלוי לבעל העסק
     due_guessed: str = ""
+    # QA 21.12 §1א: מספר מסמך ⇒ כל המספרים התקינים בתא, כשיש יותר מאחד. הייבוא מעדיף מספר שכבר רשום ללקוח/ה
+    # באותו שם (אחרת סדר שונה בתא יצר לקוח כפול והעביר אליו את החשבונית).
+    phone_options: dict[str, list[str]] = field(default_factory=dict)
 
 
 _DMY = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})$")
@@ -246,6 +249,25 @@ def _csv_phone_one(v: str) -> str:
 
 
 _PHONE_SPLIT = re.compile(r"\s*[/,;|\n]\s*")
+# QA 21.12 §1א (Grok): מפרידים נוספים — «050… או 052…», «03… - 050…» (מקף **עם רווחים**; «050-1234567» לא מתפצל),
+# ותוויות «טל: 03… נייד: 050…». מוחלפים ב-/ לפני הפיצול. «050 - 1234567» מתפצל לחלקים לא תקינים ⇒ חוזר לתא כולו.
+_PHONE_LABEL = re.compile(r"(?:טלפון|טל|נייד|פלאפון|סלולרי|בית|עבודה|משרד|tel|phone|mobile|cell)\s*[:：]", re.I)
+_PHONE_ALT_SEP = re.compile(r"\s+או\s+|\s+-\s+|\s+–\s+")
+
+
+def _phone_cell_norm(v: str) -> str:
+    return _PHONE_ALT_SEP.sub(" / ", _PHONE_LABEL.sub(" / ", v)).strip().strip("/").strip()
+
+
+def csv_phone_options(v: str) -> list[str]:
+    """כל המספרים התקינים בתא (ניידים קודם, לפי הסדר בתא). תא של מספר אחד ⇒ רשימה ריקה (אין בחירה)."""
+    s = _phone_cell_norm(v)
+    if not _PHONE_SPLIT.search(s):
+        return []
+    parts = [_csv_phone_one(x) for x in _PHONE_SPLIT.split(s) if x.strip()]
+    valid = [x for x in parts if normalize_il_phone(x)]
+    return [x for x in valid if is_il_mobile(normalize_il_phone(x))] + \
+        [x for x in valid if not is_il_mobile(normalize_il_phone(x))]
 
 
 def _csv_phone(v: str) -> str:
@@ -253,13 +275,10 @@ def _csv_phone(v: str) -> str:
     אף שיש בו נייד תקין, והלקוח נעלם מהרשימה. עכשיו: תא שאינו מספר אחד תקין מפוצל לפי / , ; | ⇒ הנייד התקין הראשון
     (SMS יוצא רק לנייד), אחרת המספר התקין הראשון (קווי ⇒ מייל), אחרת התא כמו שהוא (השגיאה הקיימת)."""
     one = _csv_phone_one(v)
-    if not _PHONE_SPLIT.search(v.strip()):
+    if not _PHONE_SPLIT.search(_phone_cell_norm(v)):
         return one
-    parts = [_csv_phone_one(x) for x in _PHONE_SPLIT.split(v.strip()) if x.strip()]
-    valid = [x for x in parts if normalize_il_phone(x)]
-    mobile = [x for x in valid if is_il_mobile(normalize_il_phone(x))]
     # אף חלק לא תקין לבדו («050/1234567» — הקו בתוך המספר) ⇒ התא כולו, כמו קודם
-    return (mobile or valid or [one])[0]
+    return (csv_phone_options(v) or [one])[0]
 
 
 def decode(raw: bytes) -> tuple[str, str]:
@@ -871,6 +890,8 @@ def parse(raw: bytes | str, today: date | None = None) -> CsvResult:
             if not normalize_il_phone(phone) and not clean_email(cell("email")):
                 raise ValueError(f"טלפון לא מזוהה ואין מייל תקין: {cell('phone')[:30]!r}")
             seen.add(num)
+            if len(opts := csv_phone_options(cell("phone"))) > 1:
+                out.phone_options[num] = opts
             # critic סבב 35: יתרה שלילית = זיכוי ללקוח. היה `<= 0 ⇒ continue` (נבלע בשקט, כמו רווחית ב-21.1)
             # ⇒ תזכורת על הסכום המלא. עכשיו: לא חוב, אבל הלקוח עובר לבדיקת זיכוי (בלי ניחוש סכום).
             (out.credits if amount < 0 else out.invoices).append(Invoice(

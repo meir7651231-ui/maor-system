@@ -9,6 +9,7 @@ soft_no_contact לא סוגרת את הודעותיו הנכנסות (בעל ה�
 """
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -59,3 +60,18 @@ def test_manual_opt_out_without_soft_pause_keeps_inbound_cards(svc):
     assert any(r["direction"] == "in" for r in api.get("/owner/inbox").json())
     assert api.post(f"/customers/{cid}/opt-out").status_code == 200
     assert any(r["direction"] == "in" for r in api.get("/owner/inbox").json())
+
+
+# ─── QA 21.12 (3fa3e118): ההסרה לא בולעת כרטיסים אחרים ─────────────────────────────────────────────────────────
+@pytest.mark.parametrize("other, intent", [("אני לא חייבת כלום, החיוב שגוי", "dispute"),
+                                           ("מה המידע שיש לכם עליי?", "unknown")], ids=["dispute", "dsr"])
+def test_opt_out_keeps_dispute_and_dsr_cards(svc, other, intent):
+    api = _api(svc)
+    svc.inbound("sms", PHONE, SOFT)
+    svc.inbound("sms", PHONE, other)
+    assert api.post(f"/customers/{_cid(svc)}/opt-out").status_code == 200
+    left = [(r["body"], r["intent"]) for r in api.get("/owner/inbox").json() if r["direction"] == "in"]
+    assert (other, intent) in left            # הכרטיס האחר לא נבלע
+    if intent == "unknown":                   # בקשת עיון: ההשהיה עדיין «אל תפנו» ⇒ כרטיס «אל תפנו» עצמו נסגר
+        assert left == [(other, intent)]
+    # מחלוקת מחליפה את ההשהיה (dispute) ⇒ שמרני: לא נסגר אף כרטיס
