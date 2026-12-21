@@ -74,3 +74,10 @@ test('הסבר רווחית בהגדרות: המחיר עם מקור («המחי
   assert.match(SOURCE_EXPLAIN.rivhit!, /לפי המחירון של רווחית, נכון ל-12\.2026: ₪199 \+ מע״מ לחודש/);
   for (const v of Object.values(SOURCE_EXPLAIN)) assert.doesNotMatch(v!, /אין API/);
 });
+
+// Grok 21.12 (ממצא גבי חיבורים 99e6a111): EZcount = ייבוא CSV בלבד, גם ב-/ui. ב-/ui אין קופסת מקור בכלל —
+// הבדיקה שומרת שלא תיווסף שם הבטחת חיבור («🔌 לא מחובר» / «בגרסה הבאה») בלי שנשים לב.
+test('מקור: /ui בלי «לא מחובר» / «בגרסה הבאה» (EZcount ושאר המקורות)', () => {
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  for (const bad of ['לא מחובר', 'בגרסה הבאה', 'יתעדכן אחרי שמירה']) assert.ok(!ui.includes(bad), bad);
+});
