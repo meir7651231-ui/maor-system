@@ -287,6 +287,8 @@ jobs:
         run: TZ=UTC node e2e/app-contact-coverage.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ הגדרות — תוויות המקורות לפי market.md §2.6–§2.7: רווחית = בתשלום נוסף אצלם או קובץ, EZcount = ייבוא קובץ בלבד; 390 בהיר+כהה + דסקטופ (גבי עיצוב 20.12)"
         run: TZ=UTC node e2e/app-source-labels.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — הבטחה שנשברה (מבקר 333, עיצוב): promise_lapsed ⇒ צ׳יפ 💔 בתור + הערה בתצוגה, הנוסח ללקוח לא משתנה; 390 בהיר+כהה + דסקטופ (גבי עיצוב 20.12)"
+        run: TZ=UTC node e2e/app-promise-lapsed.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"

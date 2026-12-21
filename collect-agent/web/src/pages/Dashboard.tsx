@@ -12,6 +12,7 @@ import { OpenListCard } from '../components/OpenListCard.tsx';
 import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
+import { lapsedChip } from '../lib/promiseLapsed.ts';
 import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
@@ -151,6 +152,7 @@ export function Dashboard() {
                       : <b className="text-ink-900">{fmtMoney(i.amount, i.currency)}</b>} · <LateBadge days={daysOverdue(i.dueAt, today)} />{i.dueEstimated && <DueEstimatedBadge />} · {STEP_LABEL[nextStep(i)]}
                       {live && blockKind(pendingOf(i.id)?.block) === 'hard' && <span className="text-critical-ink font-bold"> · ⛔ {BLOCK_LABEL[pendingOf(i.id)!.block!] ?? pendingOf(i.id)!.block}</span>}
                       {live && blockKind(pendingOf(i.id)?.block) === 'reapprove' && <span className="text-amber-700 font-bold"> · ⏳ {REAPPROVE_LABEL[pendingOf(i.id)!.block!]}</span>}
+                      {live && lapsedChip(pendingOf(i.id)?.promiseLapsed) && <span className="block text-critical-ink font-bold" data-testid="queue-promise-lapsed">{lapsedChip(pendingOf(i.id)?.promiseLapsed)}</span>}
                       {!live && mockAmountCheck(i, invoices).length > 0 && <span className="text-amber-700 font-bold" data-testid="mock-amount-check"> · ⏳ {REAPPROVE_LABEL.amount_check}</span>}</div>
                   </div>
                   <Button size="sm" onClick={() => setOpen(i)}>תצוגה ואישור</Button>
