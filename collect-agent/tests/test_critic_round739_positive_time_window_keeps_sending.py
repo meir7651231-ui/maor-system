@@ -25,7 +25,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFFF: חלון-זמן חיובי ⇒ stop=NONE")
 @pytest.mark.parametrize("text", POSITIVE_WINDOW)
 def test_positive_time_window_never_keeps_sending(text):
     d = _d(text)
@@ -43,7 +42,6 @@ def test_controls_not_contact_window(text):
     assert "time_window" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFFF: end-to-end — אין השהיה")
 def test_e2e_positive_window_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "תשלחו רק אחרי 18:00")

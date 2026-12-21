@@ -29,7 +29,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGG: התחשבנות / מסירת מזומן ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", SETTLED)
 def test_settled_or_handed_cash_is_paid_claim(text):
     d = _d(text)
@@ -46,7 +45,6 @@ def test_controls_future_not_paid(text):
     assert _d(text).intent.name != "PAID_CLAIM"
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGG: end-to-end — אין השהיה")
 def test_e2e_settled_pauses(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "התחשבנו כבר")

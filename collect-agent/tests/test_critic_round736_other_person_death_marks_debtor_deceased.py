@@ -24,7 +24,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCC: פטירת אדם אחר ⇒ החייב/ת deceased")
 @pytest.mark.parametrize("text", OTHER_DIED)
 def test_other_person_death_not_debtor_deceased(text):
     d = _d(text)
@@ -40,7 +39,6 @@ def test_control_hebrew_other_name_not_deceased():
     assert "deceased" not in _d("משה נפטר ולכן אאחר בתשלום").tags
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCC: end-to-end ⇒ paused_reason=deceased")
 def test_e2e_other_death_not_paused_deceased(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "John died last week, so I'll be late with the payment")

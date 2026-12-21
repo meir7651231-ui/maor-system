@@ -800,7 +800,7 @@ _NAMED_DEATH_EN_732 = (
     r"(?:^|[.,!?;:\n\-–—]\s*)(?:sadly|unfortunately|regrettably|tragically)?[,\s]*"
     r"(?!(?:i|we|you|it|this|that|they|he|she|my|our|your|the|his|her|their|someone|nobody|everyone)\b)"
     r"(?!(?:[a-z]+\s+)?" + _EN_THING + r"\b)"
-    r"[a-z]{2,}(?:\s+(?!(?:has|had|died|passed|just|recently|is)\b)[a-z]{2,})?\s+"
+    r"(?P<nm>[a-z]{2,}(?:\s+(?!(?:has|had|died|passed|just|recently|is)\b)[a-z]{2,})?)\s+"
     r"(?:(?:has|had)\s+(?:just\s+|recently\s+|sadly\s+)?(?:died|passed\s+away)\b"
     r"|(?:just\s+|recently\s+)?passed\s+away\b|is\s+deceased\b"
     r"|died(?=\s*$|\s*[.,!]|\s+(?:last|yesterday|recently|this|earlier|a\s+few|on|in|\d)))"
@@ -809,8 +809,44 @@ _NAMED_DEATH_HE_TAIL_732 = (r"(?:\s+(?:כבר|לצערי|לצערנו))?,?\s+(?:
                             r"|זכרונו\s+לברכה|זכרונה\s+לברכה|זכרונ\s+לברכה)(?![\w])" + _NOT_RID)
 
 
+# מבקר 736 🔴 (רגרסיה מ-732): «John died last week, so I'll be late», «Grandpa Moshe passed away, I'll pay next week» —
+# פטירת **אדם אחר** סומנה כפטירת החייב/ת. השם באנגלית נבדק עכשיו מול הכרטיס (שלד-עיצורים, עברית↔לטינית: «Dana»≡«דנה»):
+# תואם ⇒ פטירת החייב/ת; קרוב/ה («grandpa moshe») או המשך בגוף ראשון של הכותב/ת («I'll pay», «I need more time») ⇒ אדם אחר.
+# שם שאינו תואם בלי המשך כזה («Dana passed away» כשהכרטיס לטיני אחר) ⇒ נשאר deceased (ספק ⇒ לא פונים למשפחה אבלה).
+_HE_SKEL_736 = str.maketrans({"ב": "b", "ג": "g", "ד": "d", "ז": "z", "ט": "t", "כ": "k", "ך": "k", "ל": "l", "מ": "m",
+                              "ם": "m", "נ": "n", "ן": "n", "ס": "s", "פ": "p", "ף": "p", "צ": "z", "ץ": "z", "ק": "k",
+                              "ר": "r", "ש": "s", "ת": "t", "א": "", "ה": "", "ו": "", "י": "", "ע": "", "ח": ""})
+_FIRST_PERSON_736 = re.compile(r"\b(?:i|i'?ll|i'?m|i'?ve|i'?d|we|we'?ll|we'?re|me|us)\b", re.I)
+
+
+def _name_skel_736(n: str) -> str:
+    n = n.lower().translate(_HE_SKEL_736)
+    for a, b in (("sh", "s"), ("ch", "k"), ("ph", "p"), ("th", "t"), ("tz", "z"), ("ts", "z"), ("ck", "k"), ("c", "k"),
+                 ("q", "k"), ("x", "ks"), ("v", ""), ("w", "")):
+        n = n.replace(a, b)
+    return re.sub(r"[^bdfgjklmnprstz]", "", n)
+
+
+def _is_debtor_name_736(nm: str) -> bool:
+    toks = nm.split()
+    for n in _DEBTOR_NAMES_732.get():
+        ns = n.split()
+        if not ns or not toks:
+            continue
+        if toks[0] == ns[0].lower() or (_name_skel_736(toks[0]) and _name_skel_736(toks[0]) == _name_skel_736(ns[0])):
+            return True
+    return False
+
+
 def _named_debtor_death_732(t: str) -> bool:
-    if _s(_NAMED_DEATH_EN_732, t):
+    for m in _c(_NAMED_DEATH_EN_732).finditer(t):
+        nm = m.group("nm").lower()
+        if _is_debtor_name_736(nm):
+            return True
+        if re.match(_EN_KIN + r"\b|(?:uncle|aunt|auntie|cousin|nephew|niece|friend|neighbor|neighbour|mr|mrs|ms|dr|rabbi)\b", nm):
+            continue
+        if _FIRST_PERSON_736.search(t[m.end():]) or _FIRST_PERSON_736.search(t[:m.start()]):
+            continue
         return True
     for n in _DEBTOR_NAMES_732.get():
         if n and re.search(r"(?<![\w])" + re.escape(n) + _NAMED_DEATH_HE_TAIL_732, t):
@@ -1338,7 +1374,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 249 (qa7 x7-14/15): עו"ד/בית משפט/תלונה באנגלית
         r"\battorney\b", r"\bsmall\s+claims\b", r"\b(?:in|to|at)\s+court\b", r"\blawsuit\b", r"\blegal\s+action\b",
         r"\b(?:fil(?:e|ing|ed)|submit(?:ting|ted)?)\s+(?:a\s+)?(?:formal\s+)?(?:complaint|claim|lawsuit|suit)\b", r"\bharass(?:ment|ing)\b",
-        r"\bsue\b", r"הטרדה מאיימת", r"עורכ\w* ה?דין", r"(?:יועץ|יועצת|ייעוץ) משפטי\w*",
+        r"\bsue\b", r"הטרדה מאיימת",
+        # מבקר 738: «I'm going to report you to the consumer council», «I'll complain to the Israel Consumer Council»
+        r"\b(?:report(?:ing|ed)?|complain(?:ing|ed)?|go(?:ing)?)\s+(?:about\s+you\s+|you\s+|this\s+)?(?:to|with)\s+(?:the\s+)?"
+        r"(?:israel(?:i)?\s+)?(?:consumer\s+(?:council|protection|authority|affairs|rights)|better\s+business\s+bureau|bbb)\b", r"עורכ\w* ה?דין", r"(?:יועץ|יועצת|ייעוץ) משפטי\w*",
         r"(?:לתבוע|אתבע|נתבע|לתביעה)", r"משפטי\w*", r"(?:אגיש|נגיש|להגיש|הגשתי) (?:נגדכם |עליכם |נגדך )?(?:תלונה|תביעה)", r"(?:אגיש|נגיש|להגיש) (?:נגדכם|עליכם)", r"אתלונן",
         r"תלונה (?:נגדכם|עליכם|במשטרה|לרשות|למשטרה)",
         # critic סבב 63: «אני מגיש תלונה» (בלי למי)
@@ -1458,6 +1497,14 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:נתתי|מסרתי|השארתי|שלחתי) (?:לו |לה |לכם )?(?:צ'?ק|צ'?קים|מזומן|את הכסף)",
         r"הכסף (?:כבר )?(?:הועבר|נשלח|אצלכם|ירד|יצא)", r"(?:התשלום|הכסף) (?:בוצע|יצא|ירד מהחשבון)",
         r"\b(?:already )?paid\b",
+        # מבקר 740: «I gave the money to your worker», «I handed the cash to your guy», «we settled it already»,
+        # «סגרנו כבר את החשבון», «סגרתי איתו את החשבון», «התחשבנו כבר»
+        r"\b(?:i|we)\s+(?:already\s+)?(?:gave|handed|passed|left)\s+(?:over\s+)?(?:the\s+|my\s+|our\s+|a\s+)?(?:money|cash|payment|check|cheque)"
+        r"\s+(?:over\s+)?to\s+(?:your|the|his|her)\s+\w+",
+        r"\b(?:i|we)\s+(?:already\s+)?settled\s+(?:it|this|that|up|everything|the\s+(?:bill|account|debt|balance))\b"
+        r"(?!\s+(?:tomorrow|next|later|on\b))",
+        r"(?<![\w])(?:סגרנו|סגרתי)\s+(?:כבר\s+)?(?:איתו\s+|איתה\s+|איתכמ\s+|איתכם\s+)?(?:כבר\s+)?את\s+ה?(?:חשבונ|חוב|עניינ)(?![\w])(?!\s+(?:ב|של\s+)?(?:ה)?(?:בנק|דואר))",
+        r"(?<![\w])(?:התחשבנו|התחשבנתי|התחשבנת)(?:\s+(?:כבר|איתו|איתה|איתכמ))*\s*(?:$|[.,!?])",
         # מנהל 251 (qa8): «already transferred it this morning», «I wired the money yesterday»
         r"\b(?:already\s+)?(?:transferred|wired|deposited)\s+(?:it|the\s+(?:money|payment|amount|funds))\b",
         r"\b(?:i|we)\s+(?:already\s+)?(?:transferred|wired|deposited|sent)\s+(?:you\s+)?(?:the\s+)?(?:money|payment|funds|transfer)\b",
@@ -1529,6 +1576,13 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:לחלק|לפצל) (?:את (?:ה)?(?:סכום|תשלום|חוב|חשבון))?", _w("הסדר", "הסדר תשלומים"),
         r"חצי (?:עכשיו|היום|החודש) ו?(?:חצי|השאר|את השאר)", r"(?:כל|בכל) חודש (?:קצת|סכום|\d)",
         r"(?:בכמה|כמה) (?:תשלומים|פעמים)", r"(?:לשלם|אשלם|לשלם לכם) (?:בחלקים|לאט לאט|בהדרגה|חלק חלק)",
+        # מבקר 735: «אפשר לשלם כל חודש?», «אפשר לשלם חודשי?», «אפשר לשלם חצי עכשיו?», «can I pay (it) monthly?»
+        r"(?:אפשר|ניתנ|אפשרי|אוכל|נוכל|יכול|יכולה)\s+(?:ל)?שלמ\s+(?:את\s+זה\s+|את\s+ה?(?:חוב|סכומ)\s+)?(?:קצת\s+)?"
+        r"(?:כל\s+חודש|בכל\s+חודש|חודשי|חודשית|בחודשי\w*|לפי\s+חודש|חודש\s+בחודשו|מדי\s+חודש)(?![\w])",
+        r"(?:אפשר|ניתנ|אפשרי|אוכל|נוכל|יכול|יכולה)\s+(?:ל)?שלמ\s+(?:רק\s+)?(?:חצי|חלק|קצת|מחצית)\s+(?:מה?(?:סכומ|חוב)\s+)?"
+        r"(?:עכשיו|כרגע|היומ|בינתיימ|החודש)(?![\w])",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+pay\s+(?:it\s+|this\s+|that\s+|the\s+(?:bill|debt|balance)\s+)?(?:off\s+)?"
+        r"(?:a\s+(?:bit|little)\s+|some\s+|part\s+)?(?:monthly|each\s+month|every\s+month|per\s+month|month\s+by\s+month|a\s+month)\b",
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -1626,7 +1680,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:^|\W)מה\s+(?:זה|זאת|זו)\s+(?:ה)?(?:חיוב|חוב|סכומ|תשלומ|דרישה|חשבונית)\s*(?:ה?(?:זה|זו|זאת))?\W*$",
         r"(?:^|[.,!?;:\n]\s*)(?:על|עבור|בשביל)\s+מה\s+(?:בדיוק\s+)?(?:אני|אנחנו)\s+(?:משלמ|משלמת|משלמימ|חייב|חייבת|חייבימ|צריכ|צריכה|צריכימ\s+לשלמ)(?![\w])",
         r"\bwhat(?:'?s|\s+is|\s+was)\s+(?:this|that|it)\s+(?:payment\s+|charge\s+|bill\s+|invoice\s+|amount\s+|debt\s+)?(?:even\s+)?for\b",
-        r"\bwhat\s+(?:am|are)\s+(?:i|we)\s+(?:being\s+)?(?:charged|billed|paying|asked\s+to\s+pay)\s+for\b",
+        r"\bwhat\s+(?:exactly\s+)?(?:am|are)\s+(?:i|we)\s+(?:really\s+)?(?:being\s+)?(?:charged|billed|paying|asked\s+to\s+pay)\s+for\b",
         r"^\W*what(?:'?s|\s+is)\s+(?:this|that)\s+(?:charge|bill|amount|debt|payment)\W*$",
         r"\b(?:i\s+)?(?:don'?t|do\s+not|have\s+no\s+idea)\s+(?:know\s+)?what\s+(?:this|that|it)\s+(?:is|was)\s+for\b"),
     Intent.HOW_TO_PAY: _rx(
@@ -1756,8 +1810,8 @@ _extend(Intent.DISPUTE,
         r"(?:המחיר|הסכומ)\s+(?:ש)?(?:סגרנו|סיכמנו|הוסכמ|דיברנו|קבענו)\w*\s+(?:עליו\s+)?(?:היה\s+)?(?:\w+\s+)?(?:אחר|שונה|נמוכ|פחות)",
         r"\b(?:we|i)\s+(?:cancell?ed|terminated)\s+(?:the|our|my)\s+(?:membership|subscription|order|service|contract|booking)\b",
         r"\b(?:supposed|meant)\s+to\s+(?:get|receive|have)\b.{0,60}\bstill\s+waiting\b",
-        r"\b(?:not|n'?t)\s+(?:really\s+)?sure\s+what\s+(?:exactly\s+)?(?:we'?re|i'?m|we\s+are|i\s+am)\s+paying\s+for\b",
-        r"\bwhat\s+(?:exactly\s+)?(?:are\s+we|am\s+i)\s+paying\s+for\b")
+        r"\b(?:not|n'?t)\s+(?:really\s+)?sure\s+what\s+(?:exactly\s+)?(?:we'?re|i'?m|we\s+are|i\s+am)\s+paying\s+for\b")
+# הכרעת Grok (21.12): «what am I / are we paying for?» (שאלה) ⇒ בקשת פירוט (COPY_REQUEST, מבקר 730), לא מחלוקת.
 # q12-05: «מה זאת ההודעה הזאת?» = מי שולח
 _extend(Intent.WHO_IS_THIS, r"^\W*מה (?:זאת|זו|זה) (?:ה)?(?:הודעה|מייל|סמס)(?: (?:ה)?(?:זאת|זו|זה))?\W*$")
 # q12-06/19: «תתקשרו למספר שלי אחרי 5», «Could someone give me a call? I'd rather talk this over by phone»
@@ -2714,6 +2768,19 @@ _HE_NO_CONTACT = (r"(?<![\w])(?:אל\s+(?:תפנו|תפנה|תפני|תשלחו|
                   r"(?:\s+(?:עוד\s+|יותר\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת))?"
                   r"(?:\s+(?:בבקשה|שוב|יותר))?\s+" + _HE_WINDOW)
 _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
+# מבקר 739 🔴 (הכרעת 798 — חלון-זמן לעולם לא ממשיך לשלוח): הצורה **החיובית** — «תשלחו רק אחרי 18:00», «תשלחו לי רק
+# בערב», «לא בבוקר בבקשה», «only on weekends please». פועל-פנייה + «רק» + זמן, או הודעה שכולה חלון-זמן. «אשלם רק אחרי
+# 18:00» / «I can only pay on weekends» — זמן תשלום, לא זמן פנייה ⇒ לא כאן.
+_POS_PERIOD_739 = (r"(?:ה)?(?:ערב|ערבימ|בוקר|בקרימ|צהריימ|לילה|לילות|סופש|סופ\s+ה?שבוע|סופי\s+שבוע|שבת|שבתות|שעות\s+ה?\S+"
+                   r"|ימי\s+\S+|יומ\s+\S+)")
+_POS_WINDOW_739 = _c(
+    r"(?<![\w])(?:תשלחו|תשלח|תשלחי|שלחו|תכתבו|תכתוב|תכתבי|כתבו|תפנו|תפנה|פנו|תסמסו|תתקשרו|תתקשר)\s+(?:לי\s+|לנו\s+|אליי\s+|אלי\s+)?"
+    r"(?:הודעות\s+|תזכורות\s+)?(?:רק|אך\s+ורק)\s+(?:(?:אחרי|אחר|לפני|בין|עד|מ-?|משעה|אחרי\s+השעה)\s*\d"
+    r"|(?:אחרי|לפני)\s+" + _POS_PERIOD_739 + r"|ב" + _POS_PERIOD_739 + r")"
+    r"|^\W*(?:ו?רק\s+)?לא\s+(?:ב|לפני\s+ה?|אחרי\s+ה?)" + _POS_PERIOD_739 + r"(?:\s+(?:בבקשה|תודה|אם\s+אפשר))*\W*$"
+    r"|^\W*(?:please\s+)?(?:only|not)\s+(?:on\s+|at\s+|in\s+(?:the\s+)?|after\s+|before\s+|between\s+|during\s+)"
+    r"(?:weekends?|weekdays?|evenings?|mornings?|afternoons?|nights?|work(?:ing)?\s+hours|\d{1,2}(?::\d\d)?\s*(?:am|pm)?"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)(?:\s+(?:please|thanks|thank\s+you))*\W*$")
 # מנהל 809 (מבקר 543 · OOOOOOOOOOO 🟡, תוקף 804ג): «אל תשלחו לי הודעות היום, מחר אפשר» — הדפוס הבסיסי («אל תשלחו») תפס
 # קודם ⇒ הסרה לצמיתות של מי שכתב שמחר מותר, בעוד «אל תפנו אליי היום, אחרי זה אפשר» ⇒ חלון. חלון **חד-פעמי** (לא «בשבת» /
 # «בלילה» החוזרים — ⚖️ של 798 עדיין פתוח) + **היתר מפורש** בהמשך המשפט, בלי שלילה ⇒ לא הסרה (ב-respond: השהיה + כרטיס).
@@ -2907,7 +2974,15 @@ _DETAIL_FIX = (r"(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"(?:\s+\S+){0,5}?\s+(?:(?:�
                r"|(?<![\w])(?<!צורכ )(?<!צריכ )(?<!צריכה )(?<!צריכימ )(?<!אל )(?<!לא )(?<!בלי )(?:תתקנו|תקנו|תעדכנו|עדכנו|תשנו|שנו|לתקנ|לעדכנ|לשנות|תתקני|תעדכני)\s+(?:לי\s+|לנו\s+)?(?:את\s+)?(?:ה)?"
                + _DETAIL_NOUN + r"(?![\w])"
                r"|(?<![\w])(?:ה)?" + _DETAIL_NOUN + r"\s+(?:שלי|שלנו)\s+(?:השתנה|השתנתה|התחלפ|התחלפה|הוחלפ|הוחלפה)(?![\w])"
-               r"|\b(?:please\s+)?(?:update|fix|change|correct)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details)\b")
+               r"|\b(?:please\s+)?(?:update|fix|change|correct)\s+my\s+(?:address|name|phone(?:\s+number)?|email(?:\s+address)?|details"
+               r"|number|mobile(?:\s+number)?|cell(?:\s+number)?)\b"
+               # מבקר 737: עדכון **עם הערך החדש** — «my new number is 052…», «my email is dana@ex.com», «my email changed»,
+               # «המספר החדש שלי 052…», «המייל שלי dana@ex.com». מספר בלי «חדש» («המספר שלי 052… אם צריך») ⇒ לא.
+               r"|\bmy\s+new\s+(?:phone\s+|mobile\s+|cell\s+)?(?:number|phone|email(?:\s+address)?)\s+(?:is\s+|=\s*|:\s*)?(?=\S*[\d@])"
+               r"|\bmy\s+(?:e-?mail(?:\s+address)?)\s+(?:is\s+(?:now\s+)?|=\s*|:\s*)(?=\S+@)"
+               r"|\bmy\s+(?:phone(?:\s+number)?|number|e-?mail(?:\s+address)?|address|mobile(?:\s+number)?)\s+(?:has\s+)?changed\b"
+               r"|(?<![\w])(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)\s+(?:ה?חדש\s+(?:שלי|שלנו)|(?:שלי|שלנו)\s+ה?חדש)\s+(?:הוא\s+|זה\s+|:\s*)?(?=\S*\d)"
+               r"|(?<![\w])(?:ה)?(?:מייל|אימייל|דוא\"ל)\s+(?:ה?חדש\s+)?(?:שלי|שלנו)\s+(?:ה?חדש\s+)?(?:הוא\s+|זה\s+|:\s*)?(?=\S+@)")
 _DETAIL_OWNER = r"שלי|שלנו|אצלכמ|אצלכם|במערכת|ברשומות|אצלך|\bmy\b|your\s+(?:records|system)"
 _DEBT_WORDS = (r"סכומ|סכום|חשבונית|חשבון|חוב|חיוב|מחיר|תשלומ|תשלום|מע\"?מ|שקל|₪|\d|\b(?:amount|invoice|bill|charge|price"
                r"|debt|payment|total)\b")
@@ -7593,9 +7668,13 @@ _DETAIL_FIX_TAIL = _c(r"(?:^|(?<=[\s,.;!?\-]))(?:ו)?(?:אז\s+)?(?:אנא\s+|נ
                       r"(?:\s+(?:please|pls|thanks|thank\s+you))*\W*$")
 
 
+_DETAIL_VALUE_737 = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:\+?972[-\s]?|0)\d{1,2}[-\s]?\d{3}[-\s]?\d{4}")
+
+
 def _detail_fix_only(t: str, ctx: Context | None) -> bool:
     """ההודעה (מנורמלת) מבקשת לתקן פרט אישי, ובלי הפסוקית הזו אין בה מחלוקת."""
-    if not (_s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t)) or _s(_DEBT_WORDS, t):
+    # מבקר 737: הערך החדש (טלפון / מייל) אינו «מספר של חוב» — מוסר לפני בדיקת מילות-החוב
+    if not (_s(_DETAIL_FIX, t) and _s(_DETAIL_OWNER, t)) or _s(_DEBT_WORDS, _DETAIL_VALUE_737.sub(" ", t)):
         return False
     rest = _DETAIL_FIX_TAIL.sub(" ", _c(_DETAIL_FIX).sub(" ", t)).strip(" ,.;!?-")
     return not rest or Intent.DISPUTE not in detect(rest, ctx)
@@ -9361,7 +9440,7 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
-    if t and d.stop == Stop.NONE and _HE_WINDOW_CLAUSE.search(t):
+    if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
         d = replace(d, stop=Stop.PAUSE, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
                     tags=d.tags + ("time_window",),

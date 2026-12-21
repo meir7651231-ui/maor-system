@@ -28,7 +28,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDDD: עדכון פרט עם ערך ⇒ בלי detail_correction")
 @pytest.mark.parametrize("text", WITH_VALUE)
 def test_detail_update_with_value_tagged(text):
     d = _d(text)
@@ -45,7 +44,6 @@ def test_controls_not_correction(text):
     assert "detail_correction" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDDD: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_with_value_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "תעדכנו את המספר שלי ל-052-7654321")

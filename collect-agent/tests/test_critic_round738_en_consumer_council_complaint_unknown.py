@@ -26,7 +26,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEEE: תלונה למועצה לצרכנות באנגלית ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", EN_COUNCIL)
 def test_en_consumer_council_complaint_is_legal(text):
     d = _d(text)
@@ -43,7 +42,6 @@ def test_controls_mention_not_threat(text):
     assert _d(text).intent.name != "LEGAL"
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEEE: end-to-end ⇒ «לא זיהיתי» בלי השהיה")
 def test_e2e_council_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I'm going to report you to the consumer council")

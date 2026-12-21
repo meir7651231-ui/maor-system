@@ -27,14 +27,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBB: «לשלם כל חודש» ⇒ לא PLAN_REQUEST")
 @pytest.mark.parametrize("text", MONTHLY)
 def test_pay_monthly_is_plan_request(text):
     d = _d(text)
     assert d.intent.name == "PLAN_REQUEST", (text, d.intent.name)
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBB: «לשלם חצי/חלק עכשיו?» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", PART_NOW_HE)
 def test_part_now_question_not_unknown(text):
     assert _d(text).intent.name != "UNKNOWN"
@@ -50,7 +48,6 @@ def test_controls_how_to_pay(text):
     assert _d(text).intent.name == "HOW_TO_PAY"
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBB: end-to-end ⇒ «לא זיהיתי»")
 def test_e2e_monthly_not_unknown(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אפשר לשלם כל חודש?")
