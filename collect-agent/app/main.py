@@ -664,7 +664,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # הפעלה 162: `/ui` טען את `/reminders` המלא בכל רענון (27MB על 5,000 לקוחות: גוף + payload + HTML
             # של המייל), ומשתמש רק בשורת הרשימה. עכשיו: שדות הרשימה בלבד, בשאילתה אחת עם שם הלקוח ומספר העוגן.
             # גבי עיצוב 20.12 (מבקר 333): + lp_was (הבטחה שפגה) באותה שאילתה. הקטעים = קבועי מחלקה, בלי קלט
-            q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.step, r.amount_agorot, i.number, "  # noqa: S608
+            q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.step, r.amount_agorot, i.number, "  # noqa: S608  # nosec B608 — קבועי מחלקה, בלי קלט (גבי בדיקות 21.12: שער ה-push אדום מ-fff3630a)
                  "c.name customer_name, " + svc.PROMISE_LAPSED_COL + " FROM reminders r "
                  "JOIN invoices i ON i.id=r.invoice_id JOIN customers c ON c.id=i.customer_id"
                  + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id"))
@@ -692,7 +692,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         if view == "summary":
             # critic סבב 37: הממשק צריך 4 שדות; התשובה המלאה (גוף + payload + HTML) הייתה 12MB ב-5,000 לקוחות
             # גבי עיצוב 20.12 (מבקר 333): + lp_was (הבטחה שפגה) באותה שאילתה — LEFT JOIN, אף תזכורת לא נופלת
-            q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.amount_agorot, "  # noqa: S608
+            q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.amount_agorot, "  # noqa: S608  # nosec B608
                  + svc.PROMISE_LAPSED_COL + " FROM reminders r LEFT JOIN invoices i ON i.id=r.invoice_id"
                  + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id"))
             rows = (svc.db.q(q + " WHERE r.status=? ORDER BY r.id", (status,)) if status
