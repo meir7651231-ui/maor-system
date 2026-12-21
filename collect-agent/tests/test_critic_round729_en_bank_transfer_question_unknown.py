@@ -22,7 +22,6 @@ BANK_Q = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVV: שאלת אמצעי-תשלום ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", BANK_Q)
 def test_payment_method_question_how_to_pay(text):
     assert _d(text).intent.name == "HOW_TO_PAY"
@@ -38,7 +37,6 @@ def test_control_negated_bank_details():
     assert _d("don't send me bank details").intent.name != "HOW_TO_PAY"
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVV")
 def test_end_to_end_bank_details(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "what are your bank details?")

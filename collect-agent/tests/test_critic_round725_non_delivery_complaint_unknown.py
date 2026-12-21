@@ -15,7 +15,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRR: אי-אספקה ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", ["the service wasn't delivered", "the service wasn't delivered yet",
                                   "you didn't do the job", "the website isn't finished", "העבודה עוד לא נגמרה"])
 def test_non_delivery_is_dispute(text):
@@ -28,7 +27,6 @@ def test_control_dispute(text):
     assert _d(text).intent.name == "DISPUTE"
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRR")
 def test_end_to_end_not_delivered(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "the service wasn't delivered")

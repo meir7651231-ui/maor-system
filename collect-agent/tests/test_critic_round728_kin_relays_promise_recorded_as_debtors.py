@@ -16,7 +16,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUU: הבטחה מפי קרוב/ה נרשמת כהבטחת החייבת")
 @pytest.mark.parametrize("text", ["אני הבת של דנה, היא תשלם ביום שישי", "אני הבן של דנה, היא תשלם מחר",
                                   "I'm Dana's son, she asked me to tell you she'll pay Friday",
                                   "I'm her husband, she'll pay tomorrow", "her daughter here - she will pay Friday"])
@@ -34,7 +33,6 @@ def test_control_kin_phone_wrong_person():
     assert "wrong_person" in [i.value for i in detect("זה הטלפון של אשתי")]
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUU")
 def test_end_to_end_kin_relayed(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "אני הבת של דנה, היא תשלם ביום שישי")

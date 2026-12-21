@@ -21,7 +21,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOO: שאריות 714")
 @pytest.mark.parametrize("text", ["שילמתי 300 יותר ממה שהייתי חייב", "שילמתי לכם 300 יותר ממה שהייתי חייב",
                                   "I overpaid by 300", "I overpaid you 300", "I overpaid",
                                   "I paid an extra 300 by mistake"])
@@ -41,7 +40,6 @@ def test_control_plain_partial():
     assert "partial" in d.tags and d.paid_agorot == 30000
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOO")
 def test_end_to_end_owed_phrase(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 300 יותר ממה שהייתי חייב")

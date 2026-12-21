@@ -20,7 +20,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNN: «one fifty» ⇒ מלא / 100")
 @pytest.mark.parametrize("text,amt", [("I paid one fifty", 15000), ("I paid one-fifty", 15000),
                                       ("I paid one twenty", 12000), ("I paid one ninety-nine", 19900)])
 def test_one_colloquial_amount(text, amt):
@@ -34,7 +33,6 @@ def test_control_amounts(text, amt):
     assert _d(text).paid_agorot == amt
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNN")
 def test_end_to_end_one_fifty(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "I paid one fifty")
