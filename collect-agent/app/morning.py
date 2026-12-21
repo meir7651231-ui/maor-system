@@ -55,7 +55,7 @@ def _summary(svc) -> dict[str, Any]:
     out = {"pending_approval": pending, "needs_owner": attention, "open_invoices": open_inv,
            "open_list_to_confirm": list_review, "replies_to_approve": replies,
            "urgent": svc._open_urgent_count()}
-    if svc.s.source_system == "csv":
+    if svc.s.source_system == "csv" or svc.file_source():   # QA 20.12: גם EZcount (קובץ בלבד)
         out.update(_csv_freshness(svc))
     return out
 
@@ -147,7 +147,7 @@ def run_morning(svc, now: datetime | None = None, *, force: bool = False) -> dic
                                "reason": svc.policy.reason_closed(now) or "אין חלון שליחה היום"}
     else:
         out = {"day": day, "status": "ok"}
-        if svc.s.source_system == "csv":
+        if svc.s.source_system == "csv" or svc.file_source():   # QA 20.12: גם EZcount — אחרת «sync_failed»
             # עסק CSV (30%–50% מהבטא, market.md): אין API לסנכרן. קודם sync() זרק ⇒ «sync_failed» כל בוקר ⇒
             # הניטור התריע «הסנכרון נכשל» לשווא, וה-cron יצא 1. במקום: מדלגים, והסיכום אומר אם הקובץ טרי.
             out["sync"] = {"source": "csv", "skipped": True}

@@ -1289,8 +1289,12 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         """שלב 1: לא קולטים מפתחות אמיתיים (business_secrets.py; אין הרשמה/חיבור אמיתי).
         הגוף לא נקרא ולא נשמר — 501 מפורש, כדי שהממשק יציג «בקרוב»."""
         from .integrations.sources import SOURCE_SYSTEMS
-        label = SOURCE_SYSTEMS[svc.s.source_system].label
-        raise HTTPException(501, f"שלב 1 (בטא, dry-run): חיבור מפתח API של {label} עדיין "
+        sysdef = SOURCE_SYSTEMS[svc.s.source_system]
+        if sysdef.kind == "csv":
+            # QA 20.12: מקור קובץ (CSV / EZcount) — אין מפתח לחבר, ולכן גם אין «עדיין לא פעיל»
+            raise HTTPException(501, f"{sysdef.label}: החשבוניות מגיעות בייבוא קובץ CSV — אין חיבור מפתח API. "
+                                     "המפתח לא נשמר.")
+        raise HTTPException(501, f"שלב 1 (בטא, dry-run): חיבור מפתח API של {sysdef.label} עדיין "
                                  "לא פעיל. הנתונים מגיעים מה-mock או מ-CSV. המפתח לא נשמר.")
 
     @app.post("/settings/source/csv", dependencies=auth)

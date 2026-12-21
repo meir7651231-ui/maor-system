@@ -124,7 +124,7 @@ class GreenInvoiceSource:
 class SourceSystem:
     key: str
     label: str                       # לתצוגה (עברית)
-    kind: str                        # api | csv
+    kind: str                        # api | csv (= ייבוא קובץ: csv, וגם EZcount — אין API לקריאה)
     secret_fields: tuple[str, ...]   # שמות ב-business_secrets.FIELDS (לעולם לא ערכים)
     webhook: str                     # trigger (מעיר סנכרון) | none
     docs: tuple[str, ...]            # התיעוד הציבורי שעליו נבנה ה-adapter
@@ -142,8 +142,11 @@ SOURCE_SYSTEMS: dict[str, SourceSystem] = {
     "rivhit": SourceSystem(
         "rivhit", "רווחית", "api", ("rivhit_api_token",), "none",
         ("https://api.rivhit.co.il/online/RivhitOnlineAPI.svc/help",), "partial", "rivhit:"),
+    # QA 20.12 (set35 §2) + market.md §2.7 («נשלל סופית — רק הפקה»): ל-EZcount אין API לקריאת חשבוניות פתוחות ⇒
+    # מקור **קובץ** (kind=csv) בלי שדה מפתח — בלי הבטחה «חיבור מפתח בגרסה הבאה». ה-adapter (`ezcount.py`) נשאר רדום:
+    # נבנה רק כשמוזרק לקוח (בדיקות/דמו), לא ממסך ההגדרות.
     "ezcount": SourceSystem(
-        "ezcount", "EZcount", "api", ("ezcount_api_key",), "none",
+        "ezcount", "EZcount", "csv", (), "none",
         ("https://documenter.getpostman.com/view/16363118/TzkyNLWB",), "read_api_undocumented",
         "ezcount:"),
     "csv": SourceSystem("csv", "קובץ CSV", "csv", (), "none", (), "n/a", "csv:"),

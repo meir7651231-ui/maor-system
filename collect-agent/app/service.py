@@ -2349,9 +2349,18 @@ class CollectService:
                           "WHERE id=? AND status='closed' AND source!='csv'", (new_ext, prev, row["id"])):
             self.audit("system", "api_invoice_adopted_reopened_by_csv", {"invoice": row["id"]})
 
+    def file_source(self) -> bool:
+        """מקור שמגיע בקובץ: CSV, או מערכת שמוגדרת kind=csv (EZcount — QA 20.12) כשלא הוזרק לה לקוח API."""
+        return self.s.source_system == "csv" or (
+            SOURCE_SYSTEMS[self.s.source_system].kind == "csv" and self.gi is None)
+
     def sync(self) -> dict[str, int]:
         if self.s.source_system == "csv":
             raise RuntimeError("מקור החשבוניות הוא קובץ CSV — אין סנכרון API (ייבוא דרך /settings/source/csv)")
+        if self.file_source():
+            # QA 20.12: היה «לא הוגדר חיבור ל-EZcount (שלב 1)» — הבטחה לחיבור שלא יגיע
+            raise RuntimeError(f"{SOURCE_SYSTEMS[self.s.source_system].label}: החשבוניות מגיעות בקובץ CSV — "
+                               "אין סנכרון API (ייבוא דרך /settings/source/csv)")
         if self.gi is None:
             if self.s.source_system == "greeninvoice":
                 raise RuntimeError("לא הוגדר חיבור Green Invoice (sandbox)")
@@ -3193,7 +3202,7 @@ class CollectService:
     def _csv_freshness(self) -> dict | None:
         """מקור CSV ⇒ {last_import (YYYY-MM-DD|None), upload_needed}; מקור אחר ⇒ None.
         מקור יחיד: morning._csv_freshness (אותו סף 24 שעות כמו סיכום הבוקר)."""
-        if getattr(self.s, "source_system", None) != "csv":
+        if not self.file_source():
             return None
         from .morning import _csv_freshness
         f = _csv_freshness(self)
