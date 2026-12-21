@@ -15,6 +15,10 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 737 · 19.12.2026 (לולאה)
+אין תיקוני מנוע חדשים (735/736 פתוחים). סריקות שעברו: חדלות פירעון / פשיטת רגל / צו כינוס ⇒ insolvency; «my lawyer will contact you», «תפנו לעורך הדין שלי» ⇒ LEGAL; חלקי-שבר («שילמתי שליש», «I paid most of it») ⇒ partial; «בתחילת החודש הבא» / «1st of next month» ⇒ 1.12 — תקין. שוליים: «אשלם בראש חודש» ⇒ «בלי תאריך» (מונח עברי-לוחי — כמו ממצאי לוח-עברי קודמים); «I'll pay after Hanukkah» בלי vague_date בעוד «אשלם אחרי חנוכה» עם.
+**ממצא DDDDDDDDDDDDDDDDDDD 🟠:** עדכון פרט עם הערך החדש — «תעדכנו את המספר שלי ל-052-7654321», «my new number is 052-7654321», «המייל שלי dana@ex.com», «my email changed» ⇒ UNKNOWN בלי detail_correction, בעוד «תעדכנו את המייל שלי» ⇒ detail_correction (688, רישום §14). 8 xfail(strict) + 7 בקרות; `--runxfail` ⇒ 8 failed.
+
 # סבב 736 · 19.12.2026 (לולאה)
 **תקיפת b9f81a0c (סגר 730–734 + «זה בוט?»):** 735 עדיין פתוח (8 xfail); «can I do monthly payments?» ⇒ PLAN_REQUEST. «זה בוט?» ⇒ CALLBACK + bot_question בלי מענה; «is this a bot? I paid yesterday» ⇒ PAID_CLAIM + bot_question — תקין. 730 «על מה החוב? שילמתי הכל» ⇒ PAID_CLAIM; 734 «I don't want to talk to a human, just send the link» ⇒ HOW_TO_PAY — תקין. שוליים: «the price was supposed to be 800 and I paid 800» ⇒ DISPUTE.
 **ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה):** תיקון 732 מזהה «שם בפתח משפט באנגלית + died/passed away» בלי לבדוק את השם מול הכרטיס ⇒ «John died last week, so I'll be late with the payment», «Moshe passed away, I need more time» ⇒ deceased (end-to-end paused_reason=deceased, «החוב מול העיזבון») ללקוחה חיה. אומת ב-worktree של b9f81a0c^ — שם לא היה deceased. 5 xfail(strict) + 6 בקרות; `--runxfail` ⇒ 5 failed. שאריות 732: «I'm sorry to tell you Dana died», «we lost Dana last week» ⇒ UNKNOWN.
@@ -6702,6 +6706,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 734 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא AAAAAAAAAAAAAAAAAAA 🟠 — «I want to talk to a human» / «can I speak to the owner?» ⇒ UNKNOWN.
 - **סבב 735 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא BBBBBBBBBBBBBBBBBBB 🟠 — «can I pay monthly?» ⇒ HOW_TO_PAY / «אפשר לשלם כל חודש?» ⇒ UNKNOWN.
 - **סבב 736 · 19.12.2026 (לולאה):** b9f81a0c סגר 730–734 (735 פתוח); ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה מ-732) — «John died last week, so I'll be late» ⇒ החייבת deceased.
+- **סבב 737 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא DDDDDDDDDDDDDDDDDDD 🟠 — «my new number is 052-…» / «המייל שלי dana@ex.com» ⇒ UNKNOWN בלי detail_correction.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
