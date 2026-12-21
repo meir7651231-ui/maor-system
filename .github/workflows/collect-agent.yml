@@ -291,6 +291,8 @@ jobs:
         run: TZ=UTC node e2e/app-promise-lapsed.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כיסוי פרטי קשר בסנכרון הראשון (H10·R4): לפני — אין קופסה; אחרי — 📇 בבית ובהגדרות בלי רענון דף, ייבוא מעדכן; 390 בהיר + דסקטופ (גבי עיצוב 21.12)"
         run: TZ=UTC node e2e/app-coverage-first-sync.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ — R6 מסך ראשון = תצוגה מקדימה: «ככה ייראו התזכורות · שום דבר לא נשלח עד שתאשר/י», נוסח אמיתי = /preview, אפס יציאות עד האישור, נעלם אחרי היציאה הראשונה; 390 בהיר + דסקטופ (גבי עיצוב 21.12)"
+        run: TZ=UTC node e2e/app-first-preview.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"
