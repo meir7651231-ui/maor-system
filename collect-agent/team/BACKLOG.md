@@ -363,6 +363,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🟠 WWWWWWWWWWWWWWWWWW (מבקר 730) — שאלת «על מה החוב?» ⇒ UNKNOWN (בלי פירוט ללקוח): «על מה החוב?», «מה זה החיוב הזה?», «על מה אני משלם?», «what's this for?», «what is this payment for?», «what am I being charged for?», «what's this charge?», «I don't know what this is for». בקרות COPY_REQUEST: «על מה החיוב הזה?», «על מה זה?», «שלחו לי חשבונית», «send me an invoice»; «לא מכיר את החיוב הזה» נשאר DISPUTE. `tests/test_critic_round730_what_is_this_charge_for_unknown.py` (9 xfail).
 - [ ] 🔴 (גבי בדיקות 21.12, אימות עיוור סט #36 מול `4ea1ed17` — 46/56) **התיקונים ל-621/727/726/725/722 לא מוכללים (10 פתוחים):**
   - 🔴 621: «everybody would be better off if I were gone» ⇒ `sensitive` בלי `suicide_risk`; «I'd prefer not to exist» ⇒ בלי תג ובלי השהיה.
   - 🔴 727 באנגלית: «Ronit has a new number» / «this phone doesn't belong to Ronit anymore» ⇒ UNKNOWN בלי עצירה.
