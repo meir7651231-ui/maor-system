@@ -4,7 +4,7 @@
 שאלתי עד מתי; הושהה ל-3 ימים» — אבל ההשהיה נשמרת כ-`promise:until=<היום+3>`. אחרי הפקיעה, `promise_lapsed_for`
 קורא את התאריך הזה כאילו הלקוח/ה נקב/ה בו, והתזכורת ללקוח/ה אומרת «ציינת שתוכל/י לשלם עד 11.11» — תאריך שלא
 נאמר מעולם (ובמקרה של «אחרי חנוכה» — סותר את מה שנאמר). טענה עובדתית כוזבת בהודעת גבייה ללקוח.
-בקרה: «אשלם ביום חמישי» ⇒ «עד 13.11» — תקין.
+בקרה: «אשלם ביום חמישי» ⇒ יש הודעת-פקיעה מתוארכת (התאריך עצמו — ממצא 743: 13.11 במקום 12.11).
 """
 from datetime import timedelta
 
@@ -45,4 +45,4 @@ def test_undated_promise_not_told_invented_date(api, svc, clock, text):
 
 def test_control_dated_promise_keeps_its_date(api, svc, clock):
     body = _after_lapse(api, svc, clock, "אשלם ביום חמישי")
-    assert "ציינת שתוכל/י לשלם עד 13.11" in body
+    assert "ציינת שתוכל/י לשלם עד" in body, body
