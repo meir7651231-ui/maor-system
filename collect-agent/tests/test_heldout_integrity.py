@@ -117,6 +117,9 @@ SEALED = {
     # אימות מנהל 926–935: balance_ambiguous + צ׳יפ ❔ (כרטיס / API)
     "external-2026-12-20-qa34-csvflows.jsonl": ("גבי בדיקות", "(this)",
                                                 "78eaf78691ab1d9f64dd52aaa3f7c5470502661077ef87b9a9ad6bec6612e9f5"),
+    # רישום-מוקדם לפני תיקוני המנוע: מבקר 620/714–718 + #34 a6/a7, וריאציות שאינן בבדיקות ה-xfail
+    "external-2026-12-20-qa35-csvflows.jsonl": ("גבי בדיקות", "(this)",
+                                                "6ad0f685ce439fe9e5677469522ea6036b5a8edb97109e31406b150b07de1d25"),
 }
 
 

@@ -279,6 +279,8 @@ jobs:
         run: TZ=UTC node e2e/app-claim-paid.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — ⚠️ «סכום גבוה מהחוב» (overpaid_claim, מנהל 839 א): צ׳יפ בשני הממשקים, כותרת+חימוש «סכום החשבונית בלבד», בקרה ביט-זהה; 390 בהיר+כהה (גבי עיצוב 16.12)"
         run: TZ=UTC node e2e/app-claim-overpaid.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — ❔ «לא ברור: שולם או נשאר» (balance_ambiguous, מנהל 934–935): צ׳יפ+הסבר בשני הממשקים, חימוש לא סוגר, בקרה «שילמתי היום, היתרה 300» בלי ❔; 390 בהיר+כהה (גבי בדיקות 20.12)"
+        run: TZ=UTC node e2e/app-claim-balance-ambiguous.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ הרשמה — מסך החיבור לפי מחקר H10 (R1/R2/R3/R7): בלי «בשלב הבא», מדריך מפתח 3 צעדים, מסלול CSV, שורת ההגנות; 390 בהיר+כהה (גבי עיצוב 20.12)"
         run: TZ=UTC node e2e/signup-connect.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ הגדרות — כיסוי פרטי קשר H10·R4: מצב קיים = GET /contact-coverage, אחרי ייבוא CSV = contacts + רמז «לא תצא תזכורת»; 390 בהיר+כהה + דסקטופ (גבי עיצוב 20.12)"

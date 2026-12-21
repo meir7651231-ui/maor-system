@@ -54,6 +54,25 @@ def test_no_connection_promise_against_the_research(path):
     assert not bad, f"{path.name}: {bad}"
 
 
+@pytest.mark.parametrize("path", [p for p in FILES if p.name != "beta-kit.md"], ids=lambda p: p.name)
+def test_ezcount_only_as_file_import_like_marketing(path):
+    """שיווק 90389f1b: EZcount = «דרך ייבוא קובץ CSV (אין להם API לקריאת חשבוניות)». אותו כלל כמו
+    test_marketing_sources: כל אזכור של EZcount במכירות — «קובץ»/CSV בסביבה, ובלי «בבדיקה» (מחוץ לרשימת האיסורים)."""
+    t = _body(path)
+    for m in re.finditer(r"EZcount", t):
+        ctx = t[max(0, m.start() - 80): m.end() + 80]
+        assert "בבדיקה" not in ctx, (path.name, ctx)
+        if re.search(r"API|חיבור|מתחבר|עובד עם|מפתח", ctx):   # הקשר חיבור (לא ניתוח מתחרים)
+            assert "קובץ" in ctx or "CSV" in ctx, (path.name, ctx)
+
+
+def test_coverage_line_matches_the_product_wording():
+    """הניסוח בחבילה = השורה שבעל העסק רואה בהגדרות (web/src/lib/contactCoverage.ts)."""
+    ui = (ROOT / "web/src/lib/contactCoverage.ts").read_text(encoding="utf-8")
+    assert "עם נייד · ${mail} מייל בלבד · ${none} בלי פרטי קשר" in ui and "מתוך ${invoicesHe(total)}" in ui
+    assert "לא תצא תזכורת" in ui and "טלפון קווי לא מספיק ל-SMS" in ui
+
+
 def test_bad_patterns_catch_the_old_beta_kit_wording():
     """בקרה: הנוסח הישן ב-beta-kit (לפני H11) היה נתפס."""
     old = "ליצור מפתח API במערכת החשבוניות שלך (חשבונית ירוקה, iCount או רווחית; EZcount בבדיקה מול הספק)."
@@ -72,7 +91,12 @@ def test_script_and_package_answer_the_onboarding_fears():
     assert "מייבאים קובץ" in sys_row and "Advanced" in sys_row and "Express" in sys_row
     pkg = (SALES / "PACKAGE.md").read_text(encoding="utf-8")
     assert "`tests/test_legal_requirements.py::test_r4_status_closed_at_source_cancels`" in pkg
+    assert "`tests/test_h10_r4_contact_coverage.py::test_coverage_counts_per_open_invoice`" in pkg
+    assert "«מתוך N חשבוניות פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר»" in pkg
     assert "בלי טלפון ובלי מייל" in pkg and "team/research-onboarding-friction.md" in pkg
+    cov = rows['"חלק מהלקוחות שלי בלי טלפון או מייל"']
+    for must in ("מתוך N חשבוניות פתוחות", "כמה עם נייד", "מייל בלבד", "בלי פרטי קשר", "לא תצא תזכורת", "קווי"):
+        assert must in cov, must
     ai = rows['"אני פשוט אשאל את ChatGPT מי לא שילם"']
     for must in ("שולח את ההודעה עצמה", "ב-SMS ובמייל", "בשם העסק", "קישור תשלום", "אפשרות הסרה",
                  "בין 08:00 ל-20:00", "בודק שוב את החשבונית", "אישור לכל הודעה", "עוצר אחרי 3"):
@@ -80,3 +104,25 @@ def test_script_and_package_answer_the_onboarding_fears():
     assert ai in (ROOT / "team/sales.md").read_text(encoding="utf-8"), "H12: גם בטבלת ההתנגדויות של team/sales.md"
     brief = (SALES / "MEIR-5MIN.md").read_text(encoding="utf-8")
     assert "«ומה אם הלקוח כבר שילם?»" in brief and "«כמה זמן להתחיל?»" in brief
+
+
+def test_beta_kit_connection_checklist_matches_research_and_product():
+    """H1 + חיבורים a9fa8f7f: רשימת החיבור (beta-kit §2) — המסלול, הסוד, הכיסוי ושם השולח."""
+    kit = (ROOT / "team/beta-kit.md").read_text(encoding="utf-8")
+    sec = kit[kit.index("## 2. רשימת חיבור"):kit.index("\n## 3.")]
+    for must in ("Best ומעלה", "Advanced ומעלה", "מוצג פעם אחת", "ייבוא קובץ CSV",
+                 "«מתוך N חשבוניות פתוחות: X עם נייד · Y מייל בלבד · Z בלי פרטי קשר»", "טלפון קווי",
+                 "שם שולח ל-SMS", "מתחילים במייל"):
+        assert must in sec, must
+    nums = [int(r.split("|")[1]) for r in sec.splitlines() if re.match(r"^\| \d+ \|", r)]
+    assert nums == list(range(1, len(nums) + 1)), nums
+
+
+def test_h2_threshold_is_an_estimate_not_a_gate():
+    """H2: הסף (~13 פתוחות בחודש) נשאל ונרשם, מסומן «הערכה», ולא פוסל ולא מבטיח חיסכון."""
+    script = (SALES / "call-script.md").read_text(encoding="utf-8")
+    q = next(ln for ln in script.splitlines() if ln.startswith('2. "בערך כמה חשבוניות פתוחות'))
+    for must in ("כמה חדשות נפתחות בחודש", "הערכה, מחקר H2", "13", "לא פוסלים", "לא מבטיחים"):
+        assert must in q, must
+    plan = (ROOT / "team/sales.md").read_text(encoding="utf-8")
+    assert "סף כלכלי (הערכה, מחקר H2" in plan and "ולא נפסל" in plan

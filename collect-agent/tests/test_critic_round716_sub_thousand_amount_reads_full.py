@@ -18,7 +18,6 @@ def _pre(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIII: 0.x אלף נקרא כתשלום מלא")
 @pytest.mark.parametrize("text", ["שילמתי 0.3 אלף", "שילמתי 0.5 אלף", "שילמתי 0.9 אלף", "שילמתי .5 אלף",
                                   "שילמתי 0,5 אלף", "I paid 0.3k", "I paid 0.5k", "שילמתי 0.5K"])
 def test_sub_thousand_not_full(text):
@@ -26,7 +25,6 @@ def test_sub_thousand_not_full(text):
     assert "partial" in d.tags and "ששילם/ה 1,200" not in _pre(d), (d.tags, _pre(d))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIII: «חצי אלף» נקרא 1,000")
 def test_half_thousand_is_500():
     d = _d("שילמתי חצי אלף")
     assert d.paid_agorot == 50000, d.paid_agorot
@@ -42,7 +40,6 @@ def test_control_one_thousand_partial():
     assert "partial" in _d("שילמתי אלף").tags
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIII")
 def test_end_to_end_sub_thousand(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "שילמתי 0.3 אלף")
