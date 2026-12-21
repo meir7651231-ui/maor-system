@@ -67,10 +67,11 @@ def test_signal_clears_once_a_reminder_was_sent_after_the_lapse(api, svc, clock)
 
 
 def test_customer_text_unchanged(api, svc, clock):
-    """הנוסח ללקוח — כמו לפני (התזכורת לא מזכירה את ההבטחה; זו הצעת המוצר שממתינה)."""
+    """עודכן 21.12 (הכרעת Grok — הנוסח ללקוח מומש, `tests/test_mgr333_promise_lapsed_customer_text.py`): התזכורת
+    מזכירה את התאריך בנוסח מנומס ולא מאשים — בלי המילה «הבטחה»/«הבטחת»."""
     rid = _promise_then_lapse(api, svc, clock)
     body = svc._reminder(rid)["body"]
-    assert "13.11" not in body and "הבטח" not in body
+    assert "ציינת שתוכל/י לשלם עד 13.11" in body and "הבטח" not in body
 
 
 def test_corrupt_audit_does_not_break_the_list(api, svc, clock):

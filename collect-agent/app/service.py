@@ -3102,6 +3102,11 @@ class CollectService:
         short = self.short_url(inv_row)
         step: templates.Step | templates.MultiStep
         step = templates.STEPS[step_idx] if len(invs) == 1 else templates.STEPS_MULTI[step_idx]
+        # מבקר 333 · הכרעת Grok 21.12: התזכורת הראשונה אחרי הבטחה שפגה ⇒ נוסח «ציינת שתוכל/י לשלם עד … — רק
+        # מוודאים שהכול בסדר» (במקום ידידותית/פריסה; «אחרונה» לא משתנה). אותו תנאי של האות לבעלים.
+        lapsed = self.promise_lapsed_for(cust["id"]) if step.key in templates.PROMISE_LAPSED_STEPS else None
+        if lapsed:
+            step = templates.lapsed_step(step)
         if len(invs) != 1:
             link = short
 
@@ -3115,16 +3120,20 @@ class CollectService:
         def _fields(name: str, hide_num: bool = False) -> dict[str, str]:
             link = link_nonum if hide_num else link_full
             if len(invs) == 1:
-                return templates.fields(biz=self.s.business_name, name=name,
-                                        num="" if hide_num else inv_row["number"],
-                                        amount_agorot=inv_row["amount_agorot"],
-                                        currency=inv_row["currency"], link=link, unsub=unsub, short=short,
-                                        two_way=self.s.sms_two_way)
-            return templates.fields_multi(biz=self.s.business_name, name=name,
-                                          invoices=[("" if hide_num else r["number"], r["amount_agorot"])
-                                                    for r in invs],
-                                          currency=inv_row["currency"], link=link, unsub=unsub,
-                                          short=short, two_way=self.s.sms_two_way)
+                f = templates.fields(biz=self.s.business_name, name=name,
+                                     num="" if hide_num else inv_row["number"],
+                                     amount_agorot=inv_row["amount_agorot"],
+                                     currency=inv_row["currency"], link=link, unsub=unsub, short=short,
+                                     two_way=self.s.sms_two_way)
+            else:
+                f = templates.fields_multi(biz=self.s.business_name, name=name,
+                                           invoices=[("" if hide_num else r["number"], r["amount_agorot"])
+                                                     for r in invs],
+                                           currency=inv_row["currency"], link=link, unsub=unsub,
+                                           short=short, two_way=self.s.sms_two_way)
+            if lapsed:
+                f["date"] = templates.fmt_promise_date(lapsed)
+            return f
 
         phone = normalize_il_phone(cust["phone"])
         sms_on = "sms" in self.s.channels and is_il_mobile(phone)
@@ -5402,6 +5411,27 @@ class CollectService:
         "AND lr.sent_at IS NOT NULL AND lr.sent_at<lp.lp_at) AND NOT EXISTS "
         "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
         "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was")
+
+    # מבקר 333 · הכרעת Grok 21.12 (הנוסח ללקוח): **אותו תנאי** של `PROMISE_LAPSED_COL`, ללקוח אחד, בזמן בניית
+    # התזכורת (בלי התנאי על מצב התזכורת — היא עוד לא קיימת). SQL קבוע (S608): אותם קטעים מילוליים.
+    _PROMISE_LAPSED_CUST_SQL = (
+        "SELECT CASE WHEN lp.lp_at IS NOT NULL "
+        "AND EXISTS (SELECT 1 FROM customers lc WHERE lc.id=lp.lp_c AND lc.episode_since IS NOT NULL "
+        "AND lc.episode_since<=lp.lp_at) "
+        "AND EXISTS (SELECT 1 FROM invoices li JOIN reminder_invoices lx ON lx.invoice_id=li.id "
+        "JOIN reminders lr ON lr.id=lx.reminder_id WHERE li.customer_id=lp.lp_c AND li.status='open' "
+        "AND lr.sent_at IS NOT NULL AND lr.sent_at<lp.lp_at) AND NOT EXISTS "
+        "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
+        "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was FROM "
+        "(SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') lp_c, "
+        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was FROM audit "
+        "WHERE action='pause_expired' AND json_extract(CASE WHEN json_valid(detail) THEN detail END,"
+        "'$.customer')=? GROUP BY lp_c) lp")
+
+    def promise_lapsed_for(self, cid: int) -> str | None:
+        """תאריך ההבטחה שפגה (ISO) ללקוח, אם התזכורת הבאה היא הראשונה אחריה באותה אפיזודת חוב; אחרת None."""
+        row = self.db.one(self._PROMISE_LAPSED_CUST_SQL, (cid,))
+        return self.promise_lapsed_of(row) if row else None
 
     @staticmethod
     def promise_lapsed_of(row) -> str | None:
