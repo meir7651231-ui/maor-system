@@ -349,3 +349,7 @@ def test_beta_kit_leftover_tracked():
     design = backlog.split("## גבייה עיצוב")[1].split("\n## ")[0]
     assert "H10 R5" in design and "H10 R6" in design
     assert "H10 R5, חלק הסטטוס" in backlog.split("## גבי חיבורים")[1].split("\n## ")[0]
+    # R5 חסום (אין מעבר-למייל בקוד) ⇒ אסור שההרשמה תבטיח «יוצאות במייל» עד שזה ממומש
+    signup = (ROOT / "web" / "src" / "pages" / "Signup.tsx").read_text(encoding="utf-8")
+    assert "התזכורות יוצאות במייל" not in signup
+    assert "🧱 **H10 R5, חלק הנוסח" in design
