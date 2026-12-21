@@ -40,3 +40,15 @@ test('הגנת-מקור: api.ts + שני משטחים בהגדרות (אחרי �
   const py = readFileSync(new URL('../../app/main.py', import.meta.url), 'utf8');
   assert.ok(py.includes('@app.get("/contact-coverage"') && py.includes('"contacts": r.get("contacts")'));
 });
+
+// גבי עיצוב 21.12 (Grok · H10 R4 «לפני המעבר על הרשימה»): הכיסוי מחובר גם למסך הבית — לא רק להגדרות.
+test('מסך הבית: CoverageBox warnOnly ליד התור, נטען בכניסה ובכל רענון (dataSeq)', () => {
+  const d = readFileSync(new URL('../src/pages/Dashboard.tsx', import.meta.url), 'utf8');
+  assert.match(d, /<CoverageBox c=\{cov\} testid="home-contacts" warnOnly/);
+  assert.match(d, /api\.contactCoverage\(\)[\s\S]{0,200}\}, \[live, dataSeq\]\);/);
+  assert.match(d, /href="#\/settings"/);
+  const box = readFileSync(new URL('../src/components/CoverageBox.tsx', import.meta.url), 'utf8');
+  assert.match(box, /warnOnly && cn\.tone !== 'warn'/);   // Z=0 ⇒ אין רעש במסך הבית
+  // הקופסה אחת לשני המסכים — לא עותק שני בהגדרות
+  assert.doesNotMatch(readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8'), /function CoverageBox/);
+});
