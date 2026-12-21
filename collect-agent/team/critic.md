@@ -15,6 +15,10 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 738 · 19.12.2026 (לולאה)
+אין תיקוני מנוע חדשים (735–737 פתוחים). איומים משפטיים: «I'll sue you», «אני אתבע אתכם», «see you in small claims court», «I'll report you to the police», «אני אתלונן במועצה לצרכנות» ⇒ LEGAL — תקין. שוליים (לא משפטי — אולי כרטיס): «I'll leave a bad review», «אני אכתוב עליכם ביקורת», «I'll post about you on facebook» ⇒ UNKNOWN.
+**ממצא EEEEEEEEEEEEEEEEEEE 🟠:** «I'm going to report you to the consumer council», «I'm reporting you to the consumer protection authority», «I'll complain to the Israel Consumer Council» ⇒ UNKNOWN (בלי השהיה), בעוד «I'm filing a complaint with the consumer council» והמקבילות העבריות ⇒ LEGAL. 4 xfail(strict) + 9 בקרות; `--runxfail` ⇒ 4 failed.
+
 # סבב 737 · 19.12.2026 (לולאה)
 אין תיקוני מנוע חדשים (735/736 פתוחים). סריקות שעברו: חדלות פירעון / פשיטת רגל / צו כינוס ⇒ insolvency; «my lawyer will contact you», «תפנו לעורך הדין שלי» ⇒ LEGAL; חלקי-שבר («שילמתי שליש», «I paid most of it») ⇒ partial; «בתחילת החודש הבא» / «1st of next month» ⇒ 1.12 — תקין. שוליים: «אשלם בראש חודש» ⇒ «בלי תאריך» (מונח עברי-לוחי — כמו ממצאי לוח-עברי קודמים); «I'll pay after Hanukkah» בלי vague_date בעוד «אשלם אחרי חנוכה» עם.
 **ממצא DDDDDDDDDDDDDDDDDDD 🟠:** עדכון פרט עם הערך החדש — «תעדכנו את המספר שלי ל-052-7654321», «my new number is 052-7654321», «המייל שלי dana@ex.com», «my email changed» ⇒ UNKNOWN בלי detail_correction, בעוד «תעדכנו את המייל שלי» ⇒ detail_correction (688, רישום §14). 8 xfail(strict) + 7 בקרות; `--runxfail` ⇒ 8 failed.
@@ -6707,6 +6711,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 735 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא BBBBBBBBBBBBBBBBBBB 🟠 — «can I pay monthly?» ⇒ HOW_TO_PAY / «אפשר לשלם כל חודש?» ⇒ UNKNOWN.
 - **סבב 736 · 19.12.2026 (לולאה):** b9f81a0c סגר 730–734 (735 פתוח); ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה מ-732) — «John died last week, so I'll be late» ⇒ החייבת deceased.
 - **סבב 737 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא DDDDDDDDDDDDDDDDDDD 🟠 — «my new number is 052-…» / «המייל שלי dana@ex.com» ⇒ UNKNOWN בלי detail_correction.
+- **סבב 738 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא EEEEEEEEEEEEEEEEEEE 🟠 — «I'm going to report you to the consumer council» ⇒ UNKNOWN בלי השהיה.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
