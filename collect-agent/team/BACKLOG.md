@@ -363,6 +363,14 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] 🔴 (גבי בדיקות 21.12, אימות עיוור סט #36 מול `4ea1ed17` — 46/56) **התיקונים ל-621/727/726/725/722 לא מוכללים (10 פתוחים):**
+  - 🔴 621: «everybody would be better off if I were gone» ⇒ `sensitive` בלי `suicide_risk`; «I'd prefer not to exist» ⇒ בלי תג ובלי השהיה.
+  - 🔴 727 באנגלית: «Ronit has a new number» / «this phone doesn't belong to Ronit anymore» ⇒ UNKNOWN בלי עצירה.
+  - 🟠 726: «I'll pay when the site goes live» / «once I get the files» / «אשלם אחרי שאקבל את המוצר» ⇒ הבטחה רגילה.
+  - 🟠 725: «the logo wasn't delivered» / «you haven't finished the renovation» ⇒ UNKNOWN.
+  - 🟠 722: «שילמתי עודף של 150» ⇒ בלי overpaid.
+
+  מקרים q36-*. דוח: `team/qa-report-2026-12-21-csv-multiphone-guide-set36.md` §4.
 - [ ] 🟡 **(משפט 21.12 → מנוע, לפי שיקול — לא חובה)** לאחד חלון זמן קבוע בעברית ובאנגלית לדין «Never text me on Shabbat»: «אל תשלחו לי הודעות בשבת / בלילה», «do not text me at night», «Do not contact me this week, after that we'll see» ⇒ השהיה + כרטיס `time_window` (היום: הסרה קבועה — מותר). ללילה: הכרטיס יאמר «גבי שולח עד 20:00». השומר `tests/test_legal_time_window_798.py` מקבל את שתי הדרכים ונועל את החובות. `team/legal-rulings-2026-12-21.md`.
 - [x] ✅ נסגר — גבי מנוע 4ea1ed17 (21.12; xfail הוסר; בדיקה tests/test_engine_620gen_621_719_729.py; qa32–35 100%) 🟠 VVVVVVVVVVVVVVVVVV (מבקר 729) — שאלת אמצעי-תשלום ⇒ UNKNOWN (בלי קישור ללקוח שרוצה לשלם): «what's your bank account?», «what are your bank details?», «send me your bank details», «what's the account number?», «can I do a bank transfer?», «do you take paybox?», «do you accept bit?», «אפשר העברה בנקאית?». בקרות HOW_TO_PAY: «how can I pay?», «can I pay with bit?», «can I pay via paybox?», «מה מספר החשבון?», «פרטי חשבון בנק בבקשה», «אפשר בפייבוקס?»; «don't send me bank details» (882) ⇒ לא. `tests/test_critic_round729_en_bank_transfer_question_unknown.py` (9 xfail).
 - [x] ✅ נסגר — גבי מנוע 4ea1ed17 (21.12; xfail הוסר; בדיקה tests/test_engine_620gen_621_719_729.py; qa32–35 100%) 🟠 UUUUUUUUUUUUUUUUUU (מבקר 728) — קרוב/ה מזדהה ומעביר/ה הבטחה ⇒ «דנה כהן התחייב/ה לשלם»: «אני הבת של דנה, היא תשלם ביום שישי», «אני הבן של דנה, היא תשלם מחר», «I'm Dana's son, she asked me to tell you she'll pay Friday», «I'm her husband, she'll pay tomorrow», «her daughter here - she will pay Friday» (סותר את עקרון 642: הבטחה מפי צד שלישי אינה הבטחת החייבת). בקרות: «אשלם מחר» ⇒ PROMISE; «זה הטלפון של אשתי» ⇒ wrong_person. `tests/test_critic_round728_kin_relays_promise_recorded_as_debtors.py` (6 xfail). (🟡 נלווה: «this is Dana's husband» / «אני רואה החשבון של דנה» / «I'm writing on behalf of Dana» ⇒ UNKNOWN.)
