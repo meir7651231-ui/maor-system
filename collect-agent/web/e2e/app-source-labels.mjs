@@ -1,6 +1,6 @@
 // גבי עיצוב 20.12 (ממצא שיווק edcae939 · market.md §2.6–§2.7): תוויות המקורות בהגדרות. מול שרת DEMO=1 אמיתי, בלי שמירה:
 //  בחירת «רווחית» ⇒ title «…בתשלום נוסף לרווחית, או ייבוא קובץ» + הסבר גלוי (₪199 + מע״מ, CSV) · «EZcount» ⇒ «ייבוא קובץ בלבד»
-//  + «אין סנכרון אוטומטי», בלי «בבדיקה». 390 בהיר+כהה + דסקטופ: בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות, אפס יציאות.
+//  + «אין סנכרון אוטומטי», בלי «בבדיקה». 390 בהיר + דסקטופ: בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות, אפס יציאות.
 // הרצה: node e2e/app-source-labels.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -24,7 +24,7 @@ const ob0 = await ob();
 const errors = [];
 const b = await launchChromium(chromium);
 try {
-  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [390, 844, 'dark', '390-dark'], [1366, 900, 'light', 'desktop']]) {
+  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [1366, 900, 'light', 'desktop']]) {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
     const p = await ctx.newPage();
@@ -68,5 +68,5 @@ try {
   ok((await (await fetch(base + '/settings', { headers: H })).json()).source?.system === src0, 'המקור נשמר בשרת (אמור להיות בלי שמירה)');
   ok(await ob() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ app-source-labels: רווחית = בתשלום נוסף אצלם או קובץ (₪199 + מע״מ), EZcount = ייבוא קובץ בלבד, בלי «בבדיקה»; 390 בהיר+כהה + דסקטופ, AA, ≥44px, 0 שגיאות');
+  console.log('✓ app-source-labels: רווחית = בתשלום נוסף אצלם או קובץ (₪199 + מע״מ), EZcount = ייבוא קובץ בלבד, בלי «בבדיקה»; 390 בהיר + דסקטופ, AA, ≥44px, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

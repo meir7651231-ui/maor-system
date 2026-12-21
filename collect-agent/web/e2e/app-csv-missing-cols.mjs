@@ -28,7 +28,7 @@ const errors = [];
 const b = await launchChromium(chromium);
 try {
   for (const w of [360, 390]) {
-    for (const scheme of ['light', 'dark']) {
+    for (const scheme of ['light'])   /* Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר */ {
       const ctx = await b.newContext({ viewport: { width: w, height: 844 }, colorScheme: scheme });
       await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
       const p = await ctx.newPage();

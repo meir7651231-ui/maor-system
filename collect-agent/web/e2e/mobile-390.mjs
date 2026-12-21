@@ -64,7 +64,7 @@ try {
       const p = await ctx.newPage();
       p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
       p.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
-      for (const [a, label, path, ready] of screens.filter(s => s[0] === auth)) {
+      for (const [a, label, path, ready] of screens.filter(s => s[0] === auth && !(scheme === 'dark' && s[2].startsWith('/app/')))   /* Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר */) {
         await p.goto(base + path, { waitUntil: 'networkidle' });
         if (ready === 'modal') { const btn = p.getByRole('button', { name: 'תצוגה ואישור' }).first(); await btn.waitFor(); await btn.click(); await p.getByRole('dialog').waitFor(); }
         else if (ready === 'uipreview') {   // התזכורת הראשונה שיש לה SMS (יש בתור גם מייל-בלבד / חסומה)

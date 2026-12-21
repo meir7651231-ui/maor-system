@@ -1,7 +1,7 @@
 // גבייה עיצוב 20.12 (מבקר 333 — חלק העיצוב בלבד): הבטחה שנשברה. שרת DEMO=1 + DEMO_CLOCK=1 אמיתי, בלי יירוט:
 //  1) לקוח/ה עם נייד כותב/ת «אשלם ביום חמישי» ⇒ השהיה עד 13.11. השעון זז 8 ימים ⇒ סבב ⇒ ההשהיה פגה (pause_expired)
 //     והתזכורת הבאה בתור. השרת: promise_lapsed=2026-11-13 רק בתזכורת שלה/ו (summary + list), ונוסח ללקוח בלי ההבטחה.
-//  2) /app/ (390 בהיר+כהה, דסקטופ): צ׳יפ 💔 בשורת התור + הערה בתצוגה המקדימה לפני האישור; AA, ≥44px, בלי גלישה.
+//  2) /app/ (390 בהיר, דסקטופ): צ׳יפ 💔 בשורת התור + הערה בתצוגה המקדימה לפני האישור; AA, ≥44px, בלי גלישה.
 //  3) /ui: אותו נוסח (NT.lapsed) — שורה בכרטיס התור + הערה בלוח התצוגה.
 //  אפס יציאות לאורך כל המסע (לא מאשרים כלום).
 // דרישה: npm run build. הרצה: node e2e/app-promise-lapsed.mjs [תיקיית-צילומים]
@@ -42,6 +42,12 @@ try {
   // ── 1: השרת
   const A = (await api('/customers')).find(c => c.phone && !c.opted_out && !c.disputed && !c.paused_reason && /^05/.test(c.phone));
   ok(A, 'אין לקוח עם נייד בדמו');
+  // כמו במציאות: יוצאת תזכורת, והלקוח/ה עונה «אשלם ביום חמישי» (האות רק על חוב שכבר קיבל תזכורת — QA c72b7dc5)
+  const pend = (await api('/reminders?status=pending_approval&view=list')).find(x => x.customer_name === A.name && !x.block_reason);
+  ok(pend, 'אין לקוח/ה תזכורת ממתינה לאישור בדמו');
+  await post(`/reminders/${pend.id}/approve`);
+  await api('/dispatch', { method: 'POST' });
+  ok((await api('/reminders?view=list')).find(x => x.id === pend.id)?.status?.startsWith('sent'), 'התזכורת לא יצאה');
   const r = await post('/conversation/inbound', { channel: 'sms', sender: A.phone, text: 'אשלם ביום חמישי' });
   ok(r.intent === 'promise' && r.pause_until === '2026-11-13', 'ההבטחה לא נרשמה: ' + JSON.stringify(r));
   const ob0 = await outN();
@@ -62,7 +68,8 @@ try {
 
   // ── 2: /app/
   let i = 0;
-  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [390, 844, 'dark', '390-dark'], [1366, 900, 'light', 'desktop']]) {
+  // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
+  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [1366, 900, 'light', 'desktop']]) {
     i++;
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
@@ -117,5 +124,5 @@ try {
 
   ok(await outN() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log(`✓ app-promise-lapsed: מבקר 333 (עיצוב) — promise_lapsed רק בתזכורת של מי שהבטיח/ה (summary+list), צ׳יפ 💔 בתור + הערה בתצוגה ב-/app/ וב-/ui מאותו נוסח, הנוסח ללקוח בלי ההבטחה; ${i} תצורות (390 בהיר+כהה, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
+  console.log(`✓ app-promise-lapsed: מבקר 333 (עיצוב) — promise_lapsed רק בתזכורת של מי שהבטיח/ה (summary+list), צ׳יפ 💔 בתור + הערה בתצוגה ב-/app/ וב-/ui מאותו נוסח, הנוסח ללקוח בלי ההבטחה; ${i} תצורות (390 בהיר, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
 } finally { await b.close(); srv.kill(); }

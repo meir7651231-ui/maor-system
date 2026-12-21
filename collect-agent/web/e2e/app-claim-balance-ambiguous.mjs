@@ -63,25 +63,28 @@ try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
     const p = await ctx.newPage(); watch(p);
-    // /app
-    await p.goto(`${base}/app/#/inbox`);
-    const card = p.getByTestId(`draft-${rA.draft_id}`);
-    const ctls = [p.getByTestId(`draft-${r1.draft_id}`)];
-    await card.waitFor(); for (const c of ctls) await c.waitFor();
-    const chip = card.getByTestId(`draft-tag-${TAG}`);
-    ok(await chip.textContent() === LABEL, `${scheme}: צ׳יפ: ` + await chip.textContent().catch(() => '—'));
-    const title = await chip.getAttribute('title');
-    ok(/בדקו בבנק/.test(title) && /לא אושר ללקוח/.test(title), `${scheme}: title בלי הנחיה: ${title}`);
-    for (const c of ctls) ok(await c.getByTestId(`draft-tag-${TAG}`).count() === 0, `${scheme}: בקרה עם ❔`);
-    await check390(p, `/app ${scheme}`);
-    if (out) await card.screenshot({ path: `${out}/qa-balance-ambiguous-app-390-${scheme}.png` });
+    // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
     if (scheme === 'light') {
-      const open0 = (await api('/dashboard')).invoices.filter(i => i.status === 'open').length;
-      await card.getByTestId('claim-mark-paid').first().click();
-      await card.getByRole('button', { name: /^לאשר: #\S+ שולם/ }).waitFor();
-      ok((await api('/dashboard')).invoices.filter(i => i.status === 'open').length === open0, 'לחיצה ראשונה סגרה חשבונית');
-      await check390(p, '/app armed');
-      if (out) await card.screenshot({ path: `${out}/qa-balance-ambiguous-app-390-armed.png` });
+      // /app
+      await p.goto(`${base}/app/#/inbox`);
+      const card = p.getByTestId(`draft-${rA.draft_id}`);
+      const ctls = [p.getByTestId(`draft-${r1.draft_id}`)];
+      await card.waitFor(); for (const c of ctls) await c.waitFor();
+      const chip = card.getByTestId(`draft-tag-${TAG}`);
+      ok(await chip.textContent() === LABEL, `${scheme}: צ׳יפ: ` + await chip.textContent().catch(() => '—'));
+      const title = await chip.getAttribute('title');
+      ok(/בדקו בבנק/.test(title) && /לא אושר ללקוח/.test(title), `${scheme}: title בלי הנחיה: ${title}`);
+      for (const c of ctls) ok(await c.getByTestId(`draft-tag-${TAG}`).count() === 0, `${scheme}: בקרה עם ❔`);
+      await check390(p, `/app ${scheme}`);
+      if (out) await card.screenshot({ path: `${out}/qa-balance-ambiguous-app-390-${scheme}.png` });
+      if (scheme === 'light') {
+        const open0 = (await api('/dashboard')).invoices.filter(i => i.status === 'open').length;
+        await card.getByTestId('claim-mark-paid').first().click();
+        await card.getByRole('button', { name: /^לאשר: #\S+ שולם/ }).waitFor();
+        ok((await api('/dashboard')).invoices.filter(i => i.status === 'open').length === open0, 'לחיצה ראשונה סגרה חשבונית');
+        await check390(p, '/app armed');
+        if (out) await card.screenshot({ path: `${out}/qa-balance-ambiguous-app-390-armed.png` });
+      }
     }
     // /ui — אותה טבלת צ׳יפים (NT.badges)
     await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });

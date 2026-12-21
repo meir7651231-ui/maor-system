@@ -4,7 +4,7 @@
 //  (2) הסנכרון הראשון (POST /sync, כמו המתזמן) ⇒ בלי רענון דף, ניווט בתוך האפליקציה: במסך הבית קופסת 📇 עם
 //      «מתוך N… Z בלי פרטי קשר» + רמז «לא תצא תזכורת» + קישור להגדרות; בהגדרות אותה ספירה. זהה ל-GET /contact-coverage.
 //  (3) ייבוא CSV מההגדרות ⇒ חזרה לבית: הספירה התעדכנה למספרים החדשים של השרת.
-//  390 בהיר+כהה + דסקטופ: בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות, אפס יציאות.
+//  390 בהיר + דסקטופ: בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות, אפס יציאות.
 // דרישה: npm run build. הרצה: node e2e/app-coverage-first-sync.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -40,7 +40,8 @@ const check = async (p, tag, mobile) => {
 const b = await launchChromium(chromium);
 try {
   let i = 0;
-  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [390, 844, 'dark', '390-dark'], [1366, 900, 'light', 'desktop']]) {
+  // Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר
+  for (const [w, h, scheme, tag] of [[390, 844, 'light', '390-light'], [1366, 900, 'light', 'desktop']]) {
     i++;
     // שרת חדש לכל תצורה — כל אחת מתחילה **לפני** הסנכרון הראשון
     const TOKEN = randomBytes(32).toString('base64url'), H = { Authorization: `Bearer ${TOKEN}` };
@@ -103,5 +104,5 @@ try {
     } finally { await ctx.close(); srv.kill(); await new Promise(r => srv.once('exit', r)); }
   }
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log(`✓ app-coverage-first-sync: H10·R4 — לפני הסנכרון הראשון אין קופסה; אחריו (בלי רענון דף) 📇 בבית ובהגדרות זהה לשרת + רמז + קישור; אחרי ייבוא הבית מתעדכן; ${i} תצורות (390 בהיר+כהה, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
+  console.log(`✓ app-coverage-first-sync: H10·R4 — לפני הסנכרון הראשון אין קופסה; אחריו (בלי רענון דף) 📇 בבית ובהגדרות זהה לשרת + רמז + קישור; אחרי ייבוא הבית מתעדכן; ${i} תצורות (390 בהיר, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
 } finally { await b.close(); }

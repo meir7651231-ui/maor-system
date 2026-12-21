@@ -1,7 +1,7 @@
 // גבי עיצוב 20.12 — מחקר H10 (R1/R2/R3/R7) במסך «חיבור חשבוניות» בהרשמה. מול שרת DEMO=1 אמיתי, בלי יירוט:
 //  ממלאים את שלב 1 ⇒ שלב 2: בלי «בשלב הבא תדביק» · «אחרי ההרשמה, בהגדרות» · מדריך 3 צעדים מתקפל (סגור ⇒ פתוח,
 //  «מוצג פעם אחת בלבד») · מסלול CSV («חיובים פתוחים») · שורת ההגנות (08:00–20:00, 24 שעות) · הערת המסלול של מאיר.
-//  390 בהיר+כהה: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, 0 שגיאות. אפס יציאות (ההרשמה בבטא היא דמו).
+//  390 בהיר: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, 0 שגיאות. אפס יציאות (ההרשמה בבטא היא דמו).
 // הרצה: node e2e/signup-connect.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -31,7 +31,7 @@ const check390 = async (p, tag) => {
   ok(!fails.length, `${tag}: ניגודיות < AA: ` + JSON.stringify(fails.slice(0, 3)));
 };
 try {
-  for (const scheme of ['light', 'dark']) {
+  for (const scheme of ['light'])   /* Grok 21.12 (QA c72b7dc5): ל-/app אין מצב כהה (MVP בהיר-בלבד) ⇒ /app רק בבהיר; ב-/ui הכהה אמיתי ונשאר */ {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
     const p = await ctx.newPage();
     p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -69,5 +69,5 @@ try {
   }
   ok(await ob() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ signup-connect: H10 R1/R2/R3/R7 במסך החיבור — בלי «בשלב הבא», מדריך 3 צעדים מתקפל, מסלול CSV, שורת ההגנות, הערת המסלול נשמרה; 390 בהיר+כהה, AA, ≥44px, אפס יציאות, 0 שגיאות');
+  console.log('✓ signup-connect: H10 R1/R2/R3/R7 במסך החיבור — בלי «בשלב הבא», מדריך 3 צעדים מתקפל, מסלול CSV, שורת ההגנות, הערת המסלול נשמרה; 390 בהיר, AA, ≥44px, אפס יציאות, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }
