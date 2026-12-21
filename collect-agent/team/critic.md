@@ -15,6 +15,10 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 739 · 19.12.2026 (לולאה)
+אין תיקוני מנוע חדשים (735–738 פתוחים). סריקות שעברו: מטבע-חוץ («I paid $300», «שילמתי 300 יורו») ⇒ paid_foreign_currency; צד-שלישי משלם («בעלי שילם», «the insurance paid») ⇒ PAID_CLAIM — תקין.
+**ממצא FFFFFFFFFFFFFFFFFFF 🔴:** בקשת חלון-זמן חיובית — «תשלחו רק אחרי 18:00», «תשלחו לי רק בערב», «לא בבוקר בבקשה», «only on weekends please» ⇒ stop=NONE (end-to-end בלי השהיה), בניגוד להכרעת 798; הצורה השלילית («אל תשלחו לי בשבת») וגם «only text me in the evening» ⇒ PAUSE. 5 xfail(strict) + 10 בקרות; `--runxfail` ⇒ 5 failed.
+
 # סבב 738 · 19.12.2026 (לולאה)
 אין תיקוני מנוע חדשים (735–737 פתוחים). איומים משפטיים: «I'll sue you», «אני אתבע אתכם», «see you in small claims court», «I'll report you to the police», «אני אתלונן במועצה לצרכנות» ⇒ LEGAL — תקין. שוליים (לא משפטי — אולי כרטיס): «I'll leave a bad review», «אני אכתוב עליכם ביקורת», «I'll post about you on facebook» ⇒ UNKNOWN.
 **ממצא EEEEEEEEEEEEEEEEEEE 🟠:** «I'm going to report you to the consumer council», «I'm reporting you to the consumer protection authority», «I'll complain to the Israel Consumer Council» ⇒ UNKNOWN (בלי השהיה), בעוד «I'm filing a complaint with the consumer council» והמקבילות העבריות ⇒ LEGAL. 4 xfail(strict) + 9 בקרות; `--runxfail` ⇒ 4 failed.
@@ -6712,6 +6716,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 736 · 19.12.2026 (לולאה):** b9f81a0c סגר 730–734 (735 פתוח); ממצא CCCCCCCCCCCCCCCCCCC 🔴 (רגרסיה מ-732) — «John died last week, so I'll be late» ⇒ החייבת deceased.
 - **סבב 737 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא DDDDDDDDDDDDDDDDDDD 🟠 — «my new number is 052-…» / «המייל שלי dana@ex.com» ⇒ UNKNOWN בלי detail_correction.
 - **סבב 738 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא EEEEEEEEEEEEEEEEEEE 🟠 — «I'm going to report you to the consumer council» ⇒ UNKNOWN בלי השהיה.
+- **סבב 739 · 19.12.2026 (לולאה):** אין תיקונים חדשים; ממצא FFFFFFFFFFFFFFFFFFF 🔴 — «תשלחו רק אחרי 18:00» / «לא בבוקר בבקשה» ⇒ בלי השהיה (נגד 798).
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
