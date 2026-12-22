@@ -9713,6 +9713,17 @@ _KIN_SELF_728 = (r"(?<![\w])(?:אני|כאנ|פה|מדבר\w*|כותב\w*)\s+(?:
                  r"|\b(?:i'?m|i\s+am|this\s+is|it'?s)\s+(?:[a-z]+'s|her|his|their)\s+(?:son|daughter|husband|wife|brother|sister|mother|mom|father|dad"
                  r"|partner|grandson|granddaughter|niece|nephew)\b"
                  r"|\b(?:her|his|[a-z]+'s)\s+(?:son|daughter|husband|wife|brother|sister|mother|mom|father|dad|partner)\s+here\b")
+def _not_debtor_named_762(t: str, ctx: Context) -> bool:
+    """משפט 22.12 §2 G-1: «זו לא דנה» / «this isn't Dana» — העונה מכחיש/ה שהוא/היא החייב/ת בשמו/ה הפרטי, בלי «אני»
+    (שם — WRONG_PERSON). צד שלישי ⇒ אותו דין כמו קרוב/ה מזדהה."""
+    first = normalize((ctx.customer_name or "").split()[0]) if (ctx.customer_name or "").split() else ""
+    if len(first) < 2:
+        return False
+    f = re.escape(first)
+    return bool(_s(r"(?<![\w])(?:זו|זה|זאת|פה|כאנ)\s+לא\s+(?:ה)?" + f + r"(?![\w])", t)
+                or re.search(r"\b(?:this|it)\s+(?:is\s*n'?t|is\s+not|'?s\s+not)\s+" + f + r"\b", t))
+
+
 # מבקר 762: קרוב/ה עונה ומזדהה גם בלי הבטחה — «זו לא דנה, זו אמא שלה», «זה הבעל של דנה», «אני אחותה של דנה»
 _KIN_SELF_762 = (_KIN_SELF_728
                  + r"|(?<![\w])(?:זו|זה|זאת|כאנ|פה|מדבר|מדברת|כותב|כותבת)\s+(?:ה)?" + _KIN_REL_728 + r"\s+(?:של|שלה|שלו)(?![\w])"
@@ -9824,7 +9835,7 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                                    f"זו לא הבטחה של הלקוח/ה עצמו/ה. " + ("ההודעה:" + _rel[1] if len(_rel) > 1 else "")),
                     owner_actions=d.owner_actions + ("לאמת את ההבטחה מול הלקוח/ה עצמו/ה לפני שרושמים מועד",))
     if t and "kin_relayed_promise" not in d.tags and CRISIS_TAG not in d.tags and d.intent != Intent.WRONG_PERSON \
-            and _s(_KIN_SELF_762, t):
+            and (_s(_KIN_SELF_762, t) or _not_debtor_named_762(t, ctx)):
         # מבקר 762 (הוראת ראש-הצוות 22.12): קרוב/ה עונה במספר («זו לא דנה, זו אמא שלה») — לא החייב/ת. אפס גילוי חוב לצד
         # שלישי: שום תשובה אוטומטית (גם לא «איך משלמים» / «כמה»), התזכורות מושהות מיד (לא PERMANENT — ייתכן שזה
         # מספר משותף של המשפחה; המספר לא נחסם), כרטיס לבעל העסק לברר את המספר הנכון.
@@ -11999,7 +12010,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             actions.append("לבדוק סטטוס הליך (נאמן/צו) לפני כל פנייה נוספת")
             state = State.AWAITING_OWNER
         elif "sensitive" in tags:
-            reply = (f"{hi}מצטערים לשמוע, ומאחלים שיהיה רק טוב. עצרנו את התזכורות לתקופה הקרובה, "
+            # משפט 22.12 §2 G-2: פטירה ⇒ הנוסח לא פונה לנפטר/ה בשמו/ה (הכותב/ת הוא/היא בן/בת המשפחה)
+            reply = (f"{'' if 'deceased' in tags else hi}מצטערים לשמוע, ומאחלים שיהיה רק טוב. עצרנו את התזכורות לתקופה הקרובה, "
                      f"ונחזור אליכם אישית כשיהיה מתאים.{sig}")
             summary = (f"{name} שיתף/ה במצב רגיש (מחלה/אבל). התזכורות הושהו ולא יתחדשו לבד — "
                        f"רק כשתחדש/י אותן. מוצע לבדוק שוב סביב {_he_date(ctx.today + timedelta(days=30), ctx.today)}.")

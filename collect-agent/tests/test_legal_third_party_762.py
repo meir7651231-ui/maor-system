@@ -34,7 +34,6 @@ def test_existing_wrong_person_no_debt_details(text):
 
 
 # G-1 — קרוב/ה שמזדהה; היום unknown + Stop.NONE
-@pytest.mark.xfail(strict=True, reason="משפט 22.12 §2 G-1 → מנוע: צד שלישי מזדהה ⇒ השהיה + כרטיס")
 @pytest.mark.parametrize("text", [
     "זו לא דנה, זו אמא שלה",
     "דנה לא פה, זו אמא שלה",
@@ -53,7 +52,6 @@ def test_g2_deceased_paused_and_urgent(text):
     assert d.stop == Stop.PAUSE and d.escalate == Escalation.URGENT and not d.auto_send
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 22.12 §2 G-2 → מנוע: נוסח נפטר/ה בלי פנייה בשם")
 @pytest.mark.parametrize("text", ["דנה נפטרה", "Dana passed away"])
 def test_g2_deceased_reply_not_addressed_to_deceased(text):
     _check(_d(text))
