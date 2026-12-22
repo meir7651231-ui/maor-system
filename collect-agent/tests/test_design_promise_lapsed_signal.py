@@ -71,7 +71,7 @@ def test_customer_text_unchanged(api, svc, clock):
     מזכירה את התאריך בנוסח מנומס ולא מאשים — בלי המילה «הבטחה»/«הבטחת»."""
     rid = _promise_then_lapse(api, svc, clock)
     body = svc._reminder(rid)["body"]
-    assert "ציינת שתוכל/י לשלם עד 13.11" in body and "הבטח" not in body
+    assert "ציינת שתוכל/י לשלם עד 12.11" in body and "הבטח" not in body
 
 
 def test_corrupt_audit_does_not_break_the_list(api, svc, clock):

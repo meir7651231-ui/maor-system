@@ -87,7 +87,7 @@ def test_in_template_version(monkeypatch):
 def test_first_reminder_after_lapse_uses_wording_email_too(api, svc, clock):
     rid = _promise_then_lapse(api, svc, clock)
     r = svc._reminder(rid)
-    assert "ציינת שתוכל/י לשלם עד 13.11 — רק מוודאים שהכול בסדר" in r["body"]
+    assert "ציינת שתוכל/י לשלם עד 12.11 — רק מוודאים שהכול בסדר" in r["body"]
     assert r["step"] in (0, 1)
 
 

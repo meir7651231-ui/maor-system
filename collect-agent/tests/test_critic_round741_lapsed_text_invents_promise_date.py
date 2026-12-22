@@ -36,7 +36,6 @@ def _after_lapse(api, svc, clock, text):
     return svc._reminder(mine[0])["body"]
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHHHHH: הבטחה בלי תאריך ⇒ «ציינת שתוכל/י לשלם עד 11.11»")
 @pytest.mark.parametrize("text", UNDATED)
 def test_undated_promise_not_told_invented_date(api, svc, clock, text):
     body = _after_lapse(api, svc, clock, text)

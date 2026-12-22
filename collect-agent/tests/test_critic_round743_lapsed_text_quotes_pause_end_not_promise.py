@@ -39,14 +39,12 @@ def _after_lapse(api, svc, clock, text):
     return svc._reminder(mine[0])["body"]
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJ: «אשלם ביום חמישי» (12.11) ⇒ «ציינת שתוכל/י לשלם עד 13.11»")
 @pytest.mark.parametrize("text,said", DATED)
 def test_lapsed_text_quotes_the_date_the_customer_gave(api, svc, clock, text, said):
     body = _after_lapse(api, svc, clock, text)
     assert f"ציינת שתוכל/י לשלם עד {said} " in body, body
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJ: הבטחה ל-30.11 ⇒ «ציינת שתוכל/י לשלם עד 23.11»")
 @pytest.mark.parametrize("text", OVER_LIMIT)
 def test_over_limit_promise_not_told_capped_date(api, svc, clock, text):
     body = _after_lapse(api, svc, clock, text)
