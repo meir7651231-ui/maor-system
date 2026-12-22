@@ -2217,6 +2217,15 @@ _extend(Intent.DISPUTE,
         r"\b(?:you\s+|they\s+)?(?:charged|billed)\s+(?:me|us)\s+(?:for\s+)?" + _NUMV + r"\s+(?:not|instead\s+of)\s+\d")
 
 # ═══ critic סבב 133: מחלוקות יומיומיות — שירות/מוצר לא סופק, באיחור/חלקי, ביטול שכבר בוקש, מחיר שלא הוסכם ═══
+# מנהל 938 · QA38-725: מה שאינו «תוצר שלא סופק» — מסמכי-תשלום / הודעות (בקשת עותק) וכסף / משכורת (קושי לשלם).
+_NOT_DELIVERABLE_HE_938 = (r"(?:חשבונית|חשבוניות|חשבונ|קבלה|קבלות|קישור|לינק|הודעה|הודעות|מייל|אימייל|תזכורת|תזכורות|פרטימ|כספ|תשלומ"
+                           r"|העברה|החזר|זיכוי|צ'?ק|קוד|סיסמה|משכורת|שכר|קצבה|מענק|הלוואה|מכתב|סמס|מסרונ|דרישה|תור|זמנ|אישור|פירוט"
+                           r"|מסמכ|מסמכימ|תלוש|פיצויימ|פנסיה|מילואימ|הצעה|הצעת|תשובה|הסבר|שיחה|טלפונ|עדכונ|מסר|יומ|רגע|מועד|הנחה|הטבה|מבצע|פטור|אחוזימ|הזדמנות|מורה|מדריכ|מדריכה|מטפלת|טכנאי)")
+_NOT_DELIVERABLE_EN_938 = (r"(?:(?:new|correct|updated|final|payment|bank|wire|account|tax|text|monthly)\s+)?(?:invoice|receipt|link|bill"
+                           r"|statement|quote|estimate|message|email|e-mail|text|sms|reminder|notice|letter|details|info|information"
+                           r"|payment|money|refund|transfer|check|cheque|code|password|number|copy|pdf|confirmation|breakdown|salary"
+                           r"|paycheck|paycheque|wages?|pension|loan|grant|benefits?|funds|deposit|time|day|date|turn|discount|credit|rebate"
+                           r"|teacher|instructor|coach|tutor|guide|kids?|child|children|son|daughter)s?")
 _C133_DISPUTE = _rx(
         r"לא\s+קיבלתי\s+(?:את\s+)?(?:ה)?(?:הזמנה|מוצר|משלוח|חבילה|שירות|סחורה|פריט|ציוד)(?![\w])",
         r"(?:ה)?(?:מוצר|הזמנה|משלוח|חבילה|סחורה|פריט|ציוד)\s+(?:עדיינ\s+|בכלל\s+|עוד\s+)?לא\s+"
@@ -2252,6 +2261,24 @@ _C133_DISPUTE = _rx(
         r"(?<![\w])ה(?!(?:חשבונית|קבלה|קישור|לינק|הודעה|הודעות|מייל|תזכורת|פרטימ|כספ|תשלומ|העברה|החזר|צ'?ק|קוד|סיסמה)(?![\w]))[א-ת]{2,}"
         r"(?:\s+ה?[א-ת]{2,})?\s+(?:(?:אף\s+פעמ|מעולמ|עדיינ|עוד)\s+)?לא\s+(?:נשלח|נשלחה|נשלחו|סופק|סופקה|סופקו|נמסר|נמסרה|נמסרו"
         r"|הותקנ|הותקנה|הותקנו|הושלמ|הושלמה|הושלמו)(?![\w])",
+        # מנהל 938 · QA38-725 (הכללה מבנית): אותה טענה מהכיוון של הלקוח/ה — «הסרטון מהאירוע עוד לא הגיע אליי»,
+        # «עדיין לא קיבלתי את התוכניות שהזמנתי», «you never sent me the report», «the furniture never arrived». כל תוצר,
+        # חוץ ממסמכי-תשלום / הודעות (בקשת עותק) וכסף / משכורת (קושי לשלם, לא מחלוקת). בעברית «לא הגיע» דורש «אליי / אלינו»
+        # («התור שלי עוד לא הגיע», «הזמן לא הגיע» אינם אספקה).
+        r"(?<![\w])ה(?!" + _NOT_DELIVERABLE_HE_938 + r"(?![\w]))[א-ת]{2,}(?:\s+(?!לא(?![\w]))[א-ת]{2,}){0,3}?\s+"
+        r"(?:(?:אף\s+פעמ|מעולמ|עדיינ|עוד|בכלל)\s+)?לא\s+(?:הגיע|הגיעה|הגיעו)\s+(?:אליי|אלי|אלינו|לידיי|לידינו)(?![\w])",
+        r"(?<![\w])לא\s+(?:קיבלתי|קיבלנו)\s+(?:(?:עדיינ|עוד|בכלל|אף\s+פעמ|מעולמ)\s+)?את\s+ה(?!" + _NOT_DELIVERABLE_HE_938
+        + r"(?![\w]))[א-ת]{2,}(?![\w])",
+        r"(?:ה)?(?:מוצר|הזמנה|משלוח|חבילה|סחורה|פריט|ציוד)\s+(?:אף\s+פעמ|מעולמ)\s+לא\s+(?:הגיע|הגיעה|סופק|סופקה|נמסר|נמסרה)(?![\w])",
+        r"\byou\s+(?:guys\s+)?(?:did\s*n'?t|didnt|did\s+not|never|have\s*n'?t|haven'?t|havent|have\s+not|still\s+have\s*n'?t"
+        r"|have\s+never)\s+(?:yet\s+|even\s+|actually\s+)?(?:send|sent|ship|shipped|give|gave|given|provide|provided|supply|supplied"
+        r"|upload|uploaded|hand(?:ed)?\s+over|mail|mailed|bring|brought)\s+(?:(?:me|us)\s+|over\s+)?(?:the|my|our|any|those|these)\s+"
+        r"(?!" + _NOT_DELIVERABLE_EN_938 + r"\b)[a-z]+",
+        r"\b(?:the|my|our)\s+(?!" + _NOT_DELIVERABLE_EN_938 + r"\b)[a-z]+(?:\s+[a-z]+)?"
+        r"(?<!transfer)(?<!refund)(?<!payment)(?<!salary)(?<!invoice)(?<!money)(?<!check)(?<!receipt)(?<!link)(?<!email)(?<!message)"
+        r"\s+(?:never|still\s+has\s*n'?t|still\s+have\s*n'?t|has\s*n'?t|hasnt|have\s*n'?t|havent|did\s*n'?t|didnt|did\s+not"
+        r"|has\s+not|have\s+not|has\s+never|have\s+never)\s+(?:yet\s+|even\s+|actually\s+)?(?:arrived?|came|come|got\s+here"
+        r"|been\s+delivered)\b",
         r"\b(?:technician|tech|plumber|electrician|contractor|worker|cleaner|installer)\s+(?:never|did\s*n'?t|didnt)\s+"
         r"(?:show(?:ed)?\s+up|come|came|arrive|turn(?:ed)?\s+up)\b",
         r"\b(?:they|he|she|you|and)\s+(?:did\s*n'?t|didnt|did\s+not|never)\s+finish(?:ed)?\b(?!\s+yet)", r"\b(?:only\s+)?half[\s-]+done\b",
