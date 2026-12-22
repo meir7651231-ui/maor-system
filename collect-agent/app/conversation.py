@@ -972,8 +972,15 @@ _EN_FUT_XFER = re.compile(
     r"(?:\s+(?:done|through|sent|made))?"
     r"|\b" + _EN_FUT_AUX + r"have\s+(?:it|the\s+(?:money|payment|amount|balance))\s+(?:transferred|wired|sent|paid|deposited)\b", re.I)
 # «when I get paid» / «once we're paid» / «I get paid on the 10th» — המשכורת של הלקוח, לא תשלום לעסק
-_EN_GET_PAID = re.compile(r"\b(?:i|we)\s+(?:get|gets|got|am|'m|are|'re|will\s+be|'ll\s+be)\s+paid\b"
-                          r"|\b(?:get|gets|getting|be|being)\s+paid\b", re.I)
+# מנהל 936 (מבקר 758 YYYYYYYYYYYYYYYYYYY 🟠): «got paid» בלי נושא («just got paid», «got paid, sending it now», «sorry, got
+# paid late») ועם תואר («I just got paid», «we finally got paid») = קיבלתי משכורת — לא «שילמתי». נושא מפורש שאינו
+# הלקוח («you / it / the invoice got paid», «already got paid») נשאר טענת תשלום: לכן בלי נושא רק בראש משפט / פסוקית
+# או אחרי מילת פתיחה, ולא אחרי שם-עצם.
+_GOT_PAID_ADV_936 = r"(?:(?:just|finally|only|literally|actually|now|still)\s+){0,2}"
+_EN_GET_PAID = re.compile(r"\b(?:i|we)\s+" + _GOT_PAID_ADV_936 + r"(?:get|gets|got|am|'m|are|'re|will\s+be|'ll\s+be)\s+paid\b"
+                          r"|\b(?:get|gets|getting|be|being)\s+paid\b"
+                          r"|(?:^|[.,;:!?\n\-–—]\s*|\b(?:ok|okay|hey|hi|hello|yes|yeah|yep|sorry|and|but|so|well)\s*,?\s+)"
+                          r"(?:(?:just|finally|only|literally|actually)\s+){0,2}got\s+paid\b", re.I)
 
 
 # מנהל 303 («הבא» AI מ-302): «when I get paid» לבד ⇒ היה UNKNOWN (כרטיס לבעלים), גם במצב AWAITING_DATE,
@@ -7456,6 +7463,37 @@ _DISCOUNT_ASK_593 = (r"(?<![\w])(?:אמ|רק\s+אמ|בתנאי\s+ש)\s*(?:\w+\s+
                      r"|\b(?:reduce|lower|cut)\s+(?:it|the\s+(?:amount|bill|debt|price|balance))\b")
 
 
+# מנהל 936 (מבקר 757 XXXXXXXXXXXXXXXXXXX 🟠): הצעת-פשרה — סכום **נמוך מהיתרה** + ניסוח סגירה, בלי «תוותרו» / «discount»:
+# «אשלם 1000 ונסגור», «בואו נסגור על 1000», «אני מוכנה לשלם 1000 בסך הכל», «תסכימו ל-1000?», «1000 וזהו»,
+# «let's settle for 1000», «I can only pay 1000 total», «would you accept 1000?». הייתה הבטחה בלי תאריך (הסכום נעלם,
+# כאילו ישולם הכול) או «לא זיהיתי» בלי השהיה. פשרה = הכרעת בעל העסק ⇒ אותו טיפול כמו 593 (כרטיס + השהיה, בלי אישור).
+# סכום שווה ליתרה או גבוה ממנה אינו פשרה («אשלם 1200 ונסגור» נשאר הבטחה); מטבעות מעורבים ⇒ לא מופעל.
+_SETTLE_N_936 = r"(?:₪\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*(?:₪|שח|ש\"ח|ש״ח|שקל|שקלימ|nis|ils|shekels?))?"
+_SETTLE_OFFER_936_RX = _c(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|משלמ|משלמת|משלמימ)\s+(?:לכמ\s+|לכ\s+)?" + _SETTLE_N_936
+    + r"\s*,?\s+ו(?:נסגור|נגמור|סגרנו|גמרנו|נסיימ|סיימנו|זהו)(?![\w])"
+    r"|(?<![\w])(?:בואו|בוא|בואי)\s+(?:נסגור|נגמור|נסכמ|נסיימ)\s+(?:את\s+זה\s+|את\s+העניינ\s+)?(?:על|ב)-?\s*" + _SETTLE_N_936
+    + r"|(?<![\w])(?:מוכנ|מוכנה|מוכנימ|יכול|יכולה|יכולימ)\s+לשלמ\s+(?:רק\s+)?" + _SETTLE_N_936
+    + r"\s*,?\s+(?:בסכ\s+הכו?ל|סה\"?כ|סה״כ|וזהו|ולא\s+יותר|וזה\s+הכו?ל)(?![\w])"
+    r"|(?<![\w])(?:תסכימו|תסכימ|תסכימי|מסכימימ|תקבלו|תסגרו)\s+(?:ל-?\s*|על\s+|ב-?\s*)" + _SETTLE_N_936
+    + r"|^\W*" + _SETTLE_N_936 + r"\s*,?\s+וזהו(?![\w])"
+    r"|\bsettle\s+(?:this\s+|it\s+|up\s+|the\s+\w+\s+)?(?:for|at|on)\s+" + _SETTLE_N_936
+    + r"|\b(?:can|could)\s+only\s+(?:pay|afford|do|manage)\s+" + _SETTLE_N_936
+    + r"\s*,?\s+(?:total|in\s+total|all\s+in|all\s+together|altogether|max|tops|and\s+that'?s\s+(?:it|all))\b"
+    r"|\b(?:would|will|could|can)\s+(?:you|u)\s+(?:accept|take|settle\s+for|agree\s+to)\s+" + _SETTLE_N_936)
+
+
+def _settlement_offer_936(t: str, total_agorot: int) -> bool:
+    """הצעת-פשרה: ניסוח סגירה + סכום חיובי שנמוך מהיתרה."""
+    if not total_agorot:
+        return False
+    m = _SETTLE_OFFER_936_RX.search(t)
+    if not m:
+        return False
+    n = re.search(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?", m.group(0))
+    return bool(n) and 0 < _amount_to_agorot_714(n.group(0)) < total_agorot
+
+
 # מבקר 594: בקשה לפנות לצד שלישי (פועל פנייה + מספר טלפון), עם משלם אחר או כינוי גוף שלישי
 _REDIRECT_VERB_594 = (r"(?<![\w])(?:תפנו|תפנה|תפני|פנו|תתקשרו|תתקשר|תתקשרי|התקשרו|תכתבו|תכתוב|תכתבי|כתבו|תשלחו|שלחו|"
                       r"תדברו|דברו|צרו\s+קשר|תיצרו\s+קשר)(?![\w])"
@@ -12037,7 +12075,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מבקר 593 · PPPPPPPPPPPPP: הבטחה **מותנית בהנחה** («אם תורידו ל-1000 אשלם מחר», «I'll pay today if you give me a
     # discount») הייתה promise רגיל: «רשמנו שהתשלום צפוי…» (כאילו התנאי התקבל), בלי כרטיס. הנחה = הכרעת בעל העסק ⇒
     # לא מאשרים מועד ולא מתחייבים להנחה; כרטיס עם הבקשה, השהיה עד הכרעה.
-    if primary == Intent.PROMISE and _s(_DISCOUNT_ASK_593, t):
+    _settle_936 = (primary in (Intent.PROMISE, Intent.UNKNOWN) and len(allset - {Intent.PROMISE, Intent.UNKNOWN}) == 0
+                   and esc != Escalation.URGENT and ctx.state != State.OPTED_OUT
+                   and (primary == Intent.PROMISE or stop == Stop.NONE)
+                   and not ctx.mixed_currency and _settlement_offer_936(t, ctx.total_agorot))
+    if _settle_936:
+        primary = Intent.PROMISE
+        actions[:] = []
+    if (primary == Intent.PROMISE and _s(_DISCOUNT_ASK_593, t)) or _settle_936:
         reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
                  f"ונחזור אליכם עם תשובה.{sig}")
         bump(Escalation.NORMAL, Stop.PAUSE)
@@ -12047,6 +12092,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         tags.append("conditional_discount")
         summary = f"{name} מוכן/ה לשלם בתנאי של הנחה/ויתור: \"{_clip(t)}\". לא אישרתי מועד ולא הנחה — מה עונים?"
         actions.append("להחליט על ההנחה המבוקשת: לאשר / לסרב / להציע פריסה")
+        if _settle_936:
+            summary = (f"{name} מציע/ה לסגור את החוב בסכום נמוך מהיתרה ({ctx.total_text()}): \"{_clip(t)}\". "
+                       f"לא אישרתי מועד ולא פשרה — מה עונים?")
+            actions[:] = ["להחליט על הצעת הפשרה: לאשר / לסרב / להציע פריסה"]
 
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה

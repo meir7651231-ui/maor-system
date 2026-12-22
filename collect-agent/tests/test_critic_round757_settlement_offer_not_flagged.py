@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXXX: «אשלם 1000 ונסגור» ⇒ הבטחה בלי תאריך")
 @pytest.mark.parametrize("text", SETTLE)
 def test_settlement_offer_flagged(text):
     d = _d(text)

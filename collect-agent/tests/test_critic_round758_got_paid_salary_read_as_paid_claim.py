@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYYYYY: «just got paid» ⇒ PAID_CLAIM «טוען/ת ששילם/ה 1,200 ₪»")
 @pytest.mark.parametrize("text", GOT_PAID)
 def test_got_paid_salary_not_paid_claim(text):
     d = _d(text)
