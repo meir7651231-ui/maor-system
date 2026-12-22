@@ -39,7 +39,6 @@ def _after_lapse(api, svc, clock, texts):
     return svc._reminder(mine[0])["body"]
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSSSS: «אשלם ביום שלישי» ⇒ «אשלם כשאוכל» ⇒ «עד 10.11»")
 @pytest.mark.parametrize("texts", RETRACTED)
 def test_retracted_date_not_quoted(api, svc, clock, texts):
     body = _after_lapse(api, svc, clock, texts)
