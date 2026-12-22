@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lapsedDay, lapsedChip, lapsedNote, LAPSED_CHIP_TPL, LAPSED_NOTE_TPL } from '../src/lib/promiseLapsed.ts';
+import { lapsedDay, lapsedChip, lapsedNote, LAPSED_CHIP_TPL, LAPSED_NOTE_TPL, LAPSED_NOTE_FINAL_TPL } from '../src/lib/promiseLapsed.ts';
 import { fromDashboard } from '../src/api.ts';
 import { noticesData } from '../scripts/sync-ui-notices.ts';
 
@@ -17,12 +17,24 @@ test('תאריך ISO ⇒ יום.חודש בלי אפסים מובילים; קל�
   assert.equal(lapsedNote('garbage'), null);
 });
 
-test('הצ׳יפ וההערה: התאריך, «עבר בלי תשלום», והבהרה שהתזכורת ללקוח רגילה', () => {
+// Grok 22.12: המנוע (18858748) מזכיר ללקוח בנימוס את המועד בשלבי ידידותית/פריסה; באחרונה — לא. ההערה לבעלים
+// אמרה «תזכורת רגילה ולא מזכירה את ההבטחה» — שקר מאז. עכשיו לפי השלב.
+test('הצ׳יפ וההערה: התאריך, «עבר בלי תשלום», ומה התזכורת ללקוח אומרת — לפי השלב', () => {
   assert.equal(lapsedChip('2026-11-13'), '💔 הבטיח/ה לשלם עד 13.11 — עבר בלי תשלום');
   const n = lapsedNote('2026-11-13')!;
   assert.match(n, /עד 13\.11/);
   assert.match(n, /המועד עבר בלי תשלום/);
-  assert.match(n, /תזכורת רגילה ולא מזכירה את ההבטחה/);
+  assert.match(n, /מזכירה בנימוס את המועד/);
+  assert.doesNotMatch(n, /רגילה|לא מזכירה/);
+  for (const s of ['friendly', 'plan_offer', undefined]) assert.equal(lapsedNote('2026-11-13', s), n);
+  const f = lapsedNote('2026-11-13', 'final')!;
+  assert.match(f, /עד 13\.11/);
+  assert.match(f, /התזכורת האחרונה, והיא לא מזכירה את ההבטחה/);
+});
+
+test('ההערה תואמת את המנוע: השלבים שבהם הנוסח מוחלף = PROMISE_LAPSED_STEPS', () => {
+  const tpl = src('../../app/templates.py');
+  assert.match(tpl, /PROMISE_LAPSED_STEPS = \("friendly", "plan_offer"\)/, 'המנוע שינה שלבים — לעדכן את lapsedNote');
 });
 
 test('fromDashboard מעביר promise_lapsed ל-PendingRef — רק כשקיים', () => {
@@ -36,7 +48,7 @@ test('fromDashboard מעביר promise_lapsed ל-PendingRef — רק כשקיי�
 });
 
 test('/ui מקבל את אותן תבניות (sync-ui-notices ⇒ NT.lapsed) וה-HTML מסונכרן', () => {
-  assert.deepEqual(noticesData().lapsed, { chip: LAPSED_CHIP_TPL, note: LAPSED_NOTE_TPL });
+  assert.deepEqual(noticesData().lapsed, { chip: LAPSED_CHIP_TPL, note: LAPSED_NOTE_TPL, noteFinal: LAPSED_NOTE_FINAL_TPL });
   const ui = src('../../app/ui.html');
   assert.ok(ui.includes(JSON.stringify(LAPSED_CHIP_TPL)), 'הריצו scripts/sync-ui-notices.ts');
   assert.match(ui, /lapsedTxt\(r,"chip"\)/);
@@ -48,6 +60,7 @@ test('מקור: התור והתצוגה המקדימה ב-/app/ מציגים מ�
   assert.match(dash, /data-testid="queue-promise-lapsed"/);
   assert.match(dash, /lapsedChip\(pendingOf\(i\.id\)\?\.promiseLapsed\)/);
   assert.match(mp, /data-testid="mp-promise-lapsed"/);
-  assert.match(mp, /lapsedNote\(pending\?\.promiseLapsed\)/);
+  assert.match(mp, /lapsedNote\(pending\?\.promiseLapsed, step\)/);
+  assert.match(src('../../app/ui.html'), /p\.template_key==="final"\?"noteFinal":"note"/);
   for (const s of [dash, mp]) assert.doesNotMatch(s, /עבר בלי תשלום/, 'הנוסח רק ב-promiseLapsed.ts');
 });

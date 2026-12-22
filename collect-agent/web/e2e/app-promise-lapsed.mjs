@@ -102,7 +102,7 @@ try {
     const note = p.getByTestId('mp-promise-lapsed');
     await note.waitFor();
     const nt = await note.textContent();
-    ok(nt.includes('עד 13.11') && nt.includes('תזכורת רגילה ולא מזכירה את ההבטחה'), `${tag}: נוסח ההערה: ${nt}`);
+    ok(nt.includes('עד 13.11') && nt.includes('מזכירה בנימוס את המועד שציין/ה'), `${tag}: נוסח ההערה: ${nt}`);
     await p.waitForFunction(() => !document.querySelector('[role="dialog"][aria-busy="true"]'));
     await check(p, `${tag} תצוגה`, w === 390);
     if (out) await p.getByRole('dialog').screenshot({ path: `${out}/design-promise-lapsed-preview-${tag}.png` });
@@ -123,7 +123,7 @@ try {
     ok((await lap.textContent()).includes('💔 הבטיח/ה לשלם עד 13.11 — עבר בלי תשלום'), '/ui: נוסח: ' + await lap.textContent());
     await p.locator(`#list .item[data-id="${rid}"]`).click();
     await p.locator('#lapsedNote').waitFor();
-    ok((await p.locator('#lapsedNote').textContent()).includes('תזכורת רגילה ולא מזכירה את ההבטחה'), '/ui: הערת התצוגה');
+    ok((await p.locator('#lapsedNote').textContent()).includes('מזכירה בנימוס את המועד שציין/ה'), '/ui: הערת התצוגה');
     const { fails } = await scan(p);
     ok(!fails.length, '/ui: ניגודיות < AA: ' + JSON.stringify(fails.slice(0, 3)));
     if (out) await p.locator('#lapsedNote').screenshot({ path: `${out}/design-promise-lapsed-ui.png` });

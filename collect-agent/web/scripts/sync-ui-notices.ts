@@ -6,7 +6,7 @@ import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, UI_DECIDE_IN_APP,
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES } from '../src/lib/cardTags.ts';
 import { INVALID_INPUT, VALIDATION_FIELD_HE } from '../src/lib/failure.ts';
-import { LAPSED_CHIP_TPL, LAPSED_NOTE_TPL } from '../src/lib/promiseLapsed.ts';
+import { LAPSED_CHIP_TPL, LAPSED_NOTE_TPL, LAPSED_NOTE_FINAL_TPL } from '../src/lib/promiseLapsed.ts';
 
 export const BEGIN = '/*NOTICES:BEGIN*/';
 export const END = '/*NOTICES:END*/';
@@ -17,7 +17,7 @@ export function noticesData() {
     // גבי עיצוב 15.12 (מנהל 785): הסבר שדה-שדה ל-422 של בדיקת הקלט — אותה טבלה כמו validationText ב-/app/
     validation: { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT },
     // גבייה עיצוב (מבקר 333): הבטחה שעבר מועדה בלי תשלום — אותו נוסח כמו /app/ (promiseLapsed.ts)
-    lapsed: { chip: LAPSED_CHIP_TPL, note: LAPSED_NOTE_TPL } };
+    lapsed: { chip: LAPSED_CHIP_TPL, note: LAPSED_NOTE_TPL, noteFinal: LAPSED_NOTE_FINAL_TPL } };
 }
 export const block = () => `${BEGIN}\n// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית\nconst NT=${JSON.stringify(noticesData())};\n${END}`;
 
