@@ -370,6 +370,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] QQQQQQQQQQQQQQQQQQQ (מבקר 750, 🟠): שירות צבאי שאינו «מילואים» — «אני בצבא», «אני חייל בסדיר», «I'm in the army», «I'm deployed», «I'm in miluim» ⇒ UNKNOWN+Stop.NONE; עם «אשלם כשאשתחרר» ⇒ PROMISE+3 ימים; מילואים ⇒ reservist+השהיה עד 8.12. `tests/test_critic_round750_army_service_not_reservist_protected.py` (7 xfail + 4 בקרות).
 - [ ] PPPPPPPPPPPPPPPPPPP (מבקר 749, 🟠): משלם-צד-שלישי בהווה בלי מועד — «my mom/company is paying this», «החברה שלי משלמת על זה», «העבודה שלי משלמת את זה», «the insurance will cover it» ⇒ UNKNOWN+Stop.NONE (התזכורות ממשיכות); בעתיד («בעלי ישלם», «my husband will pay») ⇒ PROMISE+השהיה. `tests/test_critic_round749_third_party_payer_present_keeps_sending.py` (6 xfail + 5 בקרות).
 - [ ] OOOOOOOOOOOOOOOOOOO (מבקר 748, 🟠): תשלום-בדרך לא מזוהה — «הכסף בדרך», «ההעברה בדרך», «הצ'ק בדרך», «the money/payment is on its way», «the check is in the mail» ⇒ UNKNOWN+Stop.NONE (התזכורות ממשיכות); גם צ'ק דחוי באנגלית («I gave a postdated check», «a check dated December 1») ⇒ UNKNOWN מול העברית ⇒ postdated_check. `tests/test_critic_round748_payment_in_transit_keeps_sending.py` (9 xfail + 5 בקרות).
 - [ ] NNNNNNNNNNNNNNNNNNN (מבקר 747, 🟠): הודעת פטירה ברוסית/ערבית («Дана умерла», «Она умерла», «Дана скончалась», «دانا توفيت», «توفيت», «ماتت دانا») ⇒ UNKNOWN+PAUSE ‹foreign_language›, הסלמה NORMAL, תקציר «נדרש מענה אישי» בלי רמז — `_FOREIGN_HINTS` חסר «פטירה» (יש מספר-שגוי/תשלום/מחלוקת/עו״ד). `tests/test_critic_round747_foreign_death_notice_no_hint.py` (8 xfail + 4 בקרות).
