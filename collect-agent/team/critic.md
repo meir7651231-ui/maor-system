@@ -15,6 +15,11 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 761 · 19.12.2026 (לולאה)
+- ship760 אומת (5a18d628, ancestor, 21✓ DONE). אין קומיטים חדשים; פתוחים 706, 759, 760.
+- **BBBBBBBBBBBBBBBBBBBB 🟡** — «אל תתקשרו, רק הודעות» / «אני מעדיפה הודעות ולא שיחות» / «please don't call, only text» / «only whatsapp please» ⇒ UNKNOWN+NONE בלי channel_pref; «אל תתקשרו אליי, רק בהודעה» ⇒ channel_pref+PAUSE.
+- נבדק ולא נרשם: CALLBACK עם זמן («call me tomorrow morning», «תתקשרו ביום שלישי») ⇒ בלי requested_date — הזמן בציטוט, בעל העסק מתקשר; «תתקשרו אחרי 6» / «I prefer a phone call» / «who can I talk to?» ⇒ UNKNOWN (כרטיס) — גבולי.
+
 # סבב 760 · 19.12.2026 (לולאה)
 - ship759 אומת (3409bcea, ancestor, 21✓ DONE). נסגרו 757–758 (c37b5f28). פתוחים: 706, 759.
 - תקיפת c37b5f28: «I paid» / «paid it» / «got it paid off yesterday» / «it's been paid» / «the invoice got paid» ⇒ PAID_CLAIM (תקין); «just got paid» ⇒ UNKNOWN; «אשלם 1200 ונסגור» (מלוא היתרה) ⇒ בלי conditional_discount; «I can pay 1000 now and 200 tomorrow» ⇒ PROMISE 9.11 — עמד. «I'm at the end of my rope» ⇒ UNKNOWN; «אשלם בעשירי לדצמבר» ⇒ vague (759 עדיין פתוח).
@@ -6846,6 +6851,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 758 · 19.12.2026 (לולאה):** YYYYYYYYYYYYYYYYYYY 🟠 — «just got paid» ⇒ PAID_CLAIM; תיקוני 751–756 עמדו.
 - **סבב 759 · 19.12.2026 (לולאה):** ZZZZZZZZZZZZZZZZZZZ 🟡 — «end of month» / «בעשירי» ⇒ הבטחה בלי תאריך.
 - **סבב 760 · 19.12.2026 (לולאה):** AAAAAAAAAAAAAAAAAAAA 🟡 — «אשלם 500 היום» ⇒ כרטיס בלי הסכום החלקי; תיקוני 757–758 עמדו.
+- **סבב 761 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBB 🟡 — «אל תתקשרו, רק הודעות» ⇒ בלי channel_pref.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
