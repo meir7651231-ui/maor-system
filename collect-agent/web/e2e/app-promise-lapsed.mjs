@@ -1,6 +1,6 @@
 // גבייה עיצוב 20.12 (מבקר 333 — חלק העיצוב בלבד): הבטחה שנשברה. שרת DEMO=1 + DEMO_CLOCK=1 אמיתי, בלי יירוט:
 //  1) לקוח/ה עם נייד כותב/ת «אשלם ביום חמישי» ⇒ השהיה עד 13.11. השעון זז 8 ימים ⇒ סבב ⇒ ההשהיה פגה (pause_expired)
-//     והתזכורת הבאה בתור. השרת: promise_lapsed=2026-11-13 רק בתזכורת שלה/ו (summary + list), ונוסח ללקוח בלי ההבטחה.
+//     והתזכורת הבאה בתור. השרת: promise_lapsed=2026-11-13 רק בתזכורת שלה/ו (summary + list), ונוסח ללקוח = נוסח 333 המאושר («ציינת שתוכל/י לשלם עד … — רק מוודאים שהכול בסדר»), רק אצלה/ו.
 //  2) /app/ (390 בהיר, דסקטופ): צ׳יפ 💔 בשורת התור + הערה בתצוגה המקדימה לפני האישור; AA, ≥44px, בלי גלישה.
 //  3) /ui: אותו נוסח (NT.lapsed) — שורה בכרטיס התור + הערה בלוח התצוגה.
 //  אפס יציאות לאורך כל המסע (לא מאשרים כלום).
@@ -63,8 +63,16 @@ try {
   ok(rows.list.filter(x => x.promise_lapsed).map(x => x.id).join() === String(rid), 'list: הסימון לא באותה תזכורת');
   ok(rows.summary.length > 1, 'בקרה: אין תזכורות אחרות בתור — אי אפשר להוכיח שהסימון רק אצל הלקוח/ה');
   const pv = await api(`/reminders/${rid}/preview`);
-  const bodies = JSON.stringify(pv.messages ?? pv);
-  ok(!/הבטח|13\.11/.test(bodies), 'הנוסח ללקוח השתנה (מזכיר את ההבטחה) — זו החלטת מוצר שעוד לא התקבלה');
+  // Grok 22.12: הנוסח ללקוח אחרי הבטחה שפגה הוכרע והוטמע (18858748) — מנומס, עם התאריך, בלי האשמה
+  const LAPSED_TXT = 'ציינת שתוכל/י לשלם עד 13.11 — רק מוודאים שהכול בסדר';
+  const sms = (pv.messages ?? []).find(m => m.channel === 'sms');
+  ok(sms && sms.body.includes(LAPSED_TXT), 'SMS ללקוח בלי נוסח 333 המאושר: ' + JSON.stringify(pv.messages));
+  for (const m of pv.messages) ok(!/הבטחת|הפרת|לא עמדת|לא שילמת|חוב/.test(m.body), `נוסח מאשים ב-${m.channel}: ${m.body}`);
+  // רק בתזכורת של מי שהבטיח/ה — לא בשאר התור
+  for (const x of rows.summary.filter(r => r.id !== rid)) {
+    const o = await api(`/reminders/${x.id}/preview`);
+    ok(!JSON.stringify(o.messages ?? []).includes('ציינת שתוכל/י לשלם'), `נוסח 333 דלף לתזכורת ${x.id}`);
+  }
 
   // ── 2: /app/
   let i = 0;
@@ -124,5 +132,5 @@ try {
 
   ok(await outN() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log(`✓ app-promise-lapsed: מבקר 333 (עיצוב) — promise_lapsed רק בתזכורת של מי שהבטיח/ה (summary+list), צ׳יפ 💔 בתור + הערה בתצוגה ב-/app/ וב-/ui מאותו נוסח, הנוסח ללקוח בלי ההבטחה; ${i} תצורות (390 בהיר, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
+  console.log(`✓ app-promise-lapsed: מבקר 333 (עיצוב) — promise_lapsed רק בתזכורת של מי שהבטיח/ה (summary+list), צ׳יפ 💔 בתור + הערה בתצוגה ב-/app/ וב-/ui מאותו נוסח, הנוסח ללקוח = נוסח 333 המאושר (עם התאריך, בלי האשמה) רק אצלה/ו; ${i} תצורות (390 בהיר, דסקטופ), AA, ≥44px, אפס יציאות, 0 שגיאות`);
 } finally { await b.close(); srv.kill(); }
