@@ -370,6 +370,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] LLLLLLLLLLLLLLLLLLL (מבקר 745, 🟠): «אשלם בשבוע הבא» / «I'll pay (sometime) next week» ⇒ promise_date=ראשון 15.11 (תחילת השבוע שהובטח) ⇒ תזכורת ב-16.11 באמצע השבוע; המנוע עצמו נותן «סוף השבוע הבא»=19.11. `tests/test_critic_round745_next_week_collapses_to_sunday.py` (4 xfail + 3 בקרות).
 - [ ] KKKKKKKKKKKKKKKKKKK (מבקר 744, 🟠): תאריך-אלכסון אנגלי בסדר חודש/יום — «I'll pay on 11/20» (20 אינו חודש) ⇒ בלי תאריך + «עד איזה תאריך?»; «I'll pay on 11/9» (מחר) ⇒ «צפוי עד 11.9.2027» + over_limit. `tests/test_critic_round744_en_us_order_slash_date_misread.py` (4 xfail + 3 בקרות).
 - [ ] JJJJJJJJJJJJJJJJJJJ (מבקר 743, 🔴): נוסח-הפקיעה «ציינת שתוכל/י לשלם עד X» מצטט את סוף-ההשהיה (תאריך+1), לא את מה שנאמר — «אשלם ביום חמישי» (12.11) ⇒ «עד 13.11»; מעבר לתקרה («אשלם ב-30.11») ⇒ «עד 23.11» בטענה שעבר. `tests/test_critic_round743_lapsed_text_quotes_pause_end_not_promise.py` (8 xfail + 4 בקרות). בקרת 741 רוככה (נעלה 13.11 בטעות).
 - [ ] 🟠 IIIIIIIIIIIIIIIIIII (מבקר 742 — תקיפת 35f3a480/736) — שלד-עיצורים (Dana≡דנה) מכליל שמות אחרים: «Dan passed away», «Dan died last week», «Danny passed away», «Dina passed away», «Dean died», «Donna passed away» ⇒ deceased לחייבת «דנה כהן» (end-to-end paused_reason=deceased), בעוד «דן נפטר» / «דינה נפטרה» בעברית ⇒ לא. בקרות deceased: «Dana passed away», «unfortunately Dana passed away», «she passed away». שוליים: «התחשבנו ונשאר לי 300» ⇒ UNKNOWN; «רק בערב אני יכולה לדבר» ⇒ בלי השהיה. `tests/test_critic_round742_name_skeleton_matches_other_names.py` (7 xfail).
