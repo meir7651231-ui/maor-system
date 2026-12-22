@@ -371,6 +371,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] WWWWWWWWWWWWWWWWWWW (מבקר 756, 🟠): מצבי-חיים קשים בניסוח שכן ⇒ UNKNOWN+Stop.NONE — «ילדתי», «ילדתי לפני שבוע», «ילדתי השבוע», «אני בהריון בשמירה», «I'm pregnant and on bed rest», «היתה לנו שריפה בבית», «our house burned down», «we had a fire at home»; מקבילות («I gave birth last week», «אני בשמירת הריון», «הבית שלי נשרף») ⇒ sensitive. `tests/test_critic_round756_birth_fire_hardship_keeps_sending.py` (9 xfail + 5 בקרות).
 - [ ] VVVVVVVVVVVVVVVVVVV (מבקר 755, 🟠): חשש-הונאה באנגלית — «are you scammers?», «this is a scam», «is this some kind of scam?», «scam?» ⇒ ABUSIVE («השיב/ה בגסות», בלי תשובה מרגיעה); «is this a scam?» ⇒ phishing_concern אך עם תג abusive. בעברית «זו הונאה» / «זה עוקץ?» ⇒ phishing_concern. `tests/test_critic_round755_en_scam_question_marked_abusive.py` (5 xfail + 4 בקרות).
 - [ ] UUUUUUUUUUUUUUUUUUU (מבקר 754, 🟠, רגרסיה מ-74f7fab4/750): «הבן/הבת שלי בצבא, אשלם מחר» / «…ביום חמישי» ⇒ CANT_PAY+reservist+השהיה עד 8.12, promise_date=None (לפני: PROMISE 9.11); «my son is in the army, I'll pay tomorrow» ⇒ 9.11. `tests/test_critic_round754_child_in_army_swallows_promise.py` (3 xfail + 3 בקרות).
 - [ ] TTTTTTTTTTTTTTTTTTT (מבקר 753, 🔴, רגרסיה מ-74f7fab4/746): «хватит» (=יספיק) / «قف» (=רגע) בתוך משפט על כסף ⇒ הסרה לצמיתות — «денег не хватит до зарплаты», «Хватит денег нет», «قف لحظة سأدفع», «قف، سأدفع غدا»; מקצה לקצה opted_out=1. `tests/test_critic_round753_ru_ar_stop_word_false_opt_out.py` (5 xfail + 6 בקרות).
