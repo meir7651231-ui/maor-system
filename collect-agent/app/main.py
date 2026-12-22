@@ -676,6 +676,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             ex = svc.reminder_extras_many(rows)
             # מנהל 789: נקטעה והספק סירב ⇒ `send_not_sent` (קיים רק כשנכון) — שורת התור אומרת «לא יצאה»
             refused = svc.reminders_cut_refused(rows)
+            said = svc.promise_said_many(rows)   # גבי עיצוב 22.12 (741/743): התאריך שנאמר, לא סוף-ההשהיה
             out = []
             for r in rows:
                 e = ex[r["id"]]
@@ -685,6 +686,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                     row["send_not_sent"] = True
                 if lapsed := svc.promise_lapsed_of(r):   # גבי עיצוב 20.12 (מבקר 333): הבטחה שפגה ⇒ אות לבעלים
                     row["promise_lapsed"] = lapsed
+                    if s := said.get((r["lp_cust"], lapsed)):
+                        row["promise_said"] = s
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],
                             "total_text": e["total_text"], "amount_drift": e["amount_drift"],
                             "numbers": e["numbers"] or [r["number"]]})
@@ -700,6 +703,7 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # הפעלה 135: תור האישורים ב-`/app/` צריך לדעת שתזכורת כוללת כמה חשבוניות ומה הסה״כ שלה
             ex = svc.reminder_extras_many(rows)   # הפעלה 179: שתי שאילתות לכל הרשימה
             refused = svc.reminders_cut_refused(rows)   # מנהל 789
+            said = svc.promise_said_many(rows)   # גבי עיצוב 22.12 (741/743)
             out = []
             for r in rows:
                 e = ex[r["id"]]
@@ -708,6 +712,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                     row["send_not_sent"] = True
                 if lapsed := svc.promise_lapsed_of(r):   # גבי עיצוב 20.12 (מבקר 333): הבטחה שפגה ⇒ אות לבעלים
                     row["promise_lapsed"] = lapsed
+                    if s := said.get((r["lp_cust"], lapsed)):
+                        row["promise_said"] = s
                 # הפעלה 159: אותו amount_drift כמו בתצוגה המלאה (157), כדי שהתצוגה המקוצרת לא תסמן
                 # תזכורת מאושרת שהסכום שלה השתנה במקור כ«מאושרת» רגילה. מחושב רק לתזכורת מאושרת.
                 out.append({**row, "invoice_ids": e["invoice_ids"], "invoice_count": e["invoice_count"],

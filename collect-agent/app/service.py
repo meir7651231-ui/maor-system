@@ -5424,7 +5424,27 @@ class CollectService:
         "JOIN reminders lr ON lr.id=lx.reminder_id WHERE li.customer_id=lp.lp_c AND li.status='open' "
         "AND lr.sent_at IS NOT NULL AND lr.sent_at<lp.lp_at) AND NOT EXISTS "
         "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
-        "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was")
+        "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was, lp.lp_c lp_cust")
+
+    def promise_said_many(self, rows) -> dict[tuple[int, str], str]:
+        """גבי עיצוב 22.12 (מבקר 741/743 בצד הבעלים): לשורות `/reminders` עם הבטחה שפגה — התאריך **שהלקוח/ה נקב/ה**
+        (audit `promise_said`), לפי (לקוח, until). סוף-ההשהיה (`promise_lapsed`) הוא התאריך+1 או תקרה/ברירת-מחדל, ולכן
+        לבעלים מציגים את מה שנאמר, כמו בנוסח ללקוח (`promise_said_for`). שאילתה אחת, ורק כשיש שורה כזו."""
+        want = {(r["lp_cust"], lapsed) for r in rows if (lapsed := self.promise_lapsed_of(r))}
+        if not want:
+            return {}
+        cids = sorted({c for c, _ in want})
+        j = "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.{}')"
+        out: dict[tuple[int, str], str] = {}
+        for a in self.db.q(f"SELECT {j.format('customer')} c, {j.format('until')} u, {j.format('said')} s "  # noqa: S608  # nosec B608 — קבועים + placeholders בלבד
+                           f"FROM audit WHERE action='promise_said' AND {j.format('customer')} IN "
+                           f"({','.join('?' * len(cids))}) ORDER BY id", tuple(cids)):
+            if (a["c"], a["u"]) in want:   # האחרון לכל (לקוח, until) גובר — כמו ORDER BY id DESC ב-promise_said_for
+                if isinstance(a["s"], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["s"]):
+                    out[(a["c"], a["u"])] = a["s"]
+                else:
+                    out.pop((a["c"], a["u"]), None)
+        return out
 
     # מבקר 333 · הכרעת Grok 21.12 (הנוסח ללקוח): **אותו תנאי** של `PROMISE_LAPSED_COL`, ללקוח אחד, בזמן בניית
     # התזכורת (בלי התנאי על מצב התזכורת — היא עוד לא קיימת). SQL קבוע (S608): אותם קטעים מילוליים.

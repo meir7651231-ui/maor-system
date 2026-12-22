@@ -1,6 +1,7 @@
 // גבייה עיצוב 20.12 (מבקר 333 — חלק העיצוב בלבד): הבטחה שנשברה. שרת DEMO=1 + DEMO_CLOCK=1 אמיתי, בלי יירוט:
-//  1) לקוח/ה עם נייד כותב/ת «אשלם ביום חמישי» ⇒ השהיה עד 13.11. השעון זז 8 ימים ⇒ סבב ⇒ ההשהיה פגה (pause_expired)
+//  1) לקוח/ה עם נייד כותב/ת «אשלם ביום חמישי» (12.11) ⇒ השהיה עד 13.11. השעון זז 8 ימים ⇒ סבב ⇒ ההשהיה פגה (pause_expired)
 //     והתזכורת הבאה בתור. השרת: promise_lapsed=2026-11-13 רק בתזכורת שלה/ו (summary + list), ונוסח ללקוח = נוסח 333 המאושר («ציינת שתוכל/י לשלם עד … — רק מוודאים שהכול בסדר»), רק אצלה/ו.
+//     22.12 (741/743): התאריך שנאמר (promise_said=12.11) — לא סוף ההשהיה — גם ללקוח וגם לבעלים, באותו יום.
 //  2) /app/ (390 בהיר, דסקטופ): צ׳יפ 💔 בשורת התור + הערה בתצוגה המקדימה לפני האישור; AA, ≥44px, בלי גלישה.
 //  3) /ui: אותו נוסח (NT.lapsed) — שורה בכרטיס התור + הערה בלוח התצוגה.
 //  אפס יציאות לאורך כל המסע (לא מאשרים כלום).
@@ -58,13 +59,13 @@ try {
   const rows = {};
   for (const view of ['summary', 'list']) rows[view] = await api(`/reminders?status=pending_approval&view=${view}`);
   const mine = rows.summary.filter(x => x.promise_lapsed);
-  ok(mine.length === 1 && mine[0].promise_lapsed === '2026-11-13', 'summary: ' + JSON.stringify(mine));
+  ok(mine.length === 1 && mine[0].promise_lapsed === '2026-11-13' && mine[0].promise_said === '2026-11-12', 'summary: ' + JSON.stringify(mine));
   const rid = mine[0].id;
   ok(rows.list.filter(x => x.promise_lapsed).map(x => x.id).join() === String(rid), 'list: הסימון לא באותה תזכורת');
   ok(rows.summary.length > 1, 'בקרה: אין תזכורות אחרות בתור — אי אפשר להוכיח שהסימון רק אצל הלקוח/ה');
   const pv = await api(`/reminders/${rid}/preview`);
   // Grok 22.12: הנוסח ללקוח אחרי הבטחה שפגה הוכרע והוטמע (18858748) — מנומס, עם התאריך, בלי האשמה
-  const LAPSED_TXT = 'ציינת שתוכל/י לשלם עד 13.11 — רק מוודאים שהכול בסדר';
+  const LAPSED_TXT = 'ציינת שתוכל/י לשלם עד 12.11 — רק מוודאים שהכול בסדר';   // התאריך שנאמר, לא סוף ההשהיה
   const sms = (pv.messages ?? []).find(m => m.channel === 'sms');
   ok(sms && sms.body.includes(LAPSED_TXT), 'SMS ללקוח בלי נוסח 333 המאושר: ' + JSON.stringify(pv.messages));
   for (const m of pv.messages) ok(!/הבטחת|הפרת|לא עמדת|לא שילמת|חוב/.test(m.body), `נוסח מאשים ב-${m.channel}: ${m.body}`);
@@ -91,7 +92,7 @@ try {
     const chip = p.getByTestId('queue-promise-lapsed');
     await chip.first().waitFor();
     ok(await chip.count() === 1, `${tag}: צ׳יפים במסך: ${await chip.count()}`);
-    ok((await chip.textContent()).includes('💔 הבטיח/ה לשלם עד 13.11 — עבר בלי תשלום'), `${tag}: נוסח הצ׳יפ: ${await chip.textContent()}`);
+    ok((await chip.textContent()).includes('💔 הבטיח/ה לשלם עד 12.11 — עבר בלי תשלום'), `${tag}: נוסח הצ׳יפ: ${await chip.textContent()}`);
     await p.getByTestId('queue-find').fill('');
     ok(await chip.count() === 1, `${tag}: הסימון הופיע ביותר משורה אחת`);
     await p.getByTestId('queue-find').fill(A.name);
@@ -102,7 +103,7 @@ try {
     const note = p.getByTestId('mp-promise-lapsed');
     await note.waitFor();
     const nt = await note.textContent();
-    ok(nt.includes('עד 13.11') && nt.includes('מזכירה בנימוס את המועד שציין/ה'), `${tag}: נוסח ההערה: ${nt}`);
+    ok(nt.includes('עד 12.11') && !nt.includes('13.11') && nt.includes('מזכירה בנימוס את המועד שציין/ה'), `${tag}: נוסח ההערה: ${nt}`);
     await p.waitForFunction(() => !document.querySelector('[role="dialog"][aria-busy="true"]'));
     await check(p, `${tag} תצוגה`, w === 390);
     if (out) await p.getByRole('dialog').screenshot({ path: `${out}/design-promise-lapsed-preview-${tag}.png` });
@@ -120,7 +121,7 @@ try {
     const lap = p.locator('#list .item .lapsed');
     await p.locator(`#list .item[data-id="${rid}"]`).waitFor();
     ok(await lap.count() === 1, `/ui: שורות 💔: ${await lap.count()}`);
-    ok((await lap.textContent()).includes('💔 הבטיח/ה לשלם עד 13.11 — עבר בלי תשלום'), '/ui: נוסח: ' + await lap.textContent());
+    ok((await lap.textContent()).includes('💔 הבטיח/ה לשלם עד 12.11 — עבר בלי תשלום'), '/ui: נוסח: ' + await lap.textContent());
     await p.locator(`#list .item[data-id="${rid}"]`).click();
     await p.locator('#lapsedNote').waitFor();
     ok((await p.locator('#lapsedNote').textContent()).includes('מזכירה בנימוס את המועד שציין/ה'), '/ui: הערת התצוגה');

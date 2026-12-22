@@ -1,8 +1,10 @@
 /**
- * גבייה עיצוב (מבקר 333 — חלק העיצוב בלבד): הלקוח/ה הבטיח/ה לשלם עד תאריך, המועד עבר בלי תשלום
- * והתזכורות חזרו לתור. השרת מסמן את התזכורת ב-`promise_lapsed` (תאריך ההבטחה, ISO) — רק כשזה נכון.
- * כאן רק נוסח לבעלים. הנוסח ללקוח (מנוע 18858748, הכרעת Grok): בשלבי ידידותית/פריסה התזכורת מזכירה בנימוס
- * את המועד («ציינת שתוכל/י לשלם עד…»); בתזכורת האחרונה הנוסח לא מוחלף. ההערה לבעלים אומרת בדיוק את זה.
+ * גבייה עיצוב (מבקר 333 — חלק העיצוב): הלקוח/ה הבטיח/ה לשלם, המועד עבר בלי תשלום והתזכורות חזרו לתור. השרת
+ * מסמן את התזכורת ב-`promise_lapsed` (סוף ההשהיה, ISO) — רק כשזה נכון — וב-`promise_said` (התאריך **שהלקוח/ה
+ * נקב/ה**) רק כשנאמר תאריך. סוף ההשהיה הוא התאריך+1, או תקרה/ברירת-מחדל של «עד מתי?» (מבקר 741/743), ולכן לבעלים
+ * מציגים את מה שנאמר, בדיוק כמו בנוסח ללקוח; בלי תאריך שנאמר ⇒ «ההשהיה נגמרה ב-…».
+ * הנוסח ללקוח (מנוע 18858748 + 17b3ac90): בידידותית/פריסה מזכיר בנימוס את המועד שנאמר (או «בהמשך להודעתך» בלי
+ * תאריך); בתזכורת האחרונה הנוסח לא מוחלף. ההערה לבעלים אומרת בדיוק את זה.
  */
 export const LAPSED_ICON = '💔';
 
@@ -13,20 +15,35 @@ export function lapsedDay(iso: string | null | undefined): string | null {
   return `${Number(m[3])}.${Number(m[2])}`;
 }
 
-/** תבניות ({d} = יום.חודש). /ui מקבל אותן דרך sync-ui-notices ⇒ NT.lapsed — נוסח אחד לשני הממשקים */
-export const LAPSED_CHIP_TPL = `${LAPSED_ICON} הבטיח/ה לשלם עד {d} — עבר בלי תשלום`;
-export const LAPSED_NOTE_TPL = `${LAPSED_ICON} הלקוח/ה הבטיח/ה לשלם עד {d} — המועד עבר בלי תשלום. התזכורת מזכירה בנימוס את המועד שציין/ה, בלי האשמה.`;
-/** בתזכורת האחרונה המנוע לא מחליף את הנוסח (PROMISE_LAPSED_STEPS ב-app/templates.py) */
-export const LAPSED_NOTE_FINAL_TPL = `${LAPSED_ICON} הלקוח/ה הבטיח/ה לשלם עד {d} — המועד עבר בלי תשלום. זו התזכורת האחרונה, והיא לא מזכירה את ההבטחה.`;
+/** תבניות ({d} = יום.חודש). /ui מקבל אותן דרך sync-ui-notices ⇒ NT.lapsed — נוסח אחד לשני הממשקים.
+ *  מפתח = סוג (chip/note/noteFinal) + «NoDate» כשהלקוח/ה לא נקב/ה בתאריך ({d} = סוף ההשהיה). */
+const SAID = `${LAPSED_ICON} הלקוח/ה הבטיח/ה לשלם עד {d} — המועד עבר בלי תשלום.`;
+const NODATE = `${LAPSED_ICON} הלקוח/ה הבטיח/ה לשלם — ההשהיה נגמרה ב-{d} בלי תשלום.`;
+const FINAL = ' זו התזכורת האחרונה, והיא לא מזכירה את ההבטחה.';
+export const LAPSED_TPL = {
+  chip: `${LAPSED_ICON} הבטיח/ה לשלם עד {d} — עבר בלי תשלום`,
+  chipNoDate: `${LAPSED_ICON} הבטיח/ה לשלם — ההשהיה נגמרה ב-{d} בלי תשלום`,
+  note: `${SAID} התזכורת מזכירה בנימוס את המועד שציין/ה, בלי האשמה.`,
+  noteNoDate: `${NODATE} התזכורת שואלת בנימוס אם הכול בסדר, בלי תאריך ובלי האשמה.`,
+  noteFinal: SAID + FINAL,
+  noteFinalNoDate: NODATE + FINAL,
+} as const;
+export type LapsedKey = keyof typeof LAPSED_TPL;
+
+/** איזו תבנית: סוג + האם נאמר תאריך. אותה הכרעה ב-/ui (lapsedTxt) — נעול ב-promise-lapsed.check */
+export function lapsedKey(kind: 'chip' | 'note', step: string | null | undefined, said: string | null | undefined): LapsedKey {
+  const base = kind === 'chip' ? 'chip' : step === 'final' ? 'noteFinal' : 'note';
+  return (lapsedDay(said) ? base : `${base}NoDate`) as LapsedKey;
+}
+
+function render(kind: 'chip' | 'note', lapsed: string | null | undefined, said: string | null | undefined, step?: string | null): string | null {
+  const end = lapsedDay(lapsed);
+  if (!end) return null;   // אין הבטחה שפגה ⇒ אין סימון, גם אם נשלח said
+  return LAPSED_TPL[lapsedKey(kind, step, said)].replace('{d}', lapsedDay(said) ?? end);
+}
 
 /** צ׳יפ קצר בשורת התור */
-export function lapsedChip(iso: string | null | undefined): string | null {
-  const d = lapsedDay(iso);
-  return d ? LAPSED_CHIP_TPL.replace('{d}', d) : null;
-}
+export const lapsedChip = (lapsed: string | null | undefined, said?: string | null) => render('chip', lapsed, said);
 
-/** הערה בתצוגה המקדימה, לפני האישור */
-export function lapsedNote(iso: string | null | undefined, step?: string | null): string | null {
-  const d = lapsedDay(iso);
-  return d ? (step === 'final' ? LAPSED_NOTE_FINAL_TPL : LAPSED_NOTE_TPL).replace('{d}', d) : null;
-}
+/** הערה בתצוגה המקדימה, לפני האישור — לפי השלב (באחרונה המנוע לא מחליף את הנוסח) */
+export const lapsedNote = (lapsed: string | null | undefined, step?: string | null, said?: string | null) => render('note', lapsed, said, step);
