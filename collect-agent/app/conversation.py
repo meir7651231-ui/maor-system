@@ -184,6 +184,9 @@ class Decision:
     # requested_date = מה שהלקוח ביקש — ממתין ל«בדוק ואשר» של בעל העסק
     requested_date: date | None = None
     paid_agorot: int | None = None    # סכום שהלקוח טוען ששילם
+    # מבקר 760: סכום שהלקוח/ה **מתחייב/ת** לשלם כשהוא קטן מהיתרה («אשלם 500 היום» על 1,200) — None = כל החוב / לא צוין.
+    # שדה נוסף (ברירת מחדל None) — הבקאנד שומר אותו לצד promise_date כדי שהכרטיס והתזכורת אחרי המועד יידעו שנותרה יתרה.
+    promised_agorot: int | None = None
     owner_summary: str = ""
     owner_actions: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
@@ -1594,6 +1597,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:the\s+|my\s+|our\s+)?(?:money|payment|transfer|check|cheque|funds|wire)\s+(?:is|are|was)\s+(?:already\s+)?"
         r"(?:on\s+(?:its|the|their)\s+way|in\s+the\s+(?:mail|post)|in\s+transit|being\s+processed)\b",
         r"\b(?:i|we)\s+(?:gave|wrote|sent|mailed|left)\s+(?:you\s+)?(?:a\s+)?(?:post-?\s?dated\s+)?(?:check|cheque)s?\b",
+        r"\b(?:the\s+|my\s+|our\s+)?(?:money|payment|transfer|bank\s+transfer|wire|deposit|check|cheque|funds)\s+(?:is|are|'s)\s+(?:still\s+)?"
+        r"(?:pending|processing|clearing|going\s+through|in\s+process)\b",
+        r"(?<![\w])(?:ה)?(?:העברה|תשלומ|כספ|הפקדה|צ'?ק|המחאה)\s+(?:כבר\s+)?(?:בתהליכ|בביצוע|בטיפול\s+(?:ב)?(?:ה)?בנק|ממתינ\w*\s+(?:ל)?(?:אישור|העברה)"
+        r"|בעיבוד|תקוע\w*\s+ב(?:ה)?בנק)(?![\w])",
         # מבקר 740: «I gave the money to your worker», «I handed the cash to your guy», «we settled it already»,
         # «סגרנו כבר את החשבון», «סגרתי איתו את החשבון», «התחשבנו כבר»
         r"\b(?:i|we)\s+(?:already\s+)?(?:gave|handed|passed|left)\s+(?:over\s+)?(?:the\s+|my\s+|our\s+|a\s+)?(?:money|cash|payment|check|cheque)"
@@ -1606,7 +1613,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:already\s+)?(?:transferred|wired|deposited)\s+(?:it|the\s+(?:money|payment|amount|funds))\b",
         r"\b(?:i|we)\s+(?:already\s+)?(?:transferred|wired|deposited|sent)\s+(?:you\s+)?(?:the\s+)?(?:money|payment|funds|transfer)\b",
         # מנהל 271: «I transferred 2000 yesterday», «I sent 500 via bit» ⇒ היה «לא ברור» (תזכורות ממשיכות למי ששילם)
-        r"\b(?:i|we)\s+(?:already\s+|just\s+)?(?:transferred|wired|deposited|sent)\s+(?:(?:you|u|over|already)\s+)*"
+        r"\b(?:i|we)\s+(?:(?:already|just|accidentally|mistakenly|actually|also|even|by\s+mistake)\s+)*(?:transferred|wired|deposited|sent)\s+(?:(?:you|u|over|already)\s+)*"
         r"(?:₪|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,})(?!\s*(?:messages?|emails?|texts?|photos?|pictures?|screenshots?|times?|days?|%))",
         # מנהל 275 (qa16 q16-17): «I sent you a deposit of four hundred» כהודעה ראשונה ⇒ היה «לא ברור» (התזכורות ממשיכות)
         r"\b(?:i|we)\s+(?:already\s+|just\s+)?(?:sent|transferred|wired|paid|made|gave)\s+(?:(?:you|u|over)\s+)?(?:a|the|an)\s+"
@@ -2322,7 +2329,9 @@ _PAY_ON_DELIVERY_726_RX = _c(
     "|"
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר)\s+(?:לכמ\s+)?(?:את\s+ה?(?:יתרה|שאר|תשלומ|כספ)\s+)?(?:רק\s+)?(?:כש|אחרי\s+ש|לאחר\s+ש|ברגע\s+ש|מיד\s+(?:כש|אחרי\s+ש)|רק\s+כש)"
     r"(?!(?:ה)?(?:משכורת|כספ|תשלומ|העברה|החזר|מענק|קצבה|הלוואה)(?![\w]))(?:\S+\s+){0,2}?"
-    r"(?:יותקנ|תותקנ|יותקנו|יתוקנ|תתוקנ|יתוקנו|ייגמר|תיגמר|ייגמרו|יוחלפ|תוחלפ|יושלמו|יסופקו|יגיעו|יעבדו|יועלה|תועלה|ייבנה|תיבנה"
+    # QA38-726: מצב-תקינות של התוצר — «אשלם ברגע שהמזגן יעבוד כמו שצריך», «כשהמערכת תפעל», «כשהאתר יחזור לעבוד»
+    r"(?:יעבוד|תעבוד|יפעל|תפעל|יפעלו|יתפקד|תתפקד|יחזור\s+לעבוד|תחזור\s+לעבוד|יהיה\s+תקינ|תהיה\s+תקינה|יהיו\s+תקינימ"
+    r"|יותקנ|תותקנ|יותקנו|יתוקנ|תתוקנ|יתוקנו|ייגמר|תיגמר|ייגמרו|יוחלפ|תוחלפ|יושלמו|יסופקו|יגיעו|יעבדו|יועלה|תועלה|ייבנה|תיבנה"
     r"|תתקנו|תתקינו|תסדרו|תגמרו|תחליפו|תעלו|תבנו|תשלחו\s+(?!(?:לי\s+|לנו\s+)?(?:את\s+)?ה?(?:חשבונית|קבלה|קישור|לינק|פרטימ)))(?![\w])")
 
 
@@ -2627,8 +2636,30 @@ _extend(Intent.PROMISE,
         r"\bmy\s+(?:mom|mum|mother|dad|father|husband|wife|partner|parents?|company|employer|work|job|boss|insurance|son|daughter"
         r"|brother|sister|family|accountant)\s+(?:is|are)\s+(?:paying|covering|handling|taking\s+care\s+of|settling)\s+(?:for\s+)?(?:this|it|that|the\s+bill)\b",
         r"\b(?:the|my)\s+insurance\s+(?:will|is\s+going\s+to|'?ll|should)\s+(?:cover|pay(?:\s+for)?)\s+(?:it|this|that|the\s+bill)\b",
+        # QA38-749: «my employer covers this invoice», «my insurer is handling the payment», «my mom takes care of it»
+        r"\b(?:my|our)\s+(?:mom|mum|mother|dad|father|husband|wife|partner|parents?|company|employer|work|job|boss|insurance|insurer"
+        r"|insurance\s+company|son|daughter|brother|sister|family|accountant|lawyer|office|landlord)\s+(?:is\s+|are\s+|will\s+)?"
+        r"(?:paying|pays|pay|covering|covers|cover|handling|handles|handle|taking\s+care\s+of|takes\s+care\s+of|take\s+care\s+of|settling"
+        r"|settles|settle|dealing\s+with|deals\s+with|deal\s+with|in\s+charge\s+of|responsible\s+for)\s+(?:for\s+)?"
+        r"(?:this|it|that|the|this\s+one)(?:\s+(?:bill|invoice|payment|debt|charge|balance|amount))?s?\b"
+        # הפניה לצד השלישי («please email him at…», «call her») = בקשת הפניה (qa32), לא הבטחה
+        r"(?![^\n]*(?:\b(?:e-?mail|call|contact|text|reach|write\s+to|message|phone)\s+(?:him|her|them)\b|@|\d{3}[-\s]?\d{3}))",
         r"(?<![\w])(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ)\s+(?:שלי|שלנו)\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת)\s+"
-        r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])")
+        r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])",
+        # QA38-749: «אמא שלי מטפלת בתשלום הזה», «בעלי אחראי על החשבון», «רואה החשבון שלי מסדר את זה»
+        r"(?<![\w])(?:(?:אמא|אמי|אבא|אבי|ההורימ|הורי|הבנ|הבת|האח|האחות|החברה|העבודה|המעסיק|המעסיקה|הביטוח|חברת\s+הביטוח|הבוס|רואה\s+החשבונ"
+        r"|רו\"ח|עורכ\s+הדינ|עו\"ד|המשרד)\s+(?:שלי|שלנו)|בעלי|אשתי|אבי|אמי)\s+(?:הוא\s+|היא\s+)?"
+        r"(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת|מטפל|מטפלת|מטפלימ|דואג|דואגת|דואגימ|מסדר|מסדרת|מסדרימ|אחראי|אחראית|אחראימ)\s+"
+        r"(?:על\s+|ב|את\s+)?(?:זה|ה?(?:תשלומ|חוב|חשבונ|חשבונית|חיוב|סכומ))(?![\w])"
+        r"(?![^\n]*(?:(?:תפנו|תתקשרו|תכתבו|תשלחו|פנו|דברו)\s+(?:אליו|אליה|לו|לה|איתו|איתה)|@|\d{3}[-\s]?\d{3}))")
+# מבקר 760: «I can (only) pay 500 (today)», «אני יכולה לשלם רק 500» — התחייבות לסכום (חלקי), לא שאלה ולא פשרה
+_extend(Intent.PROMISE,
+        r"\b(?:i|we)\s+(?:can|could)\s+(?:only\s+|just\s+)?pay\s+(?:you\s+)?(?:only\s+|just\s+)?(?:₪|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,7})"
+        r"(?![\d/.:%])(?!\s*(?:a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)\b)"
+        r"(?![^.!?\n]*\b(?:call\s+it|settle|close\s+(?:it|this|the)|in\s+total|total|final|and\s+that'?s\s+it)\b)",
+        r"(?<![\w])(?:אני\s+|אנחנו\s+)?(?:יכול|יכולה|יכולימ|אוכל|נוכל)\s+לשלמ\s+(?:לכמ\s+)?(?:רק\s+)?(?:\d{1,3}(?:,\d{3})+|\d{2,7})"
+        r"(?![\d/.:%])(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ\w*|תשלומימ)(?![\w]))"
+        r"(?![^.!?\n]*(?:ונסגור|וסגרנו|ונגמור|ונסיימ|וזהו|סה\"כ|סך\s+הכל|סופי))")
 # מבקר 750: שירות צבאי שאינו נוסח «מילואים» — «אני בצבא», «אני חייל בסדיר», «I'm in the army», «I'm deployed», «I'm in miluim»
 _ARMY_750 = (r"\bi\s*(?:['’]?m|\s+am)\s+(?:currently\s+|now\s+|still\s+)?(?:in\s+the\s+(?:army|idf|military)(?!\s+(?:surplus|store|shop|museum|base\s+store))|deployed|on\s+active\s+duty"
              r"|serving\s+in\s+the\s+(?:army|idf|military)|(?:in|doing)\s+miluim|a\s+soldier\b(?!\s+of))\b|\b(?:in|doing)\s+miluim\b"
@@ -5561,6 +5592,11 @@ _ORD_DOM_RX = _c(r"(?<![\w])(?:(?:ב|ל|עד ה?)-?|(?:ב|ל|עד ה?)?יום ה
                  r"(?:\s+(?:ה)?(הבא|הזה|הנוכחי|הקרוב)(?![\w]))?")
 
 
+# מבקר 759: «אשלם בעשירי» — סודר 7–10 (שביעי–עשירי אינם ימי-שבוע) בלי «לחודש» = היום בחודש. לא «בשביעי של פסח».
+_ORD_DOM_BARE_759 = _c(r"(?<![\w])(?:ב|עד ה?)-?(שביעי|שמיני|תשיעי|עשירי)(?![\w])(?!\s+(?:של|ב)\s)(?!\s+(?:פסח|סוכות|חנוכה|כיתה|קומה))"
+                       r"(?:\s+(?:ל|ב)(?:ה)?חודש)?(?:\s+(?:ה)?(הבא|הזה|הנוכחי|הקרוב)(?![\w]))?")
+
+
 def _next_weekday(today: date, wd: int) -> date:
     """המופע הבא של היום (לעולם לא היום עצמו)."""
     return today + timedelta(days=(wd - today.weekday()) % 7 or 7)
@@ -6035,7 +6071,9 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
             return date(y, mo, min(int(m.group(1)), calendar.monthrange(y, mo)[1])), False
         return _month_day(today, int(m.group(1))), False
-    if re.search(r"\b(?:by\s+|at\s+|before\s+|until\s+|till\s+)?(?:the\s+)?end\s+of\s+(?:the|this)\s+month\b", t):
+    # מבקר 759: גם בלי «the» — «end of month», «by month end», «at month's end», «month-end»
+    if re.search(r"\b(?:by\s+|at\s+|before\s+|until\s+|till\s+)?(?:the\s+)?(?:end\s+of\s+(?:(?:the|this)\s+)?month"
+                 r"|(?:this\s+)?month[\s'\"’-]*s?[\s-]*end)\b(?!\s+of\s+next)", t) and not re.search(r"\bnext\s+month", t):
         last = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
         if (last - today).days < 3:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
@@ -6524,7 +6562,7 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     he_named = _named_month_he(t, today)
     if he_named is not None and he_named[0] is not None:
         return he_named
-    om = _ORD_DOM_RX.search(t)
+    om = _ORD_DOM_RX.search(t) or _ORD_DOM_BARE_759.search(t)
     if om:
         day = _ORD_DOM[om.group(1)]
         if om.group(2) == "הבא":
@@ -7091,6 +7129,8 @@ def _numeric_day_in_money_month_889(t: str, today: date, d: date) -> date | None
     `t` כבר אחרי `_FINALS`."""
     if _money_window_887(t) != "month":
         return None
+    # מבקר 759: סודר-יום («אשלם בעשירי») = יום בחודש בספרות לעניין החלון
+    t = _ORD_DOM_BARE_759.sub(lambda m: f"ב-{_ORD_DOM[m.group(1)]}", t)
     first = date(today.year + 1, 1, 1) if today.month == 12 else date(today.year, today.month + 1, 1)
     nums = re.findall(r"\d+", t)
     if d >= first or len(nums) != 1:
@@ -10809,7 +10849,9 @@ def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Deci
             escalate=Escalation.URGENT, stop=Stop.PAUSE, pause_until=None, next_state=State.AWAITING_OWNER,
             owner_summary=f"🚨 {kind} — {name} כתב/ה ב{label}: \"{_clip(text)}\". התזכורות נעצרו; נדרש מענה אישי דחוף.",
             owner_actions=("לתרגם ולפנות אישית בהקדם", "לא לחדש תזכורות לפני בירור"),
-            tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive"),
+            tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive")
+            # QA38-621: כל תבניות _FOREIGN_DISTRESS הן סימני-אובדנות (ישירה / עקיפה) ⇒ תג המשבר, כמו בעברית / אנגלית
+            + ((CRISIS_TAG,) if _FOREIGN_DISTRESS.search(text or "") else ()),
             confidence="rules")
     # critic סבב 113: רמז בעברית לבעל עסק שלא קורא את השפה; עו״ד/מחלוקת ⇒ דחוף. הכוונה לא משתנה (אישור אחרי תרגום)
     hints = ([(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]
@@ -10839,7 +10881,8 @@ _FOREIGN_MINOR = re.compile(
     r"мне\s+(?:1[0-7]|[5-9])\s+(?:лет|год)|عمري\s+(?:1[0-7]|١[٠-٧]|[5-9]|[٥-٩])\s+(?:سنة|سنوات|عام)", re.I)
 _FOREIGN_HINTS = (   # (תבנית, רמז בעברית, דחוף?)
     # מבקר 747: הודעת פטירה ברוסית/ערבית — רמז ראשון ודחוף (תזכורת גבייה למשפחה אבלה)
-    (re.compile(r"умер|скончал|погиб|нет\s+в\s+живых|покойн|(?<!\w)توف(?:ي|يت|ى)(?!\w)|(?<!\w)ماتت?(?!\w)|المرحوم|رحمه\s+الله"
+    (re.compile(r"умер|скончал|погиб|нет\s+в\s+живых|покойн|(?:больше\s+)?нет\s+с\s+нами|не\s+стало|ушл[аи]\s+из\s+жизни"
+                r"|ушел\s+из\s+жизни|ушёл\s+из\s+жизни|لم\s+(?:يعد|تعد)\s+معنا|فارق(?:ت)?\s+الحياة|رحل(?:ت)?\s+عنا|(?<!\w)توف(?:ي|يت|ى)(?!\w)|(?<!\w)ماتت?(?!\w)|المرحوم|رحمه\s+الله"
                 r"|رحمها\s+الله|انتقل(?:ت)?\s+إلى\s+رحمة", re.I), "הודעה על פטירה — לא לפנות שוב לפני בירור", True),
     (re.compile(r"адвокат|юрист|суд(?![а-я]*\s*(?:-|\s)?(?:поч))|المحامي|محامي|المحكمة|محكمة", re.I), "פנייה לעו״ד / משפטית", True),
     (re.compile(r"ничего не должен|не должна|не заказывал|не заказывала|это ошибка|неправильн\w* сумм"
@@ -12269,6 +12312,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         pause_until = None
         state = State.OPTED_OUT
 
+    # מבקר 760: הבטחה על סכום חלקי — הסכום בשורת-הסטטוס + תג, כדי שבעל העסק לא יצפה לכל היתרה
+    promised_amt = None
+    if primary == Intent.PROMISE and not ctx.mixed_currency and ctx.total_agorot:
+        _pa = _promised_amount_760(t)
+        if _pa and 0 < _pa < ctx.total_agorot:
+            promised_amt = _pa
+            tags.append("partial_promise")
+            _pf = (f"{fmt_amount(_pa, ctx.currency)} (חלק מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}; "
+                   f"היתרה {fmt_amount(ctx.total_agorot - _pa, ctx.currency)} נשארת פתוחה)")
+            if "התחייב/ה לשלם" in summary:
+                summary = summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_pf}", 1)
+            elif "אמר/ה שישלם/תשלם" in summary:
+                summary = summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_pf}", 1)
+            else:
+                summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
+            actions.append("לברר מתי תשולם היתרה")
+
     # כשהלקוח כבר ביקש הסרה — עונים רק על בקשה מפורשת, ורק באישור
     if ctx.state == State.OPTED_OUT and primary not in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST,
                                                          Intent.CALLBACK, Intent.DISPUTE,
@@ -12288,7 +12348,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     return Decision(
         intent=primary, secondary=secondary, reply=reply, auto_send=auto, escalate=esc, stop=stop,
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
-        promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, owner_summary=summary,
+        promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, promised_agorot=promised_amt,
+        owner_summary=summary,
         owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
 
 
@@ -12296,7 +12357,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
 # how_to_pay נקי: בלי כרטיס, בלי השהיה, וטיוטת קישור ב-SMS — הערוץ שהלקוחה ביקשה לעזוב. הכלל: מילת ערוץ + סמן
 # העדפה צמוד (רק / מעדיפ / עדיף / «ולא ל<ערוץ>» / להעביר את התקשורת / only / prefer / instead / from now on).
 # הסמן צמוד לערוץ בכוונה: «קיבלתי רק מייל אחד», «מעדיפה לשלם בטלפון», «I only got an email» — לא העדפת ערוץ.
-_CH_603 = r"(?:מיילימ|אימייל|מייל|דוא\"ל|סמס|SMS|מסרונ\w*|הודעה לנייד|נייד|טלפונ|וואטסאפ|ווטסאפ|ואטסאפ)"
+# מבקר 761: גם «הודעות» (טקסט) ו«שיחות» — «אל תתקשרו, רק הודעות», «מעדיפה הודעות ולא שיחות»
+_CH_603 = r"(?:מיילימ|אימייל|מייל|דוא\"ל|סמס|SMS|מסרונ\w*|הודעה לנייד|נייד|טלפונ|וואטסאפ|ווטסאפ|ואטסאפ|הודעות(?:\s+(?:טקסט|כתובות))?|שיחות)"
 _CH_SEND_603 = r"(?:תשלחו|תשלח|תכתבו|תכתוב|תפנו|תפנה|תעדכנו|תעדכנ|שלחו|כתבו|לשלוח|לכתוב)"
 _CH_PREF_HE_603 = (
     # «רק מייל בבקשה» — בתחילת משפט / פסוקית, והערוץ סוגר אותה
@@ -12317,6 +12379,8 @@ _CH_PREF_EN_603 = re.compile(
     r"\bonly\s+" + _EN_CH_VERB_603 + r"\s+(?:me|us)\b"
     r"|\b" + _EN_CH_VERB_603 + r"\s+(?:me|us)\s+only\b"
     r"|\b(?:e-?mails?|sms|whats?app|texts?)\s+only\s*(?:please\b|thanks\b|[.,!?;:\n]|$)"
+    # מבקר 761: «only whatsapp please», «please don't call, only text», «just email»
+    r"|\b(?:only|just)\s+(?:by\s+|via\s+)?(?:e-?mails?|sms|whats?app|texts?|text\s+messages?|messages?)\s*(?:please\b|thanks\b|[.,!?;:\n]|$)"
     r"|\b(?:only|just)\s+(?:by|via|through|on|over)\s+" + _EN_CH_NOUN_603 + r"\b"
     r"|\b(?:prefer|rather)\s+(?:(?:to\s+be\s+contacted|(?:to\s+)?(?:get|receive|hear|communicate)|you\s+(?:contact|reach|message)\s+me"
     r"|messages?|reminders?|updates?|it|them|this)\s+)*(?:(?:by|via|through|on|over|in)\s+)?" + _EN_CH_NOUN_603 + r"\b"
@@ -12324,6 +12388,20 @@ _CH_PREF_EN_603 = re.compile(
     r"|\bfrom\s+now\s+on,?\s+(?:please\s+)?(?:just\s+|only\s+)?" + _EN_CH_VERB_603 + r"\s+(?:me|us)\b"
     r"|\b(?:switch|move)\s+(?:(?:me|us|this|it|everything|all\s+(?:communication|messages))\s+)?to\s+" + _EN_CH_NOUN_603 + r"\b",
     re.I)
+
+
+# מבקר 760: הסכום שאחרי פועל-התשלום («אשלם 500», «אוכל לשלם רק 1,000», «I'll pay 500», «I can only pay 500»).
+# לא: תשלום חודשי / פריסה («500 בחודש», «a month») — זו בקשת הסדר; לא תאריך («ב-10»).
+_PROMISED_AMT_760_RX = _c(
+    r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|לשלמ|להעביר)\s+(?:לכמ\s+)?(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
+    r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?(?:₪|nis\s*|ils\s*)?)"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?(?![\d/.:%])"
+    r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)\b)")
+
+
+def _promised_amount_760(t: str) -> int | None:
+    m = _PROMISED_AMT_760_RX.search(t or "")
+    return int(m.group("n").replace(",", "")) * 100 if m else None
 
 
 def _channel_pref_603(t: str) -> bool:
