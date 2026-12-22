@@ -111,7 +111,7 @@ export function Dashboard() {
       {live && <HolidayBanner where="dashboard" />}
       {live && <CsvFreshBanner />}
       {live && <OpenListCard count={totals?.open_unreviewed ?? 0} />}
-      {/* R6 (Grok 21.12): עד שיוצאת התזכורת הראשונה — «ככה ייראו התזכורות · שום דבר לא נשלח עד שתאשר/י» */}
+      {/* R6 (Grok 21.12): עד שיוצאת התזכורת הראשונה — «ככה ייראו התזכורות · אף תזכורת לא נשלחת עד שתאשר/י אותה» (⚖️ משפט 22.12) */}
       {(() => { const fm = firstPreviewMode({ live, remindersSent: totals?.reminders_sent, queueLen: queue.length, openUnreviewed: totals?.open_unreviewed });
         const q0 = fm === 'preview' ? queue[0] : undefined;
         return <FirstPreviewCard mode={fm} reminderId={q0 ? pendingOf(q0.id)?.reminderId : undefined}

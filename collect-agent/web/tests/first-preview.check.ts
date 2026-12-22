@@ -31,7 +31,8 @@ test('R6: הדוגמה — SMS קודם, אחרת מייל, הודעה ריקה 
 
 test('R6: נוסח ההבטחה כמו במחקר', () => {
   assert.match(FIRST_PREVIEW_HEAD, /ככה ייראו התזכורות/);
-  assert.match(FIRST_PREVIEW_PROMISE, /שום דבר לא נשלח עד שתאשר\/י כל אחת/);
+  assert.match(FIRST_PREVIEW_PROMISE, /אף תזכורת לא נשלחת עד שתאשר\/י אותה/);
+  assert.doesNotMatch(FIRST_PREVIEW_PROMISE, /שום דבר|כלום|אף הודעה/);   // ⚖️ משפט 22.12
 });
 
 test('R6 הגנת-מקור: הכרטיס רק קורא תצוגה — לא מאשר ולא שולח', () => {

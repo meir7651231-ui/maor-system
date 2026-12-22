@@ -1,12 +1,10 @@
 """⚖️ גבי משפט 22.12.2026 (team/legal-rulings-2026-12-22.md): הבטחת R6 בכרטיס התצוגה המקדימה.
 
 «שום דבר לא נשלח עד שתאשר/י» רחב מהאמת: הודעת ער״ן יוצאת מיד, בלי אישור (inbox._send_crisis).
-ההבטחה צריכה להיות על *תזכורות* — «אף תזכורת לא נשלחת עד שתאשר/י אותה». עד שעיצוב מחליף ⇒ xfail strict.
+ההבטחה צריכה להיות על *תזכורות* — «אף תזכורת לא נשלחת עד שתאשר/י אותה». עיצוב החליף (22.12) ⇒ ירוק.
 """
 import re
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "web" / "src" / "lib" / "firstPreview.ts"
@@ -18,7 +16,6 @@ def _promise() -> str:
     return m.group(1)
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 22.12 → עיצוב: להחליף «שום דבר» בהבטחה על תזכורות")
 def test_promise_is_about_reminders_not_everything():
     p = _promise()
     assert not re.search(r"שום דבר|אף הודעה|כלום", p), p
