@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEEEE: «50 אחוז» ⇒ «50 ₪»; «500 דולר» ⇒ «500 ₪»")
 @pytest.mark.parametrize("text", MISREAD)
 def test_percent_or_currency_not_read_as_shekels(text):
     d = _d(text)

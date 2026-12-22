@@ -12411,7 +12411,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מבקר 760: הבטחה על סכום חלקי — הסכום בשורת-הסטטוס + תג, כדי שבעל העסק לא יצפה לכל היתרה
     promised_amt = None
     if primary == Intent.PROMISE and not ctx.mixed_currency and ctx.total_agorot:
-        _pa = _promised_amount_760(t)
+        _pa = _promised_amount_760(t, ctx.currency)
         if _pa and 0 < _pa < ctx.total_agorot:
             promised_amt = _pa
             tags.append("partial_promise")
@@ -12501,9 +12501,33 @@ _PROMISED_AMT_760_RX = _c(
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)\b)")
 
 
-def _promised_amount_760(t: str) -> int | None:
+# מנהל 942 (מבקר 764 · EEEEEEEEEEEEEEEEEEEE): היחידה שאחרי המספר. אחוז («50 אחוז», «50 percent») אינו סכום; מטבע
+# שאינו מטבע החוב («500 דולר» על חוב בשקלים, «500 שקל» על חוב בדולרים) אינו ניתן להשוואה ליתרה ⇒ בלי סכום בכרטיס
+# (כמו «50%» ו-«$500» שכבר לא נקראו). לא מחשבים אחוז מהיתרה ולא ממירים מטבע — בעל העסק קורא את ההודעה המצוטטת.
+_PROMISED_PCT_942_RX = _c(r"\s*(?:%|אחוז(?:ימ)?(?![\w])|(?:percent|per\s+cent|pct|prozent)\b)")
+_PROMISED_CUR_942 = (
+    ("ILS", _c(r"\s*(?:₪|ש\"ח|שח(?![\w])|שקל(?:ימ)?(?![\w])|(?:nis|ils|shekels?|sheqels?)\b)")),
+    ("USD", _c(r"\s*(?:\$|דולר(?:ימ)?(?![\w])|(?:dollars?|bucks|usd)\b)")),
+    ("EUR", _c(r"\s*(?:€|יורו(?![\w])|אירו(?![\w])|(?:euros?|eur)\b)")),
+    ("GBP", _c(r"\s*(?:£|פאונד(?:ימ)?(?![\w])|לירות\s+שטרלינג|ליש\"ט|(?:pounds?|quid|gbp)\b)")),
+)
+
+
+def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
-    return int(m.group("n").replace(",", "")) * 100 if m else None
+    if not m:
+        return None
+    tail = t[m.end("n"):m.end("n") + 24]
+    if _PROMISED_PCT_942_RX.match(tail):
+        return None
+    for cur, rx in _PROMISED_CUR_942:
+        if rx.match(tail) and cur != currency:
+            return None
+    # סימן מטבע **לפני** המספר («אשלם $500», «pay €500») — ה-RX מדלג רק על ₪ / nis / ils
+    lead = t[max(0, m.start("n") - 2):m.start("n")]
+    if any(sym in lead for sym, cur in (("$", "USD"), ("€", "EUR"), ("£", "GBP"), ("₪", "ILS")) if cur != currency):
+        return None
+    return int(m.group("n").replace(",", "")) * 100
 
 
 def _channel_pref_603(t: str) -> bool:
