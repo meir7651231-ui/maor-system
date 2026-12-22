@@ -66,7 +66,9 @@ def test_over_limit_approved_quotes_requested_date(api, svc, clock):
 
 def test_promise_said_audit_only_for_explicit(api, svc, clock):
     _promise(api, "אשלם")
-    assert not svc.db.q("SELECT 1 FROM audit WHERE action='promise_said'")
+    # מבקר 752: גם הבטחה בלי תאריך נרשמת — said=null (ההבטחה האחרונה קובעת ומבטלת תאריך קודם)
+    rows = svc.db.q("SELECT json_extract(detail,'$.said') s FROM audit WHERE action='promise_said'")
+    assert [r["s"] for r in rows] == [None]
 
 
 @pytest.mark.parametrize("lang", ["he", "en"])

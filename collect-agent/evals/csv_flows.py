@@ -26,6 +26,7 @@ not_same_reminder [[א,ב]].
 from __future__ import annotations
 
 import json
+import re
 import socket
 import sys
 from contextlib import contextmanager
@@ -472,10 +473,36 @@ def _run_flow(flow: dict, holder: dict) -> tuple[list[str], list[str]]:
     return fails, notes
 
 
+_REPLACES = re.compile(r"מחליף את (q[\w-]+)")
+
+
+def replaced_ids(folder: Path) -> dict[str, str]:
+    """הכרעת Grok 22.12 (q31-u3): סט נעול לא נערך — תיקון ציפייה נכנס לסט משלים (#31b) שזרימה בו מצהירה
+    `note: "מחליף את <id>"`. הזרימה המקורית מוצגת «הוחלפה ב-…» ולא נספרת (אחרת q31-u3 ציפה לדף HTML בתשובת
+    one-click של RFC 8058, שמחזירה JSON — ונספר ככישלון לנצח)."""
+    out: dict[str, str] = {}
+    for fp in sorted(folder.glob("*.jsonl")):
+        for line in fp.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                f = json.loads(line)
+            except ValueError:
+                continue
+            m = _REPLACES.search(str(f.get("note", ""))) if isinstance(f, dict) else None
+            if m:
+                out[m.group(1)] = f.get("id", "?")
+    return out
+
+
 def _run_file(path: Path, verbose: bool = False) -> int:
     flows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    replaced = replaced_ids(path.parent)
     ok = crit = crit_ok = scored = 0
     for f in flows:
+        if f.get("id") in replaced:
+            print(f"◦ {f['id']} [הוחלף ב-{replaced[f['id']]}]")
+            continue
         fails, notes = run_flow(f)
         if f.get("observe"):
             print(f"◦ {f['id']} [מדיניות פתוחה]: " + " · ".join(notes))
@@ -488,8 +515,9 @@ def _run_file(path: Path, verbose: bool = False) -> int:
             print(f"✗ {f['id']}{' [critical]' if f.get('critical') else ''}: {'; '.join(fails)}")
             if verbose:
                 print("    " + " · ".join(notes))
+    n_rep = sum(f.get("id") in replaced for f in flows)
     print(f"{path.name}: זרימות {ok}/{scored} ({100 * ok / max(scored, 1):.1f}%) · קריטיים {crit_ok}/{crit} · "
-          f"תצפיות-מדיניות {len(flows) - scored}")
+          f"תצפיות-מדיניות {len(flows) - scored - n_rep}" + (f" · הוחלפו {n_rep}" if n_rep else ""))
     return 0 if ok == scored else 1
 
 

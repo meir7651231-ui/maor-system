@@ -5435,6 +5435,7 @@ class CollectService:
             return {}
         cids = sorted({c for c, _ in want})
         out: dict[tuple[int, str], str] = {}
+        last: dict[int, tuple] = {}
         # SQL קבוע (test_no_dynamic_sql): רשימת הלקוחות כפרמטר JSON יחיד ⇒ json_each
         for a in self.db.q(
                 "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') c, "
@@ -5442,11 +5443,12 @@ class CollectService:
                 "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') s FROM audit "
                 "WHERE action='promise_said' AND json_extract(CASE WHEN json_valid(detail) THEN detail END,"
                 "'$.customer') IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(cids),)):
-            if (a["c"], a["u"]) in want:   # האחרון לכל (לקוח, until) גובר — כמו ORDER BY id DESC ב-promise_said_for
-                if isinstance(a["s"], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["s"]):
-                    out[(a["c"], a["u"])] = a["s"]
-                else:
-                    out.pop((a["c"], a["u"]), None)
+            last[a["c"]] = (a["u"], a["s"])
+        # מבקר 752: ההבטחה **האחרונה** של הלקוח/ה קובעת — כמו `promise_said_for` (הבטחה מאוחרת בלי תאריך מבטלת)
+        for c, lapsed in want:
+            u, s = last.get(c, (None, None))
+            if u == lapsed and isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+                out[(c, lapsed)] = s
         return out
 
     # מבקר 333 · הכרעת Grok 21.12 (הנוסח ללקוח): **אותו תנאי** של `PROMISE_LAPSED_COL`, ללקוח אחד, בזמן בניית
@@ -5474,13 +5476,15 @@ class CollectService:
         """מבקר 741/743 · הכרעת Grok 22.12: התאריך שהלקוח/ה **נקב/ה** בהבטחה שהשהייתה `promise:until=until_iso` — רק
         מ-audit `promise_said` (נרשם בהבטחה מתוארכת בתוך התקרה, או באישור בעל העסק למועד המבוקש). הבטחה בלי תאריך
         («אשלם», «אחרי חנוכה» ⇒ השהיית «עד מתי?»), או מקוצרת לתקרה ⇒ None ⇒ נוסח עדין בלי תאריך."""
+        # מבקר 752: ההבטחה **האחרונה** של הלקוח/ה קובעת (כל הבטחה נרשמת, גם בלי תאריך ⇒ said=null). רק אם היא
+        # שייכת להשהיה שפגה (until תואם) — מצטטים את התאריך שלה; הבטחה מאוחרת יותר בלי תאריך מבטלת תאריך קודם.
         row = self.db.one(
-            "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') said FROM audit "
+            "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') said, "
+            "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.until') until FROM audit "
             "WHERE action='promise_said' "
-            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
-            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.until')=? ORDER BY id DESC LIMIT 1",
-            (cid, until_iso))
-        said = row["said"] if row else None
+            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? ORDER BY id DESC LIMIT 1",
+            (cid,))
+        said = row["said"] if row and row["until"] == until_iso else None
         return said if isinstance(said, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", said) else None
 
     @staticmethod
