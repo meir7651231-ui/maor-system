@@ -2630,6 +2630,35 @@ _extend(Intent.PROMISE,
         r"\b(?:the|my)\s+insurance\s+(?:will|is\s+going\s+to|'?ll|should)\s+(?:cover|pay(?:\s+for)?)\s+(?:it|this|that|the\s+bill)\b",
         r"(?<![\w])(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ)\s+(?:שלי|שלנו)\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת)\s+"
         r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])")
+# מנהל 939 · QA38-749 (הכללה מבנית): הכלל של מבקר 749 היה רשימה צרה — רק «is paying this / it», רק «… שלי משלמת».
+# «אמא שלי מטפלת בתשלום הזה», «my employer covers this invoice», «my insurer is handling the payment» נשארו «לא זיהיתי»
+# בלי השהיה. עכשיו: משלם/ת-צד-ג׳ + פועל טיפול / כיסוי בהווה (גם simple present) + מושא-תשלום (זה / החשבונית / the payment).
+# שלילה («לא משלמת», «doesn't cover») ושאלה («does my insurance cover this?») לא נתפסות — הפועל חייב לבוא צמוד למשלם.
+# מושא שאינו תשלום («covers health insurance», «is handling the project», «מטפלת בי») ⇒ לא.
+_PAYER_EN_939 = (r"(?:(?:my|our)\s+(?:ex[-\s]?|step[-\s]?|grand|health\s+|medical\s+|car\s+|home\s+|travel\s+)?"
+                 r"(?:mom|mum|mother|dad|father|husband|wife|partner|spouse|parents|folks|family|company|employer|work|job|boss|office"
+                 r"|firm|business|insurance|insurer|son|daughter|brother|sister|boyfriend|girlfriend|fianc[eé]e?|ma|pa|uncle|aunt"
+                 r"|accountant|bookkeeper)(?:\s+(?:company|provider|plan))?"
+                 r"|the\s+(?:insurance(?:\s+(?:company|provider))?|insurer|employer))")
+_PAY_OBJ_EN_939 = (r"(?:for\s+)?(?:it|this|that|(?:the|this|that|my|our|your)\s+(?:whole\s+|entire\s+|full\s+)?"
+                   r"(?:bill|invoice|payment|debt|balance|charge|fee|amount|tab)"
+                   # «my job pays the bills» = ביטוי של הכנסה, לא משלם-צד-ג׳ ⇒ «the bills» בכוונה בחוץ
+                   r"|(?:the|these|your|all\s+the)\s+(?:invoices|payments|charges|fees)|(?:these|your)\s+bills)\b"
+                   r"(?!\s+(?:of|for|from|to)\s+(?:my|our|his|her|their|the|another|other)\b)")
+_PAYER_PLURAL_EN_939 = r"(?:my|our)\s+(?:parents|folks|family)"
+_PAYER_HE_939 = (r"(?:(?:אמא|אימא|אבא|סבא|סבתא|(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ|בנ|בת|אח|אחות|שותפ|שותפה|משרד|דוד|דודה))"
+                 r"\s+(?:שלי|שלנו)|בעלי|אשתי|אחי|אחותי|אבי|אמי|בנ\s+הזוג\s+שלי|בת\s+הזוג\s+שלי|רואה\s+החשבונ(?:\s+(?:שלי|שלנו))?"
+                 r"|הנהלת\s+החשבונות|חברת\s+הביטוח|קופת\s+החולימ|המעסיק|המעסיקה|הביטוח)")
+_PAY_NOUN_HE_939 = r"ה?(?:תשלומ|תשלומימ|חוב|חשבונ|חשבונית|חיוב|יתרה)(?:\s+(?:הזה|הזאת|הזו|האלה))?(?![\w])(?!\s+(?:אחר\w*|של(?!י(?![\w])|נו(?![\w]))))"
+_extend(Intent.PROMISE,
+        r"\b" + _PAYER_EN_939 + r"\s+(?:(?:is|are)\s+(?:already\s+|currently\s+|now\s+)?(?:paying|covering|handling|taking\s+care\s+of|settling"
+        r"|dealing\s+with|looking\s+after|sorting(?:\s+out)?)|(?:usually\s+|always\s+)?(?:pays|covers|handles|takes\s+care\s+of|settles"
+        r"|deals\s+with|looks\s+after|sorts(?:\s+out)?)|(?:will|is\s+going\s+to)\s+(?:cover|handle|take\s+care\s+of|settle|deal\s+with|sort(?:\s+out)?))"
+        r"\s+" + _PAY_OBJ_EN_939,
+        r"\b" + _PAYER_PLURAL_EN_939 + r"\s+(?:usually\s+|always\s+)?(?:pay|cover|handle|take\s+care\s+of|settle)\s+" + _PAY_OBJ_EN_939,
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+|כבר\s+)?(?:(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת|מממנימ|מסדר|מסדרת|מסדרימ)\s+"
+        r"(?:על\s+|את\s+)?(?:זה(?![\w])|" + _PAY_NOUN_HE_939 + r")|(?:מטפל|מטפלת|מטפלימ)\s+(?:בזה(?![\w])|ב" + _PAY_NOUN_HE_939 + r")"
+        r"|(?:דואג|דואגת|דואגימ)\s+(?:לזה(?![\w])|ל" + _PAY_NOUN_HE_939 + r"))")
 # מבקר 750: שירות צבאי שאינו נוסח «מילואים» — «אני בצבא», «אני חייל בסדיר», «I'm in the army», «I'm deployed», «I'm in miluim»
 _ARMY_750 = (r"\bi\s*(?:['’]?m|\s+am)\s+(?:currently\s+|now\s+|still\s+)?(?:in\s+the\s+(?:army|idf|military)(?!\s+(?:surplus|store|shop|museum|base\s+store))|deployed|on\s+active\s+duty"
              r"|serving\s+in\s+the\s+(?:army|idf|military)|(?:in|doing)\s+miluim|a\s+soldier\b(?!\s+of))\b|\b(?:in|doing)\s+miluim\b"
