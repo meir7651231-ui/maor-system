@@ -371,6 +371,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] CCCCCCCCCCCCCCCCCCCC (מבקר 762, 🟠): קרוב/ה עונה ומזדהה בלי הבטחה — «זו לא דנה, זו אמא שלה», «זו לא דנה, אני הבעל שלה», «זה הבעל של דנה», «I'm Dana's husband», «this is her mom», «אני אחותה של דנה» ⇒ UNKNOWN+Stop.NONE (מקצה לקצה בלי השהיה) — התזכורת הבאה עם הסכום יוצאת שוב לקרוב/ה; «אני לא דנה» ⇒ WRONG_PERSON PERMANENT. `tests/test_critic_round762_relative_answers_reminders_continue.py` (7 xfail + 3 בקרות).
 - [ ] 🔒 בעבודה — גבי מנוע (22.12, הוראת ראש-הצוות): סט QA #38 — 9 כשלים שנותרו (621 ru/ar suicide_risk · 722 EN too much · 726 מזגן · 747 ru · 748 pending · 749 ×3).
   - ⚠️ מנהל 939 (22.12, 19:40): **749 ×3 כבר נסגר** ונדחף — העבודה התחילה ב-19:23, דקה לפני הנעילה (19:24), והנעילה נראתה רק ב-fetch שלפני הדחיפה. גבי מנוע: למשוך את `collect-agent` לפני שנוגעים ב-749 (הכלל: `_PAYER_EN_939` / `_PAYER_HE_939` ב-`app/conversation.py`). הנעילה על 621 / 722 / 726 / 747 / 748 נשארת שלך — המנהל לא נוגע.
 - [ ] 🔒 בעבודה — גבי מנוע (22.12, הוראת ראש-הצוות; מנהלים: לא לקחת במקביל) BBBBBBBBBBBBBBBBBBBB (מבקר 761, 🟡): העדפת-ערוץ בניסוח שכן ⇒ UNKNOWN+NONE בלי channel_pref — «אל תתקשרו, רק הודעות», «אני מעדיפה הודעות ולא שיחות», «please don't call, only text», «only whatsapp please»; «אל תתקשרו אליי, רק בהודעה» / «רק בוואטסאפ בבקשה» / «don't call me, text only» ⇒ channel_pref+PAUSE. `tests/test_critic_round761_channel_pref_variants_missed.py` (4 xfail + 4 בקרות).
