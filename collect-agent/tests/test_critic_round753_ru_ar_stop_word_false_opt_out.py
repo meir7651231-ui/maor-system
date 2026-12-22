@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTTTTTT: «денег не хватит до зарплаты» ⇒ OPT_OUT לצמיתות")
 @pytest.mark.parametrize("text", FALSE_OPT_OUT)
 def test_money_sentence_not_opt_out(text):
     d = _d(text)
@@ -33,7 +32,6 @@ def test_control_746_refusals_still_opt_out(text):
     assert _d(text).stop is Stop.PERMANENT
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTTTTTT: מקצה לקצה «денег не хватит до зарплаты» ⇒ opted_out=1")
 def test_e2e_not_enough_money_not_opted_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "денег не хватит до зарплаты")

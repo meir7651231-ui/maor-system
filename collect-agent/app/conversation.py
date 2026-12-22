@@ -928,7 +928,12 @@ def _rx(*parts: str) -> re.Pattern[str]:
 _PHISH = (r"(?<![\w])(?:ה)?(?:ספאם|ספמ|עוקצ|פישינג|הונאה|נוכלות)(?![\w])\W*\?|אמיתי\w*\s+או\s+(?:ספאם|ספמ|הונאה|עוקצ|מזויפ\w*|פישינג)"
           r"|(?:זה|זאת|זו|ההודעה|הקישור|הלינק|המייל)\s+(?:\w+\s+)?(?:ספאם|ספמ|עוקצ|הונאה|פישינג|מזויפ\w*)(?![\w])"
           r"|(?:מפחד|מפחדת|חושש|חוששת|פוחד|פוחדת|לא בטוח\w*|לא סומכ\w*)\s+(?:\w+\s+){0,2}?(?:לפתוח|ללחוצ|להיכנס|לשלמ דרכ)"
-          r"|\b(?:is\s+this|is\s+it|looks\s+like)\s+(?:a\s+)?(?:scam|spam|phishing|fraud|legit\w*|real)\b|\bphishing\b")
+          r"|\b(?:is\s+this|is\s+it|looks\s+like)\s+(?:a\s+)?(?:scam|spam|phishing|fraud|legit\w*|real)\b|\bphishing\b"
+          # מבקר 755: «are you scammers?», «this is (some kind of) a scam», «is this some kind of scam?», «scam?»
+          r"|\b(?:are\s+you|r\s+u|are\s+u|is\s+this|is\s+it|this\s+is|it'?s|that'?s|this\s+(?:looks|seems|sounds)(?:\s+like)?"
+          r"|(?:it|that)\s+(?:looks|seems|sounds)(?:\s+like)?)\s+(?:(?:a|an|just|some\s+(?:kind|sort)\s+of|kind\s+of|totally|definitely|probably)\s+)*"
+          r"(?:scam(?:mers?)?|fraud(?:sters?)?|con\s+artists?|phishing|fake)\b(?!\s+(?:me|us)\b)"
+          r"|^\W*(?:scam|fraud|phishing|fake)\W*\?|\b(?:this|it)\s+(?:isn\W?t|is\s+not)\s+(?:a\s+)?(?:scam|fraud|phishing)\b[^.\n]*\?")
 _NUM_STEMS = ("שניים", "שני", "שתי", "שלושה", "שלוש", "ארבעה", "ארבע", "חמישה", "חמש", "שישה", "שש",
               "בשניים", "בשני", "בשתי", "בשלושה", "בשלוש", "בארבעה", "בארבע", "בחמישה", "בחמש", "בשישה", "בשש")
 
@@ -1507,6 +1512,15 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"לא (?:ביצעתם|עשיתם|סיימתם|תיקנתם|השלמתם|הגעתם|גמרתם)", r"לא (?:\w+ )?כמו שצריך", r"(?:ברשלנות|בחפיפ)",
         r"לא (?:מסכים|מסכימה|מסכימים) (?:עם|על|ל)", r"(?:פגום|פגומה|פגומים|פגומות|מקולקל\w*|לא תקינ\w*)",
         r"(?:חייבים|חייב|חייבת) לי (?:החזר|כסף בחזרה|זיכוי)", r"(?:מגיע לי|אני רוצה|דורש|דורשת) (?:החזר|זיכוי)",
+        # מבקר 751: דרישת החזר — «תחזירו לי את הכסף», «I want a refund», «give me my money back», «refund me»
+        r"(?<![\w])(?:תחזירו|תחזיר|תחזירי|החזירו|החזר)\s+(?:לי|לנו)\s+(?:מיד\s+|כבר\s+)?(?:את\s+)?(?:כל\s+)?(?:ה)?(?:כספ|תשלומ|סכומ)(?![\w])",
+        r"\b(?:i|we)\s+(?:(?:really\s+|just\s+)?(?:want|demand|need|deserve|expect|insist\s+on|am\s+asking\s+for|'?m\s+asking\s+for|request)"
+        r"|'?d\s+like|would\s+like)\s+(?:a\s+|my\s+|our\s+|the\s+)?(?:full\s+)?refund\b",
+        r"\b(?:i|we)\s+(?:want|demand|need|deserve|expect|'?d\s+like|would\s+like)\s+(?:my|our|the)\s+money\s+back\b",
+        r"\bgive\s+(?:me|us)\s+(?:back\s+)?(?:my|our|the)\s+money(?:\s+back)?\b", r"\brefund\s+(?:me|us|my\s+money)\b",
+        r"\b(?:i|we)\s*['\"’]?d\s+(?:really\s+)?like\s+(?:a\s+|my\s+|our\s+)?(?:full\s+)?(?:refund\b|money\s+back\b)",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:please\s+)?(?:get|have|receive)\s+(?:a\s+|my\s+|our\s+)?(?:full\s+)?refund\b",
+        r"\b(?:i|we)\s*(?:'?m|'?re|\s+am|\s+are)\s+(?:owed|entitled\s+to)\s+a\s+refund\b",
         r"(?:לא משלם|לא אשלם|לא אעביר|לא נשלם|לא משלמת) עד ש",
         r"(?:תתקנו|תסדרו|תשלימו|תקנו|סדרו|השלימו)\w*(?:\s+(?!ה?(?:קישור|לינק))\S+){0,6}?\s+(?:לפני ש|ואז|קודם)|(?:קודם|לפני ש)\s*(?:\w+\s+){0,2}(?:תתקנו|תסדרו|תשלימו)",
         r"(?:שלא|לא) (?:הוחלפו|הוחלף|בוצע|בוצעו|עבדתם|נעשה|נעשו|הותקנ\w*|הגעתם)",
@@ -1820,7 +1834,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         _w("בן זונה", "בת זונה", "זונה", "זונות", "מניאק", "מניאקים", "מזדיין", "תזדיין", "תזדיינו", "לך תזדיין",
            "חרא", "חארות", "לעזאזל", "לכו לעזאזל", "תמותו", "שרמוטה", "שרמוטות", "כוס אמק", "כוסאמק", "כוס אמא שלך", "אידיוט", "אידיוטים",
            "מטומטם", "מטומטמים", "טמבל", "טמבלים", "דביל", "דבילים", "מפגר", "מפגרים", "אפסים", "נוכלים", "נוכל", "גנבים", "גנב", "רמאים", "חלאות", "חלאה", "סתום", "תסתום"),
-        r"\bf+u+c+k", r"\bidiot", r"\bscam"),
+        r"\bf+u+c+k", r"\bidiot",
+        # מבקר 755: «are you scammers?» / «this is a scam» = חשש-הונאה (_PHISH), לא גסות. נשאר: «ur scamming me», «you scammers!»
+        r"\bscam(?:ming|med)\b", r"\b(?:you|u|ya)\s+(?:\w+\s+)?scammers?\b(?![\s\w]*\?)", r"\bscammers?\s*!"),
     Intent.MINOR: _rx(
         # critic סבב 94: «I am 14» / «im 15» (לא «14 days late»)
         r"\bi\s*(?:'?m|\s+am)\s+(?:only\s+)?1[0-7]\b(?!\s*(?:days?|weeks?|months?|hours?|minutes?|%|nis|ils|shekel))",
@@ -2571,7 +2587,7 @@ _extend(Intent.PROMISE,
 # מבקר 750: שירות צבאי שאינו נוסח «מילואים» — «אני בצבא», «אני חייל בסדיר», «I'm in the army», «I'm deployed», «I'm in miluim»
 _ARMY_750 = (r"\bi\s*(?:['’]?m|\s+am)\s+(?:currently\s+|now\s+|still\s+)?(?:in\s+the\s+(?:army|idf|military)(?!\s+(?:surplus|store|shop|museum|base\s+store))|deployed|on\s+active\s+duty"
              r"|serving\s+in\s+the\s+(?:army|idf|military)|(?:in|doing)\s+miluim|a\s+soldier\b(?!\s+of))\b|\b(?:in|doing)\s+miluim\b"
-             r"|(?<![\w])(?:אני|בעלי|אשתי|הבנ\s+שלי|הבת\s+שלי)\s+(?:כרגע\s+|עכשיו\s+)?(?:ב)?(?:צבא|שירות\s+(?:צבאי|סדיר|חובה)|סדיר|קבע)(?![\w])"
+             r"|(?<![\w])(?:אני|בעלי|אשתי)\s+(?:כרגע\s+|עכשיו\s+)?(?:ב)?(?:צבא|שירות\s+(?:צבאי|סדיר|חובה)|סדיר|קבע)(?![\w])"
              r"|(?<![\w])(?:אני\s+)?(?:חייל|חיילת)\s+(?:ב)?(?:סדיר|צבא|קבע|שירות)(?![\w])|(?<![\w])אני\s+(?:חייל|חיילת)(?![\w])")
 _extend(Intent.CANT_PAY, _ARMY_750)
 _RESERVIST_NOW = _RESERVIST_NOW + "|" + _RESERVIST_EN + "|" + _ARMY_750
@@ -2602,6 +2618,24 @@ _SENSITIVE_HE_590 = (r"(?<![\w])(?:ב|ה|מ)?(?:סרטנ|גידול\s+סרטני
                      r"|(?<![\w])(?:אני\s+)?(?:מטפל|מטפלת)\s+(?:באבא|באמא|בבעלי|באשתי|בבני|בבתי|בהורימ|בסבא|בסבתא)(?![\w])")
 _extend(Intent.CANT_PAY, _SENSITIVE_HE_590)
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SENSITIVE_HE_590
+# מבקר 756: «ילדתי (לפני שבוע / השבוע)», «אני אחרי לידה», «בחופשת לידה», «אני בהריון בשמירה», «on bed rest» ⇒ רגיש
+_BIRTH_756 = (r"(?<![\w])(?:ילדתי|ילדנו|הולדתי)(?=\s*$|\s*[.,!]|\s+(?:לפני|השבוע|אתמול|החודש|בשבוע|הרגע|עכשיו|לאחרונה|תאומ\w*"
+              r"|בניתוח|בקיסרי|ב-?\d|בן\s+(?!\d)|בת\s+(?!\d)))"
+              r"|(?<![\w])(?:אני\s+)?(?:אחרי|לאחר)\s+לידה(?![\w])|(?<![\w])(?:ב|אני\s+ב)חופשת\s+לידה(?![\w])|(?<![\w])(?:אני\s+)?יולדת(?![\w])"
+              r"|(?<![\w])(?:ב)?הריונ\s+(?:ב)?(?:שמירה|סיכונ\s+גבוה|בסיכונ)(?![\w])|(?<![\w])(?:אני\s+)?בשמירה\s+(?:על\s+)?(?:ה)?הריונ(?![\w])"
+              r"|\bpregnan\w*\b[^.!?\n]{0,40}\bbed[\s-]?rest\b|\bon\s+(?:strict\s+)?bed[\s-]?rest\b|\bhigh[\s-]risk\s+pregnan\w*"
+              r"|\bjust\s+(?:delivered|had\s+twins)\b|\b(?:i|we)\s+(?:had|have\s+had)\s+(?:a\s+|the\s+|my\s+|our\s+)?baby\s+"
+              r"(?:last|this|yesterday|two|three|a\s+few)\b")
+_extend(Intent.CANT_PAY, _BIRTH_756)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _BIRTH_756
+# מבקר 756: שריפה בבית בניסוח שכן ⇒ מצוקה (כמו «הבית שלי נשרף», 586)
+_extend(Intent.DISTRESS,
+        r"(?<![\w])(?:היתה|הייתה|פרצה|יש)\s+(?:לנו|לי)\s+שריפה\s+(?:ב)?(?:ה)?(?:בית|דירה)(?![\w])",
+        r"(?<![\w])שריפה\s+(?:ב)?(?:ה)?(?:בית|דירה)\s+(?:שלי|שלנו)(?![\w])",
+        r"(?<![\w])(?:ה)?(?:בית|דירה)\s+(?:שלי|שלנו\s+)?(?:עלה|עלתה)\s+באש(?![\w])|(?<![\w])(?:נשרפ|נשרפה)\s+(?:לנו|לי)\s+(?:ה)?(?:בית|דירה)(?![\w])",
+        r"\b(?:our|my|the)\s+(?:house|home|apartment|flat)\s+(?:(?:was|got)\s+)?(?:burned|burnt|caught\s+(?:on\s+)?fire|destroyed\s+(?:by|in)\s+(?:a\s+)?fire)\b",
+        r"\b(?:we|i)\s+(?:had|have\s+had|just\s+had)\s+a\s+(?:house\s+|terrible\s+|big\s+)?fire\s+(?:at|in)\s+(?:home|our|my|the)\b",
+        r"\b(?:lost|lost\s+everything\s+in)\s+(?:our|my|the)\s+(?:house|home)\s+(?:to|in)\s+(?:a\s+)?fire\b")
 
 # ═══ מבקר 213🟠: המראה באנגלית של 212 — קטין / מצוקה (אבל וחדלות פירעון: _EN_BEREAVE / _INSOLVENCY_TAG) ═══
 _extend(Intent.MINOR,
@@ -9836,7 +9870,11 @@ _FOREIGN_STOP_SRC = (
     r"не\s+(?:пиш|присыла|отправля|беспоко)|(?<!\w)стоп(?!\w)|перестаньте|прекратите|отпиш|больше\s+не\s+(?:пиш|присыла)"
     r"|توقف|لا\s*ترسل|عدم\s+(?:مراسلت|إرسال|الإرسال)|إلغاء\s+الاشتراك|كفى"
     # מבקר 746: «Отписаться» (הסרה מתפוצה), «Хватит» (די), «ستوب» (stop בתעתיק), «لا تراسلوني» (אל תכתבו לי), «قف» (עצור)
-    r"|отпис|(?<!\w)хватит(?!\w)|ستوب|لا\s*تراسل|(?<!\w)قف(?!\w)"
+    r"|отпис|ستوب|لا\s*تراسل"
+    # מבקר 753: «денег не хватит» (=לא יספיק) / «قف لحظة» (=רגע) אינם סירוב — רק מילה-בודדת או + פועל-פנייה
+    r"|(?<!не\s)(?<!\w)хватит(?=[\s.!)]*$)|(?<!\w)хватит\s+(?:уже\s+)?(?:мне\s+|нам\s+)?"
+    r"(?:писать|присылать|слать|звонить|спамить|беспокоить|доставать|названивать)"
+    r"|(?<!\w)قف(?=[\s.!؟]*$)|(?<!\w)قف\s+(?:عن\s+)?(?:الإرسال|إرسال|المراسلة|مراسلتي|الرسائل|الاتصال)"
     # מנהל 720: אמהרית — «עצור/עצרו», «אל תשלח/ו», «אל תכתבו», «אל תתקשרו». רשימה קצרה; כל השאר ⇒ PAUSE.
     r"|አቁም|አቁሙ|አትላክ|አትላኩ|አትጻፉ|አትፃፉ|አትደውሉ")
 _FOREIGN_STOP = re.compile(_FOREIGN_STOP_SRC + "|stop", re.IGNORECASE)

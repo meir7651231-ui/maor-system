@@ -22,7 +22,7 @@ def _d(t):
 
 
 HARD = ["אני סובלת מאלימות.", "ברחתי מהבית עם הילדים.", "אני בדירת מחסה.", "נפגעתי בפיגוע.", "יש לי לוקמיה.",
-        "יש לי לימפומה.", "אני בדיאליזה.", "עברתי השתלת כליה.", "אני בהריון בסיכון גבוה.", "גילו לי גידול בראש.",
+        "יש לי לימפומה.", "אני בדיאליזה.", "עברתי השתלת כליה.", "גילו לי גידול בראש.",
         "קיבלנו צו הריסה לבית."]
 
 
@@ -39,6 +39,12 @@ def test_inbound_leukemia_balance_reaches_owner(svc):
     out = svc.inbound("sms", "050-1234567", "יש לי לוקמיה." + Q)
     row = svc.db.one("SELECT needs_owner FROM messages WHERE direction='in'")
     assert row["needs_owner"] == 1 and out["intent"] != "how_to_pay", (dict(row), out["intent"])
+
+
+def test_high_risk_pregnancy_closed_by_756():
+    """«אני בהריון בסיכון גבוה» נסגר במבקר 756 (גבי מנוע 22.12) — שאר הרשימה נשאר פתוח (xfail)."""
+    d = _d("אני בהריון בסיכון גבוה." + Q)
+    assert d.intent != Intent.HOW_TO_PAY and d.escalate != Escalation.NONE
 
 
 def test_controls():

@@ -22,7 +22,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWWW: «ילדתי לפני שבוע» / «our house burned down» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", MISSED)
 def test_hardship_pauses(text):
     d = _d(text)
@@ -35,7 +34,6 @@ def test_control_known_hardship_sensitive(text):
     assert d.stop is not Stop.NONE and "sensitive" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWWW: מקצה לקצה «ילדתי לפני שבוע» ⇒ paused_reason=None")
 def test_e2e_gave_birth_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "ילדתי לפני שבוע")

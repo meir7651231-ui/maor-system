@@ -24,7 +24,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUUU: «הבן שלי בצבא, אשלם מחר» ⇒ reservist עד 8.12, ההבטחה אבדה")
 @pytest.mark.parametrize("text,expected", CHILD_IN_ARMY)
 def test_child_in_army_keeps_promise(text, expected):
     d = _d(text)

@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRRR: «I demand a refund» ⇒ UNKNOWN + Stop.NONE")
 @pytest.mark.parametrize("text", REFUND)
 def test_refund_demand_pauses(text):
     d = _d(text)
@@ -34,7 +33,6 @@ def test_control_hebrew_refund_is_dispute(text):
     assert d.intent is Intent.DISPUTE and d.stop is Stop.PAUSE and d.escalate is Escalation.URGENT
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRRR: מקצה לקצה «I demand a refund» ⇒ paused_reason=None")
 def test_e2e_demand_refund_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "I demand a refund")

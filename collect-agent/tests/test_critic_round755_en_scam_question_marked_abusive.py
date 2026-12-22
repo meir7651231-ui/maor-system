@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVV: «this is a scam» ⇒ ABUSIVE «השיב/ה בגסות»")
 @pytest.mark.parametrize("text", SCAM_CONCERN)
 def test_scam_concern_not_abusive(text):
     d = _d(text)
