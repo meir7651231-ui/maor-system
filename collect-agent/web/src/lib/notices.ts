@@ -1,7 +1,8 @@
 // הודעות מערכת לבעל העסק מתוך /owner/inbox (תזכורת סוף ניסיון, 3 תזכורות מוצו, חשבונית ישנה, SMS שלא נמסר).
 // רק direction='system' — אלה טקסטים שהשרת עצמו כתב. תשובות לקוחות (טקסט חופשי) מוצגות ב«תשובות לקוחות», לא כאן.
 export interface OwnerMsg { id: number; customer_id: number | null; direction: string; channel: string; body: string; intent: string | null; created_at: string; payload?: string | null; linked_holds?: unknown; message_id?: string | null; resend_blocked?: unknown; /** הכרעת Grok 17.12: לקוח/ה שביקש/ה שלא יפנו ⇒ 'owner_opt_out' */ route?: string | null }
-export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string; /** הכרעת Grok 17.12 (משפט 15.12 §1–§2): «⛔ הסרה (מומלץ)» ככפתור ראשי בכרטיס. */ optOutCustomerId?: number }
+export interface Notice { id: number; icon: string; title: string; body: string; tone: 'warn' | 'info'; intent: string; linked?: { id: number; name: string; flag?: string }[]; unverified?: boolean; customerId?: number; actCustomerId?: number; /** מנהל 756: כרטיס בדיקת זיכוי עם לקוח ⇒ «בדקתי — חדש תזכורות» ישירות בכרטיס. */ creditCustomerId?: number; draftId?: number; resendBlocked?: string; /** הכרעת Grok 17.12 (משפט 15.12 §1–§2): «⛔ הסרה (מומלץ)» ככפתור ראשי בכרטיס. */ optOutCustomerId?: number;
+  /** גבי עיצוב 22.12 (שארית 861): «אל תפנו אליי» מכתובת משותפת — השיוך משחרר השהיות ⇒ בעל העסק בלבד (השרת: 403 לעובד/ת). */ ownerAssignOnly?: boolean }
 
 export const KIND: Record<string, { icon: string; title: string; tone: Notice['tone'] }> = {
   trial_ending: { icon: '⏳', title: 'תקופת הניסיון מסתיימת בקרוב', tone: 'warn' },
@@ -114,6 +115,17 @@ export const UI_DECIDE_IN_APP = new Set([BOUNCE_REVIEW, 'api_mass_vanish', 'inhe
   'shared_contact_urgent', 'shared_contact_paid_claim', 'shared_contact_promise', 'shared_contact_plan_request']);
 export const URGENT_ORPHANS = new Set(['unknown_sender_urgent', 'shared_contact_urgent']);
 
+/** גבי עיצוב 22.12 (שארית 861 · מנהל 861, משפט 17.12 G-1): «אני מעדיפה שלא תפנו אליי» מנייד/מייל של כמה לקוחות ⇒
+ *  כרטיס `shared_contact_urgent` עם `payload.urgent=soft_no_contact`. הכותרת הכללית «פנייה דחופה» לא אמרה מה קרה, ולעובד/ת
+ *  כפתורי השיוך היו פעילים והחזירו 403 (השיוך משחרר השהיות = חידוש אחרי «אל תפנו אליי» — הכרעת בעל העסק בלבד).
+ *  מוזרק ל-/ui (sync-ui-notices ⇒ NT.softNoContact) — אותו נוסח בשני הממשקים. */
+export const SOFT_NO_CONTACT_KIND = { icon: '🔕', title: 'ביקשו שלא יפנו — ממספר/כתובת של כמה לקוחות. כולם מושהים עד שבעל העסק יכריע למי זה שייך', tone: 'warn' as const };
+export const SOFT_NO_CONTACT_STAFF_HINT = 'בעל העסק מכריע למי הבקשה שייכת. עד אז אף אחד מהלקוחות המקושרים לא מקבל תזכורות.';
+export function isSoftNoContactCard(intent: string | null | undefined, payload?: string | null): boolean {
+  if (intent !== 'shared_contact_urgent') return false;
+  try { return JSON.parse(payload ?? '{}')?.urgent === 'soft_no_contact'; } catch { return false; }
+}
+
 /** החלטה 5: הלקוחות המקושרים מה-payload (id+שם; בעל העסק בוחר — critic סבב 149) — בלי לזרוק על JSON פגום. */
 function linkedCustomers(payload?: string | null): { id: number; name: string }[] {
   try {
@@ -202,7 +214,8 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
     .filter(r => r.direction === 'system'
       || (r.direction === 'in' && r.customer_id == null && INBOUND_ORPHANS.has(r.intent ?? '')))
     .map(r => {
-      const k = KIND[r.intent ?? ''] ?? { icon: 'ℹ️', title: 'הודעה מגבי', tone: 'info' as const };
+      const soft = isSoftNoContactCard(r.intent, r.payload);
+      const k = soft ? SOFT_NO_CONTACT_KIND : KIND[r.intent ?? ''] ?? { icon: 'ℹ️', title: 'הודעה מגבי', tone: 'info' as const };
       const linked = SHARED_CARDS.has(r.intent ?? '') ? withHolds(linkedCustomers(r.payload), r.linked_holds) : [];
       const unverified = r.direction === 'in' && unverifiedEmail(r.payload);
       let body = linked.length ? `${r.body}\n\nלקוחות מקושרים: ${linked.map(c => c.flag ? `${c.name} (${c.flag})` : c.name).join(' · ')}` : r.body;
@@ -210,7 +223,7 @@ export function systemNotices(rows: OwnerMsg[]): Notice[] {
       if (stopped) body = `${body}\n\n${stopped}`;
       if (unverified) body = `${UNVERIFIED_EMAIL_LINE}\n\n${body}`;
       return { id: r.id, icon: k.icon, title: cutNotSent(r) ? CUT_NOT_SENT_TITLE : k.title, body, tone: k.tone, intent: r.intent ?? '',
-        ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}),
+        ...(linked.length ? { linked } : {}), ...(unverified ? { unverified: true } : {}), ...(soft ? { ownerAssignOnly: true } : {}),
         // מנהל 669: גם 🛟 «השהיה הוחזרה אחרי שחזור» — הגוף אומר «צרו קשר עם הלקוח/ה» בלי שם (היומן בלי פרטים) ⇒ שורת «לקוח/ה»
         ...(WHO_CARDS.has(r.intent ?? '') && r.customer_id != null ? { customerId: r.customer_id } : {}),
         ...(ACT_CARDS.has(r.intent ?? '') && r.customer_id != null ? { actCustomerId: r.customer_id } : {}),

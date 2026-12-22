@@ -25,7 +25,7 @@ import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, REAPPROVE_LABEL } from '../ap
 import { ALREADY_PLAN, alreadyDone, doneRefusal, failPrefix, type Already } from '../lib/failure.ts';
 import { mockAmountCheck } from '../lib/policy.ts';
 import { areaPath, cumulative, otherInSeries, toBars, type Bar } from '../lib/series.ts';
-import { BOUNCE_REVIEW, requeuedToast } from '../lib/notices.ts';
+import { BOUNCE_REVIEW, requeuedToast, SOFT_NO_CONTACT_STAFF_HINT } from '../lib/notices.ts';
 import { auditCustomerHref } from '../lib/auditLog.ts';
 import { OWNER_ONLY_TAG, isStaff, noticeDoneLocked, resumeOwnerOnly } from '../lib/roles.ts';
 import { planApproveToast, replySummary, replySummaryText, type PlanApproveResult } from '../lib/draftQueue.ts';
@@ -547,6 +547,14 @@ function NeedsYou() {
                 <Button size="sm" variant={armed === `n${n.id}` ? 'dark' : 'outline'} data-testid="notice-done"
                   onClick={() => act(`n${n.id}`, () => api.ownerDone(n.id), 'סומן כטופל')}>
                   {armed === `n${n.id}` ? 'לחצו שוב לאישור' : '✓ טופל'}</Button>
+              </div>
+            ) : n.linked?.length && n.ownerAssignOnly && isStaff(me) ? (
+              // גבי עיצוב 22.12 (שארית 861): «אל תפנו אליי» מכתובת משותפת — השיוך משחרר השהיות ⇒ בעל העסק בלבד (השרת: 403)
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="notice-assign-locked">
+                {n.linked.map(c => <Button key={c.id} size="sm" variant="outline" disabled title="רק בעל העסק משייך את הבקשה הזו">{`שייך ל${c.name}`}</Button>)}
+                <Button size="sm" variant="outline" disabled title="רק בעל העסק משייך את הבקשה הזו">אף אחד מהם</Button>
+                <span data-testid="owner-only-badge" className="whitespace-nowrap rounded-full bg-ink-100 px-2 py-0.5 text-xs font-bold text-ink-700">{OWNER_ONLY_TAG}</span>
+                <span data-testid="notice-staff-hint" className="w-full text-xs text-ink-700">{SOFT_NO_CONTACT_STAFF_HINT}</span>
               </div>
             ) : n.linked?.length ? (
               // critic סבב 149: החלטה 5 — בעל העסק בוחר למי הפנייה שייכת (רק אז המנוע מטפל בה); «אף אחד» משחרר את ההשהיה
