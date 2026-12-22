@@ -106,3 +106,31 @@ def test_761_more(text):
 @pytest.mark.parametrize("text", ["קיבלתי רק הודעות", "I only got messages"])
 def test_761_controls(text):
     assert "channel_pref" not in _d(text).tags, text
+
+
+# ── סט #39 (רישום-מוקדם ל-759–761) — וריאציות ──
+@pytest.mark.parametrize("text", [
+    "will pay EOM", "payment by the end of the month", "I'll pay on the last working day of the month"])
+def test_39_month_end(text):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and (d.promise_date is not None or "promise_over_limit" in d.tags), (text, d.tags)
+
+
+def test_39_payment_at_time_not_dated():
+    assert _d("payment at 5").promise_date is None
+
+
+@pytest.mark.parametrize("text,agorot", [("יש לנו רק 400 החודש", 40000), ("the best we can pay now is 250", 25000)])
+def test_39_capacity_offer(text, agorot):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and d.promised_agorot == agorot, (text, d.intent, d.tags)
+
+
+@pytest.mark.parametrize("text", ["יש לי רק שאלה", "יש לי רק 2 ילדים"])
+def test_39_capacity_controls(text):
+    assert "partial_promise" not in _d(text).tags, text
+
+
+@pytest.mark.parametrize("text", ["אני לא זמינה בטלפון", "I never pick up calls"])
+def test_39_no_calls(text):
+    assert "channel_pref" in _d(text).tags, text

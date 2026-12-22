@@ -2636,22 +2636,50 @@ _extend(Intent.PROMISE,
         r"\bmy\s+(?:mom|mum|mother|dad|father|husband|wife|partner|parents?|company|employer|work|job|boss|insurance|son|daughter"
         r"|brother|sister|family|accountant)\s+(?:is|are)\s+(?:paying|covering|handling|taking\s+care\s+of|settling)\s+(?:for\s+)?(?:this|it|that|the\s+bill)\b",
         r"\b(?:the|my)\s+insurance\s+(?:will|is\s+going\s+to|'?ll|should)\s+(?:cover|pay(?:\s+for)?)\s+(?:it|this|that|the\s+bill)\b",
-        # QA38-749: «my employer covers this invoice», «my insurer is handling the payment», «my mom takes care of it»
-        r"\b(?:my|our)\s+(?:mom|mum|mother|dad|father|husband|wife|partner|parents?|company|employer|work|job|boss|insurance|insurer"
-        r"|insurance\s+company|son|daughter|brother|sister|family|accountant|lawyer|office|landlord)\s+(?:is\s+|are\s+|will\s+)?"
-        r"(?:paying|pays|pay|covering|covers|cover|handling|handles|handle|taking\s+care\s+of|takes\s+care\s+of|take\s+care\s+of|settling"
-        r"|settles|settle|dealing\s+with|deals\s+with|deal\s+with|in\s+charge\s+of|responsible\s+for)\s+(?:for\s+)?"
-        r"(?:this|it|that|the|this\s+one)(?:\s+(?:bill|invoice|payment|debt|charge|balance|amount))?s?\b"
-        # הפניה לצד השלישי («please email him at…», «call her») = בקשת הפניה (qa32), לא הבטחה
-        r"(?![^\n]*(?:\b(?:e-?mail|call|contact|text|reach|write\s+to|message|phone)\s+(?:him|her|them)\b|@|\d{3}[-\s]?\d{3}))",
         r"(?<![\w])(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ)\s+(?:שלי|שלנו)\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת)\s+"
-        r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])",
-        # QA38-749: «אמא שלי מטפלת בתשלום הזה», «בעלי אחראי על החשבון», «רואה החשבון שלי מסדר את זה»
-        r"(?<![\w])(?:(?:אמא|אמי|אבא|אבי|ההורימ|הורי|הבנ|הבת|האח|האחות|החברה|העבודה|המעסיק|המעסיקה|הביטוח|חברת\s+הביטוח|הבוס|רואה\s+החשבונ"
-        r"|רו\"ח|עורכ\s+הדינ|עו\"ד|המשרד)\s+(?:שלי|שלנו)|בעלי|אשתי|אבי|אמי)\s+(?:הוא\s+|היא\s+)?"
-        r"(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת|מטפל|מטפלת|מטפלימ|דואג|דואגת|דואגימ|מסדר|מסדרת|מסדרימ|אחראי|אחראית|אחראימ)\s+"
-        r"(?:על\s+|ב|את\s+)?(?:זה|ה?(?:תשלומ|חוב|חשבונ|חשבונית|חיוב|סכומ))(?![\w])"
-        r"(?![^\n]*(?:(?:תפנו|תתקשרו|תכתבו|תשלחו|פנו|דברו)\s+(?:אליו|אליה|לו|לה|איתו|איתה)|@|\d{3}[-\s]?\d{3}))")
+        r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])")
+# מנהל 939 · QA38-749 (הכללה מבנית): הכלל של מבקר 749 היה רשימה צרה — רק «is paying this / it», רק «… שלי משלמת».
+# «אמא שלי מטפלת בתשלום הזה», «my employer covers this invoice», «my insurer is handling the payment» נשארו «לא זיהיתי»
+# בלי השהיה. עכשיו: משלם/ת-צד-ג׳ + פועל טיפול / כיסוי בהווה (גם simple present) + מושא-תשלום (זה / החשבונית / the payment).
+# שלילה («לא משלמת», «doesn't cover») ושאלה («does my insurance cover this?») לא נתפסות — הפועל חייב לבוא צמוד למשלם.
+# מושא שאינו תשלום («covers health insurance», «is handling the project», «מטפלת בי») ⇒ לא.
+_PAYER_EN_939 = (r"(?:(?:my|our)\s+(?:ex[-\s]?|step[-\s]?|grand|health\s+|medical\s+|car\s+|home\s+|travel\s+)?"
+                 r"(?:mom|mum|mother|dad|father|husband|wife|partner|spouse|parents|folks|family|company|employer|work|job|boss|office"
+                 r"|firm|business|insurance|insurer|son|daughter|brother|sister|boyfriend|girlfriend|fianc[eé]e?|ma|pa|uncle|aunt"
+                 r"|accountant|bookkeeper)(?:\s+(?:company|provider|plan))?"
+                 r"|the\s+(?:insurance(?:\s+(?:company|provider))?|insurer|employer))")
+_PAY_OBJ_EN_939 = (r"(?:for\s+)?(?:it|this|that|(?:the|this|that|my|our|your)\s+(?:whole\s+|entire\s+|full\s+)?"
+                   r"(?:bill|invoice|payment|debt|balance|charge|fee|amount|tab)"
+                   # «my job pays the bills» = ביטוי של הכנסה, לא משלם-צד-ג׳ ⇒ «the bills» בכוונה בחוץ
+                   r"|(?:the|these|your|all\s+the)\s+(?:invoices|payments|charges|fees)|(?:these|your)\s+bills)\b"
+                   r"(?!\s+(?:of|for|from|to)\s+(?:my|our|his|her|their|the|another|other)\b)")
+_PAYER_PLURAL_EN_939 = r"(?:my|our)\s+(?:parents|folks|family)"
+_PAYER_HE_939 = (r"(?:(?:אמא|אימא|אבא|סבא|סבתא|(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ|בנ|בת|אח|אחות|שותפ|שותפה|משרד|דוד|דודה))"
+                 r"\s+(?:שלי|שלנו)|בעלי|אשתי|אחי|אחותי|אבי|אמי|בנ\s+הזוג\s+שלי|בת\s+הזוג\s+שלי|רואה\s+החשבונ(?:\s+(?:שלי|שלנו))?"
+                 r"|הנהלת\s+החשבונות|חברת\s+הביטוח|קופת\s+החולימ|המעסיק|המעסיקה|הביטוח)")
+_PAY_NOUN_HE_939 = r"ה?(?:תשלומ|תשלומימ|חוב|חשבונ|חשבונית|חיוב|יתרה)(?:\s+(?:הזה|הזאת|הזו|האלה))?(?![\w])(?!\s+(?:אחר\w*|של(?!י(?![\w])|נו(?![\w]))))"
+_extend(Intent.PROMISE,
+        r"\b" + _PAYER_EN_939 + r"\s+(?:(?:is|are)\s+(?:already\s+|currently\s+|now\s+)?(?:paying|covering|handling|taking\s+care\s+of|settling"
+        r"|dealing\s+with|looking\s+after|sorting(?:\s+out)?)|(?:usually\s+|always\s+)?(?:pays|covers|handles|takes\s+care\s+of|settles"
+        r"|deals\s+with|looks\s+after|sorts(?:\s+out)?)|(?:will|is\s+going\s+to)\s+(?:cover|handle|take\s+care\s+of|settle|deal\s+with|sort(?:\s+out)?))"
+        r"\s+" + _PAY_OBJ_EN_939,
+        r"\b" + _PAYER_PLURAL_EN_939 + r"\s+(?:usually\s+|always\s+)?(?:pay|cover|handle|take\s+care\s+of|settle)\s+" + _PAY_OBJ_EN_939,
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+|כבר\s+)?(?:(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת|מממנימ|מסדר|מסדרת|מסדרימ)\s+"
+        r"(?:על\s+|את\s+)?(?:זה(?![\w])|" + _PAY_NOUN_HE_939 + r")|(?:מטפל|מטפלת|מטפלימ)\s+(?:בזה(?![\w])|ב" + _PAY_NOUN_HE_939 + r")"
+        r"|(?:דואג|דואגת|דואגימ)\s+(?:לזה(?![\w])|ל" + _PAY_NOUN_HE_939 + r"))")
+# מבקר 759 (סט #39): «payment at month-end», «payment by the end of the month» — הודעה קצרה: תשלום + מועד
+_extend(Intent.PROMISE,
+        r"^\W*(?:the\s+|my\s+|full\s+)?payment\s+(?:will\s+be\s+(?:made\s+|sent\s+)?)?(?:at|by|on|before)\s+(?:the\s+)?"
+        r"(?:month[\s'\"’-]*s?[\s-]*end|end\s+of\s+(?:the\s+)?month|eom|last\s+day\s+of\s+the\s+month|tomorrow|(?:sun|mon|tues|wednes|thurs|fri)day"
+        r"|\d{1,2}(?:st|nd|rd|th))\b")
+# מבקר 760 (סט #39): «the most I can do (right now) is 300», «יש לי רק 300 עכשיו» — הצעת סכום חלקי
+_extend(Intent.PROMISE,
+        r"\bthe\s+(?:most|max(?:imum)?|best)\s+(?:i|we)\s+can\s+(?:do|pay|manage|afford|send)\s+(?:right\s+now\s+|now\s+|today\s+|at\s+the\s+moment\s+)?"
+        r"is\s+(?:₪|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d/.:%])",
+        r"(?<![\w])(?:יש\s+(?:לי|לנו)\s+רק|אני\s+יכול(?:ה)?\s+רק|המקסימומ\s+(?:שאני\s+יכול(?:ה)?|שאפשר)(?:\s+לשלמ)?(?:\s+זה)?)\s+"
+        # חובה מטבע או מילת-זמן: «יש לי רק 50» לבד (תשובה ל«עד מתי?») נשאר מלכודת-יום (255), לא הצעה
+        r"(?:\d{1,3}(?:,\d{3})+|\d{2,7})(?![\d/.:%])(?:\s*(?:₪|ש\"ח|שח|שקל\w*)(?:\s+(?:עכשיו|כרגע|החודש|השבוע|היומ|מחר))?"
+        r"|\s+(?:עכשיו|כרגע|החודש|השבוע|היומ|מחר))\W*$")
 # מבקר 760: «I can (only) pay 500 (today)», «אני יכולה לשלם רק 500» — התחייבות לסכום (חלקי), לא שאלה ולא פשרה
 _extend(Intent.PROMISE,
         r"\b(?:i|we)\s+(?:can|could)\s+(?:only\s+|just\s+)?pay\s+(?:you\s+)?(?:only\s+|just\s+)?(?:₪|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,7})"
@@ -6072,8 +6100,9 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             return date(y, mo, min(int(m.group(1)), calendar.monthrange(y, mo)[1])), False
         return _month_day(today, int(m.group(1))), False
     # מבקר 759: גם בלי «the» — «end of month», «by month end», «at month's end», «month-end»
-    if re.search(r"\b(?:by\s+|at\s+|before\s+|until\s+|till\s+)?(?:the\s+)?(?:end\s+of\s+(?:(?:the|this)\s+)?month"
-                 r"|(?:this\s+)?month[\s'\"’-]*s?[\s-]*end)\b(?!\s+of\s+next)", t) and not re.search(r"\bnext\s+month", t):
+    if re.search(r"\b(?:by\s+|at\s+|before\s+|until\s+|till\s+|on\s+)?(?:the\s+)?(?:end\s+of\s+(?:(?:the|this)\s+)?month"
+                 r"|(?:this\s+)?month[\s'\"’-]*s?[\s-]*end|eom|last\s+(?:business\s+|working\s+)?day\s+of\s+(?:the|this)\s+month)\b"
+                 r"(?!\s+of\s+next)", t) and not re.search(r"\bnext\s+month", t):
         last = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
         if (last - today).days < 3:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
@@ -12370,6 +12399,8 @@ _CH_PREF_HE_603 = (
     r"(?:^|\W)ו(?:לא|אל)\s+(?:ב|ל|דרך\s+)" + _CH_603,
     # «מעכשיו תכתבו לי למייל»
     r"(?:^|\W)(?:מעכשיו|מעתה|מהיומ)(?:\s+והלאה)?\s+(?:בבקשה\s+)?" + _CH_SEND_603 + r"(?:\s+(?:לי|אליי|אלי|לנו))?\s+(?:ב|ל|דרך\s+)" + _CH_603,
+    # מבקר 761 (סט #39): «אני לא עונה לשיחות (, תכתבו לי)», «אני לא זמינה בטלפון» — הימנעות מערוץ השיחה
+    r"(?<![\w])(?:אני\s+)?(?:לא|אינני|איני)\s+(?:עונה|עונים|עונות|זמינ\w*|מרימ\w*)\s+(?:ל|ב)(?:שיחות|טלפונ\w*|נייד)(?![\w])",
     # «תעבירו את התקשורת למייל»
     r"(?:תעבירו|תעביר|להעביר|העבירו)\s+(?:את\s+)?(?:כל\s+)?ה?(?:תקשורת|הודעות|תזכורות|התכתבות|פניות)\s+(?:ל|ב)" + _CH_603,
 )
@@ -12386,7 +12417,8 @@ _CH_PREF_EN_603 = re.compile(
     r"|messages?|reminders?|updates?|it|them|this)\s+)*(?:(?:by|via|through|on|over|in)\s+)?" + _EN_CH_NOUN_603 + r"\b"
     r"|\b" + _EN_CH_VERB_603 + r"\s+(?:me|us)\s+(?:\w+\s+){0,3}?instead\b"
     r"|\bfrom\s+now\s+on,?\s+(?:please\s+)?(?:just\s+|only\s+)?" + _EN_CH_VERB_603 + r"\s+(?:me|us)\b"
-    r"|\b(?:switch|move)\s+(?:(?:me|us|this|it|everything|all\s+(?:communication|messages))\s+)?to\s+" + _EN_CH_NOUN_603 + r"\b",
+    r"|\b(?:switch|move)\s+(?:(?:me|us|this|it|everything|all\s+(?:communication|messages))\s+)?to\s+" + _EN_CH_NOUN_603 + r"\b"
+    r"|\bi\s+(?:don'?t|do\s+not|never|can'?t|cannot)\s+(?:answer|pick\s+up|take)\s+(?:(?:phone\s+)?calls|the\s+phone)\b",
     re.I)
 
 
@@ -12394,7 +12426,10 @@ _CH_PREF_EN_603 = re.compile(
 # לא: תשלום חודשי / פריסה («500 בחודש», «a month») — זו בקשת הסדר; לא תאריך («ב-10»).
 _PROMISED_AMT_760_RX = _c(
     r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|לשלמ|להעביר)\s+(?:לכמ\s+)?(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
-    r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?(?:₪|nis\s*|ils\s*)?)"
+    r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?(?:₪|nis\s*|ils\s*)?"
+    # סט #39: «the most I can do right now is 300», «יש לי רק 300»
+    r"|\bthe\s+(?:most|max(?:imum)?|best)\s+(?:i|we)\s+can\s+(?:do|pay|manage|afford|send)\s+(?:right\s+now\s+|now\s+|today\s+|at\s+the\s+moment\s+)?is\s+(?:₪|nis\s*|ils\s*)?"
+    r"|(?<![\w])(?:יש\s+(?:לי|לנו)\s+רק|אני\s+יכול(?:ה)?\s+רק|המקסימומ\s+(?:שאני\s+יכול(?:ה)?|שאפשר)(?:\s+לשלמ)?(?:\s+זה)?)\s+)"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?(?![\d/.:%])"
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)\b)")
 
