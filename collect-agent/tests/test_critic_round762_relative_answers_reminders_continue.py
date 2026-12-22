@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCCC: «זו לא דנה, זו אמא שלה» ⇒ UNKNOWN+NONE")
 @pytest.mark.parametrize("text", KIN)
 def test_relative_answering_stops_reminders(text):
     d = _d(text)
@@ -31,7 +30,6 @@ def test_control_wrong_person(text):
     assert _d(text).stop is Stop.PERMANENT
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCCC: מקצה לקצה — הלקוחה לא מושהית")
 def test_e2e_relative_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "זו לא דנה, זו אמא שלה")

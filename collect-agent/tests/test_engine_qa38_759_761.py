@@ -134,3 +134,16 @@ def test_39_capacity_controls(text):
 @pytest.mark.parametrize("text", ["אני לא זמינה בטלפון", "I never pick up calls"])
 def test_39_no_calls(text):
     assert "channel_pref" in _d(text).tags, text
+
+
+# ── מבקר 762 — קרוב/ה עונה: השהיה, אפס תשובה (אפס גילוי חוב), כרטיס ──
+@pytest.mark.parametrize("text", ["זו אמא שלה, כמה היא חייבת?", "this is her mom, how do I pay?", "זאת הבת של דנה",
+                                  "it's her grandmother"])
+def test_762_kin_no_disclosure(text):
+    d = _d(text)
+    assert d.stop is not Stop.NONE and d.reply is None and not d.auto_send and "kin_answering" in d.tags, (text, d.tags)
+
+
+@pytest.mark.parametrize("text", ["אמא שלי תשלם מחר", "זו אני דנה", "זה הבן שלי שמשתמש בטלפון"])
+def test_762_controls(text):
+    assert "kin_answering" not in _d(text).tags, text

@@ -9713,6 +9713,12 @@ _KIN_SELF_728 = (r"(?<![\w])(?:אני|כאנ|פה|מדבר\w*|כותב\w*)\s+(?:
                  r"|\b(?:i'?m|i\s+am|this\s+is|it'?s)\s+(?:[a-z]+'s|her|his|their)\s+(?:son|daughter|husband|wife|brother|sister|mother|mom|father|dad"
                  r"|partner|grandson|granddaughter|niece|nephew)\b"
                  r"|\b(?:her|his|[a-z]+'s)\s+(?:son|daughter|husband|wife|brother|sister|mother|mom|father|dad|partner)\s+here\b")
+# מבקר 762: קרוב/ה עונה ומזדהה גם בלי הבטחה — «זו לא דנה, זו אמא שלה», «זה הבעל של דנה», «אני אחותה של דנה»
+_KIN_SELF_762 = (_KIN_SELF_728
+                 + r"|(?<![\w])(?:זו|זה|זאת|כאנ|פה|מדבר|מדברת|כותב|כותבת)\s+(?:ה)?" + _KIN_REL_728 + r"\s+(?:של|שלה|שלו)(?![\w])"
+                 r"|(?<![\w])(?:אני|זו|זה|זאת)\s+(?:בעלה|אשתו|בנה|בנו|בתה|בתו|אחיה|אחיו|אחותה|אחותו|אמה|אמו|אביה|אביו)(?![\w])"
+                 r"|\b(?:this\s+is|it'?s|i'?m|i\s+am)\s+(?:[a-z]+'s|her|his|their)\s+(?:mum|mother-in-law|father-in-law|grandmother"
+                 r"|grandma|grandfather|grandpa|aunt|uncle|cousin|son-in-law|daughter-in-law)\b")
 _KIN_RELAY_728 = (r"(?<![\w])(?:היא|הוא)\s+(?:כבר\s+)?(?:תשלמ|ישלמ|תעביר|יעביר|תסדיר|יסדיר)(?![\w])"
                   r"|\b(?:she|he)(?:'ll|\s+will|\s+is\s+going\s+to|\s+can)\s+(?:\w+\s+)?pay\b|\bshe\s+asked\s+me\s+to\s+tell\s+you\b")
 
@@ -9817,6 +9823,18 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                     owner_summary=(f"👪 מי שהזדהה כקרוב/ה של {ctx.customer_name or 'הלקוח/ה'} מסר/ה שהוא/היא ישלם/תשלם{_when} — "
                                    f"זו לא הבטחה של הלקוח/ה עצמו/ה. " + ("ההודעה:" + _rel[1] if len(_rel) > 1 else "")),
                     owner_actions=d.owner_actions + ("לאמת את ההבטחה מול הלקוח/ה עצמו/ה לפני שרושמים מועד",))
+    if t and "kin_relayed_promise" not in d.tags and CRISIS_TAG not in d.tags and d.intent != Intent.WRONG_PERSON \
+            and _s(_KIN_SELF_762, t):
+        # מבקר 762 (הוראת ראש-הצוות 22.12): קרוב/ה עונה במספר («זו לא דנה, זו אמא שלה») — לא החייב/ת. אפס גילוי חוב לצד
+        # שלישי: שום תשובה אוטומטית (גם לא «איך משלמים» / «כמה»), התזכורות מושהות מיד (לא PERMANENT — ייתכן שזה
+        # מספר משותף של המשפחה; המספר לא נחסם), כרטיס לבעל העסק לברר את המספר הנכון.
+        d = replace(d, stop=d.stop if d.stop != Stop.NONE else Stop.PAUSE, reply=None, auto_send=False,
+                    next_state=State.AWAITING_OWNER, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                    tags=d.tags + ("kin_answering",),
+                    owner_summary=(f"👪 ענה/תה במספר של {ctx.customer_name or 'הלקוח/ה'} מי שהזדהה כקרוב/ה — לא הלקוח/ה. "
+                                   "התזכורות הושהו ולא נשלחה תשובה (בלי פרטי חוב לצד שלישי). " + (d.owner_summary or "")),
+                    owner_actions=d.owner_actions + (
+                        "לברר מול הלקוח/ה עצמו/ה את מספר הקשר הנכון — לא למסור פרטי חוב לקרוב/ה",))
     if t and d.intent == Intent.PROMISE and _s(_NEVER_HEDGE, t):
         # מנהל 513: «…, אולי אף פעם» / «…, maybe never» — הלקוח ביטל את ההבטחה באותה הודעה ⇒ לא רושמים מועד
         d = replace(d, intent=Intent.UNKNOWN, secondary=tuple(dict.fromkeys((Intent.PROMISE,) + d.secondary)),
