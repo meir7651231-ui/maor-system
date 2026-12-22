@@ -5434,11 +5434,14 @@ class CollectService:
         if not want:
             return {}
         cids = sorted({c for c, _ in want})
-        j = "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.{}')"
         out: dict[tuple[int, str], str] = {}
-        for a in self.db.q(f"SELECT {j.format('customer')} c, {j.format('until')} u, {j.format('said')} s "  # noqa: S608  # nosec B608 — קבועים + placeholders בלבד
-                           f"FROM audit WHERE action='promise_said' AND {j.format('customer')} IN "
-                           f"({','.join('?' * len(cids))}) ORDER BY id", tuple(cids)):
+        # SQL קבוע (test_no_dynamic_sql): רשימת הלקוחות כפרמטר JSON יחיד ⇒ json_each
+        for a in self.db.q(
+                "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') c, "
+                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.until') u, "
+                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') s FROM audit "
+                "WHERE action='promise_said' AND json_extract(CASE WHEN json_valid(detail) THEN detail END,"
+                "'$.customer') IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(cids),)):
             if (a["c"], a["u"]) in want:   # האחרון לכל (לקוח, until) גובר — כמו ORDER BY id DESC ב-promise_said_for
                 if isinstance(a["s"], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", a["s"]):
                     out[(a["c"], a["u"])] = a["s"]
