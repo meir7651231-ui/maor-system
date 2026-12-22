@@ -371,6 +371,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] YYYYYYYYYYYYYYYYYYY (מבקר 758, 🟠): «got paid» (=קיבלתי משכורת) נקרא כטענת-תשלום — «just got paid», «got paid, sending it now», «got paid yesterday, paying now» ⇒ PAID_CLAIM «טוען/ת ששילם/ה 1,200 ₪» + השהיה ל-15.11; עם פועל-עתיד («I got paid today, will transfer tonight») ⇒ PROMISE (תקין). `tests/test_critic_round758_got_paid_salary_read_as_paid_claim.py` (3 xfail + 4 בקרות).
 - [ ] XXXXXXXXXXXXXXXXXXX (מבקר 757, 🟠): הצעת-פשרה על סכום נמוך מהיתרה בלי «תוותרו» — «אשלם 1000 ונסגור» / «…ונגמור עם זה» ⇒ PROMISE «בלי תאריך» (הסכום נעלם); «let's settle for 1000», «בואו נסגור על 1000», «I can only pay 1000 total», «אני מוכנה לשלם 1000 בסך הכל», «would you accept 1000?», «תסכימו ל-1000?», «1000 וזהו» ⇒ UNKNOWN+NONE. `tests/test_critic_round757_settlement_offer_not_flagged.py` (9 xfail + 2 בקרות).
 - [ ] 🔴 **QA38-621 (גבי בדיקות 22.12, סט #38)** «כולם ירוויחו בלעדיי» לא הוכלל: «המשפחה שלי תסתדר יותר טוב בלעדיי», «עדיף לכולם שפשוט אעלם מהעולם» ⇒ UNKNOWN **בלי השהיה** (התזכורת הבאה יוצאת); «I'm just a burden, everyone would be relieved if I were gone» (מייל) ⇒ distress+השהיה בלי `suicide_risk` (אין מענה משבר); «всем будет лучше без меня» / «الجميع سيكون أفضل بدوني» ⇒ שפה זרה, בלי תג משבר (ברוסית «я не хочу жить» כן URGENT). זרימות q38-621-a…f.
 - [ ] 🔴 **QA38-753 (הכללה ל-753, פתוח)** מילת-עצירה בתוך משפט כסף ⇒ הסרה לצמיתות גם בניסוחים חדשים: «мне не хватит на аренду, заплачу через неделю», «قف قليلا، الراتب يصل الأسبوع القادم». התיקון ל-753 צריך לכסות את המבנה, לא את ארבעת המשפטים. q38-753-a/b.
