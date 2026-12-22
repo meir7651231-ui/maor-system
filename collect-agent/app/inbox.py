@@ -995,6 +995,12 @@ class ConversationInbox:
                                   (reason, cid, old)):
                     self.svc._ledger_hold(cid, "customer", pause=reason)
                     break
+            if (auto_release and d.promise_date and d.pause_until == d.promise_date + timedelta(days=1)
+                    and not ({"promise_over_limit", "rest_promise_over_limit"} & set(d.tags))):
+                # מבקר 741/743 · הכרעת Grok 22.12: התאריך **שהלקוח/ה נקב/ה** (לא סוף-ההשהיה, לא תקרה, לא ברירת-מחדל
+                # של «עד מתי?»). רק אותו מותר לצטט בנוסח ההבטחה שפגה (`Service.promise_said_for`).
+                self.svc.audit("customer", "promise_said", {
+                    "customer": cid, "said": d.promise_date.isoformat(), "until": d.pause_until.isoformat()})
             if "promise_over_limit" in d.tags and d.requested_date and d.pause_until:
                 # הכרעת ראש צוות q21-19: ההבטחה התקבלה עד max_defer_days; המועד המבוקש ממתין ל«בדוק ואשר» של בעל העסק
                 self.svc.audit("customer", "promise_over_limit", {

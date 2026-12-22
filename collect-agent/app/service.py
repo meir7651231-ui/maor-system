@@ -745,6 +745,13 @@ def _missing_doc_id(ext: str) -> bool:
     return tail in ("", "None", "null")
 
 
+# QA 21.12 (621c423a): ביטוי אי-פנייה מפורש — לזיהוי חזרה על בקשת «אל תפנו» בתוך השהיית soft (לסגירת הכרטיס בהסרה).
+_NO_CONTACT_ECHO = re.compile(
+    r"(?<![\w])(?:ש|ו|וש)?(?:לא|אל)\s+(?:ת|י)(?:פנו|פנה|פני|צרו\s+(?:איתי\s+)?קשר|תקשרו|תקשר)(?![\w])"
+    r"|\b(?:do\s*n['’]?t|do\s+not|please\s+don['’]?t|stop)\s+(?:contact(?:ing)?|messag(?:e|ing)|text(?:ing)?)\s+me\b",
+    re.IGNORECASE)
+
+
 class CollectService:
     def __init__(self, settings: Settings, db: DB, *, sender: DryRunSender | None = None,
                  gi: GreenInvoiceClient | InvoiceSource | None = None,
@@ -2571,7 +2578,12 @@ class CollectService:
                 if not opts:
                     continue
                 name = self._norm_name(inv.client_name)
+                # QA 21.12 (621c423a): מוכר-קווי לא גובר על נייד חדש — «050… / 03…» כשרשום רק 03 ⇒ הנייד (אחרת אין SMS
+                # אף שהקובץ נתן נייד). מוכר-נייד עדיין עדיף (אין ירידה בערוץ).
+                first_mobile = is_il_mobile(normalize_il_phone(opts[0]))
                 for o in opts:
+                    if first_mobile and not is_il_mobile(normalize_il_phone(o)):
+                        break
                     norm = normalize_il_phone(o)
                     rows = self.db.q("SELECT name, phone FROM customers WHERE external_id=? OR phone=?",
                                      ("phone:" + norm, o))
@@ -3105,8 +3117,10 @@ class CollectService:
         # מבקר 333 · הכרעת Grok 21.12: התזכורת הראשונה אחרי הבטחה שפגה ⇒ נוסח «ציינת שתוכל/י לשלם עד … — רק
         # מוודאים שהכול בסדר» (במקום ידידותית/פריסה; «אחרונה» לא משתנה). אותו תנאי של האות לבעלים.
         lapsed = self.promise_lapsed_for(cust["id"]) if step.key in templates.PROMISE_LAPSED_STEPS else None
+        # מבקר 741/743: מצטטים תאריך רק כשהלקוח/ה נקב/ה בו — לא סוף-ההשהיה (תאריך+1), לא תקרה ולא ברירת-מחדל
+        said = self.promise_said_for(cust["id"], lapsed) if lapsed else None
         if lapsed:
-            step = templates.lapsed_step(step)
+            step = templates.lapsed_step(step, dated=said is not None)
         if len(invs) != 1:
             link = short
 
@@ -3131,8 +3145,8 @@ class CollectService:
                                                      for r in invs],
                                            currency=inv_row["currency"], link=link, unsub=unsub,
                                            short=short, two_way=self.s.sms_two_way)
-            if lapsed:
-                f["date"] = templates.fmt_promise_date(lapsed)
+            if said:
+                f["date"] = templates.fmt_promise_date(said)
             return f
 
         phone = normalize_il_phone(cust["phone"])
@@ -5433,6 +5447,19 @@ class CollectService:
         row = self.db.one(self._PROMISE_LAPSED_CUST_SQL, (cid,))
         return self.promise_lapsed_of(row) if row else None
 
+    def promise_said_for(self, cid: int, until_iso: str) -> str | None:
+        """מבקר 741/743 · הכרעת Grok 22.12: התאריך שהלקוח/ה **נקב/ה** בהבטחה שהשהייתה `promise:until=until_iso` — רק
+        מ-audit `promise_said` (נרשם בהבטחה מתוארכת בתוך התקרה, או באישור בעל העסק למועד המבוקש). הבטחה בלי תאריך
+        («אשלם», «אחרי חנוכה» ⇒ השהיית «עד מתי?»), או מקוצרת לתקרה ⇒ None ⇒ נוסח עדין בלי תאריך."""
+        row = self.db.one(
+            "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') said FROM audit "
+            "WHERE action='promise_said' "
+            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? "
+            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.until')=? ORDER BY id DESC LIMIT 1",
+            (cid, until_iso))
+        said = row["said"] if row else None
+        return said if isinstance(said, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", said) else None
+
     @staticmethod
     def promise_lapsed_of(row) -> str | None:
         """תאריך ההבטחה שפגה (ISO) מתוך עמודת `lp_was` של השאילתה — רק `promise:until=YYYY-MM-DD`, אחרת None."""
@@ -6989,10 +7016,15 @@ class CollectService:
             # QA 21.12 (3fa3e118, רגרסיה של c16b8805): נסגרו **כל** ההודעות הנכנסות — גם «שילמתי אתמול 500» ⇒ בעל
             # העסק לא ידע שיש 500 ₪ לבדוק בבנק. עכשיו רק כרטיסי «אל תפנו» / לא מזוהה (intent=unknown), ולא בקשת
             # עיון/תיקון/מחיקה (גם היא unknown — יש לה מועד חוקי). טענת תשלום / מחלוקת / כל כוונה אחרת — נשארות.
+            # QA 21.12 (621c423a): גם unknown אינו בהכרח «אל תפנו» — «יש לי שאלה על החשבונית 1001» נסגרה יחד איתו.
+            # עכשיו רק בקשת ה-soft עצמה: הגוף מזוהה כבקשת «אל תפנו» (אותו גלאי שהשהה, `_soft_no_contact_bounded`),
+            # או חזרה עליה בתוך ההשהיה («באמת, עדיף שלא תפנו») — ביטוי אי-פנייה מפורש (`_NO_CONTACT_ECHO`).
             from . import dsr
+            from .inbox import _soft_no_contact_bounded
             for m in self.db.q("SELECT id, body FROM messages WHERE customer_id=? AND direction='in' AND "
                                "needs_owner=1 AND intent='unknown'", (customer_id,)):
-                if not dsr.detect(m["body"] or ""):
+                body = m["body"] or ""
+                if (_soft_no_contact_bounded(body) or _NO_CONTACT_ECHO.search(body)) and not dsr.detect(body):
                     closed += self.db.update("UPDATE messages SET needs_owner=0 WHERE id=? AND needs_owner=1",
                                              (m["id"],))
         self.audit(actor, "owner_opt_out", {"customer": customer_id, **({"closed_cards": closed} if closed else {})})
@@ -7094,6 +7126,8 @@ class CollectService:
                     raise ValueError("המצב השתנה (הלקוח כבר לא בהשהיית הבטחה — ייתכן שהגיעה מחלוקת) — רעננו")
                 self._ledger_hold(cid, actor, pause=f"promise:until={until}")
                 self.db.x("UPDATE conversations SET pause_until=? WHERE customer_id=?", (until, cid))
+                # מבקר 743: בעל העסק אישר את המועד **שהלקוח/ה ביקש/ה** ⇒ זה התאריך שמותר לצטט אם יעבור בלי תשלום
+                self.audit(actor, "promise_said", {"customer": cid, "said": info["requested"], "until": until})
                 # מנהל 395 (מבקר 232🟡): החשבונית שעליה ההבטחה עברה בקובץ CSV ללקוח אחר אחרי הבקשה (219א), והוא ירש את
                 # השהיית ההבטחה **כפי שהייתה** (promise:until=<התקרה>). האישור הוא על החוב, לא על הטלפון ⇒ מאריכים גם
                 # אותו — רק כשההשהיה שלו היא בדיוק הירושה (השהיה אחרת/חזקה יותר לא נדרסת, הבטחה משלו לא משתנה).
@@ -8035,8 +8069,14 @@ class CollectService:
             "avg_days_overdue": ratio_half_up(sum(late), len(late)),
             "at_risk_agorot": sum(x["amount_agorot"] for x in ils_open if x["days_overdue"] > 60),
             "other_currency": _other_currency(open_rows, closed_all),
-            "reminders_sent": self.db.one("SELECT COUNT(*) n FROM reminders WHERE "
-                                          "status='sent_dry_run'")["n"],
+            # QA 21.12 (621c423a, R6): גם `sent` (שליחה אמיתית) ו-`send_unknown` (נקטעה — ייתכן שיצאה), כמו בטבלת
+            # החשבוניות וב-beta_metrics. היה: רק sent_dry_run ⇒ «שום דבר לא נשלח» נשאר אחרי שליחה שאולי יצאה. נקטעה
+            # והספק סירב (מנהל 777: «לא יצאה») ⇒ לא נספרת.
+            "reminders_sent": self.db.one(
+                "SELECT COUNT(*) n FROM reminders r WHERE r.status IN ('sent_dry_run','sent','send_unknown') "
+                "AND NOT (r.status='send_unknown' AND EXISTS (SELECT 1 FROM messages m WHERE "
+                "m.intent='send_unknown' AND m.payload=? AND m.message_id='sendunk:'||r.id))",
+                (self.SEND_CUT_NOT_SENT_PAYLOAD,))["n"],
             "customers_messaged": len(messaged),
             "reply_rate_pct": ratio_half_up(len(replied), len(messaged), 100),
         }

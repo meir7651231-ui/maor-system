@@ -251,8 +251,10 @@ def _csv_phone_one(v: str) -> str:
 _PHONE_SPLIT = re.compile(r"\s*[/,;|\n]\s*")
 # QA 21.12 §1א (Grok): מפרידים נוספים — «050… או 052…», «03… - 050…» (מקף **עם רווחים**; «050-1234567» לא מתפצל),
 # ותוויות «טל: 03… נייד: 050…». מוחלפים ב-/ לפני הפיצול. «050 - 1234567» מתפצל לחלקים לא תקינים ⇒ חוזר לתא כולו.
-_PHONE_LABEL = re.compile(r"(?:טלפון|טל|נייד|פלאפון|סלולרי|בית|עבודה|משרד|tel|phone|mobile|cell)\s*[:：]", re.I)
-_PHONE_ALT_SEP = re.compile(r"\s+או\s+|\s+-\s+|\s+–\s+")
+# QA 21.12 (621c423a): גם תווית **בלי נקודתיים** לפני מספר («נייד 050… בית 03…») ו-«or» באנגלית.
+_PHONE_LABEL = re.compile(r"(?<![\w])(?:טלפון|טל|נייד|פלאפון|סלולרי|בית|עבודה|משרד|tel|phone|mobile|cell|home|work)"
+                          r"(?:\s*[:：.]\s*|\s+(?=[+\d(]))", re.I)
+_PHONE_ALT_SEP = re.compile(r"\s+או\s+|\s+or\s+|\s+-\s+|\s+–\s+", re.I)
 
 
 def _phone_cell_norm(v: str) -> str:
