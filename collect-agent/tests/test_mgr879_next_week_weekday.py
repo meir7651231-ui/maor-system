@@ -37,8 +37,8 @@ def test_on_saturday_next_week_starts_tomorrow():
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("אשלם ביום שלישי", date(2026, 11, 10)), ("אשלם בשבוע הבא", date(2026, 11, 15)),
-    ("i'll pay on tuesday", date(2026, 11, 10)), ("i'll pay next week", date(2026, 11, 15)),
+    ("אשלם ביום שלישי", date(2026, 11, 10)), ("אשלם בשבוע הבא", date(2026, 11, 19)),
+    ("i'll pay on tuesday", date(2026, 11, 10)), ("i'll pay next week", date(2026, 11, 19)),
     ("אשלם בסוף השבוע הבא", date(2026, 11, 19)),
 ])
 def test_unchanged(text, expected):

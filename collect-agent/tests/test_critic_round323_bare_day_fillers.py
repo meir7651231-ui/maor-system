@@ -32,7 +32,7 @@ def _d(text):
 
 def test_bare_day_and_positive_fillers_on_other_expressions_control():
     assert _d("ב-15") == D15 and _d("רק ב-15") == D15
-    assert _d("אין בעיה מחר") == date(2027, 3, 26) and _d("לא שכחתי, בשבוע הבא") == date(2027, 3, 28)
+    assert _d("אין בעיה מחר") == date(2027, 3, 26) and _d("לא שכחתי, בשבוע הבא") == date(2027, 4, 1)
 
 
 @pytest.mark.parametrize("text", ["אין בעיה ב-15", "לא, ב-15", "ב-15 בטוח", "לא שכחתי, ב-15", "אצליח ב-15"])

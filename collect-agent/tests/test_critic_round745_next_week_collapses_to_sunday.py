@@ -24,7 +24,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLLL: «אשלם בשבוע הבא» ⇒ עד ראשון 15.11, תזכורת ביום שני")
 @pytest.mark.parametrize("text", DURING_NEXT_WEEK)
 def test_next_week_covers_the_week(text):
     d = _d(text)

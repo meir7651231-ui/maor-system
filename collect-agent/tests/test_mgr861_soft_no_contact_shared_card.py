@@ -37,7 +37,7 @@ def _card(svc):
     return svc.db.one("SELECT * FROM messages WHERE intent='shared_contact_urgent' ORDER BY id DESC LIMIT 1")
 
 
-@pytest.mark.parametrize("text", [SOFT, "I'd rather not be contacted by you at all", "עדיף שלא תפנו אליי"])
+@pytest.mark.parametrize("text", [SOFT, "I'd rather not be contacted by you for now", "עדיף שלא תפנו אליי"])
 def test_card_and_everyone_paused(svc, fake_gi, text):
     if not soft_no_contact_request(text):
         pytest.skip("הניסוח לא ברשימת המנוע")

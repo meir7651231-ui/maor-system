@@ -50,7 +50,7 @@ def test_negation_fuzz_en_full_grid():
 
 @pytest.mark.parametrize(("text", "expected"), [
     ("no chance tomorrow, only on Sunday", date(2027, 3, 28)),
-    ("I won't manage tomorrow, but next week yes", date(2027, 3, 28)),
+    ("I won't manage tomorrow, but next week yes", date(2027, 4, 1)),
     ("in a week is out of the question, next month", date(2027, 4, 10)),
     ("tomorrow, sorry, no. on Sunday", date(2027, 3, 28)),
 ])
@@ -64,18 +64,18 @@ def test_alternative_wins_over_negated(text, expected):
     ("no worries I'll pay tomorrow", date(2027, 3, 26)),
     ("no problem tomorrow", date(2027, 3, 26)),
     ("I'm sure I can pay tomorrow", date(2027, 3, 26)),
-    ("don't worry I'll pay next week", date(2027, 3, 28)),
+    ("don't worry I'll pay next week", date(2027, 4, 1)),
     ("I won't forget, tomorrow", date(2027, 3, 26)),
     ("not until after Passover", date(2027, 5, 5)),
     ("in a week is fine", date(2027, 4, 1)),
     ("in a week no problem", date(2027, 4, 1)),
-    ("next week, no worries", date(2027, 3, 28)),
+    ("next week, no worries", date(2027, 4, 1)),
     ("by Passover, not later", date(2027, 4, 21)),
     ("tomorrow, sorry for the delay", date(2027, 3, 26)),
     ("I'll pay tomorrow, sorry", date(2027, 3, 26)),
     ("tomorrow no doubt", date(2027, 3, 26)),
     ("I'll pay in a week, not before", date(2027, 4, 1)),
-    ("impossible to say, maybe next week", date(2027, 3, 28)),
+    ("impossible to say, maybe next week", date(2027, 4, 1)),
     ("in a week, I won't forget", date(2027, 4, 1)),
 ])
 def test_positive_phrasings_untouched(text, expected):

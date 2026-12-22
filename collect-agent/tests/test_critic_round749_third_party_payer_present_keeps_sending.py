@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPPP: «my mom is paying this» ⇒ UNKNOWN + Stop.NONE")
 @pytest.mark.parametrize("text", THIRD_PARTY)
 def test_third_party_payer_pauses(text):
     d = _d(text)
@@ -33,7 +32,6 @@ def test_control_third_party_future_pauses(text):
     assert _d(text).stop is not Stop.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPPP: מקצה לקצה «החברה שלי משלמת על זה» ⇒ paused_reason=None")
 def test_e2e_company_pays_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "החברה שלי משלמת על זה")

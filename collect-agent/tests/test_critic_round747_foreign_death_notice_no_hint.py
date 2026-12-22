@@ -19,14 +19,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNNN: «Дана умерла» ⇒ «נדרש מענה אישי» בלי רמז פטירה")
 @pytest.mark.parametrize("text", FOREIGN_DEATH)
 def test_foreign_death_notice_flagged_to_owner(text):
     d = _d(text)
     assert "פטירה" in (d.owner_summary or "") or "נפטר" in (d.owner_summary or ""), d.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNNN: «Дана умерла» ⇒ Escalation.NORMAL")
 @pytest.mark.parametrize("text", ["Дана умерла", "دانا توفيت"])
 def test_foreign_death_notice_is_urgent(text):
     assert _d(text).escalate is Escalation.URGENT

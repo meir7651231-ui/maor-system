@@ -82,7 +82,7 @@ def test_soft_no_contact_card_routes_to_owner_opt_out(svc, clock, monkeypatch):
     assert cards[0]["owner_actions"][0] == OPT_OUT_ROUTE_ACTION
 
 
-@pytest.mark.parametrize("text", ["I'd rather not be contacted by you at all", "לא מעוניינת שתפנו אליי"])
+@pytest.mark.parametrize("text", ["I'd rather not be contacted by you for now", "לא מעוניינת שתפנו אליי"])
 def test_other_phrasings_route_too(svc, clock, monkeypatch, text):
     api, hdr = _api(svc, clock, monkeypatch, text)
     assert {c.get("route") for c in _cards(api, hdr)} == {OPT_OUT_ROUTE}

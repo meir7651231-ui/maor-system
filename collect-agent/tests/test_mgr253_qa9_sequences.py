@@ -49,7 +49,7 @@ def test_promised_state_no_date_unchanged():
     ("אפשר לשלם ב-18 בנובמבר?", "sms", date(2026, 11, 18)),
     ("אפשר לשלם ביום חמישי?", "sms", date(2026, 11, 12)),
     ("Can I pay on the 18th?", "email", date(2026, 11, 18)),
-    ("Can I pay next week?", "email", date(2026, 11, 15)),
+    ("Can I pay next week?", "email", date(2026, 11, 19)),
     ("Could I pay on November 18th?", "email", date(2026, 11, 18)),
 ])
 def test_can_i_pay_on_date_is_promise(text, channel, want):

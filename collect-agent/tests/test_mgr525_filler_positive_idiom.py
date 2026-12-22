@@ -57,7 +57,7 @@ def test_positive_with_adverb_untouched(text, want):
 @pytest.mark.parametrize(("text", "want"), [
     ("אוכל בלי בעיה לשלם לפני פסח", EVE), ("אין לי שום בעיה לשלם לפני פסח", EVE), ("לא אשכח לשלם לפני פסח", EVE),
     ("אין לי שום בעיה לשלם ב-15", D15), ("אוכל בלי בעיה לשלם ב-15", D15), ("לא אשכח לשלם ב-15", D15),
-    ("לא אשכח לשלם מחר", TOMORROW), ("אין לי בעיה לשלם את זה בשבוע הבא", NEXT_WEEK),
+    ("לא אשכח לשלם מחר", TOMORROW), ("אין לי בעיה לשלם את זה בשבוע הבא", date(2027, 4, 1)),
     ("לא תהיה בעיה להעביר עד ה-15", D15),
 ])
 def test_positive_idiom_resolves(text, want, state):

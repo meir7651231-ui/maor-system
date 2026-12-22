@@ -15,7 +15,7 @@ from app.conversation import Intent, respond
 from evals.harness import build_ctx
 
 TODAY = date(2026, 11, 29)            # יום ראשון
-NEXT_WEEK = date(2026, 12, 6)
+NEXT_WEEK = date(2026, 12, 10)  # מבקר 745: «(ב)שבוע הבא» = במהלך השבוע ⇒ חמישי שלו (היה ראשון)
 
 
 def _ask(text: str, state: str = "idle"):

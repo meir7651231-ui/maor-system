@@ -26,7 +26,7 @@ def test_next_week_weekday_not_this_week(text, earliest):
 
 
 @pytest.mark.parametrize("text,expected", [("אשלם ביום שלישי", date(2026, 11, 10)),
-                                           ("אשלם בשבוע הבא", date(2026, 11, 15)),
+                                           ("אשלם בשבוע הבא", date(2026, 11, 19)),
                                            ("אשלם ביום ראשון בשבוע הבא", date(2026, 11, 15))])
 def test_control_dates(text, expected):
     assert _d(text).promise_date == expected

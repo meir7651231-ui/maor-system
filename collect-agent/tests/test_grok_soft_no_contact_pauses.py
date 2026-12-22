@@ -12,7 +12,7 @@ import pytest
 from app.conversation import Escalation, Stop, respond
 from evals.harness import build_ctx
 
-SOFT = ["I'd rather not be contacted by you at all", "I would prefer not to be contacted",
+SOFT = ["I'd rather not be contacted by you for now", "I would prefer not to be contacted",
         "I don't want you contacting me anymore",
         "אני מעדיפה שלא תפנו אליי", "עדיף לי שלא תשלחו לי", "לא מעוניינת שתפנו אליי", "אני לא רוצה שתתקשרו אליי"]
 
@@ -44,7 +44,7 @@ def test_explicit_requests_still_permanent_optout(text):
     assert _d(text).stop == Stop.PERMANENT
 
 
-@pytest.mark.parametrize("text", ["I'd rather not be contacted by you at all", "לא מעוניינת שתפנו אליי"])
+@pytest.mark.parametrize("text", ["I'd rather not be contacted by you for now", "לא מעוניינת שתפנו אליי"])
 def test_end_to_end_paused_not_removed_and_no_reminder_goes_out(svc, text):
     svc.sync()
     before = svc.db.one("SELECT paused_reason FROM customers WHERE phone='050-1234567'")

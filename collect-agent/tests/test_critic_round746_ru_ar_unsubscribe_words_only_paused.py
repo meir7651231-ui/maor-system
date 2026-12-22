@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMM: «Отписаться» ⇒ PAUSE ‹foreign_language›, לא הסרה")
 @pytest.mark.parametrize("text", MISSED)
 def test_ru_ar_unsubscribe_word_opts_out(text):
     d = _d(text)
@@ -33,7 +32,6 @@ def test_control_known_ru_ar_refusals_opt_out(text):
     assert _d(text).stop is Stop.PERMANENT
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMM: מקצה לקצה «Отписаться» ⇒ opted_out=0")
 def test_e2e_otpisatsya_opts_out(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "Отписаться")

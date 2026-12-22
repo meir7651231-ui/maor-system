@@ -26,7 +26,7 @@ def test_soft_no_contact_variants_pause(text):
     assert d.stop == Stop.PAUSE and "soft_no_contact" in d.tags, (d.intent, d.stop, d.tags)
 
 
-@pytest.mark.parametrize("text", ["אני מעדיפה שלא תפנו אליי", "I'd rather not be contacted by you at all"])
+@pytest.mark.parametrize("text", ["אני מעדיפה שלא תפנו אליי", "I'd rather not be contacted by you for now"])
 def test_control_fix_list_pauses(text):
     d = _d(text)
     assert d.stop == Stop.PAUSE and "soft_no_contact" in d.tags

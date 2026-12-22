@@ -23,7 +23,7 @@ from app.conversation import respond
 from evals.harness import build_ctx
 
 TODAY = date(2027, 3, 25)
-NEXT_WEEK = date(2027, 3, 28)
+NEXT_WEEK = date(2027, 4, 1)  # מבקר 745: «(ב)שבוע הבא» = במהלך השבוע ⇒ חמישי שלו (היה ראשון)
 
 
 def _d(text):

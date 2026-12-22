@@ -34,7 +34,7 @@ DATES = [
     ("friday", 5), ("Monday works", 1), ("by tuesday", 2), ("on Saturday", 6), ("this Sunday", 7),
     ("tmrw", 1), ("tomorrow evening after work", 1), ("day after tomorrow", 2), ("tonight", 0), ("later today", 0),
     ("in 3 days", 3), ("in two weeks", 14), ("within a week", 7), ("in a couple of days", 2),
-    ("by the 20th", 12), ("the 1st", 23), ("on 10th", 2), ("end of the month", 22), ("next week", 7),
+    ("by the 20th", 12), ("the 1st", 23), ("on 10th", 2), ("end of the month", 22), ("next week", 11),
 ]
 
 

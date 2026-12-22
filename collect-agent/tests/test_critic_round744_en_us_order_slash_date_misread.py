@@ -23,14 +23,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKKK: «I'll pay on 11/20» ⇒ בלי תאריך + «עד איזה תאריך?»")
 @pytest.mark.parametrize("text", US_ONLY)
 def test_us_only_slash_date_is_read(text):
     d = _d(text)
     assert d.promise_date == date(2026, 11, 20), (d.promise_date, d.tags)
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKKK: «I'll pay on 11/9» ⇒ «צפוי עד 11.9.2027» + over_limit")
 def test_us_order_tomorrow_not_read_as_ten_months_out():
     d = _d("I'll pay on 11/9")
     assert "promise_over_limit" not in d.tags and "2027" not in (d.reply or ""), (d.tags, d.reply)

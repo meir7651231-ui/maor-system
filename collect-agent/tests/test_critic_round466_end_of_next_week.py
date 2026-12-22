@@ -28,4 +28,4 @@ def test_end_of_next_week_not_its_sunday(text):
 
 
 def test_control_next_week_is_sunday():
-    assert respond("אשלם בשבוע הבא", CTX).promise_date == date(2026, 12, 13)
+    assert respond("אשלם בשבוע הבא", CTX).promise_date == date(2026, 12, 17)  # מבקר 745

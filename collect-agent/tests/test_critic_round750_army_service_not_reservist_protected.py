@@ -22,7 +22,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQQ: «אני בצבא» ⇒ UNKNOWN+NONE; «…אשלם כשאשתחרר» ⇒ 3 ימים")
 @pytest.mark.parametrize("text", SERVICE)
 def test_army_service_gets_reservist_like_pause(text):
     d = _d(text)

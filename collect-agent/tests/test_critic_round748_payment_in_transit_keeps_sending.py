@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOOO: «הכסף בדרך» ⇒ UNKNOWN + Stop.NONE")
 @pytest.mark.parametrize("text", IN_TRANSIT)
 def test_payment_in_transit_pauses(text):
     d = _d(text)
@@ -35,7 +34,6 @@ def test_control_sent_check_pauses(text):
     assert _d(text).stop is not Stop.NONE
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOOO: מקצה לקצה «הכסף בדרך» ⇒ paused_reason=None")
 def test_e2e_money_on_its_way_pauses(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", "הכסף בדרך")
