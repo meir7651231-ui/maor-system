@@ -2647,7 +2647,7 @@ _extend(Intent.PROMISE,
         r"\bmy\s+(?:mom|mum|mother|dad|father|husband|wife|partner|parents?|company|employer|work|job|boss|insurance|son|daughter"
         r"|brother|sister|family|accountant)\s+(?:is|are)\s+(?:paying|covering|handling|taking\s+care\s+of|settling)\s+(?:for\s+)?(?:this|it|that|the\s+bill)\b",
         r"\b(?:the|my)\s+insurance\s+(?:will|is\s+going\s+to|'?ll|should)\s+(?:cover|pay(?:\s+for)?)\s+(?:it|this|that|the\s+bill)\b",
-        r"(?<![\w])(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ)\s+(?:שלי|שלנו)\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת)\s+"
+        r"(?<![\w])(?:ה)?(?:חברה|עבודה|מעסיק|מעסיקה|ביטוח|בוס|הורימ)\s+(?:שלי|שלנו)\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מ{2,3}נ|מ{2,3}נת)\s+"
         r"(?:על\s+)?(?:זה|את\s+זה|את\s+ה?(?:חוב|חשבונ|חשבונית|חיוב))(?![\w])")
 # מנהל 939 · QA38-749 (הכללה מבנית): הכלל של מבקר 749 היה רשימה צרה — רק «is paying this / it», רק «… שלי משלמת».
 # «אמא שלי מטפלת בתשלום הזה», «my employer covers this invoice», «my insurer is handling the payment» נשארו «לא זיהיתי»
@@ -2675,9 +2675,35 @@ _extend(Intent.PROMISE,
         r"|deals\s+with|looks\s+after|sorts(?:\s+out)?)|(?:will|is\s+going\s+to)\s+(?:cover|handle|take\s+care\s+of|settle|deal\s+with|sort(?:\s+out)?))"
         r"\s+" + _PAY_OBJ_EN_939,
         r"\b" + _PAYER_PLURAL_EN_939 + r"\s+(?:usually\s+|always\s+)?(?:pay|cover|handle|take\s+care\s+of|settle)\s+" + _PAY_OBJ_EN_939,
-        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+|כבר\s+)?(?:(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מממנ|מממנת|מממנימ|מסדר|מסדרת|מסדרימ)\s+"
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+|כבר\s+)?(?:(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מ{2,3}נ|מ{2,3}נת|מ{2,3}נימ|מסדר|מסדרת|מסדרימ)\s+"
         r"(?:על\s+|את\s+)?(?:זה(?![\w])|" + _PAY_NOUN_HE_939 + r")|(?:מטפל|מטפלת|מטפלימ)\s+(?:בזה(?![\w])|ב" + _PAY_NOUN_HE_939 + r")"
         r"|(?:דואג|דואגת|דואגימ)\s+(?:לזה(?![\w])|ל" + _PAY_NOUN_HE_939 + r"))")
+# מנהל 941 · מבקר 763 (DDDDDDDDDDDDDDDDDDDD): אותו משלם/ת-צד-ג׳ בניסוח אחריות כללית — «בעלי אחראי על החשבונות»,
+# «my husband handles the bills», «my accountant handles payments» — וגם מוסד משלם: «the school pays for it»,
+# «בית הספר משלם על זה». נשארו «לא זיהיתי» בלי השהיה, בעוד «אמא שלי מטפלת בתשלום הזה» משהה.
+# (א) אחריות כללית: רק פועלי טיפול / אחריות (handles / takes care of / is in charge of / אחראי על / מנהל את) —
+#     «pays the bills» נשאר בחוץ («my job pays the bills» = הכנסה, נעול ב-939). אחרי המושא אסור «at / of / ב… / של…»
+#     («handles the bills at his work», «אחראי על החשבונות בעבודה») — זה תפקיד, לא החוב הזה.
+# «מממנ» נכתב «מ{2,3}נ»: normalize מכווץ אות משולשת לכפולה, ולכן «מממנת» מגיע כ«ממנת» (תוקן גם בכללי 749 / 939).
+# (ב) מוסד משלם: רשימה סגורה + פועל תשלום / כיסוי צמוד + «it / this / that» / «זה». שלילה, שאלה ועבר לא נתפסים.
+_RESP_OBJ_EN_941 = (r"(?:(?:all\s+)?(?:the|our|my|these|those)\s+|all\s+)?(?:bills|payments|finances|invoices|accounts|money\s+(?:stuff|matters))\b"
+                    r"(?!\s+(?:at|of|for|in|from|to|with)\b)")
+_RESP_NOUN_HE_941 = r"ה?(?:חשבונות|תשלומימ|כספימ|חובות|חשבוניות)(?![\w])(?!\s+(?:אחר\w*|ב\w|של(?!נו(?![\w])|י(?![\w]))|אצל|ל\w))"
+# פנייה עם פרטי קשר («… takes care of the bills - please email him at …») נשארת במסלול ההפניה לצד שלישי (QA32), לא הבטחה
+_NO_CONTACT_941 = r"(?![^\n]*(?:@|\d{2,4}[-\s]?\d{3}[-\s]?\d{3,4}))"
+_INSTITUTION_EN_941 = (r"the\s+(?:school|university|college|company|office|firm|kibbutz|municipality|council|government|army|organi[sz]ation"
+                       r"|association|union|agency)")
+_INSTITUTION_HE_941 = r"(?:בית\s+הספר|האוניברסיטה|המכללה|הקיבוצ|העירייה|המועצה|החברה|המשרד|הצבא|העמותה|הארגונ)"
+_extend(Intent.PROMISE,
+        r"\b" + _PAYER_EN_939 + r"\s+(?:usually\s+|always\s+)?(?:handles|takes\s+care\s+of|deals\s+with|looks\s+after|manages|sorts(?:\s+out)?"
+        r"|is\s+(?:in\s+charge\s+of|responsible\s+for|handling|managing|taking\s+care\s+of|dealing\s+with))\s+" + _RESP_OBJ_EN_941 + _NO_CONTACT_941,
+        r"\b" + _PAYER_PLURAL_EN_939 + r"\s+(?:usually\s+|always\s+)?(?:handle|take\s+care\s+of|deal\s+with|look\s+after|manage"
+        r"|are\s+(?:in\s+charge\s+of|responsible\s+for|handling|managing|taking\s+care\s+of|dealing\s+with))\s+" + _RESP_OBJ_EN_941 + _NO_CONTACT_941,
+        r"\b" + _INSTITUTION_EN_941 + r"\s+(?:(?:is\s+)?(?:paying|covering)|pays|covers|will\s+(?:pay|cover))\s+(?:for\s+)?(?:it|this|that)\b"
+        r"(?!\s+(?:of|for|from|to)\s+(?:my|our|his|her|their|the|another|other)\b)",
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+)?(?:(?:אחראי|אחראית|אחראימ)\s+על\s+(?:זה(?![\w])|" + _RESP_NOUN_HE_941 + r")"
+        r"|(?:מטפל|מטפלת|מטפלימ)\s+ב" + _RESP_NOUN_HE_941 + r"|(?:מנהל|מנהלת|מנהלימ)\s+את\s+" + _RESP_NOUN_HE_941 + r")" + _NO_CONTACT_941,
+        r"(?<![\w])" + _INSTITUTION_HE_941 + r"\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מ{2,3}נ|מ{2,3}נת|מ{2,3}נימ|(?:ישלמ|תשלמ|יכסה|תכסה))\s+(?:על\s+|את\s+)?זה(?![\w])")
 # מבקר 759 (סט #39): «payment at month-end», «payment by the end of the month» — הודעה קצרה: תשלום + מועד
 _extend(Intent.PROMISE,
         r"^\W*(?:the\s+|my\s+|full\s+)?payment\s+(?:will\s+be\s+(?:made\s+|sent\s+)?)?(?:at|by|on|before)\s+(?:the\s+)?"

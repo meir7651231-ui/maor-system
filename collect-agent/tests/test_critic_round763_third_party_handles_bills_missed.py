@@ -4,6 +4,8 @@
 «הביטוח שלי מכסה את זה» ⇒ PROMISE + PAUSE (צד ג׳ משלם). אבל «בעלי אחראי על החשבונות», «my husband handles the bills»,
 «my accountant handles payments», «the school pays for it» ⇒ UNKNOWN + Stop.NONE — התזכורות ממשיכות ללקוח/ה שאמר/ה
 שמישהו אחר משלם, בעוד הניסוח השכן משהה.
+
+נסגר במנהל 941 (ה-xfail הוסרו) — ראו tests/test_mgr941_third_party_responsible_for_bills.py.
 """
 import pytest
 
@@ -19,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDDDD: «my husband handles the bills» ⇒ UNKNOWN+NONE")
 @pytest.mark.parametrize("text", MISSED)
 def test_third_party_handles_pauses(text):
     d = _d(text)
