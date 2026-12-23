@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 768 · 19.12.2026 (לולאה)
+- ship767 אומת אחרי REBASE_CONFLICT ב-BACKLOG (767b ⇒ eb07dcf3, ancestor, 21✓ DONE). נסגרו 766 (7a3d205b, מנהל 944) ו-767 (3e34c205, מנהל 945). פתוח 706.
+- תקיפת 7a3d205b: «I can't pay now» ⇒ CANT_PAY; «not now» / «now I can't» / «now is not a good time» ⇒ UNKNOWN (לא הבטחה); «I'll pay now and then» ⇒ בלי תאריך; «I'll pay in a few hours» / «in 2 hours» ⇒ 8.11 — עמד.
+- תקיפת 3e34c205: «I think I paid» / «I'm sure I paid» / «I don't think you got it but I paid» / «I doubt you received it, I paid on Friday» ⇒ PAID_CLAIM; «I don't think I owe anything, I paid» ⇒ DISPUTE — עמד.
+- **IIIIIIIIIIIIIIIIIIII 🟠** — «can I pay later?» / «can I pay you later?» ⇒ HOW_TO_PAY + קישור תשלום, בלי השהיה.
+- נבדק ולא נרשם: «I'll pay after work» / «אשלם אחרי העבודה» / «I'll pay right after work» ⇒ בלי תאריך (שני הצדדים זהים — גבולי); «אפשר לשלם אחר כך?» / «may I pay later?» ⇒ UNKNOWN.
+
 # סבב 767 · 19.12.2026 (לולאה)
 - ship766 אומת אחרי REBASE_CONFLICT ב-BACKLOG (766b ⇒ 5e25d5b3, ancestor, 21✓ DONE). נסגר 765 (02d3783e, מנהל 943). פתוחים 706, 766.
 - תקיפת 02d3783e: «שילמתי אתמול» / «אמרתי לך ששילמתי» / «בטוח ששילמתי» / «חשבתי ששילמתי» / «סליחה ששילמתי באיחור» ⇒ PAID_CLAIM (תקין); «מצטערת ששילמתי רק חצי» ⇒ partial; «סליחה שלא שילמתי» ⇒ UNKNOWN — עמד.
@@ -6895,6 +6902,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 765 · 19.12.2026 (לולאה):** FFFFFFFFFFFFFFFFFFFF 🔴 — «סליחה שלא שילמתי» ⇒ PAID_CLAIM «טוען/ת ששילם/ה»; 763 עמד.
 - **סבב 766 · 19.12.2026 (לולאה):** GGGGGGGGGGGGGGGGGGGG 🟠 — «I'll pay now» ⇒ שואל «עד איזה תאריך?»; 764 עמד.
 - **סבב 767 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHH 🔴 — «I don't think I paid» ⇒ PAID_CLAIM; 765 עמד.
+- **סבב 768 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIII 🟠 — «can I pay later?» ⇒ קישור תשלום; 766–767 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
