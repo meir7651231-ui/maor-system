@@ -62,3 +62,16 @@ def test_not_a_payment_claim(text, intent):
 def test_negated_is_not_a_payment():
     d = _d("לא שילמתי פעמיים, כל פעם 400")
     assert d.intent != Intent.PAID_CLAIM and d.paid_agorot is None
+
+
+# מבקר 780 (רגרסיה של 958): X שאחריו יחידת זמן הוא משך, לא סכום
+@pytest.mark.parametrize("text", ["שילמתי 2 תשלומים של 12 חודשים", "שילמתי 3 תשלומים של 30 יום",
+                                  "I paid 2 payments of 12 months", "שילמתי 2 תשלומים של 400 בחודש"])
+def test_780_duration_is_not_an_amount(text):
+    d = _d(text)
+    assert d.paid_agorot not in (2400, 9000, 80000)
+
+
+@pytest.mark.parametrize("text", ["שילמתי 2 תשלומים של 400 בחודש שעבר", "שילמתי 2 תשלומים של 400 בחודש הקודם"])
+def test_780_last_month_is_when_not_rate(text):
+    assert _d(text).paid_agorot == 80000

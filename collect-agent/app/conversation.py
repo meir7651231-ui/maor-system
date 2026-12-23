@@ -4238,7 +4238,7 @@ _N_WORD_778 = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "שני": 2
 _PAID_N_OF_X_778_RX = _ci(
     r"(?<![\d.,\w])(\d{1,2}|" + "|".join(_N_WORD_778) + r")\s+(?:separate\s+|equal\s+)?(?:תשלומימ|העברות|הפקדות|payments?|installments?"
     r"|transfers?|deposits?)(?:\s+(?:שווימ|נפרדימ))?\s+(?:של|על\s+סכ?ומ\s+של|of|for)\s+(?:₪\s*)?" + _PAID_NUMTOK
-    + r"(?![\d.,]*\d)(?!\s*(?:בחודש|לחודש|a\s+month|per\s+month|monthly|each\s+month))", re.I)
+    + r"(?![\d.,]*\d)(?!\s*(?:בחודש(?!\s+(?:שעבר|הקודמ|האחרונ))|לחודש|a\s+month|per\s+month|monthly|each\s+month))", re.I)
 _PAID_TWICE_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils)?\s+(?:פעמיים|twice)(?![\w])", re.I)
 _PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + _PAID_NUMTOK
                                + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
@@ -4959,7 +4959,7 @@ def _paid_method_failed_848(t: str) -> int:
 _PAID_N_OF_X_958_RX = _ci(
     r"(?<![\w.,₪$€])" + _CNT_856 + r"\s+(?:תשלומימ|העברות|הפקדות|payments|installments|instalments|transfers|deposits)"
     r"\s+(?:(?:שווימ|נפרדימ|נפרדות|equal|separate)\s+)?(?:של|בסכ(?:ומ)?(?:\s+של)?|על\s+סכ|of)\s+(?:₪\s*)?"
-    + _PAID_NUMTOK + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומימ|payments?|installments?|ימימ|יומ|days?|בחודש|לחודש|"
+    + _PAID_NUMTOK + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומימ|payments?|installments?|ימימ|יומ|days?|בחודש(?!\s+(?:שעבר|הקודמ|האחרונ))|לחודש|"
     r"a\s+month|per\s+month|monthly|each\s+month))", re.I)
 _PAID_N_OF_X_BLOCK_958_RX = _ci(
     r"(?<![\w])(?:ו?(?:ש|כש)?(?:נשאר\w*|נותר\w*|חסר\w*|יש(?:נמ)?|עוד|לא|בלי|אשלמ|נשלמ|אעביר|נעביר|אפקיד|תשלמו|רוצה|מבקש\w*|אפשר|"
@@ -4986,7 +4986,10 @@ def _paid_n_of_x_958(t: str) -> int | None:
         if (not 2 <= cnt <= 36 or not 10 <= amt <= 10_000_000 or _PAID_N_OF_X_BLOCK_958_RX.search(clause)
                 or _PAID_FAILED_AFTER_848_RX.match(t, m.end()) or _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
                 or _PAID_N_OF_X_FAIL_AFTER_958_RX.match(t, m.end())
-                or re.match(r"\s*(?:%|אחוז|percent)", t[m.end():])):
+                or re.match(r"\s*(?:%|אחוז|percent)", t[m.end():])
+                # מנהל 959 (מבקר 780, רגרסיה של 958): «2 תשלומים של 12 חודשים» — X הוא משך, לא סכום ⇒ לא ממציאים 24 ₪
+                or re.match(r"\s*(?:חודש(?:ימ)?|חודשיימ|חדשימ|שבוע(?:ות)?|שבועיימ|שנה|שנימ|שנתיימ|ימימ|יומ|יומיימ"
+                            r"|months?|weeks?|years?|days?)(?![\w])", t[m.end():])):
             return None
         return cnt * amt * 100
     return None
