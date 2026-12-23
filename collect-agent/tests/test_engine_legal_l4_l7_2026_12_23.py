@@ -72,3 +72,16 @@ def test_l6_wrong_account(text):
                                               ("אני אמות מצחוק", False)])
 def test_l7_passive_ideation_locked(text, crisis):
     assert (CRISIS_TAG in _d(text).tags) is crisis
+
+
+@pytest.mark.parametrize("text", ["I paid 2 payments of 10kg", 'שילמתי 2 תשלומים של 10ק"ג'])
+def test_783_glued_unit_not_multiplied(text):
+    assert _d(text).paid_agorot != 2000
+
+
+GLUED_CUR = ['שילמתי 2 תשלומים של 400ש"ח', "שילמתי 2 תשלומים של 400שח", "I paid 2 payments of 400nis"]
+
+
+@pytest.mark.parametrize("text", GLUED_CUR)
+def test_783_glued_currency_still_multiplied(text):
+    assert _d(text).paid_agorot == 80000
