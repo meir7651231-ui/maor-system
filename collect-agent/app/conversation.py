@@ -2087,6 +2087,9 @@ _extend(Intent.DISPUTE,
         # מנהל 800 · GGGGGGGGGGG: «Not the right amount», «This is not the right amount», «that isn't the correct sum»
         _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s\s+not|\s+is\s+not|\s+was\s+not|\s+(?:is|was)\s*n['’]?t)\s+|not\s+)"
         r"(?:the\s+)?(?:right|correct)\s+(?:amount|sum|total)\b(?![^.!\n]*\?)")
+_extend(Intent.PAID_CLAIM,   # מנהל 956 (מבקר 777): «I made 3 payments so far», «I've made 2 payments» (לא שאלה)
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+|just\s+|only\s+)?made\s+(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)"
+        r"\s+(?:payments|installments|instalments)\b(?![^.!\n]*\?)")
 _extend(Intent.PAID_CLAIM,   # «i made a payment of 250 today», «I made the payment» (לא «payment request/plan», לא שאלה)
         r"\bi\s+(?:already\s+|just\s+)?made\s+(?:a|the|my)\s+(?:partial\s+|first\s+)?payment\b(?!\s+(?:request|plan|arrangement))")
 # לולאה 18.11 (המשך לסבב 145): «not my bill» / «this isnt my debt» / «the invoice isnt mine» ⇒ היה מספר שגוי **לצמיתות**
@@ -4522,6 +4525,24 @@ _CNT_ORD_EN_LAST_858_RX = _ci(r"\b(?:first|second|third|fourth|1st|2nd|3rd|4th)\
                               r"(?:payment|installment|instalment)\b", re.I)
 
 
+# מנהל 956 (מבקר 777 RRRRRRRRRRRRRRRRRRRR): «שילמתי עד עכשיו 3 תשלומים» / «שילמתי כבר 2 תשלומים» נקראו כטענת תשלום מלאה
+# («טוען/ת ששילם/ה 1,200 ₪» + «עצרנו את התזכורות»), ו-«I made 3 payments so far» / «I've made 2 payments» לא זוהו.
+# מספר לא-מיודע של תשלומים צמוד לסמן התקדמות («עד עכשיו / עד היום / עד כה / כבר / בינתיים», «so far / already»)
+# או אחרי «made» ⇒ ספירת תשלומים, חלקי. במכוון לא: «שילמתי 2 תשלומים» בלי סמן (856), «ב-2 תשלומים» (אופן תשלום),
+# «את 3 התשלומים» (858 — כולם), ו-N תשלומים של סכום ש-N פעמים הוא מכסה את החוב («כבר 2 תשלומים של 600»).
+_CNT_PROG_HE_956 = r"(?:עד\s+(?:עכשיו|היומ|כה)|כבר|בינתיימ)"
+_CNT_SOFAR_956_RX = _ci(
+    r"(?<![\w])" + _CNT_PROG_HE_956 + r"\s+(?:רק\s+)?" + _CNT_856.replace("(", "(?P<h1>", 1) + r"(?![\d.,]*\d)\s+תשלומימ(?![\w])"
+    r"|(?<![\w.,₪$€])(?<!ב)(?<!ב-)" + _CNT_856.replace("(", "(?P<h2>", 1) + r"(?![\d.,]*\d)\s+תשלומימ\s+" + _CNT_PROG_HE_956 + r"(?![\w])"
+    r"|\bmade\s+(?:(?:already|only|just)\s+)?" + _CNT_856.replace("(", "(?P<e1>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\b"
+    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:you|u)\s+)?(?:(?:only|just)\s+)?" + _CNT_856.replace("(", "(?P<e2>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\s+(?:so\s+far|already|until\s+now|to\s+date)\b"
+    r"|\balready\s+(?:paid|payed|sent|transferred)\s+(?:(?:you|u)\s+)?" + _CNT_856.replace("(", "(?P<e3>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\b", re.I)
+_CNT_EACH_956_RX = _ci(r"\s+(?:של|בסכ\s+של|of)\s+(?:[₪$€]\s*)?(?P<x>\d[\d,]*(?:\.\d+)?)", re.I)
+
+
 def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str]:
     """(סוג, ההודעה עם הספירה ממוסכת, ציטוט). סוג: 'some' = חלק מהתשלומים, 'all' = N מתוך N, '' = אין ספירה."""
     n = t.translate(_FINALS)
@@ -4552,6 +4573,18 @@ def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str
         masked, quote = cut(m)
         # «את 2 התשלומים הראשונים» — רק חלק מהתשלומים
         return ("some" if re.match(r"\s+הראשונימ(?![\w])", n[m.end():]) else "all"), masked, quote
+    # מנהל 956: «עד עכשיו / כבר N תשלומים», «made N payments (so far)» — ספירה, לא תשלום מלא
+    m = _CNT_SOFAR_956_RX.search(n)
+    if m and 2 <= num(next(g for g in m.group("h1", "h2", "e1", "e2", "e3") if g)) <= 36:
+        k = num(next(g for g in m.group("h1", "h2", "e1", "e2", "e3") if g))
+        each = _CNT_EACH_956_RX.match(n, m.end())
+        try:
+            covers = bool(each and total_agorot and k * float(each.group("x").replace(",", "")) * 100 >= total_agorot)
+        except ValueError:
+            covers = False
+        if not covers:
+            masked, quote = cut(m)
+            return "some", masked, quote
     if _CNT_ORD_EN_LAST_858_RX.search(n):
         return "", t, ""
     m = _CNT_ORD_856_RX.search(n) or _CNT_ONE_856_RX.search(n)

@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRRRR: «שילמתי עד עכשיו 3 תשלומים» ⇒ טענת מלא")
 @pytest.mark.parametrize("text", SO_FAR)
 def test_paid_n_installments_flagged_as_count(text):
     d = _d(text)
