@@ -1046,6 +1046,25 @@ _EN_NOT_MONEY_OBJ = (r"(?!\s*\?)(?!\s+(?:(?:my|our|his|her|their|the|a|an|this|t
                      r"(?!\s+(?:to|into)\s+(?:a\s+|an\s+)?(?:another|different|new|other)\b)")
 
 
+# מנהל 965 (שארית 964 ה+ג): עתיד בלי פועל תשלום בגוף ראשון — «it's settled, you'll have it Friday», «החוב סגור, תקבלו
+# ביום שישי», «החוב הוסדר, הכסף יגיע מחר» ⇒ היו PAID_CLAIM (בעל העסק בודק בבנק לשווא, ההבטחה והתאריך אובדים);
+# «we'll bit you sunday» ⇒ היה UNKNOWN. שני חלקים: (1) הביטויים האלה חוסמים את כללי 962, כמו פועל התשלום של 964;
+# (2) הם עצמם הבטחה. «you'll have the receipt», «תקבלו קבלה מחר», «you'll see it in your account» — לא עתיד של כסף.
+_FUT_DELIVERY_EN_965 = (
+    r"\byou(?:['’]ll|\s+will)\s+(?:have|get|receive)\s+(?:(?:the|your|all\s+the|all\s+of\s+the)\s+(?:whole\s+|full\s+|entire\s+)?"
+    r"(?:money|payment|transfer|funds|rest|balance|amount|sum)|it(?:\s+all)?|everything)\b(?!\s+in\s+writing)"
+    r"|\b(?:it|the\s+(?:money|payment|transfer|funds))(?:['’]ll|\s+will)\s+be\s+(?:in\s+your\s+(?:account|bank)|with\s+you|there|paid|transferred|sent)\b"
+    r"|\b(?:i|we)(?:['’]ll|\s+will)\s+(?:bit|paybox)\s+(?:you|u|it)\b")
+_FUT_DELIVERY_TIME_EN_965 = (
+    r"\s+(?:back\s+)?(?:(?:by|on|before|until|till|this|next|first\s+thing|early|later)\s+)*(?:the\s+)?(?:end\s+of\s+(?:the\s+)?)?"
+    r"(?:today|tonight|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day|week|month|morning|evening|\d)")
+_FUT_DELIVERY_HE_965 = (
+    r"(?<![\w])(?:תקבלו|תקבל|תקבלי)(?![\w])(?!\s+(?:ממני\s+|מאיתנו\s+)?(?:(?:מחר|היום|השבוע)\s+)?(?:את\s+)?ה?(?:קבלה|קבלות|אישור|אסמכתא|חשבונית|מסמכ\w*"
+    r"|מכתב|תשובה|הודעה|תביעה|טלפונ|מייל|עדכונ|פרטימ)(?![\w]))"
+    r"|(?<![\w])ה?(?:כספ|תשלומ|העברה|יתרה)\s+(?:כבר\s+)?(?:יגיע|תגיע|יעבור|תעבור|ייכנס|יכנס|תיכנס|תכנס|יועבר|תועבר|ישולמ|תשולמ|יופקד|תופקד)(?![\w])")
+_FUT_DELIVERY_TIME_HE_965 = (
+    r"(?:\s+(?:אותו|את\s+(?:זה|הכל|הכול|ה?יתרה|ה?סכומ|ה?כספ|ה?תשלומ)))?\s+(?:עד\s+)?(?:מחר|מחרתיימ|היומ|הערב|השבוע|החודש|בשבוע\s+הבא|בחודש\s+הבא"
+    r"|סופ\s+ה?(?:שבוע|חודש)|בסופ\s+ה?(?:שבוע|חודש)|(?:ב)?יומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|ב-?\d|ה-?\d)(?![\w])")
 # מנהל 298 («הבא» AI מ-297): עתיד באנגלית — «I'll make the transfer tomorrow», «I will do the transfer on Sunday»,
 # «we're going to make the payment on Friday», «I'll have it transferred» ⇒ היה «לא ברור» (בלי מועד, בלי השהיה).
 # 🔴 וגרוע מזה: «I'll pay when I get paid», «I'll get the transfer done tomorrow», «transfer done tomorrow» ⇒ PAID_CLAIM
@@ -1719,21 +1738,25 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?![^?]*(?:['’]ll|\b(?:gonna|going\s+to|shall|promise))\s+(?:\w+\s+){0,2}?(?:pay|transfer|wire|deposit|settle|clear|bit"
         r"|send(?!\s+(?:you\s+|over\s+)?(?:a\s+|the\s+)?(?:receipt|proof|confirmation|screenshot|reference)))\b"
         r"(?!\s+(?:(?:the|my|our|all)\s+)?(?:next|future|following)\s+(?:invoice|bill|one|time|payment)s?\b)(?!\s+(?:\w+\s+){0,3}?on\s+time\b))"
+        r"(?![^?]*(?:" + _FUT_DELIVERY_EN_965 + r"))"
         r"[^?]*\b(?:i|we)(?:\s+have|'ve|’ve)?\s+(?:(?:already|just)\s+)?cleared\s+(?:it|this|that|the\s+(?:bill|account|debt|balance|invoice))\b"
         r"(?!\s+(?:tomorrow|next|later|on\b))[^?]*$",
         r"^(?![^?]*\b(?:if|once|when|whenever|until|unless|after|before|will|won'?t|not|never|n'?t|should|must|need|want|can|could|make\s+sure|get|to\s+be)\b)"
         r"(?![^?]*(?:['’]ll|\b(?:gonna|going\s+to|shall|promise))\s+(?:\w+\s+){0,2}?(?:pay|transfer|wire|deposit|settle|clear|bit"
         r"|send(?!\s+(?:you\s+|over\s+)?(?:a\s+|the\s+)?(?:receipt|proof|confirmation|screenshot|reference)))\b"
         r"(?!\s+(?:(?:the|my|our|all)\s+)?(?:next|future|following)\s+(?:invoice|bill|one|time|payment)s?\b)(?!\s+(?:\w+\s+){0,3}?on\s+time\b))"
+        r"(?![^?]*(?:" + _FUT_DELIVERY_EN_965 + r"))"
         r"[^?]*\b(?:(?:the|my|our)\s+(?:balance|debt|bill|account|invoice)|it)(?:\s+(?:is|was|has\s+been)|'s|’s)\s+"
         r"(?:(?:already|all|now|fully)\s+)*(?:settled|cleared|paid\s+off|squared\s+away)\b(?!\s+(?:tomorrow|next|later|on\b|by\b))[^?]*$",
         r"^(?![^?]*(?<![\w])(?:אמ|האמ|כש\w+|אחרי|עד|לפני|לא|אינ\w*|מתי|למה|איכ)(?![\w]))"
         r"(?![^?]*(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אפקיד|נפקיד|אסגור|נסגור|אסדיר|נסדיר|אסלק|נסלק)(?![\w])"
         r"(?!\s+(?:(?:תמיד|מעכשיו)\s+)?(?:בזמנ|בפעמ\s+הבאה|את\s+ה?(?:חשבונית|חשבונ|תשלומ)\s+הבא(?:ה)?)(?![\w])))"
+        r"(?![^?]*(?:" + _FUT_DELIVERY_HE_965 + r"))"
         r"[^?]*(?<![\w])ה?(?:חוב|יתרה|חשבונית)\s+(?:שלי\s+|שלנו\s+)?(?:כבר\s+)?(?:סגור|סגורה|נסגר|נסגרה|הוסדר|הוסדרה|מוסדר|מוסדרת|סולק|סולקה)(?![\w])[^?]*$",
         r"^(?![^?]*(?<![\w])(?:אמ|האמ|כש\w+|אחרי|עד|לפני|לא|אינ\w*|מתי|למה|איכ)(?![\w]))"
         r"(?![^?]*(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אפקיד|נפקיד|אסגור|נסגור|אסדיר|נסדיר|אסלק|נסלק)(?![\w])"
         r"(?!\s+(?:(?:תמיד|מעכשיו)\s+)?(?:בזמנ|בפעמ\s+הבאה|את\s+ה?(?:חשבונית|חשבונ|תשלומ)\s+הבא(?:ה)?)(?![\w])))"
+        r"(?![^?]*(?:" + _FUT_DELIVERY_HE_965 + r"))"
         r"[^?]*(?<![\w])(?:הסדרתי|הסדרנו|סילקתי|סילקנו)\s+(?:כבר\s+)?את\s+(?:זה|ה?(?:חוב|חשבונ|תשלומ|יתרה|חשבונית|עניינ))(?![\w])"
         r"(?!\s+(?:ב|של\s+)?(?:ה)?(?:בנק|דואר))[^?]*$",
         # מנהל 251 (qa8): «already transferred it this morning», «I wired the money yesterday»
@@ -1870,6 +1893,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"|אחרי|בעוד|תוך|ראשון|שני|שלישי|רביעי|חמישי|שישי)(?![\w])))",
         r"(?:זה |הכסף |התשלום )?(?:יהיה )?אצלכם (?:עד|תוך|ב|מחר|השבוע)", r"(?:תוך|בעוד) (?:יומיים|יום|שבוע|שבועיים) (?:זה|הכסף|התשלום)",
         r"תקבלו (?:את )?(?:ה)?(?:כסף|תשלום)",
+        # מנהל 965 (שארית 964 ה+ג): «you'll have it Friday», «we'll bit you sunday», «תקבלו ביום שישי» — רק עם מועד צמוד
+        r"(?:" + _FUT_DELIVERY_EN_965 + r")" + _FUT_DELIVERY_TIME_EN_965,
+        r"(?:" + _FUT_DELIVERY_HE_965 + r")" + _FUT_DELIVERY_TIME_HE_965,
         # מנהל 251 (qa8): «Sending it today», «he'll drop by with the cash tomorrow», «can we push it a few days?»
         r"\b(?:sending|transferring|wiring|paying)\s+(?:it|you|the\s+(?:money|payment|rest))?\s*(?:today|tonight|tomorrow|(?:right\s+)?now|this\s+week|on\s+\w+day)\b",
         r"\b(?:he|she|they|we)(?:'ll|\s+will)\s+(?:pay|transfer|send|bring|drop\s+(?:by|off)|wire|settle)\b",
