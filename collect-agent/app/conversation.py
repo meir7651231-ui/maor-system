@@ -3920,6 +3920,24 @@ _PAID_GAP_EN_957_RX = _c(
     r"\b(?:paid|payed|transferred|wired|deposited|sent|gave)"
     r"((?:\s+[a-z]+(?:['’][a-z]+)?){1,3})\s+"
     r"(₪\s*|nis\s+|ils\s+)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis\b|ils\b|shekels?\b)?")
+# מנהל 960 (QA40 B2): «שילמתי במזומן לשליח 450» / «שילמתי לשליח במזומן 450» (חוב 1,200) נרשם «טוען/ת ששילם/ה 1,200 ₪» —
+# 957 דורש מטבע כשיש נמען לפני הסכום, ו-954 מכיר רק אמצעי תשלום צמוד לסכום. כאן שניהם יחד: פועל תשלום + **אמצעי תשלום**
+# (במזומן / באשראי / בביט / בהעברה…) + נמען שמתחיל ב-«ל» (מילה אחת או שתיים), בכל סדר, ואז סכום של 100 ומעלה. אמצעי התשלום
+# הוא הראיה שהמספר הוא כסף (במקום המטבע). נמען שהוא מסמך / מקום / זמן («לחשבונית 4417», «לדירה 12») — לא סכום.
+# בלי צ'ק / שיק / המחאה: «שילמתי בצ'ק לשליח 450 והוא חזר» שייך לשער הצ'ק שחזר (867 / 954), לא ל«שולם חלק».
+_PAID_METHOD_HE_960 = r"ב-?\s?ה?(?:מזומן|אשראי|ביט|פייבוקס|העברה(?:\s+בנקאית)?)"
+_PAID_METHOD_REC_HE_960_RX = _c(
+    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר(?!ה(?![\w])|ת(?![\w])|ות(?![\w]))\w*|נתתי|מסרתי)\s+"
+    r"(?:" + _PAID_METHOD_HE_960 + r"\s+(?P<r1>ל[^\W\d_]{2,}(?:\s+[^\W\d_]+)?)"
+    r"|(?P<r2>ל[^\W\d_]{2,}(?:\s+[^\W\d_]+)?)\s+" + _PAID_METHOD_HE_960 + r")\s+"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?![\d.,/:%-]*[\d%])")
+_PAID_METHOD_REC_EN_960_RX = _c(
+    r"\b(?:paid|payed|gave|handed)\s+(?:in\s+)?cash\s+to\s+(?P<r1>(?:the\s+|your\s+|my\s+)?[a-z]+)\s+"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?![\d.,/:%-]*[\d%])")
+_PAID_REC_NOT_PAYEE_960 = _c(
+    r"(?<![\w])ל(?:חשבונית|חשבון|קבלה|הזמנה|הצעה|דירה|בית|מספר|תיק|לקוח|פי|שנת|שנה|חודש|יום|שעה|תאריך|תשלום|תשלומים|חוב|קומה"
+    r"|רחוב|כתובת|סניף|טלפון|נייד|פוליסה|רכב|מנוי|כרטיס|פחות|ערך|מעלה|יותר)(?![\w])"
+    r"|\b(?:invoice|order|account|number|apartment|unit|room|flat|policy|ticket|case|receipt)\b")
 
 _PAID_AFTER_SKIP_RX = _c(
     r"\s*(?:payments?|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
@@ -5985,6 +6003,19 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
             if whole == 0 or whole > 10_000_000:
                 continue
             return whole * 100 + int((m.group(4) or "0").ljust(2, "0"))
+    # מנהל 960 (QA40 B2): «שילמתי במזומן לשליח 450» — ראו ההערה מעל `_PAID_METHOD_HE_960`.
+    for rx in (_PAID_METHOD_REC_HE_960_RX, _PAID_METHOD_REC_EN_960_RX):
+        for m in rx.finditer(t):
+            rec = m.group("r1") or m.groupdict().get("r2") or ""
+            if (_PAID_REC_NOT_PAYEE_960.search(rec) or _PAID_GAP_BLOCK_957.search(rec)
+                    or _PAID_ONLY_GAP_BLOCK_905.search(rec)
+                    or _s(_PAID_NEG_BEFORE_905, t[max(0, m.start() - 24):m.start()])
+                    or foreign(m.start("n"), m.end()) or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20])):
+                continue
+            whole = int(m.group("n").replace(",", ""))
+            if whole < 100 or whole > 10_000_000:
+                continue
+            return whole * 100 + int((m.group("f") or "0").ljust(2, "0"))
     return None
 
 
@@ -11138,7 +11169,10 @@ _BC_953_RX = _c(
     r"|(?:i|we)\s+owe\s+(?:you\s+|u\s+)?(?:only|just)\s+" + _BC_N_953.replace("<n>", "<n6>").replace("<f>", "<f6>")
     + r"(?:\s+(?:now|more))?"
     r"|(?:there(?:'s|\s+is|\s+are)\s+)?(?:only\s+|just\s+)?" + _BC_N_953.replace("<n>", "<n7>").replace("<f>", "<f7>")
-    + r"\s+(?:(?:left|more|remaining)\s+to\s+(?:pay|go)|to\s+go|still\s+(?:owed|due|unpaid|outstanding)))")
+    + r"\s+(?:(?:left|more|remaining)\s+to\s+(?:pay|go)|to\s+go|still\s+(?:owed|due|unpaid|outstanding))"
+    # מנהל 960 (QA40 C1): «נשארה לי יתרה של 300» / «נותרה יתרה בסך 300 ₪» — אותה טענת יתרה, עם המילה «יתרה» לפני הסכום.
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)?(?:רק\s+|עוד\s+)*יתרה\s+(?:של\s+|בסכ\s+|על\s+סכ\s+)?(?:רק\s+)?"
+    + _BC_N_953.replace("<n>", "<n8>").replace("<f>", "<f8>") + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?)")
 
 
 def _balance_claim_gate_953(text: str, ctx: Context, d: Decision) -> Decision:
