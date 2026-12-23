@@ -9835,7 +9835,29 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
-    return _bot_question_gate(text, ctx, d)
+    return _on_behalf_opt_out_s4(text, _bot_question_gate(text, ctx, d))
+
+
+# גבי עיצוב 23.12 (משפט 23.12 §4, «מומלץ — מנוע/עיצוב»): קרוב/ה מבקש/ת הסרה בשם החייב/ת («בעלי ביקש שתפסיקו», «תפסיקו
+# לשלוח לאשתי»). ההסרה עצמה לא משתנה (קבועה, נוסח ניטרלי — §4 ✅); רק אות לבעל העסק: תג + שורה בסיכום, כדי שיידע
+# שמישהו אחר קורא את ההודעות במספר הזה. קרבה + (ל-קרוב/ה | פועל בגוף שלישי אחריה). «אחי, תפסיקו» (סלנג) ⇒ לא.
+ON_BEHALF_TAG = "opt_out_on_behalf"
+ON_BEHALF_LINE = "👪 הבקשה נכתבה בשם קרוב/ה — ייתכן שמישהו אחר קורא את ההודעות במספר הזה."
+_REL_S4 = (r"(?:בעלי|אשתי|אמי|אבי|בני|בתי|אחי|אחותי|סבתי|סבי|בנזוגי|בתזוגי|"
+           r"(?:ה?(?:בעל|אישה|אשה|בנ|בת|בנזוג|בתזוג)|אמא|אבא|סבתא|סבא|אח|אחות)\s+שלי)")
+_ON_BEHALF_S4_RX = re.compile(
+    r"(?<![\w])ל" + _REL_S4 + r"(?![\w])"
+    + r"|(?<![\w])" + _REL_S4 + r"\s+(?:\S+\s+)?(?:ביקש|ביקשה|ביקשו|מבקש|מבקשת|אמר|אמרה|רוצה|לא\s+רוצה)(?![\w])"
+    + r"|\bmy\s+(?:wife|husband|mother|mom|mum|father|dad|son|daughter|brother|sister|partner)\s+"
+      r"(?:\S+\s+)?(?:asked|wants|said|told|doesn'?t\s+want)\b"
+    + r"|\bto\s+my\s+(?:wife|husband|mother|mom|mum|father|dad|son|daughter|brother|sister|partner)\b")
+
+
+def _on_behalf_opt_out_s4(text: str, d: Decision) -> Decision:
+    if d.intent != Intent.OPT_OUT or ON_BEHALF_TAG in d.tags or not _ON_BEHALF_S4_RX.search(normalize(text or "")):
+        return d
+    return replace(d, tags=d.tags + (ON_BEHALF_TAG,),
+                   owner_summary=(d.owner_summary + " " if d.owner_summary else "") + ON_BEHALF_LINE)
 
 
 # הכרעת Grok (21.12, שאלת המבקר): «זה בוט?» / «is this a bot?» / «am I talking to a real person?» — המערכת **לעולם לא
@@ -9915,7 +9937,12 @@ def _link_declined_gate_900(text: str, ctx: Context, d: Decision) -> Decision:
     tail = f" לתשלום: {link}"
     if tail not in d.reply or not link_declined_900(normalize(text or "")):
         return d
-    return replace(d, reply=d.reply.replace(tail, ""), tags=d.tags + (LINK_DECLINED_TAG,))
+    # גבי עיצוב 23.12 (שארית 900 (א)): שורה לבעל העסק — כדי שעריכה של הטיוטה לא תחזיר את הקישור
+    return replace(d, reply=d.reply.replace(tail, ""), tags=d.tags + (LINK_DECLINED_TAG,),
+                   owner_summary=(d.owner_summary + " " if d.owner_summary else "") + LINK_DECLINED_LINE)
+
+
+LINK_DECLINED_LINE = "🔗 ביקש/ה בלי קישור תשלום — הקישור הוסר מהמענה."
 
 
 # מנהל 824 (נצפה ב-823): זמן הסיווג לינארי באורך ההודעה (~0.2 מ״ש לתו, רובו בתבניות של `_hits`), ולמייל נכנס אין

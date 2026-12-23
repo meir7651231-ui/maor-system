@@ -5429,6 +5429,19 @@ class CollectService:
         "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
         "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was, lp.lp_c lp_cust")
 
+    # גבי עיצוב 23.12 (משפט 23.12 §6, «מומלץ — עיצוב»): «שילמתי לחשבון שגוי» ⇒ השהיה קצרה, ואחריה התזכורות חוזרות.
+    # כדי שאישור מרוכז לא יהיה עיוור — התזכורת **הבאה** (ממתינה/מאושרת, אחרי הטענה, לפני שיצאה ללקוח תזכורת נוספת,
+    # באפיזודת החוב הנוכחית) מסומנת `wrong_account_claim` = יום הטענה. בתוך השאילתה הראשית (תקציב השאילתות).
+    WRONG_ACCOUNT_JOIN = (
+        " LEFT JOIN (SELECT customer_id wa_c, MAX(created_at) wa_at FROM drafts "
+        "WHERE tags LIKE '%\"paid_wrong_account\"%' GROUP BY customer_id) wa ON wa.wa_c={cust}")
+    WRONG_ACCOUNT_COL = (
+        "CASE WHEN r.status IN ('pending_approval','approved') AND wa.wa_at IS NOT NULL "
+        "AND EXISTS (SELECT 1 FROM customers wc WHERE wc.id=wa.wa_c AND wc.episode_since IS NOT NULL "
+        "AND wc.episode_since<=wa.wa_at) AND NOT EXISTS (SELECT 1 FROM reminders r3 JOIN invoices i3 "
+        "ON i3.id=r3.invoice_id WHERE i3.customer_id=wa.wa_c AND r3.sent_at IS NOT NULL AND r3.sent_at>wa.wa_at) "
+        "THEN substr(wa.wa_at,1,10) END wa_claim")
+
     def promise_said_many(self, rows) -> dict[tuple[int, str], str]:
         """התאריך שנאמר בלבד (ראו `promise_said_info_many`)."""
         return {k: v["said"] for k, v in self.promise_said_info_many(rows).items() if v["said"]}

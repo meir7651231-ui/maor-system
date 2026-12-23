@@ -22,7 +22,8 @@ def test_allowlist_exact():
                                "language_barrier", "payment_failed", "overpaid_claim",
                                "customer_side_issue", "remainder_mismatch", "installments_left_claim",
                                "balance_ambiguous", "offline_method_question", "paid_part_repaid",
-                               "partial_promise"}
+                               "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
+        "link_declined"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):
