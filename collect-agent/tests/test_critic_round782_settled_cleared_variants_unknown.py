@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWWWW: «the balance is cleared» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CLEARED)
 def test_cleared_settled_is_paid_claim(text):
     d = _d(text)

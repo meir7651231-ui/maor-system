@@ -1703,6 +1703,20 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?!\s+(?:tomorrow|next|later|on\b))",
         r"(?<![\w])(?:סגרנו|סגרתי)\s+(?:כבר\s+)?(?:איתו\s+|איתה\s+|איתכמ\s+|איתכם\s+)?(?:כבר\s+)?את\s+ה?(?:חשבונ|חוב|עניינ)(?![\w])(?!\s+(?:ב|של\s+)?(?:ה)?(?:בנק|דואר))",
         r"(?<![\w])(?:התחשבנו|התחשבנתי|התחשבנת)(?:\s+(?:כבר|איתו|איתה|איתכמ))*\s*(?:$|[.,!?])",
+        # מנהל 962 (מבקר 782): «החוב סגור / הוסדר» — «I cleared the balance», «the balance is cleared», «it's settled»,
+        # «החוב סגור», «הסדרתי את זה» ⇒ היה UNKNOWN (התזכורות ממשיכות למי שמודיע/ה שהחוב נסגר). שמרני: בלי שלילה,
+        # תנאי, עתיד או שאלה באותה הודעה; «החשבון / העניין סגור» לא נכללו (חשבון בנק / «הנושא סגור, לא משלם»).
+        r"^(?![^?]*\b(?:if|once|when|whenever|until|unless|after|before|will|won'?t|not|never|n'?t|should|must|need|want|can|could|make\s+sure|get|to\s+be)\b)"
+        r"[^?]*\b(?:i|we)(?:\s+have|'ve|’ve)?\s+(?:(?:already|just)\s+)?cleared\s+(?:it|this|that|the\s+(?:bill|account|debt|balance|invoice))\b"
+        r"(?!\s+(?:tomorrow|next|later|on\b))[^?]*$",
+        r"^(?![^?]*\b(?:if|once|when|whenever|until|unless|after|before|will|won'?t|not|never|n'?t|should|must|need|want|can|could|make\s+sure|get|to\s+be)\b)"
+        r"[^?]*\b(?:(?:the|my|our)\s+(?:balance|debt|bill|account|invoice)|it)(?:\s+(?:is|was|has\s+been)|'s|’s)\s+"
+        r"(?:(?:already|all|now|fully)\s+)*(?:settled|cleared|paid\s+off|squared\s+away)\b(?!\s+(?:tomorrow|next|later|on\b|by\b))[^?]*$",
+        r"^(?![^?]*(?<![\w])(?:אמ|האמ|כש\w+|אחרי|עד|לפני|לא|אינ\w*|מתי|למה|איכ)(?![\w]))"
+        r"[^?]*(?<![\w])ה?(?:חוב|יתרה|חשבונית)\s+(?:שלי\s+|שלנו\s+)?(?:כבר\s+)?(?:סגור|סגורה|נסגר|נסגרה|הוסדר|הוסדרה|מוסדר|מוסדרת|סולק|סולקה)(?![\w])[^?]*$",
+        r"^(?![^?]*(?<![\w])(?:אמ|האמ|כש\w+|אחרי|עד|לפני|לא|אינ\w*|מתי|למה|איכ)(?![\w]))"
+        r"[^?]*(?<![\w])(?:הסדרתי|הסדרנו|סילקתי|סילקנו)\s+(?:כבר\s+)?את\s+(?:זה|ה?(?:חוב|חשבונ|תשלומ|יתרה|חשבונית|עניינ))(?![\w])"
+        r"(?!\s+(?:ב|של\s+)?(?:ה)?(?:בנק|דואר))[^?]*$",
         # מנהל 251 (qa8): «already transferred it this morning», «I wired the money yesterday»
         r"\b(?:already\s+)?(?:transferred|wired|deposited)\s+(?:it|the\s+(?:money|payment|amount|funds))\b",
         r"\b(?:i|we)\s+(?:already\s+)?(?:transferred|wired|deposited|sent)\s+(?:you\s+)?(?:the\s+)?(?:money|payment|funds|transfer)\b",
