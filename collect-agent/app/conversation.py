@@ -308,8 +308,14 @@ _PAID_WORDS_GUARD = (r"(?!\s*(?:תשלומ|פעמ|אחוז|%|ימימ|יומ|ש�
 # «שילמתי בכרטיס 4580» (4 ספרות בלי מטבע אחרי «בכרטיס» — כנראה סיומת הכרטיס) ⇒ לא סכום. «שילמתי בצ'ק 600 אבל הוא חזר» ⇒
 # נשאר כרטיס `check_voided` (ראו `_CHK_AMOUNT_954_RX` ב-`_check_voided_gate_867`), לא «שילם/ה חלק».
 _HE_PAID_QUAL_954 = (r"(?:ב-?\s?ה?(?:מזומן|אשראי|כרטיס(?:\s+ה?אשראי)?(?!\s+\d{4}(?![\d.,₪]|\s*(?:ש\"ח|שח|שקל)))|צ['׳’]?ק|שיק|המחאה|פיי\s?פא?ל|העברה\s+בנקאית|בנק|הוראת\s+קבע)"
-                     r"|בטעות|בדיוק|עד\s+(?:עכשיו|היום|כה|עתה)|ב(?:שבוע|חודש)\s+שעבר)")
+                     r"|בטעות|בדיוק|עד\s+(?:עכשיו|היום|כה|עתה)|ב(?:שבוע|חודש)\s+שעבר"
+                     # QA40-B2: הנמען בין הפועל לסכום — «שילמתי במזומן לשליח 450», «שילמתי לטכנאי 300»
+                     r"|ל(?:שליח|שליחה|נהג|מתקין|טכנאי|טכנאית|נציג|נציגה|מוכר|מוכרת|קופאי|קופאית|מזכירה|מזכירות|משרד"
+                     r"|בעל\s+העסק|בעלת\s+העסק|מורה|מאמנ|מאמנת|מדריכ|מדריכה|עובד\s+שלכמ|עובדת\s+שלכמ)(?![\w]))")
 _EN_PAID_QUAL_954 = (r"(?:in\s+cash|cash|by\s+mistake|by\s+accident|mistakenly|accidentally|in\s+error|exactly"
+                     # QA40-B2: «I paid the courier 450», «paid the technician in cash 300»
+                     r"|(?:to\s+)?(?:the|your)\s+(?:courier|delivery\s+(?:guy|man|person|driver)|driver|technician|tech|installer"
+                     r"|rep(?:resentative)?|cashier|secretary|office|teacher|coach|instructor|worker)"
                      r"|so\s+far|to\s+date|until\s+now|up\s+to\s+now|up\s+until\s+now|in\s+total)")
 _EN_PAID_WORDS_RX = re.compile((
     r"(\b(?:paid|payed|transferred|wired|deposited|sent|made(?=\s+(?:a|the)\s+(?:deposit|down\s*payment)\b))\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|yesterday|this\s+morning|earlier|" + _EN_PAID_QUAL_954 + r")\s+)*"
@@ -4245,9 +4251,12 @@ _PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + 
 # מנהל 842 (מבקר 628): «שילמתי פעמיים» / «שילמתי בטעות פעמיים» / «שילמתי כפול» / «I paid twice» בלי סכום כפול מפורש
 # ⇒ היה כרטיס זהה לתשלום רגיל, ובקשת ההחזר נבלעה. עכשיו: אות `overpaid_claim` לבעל העסק.
 _PAID_DOUBLE_842_RX = _ci(
-    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
+    # QA40-B5: גם «את כל הסכום / החוב» (כל) בין הפועל ל«פעמיים»
+    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|כל|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
     r"(?:פעמיים|כפול|שתי\s+פעמים|פעמים)(?![\w])"
-    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount)\s+){0,4}"
+    # QA40-B5: «I accidentally paid the whole thing / the full amount / everything twice»
+    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount"
+    r"|whole|entire|full|thing|everything|all|of|balance|total)\s+){0,5}"
     r"(?:twice|double|two\s+times|2\s+times)\b", re.I)
 _PAID_THOUSAND_HALF_RX = _ci(r"(?<![\w\d])(?<!\d\s)(?:אלף|אלפ|a\s+thousand|one\s+thousand)\s+(?:וחצי|and\s+a\s+half)(?![\w])", re.I)
 _PAID_K_HALF_RX = _ci(r"(?<![\d.,])([1-9]\d?)000\s+(?:וחצי|and\s+a\s+half)(?![\w])")
@@ -5760,10 +5769,15 @@ _REM_NOT_MINE_708 = r"(?!\s+(?:לי|לנו|אצלי|אצלנו|בחשבונ|בכ
 _REM_CANON_HE_708_RX = _c(
     r"(?<![\w.,:/])(?:רק\s+)?(?:(?:את\s+)?ה-?\s*)?" + _REM_N_708
     + r"\s+(?:(?:עוד|עדיינ)\s+)?(?:נשאר\w*|נותר\w*|בחוב|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!;])))(?![\w])" + _REM_NOT_MINE_708)
-_REM_CANON_EN_708_RX = _c(r"\b(?:all\s+but|everything\s+(?:but|except))\s+" + _REM_N_EN_708)
+# QA40-C4: גם «all except 250», «the whole (amount / thing / bill) except 250», «everything apart from / other than 250»
+_REM_CANON_EN_708_RX = _c(r"\b(?:all\s+(?:but|except(?:\s+for)?)|everything\s+(?:but|except(?:\s+for)?|apart\s+from|other\s+than)"
+                          r"|(?:the\s+)?(?:whole|full|entire)\s+(?:amount|thing|bill|balance|invoice|sum)\s+(?:but|except(?:\s+for)?"
+                          r"|apart\s+from|other\s+than))\s+" + _REM_N_EN_708)
 # מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO): המקבילה העברית — «(את) הכל / הכול / כמעט הכל חוץ מ-200 / מלבד 200 / פרט ל-200».
 _REM_CANON_HE_ALL_BUT_953_RX = _c(
-    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?ה?כו?ל\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*" + _REM_N_708 + r"(?![\d])")
+    # QA40-C3: גם «(את) כל הסכום / החוב / החשבון / היתרה מלבד 100»
+    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?(?:ה?כו?ל|כל\s+ה(?:סכומ|חוב|חשבונ|חשבונית|יתרה|תשלומ))\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*"
+    + _REM_N_708 + r"(?![\d])")
 # צורה מיודעת («ה-300 האחרונים», «the last 300») — יתרה רק כשאין בפסוקית שלה פועל-תשלום בעבר:
 # «I paid the remaining 300» = שילם 300, לא נשארו 300.
 _REM_CANON_DEF_HE_708_RX = _c(
@@ -11128,6 +11142,13 @@ BALANCE_CLAIM_TAG = "balance_claim"
 _BC_N_953 = r"(?:₪\s*)?(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?"
 _BC_953_RX = _c(
     r"(?:(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)(?:רק\s+|עוד\s+)*" + _BC_N_953 + r"\s+(?:לשלמ|לתשלומ)"
+    # QA40-C1: «נשארה לי יתרה של 300», «נותרה לנו יתרת חוב של 300», «נשאר לי לשלם (רק) 300»
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)?(?:רק\s+|עוד\s+)*(?:יתרה|יתרת\s+חוב|חוב)\s+(?:של\s+)?"
+    + _BC_N_953.replace("<n>", "<n8>").replace("<f>", "<f8>") + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי|לנו)\s+(?:לשלמ|לתשלומ)\s+(?:רק\s+|עוד\s+)*"
+    + _BC_N_953.replace("<n>", "<n9>").replace("<f>", "<f9>") + r"(?:\s+בלבד)?"
+    r"|my\s+(?:remaining\s+)?balance\s+is\s+(?:only\s+|just\s+|now\s+)*"
+    + _BC_N_953.replace("<n>", "<n10>").replace("<f>", "<f10>") + r"(?:\s+now)?"
     r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:רק\s+|עוד\s+)+" + _BC_N_953.replace("<n>", "<n2>").replace("<f>", "<f2>")
     + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
     r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+" + _BC_N_953.replace("<n>", "<n3>").replace("<f>", "<f3>") + r"\s+(?:לשלמ|לתשלומ)"
