@@ -10,7 +10,7 @@ import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '
 import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
 import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
-import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, paidClaimHead } from '../lib/paidClaim.ts';
+import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, paidClaimHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
 const INTENT: Record<string, string> = {
@@ -100,6 +100,7 @@ function DraftCard({ d }: { d: Draft }) {
   const [esc, cls] = ESC[d.escalate] ?? ESC.none;
   const needsWrite = d.status === 'needs_owner';
   const foreign = isForeignPaid(d);   // מנהל 562: 💱 «שילמתי 300 דולר» על חוב שקלי
+  const repaid = isRepaid(d);   // גבי עיצוב 23.12 (מנהל 860): חלק חזר ושולם מחדש
   const over = isOverPaid(d);   // גבי עיצוב 16.12 (מנהל 839 א): «שילמתי 2400» על 1,200 ₪
   const badges = cardBadges(d);   // מנהל 623: ⛔ מסומן / ⚠ בהשהיה — צ׳יפ בראש הכרטיס, לא רק בסיכום
   const seg = smsSegments(body);
@@ -145,7 +146,7 @@ function DraftCard({ d }: { d: Draft }) {
           <ul className="mt-2 space-y-1 text-sm text-ink-700" data-testid="draft-actions" aria-label="מה לעשות">{d.owner_actions.map(a => <li key={a}>☐ {a}</li>)}</ul>
         )}
         {foreign && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900" data-testid="draft-foreign-note" role="note">{FOREIGN_NOTE}</p>}
-        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} foreign={foreign} over={over} />}
+        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} foreign={foreign} over={over} repaid={repaid} />}
         {isPromiseOverLimit(d) && (
           <div className="mt-3 flex flex-wrap gap-2" data-testid="promise-request" role="group" aria-label="בדוק ואשר — המועד שהלקוח ביקש">
             <Button size="sm" disabled={busy || promiseLocked} data-testid="promise-approve"
@@ -197,7 +198,7 @@ function DraftCard({ d }: { d: Draft }) {
 /** מנהל 491 (הבא של 490): «טוען/ת ששילם/ה» — בעל העסק בדק ומצא שהכסף נכנס ⇒ «שולם» ישירות מהכרטיס, לכל חשבונית
  *  פתוחה של הלקוח/ה (אותו mark-paid של מסך החשבוניות: סוגר, מבטל תזכורות, audit). חימוש בלחיצה הראשונה, ביצוע
  *  בשנייה (400ms מגן דאבל-טאפ). אין עוד פתוחות ⇒ האזור יורד; טיוטת המענה ללקוח נשארת לאישור/סגירה כרגיל. */
-function PaidClaimActions({ customerId, foreign = false, over = false }: { customerId: number; foreign?: boolean; over?: boolean }) {
+function PaidClaimActions({ customerId, foreign = false, over = false, repaid = false }: { customerId: number; foreign?: boolean; over?: boolean; repaid?: boolean }) {
   const { invoices, markPaid, customerOf } = useApp();
   const [arm, setArm] = useState<string | null>(null);
   const [armedAt, setArmedAt] = useState(0);
@@ -213,13 +214,13 @@ function PaidClaimActions({ customerId, foreign = false, over = false }: { custo
     try { await markPaid(id); } finally { setPaying(null); setArm(null); }
   };
   return (
-    <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3" data-testid="paid-claim-actions" data-over={over ? '1' : undefined}>
-      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{paidClaimHead(foreign, over)}</p>
+    <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3" data-testid="paid-claim-actions" data-over={over ? '1' : undefined} data-repaid={repaid ? '1' : undefined}>
+      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{paidClaimHead(foreign, over, repaid)}</p>
       <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="סימון כשולם">
         {open.map(i => (
           <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
             disabled={paying === i.id} onClick={() => void click(i.id)}>
-            {paying === i.id ? 'מסמן…' : arm === i.id ? armLabel(i.number, foreign, over) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+            {paying === i.id ? 'מסמן…' : arm === i.id ? armLabel(i.number, foreign, over, repaid) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
           </Button>
         ))}
       </div>

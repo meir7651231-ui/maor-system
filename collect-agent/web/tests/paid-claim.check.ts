@@ -68,7 +68,27 @@ test('839: צ׳יפ ⚠️ warn בכרטיס (טבלה משותפת ל-/ui)', ()
 test('839 הגנת-מקור: הכרטיס מעביר over לאזור הסימון', () => {
   const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(src, /const over = isOverPaid\(d\)/);
-  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} \/>/);
-  assert.match(src, /paidClaimHead\(foreign, over\)/);
-  assert.match(src, /armLabel\(i\.number, foreign, over\)/);
+  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} repaid=\{repaid\} \/>/);
+  assert.match(src, /paidClaimHead\(foreign, over, repaid\)/);
+  assert.match(src, /armLabel\(i\.number, foreign, over, repaid\)/);
+});
+
+// גבי עיצוב 23.12 (מנהל 860 → עיצוב): חלק חזר ושולם מחדש — צ׳יפ 🔁 + כותרת וחימוש «כולל התשלום החוזר»
+test('860: paid_part_repaid ⇒ צ׳יפ warn, כותרת וחימוש ייעודיים; בלי התג ⇒ ביט-זהה; מותר בשרת; מוזרק ל-/ui', async () => {
+  const { REPAID_TAG, isRepaid, PAID_HEAD_REPAID, PAID_HEAD, paidClaimHead, armLabel } = await import('../src/lib/paidClaim.ts');
+  const { REPAID_TAG: BT } = await import('../src/lib/cardTags.ts');
+  assert.equal(REPAID_TAG, BT);
+  assert.equal(isRepaid({ tags: [REPAID_TAG] }), true);
+  assert.equal(isRepaid({ tags: [] }), false); assert.equal(isRepaid({ tags: null }), false);
+  const [b] = cardBadges({ tags: [REPAID_TAG] });
+  assert.equal(b.tone, 'warn'); assert.match(b.label, /^🔁/); assert.match(b.title, /התשלום החוזר באמת נכנס/);
+  assert.equal(paidClaimHead(false, false, true), PAID_HEAD_REPAID);
+  assert.equal(paidClaimHead(false, false, false), PAID_HEAD);
+  assert.equal(armLabel('2002', false, false, true), 'לאשר: #2002 שולם — כולל התשלום החוזר?');
+  assert.equal(armLabel('2002', false, false, false), 'לאשר: #2002 שולם?');
+  assert.equal(armLabel('2002', true, false, true), 'לאשר: #2002 שולם במלואו (אחרי המרה)?', 'מטבע זר קודם');
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  assert.ok(py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1].includes(`"${REPAID_TAG}"`));
+  assert.ok(readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8').includes(`PAID_PART_REPAID_TAG = "${REPAID_TAG}"`));
+  assert.match(readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8'), /"tag":"paid_part_repaid","label":"🔁 חלק חזר ושולם מחדש"/);
 });

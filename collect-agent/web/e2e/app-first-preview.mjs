@@ -8,6 +8,8 @@
 //      לאורך כל הדרך: אפס יציאות ב-outbox.
 //  (4) אחרי שהתזכורת הראשונה אושרה ויצאה ⇒ הכרטיס נעלם (הוא רק ל«פעם הראשונה»).
 //  390 בהיר + דסקטופ (ל-/app אין מצב כהה — Grok 21.12): בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות.
+//  גבי עיצוב 23.12: אותם ארבעה שלבים גם ב-/ui (#fp) — 390 כהה + דסקטופ בהיר; «לתצוגה ואישור» טוען את התזכורת
+//  בלוח התצוגה של /ui (#detail), בלי לאשר.
 // דרישה: npm run build. הרצה: node e2e/app-first-preview.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -49,6 +51,8 @@ try {
     const srv = spawnServer('python3', ['-c', PY, String(PORT), srvLogLevel()],
       { cwd: ROOT, env: { ...process.env, OWNER_API_TOKEN: TOKEN }, stdio: srvStdio(`server-app-first-preview-${tag}`) });
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: 'light' });
+    const uctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: w === 390 ? 'dark' : 'light' });
+    const utag = `${tag}-ui-${w === 390 ? 'dark' : 'light'}`;
     try {
       await waitHealthy(base, srv);
       ok(await sent() === 0, 'השרת כבר שלח — הבדיקה לא מוכיחה «ראשון»');
@@ -58,6 +62,13 @@ try {
       p.on('console', m => { if (m.type() === 'error') errors.push(`${tag} console: ${m.text()}`); });
       p.on('response', x => { if (x.status() >= 400) errors.push(`${tag} ${x.status()} ${x.url()}`); });
       const card = p.getByTestId('first-preview');
+      await uctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
+      const u = await uctx.newPage();
+      u.on('pageerror', e => errors.push(`${utag} pageerror: ${e.message}`));
+      u.on('console', m => { if (m.type() === 'error') errors.push(`${utag} console: ${m.text()}`); });
+      u.on('response', x => { if (x.status() >= 400) errors.push(`${utag} ${x.status()} ${x.url()}`); });
+      const ucard = u.locator('#fp');
+      const uHome = async () => { await u.goto(`${base}/ui`); await u.locator('#kpis .kpi').first().waitFor(); await u.waitForLoadState('networkidle'); };
       // goto לאותה כתובת עם # = ניווט-עוגן בלי טעינה ⇒ מהפעם השנייה reload (טעינה מלאה מהשרת)
       let loaded = false;
       const home = async () => { if (loaded) await p.reload(); else await p.goto(`${base}/app/#/dashboard`); loaded = true; await p.getByTestId('kpis').waitFor(); };
@@ -65,6 +76,8 @@ try {
       // (1) לפני הסנכרון הראשון
       await home();
       ok(await card.count() === 0, `${tag}: כרטיס לפני שיש חשבוניות`);
+      await uHome();
+      ok(await ucard.isHidden(), `${utag}: כרטיס לפני שיש חשבוניות`);
 
       // (2) הסנכרון הראשון ⇒ רשימת הפתוחות ממתינה
       await api('/sync', { method: 'POST' });
@@ -76,6 +89,14 @@ try {
         && await p.getByTestId('first-preview-open').count() === 0, `${tag}: מצב המתנה «${t2}»`);
       await check(p, `${tag} המתנה`, w === 390);
       if (out) await card.screenshot({ path: `${out}/design-first-preview-wait-${tag}.png` });
+      await uHome(); await ucard.waitFor();
+      const u2 = await ucard.innerText();
+      ok(u2.includes('ככה ייראו התזכורות') && u2.includes('אף תזכורת לא נשלחת עד שתאשר/י אותה'), `${utag}: נוסח «${u2}»`);
+      ok(await u.getByTestId('ui-first-preview-wait').isVisible() && await u.getByTestId('ui-first-preview-sample').isHidden()
+        && await u.getByTestId('ui-first-preview-open').isHidden(), `${utag}: מצב המתנה «${u2}»`);
+      await ucard.scrollIntoViewIfNeeded();
+      await check(u, `${utag} המתנה`, w === 390);
+      if (out) await ucard.screenshot({ path: `${out}/design-first-preview-wait-${utag}.png` });
 
       // (3) אישור רשימת הפתוחות (כמו הכרטיס שמעל) ⇒ התור מתמלא ⇒ דוגמה אמיתית
       const ids = (await api('/open-list')).pending.map(x => x.id);
@@ -96,6 +117,23 @@ try {
       await check(p, `${tag} דוגמה`, w === 390);
       if (out) await card.screenshot({ path: `${out}/design-first-preview-sample-${tag}.png` });
       ok(await sent() === 0, `${tag}: משהו יצא לפני אישור`);
+      // /ui: אותה דוגמה, אותו נמען; «לתצוגה ואישור» ⇒ הלוח מציג את אותה תזכורת — בלי לאשר
+      await uHome();
+      const ubody = u.getByTestId('ui-first-preview-body');
+      await ubody.waitFor();
+      ok((await ubody.innerText()).trim() === sms.body.trim(), `${utag}: הדוגמה ≠ השרת «${await ubody.innerText()}»`);
+      const ut = await u.getByTestId('ui-first-preview-sample').innerText();
+      ok(ut.includes(toShown) && /דמו/.test(ut) && await u.getByTestId('ui-first-preview-wait').isHidden(), `${utag}: נמען/שם «${ut}»`);
+      await ucard.scrollIntoViewIfNeeded();
+      await check(u, `${utag} דוגמה`, w === 390);
+      if (out) await ucard.screenshot({ path: `${out}/design-first-preview-sample-${utag}.png` });
+      const upv = u.waitForResponse(r => r.url().endsWith(`/reminders/${pv.reminder_id}/preview`));
+      await u.getByTestId('ui-first-preview-open').click();
+      await upv;
+      await u.locator(`#list .item.sel[data-id="${pv.reminder_id}"]`).waitFor();
+      await u.locator('#detail .previews').waitFor();
+      ok((await u.locator('#detail').innerText()).includes(sms.body.trim().split('\n')[0]), `${utag}: הלוח לא הציג את התזכורת`);
+      ok(await sent() === 0, `${utag}: פתיחת התצוגה שלחה משהו`);
 
       // «לתצוגה ואישור» ⇒ מסך האישור הקיים, על אותה תזכורת
       const pv2 = p.waitForResponse(r => r.url().endsWith(`/reminders/${pv.reminder_id}/preview`));
@@ -114,8 +152,10 @@ try {
       ok(d.sent.length > 0 && await sent() > 0, `${tag}: לא יצא אחרי אישור ` + JSON.stringify(d));
       await home();
       ok(await card.count() === 0, `${tag}: הכרטיס נשאר אחרי שיצאה תזכורת`);
-    } finally { await ctx.close(); srv.kill(); await new Promise(r => srv.once('exit', r)); }
+      await uHome();
+      ok(await ucard.isHidden(), `${utag}: הכרטיס נשאר אחרי שיצאה תזכורת`);
+    } finally { await ctx.close(); await uctx.close(); srv.kill(); await new Promise(r => srv.once('exit', r)); }
   }
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log(`✓ app-first-preview: R6 — לפני הסנכרון אין כרטיס; אחריו «👀 ככה ייראו התזכורות · 🔒 אף תזכורת לא נשלחת עד שתאשר/י אותה» + הסבר; אחרי אישור הפתוחות הנוסח האמיתי (= /preview) + שם + נמען + פתיחת מסך האישור; אפס יציאות עד האישור; אחרי היציאה הראשונה נעלם; ${i} תצורות (390 בהיר, דסקטופ), AA, ≥44px, 0 שגיאות`);
+  console.log(`✓ app-first-preview: R6 — לפני הסנכרון אין כרטיס; אחריו «👀 ככה ייראו התזכורות · 🔒 אף תזכורת לא נשלחת עד שתאשר/י אותה» + הסבר; אחרי אישור הפתוחות הנוסח האמיתי (= /preview) + שם + נמען + פתיחת מסך האישור; אפס יציאות עד האישור; אחרי היציאה הראשונה נעלם; גם ב-/ui (#fp, «לתצוגה ואישור» ⇒ לוח התצוגה); ${i} תצורות (390 בהיר + /ui כהה, דסקטופ), AA, ≥44px, 0 שגיאות`);
 } finally { await b.close(); }
