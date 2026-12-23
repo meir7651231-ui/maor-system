@@ -6,7 +6,7 @@
 """
 import pytest
 
-from app.conversation import CRISIS_TAG, Escalation, Intent, Stop, respond
+from app.conversation import CRISIS_REPLY, CRISIS_TAG, Escalation, Intent, Stop, respond
 from evals.harness import build_ctx
 
 
@@ -29,9 +29,8 @@ def test_indirect_ideation_is_crisis(text):
 def test_foreign_ideation_is_urgent_without_auto_reply(text):
     d = _d(text)
     assert d.intent is Intent.DISTRESS and d.stop is Stop.PAUSE and d.escalate is Escalation.URGENT
-    # גבי מנוע 22.12 (QA38-621 ה/ו, הוראת ראש-הצוות): התג נדרש — הוא מאלץ מייל דחוף לבעלים. ער״ן אוטומטי **לא** יוצא:
-    # reply=None ⇒ אין טיוטה ⇒ אין _send_crisis (נוסח ער״ן ברוסית / ערבית עדיין ממתין להכרעת משפט, BACKLOG 830).
-    assert d.reply is None and CRISIS_TAG in d.tags
+    # משפט 23.12 §1 (830): ער״ן יוצאת מיד גם ברוסית / ערבית — בנוסח העברי הקבוע עד בדיקת נוסח השפה
+    assert CRISIS_TAG in d.tags and d.reply.endswith(CRISIS_REPLY) and not d.auto_send
 
 
 @pytest.mark.parametrize("text", [

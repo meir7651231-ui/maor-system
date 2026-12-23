@@ -1211,6 +1211,15 @@ CRISIS_REPLY = ("מצטערים מאוד לשמוע. עצרנו את כל התז
 # גבי מנוע (legal 12.12 · team/legal-decision-en-templates-2026-12-12.md §3, עדיפות 1): כותב/ת באנגלית מקבל/ת את
 # הודעת ער״ן **בנוסח האנגלי הקבוע המאושר משפטית** — אותו תוכן, בלי כסף ובלי קישור. «ERAN (emotional first aid)» ולא
 # טענה שהקו זמין באנגלית (לא אומת; שאלה 42 לעו״ד). לא נכנס ל-EN_APPROVED_TEMPLATES — יוצא בנתיב CRISIS_TAG בלבד.
+# משפט 23.12 §1 (830): נוסחי ער״ן ברוסית / בערבית — **טיוטה** לבדיקת דובר/ת שפת-אם (מי בודק = החלטת מאיר). לא
+# נשלחים עדיין: בינתיים יוצא CRISIS_REPLY העברי. אחרי הבדיקה — להחליף ב-_foreign לפי lang.
+CRISIS_REPLY_RU_DRAFT = (
+    "Нам очень жаль это слышать. Мы остановили все напоминания — оплата сейчас не важна. ЭРАН (ERAN, "
+    "эмоциональная первая помощь) доступен круглосуточно по номеру 1201. Если есть непосредственная опасность — "
+    "звоните в «Маген Давид Адом»: 101.")
+CRISIS_REPLY_AR_DRAFT = (
+    "نحن آسفون جدًا لسماع ذلك. أوقفنا جميع التذكيرات — الدفع ليس مهمًا الآن. عيران (ERAN، الإسعاف النفسي الأولي) "
+    "متاح على مدار الساعة على الرقم 1201. إذا كان هناك خطر فوري — اتصلوا بنجمة داود الحمراء: 101.")
 CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders — the payment doesn't matter right now. "
                    "ERAN (emotional first aid) is available 24/7 at 1201. If there is immediate danger — call MDA 101.")
 # מנהל 829 (מבקר 618 · OOOOOOOOOOOOOO 🔴): משאלת-מוות פסיבית — «I wish I was dead», «I'd rather be dead», «nothing to live
@@ -1836,7 +1845,14 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\bcan'?t\s+make\s+it\s+(?:on|by)\s+\w+day\b",
         # מנהל 248 (qa2 xq2-48): «רק צריך עוד שבוע» — בקשת זמן בלי מילה «זמן»
         r"(?:צריך|צריכה|צריכים|נצטרך|אצטרך) (?:רק )?עוד (?:יום|יומיים|כמה ימים|שבוע|שבועיים|חודש|קצת)(?![\w])",
-        r"\bi(?:'ll| will| am going to|'m going to)\s+(?:pay|transfer|send|settle|wire)\b",
+        r"\bi(?:'ll| will| am going to|'m going to)\s+(?:pay|transfer|settle|wire)\b",
+        # מבקר 773: «I'll send the letter / documents by mail» — שליחת מסמך אינה תשלום. «send» = הבטחה רק כשהמושא אינו
+        # מסמך / פריט לא-כספי («I'll send the payment / a check / it / you the money» ⇒ נשאר)
+        r"\bi(?:'ll| will| am going to|'m going to)\s+send\b(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
+        r"|all\s+the|some|copies\s+of\s+the|a\s+copy\s+of\s+the)\s+)?(?:signed\s+|scanned\s+|filled\s+|completed\s+|original\s+)?"
+        r"(?:letters?|documents?|docs?|forms?|papers?|paperwork|contracts?|agreements?|applications?|files?|photos?|pictures?|images?"
+        r"|screenshots?|scans?|copy|copies|details|info|information|emails?|messages?|address|id|certificates?|reports?|packages?"
+        r"|parcels?|box(?:es)?|keys?|samples?|gifts?|cards?\s+for|thank[\s-]+you|feedback|review|reply|response|questions?)\b)",
         # מנהל 269 (qa15 q15-20 🔴): «I'll stop by the studio on the 20th and pay in cash. thanks!» ⇒ היה «תודה», בלי מועד
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b[^.!?]{0,50}?\b(?:pay|bring\s+(?:the\s+)?(?:cash|money|payment|check|cheque)|settle)\b",
         # מנהל 249 (qa7 x7-28/46): «will transfer… by end of month», «I'll take care of it this week»
@@ -4216,6 +4232,13 @@ def _ci(pat: str, flags: int = 0) -> re.Pattern[str]:
 _PAID_NUMTOK = r"(\d{1,3}(?:,\d{3})+|\d+)"
 _PAID_MULT_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:x|×|\*|פעמים|times)\s*(?:של\s*|of\s*)?" + _PAID_NUMTOK
                            + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|payments?|installments?))", re.I)
+# מבקר 778: «שילמתי 2 תשלומים של 400» / «I paid 2 payments of 400» / «I made two payments of 300» ⇒ מכפלה (800 / 600)
+_N_WORD_778 = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "שני": 2, "שתי": 2, "שלושה": 3, "שלוש": 3, "ארבעה": 4,
+               "ארבע": 4, "חמישה": 5, "חמש": 5, "שישה": 6, "שש": 6}
+_PAID_N_OF_X_778_RX = _ci(
+    r"(?<![\d.,\w])(\d{1,2}|" + "|".join(_N_WORD_778) + r")\s+(?:separate\s+|equal\s+)?(?:תשלומימ|העברות|הפקדות|payments?|installments?"
+    r"|transfers?|deposits?)(?:\s+(?:שווימ|נפרדימ))?\s+(?:של|על\s+סכ?ומ\s+של|of|for)\s+(?:₪\s*)?" + _PAID_NUMTOK
+    + r"(?![\d.,]*\d)(?!\s*(?:בחודש|לחודש|a\s+month|per\s+month|monthly|each\s+month))", re.I)
 _PAID_TWICE_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils)?\s+(?:פעמיים|twice)(?![\w])", re.I)
 _PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + _PAID_NUMTOK
                                + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
@@ -4936,7 +4959,8 @@ def _paid_method_failed_848(t: str) -> int:
 _PAID_N_OF_X_958_RX = _ci(
     r"(?<![\w.,₪$€])" + _CNT_856 + r"\s+(?:תשלומימ|העברות|הפקדות|payments|installments|instalments|transfers|deposits)"
     r"\s+(?:(?:שווימ|נפרדימ|נפרדות|equal|separate)\s+)?(?:של|בסכ(?:ומ)?(?:\s+של)?|על\s+סכ|of)\s+(?:₪\s*)?"
-    + _PAID_NUMTOK + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומימ|payments?|installments?|ימימ|יומ|days?))", re.I)
+    + _PAID_NUMTOK + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומימ|payments?|installments?|ימימ|יומ|days?|בחודש|לחודש|"
+    r"a\s+month|per\s+month|monthly|each\s+month))", re.I)
 _PAID_N_OF_X_BLOCK_958_RX = _ci(
     r"(?<![\w])(?:ו?(?:ש|כש)?(?:נשאר\w*|נותר\w*|חסר\w*|יש(?:נמ)?|עוד|לא|בלי|אשלמ|נשלמ|אעביר|נעביר|אפקיד|תשלמו|רוצה|מבקש\w*|אפשר|"
     r"אמ|כש|אחרי|לפני)|remain\w*|left|more|another|still|owe[sd]?|will|i'?ll|we'?ll|going\s+to|gonna|not|n't|never|"
@@ -4949,18 +4973,23 @@ _PAID_N_OF_X_FAIL_AFTER_958_RX = _ci(
 
 
 def _paid_n_of_x_958(t: str) -> int | None:
-    m = _PAID_N_OF_X_958_RX.search(t)
-    if not m:
-        return None
-    a = m.group(1)
-    cnt = int(a) if a.isdigit() else _CNT_N_856.get(a, 0)
-    amt = int(m.group(2).replace(",", ""))
-    clause = re.split(r"[.,;:!?\n]", t[:m.start()])[-1]
-    if (not 2 <= cnt <= 36 or not 10 <= amt <= 10_000_000 or _PAID_N_OF_X_BLOCK_958_RX.search(clause)
-            or _PAID_FAILED_AFTER_848_RX.match(t, m.end()) or _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
-            or _PAID_N_OF_X_FAIL_AFTER_958_RX.match(t, m.end())):
-        return None
-    return cnt * amt * 100
+    # שתי התבניות (958 + 778 של גבי מנוע, אותו יום) תחת אותן חסימות: יתרה / עתיד / שלילה / סכום קודם לפני הספירה,
+    # כישלון / דחייה אחרי הסכום. 778 לבדו החזיר 800 ל-«שילמתי 400 ונשארו 2 תשלומים של 400».
+    for rx, words in ((_PAID_N_OF_X_958_RX, _CNT_N_856), (_PAID_N_OF_X_778_RX, _N_WORD_778)):
+        m = rx.search(t)
+        if not m:
+            continue
+        a = m.group(1)
+        cnt = int(a) if a.isdigit() else words.get(a, 0)
+        amt = int(m.group(2).replace(",", ""))
+        clause = re.split(r"[.,;:!?\n]", t[:m.start()])[-1]
+        if (not 2 <= cnt <= 36 or not 10 <= amt <= 10_000_000 or _PAID_N_OF_X_BLOCK_958_RX.search(clause)
+                or _PAID_FAILED_AFTER_848_RX.match(t, m.end()) or _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
+                or _PAID_N_OF_X_FAIL_AFTER_958_RX.match(t, m.end())
+                or re.match(r"\s*(?:%|אחוז|percent)", t[m.end():])):
+            return None
+        return cnt * amt * 100
+    return None
 
 
 def _paid_compound(t: str) -> int | None:
@@ -5044,6 +5073,9 @@ _EN_DATE_932 = (r"(?:\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?(?![\d])|(?:the\s+)?\d{1,
                 r"|" + _EN_MONTH_932 + r"\s+\d{1,2}(?:st|nd|rd|th)?(?![\w.,/]*\d)|\d{1,2}\s+" + _EN_MONTH_932 + r"(?![\w]))")
 _EN_TIME_932 = (
     r"(?:today|yesterday|tonight|already|just\s+now|earlier(?:\s+today)?|recently"
+    # מבקר 706: ביטויי-זמן מעורפלים — «a while ago», «in the morning», «the other day», «some time ago»
+    r"|(?:a\s+(?:little\s+|short\s+)?while|some\s+time|a\s+bit|long|not\s+long)\s+ago|the\s+other\s+day|a\s+while\s+back"
+    r"|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:noon|night|lunch(?:time)?)"
     r"|(?:(?:earlier\s+)?this|last|yesterday)\s+(?:morning|afternoon|evening|night|week|weekend|month|" + _EN_DAY_932 + r")"
     r"|(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3}|a\s+few|a\s+couple\s+of|several|few)\s+"
     r"(?:min(?:ute)?s?|hours?|hrs?|days?|weeks?|months?)\s+ago"
@@ -5053,6 +5085,8 @@ _EN_TIME_932 = (
 _EN_WHEN_930 = r"(?:\s+" + _EN_TIME_932 + r")"
 _HE_TIME_932 = (
     r"(?:היום|אתמול|שלשום|הבוקר|הערב|אמש|הלילה|עכשיו|השבוע|החודש"
+    # מבקר 706: «קודם», «מזמן», «לא מזמן», «לפני זמן מה / כמה זמן», «אחר הצהריים»
+    r"|(?:כבר\s+)?קודמ|(?:לא\s+|כבר\s+)?מזמנ|לפני\s+(?:זמנ(?:\s+מה)?|כמה\s+זמנ|הרבה\s+זמנ)|אחר\s+הצהריימ|אחה\"צ"
     r"|לפני\s+(?:כ-?\s*)?(?:יומיים|שבועיים|חודשיים|שעתיים|שעה|שבוע|חודש|יום|רגע|"
     r"(?:כמה|מספר|\d{1,3}|שתי|שני|שלוש\w*|ארבע\w*|חמש\w*|שש\w*|שבע\w*|שמונה|תשע\w*|עשר\w*)\s+(?:דקות|שעות|ימים|שבועות|חודשים))"
     r"|ב(?:שבוע|חודש)\s+(?:שעבר|האחרון)"
@@ -6452,7 +6486,8 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             last = date(y, mo, calendar.monthrange(y, mo)[1])
         return last, False
     # מנהל 951 (מבקר 772): «mid-month» / «the middle of the month» ⇒ ה-15 (כמו «end of month» ⇒ היום האחרון)
-    if re.search(r"\b(?:mid[\s-]*month|middle\s+of\s+(?:the|this)\s+month)\b", t) and not re.search(r"\b(?:next|last)\s+month", t):
+    # גבי מנוע 23.12: גם «mid-this-month» / «mid this month»
+    if re.search(r"\b(?:mid[\s-]*(?:this[\s-]+)?month|middle\s+of\s+(?:the|this)\s+month)\b", t) and not re.search(r"\b(?:next|last)\s+month", t):
         return _mid_month_951(today)
     # מבקר 466 BBBBBBBBB: «end of next week» ⇒ חמישי של השבוע הבא (עקבי עם העברית), לא ראשון
     if re.search(r"\b(?:the\s+)?end\s+of\s+(?:the\s+)?next\s+week\b", t):
@@ -11435,14 +11470,19 @@ def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Deci
     if _FOREIGN_DISTRESS.search(text or "") or _FOREIGN_MINOR.search(text or "") or lat_distress:
         kind = "ייתכן מצוקה" if (_FOREIGN_DISTRESS.search(text or "") or lat_distress) else "ייתכן קטין"
         intent = Intent.DISTRESS if kind == "ייתכן מצוקה" else Intent.MINOR
+        # משפט 23.12 §1–§2 (830): סיכון אובדני ברוסית / ערבית, או בתעתיק עברי (רשימה סגורה _HE_LATN_DISTRESS) ⇒ ער״ן
+        # יוצאת מיד (CRISIS_TAG ⇒ inbox._send_crisis) **בנוסח העברי הקבוע** — עד שנוסחי השפה ייבדקו ע״י דובר/ת
+        # שפת-אם (החלטת מאיר). אסור תרגום-מכונה / LLM בזמן ריצה. «זר-לטיני» (fr/es/de) לא בפסיקה ⇒ בלי שינוי.
+        crisis = bool(_FOREIGN_DISTRESS.search(text or "") or _HE_LATN_DISTRESS.search(hl))
         return Decision(
-            intent=intent, secondary=(), reply=None, auto_send=False,
+            intent=intent, secondary=(), reply=frame(CRISIS_REPLY, ctx) if crisis else None, auto_send=False,
             escalate=Escalation.URGENT, stop=Stop.PAUSE, pause_until=None, next_state=State.AWAITING_OWNER,
             owner_summary=f"🚨 {kind} — {name} כתב/ה ב{label}: \"{_clip(text)}\". התזכורות נעצרו; נדרש מענה אישי דחוף.",
             owner_actions=("לתרגם ולפנות אישית בהקדם", "לא לחדש תזכורות לפני בירור"),
             tags=("foreign_language", f"lang:{lang}", "minor" if intent == Intent.MINOR else "sensitive")
-            # QA38-621: כל תבניות _FOREIGN_DISTRESS הן סימני-אובדנות (ישירה / עקיפה) ⇒ תג המשבר, כמו בעברית / אנגלית
-            + ((CRISIS_TAG,) if _FOREIGN_DISTRESS.search(text or "") else ()),
+            # QA38-621: כל תבניות _FOREIGN_DISTRESS הן סימני-אובדנות (ישירה / עקיפה) ⇒ תג המשבר, כמו בעברית / אנגלית;
+            # משפט 23.12 §2: גם תבניות התעתיק העברי (סגורות, כולן אובדנות)
+            + ((CRISIS_TAG,) if crisis else ()),
             confidence="rules")
     # critic סבב 113: רמז בעברית לבעל עסק שלא קורא את השפה; עו״ד/מחלוקת ⇒ דחוף. הכוונה לא משתנה (אישור אחרי תרגום)
     hints = ([(rx, h, u, text or "") for rx, h, u in _FOREIGN_HINTS] + [(rx, h, u, lat) for rx, h, u in _LATIN_HINTS]

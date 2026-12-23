@@ -64,9 +64,8 @@ def test_paid_amount_exact(text, agorot):
     assert _r(text).paid_agorot == agorot
 
 
-# מנהל 958: «שילמתי 2 תשלומים של 300» הוצא מהבקרה — מבקר 778 + QA40 (23.12) קבעו שזו מכפלה (600), לא «אין סכום»
-# (שהוצג לבעל העסק כתשלום מלא). הנעילה החדשה: tests/test_mgr958_n_payments_of_x.py. הבקרה נשארת לספירה בלי סכום.
-@pytest.mark.parametrize(("text", "agorot"), [("שילמתי 2 תשלומים", None), ("paid 300", 30000)])
+# מבקר 778 (23.12): «שילמתי 2 תשלומים של 300» = 600 (מכפלה נכונה) — הבקרה הישנה (None) הועברה ל-test_engine_778
+@pytest.mark.parametrize(("text", "agorot"), [("paid 300", 30000)])
 def test_control_no_false_multiplier(text, agorot):
     got = _r(text).paid_agorot
     assert got != 60000 or agorot == 60000

@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNNNN: «send the letter by mail» ⇒ PROMISE")
 @pytest.mark.parametrize("text", NON_PAYMENT)
 def test_mailing_documents_not_payment_promise(text):
     d = _d(text)

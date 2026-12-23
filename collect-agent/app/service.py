@@ -7451,11 +7451,15 @@ class CollectService:
             return
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,"
                   "message_id,created_at) VALUES(?,'system','owner',?,'inherited_optout',1,?,?)",
-                  (cid, self._inherited_optout_text(moved_invoice, addr_blocked, own_opt_out), key, _iso(self.clock())))
+                  (cid, self._inherited_optout_text(moved_invoice, addr_blocked, own_opt_out, cid=cid), key,
+                   _iso(self.clock())))
         self.audit("system", "inherited_optout_not_applied", {"customer": cid})
 
-    def _inherited_optout_text(self, moved_invoice: int | None, addr_blocked: bool, own_opt_out: bool) -> str:
-        """נוסח הכרטיס. בלי פרטי הלקוח הקודם (סט #27 (2): רק ביומן הביקורת) — רק מספר החשבונית ומצב ההסכמה."""
+    def _inherited_optout_text(self, moved_invoice: int | None, addr_blocked: bool, own_opt_out: bool,
+                               cid: int | None = None) -> str:
+        """נוסח הכרטיס. בלי פרטי הלקוח הקודם (סט #27 (2): רק ביומן הביקורת) — רק מספר החשבונית ומצב ההסכמה.
+        q28b-06 (23.12): שם הלקוח **החדש** (בעל הכרטיס עצמו — לא הקודם) בגוף הכרטיס, כדי שבעל העסק יידע במי מדובר
+        בלי לפתוח את הכרטיס."""
         if moved_invoice is None:   # כרטיס ישן (לקוח שההסרה עברה אליו לפני 5.12 וכתב עכשיו)
             return ("חשבונית עברה בקובץ ללקוח הזה מפרטי קשר קודמים, ואיתה עברה גם בקשת הסרה של בעל הפרטים "
                     "הקודמים. הלקוח כתב עכשיו ולא ביקש הסרה — לא רשמנו זאת כבקשת הסרה שלו. תזכורות אליו עדיין "
@@ -7464,7 +7468,9 @@ class CollectService:
         consent = ("הלקוח הזה ביקש הסרה בעצמו — ההסרה שלו בתוקף." if own_opt_out else
                    "הלקוח הזה לא ביקש הסרה" + (", אבל הטלפון/המייל שלו ברשימת ההסרה — אליהם לא נשלח."
                                                  if addr_blocked else "."))
-        return (f"חשבונית {num} הועברה בקובץ מפרטי קשר קודמים ללקוח הזה. בעל הפרטים הקודמים ביקש הסרה — ההסרה שייכת "
+        who = (self.db.one("SELECT name FROM customers WHERE id=?", (cid,)) or {"name": ""})["name"] if cid else ""
+        to = f"ללקוח הזה ({who})" if who else "ללקוח הזה"
+        return (f"חשבונית {num} הועברה בקובץ מפרטי קשר קודמים {to}. בעל הפרטים הקודמים ביקש הסרה — ההסרה שייכת "
                 f"לו ולא עוברת. {consent} עד שתאשרו בכרטיס הלקוח («זה אדם אחר»), תזכורות אליו מוחזקות.")
 
     def lift_inherited_optout(self, customer_id: int, actor: str = "owner") -> dict:

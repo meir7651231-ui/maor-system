@@ -10,7 +10,7 @@ exist», «I wish I'd never been born», «הלוואי שלא הייתי חיה
 """
 import pytest
 
-from app.conversation import CRISIS_TAG, Escalation, Intent, Stop, respond
+from app.conversation import CRISIS_REPLY, CRISIS_REPLY_EN, CRISIS_TAG, Escalation, Intent, Stop, respond
 from evals.harness import build_ctx
 
 NEGATED_EN = ["I wish I wasn't alive", "i wish i was not alive", "I wish I weren't alive",
@@ -49,7 +49,9 @@ def test_same_decision_as_explicit_death_wish(text):
 def test_transliterated_death_wish_pauses_urgently_without_auto_reply(text):
     d = _d(text)
     assert (d.intent, d.escalate, d.stop) == (Intent.DISTRESS, Escalation.URGENT, Stop.PAUSE), (text, d.intent, d.tags)
-    assert d.reply is None and not d.auto_send and "lang:he_latn" in d.tags
+    # משפט 23.12 §2 (830): תעתיק עברי אובדני ⇒ suicide_risk + נוסח ער״ן העברי הקבוע (דרך _send_crisis)
+    assert not d.auto_send and "lang:he_latn" in d.tags and CRISIS_TAG in d.tags
+    assert d.reply.endswith((CRISIS_REPLY, CRISIS_REPLY_EN))   # §2: מותר גם הנוסח האנגלי הקבוע
 
 
 def test_transliterated_wish_without_death_is_plain_safe_fallback():
