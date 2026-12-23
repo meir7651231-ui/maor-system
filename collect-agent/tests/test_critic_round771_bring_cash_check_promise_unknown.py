@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLLLL: «אביא מזומן מחר» ⇒ UNKNOWN, בלי השהיה")
 @pytest.mark.parametrize("text", DELIVERY)
 def test_delivery_promise_recognized(text):
     d = _d(text)

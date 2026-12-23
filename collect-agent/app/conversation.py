@@ -2222,6 +2222,23 @@ _extend(Intent.MINOR,
 _extend(Intent.PROMISE,
         r"\b(?:will|'ll|gonna|going\s+to)\s+(?:drop\s+off|bring|hand\s+over|deliver|come\s+by\s+with)\s+(?:the\s+)?"
         r"(?:cash|money|payment|check|cheque)\b")
+# מנהל 950 (מבקר 771 · LLLLLLLLLLLLLLLLLLLL 🟠): הבטחת מסירה פיזית — «אביא מזומן מחר», «אביא את הכסף ביום שלישי»,
+# «אקפוץ אליכם מחר עם הכסף», «אשאיר צ'ק בתיבת הדואר», «אשלח צ'ק בדואר השבוע», «I'll drop off a check tomorrow»,
+# «I'll come by tomorrow with the money», «I'll mail a check this week» ⇒ היו UNKNOWN: כרטיס «❓ הודעה שלא זיהיתי»,
+# בלי השהיה ובלי מועד — מי שהודיע/ה מתי יביא/תביא את הכסף המשיך/ה לקבל תזכורות. כלל אחד: פועל מסירה בגוף ראשון
+# עתיד + מושא כספי (כסף / מזומן / תשלום / צ׳ק / המחאה), או פועל הגעה בגוף ראשון עתיד + «עם ה<מושא כספי>».
+# גוף שלישי («הוא יביא») ושאלות («אפשר להביא מזומן?» — 948) לא נוגעים כאן.
+_MONEY_OBJ_950 = r"(?:כספ|מזומנ|תשלומ|צ['׳’]?ק|שיק|המחאה|יתרה|סכומ)(?![א-ת])"
+_extend(Intent.PROMISE,
+        r"(?<![\w])(?:ו|ש)?(?:אביא|נביא|אמסור|נמסור|אשאיר|נשאיר|אשלח|נשלח|אניח|נניח)\s+(?:(?:לכמ|לכ|לכנ|אליכמ|אצלכמ|לו|לה)\s+)?"
+        r"(?:את\s+)?(?:ה|ב)?" + _MONEY_OBJ_950,
+        r"(?<![\w])(?:ו|ש)?(?:אקפוצ|נקפוצ|אגיע|נגיע|אבוא|נבוא|אעבור|נעבור|אכנס|ניכנס|אעצור|אסור)(?![\w])[^.!?\n]{0,40}?"
+        r"(?<![\w])עמ\s+(?:ה|ב)?" + _MONEY_OBJ_950,
+        r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to|\s+are\s+going\s+to|'re\s+going\s+to)\s+"
+        r"(?:drop\s+off|mail|post|leave|bring|hand\s+(?:over|in)|deliver)\s+(?:you\s+|over\s+|in\s+)?(?:a|an|the|my|our)\s+"
+        r"(?:cash|money|payment|check|cheque)\b",
+        r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b"
+        r"[^.!?]{0,50}?\bwith\s+(?:the\s+|a\s+|my\s+|our\s+)?(?:cash|money|payment|check|cheque)\b")
 # לולאה 17.11 בוקר (המשך לסבב 122): שגיאות כתיב באנגלית בכוונות מגינות — «stop txting», «stpo texting me»,
 # «unsubcribe», «reportin u to the polise», «i feel so hopless». מילת-פעולה של שליחה נדרשת אחרי stop (לא «stop worrying»).
 _extend(Intent.OPT_OUT,
