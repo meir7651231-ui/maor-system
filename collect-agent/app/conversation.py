@@ -9551,6 +9551,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
     d = _balance_claim_gate_953(text, ctx, d)
+    d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
     return _bot_question_gate(text, ctx, d)
@@ -10955,6 +10956,47 @@ def _balance_claim_gate_953(text: str, ctx: Context, d: Decision) -> Decision:
                        f"ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק מול הרישומים אם התקבל תשלום חלקי, ולעדכן את היתרה",
                        "לא התקבל תשלום? לברר עם הלקוח/ה על מה מבוססת היתרה שציין/ה, ולחדש את התזכורות"))
+
+
+# מנהל 955 (מבקר 776 · QQQQQQQQQQQQQQQQQQQQ 🟡): «נשארו 2 תשלומים» / «נשארו לי עוד 2 תשלומים» / «only 2 payments left» /
+# «I have 2 installments left» — דיווח על הסדר **קיים** (בלי «שילמתי») נקרא כבקשת פריסה: הלקוח/ה קיבל/ה «בשמחה. הצעה
+# לפריסת 1,200 ₪…» על כל החוב, ובעל העסק «ביקש/ה פריסה ל-2 תשלומים». עכשיו, כמו 953: כשההודעה כולה היא ההצהרה (אותו
+# זיהוי של 916, ומלבדו רק מילות מילוי) ⇒ לא מוצעת פריסה, **בלי מענה אוטומטי**, השהיה כמו טענת תשלום, וכרטיס 🔢
+# `installments_left_claim` שמצטט את הניסוח. שאלה («נשארו 2 תשלומים?»), בקשה («אפשר לפרוס…», «I can do 200 a month»),
+# וכל מילה נוספת שאינה מילוי ⇒ ללא שינוי.
+_INST_FILL_955_RX = _c(
+    r"(?<![\w'])(?:לי|לנו|עוד|רק|עדיינ|בלבד|לסיומ|לסיימ|עד\s+הסופ|סכ\s*הכל|בסכ\s*הכל|כרגע|עכשיו"
+    r"|only|just|i|we|have|i've|we've|got|still|there|are|is|'s|more|left|remaining|to\s+go|to\s+finish|now|in\s+total|until\s+the\s+end)(?![\w'])")
+
+
+def _installments_left_gate_955(text: str, ctx: Context, d: Decision) -> Decision:
+    if (d.intent is not Intent.PLAN_REQUEST or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
+            or d.stop is Stop.PERMANENT):
+        return d
+    t = normalize(text or "").translate(_FINALS).strip(" \t\n,.;:!-־")
+    if not t or "?" in t:
+        return d
+    m = _INST_LEFT_916_RX.search(_declared_only_911(t))
+    quote = installments_remaining_quote_920(normalize(text or ""))
+    if not m or not quote or m.group(0) not in t:
+        return d
+    rest = t.replace(m.group(0), " ", 1)
+    if _INST_FILL_955_RX.sub(" ", rest).strip(" \t\n,.;:!-־"):
+        return d
+    base = respond("שילמתי", ctx)             # ההשהיה והמצב של טענת תשלום (כמו 953)
+    if base.intent is not Intent.PAID_CLAIM or base.secondary or base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    return replace(
+        base, reply=None, auto_send=False, paid_agorot=None, plan=None,
+        escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + ("partial", INSTALLMENTS_LEFT_TAG),
+        owner_summary=(f"🔢 {who} כתב/ה «{quote}» — דיווח על תשלומים שנותרו, לא בקשת פריסה, ולא הוצעה פריסה. זו ספירת "
+                       f"תשלומים, לא סכום: לדבריו/ה יש כבר הסדר וחלק ממנו שולם (לא נכתב ששולם). "
+                       + ("" if (ctx.plan_approved and ctx.offered_plan) else "לא רשום הסדר תשלומים במערכת — לבדוק מה סוכם. ")
+                       + f"לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק מה סוכם עם הלקוח/ה ומה התקבל בפועל, ולעדכן את היתרה",
+                       "אין הסדר ולא התקבל תשלום? לחזור ללקוח/ה אישית ולחדש את התזכורות"))
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:

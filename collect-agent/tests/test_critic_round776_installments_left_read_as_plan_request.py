@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQQQ: «נשארו 2 תשלומים» ⇒ PLAN_REQUEST + פריסה חדשה")
 @pytest.mark.parametrize("text", LEFT)
 def test_installments_left_not_new_plan(text):
     d = _d(text)

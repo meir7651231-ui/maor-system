@@ -69,7 +69,10 @@ def test_controls_stay_out_of_the_gate(text):
 
 
 def test_controls_keep_their_route():
-    assert _d("נשארו רק 2 תשלומים").intent is Intent.PLAN_REQUEST
+    # מנהל 955 (מבקר 776): ספירת תשלומים אינה טענת יתרה (953) — וגם לא בקשת פריסה: כרטיס installments_left_claim
+    d = _d("נשארו רק 2 תשלומים")
+    assert BALANCE_CLAIM_TAG not in d.tags and "installments_left_claim" in d.tags
+    assert d.intent is not Intent.PLAN_REQUEST
     d = _d("I paid everything except 200")
     assert d.intent is Intent.PAID_CLAIM and BALANCE_CLAIM_TAG not in d.tags and "1,000" in _head(d)
     d = _d("שילמתי, נשאר רק 200")        # עם פועל תשלום — המסלול הרגיל, עם מענה
