@@ -5,6 +5,8 @@
 ⇒ partial בלי הסכום (רק «חלק מתוך 1,200 ₪»),
 וניסוחי-יתרה בלי «שילמתי» — «נשארו לי 200 לשלם», «נשאר רק 200», «אני חייבת רק 200», «I owe only 200 now»,
 «only 200 left to pay» ⇒ UNKNOWN («הודעה שלא זיהיתי»), אף שכולם טענה ששולמו כ-1,000 ₪.
+
+נסגר במנהל 953 (23.12): ה-xfail הוסרו — ראו tests/test_mgr953_balance_claim.py.
 """
 import pytest
 
@@ -23,13 +25,11 @@ def _head(d):
     return (d.owner_summary or "").split("ההודעה:")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOOOO: «שילמתי הכל חוץ מ-200» ⇒ בלי היתרה בכרטיס")
 @pytest.mark.parametrize("text", HE_ALL_BUT)
 def test_he_all_but_reports_remaining(text):
     assert "1,000" in _head(_d(text)), _d(text).owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOOOO: «נשארו לי 200 לשלם» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", REMAINING)
 def test_remaining_balance_claim_recognized(text):
     assert _d(text).intent is not Intent.UNKNOWN

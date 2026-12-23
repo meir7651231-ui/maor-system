@@ -5558,6 +5558,9 @@ _REM_CANON_HE_708_RX = _c(
     r"(?<![\w.,:/])(?:רק\s+)?(?:(?:את\s+)?ה-?\s*)?" + _REM_N_708
     + r"\s+(?:(?:עוד|עדיינ)\s+)?(?:נשאר\w*|נותר\w*|בחוב|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!;])))(?![\w])" + _REM_NOT_MINE_708)
 _REM_CANON_EN_708_RX = _c(r"\b(?:all\s+but|everything\s+(?:but|except))\s+" + _REM_N_EN_708)
+# מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO): המקבילה העברית — «(את) הכל / הכול / כמעט הכל חוץ מ-200 / מלבד 200 / פרט ל-200».
+_REM_CANON_HE_ALL_BUT_953_RX = _c(
+    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?ה?כו?ל\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*" + _REM_N_708 + r"(?![\d])")
 # צורה מיודעת («ה-300 האחרונים», «the last 300») — יתרה רק כשאין בפסוקית שלה פועל-תשלום בעבר:
 # «I paid the remaining 300» = שילם 300, לא נשארו 300.
 _REM_CANON_DEF_HE_708_RX = _c(
@@ -5574,6 +5577,7 @@ def _rem_canon_708(t: str) -> str:
     t = _REM_CANON_DEF_HE_708_RX.sub(lambda m: _def(m, f"נשאר עוד {m['n']}"), t)
     t = _REM_CANON_DEF_EN_708_RX.sub(lambda m: _def(m, f"{m['n']} remaining"), t)
     t = _REM_CANON_HE_708_RX.sub(lambda m: f"נשאר עוד {m['n']}", t)
+    t = _REM_CANON_HE_ALL_BUT_953_RX.sub(lambda m: f", נשאר עוד {m['n']}", t)   # מנהל 953: «הכל חוץ מ-200»
     return _REM_CANON_EN_708_RX.sub(lambda m: f", {m['n']} remaining", t)   # «all but 300» ⇒ פסוקית-יתרה נפרדת
 
 
@@ -9534,6 +9538,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _balance_claim_gate_953(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
     return _bot_question_gate(text, ctx, d)
@@ -10877,6 +10882,58 @@ def _checks_given_gate_867(text: str, ctx: Context, d: Decision) -> Decision:
                        "אין צ'קים אצלכם? לחזור ללקוח/ה אישית ולחדש את התזכורות"))
 
 
+# מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO 🟡): טענת יתרה **בלי פועל תשלום**, כשהיא כל ההודעה — «נשארו לי 200 לשלם»,
+# «נשאר רק 200», «אני חייבת רק 200», «I owe only 200 now», «only 200 left to pay» — הייתה «הודעה שלא זיהיתי». הלקוח/ה
+# אומר/ת שהיתרה קטנה מהרשום: או ששולם חלק, או שהסכום שנוי במחלוקת — לא מנחשים איזה מהשניים. כרטיס לבעל העסק עם שני
+# הסכומים, השהיה כמו טענת תשלום, **בלי מענה אוטומטי** ובלי paid_agorot. רק כשההודעה כולה היא הטענה (fullmatch), הסכום
+# קטן מהחוב, ואין אחריה כיס / נושה אחר («נשארו לי 200» בלי «לשלם» = הכסף שלי ⇒ לא נוגעים).
+BALANCE_CLAIM_TAG = "balance_claim"
+_BC_N_953 = r"(?:₪\s*)?(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?"
+_BC_953_RX = _c(
+    r"(?:(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)(?:רק\s+|עוד\s+)*" + _BC_N_953 + r"\s+(?:לשלמ|לתשלומ)"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:רק\s+|עוד\s+)+" + _BC_N_953.replace("<n>", "<n2>").replace("<f>", "<f2>")
+    + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+" + _BC_N_953.replace("<n>", "<n3>").replace("<f>", "<f3>") + r"\s+(?:לשלמ|לתשלומ)"
+    r"|(?:אני\s+|אנחנו\s+)?(?:חייב|חייבת|חייבימ)\s+(?:לכמ\s+|לכ\s+|לך\s+)?(?:רק\s+|עוד\s+)+"
+    + _BC_N_953.replace("<n>", "<n4>").replace("<f>", "<f4>") + r"(?:\s+בלבד)?"
+    r"|(?:i|we)\s+(?:(?:now|still|only|just)\s+)+owe\s+(?:you\s+|u\s+)?(?:(?:only|just|another)\s+)?"
+    + _BC_N_953.replace("<n>", "<n5>").replace("<f>", "<f5>") + r"(?:\s+(?:now|more))?"
+    r"|(?:i|we)\s+owe\s+(?:you\s+|u\s+)?(?:only|just)\s+" + _BC_N_953.replace("<n>", "<n6>").replace("<f>", "<f6>")
+    + r"(?:\s+(?:now|more))?"
+    r"|(?:there(?:'s|\s+is|\s+are)\s+)?(?:only\s+|just\s+)?" + _BC_N_953.replace("<n>", "<n7>").replace("<f>", "<f7>")
+    + r"\s+(?:(?:left|more|remaining)\s+to\s+(?:pay|go)|to\s+go|still\s+(?:owed|due|unpaid|outstanding)))")
+
+
+def _balance_claim_gate_953(text: str, ctx: Context, d: Decision) -> Decision:
+    if (d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
+            or getattr(ctx, "mixed_currency", False)):
+        return d
+    t = normalize(text or "").translate(_FINALS).strip(" \t\n,.;:!-־")
+    m = _BC_953_RX.fullmatch(t) if t and "?" not in t else None
+    if not m:
+        return d
+    g = m.groupdict()
+    whole = next(v for k, v in g.items() if k.startswith("n") and v)
+    frac = next((v for k, v in g.items() if k.startswith("f") and v), None) or "0"
+    rem = int(whole.replace(",", "")) * 100 + int(frac.ljust(2, "0"))
+    if not 1000 <= rem < ctx.total_agorot:   # פחות מ-10 ⇒ כנראה לא סכום («נשארו רק 2»)
+        return d
+    base = respond("שילמתי", ctx)             # ההשהיה והמצב של טענת תשלום (כמו 866 / 867)
+    if base.intent is not Intent.PAID_CLAIM or base.secondary or base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    total = fmt_amount(ctx.total_agorot, ctx.currency)
+    return replace(
+        base, reply=None, auto_send=False, paid_agorot=None,
+        escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + ("partial", BALANCE_CLAIM_TAG),
+        owner_summary=(f"{who} כתב/ה שנשארו רק {fmt_amount(rem, ctx.currency)} לתשלום, מתוך {total} הרשומים — כלומר "
+                       f"לדבריו/ה שולמו כ-{fmt_amount(ctx.total_agorot - rem, ctx.currency)}, או שהסכום שנוי במחלוקת "
+                       f"(לא נכתב ששולם). לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק מול הרישומים אם התקבל תשלום חלקי, ולעדכן את היתרה",
+                       "לא התקבל תשלום? לברר עם הלקוח/ה על מה מבוססת היתרה שציין/ה, ולחדש את התזכורות"))
+
+
 def _note_before_quote_848(summary: str, note: str) -> str:
     """מוסיף הערה לכרטיס לפני ציטוט ההודעה («… ההודעה: "…"»), כדי שלא תיבלע אחרי ציטוט ארוך."""
     head, sep, tail = summary.partition(" ההודעה:")
@@ -11597,7 +11654,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מנהל 902 (שארית 901 (ג)): «שילמתי רוב החוב» / «שילמתי את הרוב» / «I paid the majority» / «שילמתי אבל לא לגמרי» /
         # «…לא ממש הכול» ⇒ נרשם 1,200 מלא. «רוב» כמושא של פועל התשלום (`_MOST_HE_902`) ו-«the majority / the bulk» =
         # הסתייגות. «רוב הלקוחות שלי שילמו, שילמתי הכול» (רוב שאינו מושא התשלום) לא נתפס.
-        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|" + _NOT_ALL_HE_901 + "|" + _MOST_HE_902
+        hedged = _s(r"(?<![\w])(?:מלבד|פרט\s+ל|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|" + _NOT_ALL_HE_901 + "|" + _MOST_HE_902
                     + r"|\b(?:the\s+)?(?:majority|bulk)(?:\s+of\s+(?:it|what|the\s+(?:amount|bill|debt|invoice|balance|sum|money)))?(?![\w])(?!\s+of\b)"
                     + r"|\b(?:except|" + _BUT_EXCEPT_897 + r"|minus|less|"
                     r"almost|nearly|apart\s+from|other\s+than|most\s+of\s+(?:it|what|the\s+(?:amount|bill|debt|invoice|balance|sum|money))|"
