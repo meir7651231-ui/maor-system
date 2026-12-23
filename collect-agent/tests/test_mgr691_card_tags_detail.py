@@ -20,7 +20,8 @@ def test_allowlist_has_the_three_tags_and_keeps_old():
     assert {"detail_correction", "doc_contact", "stop_after_pay_q",
             "paid_foreign_currency", "owner_hold_money", "hard_pause_money"} == set(_CARD_TAGS) - {
         "en_free_text", "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue",
-        "remainder_mismatch", "installments_left_claim", "balance_ambiguous"}
+        "remainder_mismatch", "installments_left_claim", "balance_ambiguous",
+        "offline_method_question"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):

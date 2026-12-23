@@ -21,7 +21,7 @@ def test_allowlist_exact():
                                "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
                                "language_barrier", "payment_failed", "overpaid_claim",
                                "customer_side_issue", "remainder_mismatch", "installments_left_claim",
-                               "balance_ambiguous"}
+                               "balance_ambiguous", "offline_method_question"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):
