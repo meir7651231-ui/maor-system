@@ -5410,10 +5410,13 @@ class CollectService:
     # {cust} = עמודת מזהה הלקוח בשאילתה המארחת; `r` = התזכורת. SQLite: עמודה חשופה עם MAX ⇒ מאותה שורה.
     PROMISE_LAPSED_JOIN = (
         " LEFT JOIN (SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') lp_c, "
-        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was FROM audit "
+        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was, "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.kept') lp_kept FROM audit "
         "WHERE action='pause_expired' GROUP BY lp_c) lp ON lp.lp_c={cust}")
     PROMISE_LAPSED_COL = (
         "CASE WHEN r.status IN ('pending_approval','approved') AND lp.lp_at IS NOT NULL "
+        # מבקר 760: הבטחה חלקית שקוימה (שולם לפחות הסכום שהובטח) ⇒ אין «הבטחה שפגה»
+        "AND COALESCE(lp.lp_kept,0)=0 "
         # QA 21.12 (c72b7dc5): רק לחוב שבו ההבטחה נשברה — (א) באפיזודת החוב הנוכחית (episode_since לפני הפקיעה), וגם
         # (ב) עדיין פתוחה חשבונית שכבר קיבלה תזכורת לפני הפקיעה — כלומר הייתה בחוב שעליו הובטח. חוב ששולם ⇒ חשבונית
         # חדשה מתחילה נקי, גם כשהתשלום והחשבונית החדשה הגיעו לפני סבב תכנון שמאפס את האפיזודה (לא לפי תאריך הנפקה:
@@ -5454,7 +5457,7 @@ class CollectService:
     # מבקר 333 · הכרעת Grok 21.12 (הנוסח ללקוח): **אותו תנאי** של `PROMISE_LAPSED_COL`, ללקוח אחד, בזמן בניית
     # התזכורת (בלי התנאי על מצב התזכורת — היא עוד לא קיימת). SQL קבוע (S608): אותם קטעים מילוליים.
     _PROMISE_LAPSED_CUST_SQL = (
-        "SELECT CASE WHEN lp.lp_at IS NOT NULL "
+        "SELECT CASE WHEN lp.lp_at IS NOT NULL AND COALESCE(lp.lp_kept,0)=0 "
         "AND EXISTS (SELECT 1 FROM customers lc WHERE lc.id=lp.lp_c AND lc.episode_since IS NOT NULL "
         "AND lc.episode_since<=lp.lp_at) "
         "AND EXISTS (SELECT 1 FROM invoices li JOIN reminder_invoices lx ON lx.invoice_id=li.id "
@@ -5463,7 +5466,8 @@ class CollectService:
         "(SELECT 1 FROM reminders r2 JOIN invoices i2 ON i2.id=r2.invoice_id WHERE i2.customer_id=lp.lp_c "
         "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was FROM "
         "(SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') lp_c, "
-        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was FROM audit "
+        "MAX(at) lp_at, json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.was') lp_was, "
+        "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.kept') lp_kept FROM audit "
         "WHERE action='pause_expired' AND json_extract(CASE WHEN json_valid(detail) THEN detail END,"
         "'$.customer')=? GROUP BY lp_c) lp")
 

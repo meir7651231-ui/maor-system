@@ -362,6 +362,12 @@ def _soft_no_contact_bounded(text: str) -> bool:
     head, tail = _long_parts_824(text)
     return soft_no_contact_request(head) or soft_no_contact_request(tail)
 
+def _promised(d) -> int | None:
+    """מבקר 760: הסכום החלקי שהובטח (`Decision.promised_agorot`) — רק להבטחה עם התג `partial_promise`."""
+    v = getattr(d, "promised_agorot", None)
+    return v if isinstance(v, int) and v > 0 and "partial_promise" in d.tags else None
+
+
 class ConversationInbox:
     def __init__(self, svc: Any, policy: OwnerPolicy | None = None, llm: Any = "env") -> None:
         self.svc = svc
@@ -378,6 +384,12 @@ class ConversationInbox:
                 self.db.conn.execute("ALTER TABLE drafts ADD COLUMN claimed_at TEXT")
             if "tags" not in cols:          # מנהל 562: DB קיים מלפני העמודה ⇒ NULL = אין תגים
                 self.db.conn.execute("ALTER TABLE drafts ADD COLUMN tags TEXT")
+            # מבקר 760 (העברה מהמנוע 29598bf2): הסכום החלקי שהלקוח/ה התחייב/ה (NULL = כל החוב / לא הבטחה)
+            if "promised_agorot" not in cols:
+                self.db.conn.execute("ALTER TABLE drafts ADD COLUMN promised_agorot INTEGER")
+            ccols = {r[1] for r in self.db.conn.execute("PRAGMA table_info(conversations)")}
+            if "promised_agorot" not in ccols:   # לצד pause_until — נדרס יחד איתו בכל החלטה
+                self.db.conn.execute("ALTER TABLE conversations ADD COLUMN promised_agorot INTEGER")
             self.db.conn.commit()
 
     # ---------- כתובת משותפת + דחוף (נושא 5) ----------
@@ -887,6 +899,7 @@ class ConversationInbox:
                 "pause_until": d.pause_until.isoformat() if d.pause_until else None,
                 "draft_id": draft_id, "plan_id": plan_id, "owner_summary": d.owner_summary,
                 "owner_actions": list(d.owner_actions), "tags": list(d.tags),
+                **({"promised_agorot": _promised(d)} if _promised(d) else {}),   # מבקר 760
                 "auto_sent": auto}
 
     def _context(self, cust, channel: str) -> Context:
@@ -1007,8 +1020,11 @@ class ConversationInbox:
                 said = (d.promise_date.isoformat()
                         if d.promise_date and d.pause_until == d.promise_date + timedelta(days=1)
                         and not ({"promise_over_limit", "rest_promise_over_limit"} & set(d.tags)) else None)
+                # מבקר 760 (העברה 29598bf2): הסכום החלקי + היתרה הפתוחה ברגע ההבטחה ⇒ ביום ההבטחה בודקים תשלום
+                # חלקי מול הסכום שהובטח, לא מול כל היתרה (`Service.partial_promise_kept`)
                 self.svc.audit("customer", "promise_said", {
-                    "customer": cid, "said": said, "until": d.pause_until.isoformat()})
+                    "customer": cid, "said": said, "until": d.pause_until.isoformat(),
+                    **({"amount": _promised(d), **self._open_snapshot(cid)} if _promised(d) else {})})
             if "promise_over_limit" in d.tags and d.requested_date and d.pause_until:
                 # הכרעת ראש צוות q21-19: ההבטחה התקבלה עד max_defer_days; המועד המבוקש ממתין ל«בדוק ואשר» של בעל העסק
                 self.svc.audit("customer", "promise_over_limit", {
@@ -1355,13 +1371,41 @@ class ConversationInbox:
         body = self._with_footer(cust, channel, d.reply, d.intent.value) if d.reply else ""
         return self.db.x(
             "INSERT INTO drafts(customer_id,channel,to_addr,body,intent,status,escalate,owner_summary,"
-            "owner_actions,plan_id,created_at,total_agorot,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "owner_actions,plan_id,created_at,total_agorot,tags,promised_agorot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cust["id"], channel, self._addr(cust, channel), body, d.intent.value, status,
              d.escalate.value,
              d.owner_summary,
              json.dumps(list(d.owner_actions), ensure_ascii=False), plan_id,
              _iso(self.svc.clock()), self._open_total(cust["id"]),
-             json.dumps([t for t in d.tags if t in _CARD_TAGS])))
+             json.dumps([t for t in d.tags if t in _CARD_TAGS]), _promised(d)))
+
+    def _open_snapshot(self, cid: int) -> dict:
+        """מבקר 760: החשבוניות הפתוחות ויתרתן ברגע ההבטחה החלקית — ביום ההבטחה משווים **אותן** (חשבונית חדשה
+        שנוספה בינתיים לא נראית כ«לא שילם»)."""
+        rows = self.db.q("SELECT id, amount_agorot FROM invoices WHERE customer_id=? AND status='open'", (cid,))
+        return {"open_agorot": sum(r["amount_agorot"] for r in rows), "invoices": [r["id"] for r in rows]}
+
+    def partial_promise_check(self, cid: int, until_iso: str) -> dict | None:
+        """מבקר 760 (העברה מהמנוע 29598bf2): ההבטחה האחרונה של הלקוח/ה הייתה על סכום חלקי ושייכת להשהיה הזו ⇒
+        {amount, paid, kept}: כמה ירד מאותן חשבוניות מאז ההבטחה, ואם זה לפחות הסכום שהובטח. אחרת None."""
+        row = self.db.one(
+            "SELECT CASE WHEN json_valid(detail) THEN detail END d FROM audit WHERE action='promise_said' "
+            "AND json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer')=? ORDER BY id DESC LIMIT 1",
+            (cid,))
+        try:   # audit פגום / עמוק מדי ⇒ אין בדיקה חלקית (נופל לבדיקה הרגילה מול כל היתרה)
+            det = jsonsafe.loads(row["d"]) if row and row["d"] else {}
+        except ValueError:
+            return None
+        if not isinstance(det, dict):
+            return None
+        amt, base, ids = det.get("amount"), det.get("open_agorot"), det.get("invoices")
+        if (det.get("until") != until_iso or not isinstance(amt, int) or amt <= 0 or not isinstance(base, int)
+                or not isinstance(ids, list) or not all(isinstance(i, int) for i in ids)):
+            return None
+        now = self.db.one("SELECT COALESCE(SUM(amount_agorot),0) t FROM invoices WHERE customer_id=? "
+                          "AND status='open' AND id IN (SELECT value FROM json_each(?))", (cid, json.dumps(ids)))["t"]
+        paid = max(0, base - now)
+        return {"amount": amt, "paid": paid, "kept": paid >= amt}
 
     # ---------- הסרה בכל הודעה + אימות סכום ----------
     def _open_total(self, cid: int) -> int:
@@ -1425,14 +1469,14 @@ class ConversationInbox:
     def _save_state(self, cid: int, d: Decision, *, bump_turn: bool) -> None:
         offered = _plan_json(d.plan) if d.next_state == State.AWAITING_PLAN_REPLY and d.plan else None
         self.db.x(
-            "INSERT INTO conversations(customer_id,state,offered_plan,bot_turns,pause_until,updated_at)"
-            " VALUES(?,?,?,?,?,?) ON CONFLICT(customer_id) DO UPDATE SET state=excluded.state, "
+            "INSERT INTO conversations(customer_id,state,offered_plan,bot_turns,pause_until,updated_at,"
+            "promised_agorot) VALUES(?,?,?,?,?,?,?) ON CONFLICT(customer_id) DO UPDATE SET state=excluded.state, "
             "offered_plan=COALESCE(excluded.offered_plan, conversations.offered_plan), "
             "bot_turns=conversations.bot_turns+?, pause_until=excluded.pause_until, "
-            "updated_at=excluded.updated_at",
+            "updated_at=excluded.updated_at, promised_agorot=excluded.promised_agorot",
             (cid, d.next_state.value, offered, int(bump_turn),
              d.pause_until.isoformat() if d.pause_until else None, _iso(self.svc.clock()),
-             int(bump_turn)))
+             _promised(d), int(bump_turn)))
 
     def release_expired_pauses(self) -> int:
         """השהיה עם תאריך (למשל 'אשלם עד חמישי') פגה ⇒ התזכורות חוזרות. השהיה בלי תאריך
@@ -1445,7 +1489,11 @@ class ConversationInbox:
             if until <= today and c["paused_reason"].startswith(Intent.PROMISE.value) and self.db.update(
                     "UPDATE customers SET paused_reason=NULL WHERE id=? AND paused_reason=?",
                     (c["id"], c["paused_reason"])):
-                self.svc.audit("system", "pause_expired", {"customer": c["id"], "was": c["paused_reason"]})
+                # מבקר 760: הבטחה על סכום חלקי — שולם לפחות הסכום שהובטח ⇒ ההבטחה קוימה (`kept`), לא «פגה בלי
+                # תשלום»: התזכורת הבאה היא רגילה על היתרה, בלי נוסח ההבטחה שהופרה ובלי צ׳יפ 💔 לבעלים
+                part = self.partial_promise_check(c["id"], until)
+                self.svc.audit("system", "pause_expired", {"customer": c["id"], "was": c["paused_reason"],
+                                                           **({"partial": part, "kept": part["kept"]} if part else {})})
                 n += 1
         return n
 
