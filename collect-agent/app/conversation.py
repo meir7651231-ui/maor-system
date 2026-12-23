@@ -2235,10 +2235,25 @@ _extend(Intent.PROMISE,
         r"(?<![\w])(?:ו|ש)?(?:אקפוצ|נקפוצ|אגיע|נגיע|אבוא|נבוא|אעבור|נעבור|אכנס|ניכנס|אעצור|אסור)(?![\w])[^.!?\n]{0,40}?"
         r"(?<![\w])עמ\s+(?:ה|ב)?" + _MONEY_OBJ_950,
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to|\s+are\s+going\s+to|'re\s+going\s+to)\s+"
-        r"(?:drop\s+off|mail|post|leave|bring|hand\s+(?:over|in)|deliver)\s+(?:you\s+|over\s+|in\s+)?(?:a|an|the|my|our)\s+"
+        r"(?:(?:drop\s+off|mail|post|leave|bring|hand(?:\s+(?:over|in))?|deliver)\s+(?:you\s+|over\s+|in\s+)?|give\s+you\s+)(?:a|an|the|my|our)\s+"
         r"(?:cash|money|payment|check|cheque)\b",
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b"
         r"[^.!?]{0,50}?\bwith\s+(?:the\s+|a\s+|my\s+|our\s+)?(?:cash|money|payment|check|cheque)\b")
+# מנהל 952 · QA39b (גבי בדיקות, סט #39b) — 4 ניסוחים שכנים ל-763 / 766 / 769 / 771 שנשארו «לא זיהיתי» בלי השהיה:
+# (763) «אשתי מטפלת בכל התשלומים בבית» — «כל ה…» לפני המושא ו«בבית / במשפחה» אחריו (תוקן ב-941 למעלה; «בעבודה» עדיין תפקיד).
+# (771) «I'll hand you the cash on Tuesday» / «I'll give you the money …» — «hand» בלי «over», «give you» (תוקן בכלל 950).
+# (766) «I'm paying as we speak» — משלם/ת ברגע זה ⇒ הבטחה להיום (המועד: _EN_PAY_NOW_766).
+# (769) «אפשר להביא לכם מזומן?» / «can I drop off a check?» — שאלת כן / לא על מסירת מזומן / צ׳ק ⇒ HOW_TO_PAY, ושם 948
+#       כבר מוסיף `offline_method_question` + הסלמה. רק מזומן / צ׳ק (לא «אפשר לשלוח תשלום?»); «אביא מזומן» (חיווי) נשאר הבטחה.
+_extend(Intent.PROMISE,
+        r"(?<!\bnot\s)(?<!n't\s)(?<!\bif\si'm\s)(?<!\bif\si\sam\s)\b(?:paying|sending|transferring|wiring)\s+"
+        r"(?:(?:it|you|this|that|the\s+(?:money|payment|rest|invoice|bill|balance|transfer))\s+)?"
+        r"(?:as\s+we\s+speak|(?:at\s+)?this\s+very\s+(?:minute|second|moment|instant))\b(?!\s*\?)")
+_extend(Intent.HOW_TO_PAY,
+        r"(?<![\w])(?:אפשר|ניתנ|אפשרי|מותר)\s+(?:גמ\s+)?(?:להביא|למסור|להשאיר|לשלוח|להניח)\s+(?:(?:לכמ|לכ|לכנ|אליכמ|אצלכמ)\s+)?"
+        r"(?:את\s+ה)?(?:ב)?(?:מזומנ|צ['׳’]?ק|שיק|המחאה)(?![א-ת])",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:(?:just\s+)?(?:drop\s+off|bring|mail|post|leave|hand(?:\s+(?:over|in))?|deliver|give)\s+"
+        r"(?:you\s+|over\s+|in\s+)?)(?:a\s+|the\s+|my\s+|some\s+)?(?:cash|check|cheque)\b")
 # לולאה 17.11 בוקר (המשך לסבב 122): שגיאות כתיב באנגלית בכוונות מגינות — «stop txting», «stpo texting me»,
 # «unsubcribe», «reportin u to the polise», «i feel so hopless». מילת-פעולה של שליחה נדרשת אחרי stop (לא «stop worrying»).
 _extend(Intent.OPT_OUT,
@@ -2799,8 +2814,8 @@ _extend(Intent.PROMISE,
 # «מממנ» נכתב «מ{2,3}נ»: normalize מכווץ אות משולשת לכפולה, ולכן «מממנת» מגיע כ«ממנת» (תוקן גם בכללי 749 / 939).
 # (ב) מוסד משלם: רשימה סגורה + פועל תשלום / כיסוי צמוד + «it / this / that» / «זה». שלילה, שאלה ועבר לא נתפסים.
 _RESP_OBJ_EN_941 = (r"(?:(?:all\s+)?(?:the|our|my|these|those)\s+|all\s+)?(?:bills|payments|finances|invoices|accounts|money\s+(?:stuff|matters))\b"
-                    r"(?!\s+(?:at|of|for|in|from|to|with)\b)")
-_RESP_NOUN_HE_941 = r"ה?(?:חשבונות|תשלומימ|כספימ|חובות|חשבוניות)(?![\w])(?!\s+(?:אחר\w*|ב\w|של(?!נו(?![\w])|י(?![\w]))|אצל|ל\w))"
+                    r"(?!\s+(?:at(?!\s+home\b)|of|for|in(?!\s+(?:our|the|this)\s+(?:house|household|family|home)\b)|from|to|with)\b)")
+_RESP_NOUN_HE_941 = r"ה?(?:חשבונות|תשלומימ|כספימ|חובות|חשבוניות)(?![\w])(?!\s+(?:אחר\w*|ב(?!(?:בית|משפחה)(?![\w]))\w|של(?!נו(?![\w])|י(?![\w]))|אצל|ל\w))"
 # פנייה עם פרטי קשר («… takes care of the bills - please email him at …») נשארת במסלול ההפניה לצד שלישי (QA32), לא הבטחה
 _NO_CONTACT_941 = r"(?![^\n]*(?:@|\d{2,4}[-\s]?\d{3}[-\s]?\d{3,4}))"
 _INSTITUTION_EN_941 = (r"the\s+(?:school|university|college|company|office|firm|kibbutz|municipality|council|government|army|organi[sz]ation"
@@ -2813,8 +2828,8 @@ _extend(Intent.PROMISE,
         r"|are\s+(?:in\s+charge\s+of|responsible\s+for|handling|managing|taking\s+care\s+of|dealing\s+with))\s+" + _RESP_OBJ_EN_941 + _NO_CONTACT_941,
         r"\b" + _INSTITUTION_EN_941 + r"\s+(?:(?:is\s+)?(?:paying|covering)|pays|covers|will\s+(?:pay|cover))\s+(?:for\s+)?(?:it|this|that)\b"
         r"(?!\s+(?:of|for|from|to)\s+(?:my|our|his|her|their|the|another|other)\b)",
-        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+)?(?:(?:אחראי|אחראית|אחראימ)\s+על\s+(?:זה(?![\w])|" + _RESP_NOUN_HE_941 + r")"
-        r"|(?:מטפל|מטפלת|מטפלימ)\s+ב" + _RESP_NOUN_HE_941 + r"|(?:מנהל|מנהלת|מנהלימ)\s+את\s+" + _RESP_NOUN_HE_941 + r")" + _NO_CONTACT_941,
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+)?(?:(?:אחראי|אחראית|אחראימ)\s+על\s+(?:זה(?![\w])|(?:כל\s+)?" + _RESP_NOUN_HE_941 + r")"
+        r"|(?:מטפל|מטפלת|מטפלימ)\s+ב(?:כל\s+)?" + _RESP_NOUN_HE_941 + r"|(?:מנהל|מנהלת|מנהלימ)\s+את\s+(?:כל\s+)?" + _RESP_NOUN_HE_941 + r")" + _NO_CONTACT_941,
         r"(?<![\w])" + _INSTITUTION_HE_941 + r"\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מ{2,3}נ|מ{2,3}נת|מ{2,3}נימ|(?:ישלמ|תשלמ|יכסה|תכסה))\s+(?:על\s+|את\s+)?זה(?![\w])")
 # מבקר 759 (סט #39): «payment at month-end», «payment by the end of the month» — הודעה קצרה: תשלום + מועד
 _extend(Intent.PROMISE,
@@ -6146,7 +6161,7 @@ _EN_PAY_NOW_766 = re.compile(
     r"(?<!\bif\si\s)(?<!\bif\swe\s)(?<!\bif\si\scan\s)(?<!\bto\s)"
     r"\b(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|wir(?:e|ing)|settl(?:e|ing)|sort(?:ing)?|do(?:ing)?)\s+"
     r"(?:(?:it|you|this|that|the\s+(?:money|payment|rest|invoice|bill|balance|transfer))\s+)?(?:out\s+)?"
-    r"(?:(?:right\s+|just\s+)?now|right\s+away|straight\s*away|immediately"
+    r"(?:(?:right\s+|just\s+)?now|right\s+away|straight\s*away|immediately|as\s+we\s+speak|(?:at\s+)?this\s+very\s+(?:minute|second|moment|instant)"
     r"|(?:in|within)\s+(?:a|one|an|the|\d{1,2}|two|three|five|ten|a\s+few|a\s+couple\s+of|half\s+an)\s+"
     r"(?:(?:next\s+)?(?:sec(?:ond)?s?|min(?:ute)?s?|hours?)))\b"
     r"(?!\s+(?:and|but|or)\b)")
