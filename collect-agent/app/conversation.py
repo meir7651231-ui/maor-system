@@ -6602,6 +6602,24 @@ def _strip_neg_now(t: str, sep: str = " ; ") -> str:
     return _NEG_REV_RX.sub(sep, _NEG_DATE_RX.sub(sep, _NEG_NOW_RX.sub(sep, t)))
 
 
+# מנהל 949 (מבקר 770 · KKKKKKKKKKKKKKKKKKKK 🟠): «אשלם מיד אחרי שבת» / «מיד ביום שלישי» / «מיד כשאקבל משכורת» /
+# «I'll pay immediately after Shabbat» ⇒ promise_date=היום: «מיד» נקרא כמועד, אף שכאן הוא רק מתאר את המועד שבא אחריו
+# («ברגע ש…»). ההשהיה נגמרה מחר והלקוח/ה תויג/ה כמי שהפר/ה הבטחה לפני המועד שנקב/ה. כלל: מילת דחיפות **צמודה** לביטוי זמן
+# מאוחר (אחרי / כש / ברגע ש / ב<יום, שבוע, חודש, תאריך> / מוצאי; after / when / once / as soon as / on / next) ⇒ נמחקת,
+# וההודעה נקראת כמו בלי המילה. «אשלם מיד» / «אשלם מיד, תודה» / «אשלם מיד בביט» / «מיד מחר» ⇒ ללא שינוי.
+_BOUND_IMMED_HE_949 = re.compile(
+    r"(?<![\w])(?:מיד|מייד|תיכפ|תכפ)\s+(?=(?:רק\s+)?(?:אחרי|לאחר|אחר\s+ככ|כש\w|כאשר|ברגע\s+ש|איכ\s+ש|עמ\s+(?:ה|קבלת|תחילת|סופ)"
+    r"|ב(?:מוצאי|מוצ\"?ש|יומ\s|שבת(?![\w])|שבוע|חודש|סופ\s|סופ\"?ש|תחילת|אמצע|ראשונ(?![\w])|שני(?![\w])|שלישי(?![\w])|רביעי(?![\w])"
+    r"|חמישי(?![\w])|שישי(?![\w])|\s*-?\s*(?:ה\s*-?\s*)?\d)))")
+_BOUND_IMMED_EN_949 = re.compile(
+    r"\b(?:immediately|right\s+away|straight\s*away|directly|promptly)\s+"
+    r"(?=(?:after|following|when|once|as\s+soon\s+as|on|next|upon)\b)")
+
+
+def _strip_bound_immediacy_949(t: str) -> str:
+    return _BOUND_IMMED_EN_949.sub("", _BOUND_IMMED_HE_949.sub("", t))
+
+
 # גבי מנוע (מבקר 712 · EEEEEEEEEEEEEEEEEE): «אשלם במוצאי שבת / במוצ"ש / בשבת / בסופ"ש», «I'll pay this weekend / after
 # Shabbat» ⇒ בלי מועד ⇒ השהיית ברירת-מחדל של 3 ימים נגמרה **לפני** המועד שנקב (תזכורת ביום רביעי על הבטחה למוצ"ש).
 # כלל: שבת / סוף-השבוע = השבת הקרובה; «אחרי שבת» = יום ראשון שאחריה. רק כשאין מועד מפורש אחר בהודעה.
@@ -6689,6 +6707,7 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     t = _ISO_DATE_723_RX.sub(lambda m: f"{int(m[3])}.{int(m[2])}.{m[1]}", t)
     t = _us_slash_744(t, today)   # מבקר 744
     t = _strip_neg_now(t)   # מנהל 484 (מבקר 302🟠 F)
+    t = _strip_bound_immediacy_949(t)   # מנהל 949 (מבקר 770)
     he_off = _extract_offset_he_811(t, today)   # מנהל 811 (SSSSSSSSSSS): היסט מעוגן בעברית — לפני כללי העוגן עצמם
     if he_off is not None:
         return he_off
@@ -7373,7 +7392,7 @@ _AFTER_OFFSET_BEFORE_947 = _c(r"(?:\b(?:days?|weeks?|months?|years?|fortnights?|
 
 def _after_anchor_947(t: str, ctx: Context) -> tuple[date, date | None, bool] | None:
     """«אחרי / later than <מועד>» חיובי ⇒ (הגבול התחתון, המועד שנשאר בלי הביטוי או None, מעורפל?). אחרת None."""
-    tt = t.lower().translate(_FINALS)
+    tt = _strip_bound_immediacy_949(t.lower().translate(_FINALS))   # מנהל 949: «מיד אחרי יום שלישי» = «אחרי יום שלישי»
     m = _AFTER_ANCHOR_EN_947.search(tt) or _s(_AFTER_ANCHOR_HE_947, tt)
     if m is None:
         return None

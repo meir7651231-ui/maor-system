@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKKKK: «אשלם מיד אחרי שבת» ⇒ promise_date=היום")
 @pytest.mark.parametrize("text", MIYAD)
 def test_miyad_acharei_not_today(text):
     d = _d(text)
