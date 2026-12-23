@@ -8,6 +8,7 @@ import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES } from '../src/lib/cardTags.ts';
 import { INVALID_INPUT, VALIDATION_FIELD_HE } from '../src/lib/failure.ts';
 import { LAPSED_TPL, LAPSED_AMT } from '../src/lib/promiseLapsed.ts';
+import { WRONG_ACCOUNT_TPL } from '../src/lib/wrongAccount.ts';
 import { HELD_AUDIT_LABEL, HELD_NO_RESUME, HELD_RESUME_LABEL } from '../src/lib/plans.ts';
 
 export const BEGIN = '/*NOTICES:BEGIN*/';
@@ -19,7 +20,7 @@ export function noticesData() {
     // גבי עיצוב 15.12 (מנהל 785): הסבר שדה-שדה ל-422 של בדיקת הקלט — אותה טבלה כמו validationText ב-/app/
     validation: { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT },
     // גבייה עיצוב (מבקר 333): הבטחה שעבר מועדה בלי תשלום — אותו נוסח כמו /app/ (promiseLapsed.ts)
-    lapsed: LAPSED_TPL, lapsedAmt: LAPSED_AMT,
+    lapsed: LAPSED_TPL, lapsedAmt: LAPSED_AMT, wrongAccount: WRONG_ACCOUNT_TPL,
     planHeld: { noResume: HELD_NO_RESUME, resume: HELD_RESUME_LABEL, audit: HELD_AUDIT_LABEL },
     // גבי עיצוב 23.12 (R6 ב-/ui): «ככה ייראו התזכורות» — אותו נוסח כמו /app/ (firstPreview.ts, ⚖️ משפט 22.12)
     firstPreview: { head: FIRST_PREVIEW_HEAD, promise: FIRST_PREVIEW_PROMISE, wait: FIRST_PREVIEW_WAIT, cta: FIRST_PREVIEW_CTA, sample: FIRST_PREVIEW_SAMPLE } };

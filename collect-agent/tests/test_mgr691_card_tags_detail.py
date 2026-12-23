@@ -22,7 +22,8 @@ def test_allowlist_has_the_three_tags_and_keeps_old():
         "en_free_text", "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue",
         "remainder_mismatch", "installments_left_claim", "balance_ambiguous",
         "offline_method_question", "paid_part_repaid",
-        "partial_promise"}
+        "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
+        "link_declined"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):

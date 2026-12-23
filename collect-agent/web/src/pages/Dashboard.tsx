@@ -15,6 +15,7 @@ import type { Invoice } from '../lib/domain.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
 import { lapsedChip } from '../lib/promiseLapsed.ts';
+import { wrongAccountChip } from '../lib/wrongAccount.ts';
 import { CoverageBox } from '../components/CoverageBox.tsx';
 import type { ContactCoverage } from '../lib/contactCoverage.ts';
 import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
@@ -173,6 +174,7 @@ export function Dashboard() {
                       {live && blockKind(pendingOf(i.id)?.block) === 'hard' && <span className="text-critical-ink font-bold"> · ⛔ {BLOCK_LABEL[pendingOf(i.id)!.block!] ?? pendingOf(i.id)!.block}</span>}
                       {live && blockKind(pendingOf(i.id)?.block) === 'reapprove' && <span className="text-amber-700 font-bold"> · ⏳ {REAPPROVE_LABEL[pendingOf(i.id)!.block!]}</span>}
                       {live && lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid, pendingOf(i.id)?.promiseAmount) && <span className="block text-critical-ink font-bold" data-testid="queue-promise-lapsed">{lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid, pendingOf(i.id)?.promiseAmount)}</span>}
+                      {live && wrongAccountChip(pendingOf(i.id)?.wrongAccount) && <span className="block text-amber-900 font-bold" data-testid="queue-wrong-account">{wrongAccountChip(pendingOf(i.id)?.wrongAccount)}</span>}
                       {!live && mockAmountCheck(i, invoices).length > 0 && <span className="text-amber-700 font-bold" data-testid="mock-amount-check"> · ⏳ {REAPPROVE_LABEL.amount_check}</span>}</div>
                   </div>
                   <Button size="sm" onClick={() => setOpen(i)}>תצוגה ואישור</Button>
