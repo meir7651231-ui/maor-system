@@ -23,7 +23,9 @@ HARASS_OPTOUT = [
     "אל תכתבו לי בבקשה", "אל תפנו אליי תודה",
 ]
 HARASS_NOT_OPTOUT = [
-    "אל תטרידו אותי, שילמתי כבר", "אל תציקו לי אני אשלם", "אל תציקו, אשלם מחר", "אל תטרידו אותי אני אשלם ביום ראשון",
+    # תצפית 806 (ד) · גבי backend 23.12: «אל תטרידו אותי, שילמתי כבר» עבר להסרה + טענת תשלום
+    # (tests/test_obs804_806_contact_requests.py) — כמו «הסר אותי, שילמתי כבר»
+    "אל תציקו לי אני אשלם", "אל תציקו, אשלם מחר", "אל תטרידו אותי אני אשלם ביום ראשון",
     "אל תטרידו אותי היום", "אל תטרידו אותי בשבת", "אל תטרידו אותי לפני ראשון",
     "אל תטרידו את אמא שלי", "אל תטרידו אותי בעבודה", "אל תטרידו אותי עם זה, אני יודע", "למה אתם מטרידים אותי",
     "אני לא רוצה שתחשבו שאני אומר אל תטרידו אותי",
@@ -55,7 +57,7 @@ def test_harass_with_window_stays_pause_not_removal(text):
     assert d.stop == Stop.PAUSE and "time_window" in d.tags
 
 
-@pytest.mark.parametrize("text", ["אל תטרידו אותי, שילמתי כבר", "אל תציקו לי אני אשלם מחר"])
+@pytest.mark.parametrize("text", ["אל תציקו לי אני אשלם מחר"])   # תצפית 806 (ד): «…, שילמתי כבר» ⇒ הסרה
 def test_harass_with_payment_content_is_not_removed(text):
     assert respond(text, CTX).stop != Stop.PERMANENT
 
@@ -74,7 +76,10 @@ def test_bare_no_call_pauses_with_card(text):
     assert Intent.OPT_OUT not in d.all_intents
 
 
-@pytest.mark.parametrize("text", ["don't call me, text me", "אל תתקשרו אליי, תשלחו מייל", "don't call me at work"])
+# תצפית 806 (ג): «don't call me at work» (זנב מקום/זמן בלבד) עבר להשהיה + no_call
+# (tests/test_obs804_806_contact_requests.py)
+@pytest.mark.parametrize("text", ["don't call me, text me", "אל תתקשרו אליי, תשלחו מייל",
+                                  "don't call me at work, text me"])
 def test_no_call_with_other_content_is_unchanged(text):
     d = respond(text, CTX)
     assert d.stop == Stop.NONE and "no_call" not in d.tags
