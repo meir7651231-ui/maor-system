@@ -14,6 +14,12 @@ export const PAID_HEAD_FOREIGN = 'נכנס הסכום המלא אחרי ההמר
 export const OVER_TAG = 'overpaid_claim';
 export const PAID_HEAD_OVER = 'הלקוח/ה כתב/ה סכום גבוה מהחוב. בדקו בבנק כמה נכנס: «שולם» סוגר רק את סכום החשבונית — עודף או תשלום על חוב אחר מטפלים בנפרד.';
 
+/** גבי עיצוב 23.12 (מנהל 860 → עיצוב): חלק חזר ושולם מחדש ⇒ הכותרת והחימוש מבקשים לאמת את התשלום החוזר. */
+export const REPAID_TAG = 'paid_part_repaid';
+export const PAID_HEAD_REPAID = 'חלק מהתשלום חזר ושולם מחדש. בדקו בבנק או בסליקה שגם התשלום החוזר נכנס — רק אז סמנו «שולם».';
+export const isRepaid = (d: { tags?: readonly string[] | null }): boolean =>
+  Array.isArray(d.tags) && d.tags.includes(REPAID_TAG);
+
 export const isOverPaid = (d: { tags?: readonly string[] | null }): boolean =>
   Array.isArray(d.tags) && d.tags.includes(OVER_TAG);
 
@@ -22,10 +28,11 @@ export const isForeignPaid = (d: { tags?: readonly string[] | null }): boolean =
 
 /** כותרת אזור הסימון: מטבע זר ⇒ «הסכום המלא אחרי ההמרה»; סכום מעל החוב ⇒ «סוגר רק את סכום החשבונית»;
  *  אחרת הנוסח הקיים (ביט-זהה). מטבע זר קודם — שני התגים לא נוצרים יחד במנוע, אבל ההמרה היא הבדיקה הראשונה. */
-export const paidClaimHead = (foreign: boolean, over = false): string =>
-  (foreign ? PAID_HEAD_FOREIGN : over ? PAID_HEAD_OVER : PAID_HEAD);
+export const paidClaimHead = (foreign: boolean, over = false, repaid = false): string =>
+  (foreign ? PAID_HEAD_FOREIGN : over ? PAID_HEAD_OVER : repaid ? PAID_HEAD_REPAID : PAID_HEAD);
 
 /** תווית הכפתור בשלב החימוש: מטבע זר ⇒ מזכירים שהסכום שנכתב אינו מטבע החוב. */
-export const armLabel = (number: string, foreign: boolean, over = false): string =>
+export const armLabel = (number: string, foreign: boolean, over = false, repaid = false): string =>
   foreign ? `לאשר: #${number} שולם במלואו (אחרי המרה)?`
-    : over ? `לאשר: #${number} שולם — סכום החשבונית בלבד?` : `לאשר: #${number} שולם?`;
+    : over ? `לאשר: #${number} שולם — סכום החשבונית בלבד?`
+      : repaid ? `לאשר: #${number} שולם — כולל התשלום החוזר?` : `לאשר: #${number} שולם?`;

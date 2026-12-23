@@ -297,6 +297,8 @@ jobs:
         run: TZ=UTC node e2e/app-shared-soft-no-contact.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — «אפשר לשלם במזומן?» (מנהל 948 · מבקר 769): צ׳יפ 💵 + הנחיה, בקרה בלי צ׳יפ; /app בהיר, /ui בהיר+כהה (גבי עיצוב 23.12)"
         run: TZ=UTC node e2e/app-offline-method-tag.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — «חלק חזר ושילמתי שוב» (מנהל 860): צ׳יפ 🔁 + כותרת וחימוש «כולל התשלום החוזר», בקרה ביט-זהה; /ui בהיר+כהה (גבי עיצוב 23.12)"
+        run: TZ=UTC node e2e/app-claim-repaid.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"

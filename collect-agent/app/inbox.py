@@ -290,10 +290,12 @@ _EN_STOP_SAID = re.compile(r"(?i)\b(?:reply|text|send|write|answer)\s+(?:with\s+
 # מנהל 934 (שארית 926 א): ❔ `balance_ambiguous` («שילמתי היום היתרה 300» — היתרה ששולמה או היתרה שנשארה?): המנוע
 # לא מנחש מאז 926, אבל ההסבר הופיע רק בשורת הסיכום — בכרטיס זה נראה כמו כל תשלום חלקי.
 # גבי עיצוב 23.12 (מנהל 948 / מבקר 769): offline_method_question — «אפשר לשלם במזומן?»; הטיוטה שולחת קישור ולא עונה
+# גבי עיצוב 23.12 (מנהל 860): paid_part_repaid — חלק חזר ושולם מחדש; שתי תנועות לבדוק לפני «שולם»
 _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "detail_correction", "doc_contact", "stop_after_pay_q", "en_free_text",
               "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue",
-              "remainder_mismatch", "installments_left_claim", "balance_ambiguous", "offline_method_question")
+              "remainder_mismatch", "installments_left_claim", "balance_ambiguous", "offline_method_question",
+              "paid_part_repaid")
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,
