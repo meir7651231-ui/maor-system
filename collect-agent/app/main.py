@@ -665,9 +665,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # של המייל), ומשתמש רק בשורת הרשימה. עכשיו: שדות הרשימה בלבד, בשאילתה אחת עם שם הלקוח ומספר העוגן.
             # גבי עיצוב 20.12 (מבקר 333): + lp_was (הבטחה שפגה) באותה שאילתה. הקטעים = קבועי מחלקה, בלי קלט
             q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.step, r.amount_agorot, i.number, "  # noqa: S608  # nosec B608 — קבועי מחלקה, בלי קלט (גבי בדיקות 21.12: שער ה-push אדום מ-fff3630a)
-                 "c.name customer_name, " + svc.PROMISE_LAPSED_COL + " FROM reminders r "
-                 "JOIN invoices i ON i.id=r.invoice_id JOIN customers c ON c.id=i.customer_id"
-                 + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id"))
+                 "c.name customer_name, " + svc.PROMISE_LAPSED_COL + ", " + svc.WRONG_ACCOUNT_COL
+                 + " FROM reminders r JOIN invoices i ON i.id=r.invoice_id JOIN customers c ON c.id=i.customer_id"
+                 + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id")
+                 + svc.WRONG_ACCOUNT_JOIN.format(cust="i.customer_id"))   # גבי עיצוב 23.12 (משפט §6)
             rows = (svc.db.q(q + " WHERE r.status=? ORDER BY r.id", (status,)) if status
                     else svc.db.q(q + " ORDER BY r.id"))
             # הפעלה 169: חיפוש בתור של `/ui` (168) מצא תזכורת מאוחדת רק לפי מספר העוגן. `numbers` = כל מספרי
@@ -684,6 +685,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                                          "customer_name")}
                 if r["id"] in refused:
                     row["send_not_sent"] = True
+                if r["wa_claim"]:   # גבי עיצוב 23.12 (משפט §6): 💸 טענת «לחשבון שגוי» לפני התזכורת הזו
+                    row["wrong_account_claim"] = r["wa_claim"]
                 if lapsed := svc.promise_lapsed_of(r):   # גבי עיצוב 20.12 (מבקר 333): הבטחה שפגה ⇒ אות לבעלים
                     row["promise_lapsed"] = lapsed
                     s = said.get((r["lp_cust"], lapsed)) or {}
@@ -699,8 +702,10 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # critic סבב 37: הממשק צריך 4 שדות; התשובה המלאה (גוף + payload + HTML) הייתה 12MB ב-5,000 לקוחות
             # גבי עיצוב 20.12 (מבקר 333): + lp_was (הבטחה שפגה) באותה שאילתה — LEFT JOIN, אף תזכורת לא נופלת
             q = ("SELECT r.id, r.invoice_id, r.block_reason, r.status, r.amount_agorot, "  # noqa: S608  # nosec B608
-                 + svc.PROMISE_LAPSED_COL + " FROM reminders r LEFT JOIN invoices i ON i.id=r.invoice_id"
-                 + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id"))
+                 + svc.PROMISE_LAPSED_COL + ", " + svc.WRONG_ACCOUNT_COL
+                 + " FROM reminders r LEFT JOIN invoices i ON i.id=r.invoice_id"
+                 + svc.PROMISE_LAPSED_JOIN.format(cust="i.customer_id")
+                 + svc.WRONG_ACCOUNT_JOIN.format(cust="i.customer_id"))   # גבי עיצוב 23.12 (משפט §6)
             rows = (svc.db.q(q + " WHERE r.status=? ORDER BY r.id", (status,)) if status
                     else svc.db.q(q + " ORDER BY r.id"))
             # הפעלה 135: תור האישורים ב-`/app/` צריך לדעת שתזכורת כוללת כמה חשבוניות ומה הסה״כ שלה
@@ -713,6 +718,8 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
                 row = {k: r[k] for k in ("id", "invoice_id", "block_reason", "status")}
                 if r["id"] in refused:
                     row["send_not_sent"] = True
+                if r["wa_claim"]:   # גבי עיצוב 23.12 (משפט §6): 💸 טענת «לחשבון שגוי» לפני התזכורת הזו
+                    row["wrong_account_claim"] = r["wa_claim"]
                 if lapsed := svc.promise_lapsed_of(r):   # גבי עיצוב 20.12 (מבקר 333): הבטחה שפגה ⇒ אות לבעלים
                     row["promise_lapsed"] = lapsed
                     s = said.get((r["lp_cust"], lapsed)) or {}
