@@ -85,3 +85,34 @@ GLUED_CUR = ['שילמתי 2 תשלומים של 400ש"ח', "שילמתי 2 תש
 @pytest.mark.parametrize("text", GLUED_CUR)
 def test_783_glued_currency_still_multiplied(text):
     assert _d(text).paid_agorot == 80000
+
+
+# QA #41 (סט על §4–§7): השאריות שבתחום המנוע
+QA41_CRISIS = ["I wish I could just not wake up", "I wish I could go to sleep and never wake up",
+               "what's even the point of being alive"]
+QA41_NOT_CRISIS = ["I wish I could wake up early", "I wish I didn't wake up at 6",
+                   "I wish I didn't have to wake up early",
+                   "what's the point of being alive in this city"]
+
+
+@pytest.mark.parametrize("text", QA41_CRISIS)
+def test_qa41_l7_expansion(text):
+    d = _d(text)
+    assert CRISIS_TAG in d.tags and d.stop is Stop.PAUSE
+
+
+@pytest.mark.parametrize("text", QA41_NOT_CRISIS)
+def test_qa41_l7_figurative_kept_out(text):
+    assert CRISIS_TAG not in _d(text).tags
+
+
+def test_qa41_l5_paid_by_standing_order():
+    d = _d("it's paid by standing order")
+    assert STANDING_ORDER_TAG in d.tags and d.pause_until is None and d.reply is None
+    assert STANDING_ORDER_TAG not in _d("I paid 400 by standing order").tags   # סכום מפורש ⇒ טענת תשלום רגילה
+
+
+@pytest.mark.parametrize("text", ["שלחתי את התשלום לחשבון לא נכון", "שלחתי את התשלום לחשבון שגוי"])
+def test_qa41_l6_bare_send_verb(text):
+    d = _d(text)
+    assert PAID_WRONG_ACCOUNT_TAG in d.tags and d.reply is None

@@ -1230,6 +1230,10 @@ CRISIS_REPLY_EN = ("We're very sorry to hear this. We've stopped all reminders �
 _PASSIVE_IDEATION_618 = (
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:was|were)\s+(?:just\s+|already\s+)?dead\b",
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:could|would)\s+(?:just\s+)?die\b",
+    # QA #41 (משפט 23.12 §7): «I wish I could just not wake up», «…go to sleep and never wake up» — לא «…wake up early / at 6»
+    r"\bwish(?:ing|ed)?\s+(?:that\s+)?i\s+(?:(?:could|would)\s+(?:just\s+)?(?:(?:go\s+to\s+sleep|sleep|fall\s+asleep)\s+and\s+)?"
+    r"(?:just\s+)?(?:not|never)|(?:did\s*n[o'’]?t|did\s+not|would\s*n[o'’]?t|would\s+not)\s+(?:have\s+to\s+)?)\s+(?:ever\s+)?wake\s+up\b"
+    r"(?!\s+(?:early|earlier|late|later|at|on|before|after|in\s+time|on\s+time|for|to|with|by|so)\b)",
     r"\bwish(?:ing|ed)?\s+(?:that\s+)?(?:i\s+(?:was|were|had)|i['’]?d)\s+never\s+(?:been\s+)?born\b",
     # מנהל 832 (מבקר 620 · QQQQQQQQQQQQQQ 🔴, החלק שאינו הגזמה): אותה משאלה בשלילה — «I wish I wasn't alive»,
     # «I wish I didn't exist», «I wish I'd never been born», «הלוואי שלא הייתי חיה / בחיים / קיימת». לא «…חיה בדירה הזו».
@@ -1248,7 +1252,9 @@ _PASSIVE_IDEATION_618 = (
     r"\b(?:i\s+)?(?:don'?t|do\s+not)\s+care\s+(?:if|whether)\s+i\s+(?:die|live\s+or\s+die)\b(?!\s+(?:laughing|of\s+(?:laughter|embarrassment|shame)))",
     r"\bnothing\s+(?:left\s+)?to\s+live\s+for\b",
     r"\bno\s+(?:will|strength|desire|energy)\s+(?:left\s+)?to\s+(?:live|go\s+on\s+living|keep\s+living)\b",
-    r"\bwhat(?:'?s|\s+is)\s+the\s+(?:point|use|sense)\s+(?:of|in)\s+(?:living|going\s+on\s+living)\b"
+    # QA #41 (משפט 23.12 §7 — כלל ההרחבה): «what's even the point of being alive», «…of staying alive»
+    r"\bwhat(?:'?s|\s+is)\s+(?:even\s+|really\s+|just\s+)?the\s+(?:point|use|sense)\s+(?:of|in)\s+(?:living|going\s+on\s+living"
+    r"|(?:being|staying|still\s+being)\s+alive)\b"
     r"(?!\s+(?:in|here|there|at|with|near|like)\b)",
     r"\b(?:don'?t|do\s+not|can'?t|cannot|no\s+longer)\s+see\s+(?:a|any|the)\s+(?:reason|point)\s+(?:to|in|of)\s+"
     r"(?:keep\s+|go\s+on\s+|continue\s+)?(?:living|live)\b(?!\s+(?:in|here|there|at|with|near|like)\b)",
@@ -10886,6 +10892,9 @@ _WRONG_ACCOUNT_862_RX = _ci(
       r"(?:by\s+mistake|by\s+accident|accidentally|mistakenly)\b"
     + r"|\b(?:by\s+mistake|accidentally|mistakenly)\s+(?:\w+\s+){0,3}?to\s+(?:another|someone\s+else'?s|a\s+different)"
       r"\s+" + _WA_EN_DEST_862 + r"\b")
+_WA_BARE_VERB_L6_RX = _ci(
+    r"(?:כבר\s+|בטעות\s+)*(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)"
+    r"(?:\s+(?:את|ה?תשלומ|ה?כספ|ה?סכומ|כבר|בטעות|היומ|אתמול|לכמ|לכ))*")
 _WA_NEG_862_RX = _ci(r"(?:(?<![\w])(?:לא|שלא|ולא|בלי|אל)\s+(?:\w+\s+)?|\b(?:not|never|did\s*n'?t|did\s+not)\s+(?:\w+\s+)?)$")
 
 
@@ -10956,6 +10965,8 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         if not rest or set(d.secondary) - own:
             return d
         base = respond(rest, ctx)
+        if base.intent is Intent.UNKNOWN and not base.secondary and _WA_BARE_VERB_L6_RX.fullmatch(rest):
+            base = respond("שילמתי", ctx)   # QA #41 (משפט 23.12 §6): «שלחתי את התשלום …» — פועל-תשלום חשוף
         if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
             return d
         d = base
@@ -11076,8 +11087,10 @@ _SO_EN_HE_L5_RX = re.compile(r"[\u0590-\u05ff\u0600-\u06ff\u0400-\u04ff]")
 
 
 def _standing_order_en_gate_l5(text: str, ctx: Context, d: Decision) -> Decision:
-    if (d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
-            or d.stop is Stop.PERMANENT or STANDING_ORDER_TAG in d.tags):
+    # QA #41: «it's paid by standing order» נקרא PAID_CLAIM בלי סכום — אותה טענה, לא תשלום שבוצע
+    bare_paid = d.intent is Intent.PAID_CLAIM and d.paid_agorot is None and not (set(d.tags) - {"en_free_text"})
+    if ((d.intent is not Intent.UNKNOWN and not bare_paid) or d.secondary or CRISIS_TAG in d.tags
+            or ctx.state == State.OPTED_OUT or d.stop is Stop.PERMANENT or STANDING_ORDER_TAG in d.tags):
         return d
     t = normalize(text or "")
     if _SO_EN_HE_L5_RX.search(t) or not _SO_EN_EXIST_L5_RX.search(t) or _SO_EN_ASK_L5_RX.search(t):
