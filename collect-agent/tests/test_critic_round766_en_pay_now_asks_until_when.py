@@ -23,7 +23,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGGG: «I'll pay now» ⇒ «עד איזה תאריך בערך?»")
 @pytest.mark.parametrize("text", NOW)
 def test_pay_now_dated_today(text):
     d = _d(text)

@@ -1737,7 +1737,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\btoo\s+(?:much|high|expensive|steep)\b", r"\b(?:can'?t|cannot)\s+(?:do|afford|manage)\s+(?:that|this|it)\b"),
     Intent.PROMISE: _rx(
         # critic סבב 100: «paying tomorrow», «אני כבר משלם» (הווה)
-        r"\bpaying\s+(?:it\s+|you\s+)?(?:tomorrow|today|tonight|now|on\s+\w+|this\s+\w+|next\s+\w+)\b", r"(?:^|[,.!]\s*)אני\s+(?:כבר\s+)?(?:משלם|משלמת|מעביר|מעבירה)(?:\s+(?:עכשיו|היום|כבר))?\W*$",
+        r"\bpaying\s+(?:it\s+|you\s+)?(?:tomorrow|today|tonight|(?:right\s+)?now|on\s+\w+|this\s+\w+|next\s+\w+)\b", r"(?:^|[,.!]\s*)אני\s+(?:כבר\s+)?(?:משלם|משלמת|מעביר|מעבירה)(?:\s+(?:עכשיו|היום|כבר))?\W*$",
         # סט משפט xl-29: הווה + זמן — «מעביר השבוע», «משלמת עד סוף החודש», «מעבירים מחר»
         r"(?<![\w])(?:מעביר|מעבירה|מעבירים|משלם|משלמת|משלמים)(?:\s+(?:את\s+)?(?:ה)?(?:תשלום|כסף|סכום|יתרה|חשבונית))?"
         r"\s+(?:עוד\s+)?(?:השבוע|מחר|היום|הערב|מחרתיים|בשבוע הבא|בחודש הבא|עד (?:סוף|יום|ה-?\d|\d)|ביום [א-ת]|בתחילת|בסוף)",
@@ -1760,7 +1760,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:זה |הכסף |התשלום )?(?:יהיה )?אצלכם (?:עד|תוך|ב|מחר|השבוע)", r"(?:תוך|בעוד) (?:יומיים|יום|שבוע|שבועיים) (?:זה|הכסף|התשלום)",
         r"תקבלו (?:את )?(?:ה)?(?:כסף|תשלום)",
         # מנהל 251 (qa8): «Sending it today», «he'll drop by with the cash tomorrow», «can we push it a few days?»
-        r"\b(?:sending|transferring|wiring|paying)\s+(?:it|you|the\s+(?:money|payment|rest))?\s*(?:today|tonight|tomorrow|now|this\s+week|on\s+\w+day)\b",
+        r"\b(?:sending|transferring|wiring|paying)\s+(?:it|you|the\s+(?:money|payment|rest))?\s*(?:today|tonight|tomorrow|(?:right\s+)?now|this\s+week|on\s+\w+day)\b",
         r"\b(?:he|she|they|we)(?:'ll|\s+will)\s+(?:pay|transfer|send|bring|drop\s+(?:by|off)|wire|settle)\b",
         r"\b(?:husband|wife|partner|son|daughter|dad|father|mom|mother|brother|sister|accountant|boss)\s+(?:will|'ll|is\s+going\s+to)\s+(?:pay|transfer|send|wire|settle|bring)\b",
         r"\b(?:push|postpone|delay|move)\s+(?:it|the\s+(?:payment|date|deadline))\s+(?:by\s+|to\s+|a\s+few|a\s+couple|a\s+week|until|till|back)",
@@ -6041,6 +6041,21 @@ def _extract_offset_he_811(t: str, today: date) -> tuple[date | None, bool] | No
     return _add_offset_811(base, n, unit), vague
 
 
+# מנהל 944 (מבקר 766 · GGGGGGGGGGGGGGGGGGGG 🟠): «I'll pay now» / «paying now» / «sending it now» / «I'll pay right away» /
+# «I'll pay in a minute / in an hour» ⇒ הבטחה בלי תאריך ⇒ «עד איזה תאריך בערך יהיה נוח לכם?» למי שמשלם/ת ברגע זה, והשהיה
+# של 3 ימים. בעברית «אשלם עכשיו» / «אשלם מיד» כבר נתנו היום. עכשיו: פועל תשלום + (מושא סגור) + «עכשיו / מיד / בעוד דקות /
+# שעה» **צמוד** ⇒ היום. צמוד לפועל בכוונה: «I'm at work now, will pay» = למה לא עכשיו (כמו מנהל 260), «pay half now and
+# half later» = פריסה, «if I pay now…» = תנאי, שאלה («should I pay now?») ⇒ ללא שינוי. שלילה כבר נוקתה (_strip_neg_now).
+_EN_PAY_NOW_766 = re.compile(
+    r"(?<!\bif\si\s)(?<!\bif\swe\s)(?<!\bif\si\scan\s)(?<!\bto\s)"
+    r"\b(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|wir(?:e|ing)|settl(?:e|ing)|sort(?:ing)?|do(?:ing)?)\s+"
+    r"(?:(?:it|you|this|that|the\s+(?:money|payment|rest|invoice|bill|balance|transfer))\s+)?(?:out\s+)?"
+    r"(?:(?:right\s+|just\s+)?now|right\s+away|straight\s*away|immediately"
+    r"|(?:in|within)\s+(?:a|one|an|the|\d{1,2}|two|three|five|ten|a\s+few|a\s+couple\s+of|half\s+an)\s+"
+    r"(?:(?:next\s+)?(?:sec(?:ond)?s?|min(?:ute)?s?|hours?)))\b"
+    r"(?!\s+(?:and|but|or)\b)")
+
+
 def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if not re.search(r"[a-z]", t):
         return None
@@ -6105,6 +6120,8 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if re.search(r"\b(?:tomorrow|tmrw|tmr|2morrow)\b", t):
         return today + timedelta(days=1), False
     if re.search(r"\b(?:today|tonight|this\s+(?:evening|afternoon)|later\s+today|right\s+now|by\s+end\s+of\s+day)\b", t):
+        return today, False
+    if _EN_PAY_NOW_766.search(t) and "?" not in t:
         return today, False
     m = re.search(r"\b(?:in|within)\s+(\d{1,2}|a couple of|couple of|a couple|a|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?)\b", t)
     if m:
@@ -6608,6 +6625,10 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
           re.sub(_c(r"(?:בעבודה|עסוק\w*|בפגישה|בנהיגה|נוהג\w*|בדרכ|בחוצ לארצ|לא (?:יכול|יכולה|זמין|זמינה) (?:לדבר|לענות))\s+(?:\w+\s+)?עכשיו(?![\w])"), " ", t)):
         return today, False
     if _s(r"(?<![\w])(?:עוד |עד |כבר )?היום(?![\w])|(?<![\w])עוד מעט|בשעות הקרובות|הערב(?![\w])", t):
+        return today, False
+    # מנהל 944 (מבקר 766): «אשלם עוד שעה» / «בעוד כמה דקות» / «תוך חצי שעה» ⇒ היום (היה: בלי תאריך ⇒ «עד מתי?»)
+    if _s(r"(?<![\w])(?:בעוד|תוך|עוד)\s+(?:כ)?(?:(?:חצי|רבע)\s+שעה|שעה|שעתיים|דקה|(?:כמה|מספר|\d{1,2}|" + _NUMW
+          + r")\s+(?:דקות|שעות))(?![\w])", t):
         return today, False
     m = _s(r"(?:בעוד|תוך|עוד)\s+(\d{1,3}|" + _NUMW + r")\s*(ימים|יום|שבועות|שבוע)", t)
     if m:
