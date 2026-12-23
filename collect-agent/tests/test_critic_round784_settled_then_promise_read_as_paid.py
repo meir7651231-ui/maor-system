@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYYYYYY: «it's settled, I'll pay Friday» ⇒ PAID_CLAIM")
 @pytest.mark.parametrize(("text", "date"), REGRESSED)
 def test_settled_then_future_pay_is_promise(text, date):
     d = _d(text)
