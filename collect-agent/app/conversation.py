@@ -184,7 +184,6 @@ class Decision:
     # requested_date = מה שהלקוח ביקש — ממתין ל«בדוק ואשר» של בעל העסק
     requested_date: date | None = None
     paid_agorot: int | None = None    # סכום שהלקוח טוען ששילם
-    promise_agorot: int | None = None   # מבקר 760: סכום חלקי שהלקוח/ה מבטיח/ה (נמוך מהיתרה); None = כל החוב / לא ידוע
     owner_summary: str = ""
     owner_actions: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
@@ -7551,37 +7550,6 @@ _SETTLE_OFFER_936_RX = _c(
     r"|\b(?:would|will|could|can)\s+(?:you|u)\s+(?:accept|take|settle\s+for|agree\s+to)\s+" + _SETTLE_N_936)
 
 
-# מבקר 760 · AAAAAAAAAAAAAAAAAAAA 🟡: הבטחה על **סכום חלקי** בלי ניסוח פשרה/פיצול — «אשלם 500 היום», «I'll pay 500 today»,
-# «אוכל לשלם 500 היום», «אני יכולה לשלם רק 1000 עכשיו» ⇒ היה כרטיס «התחייב/ה לשלם עד 8.11» (כאילו כל החוב, הסכום רק
-# בציטוט); «אני יכולה לשלם רק 500» / «I can only pay 500» / «I can pay 500 today» ⇒ «לא זיהיתי» בלי השהיה.
-# פועל-תשלום עתידי/יכולת + סכום צמוד, נמוך מהיתרה. לא: מספר תשלומים/ימים («אשלם 2 תשלומים»), תאריך («אשלם 15.11»),
-# סכום קטן מ-20 (מספר יום/שעה), מטבעות מעורבים.
-_PARTIAL_N_760 = r"(?:₪\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)(?![\d./:\-])(?:\s*(?:₪|שח|ש\"ח|ש״ח|שקל|שקלימ|nis|ils|shekels?))?"
-_PARTIAL_NOT_760 = (r"(?!\s*(?:(?:ב|ל)?(?:ינואר|פברואר|מרצ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)"
-                    r"|st|nd|rd|th|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*"
-                    r"|תשלומ|תשלומימ|פעמימ|ימימ|יומ|שבוע|שבועות|חודש|חודשימ|לחודש|שעות|payments?|installments?"
-                    r"|instalments?|times|days?|weeks?|months?|hours?|of\b|out\s+of)(?![\w]))")
-_PARTIAL_PROMISE_760_RX = _c(
-    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אפקיד|(?:א|נ)וכל\s+לשלמ|(?:אני\s+|אנחנו\s+)?(?:יכול|יכולה|יכולימ|מוכנ|מוכנה|מוכנימ)"
-    r"\s+(?:לשלמ|להעביר))\s+(?:לכמ\s+|לכ\s+)?(?:רק\s+)?(?:(?:עכשיו|היומ|כרגע|מחר)\s+)?" + _PARTIAL_N_760 + _PARTIAL_NOT_760
-    + r"|\b(?:i'?ll|i\s+will|i\s+can|i\s+could|we'?ll|we\s+will|we\s+can|i'?m\s+able\s+to)\s+(?:only\s+)?"
-    r"(?:pay|transfer|send)\s+(?:you\s+)?(?:only\s+)?" + _PARTIAL_N_760 + _PARTIAL_NOT_760)
-
-
-def partial_promise_agorot_760(t: str, total_agorot: int) -> int | None:
-    """הסכום החלקי שהלקוח/ה מבטיח/ה לשלם (אגורות), אם נמוך מהיתרה; אחרת None."""
-    if not total_agorot:
-        return None
-    m = _PARTIAL_PROMISE_760_RX.search(t)
-    if not m:
-        return None
-    n = re.search(r"\d{1,3}(?:,\d{3})+|\d+", m.group(0))
-    if not n:
-        return None
-    a = _amount_to_agorot_714(n.group(0))
-    return a if 3200 <= a < total_agorot else None   # ≤31 = כנראה יום בחודש («אשלם 31 בנובמבר»)
-
-
 def _settlement_offer_936(t: str, total_agorot: int) -> bool:
     """הצעת-פשרה: ניסוח סגירה + סכום חיובי שנמוך מהיתרה."""
     if not total_agorot:
@@ -12222,38 +12190,6 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                        f"לא אישרתי מועד ולא פשרה — מה עונים?")
             actions[:] = ["להחליט על הצעת הפשרה: לאשר / לסרב / להציע פריסה"]
 
-    # מבקר 760 · AAAAAAAAAAAAAAAAAAAA: הבטחה על סכום חלקי ⇒ הסכום נשמר (`Decision.promise_agorot`) ומופיע בשורת-הסטטוס
-    # לבעלים. עם מועד ⇒ ההבטחה נשארת (השהיה עד המועד) + «חלק (500 ₪) מתוך 1,200 ₪ — היתרה פתוחה»; בלי מועד או מנוסח
-    # כיכולת בלבד («אני יכולה לשלם רק 500») ⇒ כמו פשרה (757): כרטיס + השהיה עד הכרעה, בלי לאשר מועד.
-    promise_agorot = None
-    if (primary in (Intent.PROMISE, Intent.UNKNOWN) and len(allset - {Intent.PROMISE, Intent.UNKNOWN}) == 0
-            and esc != Escalation.URGENT and ctx.state != State.OPTED_OUT and not _settle_936
-            and (primary == Intent.PROMISE or stop == Stop.NONE) and not ctx.mixed_currency
-            and not ({"conditional_discount", "partial"} & set(tags))):
-        promise_agorot = partial_promise_agorot_760(t, ctx.total_agorot)
-    if promise_agorot:
-        from .templates import fmt_amount as _fa
-        _amt, _rest = _fa(promise_agorot, ctx.currency), _fa(ctx.total_agorot - promise_agorot, ctx.currency)
-        tags.append("partial_promise")
-        if primary == Intent.PROMISE and promise_date is not None and "promise_over_limit" not in tags:
-            summary = (f"{name} התחייב/ה לשלם חלק ({_amt}) מתוך {ctx.total_text()} עד {_he_date(promise_date, ctx.today)}"
-                       f" — היתרה ({_rest}) נשארת פתוחה. התזכורות הושהו עד אז.")
-            actions.append(f"לוודא שהתקבלו {_amt}; היתרה ({_rest}) — לבקש מועד או להציע פריסה")
-            if reply:   # ללקוח/ה: מה נרשם — הסכום, לא «התשלום» (כאילו כל החוב)
-                reply = reply.replace("רשמנו שהתשלום צפוי", f"רשמנו שתשלום של {_amt} צפוי", 1)
-        else:
-            primary = Intent.PROMISE
-            reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
-                     f"ונחזור אליכם עם תשובה.{sig}")
-            bump(Escalation.NORMAL, Stop.PAUSE)
-            state = State.AWAITING_OWNER
-            promise_date = requested_date = None
-            pause_until = None
-            tags = [x for x in tags if x not in ("promise_over_limit", "vague_date")]
-            summary = (f"{name} מציע/ה לשלם סכום חלקי — {_amt} מתוך {ctx.total_text()} (היתרה {_rest}): "
-                       f"\"{_clip(t)}\". לא אישרתי מועד — מה עונים?")
-            actions[:] = [f"להחליט על התשלום החלקי ({_amt}): לאשר / לבקש מועד ליתרה / להציע פריסה"]
-
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
     # לצד שלישי בענייני חוב = הכרעת בעל העסק ⇒ לא פונים אוטומטית; כרטיס עם המספר, השהיה עד הכרעה.
@@ -12382,8 +12318,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         intent=primary, secondary=secondary, reply=reply, auto_send=auto, escalate=esc, stop=stop,
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
         promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, owner_summary=summary,
-        owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)),
-        promise_agorot=promise_agorot if "partial_promise" in tags else None)
+        owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
 
 
 # מבקר 603 · ZZZZZZZZZZZZZ (תקיפת 589): העדפת ערוץ מחוץ לתבנית «תשלחו לי רק ב<ערוץ>». עם שאלה («איך משלמים?») היה

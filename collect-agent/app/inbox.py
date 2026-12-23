@@ -884,7 +884,6 @@ class ConversationInbox:
                 "pause_until": d.pause_until.isoformat() if d.pause_until else None,
                 "draft_id": draft_id, "plan_id": plan_id, "owner_summary": d.owner_summary,
                 "owner_actions": list(d.owner_actions), "tags": list(d.tags),
-                **({"promise_agorot": d.promise_agorot} if d.promise_agorot else {}),   # מבקר 760
                 "auto_sent": auto}
 
     def _context(self, cust, channel: str) -> Context:
@@ -1012,11 +1011,6 @@ class ConversationInbox:
                 self.svc.audit("customer", "promise_over_limit", {
                     "customer": cid, "requested": d.requested_date.isoformat(),
                     "until": d.pause_until.isoformat()})
-        if d.promise_agorot:
-            # מבקר 760: הבטחה על סכום חלקי — הסכום נשמר (בעל העסק בודק שהתקבל ומחליט על היתרה)
-            self.svc.audit("customer", "partial_promise", {
-                "customer": cid, "amount_agorot": d.promise_agorot,
-                "date": d.promise_date.isoformat() if d.promise_date else None})
         if d.stop != Stop.NONE:
             for inv in self.db.q("SELECT id FROM invoices WHERE customer_id=?", (cid,)):
                 self.svc._cancel_invoice(inv["id"], d.intent.value)
