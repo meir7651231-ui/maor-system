@@ -172,7 +172,7 @@ export function Dashboard() {
                       : <b className="text-ink-900">{fmtMoney(i.amount, i.currency)}</b>} · <LateBadge days={daysOverdue(i.dueAt, today)} />{i.dueEstimated && <DueEstimatedBadge />} · {STEP_LABEL[nextStep(i)]}
                       {live && blockKind(pendingOf(i.id)?.block) === 'hard' && <span className="text-critical-ink font-bold"> · ⛔ {BLOCK_LABEL[pendingOf(i.id)!.block!] ?? pendingOf(i.id)!.block}</span>}
                       {live && blockKind(pendingOf(i.id)?.block) === 'reapprove' && <span className="text-amber-700 font-bold"> · ⏳ {REAPPROVE_LABEL[pendingOf(i.id)!.block!]}</span>}
-                      {live && lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid) && <span className="block text-critical-ink font-bold" data-testid="queue-promise-lapsed">{lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid)}</span>}
+                      {live && lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid, pendingOf(i.id)?.promiseAmount) && <span className="block text-critical-ink font-bold" data-testid="queue-promise-lapsed">{lapsedChip(pendingOf(i.id)?.promiseLapsed, pendingOf(i.id)?.promiseSaid, pendingOf(i.id)?.promiseAmount)}</span>}
                       {!live && mockAmountCheck(i, invoices).length > 0 && <span className="text-amber-700 font-bold" data-testid="mock-amount-check"> · ⏳ {REAPPROVE_LABEL.amount_check}</span>}</div>
                   </div>
                   <Button size="sm" onClick={() => setOpen(i)}>תצוגה ואישור</Button>

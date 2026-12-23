@@ -3807,7 +3807,7 @@ class CollectService:
                 by[_cur(i)] = by.get(_cur(i), 0) + i["amount_agorot"]
             text = " + ".join(templates.fmt_amount(v, c) for c, v in by.items())
             out[r["id"]] = {"invoice_ids": [i["id"] for i in linked], "invoice_count": len(invs),
-                            "total_text": text,
+                            "total_text": text, "currency": next(iter(by)) if len(by) == 1 else None,
                             "amount_drift": (self._approved_amount_drift(r, invs, text)
                                              if r["status"] == "approved" else None),
                             "numbers": [i["number"] for i in linked]}
@@ -5430,28 +5430,39 @@ class CollectService:
         "AND r2.sent_at IS NOT NULL AND r2.sent_at>=lp.lp_at) THEN lp.lp_was END lp_was, lp.lp_c lp_cust")
 
     def promise_said_many(self, rows) -> dict[tuple[int, str], str]:
-        """גבי עיצוב 22.12 (מבקר 741/743 בצד הבעלים): לשורות `/reminders` עם הבטחה שפגה — התאריך **שהלקוח/ה נקב/ה**
+        """התאריך שנאמר בלבד (ראו `promise_said_info_many`)."""
+        return {k: v["said"] for k, v in self.promise_said_info_many(rows).items() if v["said"]}
+
+    def promise_said_info_many(self, rows) -> dict[tuple[int, str], dict]:
+        """גבי עיצוב 23.12 (מבקר 760 בצד הבעלים): כמו למטה, ובנוסף `amount` — הסכום החלקי שהובטח (audit
+        `promise_said.amount`), כדי שהצ׳יפ 💔 לא ירמוז שהובטחה כל היתרה. אותה שאילתה אחת (test_reminders_batched).
+        גבי עיצוב 22.12 (מבקר 741/743 בצד הבעלים): לשורות `/reminders` עם הבטחה שפגה — התאריך **שהלקוח/ה נקב/ה**
         (audit `promise_said`), לפי (לקוח, until). סוף-ההשהיה (`promise_lapsed`) הוא התאריך+1 או תקרה/ברירת-מחדל, ולכן
         לבעלים מציגים את מה שנאמר, כמו בנוסח ללקוח (`promise_said_for`). שאילתה אחת, ורק כשיש שורה כזו."""
         want = {(r["lp_cust"], lapsed) for r in rows if (lapsed := self.promise_lapsed_of(r))}
         if not want:
             return {}
         cids = sorted({c for c, _ in want})
-        out: dict[tuple[int, str], str] = {}
+        out: dict[tuple[int, str], dict] = {}
         last: dict[int, tuple] = {}
         # SQL קבוע (test_no_dynamic_sql): רשימת הלקוחות כפרמטר JSON יחיד ⇒ json_each
         for a in self.db.q(
                 "SELECT json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.customer') c, "
                 "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.until') u, "
-                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') s FROM audit "
+                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.said') s, "
+                "json_extract(CASE WHEN json_valid(detail) THEN detail END,'$.amount') a FROM audit "
                 "WHERE action='promise_said' AND json_extract(CASE WHEN json_valid(detail) THEN detail END,"
                 "'$.customer') IN (SELECT value FROM json_each(?)) ORDER BY id", (json.dumps(cids),)):
-            last[a["c"]] = (a["u"], a["s"])
+            last[a["c"]] = (a["u"], a["s"], a["a"])
         # מבקר 752: ההבטחה **האחרונה** של הלקוח/ה קובעת — כמו `promise_said_for` (הבטחה מאוחרת בלי תאריך מבטלת)
         for c, lapsed in want:
-            u, s = last.get(c, (None, None))
-            if u == lapsed and isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
-                out[(c, lapsed)] = s
+            u, s, amt = last.get(c, (None, None, None))
+            if u != lapsed:
+                continue
+            said = s if isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) else None
+            amount = amt if isinstance(amt, int) and not isinstance(amt, bool) and amt > 0 else None
+            if said or amount:
+                out[(c, lapsed)] = {"said": said, "amount": amount}
         return out
 
     # מבקר 333 · הכרעת Grok 21.12 (הנוסח ללקוח): **אותו תנאי** של `PROMISE_LAPSED_COL`, ללקוח אחד, בזמן בניית
