@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 769 · 19.12.2026 (לולאה)
+- ship768 אומת (57bf5294, ancestor, 21✓ DONE). נסגר 768 (1ce6053e, מנהל 946). פתוח 706.
+- תקיפת 1ce6053e: «how can I pay?» / «can I pay by card?» / «can I pay online?» / «can I pay by bit?» / «אפשר לשלם באשראי?» ⇒ HOW_TO_PAY + קישור (תקין); «can I pay in cash next week?» ⇒ PROMISE 19.11 — עמד.
+- **JJJJJJJJJJJJJJJJJJJJ 🟡** — «do you take cash?» / «אפשר לשלם במזומן?» / «can I pay by check?» / «אפשר בצ'ק?» ⇒ HOW_TO_PAY נקי + טיוטת קישור, כרטיס גנרי (השאלה על מזומן/צ׳ק לא מסומנת לבעלים).
+- נבדק ולא נרשם: «can I pay with paypal?» ⇒ HOW_TO_PAY — תלוי-ספק, גבולי.
+
 # סבב 768 · 19.12.2026 (לולאה)
 - ship767 אומת אחרי REBASE_CONFLICT ב-BACKLOG (767b ⇒ eb07dcf3, ancestor, 21✓ DONE). נסגרו 766 (7a3d205b, מנהל 944) ו-767 (3e34c205, מנהל 945). פתוח 706.
 - תקיפת 7a3d205b: «I can't pay now» ⇒ CANT_PAY; «not now» / «now I can't» / «now is not a good time» ⇒ UNKNOWN (לא הבטחה); «I'll pay now and then» ⇒ בלי תאריך; «I'll pay in a few hours» / «in 2 hours» ⇒ 8.11 — עמד.
@@ -6903,6 +6909,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 766 · 19.12.2026 (לולאה):** GGGGGGGGGGGGGGGGGGGG 🟠 — «I'll pay now» ⇒ שואל «עד איזה תאריך?»; 764 עמד.
 - **סבב 767 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHH 🔴 — «I don't think I paid» ⇒ PAID_CLAIM; 765 עמד.
 - **סבב 768 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIII 🟠 — «can I pay later?» ⇒ קישור תשלום; 766–767 עמדו.
+- **סבב 769 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJ 🟡 — «do you take cash?» ⇒ קישור + כרטיס גנרי; 768 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
