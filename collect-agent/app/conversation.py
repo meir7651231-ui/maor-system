@@ -627,6 +627,25 @@ _SHE_NEG_KEEP_765 = _c(
     r"כתוב(?: (?:לי|לנו|אצלכמ|פה|כאנ|שמ))?|רשומ(?: (?:לי|לנו|אצלכמ|פה|כאנ|שמ))?)\s+ש(?:לא|טרמ)\s*$")
 
 
+# מבקר 767 (HHHHHHHHHHHHHHHHHHHH 🔴): ספק/שלילה על הפועל הראשי — «I don't think I paid», «I'm not sure I paid»,
+# «I doubt I paid», «אני לא חושבת ששילמתי» ⇒ paid_claim: «טוען/ת ששילם/ה 1,200 ₪» + השהיה, כשהלקוח/ה כתב/ה שכנראה
+# לא שילם/ה. עכשיו ספק בגוף ראשון על «ששילמתי» / «(that) I paid» אינו טענת תשלום (כמו «לא בטוחה אם שילמתי»).
+# לא נתפס במכוון: גוף שני («אתם לא חושבים ששילמתי?», «you don't think I paid?») — ויכוח עם העסק; שלילה כפולה
+# («I don't think I haven't paid», «לא חושבת שלא שילמתי»); ספק חיובי («אני חושבת ששילמתי», «I think I paid»).
+# «אין לי ספק ששילמתי» / «I have no doubt I paid» / «without a doubt I paid» ⇒ נשאר טענת תשלום.
+_DOUBT_PAID_HE_767 = _c(
+    r"(?<![\w])(?<!את )(?<!אתה )(?<!אתמ )(?<!אתנ )(?<!הוא )(?<!היא )(?<!המ )"
+    r"(?:לא (?:חושב\w*|מאמינ\w*|נראה לי|נראה לנו|זכור לי|זכור לנו)|(?:יש לי |יש לנו )?(?<!אינ לי )(?<!אינ לנו )(?<!אינ )(?<!בלי )(?<!ללא )(?<!שומ )(?<!כל )ספק(?: גדול| רב)?|מסופק\w*|מפקפק\w*)"
+    r" (?:אמ |ב(?:כלל|אמת) )?ש(?:כבר |בכלל |באמת )?(?:שילמ|העבר|הפקד|סגר|הסדר)")
+_DOUBT_PAID_EN_767 = re.compile(
+    r"(?<!\byou\s)(?<!\bu\s)(?<!\bthey\s)"
+    r"\b(?:(?:don'?t|dont|do\s+not)\s+(?:really\s+|actually\s+)?(?:think|believe|reckon|suppose|imagine)"
+    r"|(?<!\bno\s)(?<!\bany\s)(?<!\bwithout\s)(?<!\bwithout\sa\s)(?<!\bzero\s)doubt(?:\s+(?:it|very\s+much))?|(?:not|ain'?t|isn'?t|aren'?t)\s+(?:so\s+|too\s+|really\s+|100%\s+|entirely\s+)?(?:sure|certain|convinced|positive))"
+    r"\s+(?:that\s+)?(?:i|we)(?:'ve|\s+have|\s+had|\s+already|\s+actually|\s+ever|\s+even|\s+did)*\s+"
+    r"(?:paid|payed|pay|transferred|transfer|wired|sent|send|deposited|settled)\b"
+    r"(?:\s+(?:it|this|that|you|(?:the|this|that|my|our)\s+(?:money|payment|funds|invoice|bill|balance)))?(?:\s+yet)?", re.I)
+
+
 def _hits(pattern: re.Pattern[str], t: str, *, negatable: bool = False) -> bool:
     for m in pattern.finditer(t):
         if negatable and _NEG_BEFORE.search(t[max(0, m.start() - 22):m.start()]):
@@ -8470,7 +8489,8 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # ספק/שאלה על תשלום ("לא זוכר אם שילמתי", "האם התשלום התקבל?") ≠ טענת תשלום
     if Intent.PAID_CLAIM in found and (
             _s(r"(?:לא זוכר\w*|לא בטוח\w*|לבדוק|לברר|לוודא) (?:אם|האם|ש)", t)
-            or _s(r"(?<![\w])(?:אם|האם) (?:כבר )?(?:שילמ|העבר|התשלום|הכסף)", t)) \
+            or _s(r"(?<![\w])(?:אם|האם) (?:כבר )?(?:שילמ|העבר|התשלום|הכסף)", t)
+            or _DOUBT_PAID_HE_767.search(t)) \
             and not _s(r"(?:^|[.!,\n] *)(?:כבר )?(?:שילמתי|שילמנו|העברתי|העברנו)(?![^.!?\n]*\?)", t):
         found.discard(Intent.PAID_CLAIM)
     # מנהל 249 (qa7 x7-42/45): «I haven't paid yet» / «not sure if I paid» ≠ טענת תשלום (אחרת: «תודה שעדכנתם» + השהיה)
@@ -8478,6 +8498,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_en = re.sub(r"\b(?:have\s*n'?t|have\s+not|has\s*n'?t|has\s+not|had\s*n'?t|did\s*n'?t|did\s+not|not|never|"
                       r"if\s+(?:i|we)(?:'ve|\s+have|\s+already)?|whether\s+(?:i|we)(?:'ve|\s+have|\s+already)?|"
                       r"did\s+(?:i|we)|have\s+(?:i|we))\s+(?:yet\s+|already\s+|actually\s+)?(?:been\s+)?(?:paid|payed|transferred|wired|sent|deposited)\b(?:\s+(?:it|the\s+(?:money|payment|funds)))?(?:\s+yet)?", " ", t)
+        t_en = _DOUBT_PAID_EN_767.sub(" ", t_en)
         if t_en != t and not _hits(RX[Intent.PAID_CLAIM], t_en):
             found.discard(Intent.PAID_CLAIM)
     if not found and "?" in t and _s(r"(?:ה)?(?:קישור|לינק)", t):
