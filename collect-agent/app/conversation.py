@@ -2393,6 +2393,28 @@ _extend(Intent.MINOR,
         r"\bi\s*(?:'?m|\s+am)\s+not\s+(?:even\s+)?(?:18|eighteen)\b",
         r"\b(?:texted|texting|messaged|messaging|emailing|emailed)\s+a\s+1[0-7]\s*(?:yo|y/o|y\.o\.?|years?\s+old|year\s+old)\b")
 
+# ═══ מנהל 946 (מבקר 768): בקשת דחייה בלי מועד בצורת שאלה — «can I pay (it / you) (a bit) later?», «is it ok if I
+# pay later?», «אפשר לשלם אחר כך / מאוחר יותר / בהמשך?». המילה «later» צמודה לפועל (+ מושא סגור). לא: שאלת אמצעי
+# או מקום («later by card», «how / where»), ולא «later» שאינו צמוד («can I pay the 1,200 you sent later»). ═══
+_PAY_LATER_EN_946 = re.compile(
+    r"\b(?:(?:can|could|may|might)\s+(?:i|we)"
+    r"|(?:is|would)\s+it\s+(?:be\s+)?(?:ok|okay|alright|all\s+right|fine|possible)\s+(?:if\s+(?:i|we)|to|for\s+(?:me|us)\s+to))"
+    r"\s+(?:please\s+)?(?:pay|transfer|settle|send)(?:\s+(?:it|you|u|this|that|the\s+(?:money|payment|bill|invoice|balance|rest)))?"
+    r"\s+(?:(?:a\s+)?(?:bit|little|lil)\s+|somewhat\s+|slightly\s+|much\s+)?(?:later(?:\s+on)?|late|afterwards?|another\s+time|some\s+other\s+time)\b")
+_PAY_LATER_HE_946 = (r"(?:אפשר|אפשרי|אוכל|נוכל|ניתן|מותר|אני יכול\w*|אנחנו יכולים|זה בסדר)\s+(?:ש)?(?:לשלם|אשלם|נשלם|להעביר|לסדר|לסגור)"
+                     r"(?:\s+(?:את\s+)?(?:זה|לכם|לך|החוב|החשבונית|התשלום))?"
+                     r"\s+(?:קצת\s+|טיפה\s+)?(?:אחר\s*כך|אח\"כ|אחכ|מאוחר\s+יותר|יותר\s+מאוחר|בהמשך|באיחור|בפעם\s+אחרת)(?![\w])")
+_PAY_LATER_MEANS_946 = re.compile(
+    r"\b(?:how|where|by\s+(?:card|credit|bit|paypal|check|cheque|bank|transfer)|with\s+(?:a\s+)?card|online|link)\b")
+
+
+def _pay_later_request_946(t: str) -> bool:
+    if _PAY_LATER_MEANS_946.search(t) or _s(
+            r"(?:איך|לאן|למי|איפה|באיזה|באיזו|בכרטיס|באשראי|בביט|בפייבוקס|בהעברה|בצ'?ק|במזומן|קישור|לינק)", t):
+        return False
+    return bool(_PAY_LATER_EN_946.search(t)) or _s(_PAY_LATER_HE_946, t)
+
+
 # ═══ גבי מנוע (מנהל 698 ℹ️): «I need more time» ⇒ היה UNKNOWN; בעברית «אני צריך עוד זמן» ⇒ הבטחה + שאלת מועד ═══
 _extend(Intent.PROMISE,
         r"\b(?:i|we)\s+(?:just\s+|really\s+)?(?:need|needs|could\s+use)\s+(?:a\s+(?:bit|little)\s+|some\s+|just\s+a\s+bit\s+)?"
@@ -8453,6 +8475,12 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
                     not re.search(r"\b(?:how|where|by\s+(?:card|credit|bit|paypal|check|cheque|bank|transfer)|with\s+(?:a\s+)?card|online|link)\b", t):
                 found.add(Intent.PROMISE)
                 found.discard(Intent.HOW_TO_PAY)
+    # מנהל 946 (מבקר 768 · IIIIIIIIIIIIIIIIIIII 🟠): «can I pay later?» / «can I pay you later?» ⇒ היו HOW_TO_PAY —
+    # הלקוח/ה ביקש/ה זמן וקיבל/ה קישור תשלום, והתזכורות המשיכו. בקשת דחייה בלי מועד = כמו «I'll pay later» /
+    # «אשלם אחר כך»: הבטחה בלי תאריך + «עד איזה תאריך בערך?». שאלת אמצעי («later by card», «how…») נשארת קישור.
+    if ctx is not None and _pay_later_request_946(t):
+        found.add(Intent.PROMISE)
+        found.discard(Intent.HOW_TO_PAY)
     # מנהל 242 (self4): «לא מכיר את המספר הזה, זה ממי?» = שאלה על השולח, לא «טעות במספר». בלי שם/«אין פה»/«טעות»
     # ⇒ who_is_this (תשובה עם שם העסק). רצפת ההגנה ב-respond עדיין משהה ומעלה כרטיס, כי wrong_person נתפס גולמית.
     if Intent.WRONG_PERSON in found and Intent.WHO_IS_THIS in found and \

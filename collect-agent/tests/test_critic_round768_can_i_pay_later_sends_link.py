@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIIIII: «can I pay later?» ⇒ HOW_TO_PAY + קישור")
 @pytest.mark.parametrize("text", LATER)
 def test_pay_later_not_how_to_pay(text):
     d = _d(text)
