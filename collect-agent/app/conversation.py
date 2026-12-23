@@ -7061,8 +7061,14 @@ def _strip_bound_immediacy_949(t: str) -> str:
 # Shabbat» ⇒ בלי מועד ⇒ השהיית ברירת-מחדל של 3 ימים נגמרה **לפני** המועד שנקב (תזכורת ביום רביעי על הבטחה למוצ"ש).
 # כלל: שבת / סוף-השבוע = השבת הקרובה; «אחרי שבת» = יום ראשון שאחריה. רק כשאין מועד מפורש אחר בהודעה.
 _SHABBAT_712 = _c(r"(?<![\w])(?:ב|עד\s+)?(?:מוצאי\s+שבת|מוצ\"?ש|שבת(?![\w])|סופ\"?ש)"
-                  r"|\b(?:this|the|over\s+the|on\s+the|by\s+the)\s+weekend\b|\bon\s+shabbat\b|\bsaturday\s+night\b")
-_AFTER_SHABBAT_712 = _c(r"(?<![\w])(?:אחרי|לאחר|אחרי\s+ה)\s*שבת(?![\w])|\bafter\s+(?:the\s+)?(?:shabbat|shabbos|sabbath|the\s+weekend)\b")
+                  r"|\b(?:this|the|over\s+the|on\s+the|by\s+the)\s+weekend\b|\bon\s+shabbat\b|\bsaturday\s+night\b"
+                  # מנהל 967 (שארית 965 ג): «by the end of the week» ⇒ היה הבטחה בלי מועד («עד איזה תאריך?» אחרי שהלקוח
+                  # כבר נקב מועד). עכשיו: השבת הקרובה, כמו «by the weekend». «end of next week» נפתר קודם (466) ולא מגיע
+                  # לכאן. בעברית «אשלם בסוף השבוע» נשאר בלי מועד — ננעל במכוון במנוע 712 (test_712_end_of_week_stays_without_date).
+                  r"|\b(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)|\b(?:by|at|before|until|till)\s+end\s+of\s+week\b|\bby\s+eow\b")
+_AFTER_SHABBAT_712 = _c(r"(?<![\w])(?:אחרי|לאחר|אחרי\s+ה)\s*שבת(?![\w])|\bafter\s+(?:the\s+)?(?:shabbat|shabbos|sabbath|the\s+weekend)\b"
+                        # מנהל 967: «after the end of the week» ⇒ יום ראשון, כמו «after the weekend»
+                        r"|\bafter\s+(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)")
 
 
 def _shabbat_date_712(t: str, today: date) -> date | None:
@@ -7852,6 +7858,17 @@ def _after_anchor_947(t: str, ctx: Context) -> tuple[date, date | None, bool] | 
     return floor, rest, vague
 
 
+# מנהל 967 (שארית 966 ב): «הסכמנו שאשלם ב-15», «סגרנו שאני משלמת ב-15», «כמו שסיכמנו אשלם עד ה-15» ⇒ היו הבטחה **בלי
+# מועד** — הפתיח מנע את קריאת היום-בחודש (שדורשת שכל המשפט יהיה פועל + יום), והלקוח נשאל «עד איזה תאריך?» על מועד
+# שכבר נקב. הפתיח נמחק לפני חילוץ המועד רק כשמיד אחריו פועל תשלום בגוף ראשון; הכוונה (הבטחה / מחלוקת) נקבעת במקום
+# אחר ולא משתנה.
+_AGREED_VERB_967 = r"(?:סיכמנו|סגרנו|הסכמנו|דיברנו|קבענו|אמרתי|אמרנו|הבטחתי|הבטחנו|התחייבתי|התחייבנו)"
+_AGREED_LEAD_967 = _c(
+    r"(?<![\w])(?:(?:כמו|כפי)\s+ש" + _AGREED_VERB_967 + r"(?:\s+(?:אז|כבר|בטלפונ|אתמול|קודמ))?\s*,?\s+(?:ש(?=אני|אנחנו))?"
+    r"|" + _AGREED_VERB_967 + r"\s+ש)"
+    r"(?=(?:אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אפקיד|נפקיד|(?:אני|אנחנו)\s+(?:אשלמ|אעביר|נשלמ|נעביר|משלמ|מעביר))(?![א-ת]{3}))")
+
+
 def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[date | None, bool]:
     """extract_date + יום בחודש לבד כשההקשר הוא תשובה ל«עד מתי?» (או עדכון מועד אחרי הבטחה)."""
     if ctx is None:
@@ -7860,6 +7877,7 @@ def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[
         return _far_anchor_guard_604(t, ctx)   # מנהל 814: עוגן רחוק + יום בשבוע
     t_orig_887 = t
     t = _promise_prep(t)   # מנהל 263
+    t = _AGREED_LEAD_967.sub("", t)   # מנהל 967 (שארית 966 ב)
     t = _bare_next_unit(t, t)   # מנהל 505: «not this week but next» ⇒ «next week» (רק כששלילת שבוע/חודש קרוב)
     t = _strip_neg_now(t, " ")   # מנהל 484 (מבקר 302🟠 F): גם ליום-לבד («אני לא יכולה עכשיו, רק ב-15»)
     # מנהל 261 (q13-11): «אשלםב20» — פועל הבטחה צמוד למילת היחס והיום (בלי רווח) ⇒ מפרידים

@@ -35,10 +35,10 @@ def test_agreed_prefix_reads_like_the_bare_sentence(text, bare):
     assert (a.intent, a.promise_date) == (b.intent, b.promise_date)
 
 
-def test_agreed_day_of_month_is_promise_date_still_missing():
-    # שארית 966 (ב): «ב-15» בלי «לחודש» באמצע משפט לא מפוענח כמועד (כך גם «כמו שסיכמנו אשלם ב-15») — הבטחה בלי תאריך.
+def test_agreed_day_of_month_is_promise_with_date():
+    # שארית 966 (ב) נסגרה במנהל 967: «ב-15» אחרי הפתיח מפוענח כמועד (ראו test_mgr967_agreed_day_and_end_of_week).
     d = _d("הסכמנו שאשלם ב-15")
-    assert d.intent is Intent.PROMISE
+    assert d.intent is Intent.PROMISE and str(d.promise_date) == "2026-11-15"
 
 
 @pytest.mark.parametrize("text", [
