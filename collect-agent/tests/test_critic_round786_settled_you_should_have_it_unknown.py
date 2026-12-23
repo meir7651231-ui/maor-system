@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAAAAA: «it's settled, you should have it already» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", SHOULD)
 def test_settled_you_should_have_it_is_paid_claim(text):
     assert _d(text).intent is Intent.PAID_CLAIM
