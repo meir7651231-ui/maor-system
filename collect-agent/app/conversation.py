@@ -3852,6 +3852,26 @@ _PAID_PARTIAL_AMOUNT_RX = _c(
     r"(?:\s+(?:מה(?:חוב|סכום|תשלום)|of\s+it|of\s+the\s+(?:amount|bill|debt)))?"
     r"\s*[,:\-–—]?\s*(?:(?:של|of|about|around|כ-?|בסך|that'?s|which\s+is|=)\s*)?"
     r"(₪|\$|nis\s*|ils\s*)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל|nis|ils|shekels?|dollars?|usd|\$)?")
+# מנהל 957 (שארית 954 (ב)): נמען / מקום בין פועל התשלום לסכום — «שילמתי לדני 600 ש"ח», «שילמתי בסניף 600 ₪», «שילמתי בבנק
+# הפועלים 600 שקל», «שילמתי לפחות 600 שקל», «I paid Danny 600 nis», «I paid at the branch 600 shekels» (חוב 1,200) נרשמו
+# «טוען/ת ששילם/ה 1,200 ₪» (טענת-חלק כטענת-מלא). רשימת המילים שם פתוחה ⇒ כלל ולא רשימה: פועל תשלום + 1–2 מילים (באנגלית עד
+# 3) בלי ספרות ובלי פיסוק, שאף אחת מהן אינה שלילה / יתרה / חוב / עתיד / קירוב / «מתוך» / «חוץ מ» — ואז סכום **עם מטבע**
+# (לפניו או אחריו). בלי מטבע («שילמתי לדני 600») — ללא שינוי (ננעל ב-954). אחרון בתור: כל מסלול קודם שמצא סכום — גובר.
+_PAID_GAP_BLOCK_957 = _c(
+    r"(?<![\w])(?:לא|בלי|אמ|כש\w*|בערכ|כמעט|כ|מתוכ|מ|חוצ|מלבד|פחות|יותר|מעל|מתחת|על|עבור|בשביל|תמורת|פעמיימ|פעמ|כל|חשבונ|קנס"
+    r"|ה?תשלומ|תשלומימ|ה?מחיר|הנחה|מע\"מ|מקדמה|חלק|חצי|שוב|עוד|ועוד)(?![\w])"
+    r"|\b(?:not|no|never|without|if|when|about|around|almost|nearly|roughly|approximately|of|out|except|but|less|more|over|under"
+    r"|than|for|per|each|every|twice|times?|half|part|another|extra|plus|and|or|payments?|installments?|instalments?|discount"
+    r"|vat|tax|price|refund(?:ed)?|back)\b")
+_PAID_GAP_HE_957_RX = _c(
+    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר(?!ה(?![\w])|ת(?![\w])|ות(?![\w]))\w*|הפקד(?!ה(?![\w])|ת(?![\w]))\w*|שלחת\w*|נתתי|מסרתי)"
+    r"((?:\s+[^\W\d_]+(?:['׳’\"״-][^\W\d_]+)?){1,2})\s+"
+    r"(₪\s*|ש\"ח\s+)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|ש\"ח|שח|שקלים|שקל)?")
+_PAID_GAP_EN_957_RX = _c(
+    r"\b(?:paid|payed|transferred|wired|deposited|sent|gave)"
+    r"((?:\s+[a-z]+(?:['’][a-z]+)?){1,3})\s+"
+    r"(₪\s*|nis\s+|ils\s+)?" + _PAID_NUM + _PAID_FRAC + r"\s*(₪|nis\b|ils\b|shekels?\b)?")
+
 _PAID_AFTER_SKIP_RX = _c(
     r"\s*(?:payments?|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
     r"texts?|photos?|pictures?|screenshots?|(?:a|per|each|every)\s+month|monthly|\.\d|/|st\b|nd\b|rd\b|th\b|am\b|pm\b|:|"
@@ -5813,6 +5833,20 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
         if whole == 0 or whole > 10_000_000 or (not cur and whole < 100):
             continue
         return whole * 100 + frac
+    # מנהל 957 (שארית 954 (ב)): «שילמתי לדני 600 ש"ח» / «I paid Danny 600 nis» — ראו ההערה מעל `_PAID_GAP_BLOCK_957`.
+    for rx in (_PAID_GAP_HE_957_RX, _PAID_GAP_EN_957_RX):
+        for m in rx.finditer(t):
+            if not (m.group(2) or m.group(5)):
+                continue   # חובה מטבע — בלי מטבע המספר יכול להיות כל דבר
+            e = m.end(3) if m.group(4) is None else m.end(4)
+            if (_PAID_GAP_BLOCK_957.search(m.group(1)) or _PAID_ONLY_GAP_BLOCK_905.search(m.group(1))
+                    or _s(_PAID_NEG_BEFORE_905, t[max(0, m.start() - 24):m.start()])
+                    or foreign(m.start(3), e) or _PAID_AFTER_SKIP_RX.match(t[m.end():m.end() + 20])):
+                continue
+            whole = _paid_whole(m.group(3))
+            if whole == 0 or whole > 10_000_000:
+                continue
+            return whole * 100 + int((m.group(4) or "0").ljust(2, "0"))
     return None
 
 
