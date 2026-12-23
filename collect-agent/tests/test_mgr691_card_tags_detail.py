@@ -21,7 +21,8 @@ def test_allowlist_has_the_three_tags_and_keeps_old():
             "paid_foreign_currency", "owner_hold_money", "hard_pause_money"} == set(_CARD_TAGS) - {
         "en_free_text", "language_barrier", "payment_failed", "overpaid_claim", "customer_side_issue",
         "remainder_mismatch", "installments_left_claim", "balance_ambiguous",
-        "offline_method_question", "paid_part_repaid"}
+        "offline_method_question", "paid_part_repaid",
+        "partial_promise"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):
