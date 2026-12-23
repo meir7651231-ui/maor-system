@@ -119,3 +119,17 @@ test('934: ❔ לא ברור שולם-או-נשאר = warn; אחרי ⚠️ לא
   const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
   assert.match(ui, /"tag":"balance_ambiguous","label":"❔ לא ברור: שולם או נשאר"/);
 });
+
+// גבי עיצוב 23.12 (מנהל 948 · מבקר 769): 💵 שאלה על מזומן / צ׳ק — הטיוטה (קישור) לא עונה עליה
+test('948: 💵 offline_method_question = warn; אחרי ❔ ולפני 🔢; מותר בשרת; שם זהה במנוע; מוזרק ל-/ui', async () => {
+  const { OFFLINE_TAG, AMBIGUOUS_TAG, INSTALLMENTS_TAG } = await import('../src/lib/cardTags.ts');
+  const [o] = cardBadges({ tags: [OFFLINE_TAG] });
+  assert.equal(o.tone, 'warn'); assert.match(o.label, /^💵/); assert.match(o.title, /מזומן או בצ׳ק/); assert.match(o.title, /לא עונה על השאלה/);
+  assert.deepEqual(cardBadges({ tags: [INSTALLMENTS_TAG, OFFLINE_TAG, AMBIGUOUS_TAG] }).map(x => x.tag), [AMBIGUOUS_TAG, OFFLINE_TAG, INSTALLMENTS_TAG]);
+  const py = readFileSync(new URL('../../app/inbox.py', import.meta.url), 'utf8');
+  assert.ok(py.match(/^_CARD_TAGS = \(([^)]*)\)/m)![1].includes(`"${OFFLINE_TAG}"`));
+  const conv = readFileSync(new URL('../../app/conversation.py', import.meta.url), 'utf8');
+  assert.ok(conv.includes(`tags.append("${OFFLINE_TAG}")`), 'שם התג במנוע השתנה');
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /"tag":"offline_method_question","label":"💵 שאל\/ה על מזומן או צ׳ק"/);
+});

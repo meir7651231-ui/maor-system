@@ -2,6 +2,7 @@
 // שתי טבלאות שנפרדות זו מזו — הטבלה נוצרת מכאן ומוזרקת בין הסמנים. בדיקת סנכרון: tests/ui-notices.check.ts.
 // הרצה: node --experimental-strip-types scripts/sync-ui-notices.ts   (מתוך web/)
 import { readFileSync, writeFileSync } from 'node:fs';
+import { FIRST_PREVIEW_CTA, FIRST_PREVIEW_HEAD, FIRST_PREVIEW_PROMISE, FIRST_PREVIEW_SAMPLE, FIRST_PREVIEW_WAIT } from '../src/lib/firstPreview.ts';
 import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, SOFT_NO_CONTACT_KIND, SOFT_NO_CONTACT_STAFF_HINT, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES } from '../src/lib/cardTags.ts';
@@ -17,7 +18,9 @@ export function noticesData() {
     // גבי עיצוב 15.12 (מנהל 785): הסבר שדה-שדה ל-422 של בדיקת הקלט — אותה טבלה כמו validationText ב-/app/
     validation: { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT },
     // גבייה עיצוב (מבקר 333): הבטחה שעבר מועדה בלי תשלום — אותו נוסח כמו /app/ (promiseLapsed.ts)
-    lapsed: LAPSED_TPL };
+    lapsed: LAPSED_TPL,
+    // גבי עיצוב 23.12 (R6 ב-/ui): «ככה ייראו התזכורות» — אותו נוסח כמו /app/ (firstPreview.ts, ⚖️ משפט 22.12)
+    firstPreview: { head: FIRST_PREVIEW_HEAD, promise: FIRST_PREVIEW_PROMISE, wait: FIRST_PREVIEW_WAIT, cta: FIRST_PREVIEW_CTA, sample: FIRST_PREVIEW_SAMPLE } };
 }
 export const block = () => `${BEGIN}\n// נוצר מ-web/src/lib/notices.ts ע״י web/scripts/sync-ui-notices.ts — לא לערוך ידנית\nconst NT=${JSON.stringify(noticesData())};\n${END}`;
 
