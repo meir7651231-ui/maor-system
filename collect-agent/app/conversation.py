@@ -7315,6 +7315,46 @@ def _shift_to_money_window_887(t: str, today: date, d: date) -> date:
     return _weekday_in_money_window_887(t, today, wd) or d
 
 
+# ═══ מנהל 947 (שארית 946 ב): «אחרי <מועד>» / «later than <מועד>» הוא גבול **תחתון**, לא מועד התשלום. היה: «can I pay
+# later than the 15th?» / «I'll pay after the 15th» / «אשלם אחרי יום ראשון» ⇒ «רשמנו שהתשלום צפוי **עד** 15.11» +
+# תזכורת ב-16.11 — ההפך ממה שנכתב. עכשיו: הביטוי מוסר לפני חילוץ המועד; נשאר מועד אחר («…, by the 20th») ⇒ הוא ההבטחה;
+# לא נשאר ⇒ הבטחה בלי תאריך («עד איזה תאריך בערך?») והשהיה עד יום אחרי הגבול. לא נוגעים: שלילה («no later than» /
+# «לא אחרי» = עד, 485 / 486), היסט («a week after» / «the day after» / «שבוע אחרי», 811), «after next week / the weekend»,
+# חג («אחרי פסח», 481), ותנאי («after I get paid»). ═══
+_AFTER_ANCHOR_EN_947 = re.compile(
+    r"\b(?:(?:(?:a\s+)?(?:bit|little)\s+|some\s*time\s+|sometime\s+|only\s+|right\s+|just\s+|shortly\s+|soon\s+)?after|later\s+than)\s+"
+    r"(?P<a>(?:" + _EN_ANCHOR_811 + r"|\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?\b)"
+    r"(?:\s+of\s+(?:" + _EN_MON + r")\b\.?)?)")
+_AFTER_ANCHOR_HE_947 = (r"(?<![\w])(?:רק\s+)?(?:אחרי|לאחר|(?:קצת\s+)?(?:מאוחר\s+יותר|יותר\s+מאוחר|מאוחר)\s+(?:מאשר\s+)?מ)\s*"
+                        r"(?P<a>(?:ה\s*)?-?\s*(?:\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?|\d{1,2}(?!\d)(?:\s+(?:לחודש|בחודש|ל\w+|ב\w+))?"
+                        r"|מחרתיימ|מחר|יומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת)))(?![\w])")
+_AFTER_NEG_BEFORE_947 = _c(r"(?:(?<![\w])(?:לא|בלי|אל)|\b(?:no|not|never|cannot|without)\b|n'?t\b)[^.,;:!?\n]{0,24}$")
+_AFTER_OFFSET_BEFORE_947 = _c(r"(?:\b(?:days?|weeks?|months?|years?|fortnights?|half|morning|evening|night)"
+                              r"|(?<![\w])(?:יומ|יומיימ|ימימ|שבוע|שבועיימ|שבועות|חודש|חודשיימ|חודשימ|שנה|בבוקר|בערב|וחצי))\s*$")
+
+
+def _after_anchor_947(t: str, ctx: Context) -> tuple[date, date | None, bool] | None:
+    """«אחרי / later than <מועד>» חיובי ⇒ (הגבול התחתון, המועד שנשאר בלי הביטוי או None, מעורפל?). אחרת None."""
+    tt = t.lower().translate(_FINALS)
+    m = _AFTER_ANCHOR_EN_947.search(tt) or _s(_AFTER_ANCHOR_HE_947, tt)
+    if m is None:
+        return None
+    before = tt[:m.start()]
+    if _AFTER_NEG_BEFORE_947.search(before) or _AFTER_OFFSET_BEFORE_947.search(before):
+        return None
+    anchor = m.group("a")
+    he = bool(re.search(r"[א-ת]", m.group(0)))
+    floor, _v = extract_date(("אשלמ עד " if he else "i'll pay by ") + anchor, ctx.today)
+    if floor is None or floor < ctx.today:
+        return None
+    if extract_date_ctx(before, ctx)[0] is not None:   # «בשבוע הבא אחרי יום שלישי» (881) — המועד כבר נקבע לפני הביטוי
+        return None
+    rest, vague = extract_date_ctx(tt[m.end():], ctx)   # גבול עליון אחרי הביטוי: «…, by the 20th» / «but before the 20th»
+    if rest is not None and rest <= floor:
+        return None
+    return floor, rest, vague
+
+
 def extract_date_ctx(t: str, ctx: Context | None, _guard: bool = True) -> tuple[date | None, bool]:
     """extract_date + יום בחודש לבד כשההקשר הוא תשובה ל«עד מתי?» (או עדכון מועד אחרי הבטחה)."""
     if ctx is None:
@@ -12152,6 +12192,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             state = State.AWAITING_OWNER
     elif primary == Intent.PROMISE:
         dd, vague = extract_date_ctx(t, ctx)
+        _aft947 = _after_anchor_947(t, ctx) if dd is not None or re.search(r"[א-ת]", t) else None
+        _floor947 = None
+        if _aft947 is not None and (dd is None or dd == _aft947[0] or _aft947[1] is not None):
+            _floor947, dd, vague = _aft947   # מנהל 947: «אחרי ה-15» אינו «עד ה-15»
         _ha = holiday_after(t, ctx.today) if dd is not None else None   # מנהל 481: «אחרי פסח» ⇒ הנוסח מזכיר את החג
         _hb = holiday_before(t, ctx.today) if dd is not None and _ha is None else None   # מנהל 502
         _hol = (f"אחרי {_ha[1]} (עד " if _ha is not None and _ha[0] == dd else
@@ -12210,6 +12254,15 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             bump(s=Stop.PAUSE)
             state = State.AWAITING_DATE
             summary = f"{name} אמר/ה שישלם/תשלם (בלי תאריך). שאלתי עד מתי; הושהה ל-3 ימים."
+            if _floor947 is not None and 3 <= (_floor947 - ctx.today).days <= p.max_defer_days:
+                # מנהל 947: הלקוח/ה אמר/ה «אחרי <מועד>» ⇒ לא מזכירים לפני המועד שנקב/ה; הנוסח ללקוח לא השתנה
+                pause_until = _floor947 + timedelta(days=1)
+                tags.append("promise_after_date")
+                summary = (f"{name} אמר/ה שישלם/תשלם אחרי {_he_date(_floor947, ctx.today)} (בלי תאריך סופי). "
+                           f"שאלתי עד מתי; התזכורות הושהו עד אז.")
+            elif _floor947 is not None:
+                summary = (f"{name} אמר/ה שישלם/תשלם אחרי {_he_date(_floor947, ctx.today)} (בלי תאריך סופי). "
+                           f"שאלתי עד מתי; הושהה ל-3 ימים.")
             if vague:
                 tags.append("vague_date")
             _far = holiday_after(t, ctx.today, horizon=400) if ctx.state == State.AWAITING_DATE else None
