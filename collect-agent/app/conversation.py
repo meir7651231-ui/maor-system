@@ -5020,6 +5020,18 @@ _PAID_N_OF_X_UNIT_AFTER_961_RX = _ci(
     r"|(?:hour|lesson|session|class|minute|unit|item|meeting|visit|treatment|course)\b)", re.I)
 
 
+# גבי מנוע (מבקר 783 · XXXXXXXXXXXXXXXXXXXX, שארית 781): יחידות-מידה ביחיד עדיין הוכפלו לשקלים — «2 תשלומים של 10 ק"ג»
+# ⇒ 20 ₪, «…של 20 ליטר» ⇒ 40 ₪. הכללה: (א) כל קיצור עם גרש/גרשיים אחרי המספר («ק"ג», «מ"ל», «ס"מ», «מ'») שאינו ש"ח /
+# ש"ח-בקיצור; (ב) יחידות מידה (משקל / נפח / אורך / שטח / כמות) בעברית ובאנגלית, גם צמודות למספר («10kg»).
+_MEASURE_UNIT_AFTER_783_RX = _ci(
+    r"\s*(?:(?!ש[\"״]ח)[א-ת]{1,2}[\"״][א-ת](?![\w])|(?!ש['׳])[א-ת]['׳](?![\w])"
+    r"|(?:קילו(?:גרמ)?|קג|גרמ|מיליגרמ|טונ|ליטר|מיליליטר|מל|סמק|מטר|סנטימטר|סמ|מילימטר|ממ|קילומטר|קמ|קוב|אינצ|רגל"
+    r"|גלונ|ליברה|אונקיה|קרט|דונמ|מטר\s+מרובע|מטר\s+מעוקב|קופסה|קופסא|שקית|בקבוק|ארגז|משטח|קרטונ|זוג|תריסר|מנה)(?![\w])"
+    r"|(?:kgs?|kilos?|kilograms?|g|gr|grams?|mg|tons?|tonnes?|l|lt|liters?|litres?|ml|m|meters?|metres?|cm|mm|km|sqm|m2|m3"
+    r"|ft|feet|foot|inch(?:es)?|lbs?|pounds?\s+of|oz|ounces?|gallons?|yards?|acres?|boxes|box|bags?|bottles?|pairs?"
+    r"|dozen|portions?)\b)", re.I)
+
+
 def _paid_n_of_x_958(t: str) -> int | None:
     # שתי התבניות (958 + 778 של גבי מנוע, אותו יום) תחת אותן חסימות: יתרה / עתיד / שלילה / סכום קודם לפני הספירה,
     # כישלון / דחייה אחרי הסכום. 778 לבדו החזיר 800 ל-«שילמתי 400 ונשארו 2 תשלומים של 400».
@@ -5038,7 +5050,8 @@ def _paid_n_of_x_958(t: str) -> int | None:
                 # מנהל 959 (מבקר 780, רגרסיה של 958): «2 תשלומים של 12 חודשים» — X הוא משך, לא סכום ⇒ לא ממציאים 24 ₪
                 or re.match(r"\s*(?:חודש(?:ימ)?|חודשיימ|חדשימ|שבוע(?:ות)?|שבועיימ|שנה|שנימ|שנתיימ|ימימ|יומ|יומיימ"
                             r"|months?|weeks?|years?|days?)(?![\w])", t[m.end():])
-                or _PAID_N_OF_X_UNIT_AFTER_961_RX.match(t, m.end())):
+                or _PAID_N_OF_X_UNIT_AFTER_961_RX.match(t, m.end())
+                or _MEASURE_UNIT_AFTER_783_RX.match(t, m.end())):
             return None
         return cnt * amt * 100
     return None
@@ -9831,6 +9844,8 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _standing_order_en_gate_l5(text, ctx, d)
+    d = _optout_by_relative_l4(text, ctx, d)
     d = _balance_claim_gate_953(text, ctx, d)
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
@@ -10837,7 +10852,7 @@ PAID_WRONG_ACCOUNT_TAG = "paid_wrong_account"
 _WA_VERB_862 = (r"(?:(?<![\w])ו?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)(?![\w])"
                 r"|\b(?:paid|payed|sent|transferred|wired|deposited)\b)")
 _WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ)(?![\w])"
-                r"(?:\s+ה?בנק)?(?:\s+של\s+\w+)?")
+                r"(?:\s+ה?(?:בנק|חשבונ))?(?:\s+של\s+\w+)?")   # פסיקת משפט 23.12 §6: «למספר חשבון לא נכון»
 _WA_BAD_862 = r"ה?(?:לא\s+נכונ\w*|שגוי\w*|מוטע\w*)(?![\w])"
 _WA_OTHER_862 = r"אחר(?:ת|ימ)?(?![\w])"
 _WA_EN_DEST_862 = r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people)"
@@ -10915,7 +10930,9 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         # «לחשבון של מישהו אחר» / «לחשבון שגוי» — רק אם «טעות במספר» / המחלוקת נשענת על הביטוי הזה בלבד
         # («זה לא המספר שלי», «הסכום שגוי, העברתי לחשבון שגוי» נשארים כמו שהם)
         rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
-        if not rest or set(d.secondary) - {Intent.PAID_CLAIM}:
+        # פסיקת משפט 23.12 §6: «למספר חשבון לא נכון» — ה-HOW_TO_PAY נשען על «מספר חשבון» שבתוך הביטוי עצמו
+        own = {Intent.PAID_CLAIM} | ({Intent.HOW_TO_PAY} if "חשבונ" in m.group(0) else set())
+        if not rest or set(d.secondary) - own:
             return d
         base = respond(rest, ctx)
         if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
@@ -10932,7 +10949,9 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
     return replace(
         d, reply=None, auto_send=False, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
         tags=d.tags + (PAID_WRONG_ACCOUNT_TAG,),
-        owner_summary=(f"{lead} לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} ההודעה: \"{_clip(text)}\""),
+        # פסיקת משפט 23.12 §6: אם «החשבון האחר» הוא חשבון ישן / אחר של העסק עצמו — ייתכן שהחוב סולק; ההכרעה של בעל העסק.
+        owner_summary=(f"{lead} לא נשלח מענה אוטומטי; נדרש מענה אישי. {paused} אם החשבון שאליו הועבר הוא חשבון ישן / "
+                       f"אחר שלכם — ייתכן שהחוב סולק, וההכרעה שלכם. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",
                        "לחזור ללקוח/ה אישית: לאן הועבר הכסף, ואיך משלמים לחשבון הנכון"))
 
@@ -11016,6 +11035,61 @@ def _standing_order_gate_864(text: str, ctx: Context, d: Decision) -> Decision:
                        f"פריסה. לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לבדוק אם יש ללקוח/ה הוראת קבע פעילה ומה נגבה בפועל",
                        "לחזור ללקוח/ה אישית, ואז לחדש את התזכורות או לסגור"))
+
+
+# פסיקת משפט 23.12 §5 (גבי מנוע): הוראת קבע **קיימת** באנגלית — «the payment is by standing order», «I have a direct debit
+# set up», «it's on autopay» — הייתה «לא זיהיתי», בלי השהיה. עכשיו אותו כרטיס 🔁 של 864 (השהיה עד בדיקה, בלי מענה).
+# בקשה / שאלה / שלילה («can I pay by standing order?», «I don't have a direct debit», «I'd like to set up…») ⇒ ללא שינוי.
+_SO_EN_L5 = r"(?:a\s+|the\s+|my\s+|an\s+)?(?:standing\s+order|direct\s+debit|auto-?\s?pay(?:ment)?|automatic\s+(?:payment|debit))s?"
+_SO_EN_EXIST_L5_RX = _ci(
+    r"\b(?:i|we)(?:'ve|\s+have|\s+already\s+have|\s+got)\s+(?:already\s+)?" + _SO_EN_L5
+    + r"(?:\s+(?:set\s+up|in\s+place|with\s+you|active|running|on\s+it))?"
+    r"|\b(?:there(?:'s|\s+is)\s+(?:already\s+)?)" + _SO_EN_L5
+    + r"|\b(?:it(?:'s|\s+is)|the\s+(?:payment|bill|invoice|debt|charge)\s+(?:is|goes|comes)|(?:i|we)\s+(?:pay|am\s+paying|'m\s+paying)"
+    r"|it\s+(?:goes|comes)\s+out|it(?:'s|\s+is|\s+gets)\s+(?:paid|charged|debited))\s+(?:(?:already|out|automatically)\s+)?"
+    r"(?:by|via|through|on|with)\s+" + _SO_EN_L5
+    + r"|\b" + _SO_EN_L5 + r"\s+(?:is\s+)?(?:already\s+)?(?:set\s+up|in\s+place|active|running|should\s+(?:go\s+out|cover\s+it))", re.I)
+_SO_EN_ASK_L5_RX = _ci(r"\?|\b(?:can|could|may|would|want|wanna|like|please|how|if|whether|set\s+one|open|start|create|"
+                       r"don'?t|do\s+not|doesn'?t|didn'?t|no\s+longer|not|never|cancell?ed|stopped|ended|bounced|failed)\b", re.I)
+_SO_EN_HE_L5_RX = re.compile(r"[\u0590-\u05ff\u0600-\u06ff\u0400-\u04ff]")
+
+
+def _standing_order_en_gate_l5(text: str, ctx: Context, d: Decision) -> Decision:
+    if (d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
+            or d.stop is Stop.PERMANENT or STANDING_ORDER_TAG in d.tags):
+        return d
+    t = normalize(text or "")
+    if _SO_EN_HE_L5_RX.search(t) or not _SO_EN_EXIST_L5_RX.search(t) or _SO_EN_ASK_L5_RX.search(t):
+        return d
+    base = respond("יש לי הוראת קבע", ctx)
+    if STANDING_ORDER_TAG not in base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    return replace(
+        base, tags=tuple(dict.fromkeys(d.tags + base.tags)),
+        owner_summary=(f"🔁 {who} כתב/ה (באנגלית) שהתשלום יורד בהוראת קבע / בחיוב אוטומטי קיים — זו לא בקשת פריסה, ולא "
+                       f"הוצעה פריסה. לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. ההודעה: \"{_clip(text)}\""))
+
+
+# פסיקת משפט 23.12 §4 (גבי מנוע, «מומלץ»): הסרה שנכתבה בשם קרוב/ה — «בעלי ביקש שתפסיקו לשלוח לה», «תפסיקו לשלוח לאשתי»,
+# «please stop messaging my mother» — נשארת `opt_out` קבוע (§30א(ד) חל על הכתובת), אבל הכרטיס אמר «דנה ביקש/ה להפסיק».
+# עכשיו נוספת לכרטיס הערה שהבקשה נכתבה בשם קרוב/ה — כדי שבעל העסק יידע שמישהו אחר קורא את ההודעות. אין שינוי בהחלטה.
+# במכוון בלי «אחי / אחותי / בני / בתי» (סלנג / משמעות כפולה).
+_RELATIVE_L4_RX = _ci(
+    r"(?<![\w])(?:ל|ש|ו|כש)?(?:בעלי|אשתי|ה?בעל\s+שלי|ה?אישה\s+שלי|ה?אשה\s+שלי|אמא\s+שלי|אבא\s+שלי|אמי|אבי|הורי|ה?הורימ\s+שלי"
+    r"|ה?בנ\s+שלי|ה?בת\s+שלי|ה?ילד\s+שלי|ה?ילדה\s+שלי|ה?אח\s+שלי|ה?אחות\s+שלי|סבתא\s+שלי|סבא\s+שלי|סבתי|חמותי|חמי"
+    r"|ה?בנ\s+הזוג\s+שלי|ה?בת\s+הזוג\s+שלי)(?![\w])"
+    r"|\bmy\s+(?:husband|wife|mother|mom|mum|father|dad|son|daughter|brother|sister|grand(?:mother|ma|father|pa)|parents?"
+    r"|partner|spouse|mother-in-law|father-in-law|kid|child)\b", re.I)
+OPTOUT_BY_RELATIVE_NOTE = "(הבקשה נכתבה בשם קרוב/ה — ייתכן שמישהו אחר קורא את ההודעות במספר הזה.)"
+
+
+def _optout_by_relative_l4(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.OPT_OUT or d.stop is not Stop.PERMANENT or CRISIS_TAG in d.tags or not d.owner_summary:
+        return d
+    if OPTOUT_BY_RELATIVE_NOTE in d.owner_summary or not _RELATIVE_L4_RX.search(normalize(text or "")):
+        return d
+    return replace(d, owner_summary=_note_before_quote_848(d.owner_summary, OPTOUT_BY_RELATIVE_NOTE))
 
 
 # מנהל 866 (מבקר 650 · UUUUUUUUUUUUUUU): «נתתי לכם צ'ק דחוי ל-1.12», «שלחתי צ'ק דחוי לתאריך 15.12», «נתתי צ'ק לתאריך

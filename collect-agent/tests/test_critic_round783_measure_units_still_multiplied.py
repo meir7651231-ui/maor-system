@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXXXX: «2 תשלומים של 10 ק\"ג» ⇒ 20 ₪")
 @pytest.mark.parametrize(("text", "bogus"), UNITS)
 def test_measure_unit_not_multiplied(text, bogus):
     d = _d(text)
