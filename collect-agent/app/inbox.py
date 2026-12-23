@@ -444,6 +444,9 @@ class ConversationInbox:
                 self.svc._cancel_invoice(inv["id"], card)
         # מבנה ה-payload נקרא ב-web (notices.ts: linked_customers[].name, stopped_approved) — לא לשנות שמות שדות
         info = {"linked_customers": [{"id": c["id"], "name": c["name"]} for c in linked], "urgent": intent}
+        if intent == SOFT_NO_CONTACT:
+            # משפט 23.12 §3 (שארית 861): גיבוב הכתובת (לא הכתובת עצמה) — «אף אחד מהם» חוסם אותה (`assign_shared_card`)
+            info["addr_hash"] = self.svc.addr_hash(channel, sender)
         if Intent.OPT_OUT in found and Intent.WRONG_PERSON not in found and newly:
             info["opted_out_by_card"] = newly
         mid = self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,payload,"
@@ -578,6 +581,7 @@ class ConversationInbox:
                                                  "linked": linked, "actor": actor,
                                                  "at": _iso(self.svc.clock())})
         if customer_id is None:
+            self._block_soft_nobody_address(m, info, ids, card_id, actor)
             requeued = self._requeue_stopped_for_others(info, card_id, customer_id, actor)
             self._mark_released_nobody(m, info, card_id, actor)
             return {"card_id": card_id, "assigned": None, "requeued_drafts": requeued}
@@ -664,6 +668,34 @@ class ConversationInbox:
     # את ההשהיה, והתזכורת הבאה לאותו טלפון נבנתה בלי שום סימן במסך האישור. ההכרעה אם לחסום נשארת לבעלים
     # (team/findings-gvia-sochen.md, אפשרות 1); כאן רק אפשרות 2 — סימון גלוי בתצוגה המקדימה של כל תזכורת למקושרים.
     RELEASED_WARN_INTENTS = ("minor", "distress", "legal")
+
+    SOFT_NOBODY_REASON = "shared_soft_no_contact_nobody"
+
+    def _block_soft_nobody_address(self, m, info: dict, ids: list[int], card_id: int, actor: str) -> None:
+        """משפט 23.12 §3 (שארית 861, 🔴 חובה): «אל תפנו אליי» מכתובת משותפת + בעל העסק בחר «אף אחד מהם» ⇒ מי שמחזיק/ה
+        את הכתובת אינו/ה אף אחד מהלקוחות — צד שלישי שביקש/ה לא לפנות (§30א(ד) חל על **הכתובת**; ותזכורת אליו/ה חושפת
+        חוב של אחר, 22.12 §2). היה: כל המקושרים שוחררו ⇒ 4 תזכורות לכל אחד ב-10 ימים לאותה כתובת. עכשיו: הכתובת נכנסת
+        לרשימת ההסרה (כמו `wrong_person`) — לכל המקושרים, רק בערוץ הזה; מייל משלהם ממשיך. חידוש = פרטים חדשים במקור."""
+        if m["intent"] != self.SHARED_URGENT or info.get("urgent") != SOFT_NO_CONTACT:
+            return
+        ch = m["channel"]
+        h = info.get("addr_hash")
+        if not (isinstance(h, str) and re.fullmatch(r"[0-9a-f]{64}", h)):
+            # כרטיס מלפני השדה ⇒ הכתובת המשותפת = הכתובת בערוץ הזה שמשותפת ליותר ממקושר אחד
+            seen: dict[str, int] = {}
+            for cid in ids:
+                r = self.db.one("SELECT phone, email FROM customers WHERE id=?", (cid,))
+                a = r and (r["phone"] if ch == "sms" else r["email"])
+                if a:
+                    k = self.svc.addr_hash(ch, a)
+                    seen[k] = seen.get(k, 0) + 1
+            shared = [k for k, n in seen.items() if n > 1]
+            h = shared[0] if len(shared) == 1 else None
+        if not h:
+            self.svc.audit(actor, "shared_soft_nobody_no_address", {"card": card_id})
+            return
+        self.svc._suppress_hash(ch, h, self.SOFT_NOBODY_REASON)
+        self.svc.audit(actor, "shared_soft_nobody_blocked", {"card": card_id, "channel": ch, "customers": ids})
 
     def _mark_released_nobody(self, m, info: dict, card_id: int, actor: str) -> None:
         if m["intent"] != self.SHARED_URGENT or info.get("urgent") not in self.RELEASED_WARN_INTENTS:
