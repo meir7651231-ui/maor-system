@@ -19,14 +19,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVVV: «2 תשלומים של 10 שיעורים» ⇒ 20 ₪")
 @pytest.mark.parametrize(("text", "bogus"), UNITS)
 def test_non_money_unit_not_multiplied(text, bogus):
     d = _d(text)
     assert d.paid_agorot != bogus, (d.paid_agorot, d.owner_summary)
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVVV: «twice, 50% each» ⇒ overpaid/החזר")
 @pytest.mark.parametrize("text", PERCENT)
 def test_twice_half_percent_not_overpaid(text):
     assert "overpaid_claim" not in _d(text).tags

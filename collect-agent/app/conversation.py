@@ -4259,13 +4259,16 @@ _PAID_N_OF_X_778_RX = _ci(
     + r"(?![\d.,]*\d)(?!\s*(?:בחודש(?!\s+(?:שעבר|הקודמ|האחרונ))|לחודש|a\s+month|per\s+month|monthly|each\s+month))", re.I)
 _PAID_TWICE_RX = _ci(r"(?<![\d.,])" + _PAID_NUMTOK + r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils)?\s+(?:פעמיים|twice)(?![\w])", re.I)
 _PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + _PAID_NUMTOK
-                               + r"(?![\d.,]*\d)(?!\s*(?:תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
+                               + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
 # מנהל 842 (מבקר 628): «שילמתי פעמיים» / «שילמתי בטעות פעמיים» / «שילמתי כפול» / «I paid twice» בלי סכום כפול מפורש
 # ⇒ היה כרטיס זהה לתשלום רגיל, ובקשת ההחזר נבלעה. עכשיו: אות `overpaid_claim` לבעל העסק.
 _PAID_DOUBLE_842_RX = _ci(
-    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
+    # QA40-B5: גם «את כל הסכום / החוב» (כל) בין הפועל ל«פעמיים»
+    r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|כל|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
     r"(?:פעמיים|כפול|שתי\s+פעמים|פעמים)(?![\w])"
-    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount)\s+){0,4}"
+    # QA40-B5: «I accidentally paid the whole thing / the full amount / everything twice»
+    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount"
+    r"|whole|entire|full|thing|everything|all|of|balance|total)\s+){0,5}"
     r"(?:twice|double|two\s+times|2\s+times)\b", re.I)
 _PAID_THOUSAND_HALF_RX = _ci(r"(?<![\w\d])(?<!\d\s)(?:אלף|אלפ|a\s+thousand|one\s+thousand)\s+(?:וחצי|and\s+a\s+half)(?![\w])", re.I)
 _PAID_K_HALF_RX = _ci(r"(?<![\d.,])([1-9]\d?)000\s+(?:וחצי|and\s+a\s+half)(?![\w])")
@@ -4990,6 +4993,19 @@ _PAID_N_OF_X_FAIL_AFTER_958_RX = _ci(
     r"|(?:both\s+|they\s+|all\s+)?(?:were\s+|got\s+|have\s+)?(?:bounced|failed|declined|returned|rejected|reversed|cancell?ed))")
 
 
+# מנהל 961 (מבקר 781 · VVVVVVVVVVVVVVVVVVVV, שארית 780): «2 תשלומים של 10 שיעורים» ⇒ 20 ₪, «…של 12 שעות» ⇒ 24 ₪,
+# «3 תשלומים של 10 דקות» ⇒ 30 ₪ — 959 חסם רק יחידות זמן מרשימה סגורה. עכשיו הכלל הפוך: כל שם-עצם ברבים שבא מיד אחרי
+# המספר (עברית: מילה שמסתיימת ב-«ים / ות»; אנגלית: מילה של 4 אותיות ומעלה שמסתיימת ב-s) הוא יחידה ⇒ המספר אינו סכום,
+# אלא אם זו מילת מטבע או תואר של התשלומים («נוספים», «שווים»). ליחיד — רשימה קצרה (שעה, שיעור, מפגש, lesson…).
+_PAID_N_OF_X_UNIT_AFTER_961_RX = _ci(
+    r"\s+(?:(?!(?:שקלימ|שקלי|שחימ|דולרימ|נוספימ|נוספות|שווימ|שוות|נפרדימ|נפרדות|אחרונימ|אחרונות|ראשונימ|ראשונות|קודמימ|קודמות"
+    r"|פעמימ)(?![\w]))[א-ת]{2,}(?:ימ|ות)(?![\w])"
+    r"|(?:שעה|שיעור|מפגש|פגישה|דקה|יחידה|אימונ|טיפול|ביקור|פריט|קורס|חבילה)(?![\w])"
+    r"|(?!(?:shekels|sheqels|dollars|euros|pounds|bucks|thanks|this|plus|always|towards|cheers|perhaps|unless|besides"
+    r"|yes|was|has)\b)[a-z]{3,}s\b"
+    r"|(?:hour|lesson|session|class|minute|unit|item|meeting|visit|treatment|course)\b)", re.I)
+
+
 def _paid_n_of_x_958(t: str) -> int | None:
     # שתי התבניות (958 + 778 של גבי מנוע, אותו יום) תחת אותן חסימות: יתרה / עתיד / שלילה / סכום קודם לפני הספירה,
     # כישלון / דחייה אחרי הסכום. 778 לבדו החזיר 800 ל-«שילמתי 400 ונשארו 2 תשלומים של 400».
@@ -5007,7 +5023,8 @@ def _paid_n_of_x_958(t: str) -> int | None:
                 or re.match(r"\s*(?:%|אחוז|percent)", t[m.end():])
                 # מנהל 959 (מבקר 780, רגרסיה של 958): «2 תשלומים של 12 חודשים» — X הוא משך, לא סכום ⇒ לא ממציאים 24 ₪
                 or re.match(r"\s*(?:חודש(?:ימ)?|חודשיימ|חדשימ|שבוע(?:ות)?|שבועיימ|שנה|שנימ|שנתיימ|ימימ|יומ|יומיימ"
-                            r"|months?|weeks?|years?|days?)(?![\w])", t[m.end():])):
+                            r"|months?|weeks?|years?|days?)(?![\w])", t[m.end():])
+                or _PAID_N_OF_X_UNIT_AFTER_961_RX.match(t, m.end())):
             return None
         return cnt * amt * 100
     return None
@@ -5022,6 +5039,13 @@ _PAID_TWICE_EACH_959_RX = _ci(
     _TWICE_959 + r"(?:" + _EACH_959 + r"\s+(?:של\s+|of\s+|for\s+)?(?:₪\s*)?" + _PAID_NUMTOK + r"(?![\d.,]*\d)" + _CUR_959
     + r"|(?:של\s+|of\s+)?(?:₪\s*)?" + _PAID_NUMTOK + r"(?![\d.,]*\d)" + _CUR_959 + r"\s*,?\s+" + _EACH_959 + r"(?![\w])"
     + r")(?!\s*(?:%|אחוז|percent|תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
+
+
+# מנהל 961 (מבקר 781): «I paid twice, 50% each» / «שילמתי פעמיים, כל פעם 50 אחוז» — אחוז לכל פעם, לא סכום ולא כפל.
+_PCT_961 = r"\d{1,3}\s*(?:%|אחוז(?:ימ)?|percent)"
+_PAID_TWICE_PCT_EACH_961_RX = _ci(
+    _TWICE_959 + r"(?:" + _EACH_959 + r"\s+(?:של\s+|of\s+|for\s+)?" + _PCT_961
+    + r"|(?:של\s+|of\s+)?" + _PCT_961 + r"\s*,?\s+" + _EACH_959 + r"(?![\w]))", re.I)
 
 
 def _paid_twice_each_959(t: str) -> int | None:
@@ -5778,10 +5802,15 @@ _REM_NOT_MINE_708 = r"(?!\s+(?:לי|לנו|אצלי|אצלנו|בחשבונ|בכ
 _REM_CANON_HE_708_RX = _c(
     r"(?<![\w.,:/])(?:רק\s+)?(?:(?:את\s+)?ה-?\s*)?" + _REM_N_708
     + r"\s+(?:(?:עוד|עדיינ)\s+)?(?:נשאר\w*|נותר\w*|בחוב|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!;])))(?![\w])" + _REM_NOT_MINE_708)
-_REM_CANON_EN_708_RX = _c(r"\b(?:all\s+but|everything\s+(?:but|except))\s+" + _REM_N_EN_708)
+# QA40-C4: גם «all except 250», «the whole (amount / thing / bill) except 250», «everything apart from / other than 250»
+_REM_CANON_EN_708_RX = _c(r"\b(?:all\s+(?:but|except(?:\s+for)?)|everything\s+(?:but|except(?:\s+for)?|apart\s+from|other\s+than)"
+                          r"|(?:the\s+)?(?:whole|full|entire)\s+(?:amount|thing|bill|balance|invoice|sum)\s+(?:but|except(?:\s+for)?"
+                          r"|apart\s+from|other\s+than))\s+" + _REM_N_EN_708)
 # מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO): המקבילה העברית — «(את) הכל / הכול / כמעט הכל חוץ מ-200 / מלבד 200 / פרט ל-200».
 _REM_CANON_HE_ALL_BUT_953_RX = _c(
-    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?ה?כו?ל\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*" + _REM_N_708 + r"(?![\d])")
+    # QA40-C3: גם «(את) כל הסכום / החוב / החשבון / היתרה מלבד 100»
+    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?(?:ה?כו?ל|כל\s+ה(?:סכומ|חוב|חשבונ|חשבונית|יתרה|תשלומ))\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*"
+    + _REM_N_708 + r"(?![\d])")
 # צורה מיודעת («ה-300 האחרונים», «the last 300») — יתרה רק כשאין בפסוקית שלה פועל-תשלום בעבר:
 # «I paid the remaining 300» = שילם 300, לא נשארו 300.
 _REM_CANON_DEF_HE_708_RX = _c(
@@ -5913,7 +5942,8 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
 
     for m in _PAID_AMOUNT_RX.finditer(t):
         after = t[m.end():m.end() + 12]
-        if _m(r"\s*(?:תשלומים|ימים|יום|לחודש|בחודש|\.\d|/)", after):
+        # מנהל 961: גם «העברות / הפקדות» — «העברתי 3 העברות (של 12 חודשים)» נקרא «חלק (3 ₪)»; הספירה אינה סכום
+        if _m(r"\s*(?:תשלומים|העברות|הפקדות|ימים|יום|לחודש|בחודש|\.\d|/)", after):
             continue
         whole = _paid_whole(m.group(1))
         frac = int((m.group(2) or "0").ljust(2, "0"))
@@ -5928,7 +5958,7 @@ def extract_paid_amount(t: str, currency: str = "ILS") -> int | None:
             continue
         after = t[m.end():m.end() + 20]
         # «paid 2 payments», «paid 3 days ago», «sent 200 a month», «paid 1.5», «paid 10/11»
-        if _m(r"\s*(?:payments?|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
+        if _m(r"\s*(?:payments?|transfers\b|deposits\b|installments?|instalments?|days?|weeks?|months?|years?|hours?|times?|messages?|emails?|"
               r"texts?|photos?|pictures?|screenshots?|(?:a|per|each|every)\s+month|monthly|\.\d|/|st\b|nd\b|rd\b|th\b|am\b|pm\b|:|"
               r"(?:out\s+)?of\s+(?:the\s+|my\s+)?\d{1,2}\s+(?:payments?|installments?|instalments?))",
               after):
@@ -11159,6 +11189,13 @@ BALANCE_CLAIM_TAG = "balance_claim"
 _BC_N_953 = r"(?:₪\s*)?(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?"
 _BC_953_RX = _c(
     r"(?:(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)(?:רק\s+|עוד\s+)*" + _BC_N_953 + r"\s+(?:לשלמ|לתשלומ)"
+    # QA40-C1: «נשארה לי יתרה של 300», «נותרה לנו יתרת חוב של 300», «נשאר לי לשלם (רק) 300»
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)?(?:רק\s+|עוד\s+)*(?:יתרה|יתרת\s+חוב|חוב)\s+(?:של\s+)?"
+    + _BC_N_953.replace("<n>", "<n8>").replace("<f>", "<f8>") + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי|לנו)\s+(?:לשלמ|לתשלומ)\s+(?:רק\s+|עוד\s+)*"
+    + _BC_N_953.replace("<n>", "<n9>").replace("<f>", "<f9>") + r"(?:\s+בלבד)?"
+    r"|my\s+(?:remaining\s+)?balance\s+is\s+(?:only\s+|just\s+|now\s+)*"
+    + _BC_N_953.replace("<n>", "<n10>").replace("<f>", "<f10>") + r"(?:\s+now)?"
     r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:רק\s+|עוד\s+)+" + _BC_N_953.replace("<n>", "<n2>").replace("<f>", "<f2>")
     + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
     r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+" + _BC_N_953.replace("<n>", "<n3>").replace("<f>", "<f3>") + r"\s+(?:לשלמ|לתשלומ)"
@@ -11172,7 +11209,7 @@ _BC_953_RX = _c(
     + r"\s+(?:(?:left|more|remaining)\s+to\s+(?:pay|go)|to\s+go|still\s+(?:owed|due|unpaid|outstanding))"
     # מנהל 960 (QA40 C1): «נשארה לי יתרה של 300» / «נותרה יתרה בסך 300 ₪» — אותה טענת יתרה, עם המילה «יתרה» לפני הסכום.
     r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)?(?:רק\s+|עוד\s+)*יתרה\s+(?:של\s+|בסכ\s+|על\s+סכ\s+)?(?:רק\s+)?"
-    + _BC_N_953.replace("<n>", "<n8>").replace("<f>", "<f8>") + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?)")
+    + _BC_N_953.replace("<n>", "<n11>").replace("<f>", "<f11>") + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?)")
 
 
 def _balance_claim_gate_953(text: str, ctx: Context, d: Decision) -> Decision:
@@ -12119,6 +12156,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                        f"ייתכן תשלום-יתר שדורש החזר, או טעות בסכום. התזכורות הושהו עד שתבדקו.")
         elif (not partial and total and ctx.total_agorot and not ctx.mixed_currency
               and _PAID_DOUBLE_842_RX.search(t.translate(_FINALS))
+              # מנהל 961 (מבקר 781): «פעמיים, כל פעם 50%» = שני חצאים, לא תשלום כפול ⇒ בלי אות ההחזר
+              and not _PAID_TWICE_PCT_EACH_961_RX.search(t.translate(_FINALS))
               # מנהל 844 (מבקר 630 א׳): «שילמתי פעמיים 600» על חוב 1,200 — ה«פעמיים» הוא מכפיל של סכום שנאמר,
               # והמכפלה שווה בדיוק לחוב ⇒ תשלום מלא רגיל, כמו «שילמתי 600 פעמיים».
               and not (paid == ctx.total_agorot and pcur == ctx.currency

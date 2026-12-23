@@ -42,8 +42,8 @@ def test_product_above_debt_is_overpaid_with_amount():
 # במכוון לא השתנה: בלי סכום, בקשת החזר מפורשת, כישלון, אחוזים, סכום זעיר ⇒ האות של 842 («שילם/ה פעמיים») נשאר
 UNCHANGED_842 = ["שילמתי פעמיים", "I paid twice", "I paid twice, 400 each, please refund one",
                  "שילמתי פעמיים, כל פעם 400, תחזירו לי אחד", "שילמתי פעמיים, כל פעם 400 וחזר",
-                 "I paid twice, 400 each but both bounced", "שילמתי פעמיים, כל פעם 50%",
-                 "שילמתי פעמיים, כל פעם 5"]
+                 "I paid twice, 400 each but both bounced",
+                 "שילמתי פעמיים, כל פעם 5"]   # מנהל 961 (מבקר 781): «כל פעם 50%» יצא מכאן — שני חצאים אינם תשלום כפול
 
 
 @pytest.mark.parametrize("text", UNCHANGED_842)
