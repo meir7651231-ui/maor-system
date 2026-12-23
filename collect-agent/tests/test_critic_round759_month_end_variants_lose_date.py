@@ -24,7 +24,6 @@ def _dated(d):
     return d.promise_date is not None or "promise_over_limit" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZZ: «end of month» / «בעשירי» ⇒ בלי תאריך")
 @pytest.mark.parametrize("text", LOST)
 def test_month_end_variant_dated(text):
     d = _d(text)

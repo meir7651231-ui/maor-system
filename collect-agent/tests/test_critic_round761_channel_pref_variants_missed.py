@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBBB: «אל תתקשרו, רק הודעות» ⇒ בלי channel_pref")
 @pytest.mark.parametrize("text", MISSED)
 def test_channel_pref_detected(text):
     d = _d(text)

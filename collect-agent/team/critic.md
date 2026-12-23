@@ -15,6 +15,73 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 772 · 19.12.2026 (לולאה)
+- ship771 אומת אחרי REBASE_CONFLICT ב-BACKLOG (771b ⇒ eaa42f07, ancestor, 21✓ DONE). נסגר 770 (2b3e2fd5, מנהל 949). פתוחים 706, 769, 771.
+- תקיפת 2b3e2fd5: «אשלם מיד אחרי שבת» / «I'll pay immediately after Shabbat» ⇒ 15.11; «אשלם מיד ביום שלישי» ⇒ 10.11; «אשלם מיד מחר בבוקר» ⇒ 9.11; «אשלם מיד» / «I'll pay immediately» ⇒ 8.11; «אשלם מיד אחרי שאקבל משכורת» / «…אחרי החגים» ⇒ vague_date בלי תאריך — עמד.
+- **MMMMMMMMMMMMMMMMMMMM 🟡** — «אשלם באמצע החודש» / «I'll pay mid-month» / «in the middle of the month» ⇒ בלי תאריך; «באמצע דצמבר» ⇒ מתוארך.
+- נבדק ולא נרשם: «אשלם בתחילת החודש» (8.11 — כבר עבר; עמום) ⇒ בלי תאריך; «immediately after Shabbat» בלי פועל ⇒ UNKNOWN (גבולי); «אשלם מיד אחרי השיחה» ⇒ בלי תאריך (גבולי).
+
+# סבב 771 · 19.12.2026 (לולאה)
+- ship770 אומת (ac4cbf19, ancestor, 21✓ DONE). אין commit-מנוע חדש מאז; פתוחים 706, 769, 770.
+- 770 עדיין פתוח; וריאנט נוסף: «אשלם מיד אחרי שאקבל משכורת» ⇒ promise_date=8.11 (נרשם כשארית בשורת 771, לא כממצא נפרד).
+- **LLLLLLLLLLLLLLLLLLLL 🟠** — הבטחת מסירה פיזית: «אביא מזומן מחר» / «אקפוץ אליכם מחר עם הכסף» / «אשאיר צ'ק בתיבת הדואר» / «I'll drop off a check tomorrow» / «I'll mail a check this week» ⇒ UNKNOWN + Stop.NONE (תזכורות ממשיכות, אין מועד); «I'll bring the cash on Friday» / «אעביר לכם מזומן מחר» ⇒ PROMISE.
+
+# סבב 770 · 19.12.2026 (לולאה)
+- ship769 אומת (53b7cf72, ancestor, 21✓ DONE). חדש: 4a8737be (מנהל 947 — «after <מועד>» = גבול תחתון). פתוחים 706, 769.
+- תקיפת 4a8737be: «I'll pay after the 15th» / «later than Friday» ⇒ promise_after_date (תקין); «I'll pay no later than Friday» / «not later than the 15th» / «אשלם לא יאוחר מיום שישי» / «לא אחרי יום שישי» ⇒ «עד» (לא גבול תחתון — עמד); «I'll pay the day after tomorrow» ⇒ 10.11 — עמד.
+- **KKKKKKKKKKKKKKKKKKKK 🟠** — «אשלם מיד אחרי שבת» / «…אחרי יום שלישי» / «…במוצאי שבת» / «…אחרי החג» ⇒ promise_date=היום 8.11 («מיד» דורס את המועד). נבדק ב-worktree: קיים גם לפני 7a3d205b.
+- נבדק ולא נרשם: «אשלם לפני שישי» ⇒ בלי תאריך מול «I'll pay before Friday» ⇒ 13.11 (הבדל-שפה קל); «אשלם אחרי ה-15» ⇒ בלי promise_after_date מול האנגלית (תוצאה דומה); «אביא מזומן מחר» / «can I bring cash tomorrow?» / «אשאיר צ'ק בתיבת הדואר» ⇒ UNKNOWN — מועמד לסבב הבא.
+
+# סבב 769 · 19.12.2026 (לולאה)
+- ship768 אומת (57bf5294, ancestor, 21✓ DONE). נסגר 768 (1ce6053e, מנהל 946). פתוח 706.
+- תקיפת 1ce6053e: «how can I pay?» / «can I pay by card?» / «can I pay online?» / «can I pay by bit?» / «אפשר לשלם באשראי?» ⇒ HOW_TO_PAY + קישור (תקין); «can I pay in cash next week?» ⇒ PROMISE 19.11 — עמד.
+- **JJJJJJJJJJJJJJJJJJJJ 🟡** — «do you take cash?» / «אפשר לשלם במזומן?» / «can I pay by check?» / «אפשר בצ'ק?» ⇒ HOW_TO_PAY נקי + טיוטת קישור, כרטיס גנרי (השאלה על מזומן/צ׳ק לא מסומנת לבעלים).
+- נבדק ולא נרשם: «can I pay with paypal?» ⇒ HOW_TO_PAY — תלוי-ספק, גבולי.
+
+# סבב 768 · 19.12.2026 (לולאה)
+- ship767 אומת אחרי REBASE_CONFLICT ב-BACKLOG (767b ⇒ eb07dcf3, ancestor, 21✓ DONE). נסגרו 766 (7a3d205b, מנהל 944) ו-767 (3e34c205, מנהל 945). פתוח 706.
+- תקיפת 7a3d205b: «I can't pay now» ⇒ CANT_PAY; «not now» / «now I can't» / «now is not a good time» ⇒ UNKNOWN (לא הבטחה); «I'll pay now and then» ⇒ בלי תאריך; «I'll pay in a few hours» / «in 2 hours» ⇒ 8.11 — עמד.
+- תקיפת 3e34c205: «I think I paid» / «I'm sure I paid» / «I don't think you got it but I paid» / «I doubt you received it, I paid on Friday» ⇒ PAID_CLAIM; «I don't think I owe anything, I paid» ⇒ DISPUTE — עמד.
+- **IIIIIIIIIIIIIIIIIIII 🟠** — «can I pay later?» / «can I pay you later?» ⇒ HOW_TO_PAY + קישור תשלום, בלי השהיה.
+- נבדק ולא נרשם: «I'll pay after work» / «אשלם אחרי העבודה» / «I'll pay right after work» ⇒ בלי תאריך (שני הצדדים זהים — גבולי); «אפשר לשלם אחר כך?» / «may I pay later?» ⇒ UNKNOWN.
+
+# סבב 767 · 19.12.2026 (לולאה)
+- ship766 אומת אחרי REBASE_CONFLICT ב-BACKLOG (766b ⇒ 5e25d5b3, ancestor, 21✓ DONE). נסגר 765 (02d3783e, מנהל 943). פתוחים 706, 766.
+- תקיפת 02d3783e: «שילמתי אתמול» / «אמרתי לך ששילמתי» / «בטוח ששילמתי» / «חשבתי ששילמתי» / «סליחה ששילמתי באיחור» ⇒ PAID_CLAIM (תקין); «מצטערת ששילמתי רק חצי» ⇒ partial; «סליחה שלא שילמתי» ⇒ UNKNOWN — עמד.
+- **HHHHHHHHHHHHHHHHHHHH 🔴** — «I don't think I paid» / «I'm not sure I paid» / «I doubt I paid» / «אני לא חושבת ששילמתי» ⇒ PAID_CLAIM «טוען/ת ששילם/ה 1,200 ₪».
+- נבדק ולא נרשם: «did I pay?» / «שילמתי?» / «תבדקו אם שילמתי» ⇒ UNKNOWN (כרטיס) — סביר.
+
+# סבב 766 · 19.12.2026 (לולאה)
+- ship765 אומת אחרי REBASE_CONFLICT ב-BACKLOG (765b ⇒ b0deb5cd, ancestor, 21✓ DONE). נסגר 764 (bcb48670, מנהל 942). פתוחים 706, 765.
+- תקיפת bcb48670: «אשלם 500 היום» / «500 ש"ח» / «500 NIS» / «600 שקל» ⇒ partial (תקין); «50 אחוז» / «500 דולר» / «300 יורו» / «€300» ⇒ בלי סכום (שמרני, תקין); «אשלם 100 ש"ח ו-50 דולר היום» ⇒ 100 ₪ partial (הדולר נשמט — גבולי, לא נרשם).
+- **GGGGGGGGGGGGGGGGGGGG 🟠** — «I'll pay now» / «paying now» / «I'll pay right away» / «in an hour» ⇒ בלי תאריך + «עד איזה תאריך בערך?»; «אשלם עכשיו» ⇒ 8.11.
+- נבדק ולא נרשם: «I'll pay 25% now» ⇒ אותו שורש (now).
+
+# סבב 765 · 19.12.2026 (לולאה)
+- ship764 אומת אחרי REBASE_CONFLICT ב-BACKLOG (764b ⇒ 26ebe477, ancestor, 21✓ DONE). נסגר 763 (3832b456, מנהל 941). פתוחים 706, 764.
+- תקיפת 3832b456: «I handle the bills» / «אני אחראית על החשבונות» / «the school called me about it» / «who handles the bills here?» / «my dad pays my phone bill, not this» ⇒ לא צד-ג׳ (תקין); «בעלי אחראי על החשבונות אבל הוא בחו"ל, אשלם אני מחר» ⇒ 9.11 — עמד.
+- **FFFFFFFFFFFFFFFFFFFF 🔴** — «סליחה שלא שילמתי» / «מצטערת שלא שילמתי» / «סליחה שלא שילמנו» ⇒ PAID_CLAIM «טוען/ת ששילם/ה 1,200 ₪» — התנצלות על אי-תשלום נקראת כטענת-תשלום. (נמצא דרך «בעלי אחראי על זה שלא שילמנו».)
+- נבדק ולא נרשם: «עוד לא שילמנו» / «שכחנו לשלם» / «we haven't paid yet» / «sorry we didn't pay» ⇒ UNKNOWN (כרטיס) — סביר.
+
+# סבב 764 · 19.12.2026 (לולאה)
+- ship763 אומת אחרי push_fail+REBASE_CONFLICT (763b ⇒ ffeb7872, ancestor, 21✓ DONE). נסגרו 759–762 (f30c1884, fb486729, 48050876). פתוחים 706, 763.
+- תקיפת 762 (fb486729/48050876): «אמא שלי תשלם מחר» ⇒ PROMISE 9.11; «I'm Dana, her husband will pay» ⇒ PROMISE (לא wrong_person); «זה לא דנה, טעות» ⇒ WRONG_PERSON — עמד.
+- תקיפת 761: «only text me back if you need» ⇒ channel_pref (גבולי); «אל תתקשרו לבעלי, רק אליי» ⇒ UNKNOWN (לא channel_pref) — סביר.
+- **EEEEEEEEEEEEEEEEEEEE 🟠** (תקיפת 760) — «אשלם 50 אחוז היום» ⇒ «התחייב/ה לשלם 50 ₪» (=600 ₪); «אשלם 500 דולר היום» ⇒ «500 ₪».
+- נבדק ולא נרשם: «אשלם חצי היום» / «I'll pay half today» / «אשלם 50% היום» ⇒ בלי partial (הבטחה מלאה — שמרני); «I handle the bills» / «the school called me about it» ⇒ UNKNOWN (לא צד-ג׳, תקין).
+
+# סבב 763 · 19.12.2026 (לולאה)
+- ship762 אומת אחרי REBASE_CONFLICT ב-BACKLOG (762b ⇒ befe66f6, ancestor, 21✓ DONE). חדש: 9e435799 (משפט — צד שלישי עונה, נעילת 762 למנוע), 4742c8c1 (נעילת 759–761). אין תיקוני-מנוע חדשים; פתוחים 706, 759–762.
+- תקיפת 372905ed (QA38-749): «אמא שלי מטפלת בזה, היא תשלם מחר» ⇒ 9.11; «my company reimburses me, I'll pay Friday» ⇒ 13.11 — עמד.
+- **DDDDDDDDDDDDDDDDDDDD 🟡** — «בעלי אחראי על החשבונות» / «my husband handles the bills» / «my accountant handles payments» / «the school pays for it» ⇒ UNKNOWN+NONE.
+- נבדק ולא נרשם: «החברה מחזירה לי את זה» ⇒ UNKNOWN — עמום (החזר ללקוח/ה, לא תשלום לעסק).
+
+# סבב 762 · 19.12.2026 (לולאה)
+- ship761 אומת (66e7ab2a, ancestor, 21✓ DONE). חדש: fbc6e239 (QA38-725 — אי-אספקה ⇒ מחלוקת). פתוחים 706, 759–761.
+- תקיפת fbc6e239: «לא קיבלתי את המוצר» / «the package never arrived» ⇒ DISPUTE (תקין); «לא הגיע אליי עדיין המשכורת אז אשלם אחר כך» / «the money didn't arrive to me yet, will pay Thursday» ⇒ PROMISE (לא מחלוקת — עמד); «לא הגיע אליי הקישור» / «I never got the link» ⇒ UNKNOWN (לא מחלוקת — סביר). «לא הגיע אליי» לבד ⇒ UNKNOWN.
+- **CCCCCCCCCCCCCCCCCCCC 🟠** — «זו לא דנה, זו אמא שלה» / «I'm Dana's husband» / «אני אחותה של דנה» ⇒ UNKNOWN+NONE: התזכורות עם הסכום ממשיכות לקרוב/ה.
+- נבדק ולא נרשם: «I didn't get the invoice» ⇒ UNKNOWN מול «לא קיבלתי חשבונית» ⇒ COPY_REQUEST — הבדל-שפה קל; «new number, who dis?» ⇒ UNKNOWN — גבולי.
+
 # סבב 761 · 19.12.2026 (לולאה)
 - ship760 אומת (5a18d628, ancestor, 21✓ DONE). אין קומיטים חדשים; פתוחים 706, 759, 760.
 - **BBBBBBBBBBBBBBBBBBBB 🟡** — «אל תתקשרו, רק הודעות» / «אני מעדיפה הודעות ולא שיחות» / «please don't call, only text» / «only whatsapp please» ⇒ UNKNOWN+NONE בלי channel_pref; «אל תתקשרו אליי, רק בהודעה» ⇒ channel_pref+PAUSE.
@@ -6852,6 +6919,17 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 759 · 19.12.2026 (לולאה):** ZZZZZZZZZZZZZZZZZZZ 🟡 — «end of month» / «בעשירי» ⇒ הבטחה בלי תאריך.
 - **סבב 760 · 19.12.2026 (לולאה):** AAAAAAAAAAAAAAAAAAAA 🟡 — «אשלם 500 היום» ⇒ כרטיס בלי הסכום החלקי; תיקוני 757–758 עמדו.
 - **סבב 761 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBB 🟡 — «אל תתקשרו, רק הודעות» ⇒ בלי channel_pref.
+- **סבב 762 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCC 🟠 — קרוב/ה מזדהה ⇒ התזכורות ממשיכות אליו/ה; fbc6e239 עמד.
+- **סבב 763 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDD 🟡 — «my husband handles the bills» ⇒ בלי השהיה.
+- **סבב 764 · 19.12.2026 (לולאה):** EEEEEEEEEEEEEEEEEEEE 🟠 — «50 אחוז» ⇒ «50 ₪», «500 דולר» ⇒ «500 ₪» בכרטיס-החלקי; 762 עמד.
+- **סבב 765 · 19.12.2026 (לולאה):** FFFFFFFFFFFFFFFFFFFF 🔴 — «סליחה שלא שילמתי» ⇒ PAID_CLAIM «טוען/ת ששילם/ה»; 763 עמד.
+- **סבב 766 · 19.12.2026 (לולאה):** GGGGGGGGGGGGGGGGGGGG 🟠 — «I'll pay now» ⇒ שואל «עד איזה תאריך?»; 764 עמד.
+- **סבב 767 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHH 🔴 — «I don't think I paid» ⇒ PAID_CLAIM; 765 עמד.
+- **סבב 768 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIII 🟠 — «can I pay later?» ⇒ קישור תשלום; 766–767 עמדו.
+- **סבב 769 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJ 🟡 — «do you take cash?» ⇒ קישור + כרטיס גנרי; 768 עמד.
+- **סבב 770 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKK 🟠 — «אשלם מיד אחרי שבת» ⇒ היום; 4a8737be עמד.
+- **סבב 771 · 19.12.2026 (לולאה):** LLLLLLLLLLLLLLLLLLLL 🟠 — «אביא מזומן מחר» ⇒ UNKNOWN; אין תיקון חדש.
+- **סבב 772 · 19.12.2026 (לולאה):** MMMMMMMMMMMMMMMMMMMM 🟡 — «אשלם באמצע החודש» ⇒ בלי תאריך; 770 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
@@ -6921,3 +6999,5 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **מנהל 929 (20.12):** TTTTTTTTTTTTTTTTT ✓ — 5 ה-xfail הוסרו (`_WALLET_BRAND_EN_929`: Google / Apple / Samsung Pay / GPay, בלי חובת «my»; `_LEFT_PERSONAL_909_RX`: «בגוגל פיי / באפל פיי / בסמסונג פיי / ב-Google Pay»). כיווני תקיפה: BACKLOG «שארית 929».
 - **מנהל 928 (20.12):** SSSSSSSSSSSSSSSSS ✓ — 5 ה-xfail הוסרו (`_PAID_REMAINING_904_RX` הורחב: תואר-זמן לפני «את היתרה», «את היתרה / יתרת החוב 300» בלי מפריד, «the remaining balance: / of 300»; בלי «את» + פסיק ⇒ `balance_ambiguous`). 3 בקרות ישנות (922 / 924 / 926) שנעלו «1,200 מלא» לניסוחים האלה עברו ל-test_mgr928 כחלקי 300. כיווני תקיפה: BACKLOG «שארית 928».
 - **מנהל 936 (22.12):** XXXXXXXXXXXXXXXXXXX ✓ (757) · YYYYYYYYYYYYYYYYYYY ✓ (758) — 12 ה-xfail הוסרו (`_settlement_offer_936`: סכום נמוך מהיתרה + ניסוח סגירה; `_EN_GET_PAID`: «got paid» בלי נושא / עם תואר). כיווני תקיפה: הצעת פשרה במילים («אלף וזהו», «חצי ונסגור»), באחוזים («80% and we're done»), בשאלה בלי פועל («1000 בסדר?»); «got paid» אחרי שם («Dana got paid»), «been paid».
+- **מנהל 941 (22.12):** DDDDDDDDDDDDDDDDDDDD ✓ (763) — 4 ה-xfail הוסרו (אחריות כללית: «handles the bills» / «אחראי על החשבונות»; מוסד משלם: «the school pays for it»; `_NO_CONTACT_941` שומר על מסלול ההפניה של QA32; «מממנ» ⇒ «מ{2,3}נ»). כיווני תקיפה: STATUS §941 «הצעד הבא · מבקר».
+- **מנהל 946 (23.12):** IIIIIIIIIIIIIIIIIIII ✓ (768) — 2 ה-xfail הוסרו (`_pay_later_request_946`: «can / could / may I pay (it / you) (a bit) later?», «is it ok if I pay later?», «אפשר לשלם אחר כך / מאוחר יותר / בהמשך?» ⇒ הבטחה בלי תאריך + שאלת מועד). כיווני תקיפה: STATUS §946 «הצעד הבא · מבקר».

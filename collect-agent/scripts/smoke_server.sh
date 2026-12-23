@@ -55,13 +55,15 @@ python3 -m uvicorn app.main:_lazy_app --factory --host 127.0.0.1 --port "$PORT" 
   --log-level info >"$TMP/server.log" 2>&1 &
 PID=$!
 # הפעלה 197: הלולאה נגמרה בשקט כשהשרת קרס בעלייה ⇒ «curl: (7)» בלי הלוג. עכשיו: מת/לא עלה ⇒ fail עם הלוג.
+# מנהל 944: התקרה הייתה 10 שניות. תחת `pytest -n auto` (33 אלף בדיקות, 4 תהליכים) ב-runner של sqlcipher (3.11) השרת לא
+# הספיק לעלות — CI אדום פעמיים ברצף (02d3783e, 5e25d5b3) בלי שום באג. עכשיו עד 30 שניות; שרת שקרס עדיין נכשל מיד.
 UP=""
-for _ in $(seq 1 50); do
+for _ in $(seq 1 150); do
   if curl -fsS -m 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then UP=1; break; fi
   kill -0 "$PID" 2>/dev/null || { cat "$TMP/server.log"; fail "השרת יצא לפני שעלה (הלוג למעלה)"; }
   sleep 0.2
 done
-[ -n "$UP" ] || { cat "$TMP/server.log"; fail "השרת לא עלה תוך 10 שניות (הלוג למעלה)"; }
+[ -n "$UP" ] || { cat "$TMP/server.log"; fail "השרת לא עלה תוך 30 שניות (הלוג למעלה)"; }
 
 H="$(curl -fsS "http://127.0.0.1:$PORT/health")"
 echo "$H" | grep -q '"dry_run":true' || fail "/health לא מדווח dry_run: $H"
