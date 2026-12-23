@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="TTTTTTTTTTTTTTTTTTTT: «twice, 400 each» ⇒ overpaid/החזר")
 @pytest.mark.parametrize(("text", "agorot"), CASES)
 def test_twice_each_is_partial_not_overpaid(text, agorot):
     d = _d(text)

@@ -4992,6 +4992,31 @@ def _paid_n_of_x_958(t: str) -> int | None:
     return None
 
 
+# מנהל 959 (מבקר 779): «שילמתי פעמיים, כל פעם 400» / «I paid twice, 400 each (time)» / «twice, each time 400» ⇒ 800.
+# היה: הסכום שאחרי הפסיק לא נקשר ל«פעמיים» ⇒ `overpaid_claim` + «ייתכן תשלום כפול שדורש החזר» על תשלום חלקי.
+_CUR_959 = r"(?:\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils|shekels?))?"
+_TWICE_959 = r"(?<![\w])(?:פעמיים|שתי\s+פעמים|twice|two\s+times|2\s+times)\s*,?\s+"
+_EACH_959 = r"(?:כל\s+פעם|בכל\s+פעם|כל\s+אחד|כל\s+אחת|כל\s+תשלום|each\s+time|each|apiece|a\s+time|per\s+payment)"
+_PAID_TWICE_EACH_959_RX = _ci(
+    _TWICE_959 + r"(?:" + _EACH_959 + r"\s+(?:של\s+|of\s+|for\s+)?(?:₪\s*)?" + _PAID_NUMTOK + r"(?![\d.,]*\d)" + _CUR_959
+    + r"|(?:של\s+|of\s+)?(?:₪\s*)?" + _PAID_NUMTOK + r"(?![\d.,]*\d)" + _CUR_959 + r"\s*,?\s+" + _EACH_959 + r"(?![\w])"
+    + r")(?!\s*(?:%|אחוז|percent|תשלומים|ימים|יום|חודש|payments?|installments?|days?|months?|/|:))", re.I)
+
+
+def _paid_twice_each_959(t: str) -> int | None:
+    m = _PAID_TWICE_EACH_959_RX.search(t)
+    if not m:
+        return None
+    amt = int((m.group(1) or m.group(2)).replace(",", ""))
+    clause = re.split(r"[.,;:!?\n]", t[:m.start()])[-1]
+    if (not 10 <= amt <= 10_000_000 or _PAID_N_OF_X_BLOCK_958_RX.search(clause)
+            or _PAID_FAILED_AFTER_848_RX.match(t, m.end()) or _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
+            or _PAID_N_OF_X_FAIL_AFTER_958_RX.match(t, m.end())
+            or re.search(r"refund|money\s+back|החזר|להחזיר|תחזיר|זיכוי", t)):   # בקשת החזר מפורשת ⇒ האות של 842 נשאר
+        return None
+    return amt * 200
+
+
 def _paid_compound(t: str) -> int | None:
     t = t.translate(_FINALS)
 
@@ -5000,6 +5025,9 @@ def _paid_compound(t: str) -> int | None:
     v958 = _paid_n_of_x_958(t)
     if v958 is not None:
         return v958
+    v959 = _paid_twice_each_959(t)
+    if v959 is not None:
+        return v959
     if _PAID_THOUSAND_HALF_RX.search(t):
         return 150000
     m = _PAID_K_HALF_RX.search(t)   # «אלף וחצי» אחרי המרת מילים ⇒ «1000 וחצי»
@@ -12057,7 +12085,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
               # מנהל 844 (מבקר 630 א׳): «שילמתי פעמיים 600» על חוב 1,200 — ה«פעמיים» הוא מכפיל של סכום שנאמר,
               # והמכפלה שווה בדיוק לחוב ⇒ תשלום מלא רגיל, כמו «שילמתי 600 פעמיים».
               and not (paid == ctx.total_agorot and pcur == ctx.currency
-                       and _PAID_TWICE_PRE_842_RX.search(t.translate(_FINALS)))):
+                       and (_PAID_TWICE_PRE_842_RX.search(t.translate(_FINALS))
+                            or _paid_twice_each_959(t.translate(_FINALS)) is not None))):
             # מנהל 842 (מבקר 628): «שילמתי פעמיים» בלי סכום כפול מפורש — לא ממציאים סכום; אות לבעל העסק.
             tags.append("overpaid_claim")
             reply = (f"תודה שעדכנתם{(' ' + ctx.first_name) if ctx.first_name else ''}! עצרנו את התזכורות "
