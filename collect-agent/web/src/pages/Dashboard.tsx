@@ -19,7 +19,7 @@ import { CoverageBox } from '../components/CoverageBox.tsx';
 import type { ContactCoverage } from '../lib/contactCoverage.ts';
 import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
-import { nextLine, paidPct, planBadgeFor, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
+import { nextLine, paidPct, planBadgeFor, heldActions, HELD_RESUME_LABEL, HELD_AUDIT_LABEL, plansVisible, PLAN_OFFER_CORRUPT, type PlanTone } from '../lib/plans.ts';
 import { RestoreHoldBanner } from '../components/RestoreHoldBanner.tsx';
 import { api, BLOCK_LABEL, blockKind, DRIFT_LABEL, REAPPROVE_LABEL } from '../api.ts';
 import { ALREADY_PLAN, alreadyDone, doneRefusal, failPrefix, type Already } from '../lib/failure.ts';
@@ -297,6 +297,18 @@ function PlansCard() {
               <div className="text-xs text-ink-700 mt-1"><span className="num">{fmtMoney(pr.paid_agorot / 100, p.currency)}</span> מתוך <span className="num">{fmtMoney(pr.total_agorot / 100, p.currency)}</span> · <span className="num">{pr.done}/{pr.count}</span> תשלומים</div>
               <div className={`text-xs mt-0.5 ${p.status === 'missed' ? 'text-amber-900 font-bold' : 'text-ink-500'}`} data-testid="plan-next">{nextLine(pr, today, n => fmtMoney(n, p.currency))}</div>
               <div className="text-xs text-ink-500 mt-0.5" data-testid="plan-hint">{b.hint}</div>
+              {(() => {
+                // גבי עיצוב 23.12 (מנהל 686 → מעצב): הדרך מהרמז לפעולה — אותן גלולות כמו בכרטיסי «דורש טיפול»
+                const ha = heldActions(p); if (!ha) return null;
+                const bid = p.customer_id, pz = ha.resume && customers.some(c => c.paused && c.backendId === bid);
+                const linkCls = 'inline-flex items-center gap-1 min-h-11 rounded-full border border-amber-300 bg-white px-3 text-xs font-bold text-ink-900 hover:bg-amber-100';
+                return <div className="mt-2 flex flex-wrap gap-2" data-testid="plan-held-actions">
+                  {pz && <a href={`#paused-${bid}`} data-testid="plan-act-resume" className={linkCls}
+                    onClick={e => { e.preventDefault(); const t = document.getElementById(`paused-${bid}`); t?.scrollIntoView({ block: 'center' }); t?.focus({ preventScroll: true }); }}>
+                    <span aria-hidden>⏸️</span> {HELD_RESUME_LABEL} ↓</a>}
+                  <a href={auditCustomerHref(bid)} data-testid="plan-act-audit" className={linkCls}><span aria-hidden>📜</span> {HELD_AUDIT_LABEL} ←</a>
+                </div>;
+              })()}
             </li>
           );
         })}

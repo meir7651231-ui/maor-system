@@ -6,11 +6,15 @@
 //     רק ל-A; אפס תזכורות גבייה ל-A.
 //  3) /app/ 390px: שורת A — רמז «לא חוזרות», בלי «חזרו»; שורת B — «חזרו». כרטיס «דורש טיפול» של A בנוסח השרת.
 //  4) /ui: אותם שני רמזים.
+//  3ב/4ב) גבי עיצוב 23.12 (מנהל 686 → מעצב): בשורה של A גלולות ⏸️ «לחידוש התזכורות» + 📜 «יומן הלקוח/ה» (B: אין);
+//     ⏸️ מוביל לשורת החידוש של A (/app: רשימת המושהים, /ui: «↻ חידוש» בטבלת החובות); AA, ≥44px ב-/app, /ui בהיר+כהה.
 //  5) בעל העסק מחדש את A ⇒ הדגל יורד בשרת והרמז ב-/app/ חוזר ל«חזרו» (הדגל חי, לא צילום של רגע ההחמצה).
 // דרישה: npm run build. הרצה: node e2e/app-plan-missed-held.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { scan } from './contrast-lib.mjs';
+import { measure390 } from './mobile390-lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = process.argv[2];
 const PORT = 8409, base = `http://127.0.0.1:${PORT}`;
@@ -91,6 +95,18 @@ try {
   ok(nt.includes(cA.body), 'גוף כרטיס «דורש טיפול» של A שונה מנוסח השרת: ' + nt);
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'גלילה רוחבית ב-390px');
   if (out) { await card.scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/app-plan-missed-held-390.png`, fullPage: true }); }
+  // ── 3ב: גלולות לפעולה בשורה של A בלבד
+  ok(await rowB.getByTestId('plan-held-actions').count() === 0, 'בקרה — גלולות בשורה של B');
+  const resA = rowA.getByTestId('plan-act-resume'), audA = rowA.getByTestId('plan-act-audit');
+  ok((await resA.textContent()).includes('לחידוש התזכורות') && (await audA.textContent()).includes('יומן הלקוח/ה'), 'נוסח הגלולות');
+  ok(await audA.getAttribute('href') === `#/audit?c=${A.id}`, 'קישור היומן: ' + await audA.getAttribute('href'));
+  await rowA.scrollIntoViewIfNeeded();
+  { const m = await p.evaluate(measure390);
+    ok(!m.overflow.length && !m.clipped.length && !m.small.length, '390: ' + JSON.stringify([m.overflow, m.clipped, m.small].map(x => x.slice(0, 3))));
+    const { fails } = await scan(p); ok(!fails.length, 'ניגודיות: ' + JSON.stringify(fails.slice(0, 3))); }
+  if (out) await rowA.screenshot({ path: `${out}/design-plan-held-actions-app-390-light.png` });
+  await resA.click();
+  ok(await p.evaluate(id => document.activeElement?.id === `paused-${id}`, A.id), '⏸️ לא הוביל לשורת החידוש של A');
 
   // ── 4: /ui — אותם רמזים
   const u = await ctx.newPage();
@@ -101,6 +117,18 @@ try {
   await uA.waitFor();
   ok((await uA.textContent()) === hA, '/ui: הרמז של A שונה מ-/app/: ' + await uA.textContent());
   ok((await uB.textContent()).includes(BACK), '/ui: בקרה — הרמז של B: ' + await uB.textContent());
+  // ── 4ב: אותן גלולות ב-/ui (בהיר + כהה); ⏸️ מוביל ל-«↻ חידוש» של A בטבלת החובות
+  ok(await u.locator(`#pl li[data-pid="${pB.id}"] [data-testid="ui-plan-held-actions"]`).count() === 0, '/ui: בקרה — גלולות ל-B');
+  ok(await u.locator(`#pl li[data-pid="${pA.id}"] [data-testid="ui-plan-audit"]`).getAttribute('href') === `/app/#/audit?c=${A.id}`, '/ui: קישור היומן');
+  for (const scheme of ['light', 'dark']) {
+    await u.emulateMedia({ colorScheme: scheme });
+    const liA = u.locator(`#pl li[data-pid="${pA.id}"]`);
+    await liA.scrollIntoViewIfNeeded();
+    const { fails } = await scan(u); ok(!fails.length, `/ui ${scheme} ניגודיות: ` + JSON.stringify(fails.slice(0, 3)));
+    if (out) await liA.screenshot({ path: `${out}/design-plan-held-actions-ui-${scheme}.png` });
+  }
+  await u.locator(`#pl li[data-pid="${pA.id}"] [data-testid="ui-plan-resume"]`).click();
+  ok(await u.evaluate(id => document.activeElement?.matches(`#debts button.resume[data-cid="${id}"]`), A.id), '/ui: ⏸️ לא הוביל ל-«↻ חידוש» של A');
   await u.close();
 
   // ── 5: חידוש ⇒ הדגל יורד והרמז חוזר
@@ -113,5 +141,5 @@ try {
   const hA2 = await rowA.getByTestId('plan-hint').textContent();
   ok(hA2.includes(BACK) && await rowA.getAttribute('data-held') === null, 'אחרי חידוש הרמז לא חזר ל«חזרו»: ' + hA2);
   ok(errors.length === 0, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ /app/ + /ui הסדר שהוחמץ ללקוח במחלוקת: כרטיס plan_missed «לא חוזרות» (בקרה: «חוזרות לאישורכם») · שורת ההסדר «לא חוזרות» ולא «חזרו» בשני המסכים · אפס תזכורות ללקוח · חידוש ⇒ הרמז חוזר · 390px · 0 שגיאות');
+  console.log('✓ /app/ + /ui הסדר שהוחמץ (+ גלולות ⏸️/📜 לפעולה, 686→מעצב) ללקוח במחלוקת: כרטיס plan_missed «לא חוזרות» (בקרה: «חוזרות לאישורכם») · שורת ההסדר «לא חוזרות» ולא «חזרו» בשני המסכים · אפס תזכורות ללקוח · חידוש ⇒ הרמז חוזר · 390px · 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

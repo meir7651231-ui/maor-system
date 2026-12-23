@@ -37,6 +37,17 @@ export const MISSED_HELD_HINT: Record<string, string> = {
   exhausted: 'כל התזכורות על החוב הזה כבר נשלחו — גבי לא ישלח נוספות; אפשר להציע הסדר חדש',
 };
 
+/** גבי עיצוב 23.12 (מנהל 686 → מעצב): הרמז «לא חוזרות עד שתבדקו ותחדשו» היה טקסט אפור בלבד, בלי דרך לשם.
+ *  עכשיו שורת ההסדר מקבלת גלולות כמו כרטיסי «דורש טיפול»: 📜 יומן הלקוח/ה תמיד, ו-⏸️ «לחידוש התזכורות» רק כשיש
+ *  מה לחדש. בלי חידוש: הסרה (לא מחדשים מי שביקש/ה הסרה), הבטחה (חוזרות לבד במועד), סולם שמוצה (אין מה שיחזור). */
+export const HELD_NO_RESUME: readonly string[] = ['opted_out', 'promise', 'exhausted'];
+export const HELD_RESUME_LABEL = 'לחידוש התזכורות';
+export const HELD_AUDIT_LABEL = 'יומן הלקוח/ה';
+export function heldActions(p: Pick<PlanRow, 'status' | 'reminders_held'>): { resume: boolean; audit: boolean } | null {
+  if (p.status !== 'missed' || !p.reminders_held) return null;
+  return { resume: !HELD_NO_RESUME.includes(p.reminders_held), audit: true };
+}
+
 /** מנהל 447 (מבקר 273🟡): הסדר שההצעה שלו בתור — לא «פעיל»: ללקוח עוד לא נשלח דבר, ואם תחכה יותר מ-4 ימים
  *  היא תבוטל (inbox._withdraw_if_stale) וההסדר ייעלם מהלוח. */
 export function planBadgeFor(p: Pick<PlanRow, 'status' | 'offer_queued' | 'queued_reason' | 'queued_since' | 'queued_days_left' | 'corrupt' | 'reminders_held'>) {
