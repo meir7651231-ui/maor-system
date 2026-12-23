@@ -24,7 +24,7 @@ def _flags_open_question(d):
     return d.intent is not Intent.HOW_TO_PAY or any(w in head for w in ("מזומן", "צ'ק", "צ׳ק", "אמצעי"))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJJ: «do you take cash?» ⇒ HOW_TO_PAY + קישור, כרטיס גנרי")
+# מנהל 948: נסגר — הכרטיס נוקב באמצעי ועולה לבעל העסק (xfail ⇒ בדיקה רגילה)
 @pytest.mark.parametrize("text", OFFLINE)
 def test_offline_method_question_flagged(text):
     d = _d(text)

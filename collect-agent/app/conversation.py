@@ -561,6 +561,44 @@ def _c(pat: str) -> re.Pattern[str]:
     return re.compile(pat.translate(_FINALS))
 
 
+# מנהל 948 (מבקר 769 · JJJJJJJJJJJJJJJJJJJJ): «do you take cash?» / «אפשר לשלם במזומן?» / «can I pay by check?» /
+# «אפשר בצ'ק?» ⇒ HOW_TO_PAY נקי: טיוטת קישור וכרטיס «שאל/ה איך משלמים — נשלח קישור תשלום», בלי שום סימן לכך
+# שנשאלה שאלת כן / לא על אמצעי שהקישור לא מבטיח — ורק בעל העסק יודע אם מקבלים מזומן / צ׳ק. החלק שאינו תלוי בהכרעת
+# המוצר (940: מה עונים ללקוח/ה על אמצעי שמחוץ לקישור): הטיוטה ללקוח/ה לא משתנה, והכרטיס נוקב באמצעי, עולה לבעל
+# העסק (NORMAL) ומקבל תג `offline_method_question`. לא מסומן: כשההודעה מזכירה גם אמצעי שהקישור כן מציע («מזומן או
+# כרטיס?», «בכרטיס במקום במזומן?») — הקישור עונה; וכשהאמצעי נשלל («אין לי מזומן», «not cash», «instead of cash»).
+# רק מזומן וצ׳ק: ביט / פייבוקס / פייפאל / העברה נשארים HOW_TO_PAY רגיל — דף התשלום עשוי להציע אותם, ו«אפשר לשלם
+# בביט?» נעול כרגיל ב-test_mgr730. תוצאה נלווית: במצב safe_auto הטיוטה כבר לא נשלחת לבד (הסלמה ⇒ auto_send=False) —
+# בעל העסק מאשר / עורך אותה, כמו בכל כרטיס; לפני כן «do you take cash?» נענה אוטומטית בקישור בלי תשובה לשאלה.
+_OFFLINE_METHODS_948 = (
+    ("מזומן", r"(?<![\w])(?:ב|ה|ל)?מזומנ(?:ימ)?(?![\w])|\bcash\b(?!\s*-?\s*(?:flow|problems?|issues?|shortage|crunch|strapped|poor))"),
+    ("צ׳ק", r"(?<![\w])(?:ב|ה|ל)?(?:צ['׳’]?ק(?:ימ)?|שיק(?:ימ)?|המחא(?:ה|ות))(?![\w])|\b(?:cheques?|checks)\b"
+             r"|\b(?:by|with|via|a|take|accept|personal|post-?dated)\s+check\b"),
+)
+_LINK_METHOD_948 = (r"(?<![\w])(?:ב|ה|ל)?(?:כרטיס|אשראי|קישור|לינק|אונליינ)(?![\w])"
+                    r"|\b(?:card|credit|debit|online|link)\b")
+_METHOD_NEG_948 = (r"(?:אינ|בלי|ללא|לא|במקומ)\s+(?:לי\s+|לנו\s+|עליי\s+|עלי\s+)?(?:את\s+)?$"
+                   r"|\b(?:no|not|without|instead\s+of|rather\s+than|don'?t\s+have(?:\s+any)?|do\s+not\s+have(?:\s+any)?"
+                   r"|have\s+no|out\s+of)\s+(?:a\s+|any\s+|the\s+|my\s+)?$")
+
+# «במזומן אני לא יכולה, איך משלמים?» / «cash I can't do» — השלילה באה אחרי האמצעי
+_METHOD_NEG_AFTER_948 = (r"\s*(?:אני\s+|אנחנו\s+)?(?:לא|אינ)(?![\w])"
+                         r"|\s*(?:i|we)\s+(?:can'?t|cannot|can\s+not|don'?t|do\s+not|won'?t)\b"
+                         r"|\s+(?:isn'?t|aren'?t|is\s+not|are\s+not)\b")
+
+
+def _offline_method_948(t: str) -> str | None:
+    """האמצעים שמחוץ לקישור שנשאלו ב-`t` (מקופל), מחוברים ב«/» — או None (אין, נשללו, או שנשאל גם אמצעי שבקישור)."""
+    if _s(_LINK_METHOD_948, t):
+        return None
+    found = []
+    for label, pat in _OFFLINE_METHODS_948:
+        m = _s(pat, t)
+        if m and not _s(_METHOD_NEG_948, t[:m.start()]) and not _m(_METHOD_NEG_AFTER_948, t[m.end():]):
+            found.append(label)
+    return " / ".join(found) or None
+
+
 def _s(pat: str, t: str) -> re.Match[str] | None:
     return _c(pat).search(t)
 
@@ -12322,6 +12360,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             bump(Escalation.NORMAL)
             summary = f"{name} שאל/ה איך משלמים, ואין קישור תשלום מוגדר."
             actions.append("להגדיר קישור תשלום / לשלוח פרטים")
+        _off948 = _offline_method_948(t)
+        if _off948:   # מנהל 948 (מבקר 769): הטיוטה ללקוח/ה כמו קודם; הכרטיס נוקב באמצעי ועולה לבעל העסק
+            bump(Escalation.NORMAL)
+            tags.append("offline_method_question")
+            summary = summary.replace("שאל/ה איך משלמים", f"שאל/ה אם אפשר לשלם ב{_off948} (על האמצעי הזה לא עניתי — רק אתם "
+                                      f"יודעים)", 1)
+            actions.append(f"לענות ללקוח/ה אם אפשר לשלם ב{_off948}")
     elif primary == Intent.CALLBACK:
         reply = f"בשמחה, נחזור אליכם בטלפון בהקדם.{sig}"
         summary = f"{name} מבקש/ת שתתקשרו."
