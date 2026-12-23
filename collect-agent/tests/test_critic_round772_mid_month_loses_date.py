@@ -4,6 +4,8 @@
 ⇒ 22.11 (תקרה); אבל אמצע **החודש הנוכחי** — «אשלם באמצע החודש», «I'll pay mid-month»,
 «I'll pay in the middle of the month» ⇒ promise_date=None + «עד איזה תאריך בערך?»,
 אף שאמצע נובמבר (~15.11) הוא מועד עתידי וברור.
+
+נסגר בהפעלת מנהל 951 (ה-xfail הוסר): אמצע החודש הנוכחי ⇒ ה-15.
 """
 import pytest
 
@@ -18,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMMM: «אשלם באמצע החודש» ⇒ בלי תאריך")
 @pytest.mark.parametrize("text", MID)
 def test_mid_month_has_date(text):
     d = _d(text)

@@ -6152,6 +6152,12 @@ _EN_PAY_NOW_766 = re.compile(
     r"(?!\s+(?:and|but|or)\b)")
 
 
+
+def _mid_month_951(today: date):
+    """מנהל 951 (מבקר 772): אמצע החודש **הנוכחי** ⇒ ה-15 כשהוא היום או בעתיד; אחרי ה-15 לא ברור איזה חודש ⇒ מעורפל (שואלים)."""
+    return (date(today.year, today.month, 15), False) if today.day <= 15 else (None, True)
+
+
 def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if not re.search(r"[a-z]", t):
         return None
@@ -6274,6 +6280,9 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
             last = date(y, mo, calendar.monthrange(y, mo)[1])
         return last, False
+    # מנהל 951 (מבקר 772): «mid-month» / «the middle of the month» ⇒ ה-15 (כמו «end of month» ⇒ היום האחרון)
+    if re.search(r"\b(?:mid[\s-]*month|middle\s+of\s+(?:the|this)\s+month)\b", t) and not re.search(r"\b(?:next|last)\s+month", t):
+        return _mid_month_951(today)
     # מבקר 466 BBBBBBBBB: «end of next week» ⇒ חמישי של השבוע הבא (עקבי עם העברית), לא ראשון
     if re.search(r"\b(?:the\s+)?end\s+of\s+(?:the\s+)?next\s+week\b", t):
         return _next_weekday(today, 6) + timedelta(days=4), False
@@ -6851,6 +6860,9 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
             last = date(y, mo, calendar.monthrange(y, mo)[1])
         return last, False
+    # מנהל 951 (מבקר 772): «באמצע החודש» / «עד אמצע החודש» ⇒ ה-15 («החודש הבא» נפתר למעלה; «שעבר» = עבר)
+    if _s(r"(?<![\w])(?:ב|ל)?אמצע (?:ה)?חודש(?! (?:ה)?(?:שעבר|קודמ))", t):
+        return _mid_month_951(today)
     # מנהל 263 (q14-22): «אעביר מתישהו שבוע הבא» ⇒ היה ראשון הבא (ניחוש בטוח); «מתישהו/במהלך/באמצע» ⇒ מעורפל
     if _s(r"(?:מתישהו|איפשהו|באיזשהו שלב|במהלכ|באמצע)\s+(?:ה|ב)?שבוע (?:ה)?הבא", t):
         return None, True
