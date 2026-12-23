@@ -36,14 +36,26 @@ export function lapsedKey(kind: 'chip' | 'note', step: string | null | undefined
   return (lapsedDay(said) ? base : `${base}NoDate`) as LapsedKey;
 }
 
-function render(kind: 'chip' | 'note', lapsed: string | null | undefined, said: string | null | undefined, step?: string | null): string | null {
+/** גבי עיצוב 23.12 (מבקר 760 בצד הבעלים): הבטחה על **חלק** מהחוב («אשלם 500 ביום שלישי» על 1,200 ₪). השרת
+ *  שולח `promise_amount_text` רק אז, והצ׳יפ/ההערה אומרים את הסכום — בלי זה «הבטיח/ה לשלם… בלי תשלום» רמז שהובטחה
+ *  כל היתרה, ו«בלי תשלום» שגוי כשחלק שולם. זוגות החלפה על התבנית (לא תבניות כפולות); /ui מקבל אותם ב-NT.lapsedAmt. */
+export const LAPSED_AMT: readonly (readonly [string, string])[] = [
+  ['הבטיח/ה לשלם', 'הבטיח/ה לשלם {a}'],
+  ['בלי תשלום', 'בלי שהסכום שולם במלואו'],
+];
+export function withAmount(text: string, amount: string | null | undefined): string {
+  const a = (amount ?? '').trim().replace(/\s+/g, '\u00a0');   // «500 ₪» לא נשבר בין המספר לסימן
+  return a ? LAPSED_AMT.reduce((t, [from, to]) => t.replace(from, to.replace('{a}', a)), text) : text;
+}
+
+function render(kind: 'chip' | 'note', lapsed: string | null | undefined, said: string | null | undefined, step?: string | null, amount?: string | null): string | null {
   const end = lapsedDay(lapsed);
   if (!end) return null;   // אין הבטחה שפגה ⇒ אין סימון, גם אם נשלח said
-  return LAPSED_TPL[lapsedKey(kind, step, said)].replace('{d}', lapsedDay(said) ?? end);
+  return withAmount(LAPSED_TPL[lapsedKey(kind, step, said)].replace('{d}', lapsedDay(said) ?? end), amount);
 }
 
 /** צ׳יפ קצר בשורת התור */
-export const lapsedChip = (lapsed: string | null | undefined, said?: string | null) => render('chip', lapsed, said);
+export const lapsedChip = (lapsed: string | null | undefined, said?: string | null, amount?: string | null) => render('chip', lapsed, said, null, amount);
 
 /** הערה בתצוגה המקדימה, לפני האישור — לפי השלב (באחרונה המנוע לא מחליף את הנוסח) */
-export const lapsedNote = (lapsed: string | null | undefined, step?: string | null, said?: string | null) => render('note', lapsed, said, step);
+export const lapsedNote = (lapsed: string | null | undefined, step?: string | null, said?: string | null, amount?: string | null) => render('note', lapsed, said, step, amount);
