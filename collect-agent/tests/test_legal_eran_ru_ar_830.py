@@ -45,14 +45,12 @@ def test_approved_texts_have_no_money_or_link():
         assert not re.search(r"₪|\$|https?://|/p/|\d{4,}(?<!1201)", t.replace("1201", "")), t
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 23.12 §1 → מנוע: ער״ן ברוסית/ערבית יוצא מיד (עברי עד בדיקת הנוסח)")
 @pytest.mark.parametrize("text", RU_AR)
 def test_ru_ar_crisis_reply_is_fixed_text(text):
     d = _d(text)
     assert d.reply and _body(d) in (CRISIS_REPLY, RU, AR)
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 23.12 §2 → מנוע: תעתיק עברי = suicide_risk + נוסח קבוע")
 @pytest.mark.parametrize("text", TRANSLIT)
 def test_translit_crisis_reply_is_fixed_text(text):
     d = _d(text)

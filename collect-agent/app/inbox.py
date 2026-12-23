@@ -434,6 +434,11 @@ class ConversationInbox:
                 # מנהל 482: מותנה — השהיה שנרשמה בינתיים במסלול אחר לא נדרסת לכרטיס
                 self.db.x("UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason IS NULL",
                           (card, c["id"]))
+            elif ":until=" in c["paused_reason"]:
+                # משפט 23.12 §3 (635): השהיה שמשתחררת לבד במועד («promise:until=…») — כל עוד הכרטיס פתוח אף תזכורת לא
+                # יוצאת לכתובת ⇒ השהיית הכרטיס גוברת על המועד. מותנה בערך הישן (482) — לא דורסים מה שנכתב בינתיים.
+                self.db.x("UPDATE customers SET paused_reason=? WHERE id=? AND paused_reason=?",
+                          (card, c["id"], c["paused_reason"]))
             for inv in self.db.q("SELECT id FROM invoices WHERE customer_id=?", (c["id"],)):
                 self.svc._cancel_invoice(inv["id"], card)
         # מבנה ה-payload נקרא ב-web (notices.ts: linked_customers[].name, stopped_approved) — לא לשנות שמות שדות

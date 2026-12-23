@@ -64,7 +64,8 @@ def test_paid_amount_exact(text, agorot):
     assert _r(text).paid_agorot == agorot
 
 
-@pytest.mark.parametrize(("text", "agorot"), [("שילמתי 2 תשלומים של 300", None), ("paid 300", 30000)])
+# מבקר 778 (23.12): «שילמתי 2 תשלומים של 300» = 600 (מכפלה נכונה) — הבקרה הישנה (None) הועברה ל-test_engine_778
+@pytest.mark.parametrize(("text", "agorot"), [("paid 300", 30000)])
 def test_control_no_false_multiplier(text, agorot):
     got = _r(text).paid_agorot
     assert got != 60000 or agorot == 60000
