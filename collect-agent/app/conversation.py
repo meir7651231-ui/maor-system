@@ -4926,11 +4926,51 @@ def _paid_method_failed_848(t: str) -> int:
     return 2 if len(amounts) >= 2 else 1
 
 
+# מנהל 958 (מבקר 778 · SSSSSSSSSSSSSSSSSSSS + QA40 A1/A2/A5/A6): «שילמתי 2 תשלומים של 400» (= 800 ₪) נרשם כתשלום מלא
+# (1,200 ₪) והתזכורות הושהו; «העברתי 3 העברות של 400» (= 1,200 ₪) נקרא כ-«חלק (3 ₪)»; «שני תשלומים של 700» (= 1,400)
+# בלי אות עודף. עכשיו: ספירה (2–36, ספרות או מילה) + «תשלומים / העברות / הפקדות / payments / installments /
+# transfers / deposits» + «של / בסך / בסכום של / על סך / of» + סכום (10 ומעלה) ⇒ ספירה × סכום. במכוון לא: כשלפני
+# הספירה, באותו משפט, יש יתרה / עתיד / שלילה («נשארו 2 תשלומים של 400», «עוד 2 תשלומים», «אשלם», «לא», «left»,
+# «more», «will») — או שלפניה כבר נאמר סכום אחר («שילמתי 400 ו…»); כשהתשלומים נכשלו / דחויים («…של 400 שחזרו»);
+# ספירה בלי סכום («שילמתי 2 תשלומים») — ללא שינוי (956).
+_PAID_N_OF_X_958_RX = _ci(
+    r"(?<![\w.,₪$€])" + _CNT_856 + r"\s+(?:תשלומימ|העברות|הפקדות|payments|installments|instalments|transfers|deposits)"
+    r"\s+(?:(?:שווימ|נפרדימ|נפרדות|equal|separate)\s+)?(?:של|בסכ(?:ומ)?(?:\s+של)?|על\s+סכ|of)\s+(?:₪\s*)?"
+    + _PAID_NUMTOK + r"(?![\d.,]*\d)(?!\s*(?:%|אחוז|percent|תשלומימ|payments?|installments?|ימימ|יומ|days?))", re.I)
+_PAID_N_OF_X_BLOCK_958_RX = _ci(
+    r"(?<![\w])(?:ו?(?:ש|כש)?(?:נשאר\w*|נותר\w*|חסר\w*|יש(?:נמ)?|עוד|לא|בלי|אשלמ|נשלמ|אעביר|נעביר|אפקיד|תשלמו|רוצה|מבקש\w*|אפשר|"
+    r"אמ|כש|אחרי|לפני)|remain\w*|left|more|another|still|owe[sd]?|will|i'?ll|we'?ll|going\s+to|gonna|not|n't|never|"
+    r"didn'?t|haven'?t|can|could|may|if|when|after|before|want|need)(?![\w])|\d")
+
+_PAID_N_OF_X_FAIL_AFTER_958_RX = _ci(
+    r"\s*(?:₪|ש[\"״]?ח|שקל\w*|nis|ils|shekels?)?\s*(?:כל\s+אחד|כל\s+אחת|each)?\s*,?\s*(?:אבל\s+|אכ\s+|but\s+|and\s+|that\s+|which\s+)?"
+    r"(?:(?:ש|ו)?(?:שניי?המ\s+|שתיי?הנ\s+|הכול\s+|כולמ\s+)?(?:חזר|נדח|בוטל|נכשל|לא\s+עבר|לא\s+נכנס|לא\s+התקבל)"
+    r"|(?:both\s+|they\s+|all\s+)?(?:were\s+|got\s+|have\s+)?(?:bounced|failed|declined|returned|rejected|reversed|cancell?ed))")
+
+
+def _paid_n_of_x_958(t: str) -> int | None:
+    m = _PAID_N_OF_X_958_RX.search(t)
+    if not m:
+        return None
+    a = m.group(1)
+    cnt = int(a) if a.isdigit() else _CNT_N_856.get(a, 0)
+    amt = int(m.group(2).replace(",", ""))
+    clause = re.split(r"[.,;:!?\n]", t[:m.start()])[-1]
+    if (not 2 <= cnt <= 36 or not 10 <= amt <= 10_000_000 or _PAID_N_OF_X_BLOCK_958_RX.search(clause)
+            or _PAID_FAILED_AFTER_848_RX.match(t, m.end()) or _PAID_POSTDATED_AFTER_846_RX.match(t, m.end())
+            or _PAID_N_OF_X_FAIL_AFTER_958_RX.match(t, m.end())):
+        return None
+    return cnt * amt * 100
+
+
 def _paid_compound(t: str) -> int | None:
     t = t.translate(_FINALS)
 
     def n(g: str) -> int:
         return int(g.replace(",", ""))
+    v958 = _paid_n_of_x_958(t)
+    if v958 is not None:
+        return v958
     if _PAID_THOUSAND_HALF_RX.search(t):
         return 150000
     m = _PAID_K_HALF_RX.search(t)   # «אלף וחצי» אחרי המרת מילים ⇒ «1000 וחצי»

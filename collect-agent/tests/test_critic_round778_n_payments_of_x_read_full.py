@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSSSSS: «2 תשלומים של 400» ⇒ כרטיס 1,200")
 @pytest.mark.parametrize(("text", "agorot"), CASES)
 def test_n_payments_of_x_multiplied(text, agorot):
     d = _d(text)
