@@ -299,8 +299,20 @@ def _he_amount_tokens(phrase: str) -> list[int | str]:
 _PAID_WORDS_GUARD = (r"(?!\s*(?:תשלומ|פעמ|אחוז|%|ימימ|יומ|שבוע|שנימ|שנה|הודעו|מיילימ|תמונו|"
                      r"payments?\b|installments?\b|instalments?\b|times?\b|percent|days?\b|weeks?\b|years?\b|"
                      r"hours?\b|messages?\b|emails?\b|texts?\b|photos?\b|pictures?\b|screenshots?\b|of\s+(?:them|the|my)\b))")
+# מנהל 954 (מבקר 775 · PPPPPPPPPPPPPPPPPPPP 🟠): «איך / בטעות / עד מתי» בין פועל התשלום לסכום העלים את הסכום — «שילמתי במזומן
+# 600», «שילמתי בטעות 600», «שילמתי עד עכשיו 600» (חוב 1,200) נרשמו «טוען/ת ששילם/ה 1,200 ₪» (טענת-חלק כטענת-מלא), ו«שילמתי
+# בטעות 2400» איבד את טענת-היתר. רק «בביט / בפייבוקס / בהעברה» ותוארי-זמן קצרים היו מותרים שם. עכשיו מותרים גם: אמצעי תשלום
+# מוכר («במזומן», «בצ'ק», «באשראי», «בכרטיס», «בהעברה בנקאית», «בפייפאל», «בבנק», «בהוראת קבע»), «בטעות», «בדיוק», צבירה
+# («עד עכשיו / עד היום / עד כה»), «בשבוע / בחודש שעבר» — ובאנגלית «in cash», «cash», «by mistake», «mistakenly», «so far».
+# במכוון לא: «בערך / כמעט» (נשאר חלקי בלי סכום), «לפחות», נמען («לו», «לדני»), «בטעות פעמיים 600» (מכפלה — ללא שינוי).
+# «שילמתי בכרטיס 4580» (4 ספרות בלי מטבע אחרי «בכרטיס» — כנראה סיומת הכרטיס) ⇒ לא סכום. «שילמתי בצ'ק 600 אבל הוא חזר» ⇒
+# נשאר כרטיס `check_voided` (ראו `_CHK_AMOUNT_954_RX` ב-`_check_voided_gate_867`), לא «שילם/ה חלק».
+_HE_PAID_QUAL_954 = (r"(?:ב-?\s?ה?(?:מזומן|אשראי|כרטיס(?:\s+ה?אשראי)?(?!\s+\d{4}(?![\d.,₪]|\s*(?:ש\"ח|שח|שקל)))|צ['׳’]?ק|שיק|המחאה|פיי\s?פא?ל|העברה\s+בנקאית|בנק|הוראת\s+קבע)"
+                     r"|בטעות|בדיוק|עד\s+(?:עכשיו|היום|כה|עתה)|ב(?:שבוע|חודש)\s+שעבר)")
+_EN_PAID_QUAL_954 = (r"(?:in\s+cash|cash|by\s+mistake|by\s+accident|mistakenly|accidentally|in\s+error|exactly"
+                     r"|so\s+far|to\s+date|until\s+now|up\s+to\s+now|up\s+until\s+now|in\s+total)")
 _EN_PAID_WORDS_RX = re.compile((
-    r"(\b(?:paid|payed|transferred|wired|deposited|sent|made(?=\s+(?:a|the)\s+(?:deposit|down\s*payment)\b))\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|yesterday|this\s+morning|earlier)\s+)*"
+    r"(\b(?:paid|payed|transferred|wired|deposited|sent|made(?=\s+(?:a|the)\s+(?:deposit|down\s*payment)\b))\s+(?:(?:you|u|it|over|already|just|only|about|around|like|today|yesterday|this\s+morning|earlier|" + _EN_PAID_QUAL_954 + r")\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
     r"(?:(?:half|part\s+of\s+it|a\s+deposit|the\s+deposit|a\s+portion|a\s+down\s*payment)\s*[,:\-]?\s*(?:of\s+|about\s+)?)?)"
     # \b אחרי כל מילה: אחרת «two hundred and fifty» ⇒ «a» מתוך «and» נקרא 1 ⇒ «201nd fifty»
@@ -308,7 +320,7 @@ _EN_PAID_WORDS_RX = re.compile((
     r"(?=\s*(?P<cur>shekels?|nis|ils|dollars?|bucks)?)" + _PAID_WORDS_GUARD).translate(_FINALS))
 _HE_PAID_WORDS_RX = re.compile((
     r"((?<![\w])(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*"
-    r"(?:(?:לכמ|לכ|לך|כבר|רק|בינתיימ|את|היומ|אתמול|הבוקר|שלשומ|ב-?ביט|ב-?פייבוקס|ב-?העברה)\s+)*"
+    r"(?:(?:לכמ|לכ|לך|כבר|רק|בינתיימ|את|היומ|אתמול|הבוקר|שלשומ|ב-?ביט|ב-?פייבוקס|ב-?העברה|" + _HE_PAID_QUAL_954 + r")\s+)*"
     r"(?:(?:ה?חצי|חלק|ה?מקדמה)\s*[,:\-]?\s*(?:של\s+|בסכ\s+)?)?)"
     r"((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
     # מנהל 533 (מבקר 338 PP): «שילמתי אלף 500» / «אלפיים 300» — יחידות בספרות אחרי מילת-אלף, בלי ו׳ ⇒ נספרות
@@ -2075,6 +2087,9 @@ _extend(Intent.DISPUTE,
         # מנהל 800 · GGGGGGGGGGG: «Not the right amount», «This is not the right amount», «that isn't the correct sum»
         _EN_CLAUSE_START + r"(?:(?:that|this|it)(?:\s*['’]?s\s+not|\s+is\s+not|\s+was\s+not|\s+(?:is|was)\s*n['’]?t)\s+|not\s+)"
         r"(?:the\s+)?(?:right|correct)\s+(?:amount|sum|total)\b(?![^.!\n]*\?)")
+_extend(Intent.PAID_CLAIM,   # מנהל 956 (מבקר 777): «I made 3 payments so far», «I've made 2 payments» (לא שאלה)
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+|just\s+|only\s+)?made\s+(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)"
+        r"\s+(?:payments|installments|instalments)\b(?![^.!\n]*\?)")
 _extend(Intent.PAID_CLAIM,   # «i made a payment of 250 today», «I made the payment» (לא «payment request/plan», לא שאלה)
         r"\bi\s+(?:already\s+|just\s+)?made\s+(?:a|the|my)\s+(?:partial\s+|first\s+)?payment\b(?!\s+(?:request|plan|arrangement))")
 # לולאה 18.11 (המשך לסבב 145): «not my bill» / «this isnt my debt» / «the invoice isnt mine» ⇒ היה מספר שגוי **לצמיתות**
@@ -2235,10 +2250,25 @@ _extend(Intent.PROMISE,
         r"(?<![\w])(?:ו|ש)?(?:אקפוצ|נקפוצ|אגיע|נגיע|אבוא|נבוא|אעבור|נעבור|אכנס|ניכנס|אעצור|אסור)(?![\w])[^.!?\n]{0,40}?"
         r"(?<![\w])עמ\s+(?:ה|ב)?" + _MONEY_OBJ_950,
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to|\s+are\s+going\s+to|'re\s+going\s+to)\s+"
-        r"(?:drop\s+off|mail|post|leave|bring|hand\s+(?:over|in)|deliver)\s+(?:you\s+|over\s+|in\s+)?(?:a|an|the|my|our)\s+"
+        r"(?:(?:drop\s+off|mail|post|leave|bring|hand(?:\s+(?:over|in))?|deliver)\s+(?:you\s+|over\s+|in\s+)?|give\s+you\s+)(?:a|an|the|my|our)\s+"
         r"(?:cash|money|payment|check|cheque)\b",
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b"
         r"[^.!?]{0,50}?\bwith\s+(?:the\s+|a\s+|my\s+|our\s+)?(?:cash|money|payment|check|cheque)\b")
+# מנהל 952 · QA39b (גבי בדיקות, סט #39b) — 4 ניסוחים שכנים ל-763 / 766 / 769 / 771 שנשארו «לא זיהיתי» בלי השהיה:
+# (763) «אשתי מטפלת בכל התשלומים בבית» — «כל ה…» לפני המושא ו«בבית / במשפחה» אחריו (תוקן ב-941 למעלה; «בעבודה» עדיין תפקיד).
+# (771) «I'll hand you the cash on Tuesday» / «I'll give you the money …» — «hand» בלי «over», «give you» (תוקן בכלל 950).
+# (766) «I'm paying as we speak» — משלם/ת ברגע זה ⇒ הבטחה להיום (המועד: _EN_PAY_NOW_766).
+# (769) «אפשר להביא לכם מזומן?» / «can I drop off a check?» — שאלת כן / לא על מסירת מזומן / צ׳ק ⇒ HOW_TO_PAY, ושם 948
+#       כבר מוסיף `offline_method_question` + הסלמה. רק מזומן / צ׳ק (לא «אפשר לשלוח תשלום?»); «אביא מזומן» (חיווי) נשאר הבטחה.
+_extend(Intent.PROMISE,
+        r"(?<!\bnot\s)(?<!n't\s)(?<!\bif\si'm\s)(?<!\bif\si\sam\s)\b(?:paying|sending|transferring|wiring)\s+"
+        r"(?:(?:it|you|this|that|the\s+(?:money|payment|rest|invoice|bill|balance|transfer))\s+)?"
+        r"(?:as\s+we\s+speak|(?:at\s+)?this\s+very\s+(?:minute|second|moment|instant))\b(?!\s*\?)")
+_extend(Intent.HOW_TO_PAY,
+        r"(?<![\w])(?:אפשר|ניתנ|אפשרי|מותר)\s+(?:גמ\s+)?(?:להביא|למסור|להשאיר|לשלוח|להניח)\s+(?:(?:לכמ|לכ|לכנ|אליכמ|אצלכמ)\s+)?"
+        r"(?:את\s+ה)?(?:ב)?(?:מזומנ|צ['׳’]?ק|שיק|המחאה)(?![א-ת])",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+(?:(?:just\s+)?(?:drop\s+off|bring|mail|post|leave|hand(?:\s+(?:over|in))?|deliver|give)\s+"
+        r"(?:you\s+|over\s+|in\s+)?)(?:a\s+|the\s+|my\s+|some\s+)?(?:cash|check|cheque)\b")
 # לולאה 17.11 בוקר (המשך לסבב 122): שגיאות כתיב באנגלית בכוונות מגינות — «stop txting», «stpo texting me»,
 # «unsubcribe», «reportin u to the polise», «i feel so hopless». מילת-פעולה של שליחה נדרשת אחרי stop (לא «stop worrying»).
 _extend(Intent.OPT_OUT,
@@ -2799,8 +2829,8 @@ _extend(Intent.PROMISE,
 # «מממנ» נכתב «מ{2,3}נ»: normalize מכווץ אות משולשת לכפולה, ולכן «מממנת» מגיע כ«ממנת» (תוקן גם בכללי 749 / 939).
 # (ב) מוסד משלם: רשימה סגורה + פועל תשלום / כיסוי צמוד + «it / this / that» / «זה». שלילה, שאלה ועבר לא נתפסים.
 _RESP_OBJ_EN_941 = (r"(?:(?:all\s+)?(?:the|our|my|these|those)\s+|all\s+)?(?:bills|payments|finances|invoices|accounts|money\s+(?:stuff|matters))\b"
-                    r"(?!\s+(?:at|of|for|in|from|to|with)\b)")
-_RESP_NOUN_HE_941 = r"ה?(?:חשבונות|תשלומימ|כספימ|חובות|חשבוניות)(?![\w])(?!\s+(?:אחר\w*|ב\w|של(?!נו(?![\w])|י(?![\w]))|אצל|ל\w))"
+                    r"(?!\s+(?:at(?!\s+home\b)|of|for|in(?!\s+(?:our|the|this)\s+(?:house|household|family|home)\b)|from|to|with)\b)")
+_RESP_NOUN_HE_941 = r"ה?(?:חשבונות|תשלומימ|כספימ|חובות|חשבוניות)(?![\w])(?!\s+(?:אחר\w*|ב(?!(?:בית|משפחה)(?![\w]))\w|של(?!נו(?![\w])|י(?![\w]))|אצל|ל\w))"
 # פנייה עם פרטי קשר («… takes care of the bills - please email him at …») נשארת במסלול ההפניה לצד שלישי (QA32), לא הבטחה
 _NO_CONTACT_941 = r"(?![^\n]*(?:@|\d{2,4}[-\s]?\d{3}[-\s]?\d{3,4}))"
 _INSTITUTION_EN_941 = (r"the\s+(?:school|university|college|company|office|firm|kibbutz|municipality|council|government|army|organi[sz]ation"
@@ -2813,8 +2843,8 @@ _extend(Intent.PROMISE,
         r"|are\s+(?:in\s+charge\s+of|responsible\s+for|handling|managing|taking\s+care\s+of|dealing\s+with))\s+" + _RESP_OBJ_EN_941 + _NO_CONTACT_941,
         r"\b" + _INSTITUTION_EN_941 + r"\s+(?:(?:is\s+)?(?:paying|covering)|pays|covers|will\s+(?:pay|cover))\s+(?:for\s+)?(?:it|this|that)\b"
         r"(?!\s+(?:of|for|from|to)\s+(?:my|our|his|her|their|the|another|other)\b)",
-        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+)?(?:(?:אחראי|אחראית|אחראימ)\s+על\s+(?:זה(?![\w])|" + _RESP_NOUN_HE_941 + r")"
-        r"|(?:מטפל|מטפלת|מטפלימ)\s+ב" + _RESP_NOUN_HE_941 + r"|(?:מנהל|מנהלת|מנהלימ)\s+את\s+" + _RESP_NOUN_HE_941 + r")" + _NO_CONTACT_941,
+        r"(?<![\w])" + _PAYER_HE_939 + r"\s+(?:כרגע\s+|עכשיו\s+)?(?:(?:אחראי|אחראית|אחראימ)\s+על\s+(?:זה(?![\w])|(?:כל\s+)?" + _RESP_NOUN_HE_941 + r")"
+        r"|(?:מטפל|מטפלת|מטפלימ)\s+ב(?:כל\s+)?" + _RESP_NOUN_HE_941 + r"|(?:מנהל|מנהלת|מנהלימ)\s+את\s+(?:כל\s+)?" + _RESP_NOUN_HE_941 + r")" + _NO_CONTACT_941,
         r"(?<![\w])" + _INSTITUTION_HE_941 + r"\s+(?:משלמ|משלמת|משלמימ|מכסה|מכסימ|מ{2,3}נ|מ{2,3}נת|מ{2,3}נימ|(?:ישלמ|תשלמ|יכסה|תכסה))\s+(?:על\s+|את\s+)?זה(?![\w])")
 # מבקר 759 (סט #39): «payment at month-end», «payment by the end of the month» — הודעה קצרה: תשלום + מועד
 _extend(Intent.PROMISE,
@@ -3790,8 +3820,8 @@ def _k_scaled(t: str, end: int, cents: int) -> int:
 
 _PAID_AMOUNT_RX = _c(
     # מנהל 275 (qa16 q16-38): «שילמתי היום 1200 בביט» — תואר-זמן בין הפועל לסכום (טקסט מנורמל: «היומ»)
-    r"(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*(?:לכם |לך |כבר |רק |בינתיים |את |היומ |אתמול |הבוקר |שלשומ |עכשיו |ממש עכשיו )*"
-    r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?"
+    r"(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|שולמ\w*|שולם|נתתי|מסרתי)\s*(?:לכם |לך |כבר |רק |בינתיים |את |היומ |אתמול |הבוקר |שלשומ |עכשיו |ממש עכשיו |" + _HE_PAID_QUAL_954 + r"\s+)*"
+    r"(?:ב-?(?:ביט|פייבוקס|העברה)\s*)?(?:" + _HE_PAID_QUAL_954 + r"\s+)?"
     # מבקר 337 (NN): מטבע לפני המספר — «שילמתי ₪750» / «ש"ח 750» (היה: אין סכום ⇒ מוצג כמלוא החוב)
     # מנהל 532 (SS): גם «$750» / «€750» — מטבע-רישא זר נבדק מול מטבע החוב ב-extract_paid_amount (_cur_at)
     # מבקר 342 DDD: גם קוד-מטבע לפני הסכום — «שילמתי USD 300» (היה: אין סכום ⇒ מלוא החוב); זר מסונן ב-_cur_at
@@ -3801,7 +3831,7 @@ _PAID_AMOUNT_RX = _c(
 # מנהל 930: גם «I paid off 300» («off» בין הפועל לסכום) — היה: אין סכום ⇒ מלוא החוב.
 _PAID_AMOUNT_EN_RX = _c(
     r"\b(?:paid|payed|transferred|wired|deposited|sent|made)\s+(?:(?:you|u|it|over|off|already|just|only|about|around|like|today|"
-    r"yesterday|this\s+morning|earlier|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
+    r"yesterday|this\s+morning|earlier|" + _EN_PAID_QUAL_954 + r"|a\s+deposit\s+of|a\s+payment\s+of|an?\s+(?:partial\s+)?(?:amount|sum)\s+of)\s+)*"
     r"(?:(?:via|by|with|through)\s+(?:bit|paybox|bank\s+transfer|transfer|credit\s+card|card|cash|check|cheque)\s+)?"
     # מבקר 340 XX: «I paid €750» — €-רישא (היה: אין סכום ⇒ מלוא החוב); מטבע זר מסונן ב-_cur_at
     # מבקר 341 BBB: גם קוד-מטבע לפני הסכום — «I paid EUR 750» / «USD 300» (היה: אין סכום ⇒ מלוא החוב)
@@ -4495,6 +4525,24 @@ _CNT_ORD_EN_LAST_858_RX = _ci(r"\b(?:first|second|third|fourth|1st|2nd|3rd|4th)\
                               r"(?:payment|installment|instalment)\b", re.I)
 
 
+# מנהל 956 (מבקר 777 RRRRRRRRRRRRRRRRRRRR): «שילמתי עד עכשיו 3 תשלומים» / «שילמתי כבר 2 תשלומים» נקראו כטענת תשלום מלאה
+# («טוען/ת ששילם/ה 1,200 ₪» + «עצרנו את התזכורות»), ו-«I made 3 payments so far» / «I've made 2 payments» לא זוהו.
+# מספר לא-מיודע של תשלומים צמוד לסמן התקדמות («עד עכשיו / עד היום / עד כה / כבר / בינתיים», «so far / already»)
+# או אחרי «made» ⇒ ספירת תשלומים, חלקי. במכוון לא: «שילמתי 2 תשלומים» בלי סמן (856), «ב-2 תשלומים» (אופן תשלום),
+# «את 3 התשלומים» (858 — כולם), ו-N תשלומים של סכום ש-N פעמים הוא מכסה את החוב («כבר 2 תשלומים של 600»).
+_CNT_PROG_HE_956 = r"(?:עד\s+(?:עכשיו|היומ|כה)|כבר|בינתיימ)"
+_CNT_SOFAR_956_RX = _ci(
+    r"(?<![\w])" + _CNT_PROG_HE_956 + r"\s+(?:רק\s+)?" + _CNT_856.replace("(", "(?P<h1>", 1) + r"(?![\d.,]*\d)\s+תשלומימ(?![\w])"
+    r"|(?<![\w.,₪$€])(?<!ב)(?<!ב-)" + _CNT_856.replace("(", "(?P<h2>", 1) + r"(?![\d.,]*\d)\s+תשלומימ\s+" + _CNT_PROG_HE_956 + r"(?![\w])"
+    r"|\bmade\s+(?:(?:already|only|just)\s+)?" + _CNT_856.replace("(", "(?P<e1>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\b"
+    r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:you|u)\s+)?(?:(?:only|just)\s+)?" + _CNT_856.replace("(", "(?P<e2>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\s+(?:so\s+far|already|until\s+now|to\s+date)\b"
+    r"|\balready\s+(?:paid|payed|sent|transferred)\s+(?:(?:you|u)\s+)?" + _CNT_856.replace("(", "(?P<e3>", 1)
+    + r"(?![\d.,]*\d)\s+(?:payments|installments|instalments)\b", re.I)
+_CNT_EACH_956_RX = _ci(r"\s+(?:של|בסכ\s+של|of)\s+(?:[₪$€]\s*)?(?P<x>\d[\d,]*(?:\.\d+)?)", re.I)
+
+
 def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str]:
     """(סוג, ההודעה עם הספירה ממוסכת, ציטוט). סוג: 'some' = חלק מהתשלומים, 'all' = N מתוך N, '' = אין ספירה."""
     n = t.translate(_FINALS)
@@ -4525,6 +4573,18 @@ def _installment_count_856(t: str, total_agorot: int = 0) -> tuple[str, str, str
         masked, quote = cut(m)
         # «את 2 התשלומים הראשונים» — רק חלק מהתשלומים
         return ("some" if re.match(r"\s+הראשונימ(?![\w])", n[m.end():]) else "all"), masked, quote
+    # מנהל 956: «עד עכשיו / כבר N תשלומים», «made N payments (so far)» — ספירה, לא תשלום מלא
+    m = _CNT_SOFAR_956_RX.search(n)
+    if m and 2 <= num(next(g for g in m.group("h1", "h2", "e1", "e2", "e3") if g)) <= 36:
+        k = num(next(g for g in m.group("h1", "h2", "e1", "e2", "e3") if g))
+        each = _CNT_EACH_956_RX.match(n, m.end())
+        try:
+            covers = bool(each and total_agorot and k * float(each.group("x").replace(",", "")) * 100 >= total_agorot)
+        except ValueError:
+            covers = False
+        if not covers:
+            masked, quote = cut(m)
+            return "some", masked, quote
     if _CNT_ORD_EN_LAST_858_RX.search(n):
         return "", t, ""
     m = _CNT_ORD_856_RX.search(n) or _CNT_ONE_856_RX.search(n)
@@ -5543,6 +5603,9 @@ _REM_CANON_HE_708_RX = _c(
     r"(?<![\w.,:/])(?:רק\s+)?(?:(?:את\s+)?ה-?\s*)?" + _REM_N_708
     + r"\s+(?:(?:עוד|עדיינ)\s+)?(?:נשאר\w*|נותר\w*|בחוב|לא\s+שולמ\w*|לא(?=\s*(?:$|[,.!;])))(?![\w])" + _REM_NOT_MINE_708)
 _REM_CANON_EN_708_RX = _c(r"\b(?:all\s+but|everything\s+(?:but|except))\s+" + _REM_N_EN_708)
+# מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO): המקבילה העברית — «(את) הכל / הכול / כמעט הכל חוץ מ-200 / מלבד 200 / פרט ל-200».
+_REM_CANON_HE_ALL_BUT_953_RX = _c(
+    r"(?<![\w])(?:את\s+)?(?:כמעט\s+)?ה?כו?ל\s+(?:חוצ\s+מ|מלבד|פרט\s+ל)\s*-?\s*" + _REM_N_708 + r"(?![\d])")
 # צורה מיודעת («ה-300 האחרונים», «the last 300») — יתרה רק כשאין בפסוקית שלה פועל-תשלום בעבר:
 # «I paid the remaining 300» = שילם 300, לא נשארו 300.
 _REM_CANON_DEF_HE_708_RX = _c(
@@ -5559,6 +5622,7 @@ def _rem_canon_708(t: str) -> str:
     t = _REM_CANON_DEF_HE_708_RX.sub(lambda m: _def(m, f"נשאר עוד {m['n']}"), t)
     t = _REM_CANON_DEF_EN_708_RX.sub(lambda m: _def(m, f"{m['n']} remaining"), t)
     t = _REM_CANON_HE_708_RX.sub(lambda m: f"נשאר עוד {m['n']}", t)
+    t = _REM_CANON_HE_ALL_BUT_953_RX.sub(lambda m: f", נשאר עוד {m['n']}", t)   # מנהל 953: «הכל חוץ מ-200»
     return _REM_CANON_EN_708_RX.sub(lambda m: f", {m['n']} remaining", t)   # «all but 300» ⇒ פסוקית-יתרה נפרדת
 
 
@@ -6146,7 +6210,7 @@ _EN_PAY_NOW_766 = re.compile(
     r"(?<!\bif\si\s)(?<!\bif\swe\s)(?<!\bif\si\scan\s)(?<!\bto\s)"
     r"\b(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|wir(?:e|ing)|settl(?:e|ing)|sort(?:ing)?|do(?:ing)?)\s+"
     r"(?:(?:it|you|this|that|the\s+(?:money|payment|rest|invoice|bill|balance|transfer))\s+)?(?:out\s+)?"
-    r"(?:(?:right\s+|just\s+)?now|right\s+away|straight\s*away|immediately"
+    r"(?:(?:right\s+|just\s+)?now|right\s+away|straight\s*away|immediately|as\s+we\s+speak|(?:at\s+)?this\s+very\s+(?:minute|second|moment|instant)"
     r"|(?:in|within)\s+(?:a|one|an|the|\d{1,2}|two|three|five|ten|a\s+few|a\s+couple\s+of|half\s+an)\s+"
     r"(?:(?:next\s+)?(?:sec(?:ond)?s?|min(?:ute)?s?|hours?)))\b"
     r"(?!\s+(?:and|but|or)\b)")
@@ -9519,6 +9583,8 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _balance_claim_gate_953(text, ctx, d)
+    d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
     return _bot_question_gate(text, ctx, d)
@@ -10787,14 +10853,25 @@ def _check_voided_867(t: str) -> re.Match[str] | None:
     return None
 
 
+# מנהל 954: «שילמתי בצ'ק 600 אבל הוא חזר» — מאז 954 הסכום שאחרי «בצ'ק» מחולץ ⇒ ההחלטה מגיעה לכאן עם תג partial /
+# overpaid_claim, והשער (שמדלג על כל החלטה מתויגת — חלוקות שכבר סומנו חלקית) היה מפספס אותה ⇒ «שילם/ה חלק (600 ₪)» על
+# צ'ק שחזר. תג-סכום יחיד שנובע מ«פועל תשלום + בצ'ק + סכום» אינו חלוקה ⇒ השער חל כמו לפני 954.
+_CHK_AMOUNT_954_RX = _c(
+    r"(?<![\w])(?:שילמ\w*|שלמת\w*|העבר\w*|הפקד\w*|שלחת\w*|נתתי|מסרתי)\s+(?:[^\s\d.,!?]+\s+){0,3}?"
+    r"ב-?\s?ה?(?:צ['׳’]?ק|שיק|המחאה)\s+(?:₪\s*)?(?:\d|(?:" + _HE_NUMTOK + r")(?![\w]))")
+
+
 def _check_voided_gate_867(text: str, ctx: Context, d: Decision) -> Decision:
-    if d.intent is not Intent.PAID_CLAIM or d.secondary or d.tags or d.stop is not Stop.PAUSE \
-            or ctx.state == State.OPTED_OUT:
+    if d.intent is not Intent.PAID_CLAIM or d.secondary or d.stop is not Stop.PAUSE or ctx.state == State.OPTED_OUT:
         return d
     t = normalize(text or "")
+    if d.tags and (d.tags not in (("partial",), ("overpaid_claim",))
+                   or not _CHK_AMOUNT_954_RX.search(t.translate(_FINALS))):
+        return d
     m = _check_voided_867(t)
     if not m or _PAID_AGAIN_AFTER_848_RX.search(t, m.end()):
         return d            # «…ביטלתי אותו והעברתי בביט» — שילם שוב; טענת תשלום רגילה
+    d = replace(d, tags=(), paid_agorot=None)     # מנהל 954: סכום של צ'ק שחזר אינו «שולם חלק»
     who = summary_name(ctx.customer_name)
     when = extract_date_ctx(t, ctx)[0] if _PDC_DUE_866_RX.search(t) else None
     if when is not None and not 0 < (when - ctx.today).days <= _PDC_ROLLOVER_DAYS_866:
@@ -10860,6 +10937,99 @@ def _checks_given_gate_867(text: str, ctx: Context, d: Decision) -> Decision:
         owner_actions=("לבדוק שהצ'קים אכן אצלכם, כמה הם ומה המועדים שעליהם",
                        "לסמן «שולם» בחשבונית ירוקה רק אחרי שהצ'קים נפרעו",
                        "אין צ'קים אצלכם? לחזור ללקוח/ה אישית ולחדש את התזכורות"))
+
+
+# מנהל 953 (מבקר 774 · OOOOOOOOOOOOOOOOOOOO 🟡): טענת יתרה **בלי פועל תשלום**, כשהיא כל ההודעה — «נשארו לי 200 לשלם»,
+# «נשאר רק 200», «אני חייבת רק 200», «I owe only 200 now», «only 200 left to pay» — הייתה «הודעה שלא זיהיתי». הלקוח/ה
+# אומר/ת שהיתרה קטנה מהרשום: או ששולם חלק, או שהסכום שנוי במחלוקת — לא מנחשים איזה מהשניים. כרטיס לבעל העסק עם שני
+# הסכומים, השהיה כמו טענת תשלום, **בלי מענה אוטומטי** ובלי paid_agorot. רק כשההודעה כולה היא הטענה (fullmatch), הסכום
+# קטן מהחוב, ואין אחריה כיס / נושה אחר («נשארו לי 200» בלי «לשלם» = הכסף שלי ⇒ לא נוגעים).
+BALANCE_CLAIM_TAG = "balance_claim"
+_BC_N_953 = r"(?:₪\s*)?(?P<n>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<f>\d{1,2}))?(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils|shekels?))?"
+_BC_953_RX = _c(
+    r"(?:(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:לי\s+|לנו\s+)(?:רק\s+|עוד\s+)*" + _BC_N_953 + r"\s+(?:לשלמ|לתשלומ)"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+(?:רק\s+|עוד\s+)+" + _BC_N_953.replace("<n>", "<n2>").replace("<f>", "<f2>")
+    + r"(?:\s+(?:לשלמ|לתשלומ|בלבד))?"
+    r"|(?:נשאר\w{0,2}|נותר\w{0,2})\s+" + _BC_N_953.replace("<n>", "<n3>").replace("<f>", "<f3>") + r"\s+(?:לשלמ|לתשלומ)"
+    r"|(?:אני\s+|אנחנו\s+)?(?:חייב|חייבת|חייבימ)\s+(?:לכמ\s+|לכ\s+|לך\s+)?(?:רק\s+|עוד\s+)+"
+    + _BC_N_953.replace("<n>", "<n4>").replace("<f>", "<f4>") + r"(?:\s+בלבד)?"
+    r"|(?:i|we)\s+(?:(?:now|still|only|just)\s+)+owe\s+(?:you\s+|u\s+)?(?:(?:only|just|another)\s+)?"
+    + _BC_N_953.replace("<n>", "<n5>").replace("<f>", "<f5>") + r"(?:\s+(?:now|more))?"
+    r"|(?:i|we)\s+owe\s+(?:you\s+|u\s+)?(?:only|just)\s+" + _BC_N_953.replace("<n>", "<n6>").replace("<f>", "<f6>")
+    + r"(?:\s+(?:now|more))?"
+    r"|(?:there(?:'s|\s+is|\s+are)\s+)?(?:only\s+|just\s+)?" + _BC_N_953.replace("<n>", "<n7>").replace("<f>", "<f7>")
+    + r"\s+(?:(?:left|more|remaining)\s+to\s+(?:pay|go)|to\s+go|still\s+(?:owed|due|unpaid|outstanding)))")
+
+
+def _balance_claim_gate_953(text: str, ctx: Context, d: Decision) -> Decision:
+    if (d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
+            or getattr(ctx, "mixed_currency", False)):
+        return d
+    t = normalize(text or "").translate(_FINALS).strip(" \t\n,.;:!-־")
+    m = _BC_953_RX.fullmatch(t) if t and "?" not in t else None
+    if not m:
+        return d
+    g = m.groupdict()
+    whole = next(v for k, v in g.items() if k.startswith("n") and v)
+    frac = next((v for k, v in g.items() if k.startswith("f") and v), None) or "0"
+    rem = int(whole.replace(",", "")) * 100 + int(frac.ljust(2, "0"))
+    if not 1000 <= rem < ctx.total_agorot:   # פחות מ-10 ⇒ כנראה לא סכום («נשארו רק 2»)
+        return d
+    base = respond("שילמתי", ctx)             # ההשהיה והמצב של טענת תשלום (כמו 866 / 867)
+    if base.intent is not Intent.PAID_CLAIM or base.secondary or base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    total = fmt_amount(ctx.total_agorot, ctx.currency)
+    return replace(
+        base, reply=None, auto_send=False, paid_agorot=None,
+        escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + ("partial", BALANCE_CLAIM_TAG),
+        owner_summary=(f"{who} כתב/ה שנשארו רק {fmt_amount(rem, ctx.currency)} לתשלום, מתוך {total} הרשומים — כלומר "
+                       f"לדבריו/ה שולמו כ-{fmt_amount(ctx.total_agorot - rem, ctx.currency)}, או שהסכום שנוי במחלוקת "
+                       f"(לא נכתב ששולם). לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק מול הרישומים אם התקבל תשלום חלקי, ולעדכן את היתרה",
+                       "לא התקבל תשלום? לברר עם הלקוח/ה על מה מבוססת היתרה שציין/ה, ולחדש את התזכורות"))
+
+
+# מנהל 955 (מבקר 776 · QQQQQQQQQQQQQQQQQQQQ 🟡): «נשארו 2 תשלומים» / «נשארו לי עוד 2 תשלומים» / «only 2 payments left» /
+# «I have 2 installments left» — דיווח על הסדר **קיים** (בלי «שילמתי») נקרא כבקשת פריסה: הלקוח/ה קיבל/ה «בשמחה. הצעה
+# לפריסת 1,200 ₪…» על כל החוב, ובעל העסק «ביקש/ה פריסה ל-2 תשלומים». עכשיו, כמו 953: כשההודעה כולה היא ההצהרה (אותו
+# זיהוי של 916, ומלבדו רק מילות מילוי) ⇒ לא מוצעת פריסה, **בלי מענה אוטומטי**, השהיה כמו טענת תשלום, וכרטיס 🔢
+# `installments_left_claim` שמצטט את הניסוח. שאלה («נשארו 2 תשלומים?»), בקשה («אפשר לפרוס…», «I can do 200 a month»),
+# וכל מילה נוספת שאינה מילוי ⇒ ללא שינוי.
+_INST_FILL_955_RX = _c(
+    r"(?<![\w'])(?:לי|לנו|עוד|רק|עדיינ|בלבד|לסיומ|לסיימ|עד\s+הסופ|סכ\s*הכל|בסכ\s*הכל|כרגע|עכשיו"
+    r"|only|just|i|we|have|i've|we've|got|still|there|are|is|'s|more|left|remaining|to\s+go|to\s+finish|now|in\s+total|until\s+the\s+end)(?![\w'])")
+
+
+def _installments_left_gate_955(text: str, ctx: Context, d: Decision) -> Decision:
+    if (d.intent is not Intent.PLAN_REQUEST or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT
+            or d.stop is Stop.PERMANENT):
+        return d
+    t = normalize(text or "").translate(_FINALS).strip(" \t\n,.;:!-־")
+    if not t or "?" in t:
+        return d
+    m = _INST_LEFT_916_RX.search(_declared_only_911(t))
+    quote = installments_remaining_quote_920(normalize(text or ""))
+    if not m or not quote or m.group(0) not in t:
+        return d
+    rest = t.replace(m.group(0), " ", 1)
+    if _INST_FILL_955_RX.sub(" ", rest).strip(" \t\n,.;:!-־"):
+        return d
+    base = respond("שילמתי", ctx)             # ההשהיה והמצב של טענת תשלום (כמו 953)
+    if base.intent is not Intent.PAID_CLAIM or base.secondary or base.tags or base.stop is not Stop.PAUSE:
+        return d
+    who = summary_name(ctx.customer_name)
+    return replace(
+        base, reply=None, auto_send=False, paid_agorot=None, plan=None,
+        escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + ("partial", INSTALLMENTS_LEFT_TAG),
+        owner_summary=(f"🔢 {who} כתב/ה «{quote}» — דיווח על תשלומים שנותרו, לא בקשת פריסה, ולא הוצעה פריסה. זו ספירת "
+                       f"תשלומים, לא סכום: לדבריו/ה יש כבר הסדר וחלק ממנו שולם (לא נכתב ששולם). "
+                       + ("" if (ctx.plan_approved and ctx.offered_plan) else "לא רשום הסדר תשלומים במערכת — לבדוק מה סוכם. ")
+                       + f"לא נשלח מענה אוטומטי; התזכורות הושהו עד שתבדקו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק מה סוכם עם הלקוח/ה ומה התקבל בפועל, ולעדכן את היתרה",
+                       "אין הסדר ולא התקבל תשלום? לחזור ללקוח/ה אישית ולחדש את התזכורות"))
 
 
 def _note_before_quote_848(summary: str, note: str) -> str:
@@ -11582,7 +11752,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         # מנהל 902 (שארית 901 (ג)): «שילמתי רוב החוב» / «שילמתי את הרוב» / «I paid the majority» / «שילמתי אבל לא לגמרי» /
         # «…לא ממש הכול» ⇒ נרשם 1,200 מלא. «רוב» כמושא של פועל התשלום (`_MOST_HE_902`) ו-«the majority / the bulk» =
         # הסתייגות. «רוב הלקוחות שלי שילמו, שילמתי הכול» (רוב שאינו מושא התשלום) לא נתפס.
-        hedged = _s(r"(?<![\w])(?:מלבד|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|" + _NOT_ALL_HE_901 + "|" + _MOST_HE_902
+        hedged = _s(r"(?<![\w])(?:מלבד|פרט\s+ל|חוצ מ|חוצ\s|פחות|כמעט|בערכ|בלי ה|לא כולל)|" + _NOT_ALL_HE_901 + "|" + _MOST_HE_902
                     + r"|\b(?:the\s+)?(?:majority|bulk)(?:\s+of\s+(?:it|what|the\s+(?:amount|bill|debt|invoice|balance|sum|money)))?(?![\w])(?!\s+of\b)"
                     + r"|\b(?:except|" + _BUT_EXCEPT_897 + r"|minus|less|"
                     r"almost|nearly|apart\s+from|other\s+than|most\s+of\s+(?:it|what|the\s+(?:amount|bill|debt|invoice|balance|sum|money))|"
