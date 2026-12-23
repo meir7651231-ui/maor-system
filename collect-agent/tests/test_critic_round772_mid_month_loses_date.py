@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMMM: «אשלם באמצע החודש» ⇒ בלי תאריך")
 @pytest.mark.parametrize("text", MID)
 def test_mid_month_has_date(text):
     d = _d(text)

@@ -6265,6 +6265,10 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
             y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
             return date(y, mo, min(int(m.group(1)), calendar.monthrange(y, mo)[1])), False
         return _month_day(today, int(m.group(1))), False
+    # מבקר 772: «mid-month», «in the middle of the month», «mid next month» ⇒ ה-15
+    mm = re.search(r"\b(?:mid[\s-]*(?:(?:the|this)[\s-]+)?(?:(next)[\s-]+)?month|(?:the\s+)?middle\s+of\s+(?:(?:the|this)\s+)?(?:(next)\s+)?month)\b", t)
+    if mm:
+        return _mid_month_772(today, bool(mm.group(1) or mm.group(2))), False
     # מבקר 759: גם בלי «the» — «end of month», «by month end», «at month's end», «month-end»
     if re.search(r"\b(?:by\s+|at\s+|before\s+|until\s+|till\s+|on\s+)?(?:the\s+)?(?:end\s+of\s+(?:(?:the|this)\s+)?month"
                  r"|(?:this\s+)?month[\s'\"’-]*s?[\s-]*end|eom|last\s+(?:business\s+|working\s+)?day\s+of\s+(?:the|this)\s+month)\b"
@@ -6842,6 +6846,10 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     if _s(r"(?:בסופ|עד סופ|סופ) (?:ה)?חודש (?:ה)?הבא", t):
         y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
         return date(y, mo, calendar.monthrange(y, mo)[1]), False
+    # מבקר 772: «אשלם באמצע החודש» ⇒ ה-15 (עבר / פחות מיומיים ⇒ ה-15 בחודש הבא); «באמצע החודש הבא» ⇒ 15 בחודש הבא
+    mm = _s(r"(?<![\w])(?:ב|עד\s+|לקראת\s+|ב?סביבות\s+)?אמצע\s+(?:ה)?חודש(?:\s+(?:ה)?(הבא|הקרוב|הזה|הנוכחי))?(?![\w])", t)
+    if mm:
+        return _mid_month_772(today, mm.group(1) == "הבא"), False
     if _s(r"(?:בתחילת|עד תחילת|בראשית) (?:ה)?חודש (?:ה)?(?:הבא|הקרוב)?|בחודש הבא|חודש הבא", t):
         y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
         return date(y, mo, 10 if "חודש הבא" in t and "תחילת" not in t else 1), False
@@ -7337,6 +7345,14 @@ def _far_anchor_guard_604(t: str, ctx: Context) -> tuple[date | None, bool]:
     if d2 is not None and d2 >= d:
         return d2, False
     return None, True
+
+
+def _mid_month_772(today: date, next_month: bool) -> date:
+    """מבקר 772: אמצע החודש = ה-15. החודש הנוכחי כשה-15 עוד לפחות יומיים קדימה; אחרת (או «הבא») — ה-15 בחודש הבא."""
+    if not next_month and (date(today.year, today.month, 15) - today).days >= 2:
+        return date(today.year, today.month, 15)
+    y, mo = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    return date(y, mo, 15)
 
 
 def _numeric_day_in_money_month_889(t: str, today: date, d: date) -> date | None:
