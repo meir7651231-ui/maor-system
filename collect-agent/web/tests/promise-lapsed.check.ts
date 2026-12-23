@@ -72,8 +72,28 @@ test('/ui מקבל את אותן תבניות (sync-ui-notices ⇒ NT.lapsed) ו
 test('מקור: התור והתצוגה המקדימה ב-/app/ מציגים מאותה ספרייה — בלי נוסח שני', () => {
   const dash = src('../src/pages/Dashboard.tsx'), mp = src('../src/components/MessagePreview.tsx');
   assert.match(dash, /data-testid="queue-promise-lapsed"/);
-  assert.match(dash, /lapsedChip\(pendingOf\(i\.id\)\?\.promiseLapsed, pendingOf\(i\.id\)\?\.promiseSaid\)/);
+  assert.match(dash, /lapsedChip\(pendingOf\(i\.id\)\?\.promiseLapsed, pendingOf\(i\.id\)\?\.promiseSaid, pendingOf\(i\.id\)\?\.promiseAmount\)/);
   assert.match(mp, /data-testid="mp-promise-lapsed"/);
-  assert.match(mp, /lapsedNote\(pending\?\.promiseLapsed, step, pending\?\.promiseSaid\)/);
+  assert.match(mp, /lapsedNote\(pending\?\.promiseLapsed, step, pending\?\.promiseSaid, pending\?\.promiseAmount\)/);
   for (const s of [dash, mp]) assert.doesNotMatch(s, /עבר בלי תשלום/, 'הנוסח רק ב-promiseLapsed.ts');
+});
+
+// גבי עיצוב 23.12 (מבקר 760 בצד הבעלים): הבטחה על חלק מהחוב ⇒ הסכום בצ׳יפ ובהערה; בלי סכום ⇒ ביט-זהה
+test('760: promise_amount_text ⇒ «הבטיח/ה לשלם 500 ₪» + «בלי שהסכום שולם במלואו»; בלי ⇒ ללא שינוי; /ui מוזרק', async () => {
+  const { lapsedChip, lapsedNote, withAmount, LAPSED_AMT } = await import('../src/lib/promiseLapsed.ts');
+  assert.equal(lapsedChip('2026-11-13', '2026-11-12', '500 ₪'), '💔 הבטיח/ה לשלם 500\u00a0₪ עד 12.11 — עבר בלי שהסכום שולם במלואו');
+  assert.equal(lapsedChip('2026-11-13', null, '500 ₪'), '💔 הבטיח/ה לשלם 500\u00a0₪ — ההשהיה נגמרה ב-13.11 בלי שהסכום שולם במלואו');
+  assert.equal(lapsedChip('2026-11-13', '2026-11-12'), lapsedChip('2026-11-13', '2026-11-12', ''));
+  assert.doesNotMatch(lapsedChip('2026-11-13', '2026-11-12')!, /במלואו/);
+  for (const step of ['friendly', 'final']) for (const said of ['2026-11-12', null]) {
+    const n = lapsedNote('2026-11-13', step, said, '500 ₪')!;
+    assert.match(n, /הבטיח\/ה לשלם 500\u00a0₪/); assert.match(n, /בלי שהסכום שולם במלואו/); assert.doesNotMatch(n, /בלי תשלום/);
+  }
+  assert.equal(lapsedChip(null, '2026-11-12', '500 ₪'), null, 'בלי הבטחה שפגה ⇒ אין סימון');
+  assert.equal(withAmount('x', '  '), 'x');
+  const { noticesData } = await import('../scripts/sync-ui-notices.ts');
+  assert.deepEqual(noticesData().lapsedAmt, LAPSED_AMT);
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.match(ui, /a=String\(r\.promise_amount_text\|\|""\)\.trim\(\)\.replace\(/);
+  assert.match(ui, /NT\.lapsedAmt\.reduce/);
 });
