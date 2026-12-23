@@ -161,14 +161,18 @@ export interface PendingRef { reminderId: number; block: string | null; count?: 
   /** גבי עיצוב 22.12 (741/743): התאריך שהלקוח/ה נקב/ה בהבטחה (ISO) — רק כשנאמר */
   promiseSaid?: string;
   /** גבי עיצוב 23.12 (מבקר 760): הסכום החלקי שהובטח, מפורמט («500 ₪») — רק בהבטחה על חלק מהחוב */
-  promiseAmount?: string }
+  promiseAmount?: string;
+  /** גבי עיצוב 23.12 (משפט §6): יום הטענה «שילמתי לחשבון שגוי» לפני התזכורת הזו (ISO) */
+  wrongAccount?: string }
 export interface PendingRow { id: number; invoice_id: number; invoice_ids?: number[]; block_reason: string | null; invoice_count?: number; total_text?: string;
   /** גבייה עיצוב (מבקר 333): תאריך הבטחת תשלום שעבר בלי תשלום (ISO). רק כשנכון; חסר בשרת ישן. */
   promise_lapsed?: string;
   /** גבי עיצוב 22.12 (מבקר 741/743): התאריך שהלקוח/ה נקב/ה (ISO). רק כשנאמר; חסר בשרת ישן. */
   promise_said?: string;
   /** גבי עיצוב 23.12 (מבקר 760): הסכום החלקי שהובטח, מפורמט. רק בהבטחה חלקית; חסר בשרת ישן. */
-  promise_amount_text?: string }
+  promise_amount_text?: string;
+  /** גבי עיצוב 23.12 (משפט 23.12 §6): «שילמתי לחשבון שגוי» לפני התזכורת הזו — יום הטענה (ISO). רק כשנכון. */
+  wrong_account_claim?: string }
 export interface Plan { id: number; customer_id: number; invoice_id: number; status: string; installments: { n: number; due: string; amount_agorot: number }[]; amount_check?: AmountCheck[]; progress?: PlanProgress | null; currency?: string; offer_queued?: boolean; queued_reason?: string; queued_since?: string | null; queued_days_left?: number | null; /** מנהל 599: installments פגום ב-DB ⇒ installments=[] ו-progress=null (השורה לא מוצגת בלוח). חסר בשרת ישן. */ corrupt?: boolean; /** מנהל 686: «הוחמץ» והתזכורות לא חזרו (opted_out / exhausted / promise / paused). חסר ⇒ חזרו. */ reminders_held?: string;
   /** מנהל 628 (מבקר 408 · AAAAAA): הצעה (proposed) ללקוח מסומן ר-6 — תיאור הסימון; השרת דוחה את האישור. חסר בשרת ישן. */
   owner_hold?: string }
@@ -384,7 +388,8 @@ export function fromDashboard(d: Dashboard, pending: PendingRow[]) {
     ...((p.invoice_count ?? 1) > 1 ? { count: p.invoice_count, totalText: p.total_text } : {}),
     ...((p.invoice_ids?.length ?? 0) > 1 ? { ids: p.invoice_ids!.map(String) } : {}),
     ...(p.promise_lapsed ? { promiseLapsed: p.promise_lapsed } : {}), ...(p.promise_said ? { promiseSaid: p.promise_said } : {}),
-    ...(p.promise_amount_text ? { promiseAmount: p.promise_amount_text } : {}) });
+    ...(p.promise_amount_text ? { promiseAmount: p.promise_amount_text } : {}),
+    ...(p.wrong_account_claim ? { wrongAccount: p.wrong_account_claim } : {}) });
   // הפעלה 136: שאר החשבוניות של תזכורת מאוחדת (לא העוגן) ⇒ מזהה חשבונית העוגן, כדי לסמן אותן «בתזכורת מאוחדת»
   const mergedBy = new Map<string, string>();
   for (const p of pending) for (const iid of p.invoice_ids ?? []) if (iid !== p.invoice_id) mergedBy.set(String(iid), String(p.invoice_id));

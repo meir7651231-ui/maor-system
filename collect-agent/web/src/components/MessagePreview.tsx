@@ -10,6 +10,7 @@ import { fmtWhen, fmtWhenIL, mockAmountCheck, nextAllowed } from '../lib/policy.
 import { daysOverdue, fmtMoney, fmtPhone } from '../lib/format.ts';
 import { Button, LateBadge } from './ui.tsx';
 import { lapsedNote } from '../lib/promiseLapsed.ts';
+import { wrongAccountNote } from '../lib/wrongAccount.ts';
 
 /** תצוגה מקדימה של התזכורת בדיוק כפי שתישלח — SMS ומייל — עם "אשר ושלח". */
 export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice: Invoice; onClose: () => void; now?: Date }) {
@@ -131,6 +132,8 @@ export function MessagePreview({ invoice, onClose, now = new Date() }: { invoice
           <b>⚠️ לבדוק לפני אישור.</b> {sharedWarn}</div>}
         {live && lapsedNote(pending?.promiseLapsed, step, pending?.promiseSaid, pending?.promiseAmount) && <div role="status" data-testid="mp-promise-lapsed" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
           {lapsedNote(pending?.promiseLapsed, step, pending?.promiseSaid, pending?.promiseAmount)}</div>}
+        {live && wrongAccountNote(pending?.wrongAccount) && <div role="status" data-testid="mp-wrong-account" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
+          {wrongAccountNote(pending?.wrongAccount)}</div>}
         {live && pv?.name_omitted && <div role="status" data-testid="mp-name-omitted" className="mx-5 mt-4 rounded-xl bg-ink-50 ring-1 ring-inset ring-ink-200 text-ink-900 px-4 py-3 text-sm">
           <b>שם הלקוח הושמט מהפנייה.</b> השם נתפס במסנן הניסוח, ולכן ההודעה נפתחת ב«שלום,». אפשר לתקן את השם במקור.</div>}
         {corrupt && <div role="alert" data-testid="mp-corrupt" className="mx-5 mt-4 rounded-xl bg-amber-50 ring-1 ring-inset ring-amber-200 text-amber-900 px-4 py-3 text-sm">
