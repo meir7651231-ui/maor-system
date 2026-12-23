@@ -46,7 +46,7 @@ def test_not_a_complaint_about_us(text):
 
 @pytest.mark.parametrize("text,intent,stop", [
     ("אל תציקו לי אני אשלם", Intent.PROMISE, Stop.PAUSE),
-    ("אל תטרידו אותי, שילמתי כבר", Intent.PAID_CLAIM, Stop.PAUSE),
+    ("אל תטרידו אותי, שילמתי כבר", Intent.OPT_OUT, Stop.PERMANENT),   # תצפית 806 (ד): הסרה + טענת תשלום
     ("אל תטרידו אותי", Intent.OPT_OUT, Stop.PERMANENT),
     ("אל תטרידו אותי יותר", Intent.OPT_OUT, Stop.PERMANENT),
     ("תפסיקו להטריד אותי", Intent.OPT_OUT, Stop.PERMANENT),

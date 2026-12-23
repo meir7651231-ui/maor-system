@@ -2010,7 +2010,11 @@ _extend(Intent.CALLBACK,
         r"(?:תתקשרו|תתקשר|תתקשרי|התקשרו|חייגו|תחייגו|תצלצלו)\s+(?:אליי\s+|אלי\s+)?(?:ל|אל\s+)(?:ה)?(?:מספר|טלפונ|נייד|פלאפונ)",
         r"\bgive\s+(?:me|us)\s+a\s+(?:call|ring)\b",
         r"\b(?:talk|discuss|go\s+over)\s+(?:this|it)\s+(?:over\s+)?(?:by|on|over\s+the)\s+(?:phone|telephone)\b",
-        r"\b(?:rather|prefer\s+to)\s+(?:talk|speak)\s+(?:by|on|over\s+the)\s+phone\b")
+        r"\b(?:rather|prefer\s+to)\s+(?:talk|speak)\s+(?:by|on|over\s+the)\s+phone\b",
+        # תצפית 804 (ב) · גבי backend 23.12: «למה לא התקשרתם / חזרתם אליי» ⇒ היה «לא ברור», בעוד «why didn't you call me»
+        # כבר callback. הלקוח מצפה לשיחה ⇒ אותו דין. גוף שלישי («למה לא התקשרתם לאמא שלי») ⇒ ללא שינוי.
+        r"(?<![\w])(?:למה|מדוע|איכ\s+זה\s+ש)\s+(?:עדיינ\s+)?(?:לא\s+(?:התקשרתמ|חזרתמ|התקשרת|חזרת|צלצלתמ)"
+        r"|אפ\s+אחד\s+(?:עוד\s+|עדיינ\s+)?לא\s+(?:התקשר|חזר|צלצל))\s+(?:אליי|אלי|אלינו)(?![\w])")
 # q12-13: «את החשבונית שלחתם לכתובת הישנה שלי, אפשר לשלוח שוב?» = שליחה חוזרת, לא מחלוקת
 _extend(Intent.COPY_REQUEST,
         r"חשבונית\W+(?:\w+\W+){0,8}?(?:לשלוח|תשלחו|שלחו|תשלח|תשלחי)\s+(?:אותה\s+|לי\s+|את זה\s+)?(?:שוב|מחדש|עוד פעמ)")
@@ -2966,6 +2970,11 @@ _extend(Intent.OPT_OUT,
         r"^\W*" + _ANCHOR_LEAD + _HE_POLITE_LEAD + r"לא\s+ל(?:הטריד|הציק|נדנד)(?:\s+" + _HE_HARASS_OBJ + r")?"
         r"(?:[\s,]+(?:יותר|שוב|עוד|כבר|בכלל|בבקשה|תודה|תודה\s+רבה))*\W*$",
         r"(?<![\w])אל\s+" + _HE_HARASS_VERB + r"(?:\s+" + _HE_HARASS_OBJ + r")?\s+(?:יותר|שוב|אפ\s+פעמ|בכלל|לעולמ)(?![\w])",
+        # תצפית 806 (ד) · גבי backend 23.12: «אל תטרידו אותי, שילמתי כבר» ⇒ היה רק טענת תשלום — בקשת ההסרה לא נרשמה,
+        # והתזכורות היו חוזרות אחרי הבדיקה. הבקשה כפסוקית שלמה בראש ההודעה + «שילמתי» ⇒ הסרה + טענת תשלום, בדיוק כמו
+        # «הסר אותי, שילמתי כבר». «אל תציקו לי אני אשלם» (הבטחה) ו«… בעבודה» (חלון) ⇒ ללא שינוי.
+        r"^\W*" + _ANCHOR_LEAD + _HE_POLITE_LEAD + r"אל\s+" + _HE_HARASS_VERB + r"(?:\s+" + _HE_HARASS_OBJ + r")?"
+        r"(?:[\s,]+(?:בבקשה|כבר))?\s*[,.;:!\-–—]+\s*(?=(?:אני\s+|הרי\s+)?(?:כבר\s+)?(?:שילמתי|שילמנו|שולמ)(?![\w]))",
         r"^\W*" + _ANCHOR_LEAD + _HE_POLITE_LEAD + r"אל\s+(?:תכתבו|תכתוב|תכתבי|תשלחו|תשלח|תשלחי|תפנו)\s+(?:לי|אלי|אליי)"
         r"(?:[\s,]+(?:כלומ|יותר|שוב|עוד|הודעות|בבקשה|תודה|תודה\s+רבה))+\W*$")
 _extend(Intent.MINOR, r"^\W*" + _ANCHOR_LEAD + r"(?:בנ|בת)\s+(?:1[0-7]|[5-9])(?![\d])\W*$")
@@ -3139,15 +3148,39 @@ _HE_NO_CALL_FOREVER = _c(_HE_NO_CALL_PAT + r"[^.!?\n]{0,30}?(?<![\w])(?:יותר
 _NO_CALL_FILLER = _c(r"(?<![\w])(?:please|pls|plz|thanks|thank\s+you|thx|ok|okay|hi|hello|hey|בבקשה|תודה|רבה|אנא|נא|שלומ|היי)(?![\w])")
 
 
-def _no_call_only(t: str) -> bool:
-    """מנהל 806: ההודעה כולה «אל תתקשרו אליי» / «don't call me» (עם נימוס בלבד) — בלי תוכן אחר ובלי היתר לערוץ אחר."""
+# תצפית 806 (ג) · גבי backend 23.12: «don't call me at work» / «אל תתקשרו אליי בעבודה / בלילה» ⇒ היה «לא ברור» **בלי
+# השהיה** (הזנב «at work» הוציא את ההודעה מ«הבקשה לבדה»). בקשה מוגבלת במקום/זמן היא עדיין בקשה על הפניות — אותו דין
+# של «don't call me» (השהיה + כרטיס `no_call`), והכרטיס אומר שהבקשה מוגבלת. רק זנב מקום/זמן מרשימה סגורה; כל תוכן
+# אחר («don't call me at work, text me instead», «…, I'll pay friday») ⇒ ללא שינוי (אותו דין של 806).
+_NO_CALL_QUALIFIER = _c(
+    r"(?<![\w])(?:(?:at|during|in|on|while\s+(?:i'?m|i\s+am)\s+at)\s+(?:my\s+|the\s+)?"
+    r"(?:work\s*hours|working\s+hours|business\s+hours|work|job|office|nights|night|the\s+evening|evenings|evening|"
+    r"the\s+morning|mornings|morning|weekends?|shabb?at|lunch)|tonight|at\s+night"
+    r"|(?:ב|ל)(?:עבודה|משרד|לילה|לילות|בוקר|ערב|ערבימ|צהריימ|שבת|שבתות|סופ\"ש|סופש|סופי\s+שבוע|חגימ)"
+    r"|בשעות\s+(?:ה)?(?:עבודה|לילה|הערב|הבוקר)|כשאני\s+(?:ב)?עבודה)(?![\w])")
+
+
+def _no_call_kind(t: str) -> str | None:
+    """מנהל 806: ההודעה כולה «אל תתקשרו אליי» / «don't call me» (עם נימוס בלבד) ⇒ 'plain'; עם זנב מקום/זמן בלבד
+    («at work», «בלילה») ⇒ 'qualified'; אחרת None (יש תוכן אחר / היתר לערוץ אחר)."""
     rest = t
     hit = False
     if re.search(r"[a-z]", t) and _EN_NO_CALL.search(t):
         rest, hit = _EN_NO_CALL.sub(" ", rest), True
     if _HE_NO_CALL.search(t):
         rest, hit = _HE_NO_CALL.sub(" ", rest), True
-    return hit and not _NO_CALL_FILLER.sub(" ", rest).strip(" ,.;:!?-–—'\"")
+    if not hit:
+        return None
+    strip = " ,.;:!?-–—'\""
+    rest = _NO_CALL_FILLER.sub(" ", rest)
+    if not rest.strip(strip):
+        return "plain"
+    return "qualified" if _NO_CALL_QUALIFIER.search(rest) and not _NO_CALL_QUALIFIER.sub(" ", rest).strip(strip) else None
+
+
+def _no_call_only(t: str) -> bool:
+    """מנהל 806: ההודעה כולה «אל תתקשרו אליי» / «don't call me» (עם נימוס בלבד) — בלי תוכן אחר ובלי היתר לערוץ אחר."""
+    return _no_call_kind(t) == "plain"
 
 
 # ═══ מנהל 807 (שורת 806 ב-BACKLOG): תלונת הטרדה שאינה בקשת הסרה נקייה ⇒ היה «לא ברור» **בלי השהיה** ═══
@@ -10104,6 +10137,13 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                     tags=d.tags + ("time_window",),
                     owner_actions=d.owner_actions
                     + ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",))
+    if t and d.stop == Stop.NONE and d.intent in (Intent.UNKNOWN, Intent.THANKS) and _no_call_kind(t) == "qualified":
+        # תצפית 806 (ג): «don't call me at work» / «אל תתקשרו אליי בלילה» — אותו דין של «don't call me», והכרטיס אומר
+        # שהבקשה מוגבלת במקום/זמן (אולי מספיק לשנות שעה, לא להסיר)
+        d = replace(d, stop=Stop.PAUSE, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
+                    tags=d.tags + ("no_call",),
+                    owner_actions=d.owner_actions
+                    + ("הלקוח/ה ביקש/ה שלא יתקשרו בזמן / מקום מסוים — התזכורות הושהו; להחליט אם לשנות שעה / ערוץ או לחדש",))
     if t and d.stop == Stop.NONE and d.intent in (Intent.UNKNOWN, Intent.THANKS) and _no_call_only(t):
         # מנהל 806 (הכרעה על תצפית 804): «don't call me» / «אל תתקשרו אליי» לבדו — גבי לא מתקשר, אז לא ברור אם הכוונה
         # לשיחות של בעל העסק או «אל תפנו אליי» בכלל. לא מסירים לצמיתות על ניחוש ולא ממשיכים לשלוח על ניחוש:
