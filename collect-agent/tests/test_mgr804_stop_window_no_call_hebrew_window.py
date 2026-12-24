@@ -97,9 +97,11 @@ def test_hebrew_time_window_pauses_with_owner_card(text):
 
 
 @pytest.mark.parametrize("text", ["אל תפנו אליי היום ואף פעם", "אל תכתבו לי השבוע ובכלל", "אל תפנו אליי בשבת או בכלל",
-                                  "אל תפנו אליי", "אל תשלחו לי הודעות", "אל תשלחו לי הודעות בשבת", "אל תפנו אליי יותר"])
+                                  "אל תפנו אליי", "אל תשלחו לי הודעות", "אל תשלחו לי הודעות בשבת ובכלל",
+                                  "אל תפנו אליי יותר"])
 def test_hebrew_permanence_or_no_window_is_removal(text):
-    """«אל תשלחו לי הודעות בשבת» נשאר הסרה — כך היה, וההכרעה ⚖️ של 798 עדיין פתוחה: לא מורידים הגנה לפניה."""
+    """גבי מנוע 24.12: «אל תשלחו לי הודעות בשבת» לבדו עבר להשהיה + כרטיס (משפט 21.12 §22 — ראו
+    test_engine_recurring_window_798); עם «ובכלל» — הסרה."""
     assert Intent.OPT_OUT in detect(text)
     assert respond(text, CTX).stop == Stop.PERMANENT
 

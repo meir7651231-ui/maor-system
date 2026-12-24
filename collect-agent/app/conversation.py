@@ -2515,6 +2515,17 @@ _extend(Intent.PAID_CLAIM,
         r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bdid\s)(?<!\bhave\s)(?<!\bwhether\s)\byou(?:\s+have|['’]ve)?\s+(?:already\s+)?(?:got|received)"
         r"\s+(?:the|my|our)\s+(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds)\b(?![^?\n]*\?)",
         r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\byou\s+already\s+have\s+(?:the|my|our)\s+(?:check|cheque|money|transfer|wire|funds)\b(?![^?\n]*\?)")
+# QA42 (F, מבקר 794 — שארית 975): צורות אנגליות שעוד לא נתפסו — «you already have my payment» (payment חסר ברשימה),
+# «the payment reached your account», «the money is already in your (bank) account», «the cheque got to you yesterday».
+# אותם סייגים כמו 975: לא אחרי if/when/once/whether, לא שאלה; שלילה («hasn't reached», «isn't in») ועתיד («will reach»)
+# לא נתפסים כי הפועל לא בצורה הזו.
+_PAY_SUBJ_EN_QA42 = (r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\b(?:the|my|our)\s+"
+                     r"(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds|deposit)\s+")
+_extend(Intent.PAID_CLAIM,
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\byou(?:\s+should)?\s+already\s+have\s+(?:the|my|our)\s+payment\b(?![^?\n]*\?)",
+        _PAY_SUBJ_EN_QA42 + r"(?:(?:has|have)\s+)?(?:already\s+)?(?:reached|got\s+to|made\s+it\s+to)\s+(?:you\b|your\s+(?:bank\s+)?account\b)"
+        r"(?![^?\n]*\?)",
+        _PAY_SUBJ_EN_QA42 + r"(?:is|['’]s|has\s+been)\s+(?:already\s+)?(?:in|on)\s+your\s+(?:bank\s+)?account\b(?![^?\n]*\?)")
 # 🔴 q13-09: «אני על סף התמוטטות» ⇒ היה «לא ברור»; יחד עם «אשלם ב-20» נרשמה הבטחה בלי הסלמה.
 _extend(Intent.DISTRESS,
         r"על סף (?:ה)?(?:התמוטטות|קריסה|שבירה|ייאוש)(?![\w])",
@@ -3263,7 +3274,10 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
               + r"|on\s+(?:" + _EN_DAYNAME + r"|" + _EN_WHEN + r")"
               r"|today|tonight|this\s+(?:week|weekend|month|morning|afternoon|evening)|for\s+now|right\s+now|at\s+the\s+moment"
               r"|for\s+(?:a|the\s+next|the\s+coming|another)\s+(?:few\s+|couple\s+of\s+|\d+\s+)?(?:days?|weeks?|months?|while)"
-              r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours))")
+              r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours)"
+              # גבי מנוע 24.12 (פסיקת משפט 21.12 §23): «do not text me at night» — חלון חוזר ⇒ השהיה + כרטיס (היה הסרה, 797)
+              r"|(?:late\s+)?at\s+night(?:s|time)?|in\s+the\s+(?:evenings?|night)|(?:during\s+the\s+)?night\s*time|after\s+dark)")
+_EN_NIGHT_798_RX = _c(r"\b(?:at\s+night|in\s+the\s+(?:evenings?|night)|night\s*time|after\s+dark)\b")
 # מנהל 800 · FFFFFFFFFFF: היתר לפנות שוב בהמשך המשפט («you can», «is fine / ok», «works», «again», «feel free»); שלילה
 # («you can't», «is not ok», «not fine») אינה היתר.
 _EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
@@ -3434,8 +3448,21 @@ _HE_NO_CONTACT = (r"(?<![\w])(?:אל\s+(?:תפנו|תפנה|תפני|תשלחו|
                   r"|(?:נא\s+|בבקשה\s+)?לא\s+ל(?:פנות|שלוח|כתוב|סמס|הטריד|יצור\s+(?:איתי\s+)?קשר))(?![\w])"
                   r"(?:\s+(?:אליי|אלי|אלינו|לי|לנו|אותי|אותנו|איתי|איתנו))?"
                   r"(?:\s+(?:עוד\s+|יותר\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת))?"
-                  r"(?:\s+(?:בבקשה|שוב|יותר))?\s+" + _HE_WINDOW)
+                  r"(?:\s+(?:בבקשה|שוב|יותר))?\s+")
+_HE_NO_CONTACT_HEAD = _HE_NO_CONTACT
+_HE_NO_CONTACT = _HE_NO_CONTACT_HEAD + _HE_WINDOW
 _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
+# גבי מנוע 24.12 (פסיקת משפט 21.12 §22–23, «מומלץ — לשיקול המנוע»): חלון **חוזר** — «אל תשלחו לי הודעות בשבת / בלילה /
+# בערב / בסופ״ש / בחגים / ביום שישי» — היה הסרה לצמיתות (הדפוס הבסיסי «אל תשלחו לי הודעות» תפס קודם), בעוד
+# «Never text me on Shabbat» ⇒ השהיה + כרטיס. מאוחד: השהיה + כרטיס `time_window`, בלי מועד שחרור ובלי מענה. ההגנה לא
+# יורדת — גבי ממילא לא שולח בשבת ובלילה, ואדם מחליט מתי לחדש. «… ובכלל / ואף פעם / לעולם / ולתמיד / יותר» אחרי החלון,
+# או בקשת הסרה נוספת בהודעה ⇒ הסרה כמו קודם. חלון חד-פעמי («היום», «לפני ראשון») — דין 804/809, לא נגעתי.
+_HE_RECUR_WINDOW_798 = (r"ב(?:יומ\s+|ימי\s+)?(?:" + _HE_DAY + r"|שבתות|חג|חגימ|סופש|סופ\s+ה?שבוע)(?![\w])"
+                        r"|בסופ[\"״”]ש(?![\w])|ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
+_HE_NIGHT_798_RX = _c(r"ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
+_HE_RECUR_CLAUSE_798 = _c(_HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r")")
+_HE_RECUR_FOREVER_798 = _c(r"(?<![\w])(?:ו|או\s+)?(?:בכלל|אפ\s+פעמ|אי\s+פעמ|לעולמ|לתמיד|בשומ|יותר|שוב|גמ\s+לא|תסירו|הסירו|להסיר)(?![\w])"
+                           r"|(?<![\w])(?:ו|או\s+)?ב?כל\s+(?:יומ|זמנ|שעה)\s+אחר")
 # מבקר 739 🔴 (הכרעת 798 — חלון-זמן לעולם לא ממשיך לשלוח): הצורה **החיובית** — «תשלחו רק אחרי 18:00», «תשלחו לי רק
 # בערב», «לא בבוקר בבקשה», «only on weekends please». פועל-פנייה + «רק» + זמן, או הודעה שכולה חלון-זמן. «אשלם רק אחרי
 # 18:00» / «I can only pay on weekends» — זמן תשלום, לא זמן פנייה ⇒ לא כאן.
@@ -9018,6 +9045,12 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_w = _EN_WINDOW_CLAUSE.sub(" ", t)
         if not (t_w.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_w, ctx, _split)):
             found.discard(Intent.OPT_OUT)
+    # גבי מנוע 24.12 (משפט 21.12 §22): «אל תשלחו לי הודעות בשבת / בלילה» — הסרה רק אם נשארת גם בלי פסוקית החלון החוזר,
+    # ואין אחריה מילת-תמידיות / בקשת הסרה
+    if Intent.OPT_OUT in found and (mw := _HE_RECUR_CLAUSE_798.search(t)) and not _HE_RECUR_FOREVER_798.search(t[mw.end():]):
+        t_hw = (t[:mw.start()] + " " + t[mw.end():]).strip(" ,.;!?-")
+        if not (t_hw and Intent.OPT_OUT in _detect(t_hw, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
     # מנהל 804 (א): «please don't stop texting me» — הסרה רק אם נשארת גם בלי הפסוקית השלולה
     if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_NEG_STOP.search(t):
         t_ns = _EN_NEG_STOP.sub(" ", t)
@@ -10645,6 +10678,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _already_with_you_gate_qa42(text, d)   # QA42 (F, מבקר 794)
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
@@ -11319,12 +11353,27 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
-    if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)):
+    if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)
+                                      or _HE_RECUR_CLAUSE_798.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
         d = replace(d, stop=Stop.PAUSE, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
                     tags=d.tags + ("time_window",),
                     owner_actions=d.owner_actions
                     + ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",))
+    if t and d.stop == Stop.PAUSE and d.intent is not Intent.OPT_OUT and CRISIS_TAG not in d.tags \
+            and (_HE_RECUR_CLAUSE_798.search(t) or _EN_WINDOW_CLAUSE.search(t)):
+        # גבי מנוע 24.12 (משפט 21.12 §8 חובה 4 + §22–23): השהיית חלון — בלי מועד שחרור, בלי מענה, וכרטיס `time_window`
+        # אחיד (גם כשההשהיה באה מרצפת-ההגנה). לילה/ערב: אצל הלקוח «לילה» אולי מתחיל לפני 20:00 — הכרטיס אומר זאת.
+        night = bool((_HE_RECUR_CLAUSE_798.search(t) and _HE_NIGHT_798_RX.search(t))
+                     or (_EN_WINDOW_CLAUSE.search(t) and _EN_NIGHT_798_RX.search(t)))
+        acts = () if "time_window" in d.tags else ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",)
+        if night and "time_window_night" not in d.tags:
+            acts += ("גבי שולח עד 20:00; אם זה מאוחר מדי ללקוח/ה — להשאיר מושהה או להסיר",)
+        d = replace(d, auto_send=False, pause_until=None, reply=None,
+                    escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                    tags=d.tags + tuple(x for x in ("time_window",) + (("time_window_night",) if night else ())
+                                        if x not in d.tags),
+                    owner_actions=d.owner_actions + acts)
     if t and d.stop == Stop.NONE and d.intent in (Intent.UNKNOWN, Intent.THANKS) and _no_call_kind(t) == "qualified":
         # תצפית 806 (ג): «don't call me at work» / «אל תתקשרו אליי בלילה» — אותו דין של «don't call me», והכרטיס אומר
         # שהבקשה מוגבלת במקום/זמן (אולי מספיק לשנות שעה, לא להסיר)
@@ -11975,6 +12024,22 @@ def _identity_denial_clause_984(text: str, ctx: Context) -> bool:
         if respond(clause, ctx).intent is Intent.WRONG_PERSON:
             return True
     return False
+
+
+# QA42 (F, מבקר 794): «התשלום כבר אצלכם בחשבון» ⇒ טענת תשלום (975) אבל גם PROMISE משני — «אצלכם בחשבון» לבדו נקרא
+# כהבטחה. הצירוף הוא הצהרה שהכסף כבר הגיע, לא הבטחה ⇒ מורידים את ה-PROMISE המשני רק כשהוא נשען על הצירוף הזה
+# (בלעדיו בשאר ההודעה אין הבטחה). «הכסף כבר אצלכם בחשבון ואת השאר אשלם מחר» — ההבטחה נשארת.
+_ALREADY_WITH_YOU_QA42_RX = _c(_PAY_SUBJ_HE_975 + r"\s+כבר\s+(?:אצלכמ|אצלכ|אצלכנ)(?:\s+בחשבונ(?:\s+(?:ה?בנק|שלכמ|שלכ))?)?(?![\w])")
+
+
+def _already_with_you_gate_qa42(text: str, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or Intent.PROMISE not in d.secondary:
+        return d
+    t = normalize(text or "")
+    m = _ALREADY_WITH_YOU_QA42_RX.search(t)
+    if m is None or RX[Intent.PROMISE].search((t[:m.start()] + " " + t[m.end():]).strip()):
+        return d
+    return replace(d, secondary=tuple(x for x in d.secondary if x is not Intent.PROMISE))
 
 
 def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
