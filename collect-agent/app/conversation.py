@@ -1867,19 +1867,19 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 987 (מבקר 806 · UUUUUUUUUUUUUUUUUUUUU 🟠): מצוקה בצורת «הכסף הלך על X» / «לא נשאר לי כלום» — היו «לא זיהיתי»
         # והתזכורות המשיכו. «לא נשאר לי כלום לשלם» (= שילמתי הכול) ו-«I have nothing left to pay» — לא.
         r"(?<!לא )(?:ה)?(?:כסף|משכורת|שכר|קצבה)(?: שלי| שלנו)? (?:הלכ|הלכה|הולכ|הולכת|יצא|יצאה) על (?!מה(?![\w]))",
-        r"לא נשאר (?:לי|לנו) (?:כלומ|שומ דבר)(?! (?:לשלמ|להעביר|לסגור))", r"(?:אני|אנחנו|אנו) על (?:ה)?אפס(?![\w])",
+        r"לא נשאר (?:לי|לנו) (?:כלומ|שומ דבר)(?! (?:לשלמ|להעביר|לסגור|להגיד|לדבר|להוסיפ|לומר))", r"(?:אני|אנחנו|אנו) על (?:ה)?אפס(?![\w])",
         r"\b(?:all\s+(?:of\s+)?(?:my|our|the)|my|our)\s+(?:money|salary|paycheck|pay\s*check|wages|income|savings)\s+"
         r"(?:went|goes|is\s+going|has\s+gone|have\s+gone)\s+(?:to|on|towards?|into)\s+(?!(?:the|a)\s+wrong\b|another\b|some(?:one|body)\b|you\b|your\b)",
         r"\bthe\s+money\s+(?:went|goes|is\s+going|has\s+gone)\s+(?:to|on|towards?)\s+(?:the\s+|my\s+|our\s+)?(?:rent|mortgage|medical|hospital|doctors?"
         r"|medicines?|medication|bills|food|groceries|debts?|loans?|taxes|tuition|funeral)\b",
         r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+)?spent\s+(?:everything|it\s+all|all\s+(?:of\s+)?(?:it|my\s+\w+|our\s+\w+|the\s+money))\b",
-        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:got\s+)?nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer)\b)",
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:got\s+)?nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer|say|add|talk|discuss)\b)",   # «…to say» — גבי מנוע
         r"\b(?:i'?m|i\s+am|we'?re|we\s+are|my\s+account\s+is)\s+(?:deep\s+)?in\s+the\s+red\b",
         # מנהל 987 · QA44 (סט #44, 1/8 אחרי התיקון הראשון): אותה משפחה בניסוחים אחרים — «הכסף נגמר», «החשבון על אפס»,
         # «לא נשארה לי אגורה», «every shekel went on …», «there's nothing left», «overdrawn», «scraping by»
         r"(?<!לא )(?:ה)?(?:כסף|משכורת|תקציב)(?: שלי| שלנו)? (?:נגמר|נגמרה|אזל|אזלה)(?![\w])",
         r"(?:החשבונ|חשבונ הבנק|העו\"?ש)(?: שלי| שלנו)? (?:על (?:ה)?אפס|ריק|במינוס|ביתרת חובה)(?![\w])",
-        r"לא (?:נשאר|נשארה|נשארו) (?:לי|לנו) (?:אפילו )?(?:שקל|אגורה|גרוש|כלומ|שומ דבר|כספ)(?! (?:לשלמ|להעביר|לסגור))",
+        r"לא (?:נשאר|נשארה|נשארו) (?:לי|לנו) (?:אפילו )?(?:שקל|אגורה|גרוש|כלומ|שומ דבר|כספ)(?! (?:לשלמ|להעביר|לסגור|להגיד|לדבר|להוסיפ|לומר))",
         r"\bevery\s+(?:last\s+)?(?:shekel|penny|cent|dollar|dime)\s+(?:i\s+(?:have|had|earn|make)\s+)?(?:went|goes|is\s+going|has\s+gone)\s+"
         r"(?:to|on|towards?|into)\s+(?!you\b|your\b)",
         r"\bthere(?:'s|\s+is|\s+was)\s+nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer|say|discuss)\b)",
@@ -1932,6 +1932,13 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?!\s+ה?(?:הבא|הזה))",
         r"(?:מה\s+(?:דעתכמ|דעתכ|דעתך|לגבי|עמ)|ואמ|אולי)\s+(?:על\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:בשבוע|לשבוע"
         r"|כל\s+שבוע(?:יימ)?|בכל\s+שבוע)(?![\w])(?!\s+ה?(?:הבא|הזה))",
+        # גבי מנוע (QA44b W2/W4): הצהרה על תשלום שבועי קבוע — «I'll pay 100 weekly», «I will send 50 every week», «אעביר 120 כל
+        # שבוע עד שייגמר», «אשלם 100 בכל שבוע» ⇒ זו הצעת פריסה (בעל העסק מחליט), לא הבטחה לתאריך אחד.
+        r"\b(?:i|we)(?:'ll|\s+will|\s+can|\s+could|'d|\s+would)\s+(?:be\s+able\s+to\s+)?(?:pay|send|transfer|give\s+you|do)\s+(?:you\s+)?"
+        r"(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s*(?:(?:a|per|each|every)\s+week\b"
+        r"|every\s+(?:two|2|other)\s+weeks?\b|weekly\b|bi-?weekly\b|fortnightly\b)(?!\s+(?:from\s+)?(?:now|today)\s+on\s+(?:my|the))",
+        r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אתנ|אפקיד)\s+(?:לכמ\s+)?(?:כ-?|בערכ\s+|רק\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+"
+        r"(?:(?:ב)?כל\s+שבוע(?:יימ)?|בשבוע|לשבוע|שבועי|פעמ\s+בשבוע(?:יימ)?)(?![\w])(?!\s+ה?(?:הבא|הזה))",
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -3168,6 +3175,13 @@ _BIRTH_756 = (r"(?<![\w])(?:ילדתי|ילדנו|הולדתי)(?=\s*$|\s*[.,!]|
               r"|\bjust\s+(?:delivered|had\s+twins)\b|\b(?:i|we)\s+(?:had|have\s+had)\s+(?:a\s+|the\s+|my\s+|our\s+)?baby\s+"
               r"(?:last|this|yesterday|two|three|a\s+few)\b")
 _extend(Intent.CANT_PAY, _BIRTH_756)
+# משפט §12 דרגה 2 (שארית 987): «after the medical bills there's nothing left», «אחרי התרופות לא נשאר לי כלום» ⇒ «מצב רגיש»
+_AFTER_MEDICAL_Q44 = (
+    r"\bafter\s+(?:the\s+|my\s+|our\s+|all\s+the\s+)?(?:medical|hospital|doctors?'?|medications?|medicines?|treatments?|surgery)\b"
+    r"[^.!?\n]{0,25}?(?:there'?s|there\s+is|i\s+have|i'?ve\s+got|we\s+have)\s+nothing\s+left\b"
+    r"|(?<![\w])אחרי\s+(?:ה)?(?:תרופות|טיפול\w*|אשפוז|ניתוח|בית\s+(?:ה)?חולימ)[^.!?\n]{0,20}?לא\s+נשאר(?:ה|ו)?\s+(?:לי|לנו)(?![\w])")
+_extend(Intent.CANT_PAY, _AFTER_MEDICAL_Q44)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _AFTER_MEDICAL_Q44
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _BIRTH_756
 # מנהל 987 · משפט 24.12 §12 (מבקר 806), דרגה 2 — הכסף הלך על **בריאות**: «כל הכסף הלך על תרופות», «I spent everything on
 # medical bills» ⇒ מסלול «מצב רגיש» הקיים (השהיה שלא מתחדשת לבד + דחוף + טיוטה אמפתית בלי קישור ובלי סכום; בלי ער״ן
@@ -3215,6 +3229,15 @@ _extend(Intent.LEGAL,
         r"\b(?:forward(?:ing)?|send(?:ing)?|pass(?:ing)?|refer(?:ring)?|hand(?:ing)?)\s+(?:this|it|that|your\s+\w+)\s+(?:over\s+|on\s+)?"
         r"to\s+(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney|solicitor|barrister|legal\s+team)\b",
         r"\b(?:talk|speak|write|go)\s+(?:directly\s+)?(?:to|through)\s+(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney|solicitor|barrister|legal\s+team)\b")
+# גבי מנוע (QA44b L3 + QA42 G4): «direct all further contact to my legal counsel», «address all correspondence to my attorney»,
+# «my solicitor will be in touch» ⇒ היו רק lawyer_declared (UNKNOWN), כש«my lawyer will contact you» כבר LEGAL. משפט 24.12 §9:
+# השהיה + צ׳יפ = החובה, דחוף = מומלץ ⇒ מיישרים לאותו מסלול LEGAL (דחוף).
+_extend(Intent.LEGAL,
+        r"\b(?:direct|address|send|route|forward|refer)\s+(?:all\s+|any\s+)?(?:further\s+|future\s+|other\s+)?(?:contact|communications?"
+        r"|correspondence|messages|queries|questions)\s+(?:from\s+now\s+on\s+)?to\s+(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney"
+        r"|solicitor|barrister|legal\s+team|legal\s+representative)\b",
+        r"\b(?:my|our)\s+(?:legal\s+counsel|lawyer|attorney|solicitor|barrister|legal\s+team|legal\s+representative)\s+(?:will|'ll)\s+"
+        r"(?:be\s+in\s+touch|get\s+in\s+touch|reach\s+out|be\s+contacting\s+you|contact\s+you|handle\s+(?:this|it))\b")
 
 # ═══ critic סבב 147: סלנג צ׳אט בעברית — סירוב/הסרה/קטין בהודעה קצרה ═══
 _extend(Intent.DISPUTE, r"^\W*" + _ANCHOR_LEAD + r"(?:אני\s+)?לא\s+(?:משלמ|משלמת|משלמימ)(?:\s+(?:וזהו|וזהו זה|בכלל|על זה|לכמ|כלומ|שקל|אגורה))*\W*$")
@@ -10729,6 +10752,10 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
+    if "kin_answering" in d.tags and d.owner_summary and "👪" not in d.owner_summary:
+        # מבקר 805: שער מאוחר (862 — תשלום ליעד שגוי) כתב את הכרטיס מחדש ⇒ «דנה כתב/ה…» כשכתב/ה קרוב/ה
+        d = replace(d, owner_summary=f"👪 כתב/ה מי שהזדהה כקרוב/ה של {ctx.customer_name or 'הלקוח/ה'} — לא הלקוח/ה עצמו/ה "
+                                     f"(בלי פרטי חוב לצד שלישי). {d.owner_summary}")
     d = _address_update_gate_l10(text, ctx, d)
     d = _missent_query_gate_983(text, ctx, d)   # מנהל 983 (שארית 982 ה)
     d = _balance_claim_gate_953(text, ctx, d)
