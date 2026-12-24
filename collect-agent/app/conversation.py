@@ -9927,6 +9927,43 @@ _AR_DIGIT_719_RX = re.compile("[\u0660-\u0669\u06F0-\u06F9]")
 _AR_LETTER_719_RX = re.compile("[\u0600-\u065F\u066A-\u06EF\u06FA-\u06FF\u0750-\u077F]")
 
 
+# מנהל 968 (מבקר 787 🟠): «we agreed I'd pay next week», «we agreed I would pay tomorrow», «we said I'd pay next week» ⇒
+# היו «הודעה שלא זיהיתי» — ההבטחה המוסכמת לא נרשמה והתזכורות המשיכו. «I'd / I would pay» אחרי פתיח הסכמה הוא דיבור
+# עקיף של «I'll pay»; ההודעה נקראת כמו «we agreed that I'll pay …» (שכבר נקרא כהבטחה עם מועד). רק כשהפתיח בראש ההודעה,
+# מיד אחריו פועל תשלום, ואין בהודעה שלילה, תנאי, ניגוד, סכום, עבר או סימן שאלה — כל אלה נשארים כמו שהיו.
+_AGREED_WOULD_968 = re.compile(
+    r"^(\W*(?:(?:ok|okay|yes|yeah|hi|hello|hey|but|and|so|well|listen|look)\W+)*"
+    r"(?:(?:as|like)\s+(?:we\s+)?(?:agreed|said|discussed)(?:\s+(?:on\s+the\s+phone|yesterday|before|earlier))?\s*,?"
+    r"|(?:we|you\s+and\s+i)\s+(?:agreed|said|settled|decided|discussed)"
+    r"|i\s+(?:said|told\s+you|promised(?:\s+you)?|already\s+(?:said|told\s+you)))\s+)"
+    r"(?:that\s+)?(i|we)(?:\s+would|['’]?d)\s+"
+    r"(?=(?:pay|transfer|wire|send|settle|deposit|bit|paybox)\b)", re.I)
+_AGREED_WOULD_BLOCK_968 = re.compile(
+    r"\?|\d|[₪$€]|\b(?:not|no|never|n['’]?t|without|only|just|half|part|partial|less|fewer|discount|instead|if|when"
+    r"|once|after|unless|until|till|but|however|though|although|except|provided|last|yesterday|ago|already|have|had"
+    r"|rather|like\s+to|love\s+to|prefer|nothing|none|zero|whenever|wherever|could|can|able)\b", re.I)
+
+
+def _agreed_would_968(text: str) -> str:
+    m = _AGREED_WOULD_968.match(text or "")
+    if not m or _AGREED_WOULD_BLOCK_968.search(text[m.end():]):
+        return text
+    return f"{m.group(1)}that {m.group(2)}'ll {text[m.end():]}"
+
+
+def _agreed_would_try_968(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None) -> Decision | None:
+    t2 = _agreed_would_968(text)
+    if t2 == text:
+        return None
+    d = _unread_sentence_gate_605(t2, ctx, _respond_gated_824(t2, ctx, llm=llm, drafter=drafter))
+    # רק הבטחה **עם מועד** — בלי מועד («we agreed I'd pay») ההודעה נשארת כמו שהייתה. הציטוט לבעל העסק נשאר במילים
+    # של הלקוח.
+    if d.intent is not Intent.PROMISE or d.promise_date is None:
+        return None
+    return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(t2), _clip(text)) or d.owner_summary)
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     if text and _AR_DIGIT_719_RX.search(text) and not _AR_LETTER_719_RX.search(text):
@@ -9938,6 +9975,9 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                                  if len((x or "").strip()) >= 2))
     _tok = _DEBTOR_NAMES_732.set(_names)   # מבקר 732
     try:
+        d968 = _agreed_would_try_968(text, ctx, llm, drafter)   # מנהל 968 (מבקר 787)
+        if d968 is not None:
+            return d968
         return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
     finally:
         _DEBTOR_NAMES_732.reset(_tok)

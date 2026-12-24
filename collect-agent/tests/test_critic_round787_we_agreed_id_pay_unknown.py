@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBBBB: «we agreed I'd pay next week» ⇒ UNKNOWN")
 @pytest.mark.parametrize(("text", "date"), AGREED)
 def test_we_agreed_id_pay_is_promise(text, date):
     d = _d(text)
