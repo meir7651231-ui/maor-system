@@ -10023,6 +10023,24 @@ _REFUSAL_EN_970 = re.compile(
     r"(?:\s+(?:in\s+hell|on\s+earth|at\s+all))?(?:\s+that)?\s+"
     r"(?:am\s+i|are\s+we|(?:i|we)(?:\s+will|['’]?ll|\s+am|['’]?m|\s+are|['’]?re))\s+(?:(?:going\s+to|gonna)\s+)?"
     r"(?=(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling)\b)", re.I)
+# מנהל 971 (שארית 970 ח 🔴): שתי מסגרות שלילה שנשארו מחוץ ל-970 ונרשמו כהבטחה + השהיה:
+#   «I'm not paying tomorrow», «we're not paying tomorrow», «I ain't paying tomorrow», «I'm definitely not paying
+#   tomorrow», «I'm not transferring tomorrow» ⇒ סירוב, נקרא כמו «I won't pay» (מחלוקת);
+#   «לא אמרתי שאני אשלם מחר», «לא הבטחתי שאני אשלם מחר», «אף פעם לא אמרתי שאני אשלם מחר», «לא אמרתי לך שאני אשלם
+#   מחר» (נושא מפורש «אני / אנחנו» — בלי הנושא המנוע כבר קרא נכון) ⇒ הכחשה, כמו «לא אמרתי שאשלם».
+# אותו מנגנון ואותם תנאים כמו 970: רק כשהקריאה הרגילה היא הבטחה, המשך מזוהה אחרי הפסוקית הוא התשובה.
+# «לא, אמרתי שאני אשלם מחר» (פסיק אחרי «לא») אינו הכחשה ולא נתפס.
+_DENIAL_NEG_HE_971 = re.compile(_either_FINALS_970(
+    _PRE_HE_970
+    + r"(?:(?:אף\s+פעם|מעולם|בחיים|אף\s+אחד)\s+)?לא\s+"
+    r"(?:אמרתי|אמרנו|הבטחתי|הבטחנו|התחייבתי|התחייבנו|כתבתי|כתבנו|הודעתי|הודענו)(?:\s+(?:לך|לכם|לכן))?"
+    + _SUBJ_HE_970))
+_REFUSAL_NEG_EN_971 = re.compile(
+    r"^\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry|lol|haha)\W+)*"
+    r"(?:(?:i|we)(?:\s+am|['’]?m|\s+are|['’]?re)\s+(?:(?:definitely|absolutely|certainly|really|simply|just|so|still)\s+)?not"
+    r"|(?:i|we)\s+(?:ain['’]?t|aren['’]?t))\s+(?:(?:going\s+to|gonna)\s+)?"
+    r"(?=(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling|deposit|depositing)\b)", re.I)
+_ILL_PAY_971 = re.compile(r"^ill\s+(?=(?:pay|transfer|wire|send|settle|deposit)\b)", re.I)
 _NOT_BEFORE_970 = re.compile(r"(?<![א-ת])לפני(?![א-ת])|\b(?:before|earlier\s+than|sooner\s+than)\b", re.I)
 _CLAUSE_END_970 = re.compile(r"[,;!?\n]|\.(?=\s|$)|\s(?:אבל|אלא|but|however)\s", re.I)
 _LETTER_970 = re.compile(r"[A-Za-zא-ת]")
@@ -10034,7 +10052,8 @@ def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     t = text or ""
     m, canon = None, ""
-    for rx, c in ((_REFUSAL_HE_970, "לא אשלם"), (_DENIAL_HE_970, "לא אמרתי שאשלם"), (_REFUSAL_EN_970, "I won't pay")):
+    for rx, c in ((_REFUSAL_HE_970, "לא אשלם"), (_DENIAL_HE_970, "לא אמרתי שאשלם"), (_REFUSAL_EN_970, "I won't pay"),
+                      (_DENIAL_NEG_HE_971, "לא אמרתי שאשלם"), (_REFUSAL_NEG_EN_971, "I won't pay")):   # מנהל 971
         m = rx.match(t)
         if m:
             canon = c
@@ -10043,9 +10062,11 @@ def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     end = _CLAUSE_END_970.search(t, m.end())
     clause = t[m.end(): end.start() if end else len(t)]
-    if _NOT_BEFORE_970.search(clause):
+    if rx is not _DENIAL_NEG_HE_971 and _NOT_BEFORE_970.search(clause):   # 971: בהכחשה «לפני X» אינו מועד שהובטח
         return d
     rest = t[end.end():].strip() if end else ""
+    if rx is _REFUSAL_NEG_EN_971:   # «im not paying today, ill pay tomorrow» — «ill» בלי גרש בראש ההמשך = I'll
+        rest = _ILL_PAY_971.sub("I'll ", rest)
     if _LETTER_970.search(rest):
         d2 = _unread_sentence_gate_605(rest, ctx, _respond_gated_824(rest, ctx, llm=llm, drafter=drafter))
         if d2.intent is not Intent.UNKNOWN:
@@ -10093,7 +10114,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             return d968
         d = _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
         d = _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
-        return _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב)
+        return _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
