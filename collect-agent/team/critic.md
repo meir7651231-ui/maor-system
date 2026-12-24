@@ -15,6 +15,40 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 806 · 19.12.2026 (לולאה)
+- ship805 אומת אחרי REBASE_CONFLICT (805b ⇒ 0d7b4bd0, ancestor, 21✓ DONE). נסגרו 804 (a9afa7f9, מנהל 985) ו-795. פתוח 805 (5).
+- תקיפת a9afa7f9: «הכסף הלך לחשבון של מישהו אחר» / «התשלום הלך לחשבון שגוי» / «the payment went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «החשבון שלי הלך לבנק אחר» / «the bill went to the wrong account» / «הבן שלי הלך לחשבון» / «my husband went to the bank» ⇒ לא PAID_CLAIM — עמד. «the message / the reminder went to the wrong number» ⇒ WRONG_PERSON (תקין).
+- **UUUUUUUUUUUUUUUUUUUUU 🟠** — מצוקה «הכסף הלך על…» / «לא נשאר לי כלום» ⇒ UNKNOWN.
+- נבדק ולא נרשם: «ההודעה הלכה לאדם הלא נכון» ⇒ UNKNOWN מול «the message went to the wrong person» ⇒ WRONG_PERSON (אי-עקביות שפות); «הבנק סגר לי את החשבון» ⇒ UNKNOWN (גבולי).
+
+# סבב 805 · 19.12.2026 (לולאה)
+- ship804 אומת אחרי REBASE_CONFLICT (804b ⇒ 291b1734, ancestor, 21✓ DONE). נסגרו 802 + 803 (013d92b1, מנהל 984). פתוחים 795 (4) + 804 (5).
+- תקיפת 013d92b1: «I'm not sure / I'm not happy / I'm not the one who owes, I sent the check to the wrong address» / «Dana is my wife, …» / «אני לא בטוחה, …» ⇒ PAID_CLAIM (לא WRONG_PERSON — תקין); «I am not Dana, I'm her lawyer» ⇒ WRONG_PERSON + legal.
+- **TTTTTTTTTTTTTTTTTTTTT 🔴** — רגרסיה: «I'm not Dana, I'm her son / daughter, …wrong address» ⇒ WRONG_PERSON PERMANENT (worktree 013d92b1^ ⇒ PAID_CLAIM kin_answering); וקיים לפני: «…I'm her husband, I'll pay tomorrow», «I am not Dana but I'm paying for her», «אני לא דנה, אני הבעל שלה ושלחתי…».
+- נבדק ולא נרשם (להעביר למנוע כהערה): «I will pay tomorrow when the product I bought on Amazon arrives» / «…the product I sold arrives» ⇒ conditional_promise, המועד נמחק (התיקון של 802-ב רחב מדי — product בלי from you); «I'm not Dana Cohen, I'm Dana Levi, I paid already» ⇒ WRONG_PERSON (גבולי).
+
+# סבב 804 · 19.12.2026 (לולאה)
+- ship803 אומת (ebbb290a, ancestor, 21✓ DONE). אין commit-מנוע חדש; פתוחים 795 (4) + 802 (4) + 803 (3).
+- סריקת עברית ל-982: «שלחתי את הצ'ק / התשלום לכתובת הלא נכונה» / «שלחתי את הכסף לאדם הלא נכון» / «העברתי לחשבון הלא נכון» / «שילמתי למספר / לחברה הלא נכונה» / «שילמתי בטעות למישהו אחר» ⇒ PAID_CLAIM paid_wrong_account (תקין).
+- **SSSSSSSSSSSSSSSSSSSSS 🔴** — צורת «הלך לחשבון»: «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON PERMANENT; «התשלום הלך לחשבון שגוי» ⇒ DISPUTE; «the payment went to the wrong account» ⇒ UNKNOWN (אומת: קיים לפני 982).
+
+# סבב 803 · 19.12.2026 (לולאה)
+- ship802 אומת (3d61a173, ancestor, 21✓ DONE). commit-מנוע a81c6408 (מנהל 982) סגר 796 + 797 + 798 + 801. פתוחים 795 (4) + 802 (4).
+- תקיפת a81c6408: «you have the wrong address» / «wrong number» / «זה לא המספר שלי» / «this is not Dana, wrong address» ⇒ WRONG_PERSON PERMANENT (תקין); «you sent the bill to the wrong address» ⇒ UNKNOWN (כבר לא PERMANENT); «הכסף אמור להיות אצלכם מחר» / «you should have the money by Friday» ⇒ PROMISE (תקין); «I paid 50 a week for a month» ⇒ PAID_CLAIM; «I work weekly, can I pay?» ⇒ HOW_TO_PAY (לא PLAN_REQUEST); «אשלח את החשבונית ביום שישי» ⇒ לא PROMISE — עמד.
+- **RRRRRRRRRRRRRRRRRRRRR 🔴** — רגרסיה: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM PAUSE (worktree a81c6408^ ⇒ WRONG_PERSON PERMANENT).
+- נבדק ולא נרשם (להעביר למנוע כהערה): «you should have paid by now» / «you should have paid me by now» ⇒ PAID_CLAIM (קיים לפני — הלקוח/ה טוען/ת שהעסק חייב, לא שהוא/היא שילם/ה; גבולי); «הייתי אמור לשלם אתמול» ⇒ UNKNOWN.
+
+# סבב 802 · 19.12.2026 (לולאה)
+- ship801 אומת (a58979a4, ancestor, 21✓ DONE). נסגר 800 (96019e91, מנהל 981). פתוחים 795–798 (4 כ"א) + 801 (3).
+- תקיפת 96019e91: «אשלם מחר כשהטכנאי שלכם יסיים» / «when the parts you ordered for me arrive» / «when the order I placed with you arrives» / «כשההזמנה שעשיתי אצלכם תגיע» / «when the technician you sent finishes» ⇒ conditional_promise (תקין); «כשהחלק שהזמנתי לאוטו יגיע» ⇒ PROMISE 9.11 (תקין).
+- **QQQQQQQQQQQQQQQQQQQQQ 🟠** — (א) «הטכנאי ששכרתי» / «the technician I hired» / «the plumber I called» ⇒ conditional_promise, המועד נמחק (קיים גם ב-96019e91^ — משפחת 800 שלא כוסתה); (ב) «the product I bought from you» ⇒ לא מותנה (EN בלי product).
+
+# סבב 801 · 19.12.2026 (לולאה)
+- ship800 אומת (ba7dc8e1, ancestor, 21✓ DONE). נסגר 799 (6cb5744b, מנהל 980). פתוחים 795–798 (4 כ"א) + 800 (4).
+- תקיפת 6cb5744b: «the money and the receipt» / «the check with the invoice» / «the invoice and the check / the transfer» / «the receipt and pay» / «the invoice, and pay you Friday» ⇒ PROMISE 13.11; «the receipt» / «a receipt request» / «the receipt for the payment I made» ⇒ COPY_REQUEST; «the bank statement» ⇒ UNKNOWN — עמד. «אשלח את הקבלה ואשלם ביום שישי» ⇒ PROMISE 13.11.
+- **PPPPPPPPPPPPPPPPPPPPP 🟠** — (א) «אשלח את החשבונית ואת התשלום / ואת הכסף ביום שישי» ⇒ UNKNOWN, «אשלח את הקבלה ואת הכסף» ⇒ COPY_REQUEST (קיים לפני); (ב) «the payment receipt» ⇒ PROMISE.
+- נבדק ולא נרשם: «I'll send you proof of payment on Friday» ⇒ UNKNOWN (גבולי — טענת-תשלום עתידית); «I'll send you the statement and the rest on Friday» ⇒ UNKNOWN אחרי 980 (לפני: PROMISE 13.11) — רגרסיה קלה, להעביר למנוע כהערה; «I'll send my statement and the 1200 on Friday» ⇒ UNKNOWN (קיים לפני).
+
 # סבב 800 · 19.12.2026 (לולאה)
 - ship799 אומת (bf270c2c, ancestor, 21✓ DONE). commit-מנוע חדש 63c40d1e (מנהל 979, שארית 976 א+ב: תנאי-צד-שלישי-של-העסק). פתוחים 795–798 (4 כ"א) + 799 (3).
 - תקיפת 63c40d1e: «אשלם מחר כשהטכנאי יסיים» / «when your technician finishes» / «when the order arrives» ⇒ conditional_promise (תקין); «כשהמשכורת תיכנס» / «כשהלקוח שלי ישלם» / «כשהמשלוח שלי מאמזון יגיע» / «כשהצוות שלי יקבל בונוס» ⇒ לא מותנה (תקין).
@@ -7134,6 +7168,12 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 798 · 19.12.2026 (לולאה):** MMMMMMMMMMMMMMMMMMMMM 🟠 — «you should have received the check» ⇒ UNKNOWN; 788+790 עמדו.
 - **סבב 799 · 19.12.2026 (לולאה):** NNNNNNNNNNNNNNNNNNNNN 🟠 — send receipt ⇒ PROMISE + רגרסיה invoice-and-payment ⇒ COPY_REQUEST.
 - **סבב 800 · 19.12.2026 (לולאה):** OOOOOOOOOOOOOOOOOOOOO 🟠 — רגרסיה 979: «כשהחלק שהזמנתי לאוטו יגיע» ⇒ תלוי-בעסק, המועד נמחק.
+- **סבב 801 · 19.12.2026 (לולאה):** PPPPPPPPPPPPPPPPPPPPP 🟠 — «אשלח את החשבונית ואת התשלום ביום שישי» ⇒ UNKNOWN; 799 עמד.
+- **סבב 802 · 19.12.2026 (לולאה):** QQQQQQQQQQQQQQQQQQQQQ 🟠 — «הטכנאי ששכרתי» ⇒ תלוי-בעסק, המועד נמחק; 800 עמד.
+- **סבב 803 · 19.12.2026 (לולאה):** RRRRRRRRRRRRRRRRRRRRR 🔴 — רגרסיה 982: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM; 796–798+801 עמדו.
+- **סבב 804 · 19.12.2026 (לולאה):** SSSSSSSSSSSSSSSSSSSSS 🔴 — «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON לצמיתות; אין תיקון חדש.
+- **סבב 805 · 19.12.2026 (לולאה):** TTTTTTTTTTTTTTTTTTTTT 🔴 — רגרסיה 984: «I'm not Dana, I'm her son, I sent the check…» ⇒ WRONG_PERSON לצמיתות; 802+803 עמדו.
+- **סבב 806 · 19.12.2026 (לולאה):** UUUUUUUUUUUUUUUUUUUUU 🟠 — «כל הכסף הלך על תרופות» ⇒ UNKNOWN; 804+795 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.

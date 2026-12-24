@@ -23,7 +23,8 @@ def test_allowlist_exact():
                                "customer_side_issue", "remainder_mismatch", "installments_left_claim",
                                "balance_ambiguous", "offline_method_question", "paid_part_repaid",
                                "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
-        "link_declined", "lawyer_mentioned"}
+        "link_declined", "lawyer_mentioned", "promise_after_date",
+        "conditional_promise"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):

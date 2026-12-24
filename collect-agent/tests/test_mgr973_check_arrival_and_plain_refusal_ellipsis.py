@@ -77,13 +77,20 @@ def test_plain_refusal_for_a_date_then_bare_date_is_promise(text, date):
 
 
 @pytest.mark.parametrize("text", [
-    "לא אשלם היום", "לא אשלם היום, מחר גם לא", "לא אשלם היום, אולי מחר", "לא אשלם לכם, מחר בטוח",
+    "לא אשלם היום", "לא אשלם היום, מחר גם לא", "לא אשלם לכם, מחר בטוח",
     "לא אשלם היום, תתקשרו מחר", "לא אשלם מחר, מחר", "לא אשלם היום, מחר?", "לא אשלם, מחר", "לא אשלם היום ולא מחר",
     "לא אשלם אף פעם, מחר בטוח", "לא אשלם היום, היום", "I won't pay today, not tomorrow either",
-    "I won't pay today, maybe tomorrow", "I won't pay, tomorrow",
+    "I won't pay, tomorrow",
 ])
 def test_plain_refusal_stays_dispute(text):
     assert _d(text).intent is Intent.DISPUTE
+
+
+@pytest.mark.parametrize("text", ["לא אשלם היום, אולי מחר", "I won't pay today, maybe tomorrow"])
+def test_hedged_deferral_is_neither_promise_nor_dispute_985(text):
+    # מנהל 985 (מבקר 795): היו כאן «נשאר מחלוקת» — דחייה בלי התחייבות אינה מחלוקת; עדיין לא הבטחה ואין מועד.
+    d = _d(text)
+    assert d.intent is Intent.UNKNOWN and d.promise_date is None and "deferral_no_commitment" in d.tags
 
 
 def test_plain_refusal_then_threat_stays_legal():

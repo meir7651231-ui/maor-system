@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLLLLL: «I sent the check to the wrong address» ⇒ WRONG_PERSON")
 @pytest.mark.parametrize("text", MISSENT)
 def test_missent_payment_not_wrong_person(text):
     d = _d(text)
