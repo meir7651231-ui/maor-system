@@ -10507,6 +10507,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
+    d = _address_update_gate_l10(text, ctx, d)
     d = _balance_claim_gate_953(text, ctx, d)
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
@@ -11792,6 +11793,39 @@ _RELATIVE_L4_RX = _ci(
     r"|\bmy\s+(?:husband|wife|mother|mom|mum|father|dad|son|daughter|brother|sister|grand(?:mother|ma|father|pa)|parents?"
     r"|partner|spouse|mother-in-law|father-in-law|kid|child)\b", re.I)
 OPTOUT_BY_RELATIVE_NOTE = "(הבקשה נכתבה בשם קרוב/ה — ייתכן שמישהו אחר קורא את ההודעות במספר הזה.)"
+
+
+# משפט 24.12 §10 (גבי מנוע): «you sent the bill / invoice to the wrong address», «the letter went to the wrong address», «שלחתם
+# את החשבונית לכתובת לא נכונה» ⇒ היה WRONG_PERSON + הסרה קבועה (והטלפון של החייב/ת נמחק) או מחלוקת דחופה. מי שכותב/ת הוא/היא
+# הנמען/ת הנכון/ה — רק הכתובת למשלוח מסמכים שגויה ⇒ כרטיס ✏️ «לעדכן כתובת», בלי מענה, בלי השהיה ובלי הסרה. «you have the
+# wrong address» / «wrong number» / «זה לא המספר שלי» (בלי מסמך) ⇒ WRONG_PERSON כמו קודם.
+ADDRESS_UPDATE_TAG = "address_update"
+_ADDR_DOC_L10_RX = _ci(
+    r"\b(?:the|your|my|a|this)\s+(?:bill|invoice|letter|statement|receipt|notice|reminder\s+letter|mail|post|paperwork|documents?)\b"
+    r"|(?<![\w])(?:את\s+)?ה(?:חשבונית|חשבונ|מכתב|קבלה|דואר|מסמכ\w*|הודעה\s+בדואר|דרישה)(?![\w])", re.I)
+_ADDR_WRONG_L10_RX = _ci(
+    r"\bto\s+(?:the|a|an)\s+(?:wrong|old|incorrect|previous|different)\s+address\b|\bwrong\s+address\b"
+    r"|(?<![\w])ל?כתובת\s+(?:ה)?(?:שגויה|לא\s+נכונה|ישנה|קודמת|אחרת)(?![\w])", re.I)
+_ADDR_PAYMENT_L10_RX = _ci(r"\b(?:payment|check|cheque|money|funds|transfer)\b|(?<![\w])ה?(?:כספ|צ['׳’]?ק|שיק|תשלומ|העברה)(?![\w])", re.I)
+
+
+def _address_update_gate_l10(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent not in (Intent.WRONG_PERSON, Intent.DISPUTE) or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    if not (_ADDR_DOC_L10_RX.search(t) and _ADDR_WRONG_L10_RX.search(t)) or _ADDR_PAYMENT_L10_RX.search(t):
+        return d
+    if d.intent is Intent.DISPUTE and (d.secondary or "?" in t):
+        return d
+    who = summary_name(ctx.customer_name)
+    return replace(
+        d, intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False, plan=(), promise_date=None,
+        requested_date=None, stop=Stop.NONE, pause_until=None, next_state=State.AWAITING_OWNER,
+        escalate=Escalation.NORMAL, tags=d.tags + (ADDRESS_UPDATE_TAG,),
+        owner_summary=(f"✏️ {who} כתב/ה שהחשבונית / הדואר נשלחו לכתובת לא נכונה — כנראה צריך לעדכן את הכתובת. זה לא «מספר "
+                       f"שגוי»: הלקוח/ה לא הוסר/ה והטלפון נשמר. לא נשלח מענה אוטומטי; התזכורות לא הושהו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לברר עם הלקוח/ה את הכתובת הנכונה ולעדכן", "לשלוח שוב את החשבונית לכתובת המעודכנת"))
 
 
 # מבקר 796: הלקוח/ה ביקש/ה קצב שבועי / דו-שבועי, והטיוטה האוטומטית מציעה פריסה חודשית ⇒ הערה בכרטיס, שבעל העסק ידע.

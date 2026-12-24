@@ -5,7 +5,7 @@
 796: קצב שבועי / דו-שבועי ⇒ בקשת פריסה + הערה בכרטיס; «בשבוע הבא» / «השבוע» ⇒ ללא שינוי."""
 import pytest
 
-from app.conversation import PAID_WRONG_ACCOUNT_TAG, WEEKLY_PACE_NOTE_796, Intent, Stop, respond
+from app.conversation import ADDRESS_UPDATE_TAG, PAID_WRONG_ACCOUNT_TAG, WEEKLY_PACE_NOTE_796, Intent, Stop, respond
 from evals.harness import build_ctx
 
 
@@ -23,6 +23,8 @@ def test_797_missent(text):
 
 C797 = ["you have the wrong address", "you sent it to the wrong address", "שלחתם לכתובת שגויה",
         "the invoice went to the wrong address", "החשבונית נשלחה לחברה הלא נכונה"]
+ADDR = ["you sent the invoice to the wrong address", "the invoice went to the wrong address",
+        "שלחתם את החשבונית לכתובת לא נכונה"]
 
 
 @pytest.mark.parametrize("text", C797)
@@ -67,3 +69,24 @@ def test_796_weekly_note(text):
 def test_796_controls():
     assert _d("אפשר לשלם בשבוע הבא?").intent is not Intent.PLAN_REQUEST
     assert WEEKLY_PACE_NOTE_796 not in _d("can I pay 300 a month?").owner_summary
+
+
+@pytest.mark.parametrize("text", ADDR)
+def test_l10_document_to_wrong_address_is_address_update(text):
+    # משפט 24.12 §10: מסמך לכתובת שגויה ⇒ ✏️ עדכון כתובת — לא WRONG_PERSON, לא הסרה
+    d = _d(text)
+    assert ADDRESS_UPDATE_TAG in d.tags and d.intent is not Intent.WRONG_PERSON
+    assert d.stop is Stop.NONE and d.reply is None
+
+
+@pytest.mark.parametrize("text", ["you have the wrong address", "wrong number", "זה לא המספר שלי"])
+def test_l10_real_wrong_person_kept(text):
+    assert _d(text).intent is Intent.WRONG_PERSON
+
+
+@pytest.mark.parametrize("text", [ADDR[0], "I sent the check to the wrong address"])
+def test_l10_end_to_end_phone_kept(svc, text):
+    svc.sync()
+    svc.inbound("sms", "050-1234567", text)
+    c = svc.db.one("SELECT phone, opted_out FROM customers WHERE id=1")
+    assert c["phone"] and not c["opted_out"]

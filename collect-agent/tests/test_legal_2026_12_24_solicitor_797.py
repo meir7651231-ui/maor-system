@@ -30,14 +30,12 @@ def test_s10_control_wrong_number_stays_wrong_person():
     assert _d("wrong number").intent == Intent.WRONG_PERSON
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 24.12 §10 → מנוע: תשלום ליעד שגוי = §6, לא מספר שגוי")
 @pytest.mark.parametrize("text", WRONG_DEST)
 def test_s10_payment_to_wrong_destination_is_not_wrong_person(text):
     d = _d(text)
     assert d.intent != Intent.WRONG_PERSON and d.stop == Stop.PAUSE
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 24.12 §10 → מנוע: הטלפון של החייב/ת לא נמחק והוא/היא לא מוסר/ת")
 def test_s10_end_to_end_keeps_debtor_contact(svc):
     svc.sync()
     svc.inbound("sms", "050-1234567", WRONG_DEST[0])
