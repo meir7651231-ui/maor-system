@@ -12,7 +12,8 @@ import pytest
 from app.conversation import Intent, respond
 from evals.harness import build_ctx
 
-NO_DATE = ["אשלם עד סוף השבוע", "אשלם בסוף השבוע", "אשלם עד סוף השבוע הזה", "I'll pay end of week"]
+# מנהל 969: «I'll pay end of week» נסגר (⇒ 14.11) ועבר לבדיקה רגילה למטה; העברית נשארת פתוחה (נעילת 712).
+NO_DATE = ["אשלם עד סוף השבוע", "אשלם בסוף השבוע", "אשלם עד סוף השבוע הזה"]
 
 
 def _d(text):
@@ -28,6 +29,7 @@ def test_end_of_this_week_has_date(text):
 
 
 @pytest.mark.parametrize(("text", "date"), [("I'll pay by the end of the week", "2026-11-14"),
+                                            ("I'll pay end of week", "2026-11-14"),
                                             ("אשלם בסוף השבוע הבא", "2026-11-19"), ("אשלם בסופ״ש", "2026-11-14")])
 def test_control_week_dates(text, date):
     d = _d(text)

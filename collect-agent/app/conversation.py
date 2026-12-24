@@ -7065,7 +7065,9 @@ _SHABBAT_712 = _c(r"(?<![\w])(?:ב|עד\s+)?(?:מוצאי\s+שבת|מוצ\"?ש|�
                   # מנהל 967 (שארית 965 ג): «by the end of the week» ⇒ היה הבטחה בלי מועד («עד איזה תאריך?» אחרי שהלקוח
                   # כבר נקב מועד). עכשיו: השבת הקרובה, כמו «by the weekend». «end of next week» נפתר קודם (466) ולא מגיע
                   # לכאן. בעברית «אשלם בסוף השבוע» נשאר בלי מועד — ננעל במכוון במנוע 712 (test_712_end_of_week_stays_without_date).
-                  r"|\b(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)|\b(?:by|at|before|until|till)\s+end\s+of\s+week\b|\bby\s+eow\b")
+                  r"|\b(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)|\b(?:by|at|before|until|till)\s+end\s+of\s+week\b|\bby\s+eow\b"
+                  # מנהל 969 (מבקר 788, החלק האנגלי): «I'll pay end of week» / «I'll pay EOW» (בלי the / by) ⇒ היה בלי מועד.
+                  r"|\bend\s+of\s+week\b(?!\s+after)|\beow\b")
 _AFTER_SHABBAT_712 = _c(r"(?<![\w])(?:אחרי|לאחר|אחרי\s+ה)\s*שבת(?![\w])|\bafter\s+(?:the\s+)?(?:shabbat|shabbos|sabbath|the\s+weekend)\b"
                         # מנהל 967: «after the end of the week» ⇒ יום ראשון, כמו «after the weekend»
                         r"|\bafter\s+(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)")
@@ -9944,6 +9946,44 @@ _AGREED_WOULD_BLOCK_968 = re.compile(
     r"|rather|like\s+to|love\s+to|prefer|nothing|none|zero|whenever|wherever|could|can|able)\b", re.I)
 
 
+# מנהל 969 (שארית 968 ה 🟠): «we never agreed that I'll pay next week», «I never said I'll pay next week», «did we agree
+# that I'll pay next week?», «who said I'll pay tomorrow?» ⇒ נרשמו כהבטחה עם מועד — הפוך ממה שהלקוח אמר: התזכורות
+# הושהו ובעל העסק ראה «הבטיח/ה לשלם». «I'll pay» אחרי פתיח הכחשה / שאלה על ההסכמה הוא דיבור עקיף, לא התחייבות; ההודעה
+# נקראת כמו «… I'd pay …» (שהמנוע כבר לא קורא כהבטחה). חל **רק** כשהקריאה הרגילה היא הבטחה והקריאה המתוקנת אינה
+# הבטחה בלי מועד. הודעה שיש בה גם הבטחה אמיתית עם מועד משלה («we never agreed that I'll pay next week, but I'll pay
+# tomorrow») ⇒ הבטחה למועד האמיתי (מחר), לא למועד שהוכחש.
+_DENIED_AGREED_969 = re.compile(
+    r"^(\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry|excuse\s+me)\W+)*"
+    r"(?:(?:we|i|you\s+and\s+i)\s+(?:have\s+)?(?:never|didn['’]?t|did\s+not|haven['’]?t|have\s+not)\s+(?:ever\s+)?"
+    r"(?:agree|agreed|say|said|promise|promised|tell|told|settle|settled|decide|decided)(?:\s+you)?"
+    r"|(?:nobody|no\s+one|no-one)\s+(?:ever\s+)?(?:agreed|said|promised|told\s+you|decided)"
+    r"|(?:who|when|where)\s+(?:said|agreed|decided|did\s+(?:i|we)\s+(?:ever\s+)?(?:say|agree|promise))"
+    r"|did\s+(?:we|i)\s+(?:ever\s+)?(?:agree|say|promise|tell\s+you|settle|decide)"
+    r"|since\s+when\s+(?:did\s+(?:we|i)\s+(?:agree|say|promise)|(?:is\s+it|was\s+it)\s+agreed))\s+)"
+    r"(?:that\s+)?(i|we)(?:\s+will|['’]?ll|\s+am\s+going\s+to|['’]?m\s+going\s+to|\s+are\s+going\s+to|['’]?re\s+going\s+to)\s+"
+    r"(?=(?:pay|transfer|wire|send|settle|deposit|bit|paybox)\b)", re.I)
+
+
+def _denied_agreed_969(text: str) -> str:
+    m = _DENIED_AGREED_969.match(text or "")
+    if not m:
+        return text
+    return f"{m.group(1)}{m.group(2)}'d {text[m.end():]}"
+
+
+def _denied_agreed_try_969(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE:
+        return d
+    t2 = _denied_agreed_969(text)
+    if t2 == text:
+        return d
+    d2 = _unread_sentence_gate_605(t2, ctx, _respond_gated_824(t2, ctx, llm=llm, drafter=drafter))
+    if d2.intent is Intent.PROMISE and d2.promise_date is None:
+        return d    # יש בהודעה גם הבטחה אמיתית אבל בלי מועד משלה — לא מכריעים, נשאר כמו שהיה
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(t2), _clip(text)) or d2.owner_summary)
+
+
 def _agreed_would_968(text: str) -> str:
     m = _AGREED_WOULD_968.match(text or "")
     if not m or _AGREED_WOULD_BLOCK_968.search(text[m.end():]):
@@ -9978,7 +10018,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d968 = _agreed_would_try_968(text, ctx, llm, drafter)   # מנהל 968 (מבקר 787)
         if d968 is not None:
             return d968
-        return _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
+        d = _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
+        return _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
