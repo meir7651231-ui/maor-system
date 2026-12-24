@@ -3127,6 +3127,29 @@ _BIRTH_756 = (r"(?<![\w])(?:ילדתי|ילדנו|הולדתי)(?=\s*$|\s*[.,!]|
               r"|\bjust\s+(?:delivered|had\s+twins)\b|\b(?:i|we)\s+(?:had|have\s+had)\s+(?:a\s+|the\s+|my\s+|our\s+)?baby\s+"
               r"(?:last|this|yesterday|two|three|a\s+few)\b")
 _extend(Intent.CANT_PAY, _BIRTH_756)
+# גבי מנוע (מבקר 806 · UUUUUUUUUUUUUUUUUUUUU 🟠): מצוקה בצורת «הכסף הלך על X» / «לא נשאר לי כלום» — «כל הכסף הלך על תרופות»,
+# «הכסף הלך על שכר דירה», «all my money went to the hospital», «I spent everything on medical bills», «אחרי שכר הדירה לא נשאר
+# לי כלום», «after rent I have nothing left», «אני על אפס», «I'm in the red» ⇒ היו «לא זיהיתי» והתזכורות המשיכו. נשארים בחוץ:
+# «הכסף הלך לחשבון של מישהו אחר» (797/804), «the money went to your account», «nothing left to say», «לא נשאר לי כלום להגיד».
+_SPENT_ON_ = (r"(?:ה)?(?:תרופות|תרופה|טיפול\w*|בית\s+(?:ה)?חולימ|אשפוז|ניתוח|רופא\w*|שכר\s+(?:ה)?דירה|שכירות|משכנתא|אוכל|מזונ"
+              r"|הוצאות|לימודימ|ילדימ|הילדימ|סופר|קניות|דלק|חשמל|ארנונה|גנ|מעונ|לוויה|הלוויה|תיקונימ|קבורה)")
+_HARDSHIP_SPENT_806 = (
+    r"(?<![\w])(?:כל\s+)?ה(?:כספ|משכורת|שכר|קצבה|פנסיה|חסכונות)(?:\s+של(?:י|נו))?\s+(?:כבר\s+)?(?:הלכ|הלכה|הולכ|הולכת|נגמר"
+    r"|נגמרה|נשרפ|נשרפה|עפ|עפה|התבזבז)\s+(?:כולו\s+|כולה\s+|לי\s+)?(?:על\s+(?:" + _SPENT_ON_ + r"|חשבונות)|ל" + _SPENT_ON_ + r")"
+    r"(?![\w])",
+    r"(?<![\w])(?:אחרי|מלבד|בגלל)\s+[^.!?\n]{1,30}?לא\s+נשאר\s+(?:לי|לנו)\s+(?:כלומ|שקל|אגורה|כספ)(?![\w])"
+    r"(?!\s+(?:ל(?:הגיד|דבר|הוסיפ|כתוב)|מה\s+ל))",
+    r"(?<![\w])לא\s+נשאר\s+(?:לי|לנו)\s+(?:אפילו\s+)?(?:שקל|אגורה|כספ)(?![\w])(?!\s+ל(?:הגיד|דבר))",
+    r"(?<![\w])(?:אני|אנחנו|נשארתי|נשארנו)\s+על\s+אפס(?![\w])(?!\s+כוח)",
+    r"\b(?:all\s+)?(?:my|our|the)\s+(?:money|salary|paycheck|pay|wages|savings|pension|benefits?)\s+(?:all\s+)?(?:went|goes|is\s+going"
+    r"|has\s+gone|got\s+eaten\s+up)\s+(?:on|to|into|towards?)\s+(?:the\s+|my\s+|our\s+)?(?:hospital|medical|medicine|medications?"
+    r"|meds|doctors?|rent|mortgage|food|groceries|bills|treatments?|therapy|surgery|kids|childcare|funeral|vet|repairs?)\b",
+    r"\b(?:i|we)\s+(?:spent|had\s+to\s+spend|used\s+up)\s+(?:everything|all\s+(?:my|our|the)\s+money|all\s+(?:i|we)\s+had"
+    r"|every\s+(?:penny|shekel|cent))\s+on\b",
+    r"\b(?:i|we)\s+(?:have|'ve\s+got|got)\s+nothing\s+left\b(?!\s+to\s+(?:say|add|lose|talk|discuss))(?!\s+(?:for|of)\s+you\b)",
+    r"\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:deep\s+|way\s+)?in\s+the\s+red\b",
+)
+_extend(Intent.CANT_PAY, *_HARDSHIP_SPENT_806)
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _BIRTH_756
 # מבקר 756: שריפה בבית בניסוח שכן ⇒ מצוקה (כמו «הבית שלי נשרף», 586)
 _extend(Intent.DISTRESS,
@@ -10648,6 +10671,10 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
+    if "kin_answering" in d.tags and d.owner_summary and "👪" not in d.owner_summary:
+        # מבקר 805: שער מאוחר (862 — תשלום ליעד שגוי) כתב את הכרטיס מחדש ⇒ «דנה כתב/ה…» כשכתב/ה קרוב/ה
+        d = replace(d, owner_summary=f"👪 כתב/ה מי שהזדהה כקרוב/ה של {ctx.customer_name or 'הלקוח/ה'} — לא הלקוח/ה עצמו/ה "
+                                     f"(בלי פרטי חוב לצד שלישי). {d.owner_summary}")
     d = _address_update_gate_l10(text, ctx, d)
     d = _missent_query_gate_983(text, ctx, d)   # מנהל 983 (שארית 982 ה)
     d = _balance_claim_gate_953(text, ctx, d)
@@ -11210,6 +11237,38 @@ def _not_debtor_named_762(t: str, ctx: Context) -> bool:
                 or re.search(r"\b(?:this|it)\s+(?:is\s*n'?t|is\s+not|'?s\s+not)\s+" + f + r"\b", t))
 
 
+# מבקר 805: «I'm paying for her», «I pay on her behalf», «אני משלם בשבילה» — הכותב/ת משלם/ת בשם החייב/ת (צד שלישי)
+_KIN_PAYER_805 = (r"\b(?:i'?m|i\s+am|i'?ll\s+be|we'?re)\s+(?:the\s+one\s+)?paying\s+(?:it\s+)?(?:for|on\s+behalf\s+of)\s+(?:her|him|them)\b"
+                  r"|\bi\s+(?:pay|handle\s+the\s+(?:bills|payments))\s+(?:for|on\s+behalf\s+of)\s+(?:her|him|them)\b"
+                  r"|(?<![\w])(?:אני|אנחנו)\s+(?:משלמ|משלמת|משלמימ)\s+(?:בשבילה|בשבילו|עבורה|עבורו|במקומה|במקומו)(?![\w])")
+
+
+_KIN_REENTRY_805 = [False]   # מגן רקורסיה: הקריאה החוזרת על השארית לא נכנסת שוב לאותו מסלול
+
+
+def _strip_name_denial_805(text: str, ctx: Context) -> str:
+    """הטקסט בלי הפסוקיות שמכחישות את החייב/ת בשמו/ה («I'm not Dana», «אני לא דנה»)."""
+    parts = (ctx.customer_name or "").split()
+    first = parts[0] if parts else ""
+    if len(first) < 2:
+        return text
+    he = re.compile(_ID_DENY_HE_984 + re.escape(normalize(first)) + r"(?![\w])")
+    lat_rx = _latin_name_rx(first) or (r"(?i)(?<![a-z])" + re.escape(first) + r"(?![a-z])"
+                                       if re.fullmatch(r"[A-Za-z]{2,}", first) else None)
+    lat = re.compile(r"(?i)" + _ID_DENY_EN_984 + lat_rx.replace("(?i)", "")) if lat_rx else None
+    keep = []
+    for clause in re.split(r"(?<=[,.;:!?\n])\s*|\s+(?=(?:but|so|and)\s)|\s+(?=(?:אבל|ו(?=אני))\S)", text or ""):
+        c = clause.strip(" -־,.;:")
+        c = re.sub(r"^(?:but|so|and)\s+|^אבל\s+", "", c, flags=re.I)
+        if not c:
+            continue
+        nc = normalize(c)
+        if he.search(nc) and len(nc.split()) <= 4 or (lat is not None and lat.search(c) and len(c.split()) <= 5):
+            continue
+        keep.append(c)
+    return ", ".join(keep)
+
+
 # מבקר 762: קרוב/ה עונה ומזדהה גם בלי הבטחה — «זו לא דנה, זו אמא שלה», «זה הבעל של דנה», «אני אחותה של דנה»
 _KIN_SELF_762 = (_KIN_SELF_728
                  + r"|(?<![\w])(?:זו|זה|זאת|כאנ|פה|מדבר|מדברת|כותב|כותבת)\s+(?:ה)?" + _KIN_REL_728 + r"\s+(?:של|שלה|שלו)(?![\w])"
@@ -11377,8 +11436,22 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                     owner_summary=(f"👪 מי שהזדהה כקרוב/ה של {ctx.customer_name or 'הלקוח/ה'} מסר/ה שהוא/היא ישלם/תשלם{_when} — "
                                    f"זו לא הבטחה של הלקוח/ה עצמו/ה. " + ("ההודעה:" + _rel[1] if len(_rel) > 1 else "")),
                     owner_actions=d.owner_actions + ("לאמת את ההבטחה מול הלקוח/ה עצמו/ה לפני שרושמים מועד",))
-    if t and "kin_relayed_promise" not in d.tags and CRISIS_TAG not in d.tags and d.intent != Intent.WRONG_PERSON \
-            and (_s(_KIN_SELF_762, t) or _not_debtor_named_762(t, ctx)):
+    if t and d.intent is Intent.WRONG_PERSON and CRISIS_TAG not in d.tags and (_s(_KIN_SELF_762, t) or _s(_KIN_PAYER_805, t)):
+        # מבקר 805 🔴 (רגרסיה מ-984): «I'm not Dana, I'm her son, I sent the check to the wrong address», «I am not Dana but I'm
+        # paying for her», «אני לא דנה, אני הבעל שלה ושלחתי את הצ'ק…» ⇒ היה WRONG_PERSON + הסרה קבועה. מי שמזדהה כקרוב/ה /
+        # משלם/ת בשם החייב/ת אינו «אדם זר»: מסירים רק את פסוקית «I'm not Dana» וקוראים את השאר (ואז דין הקרוב/ה של 762 —
+        # השהיה, בלי מענה, בלי הסרה). אם השאר לבדו «מספר שגוי» — נשאר WRONG_PERSON.
+        _rest = _strip_name_denial_805(text, ctx)
+        if _rest and normalize(_rest) != normalize(text) and not _KIN_REENTRY_805[0]:
+            _KIN_REENTRY_805[0] = True
+            try:
+                _kd = respond(_rest, ctx)
+            finally:
+                _KIN_REENTRY_805[0] = False
+            if _kd.intent is not Intent.WRONG_PERSON and _kd.stop is not Stop.PERMANENT:
+                d = _kd
+    if t and "kin_relayed_promise" not in d.tags and "kin_answering" not in d.tags and CRISIS_TAG not in d.tags \
+            and d.intent != Intent.WRONG_PERSON and (_s(_KIN_SELF_762, t) or _not_debtor_named_762(t, ctx) or _s(_KIN_PAYER_805, t)):
         # מבקר 762 (הוראת ראש-הצוות 22.12): קרוב/ה עונה במספר («זו לא דנה, זו אמא שלה») — לא החייב/ת. אפס גילוי חוב לצד
         # שלישי: שום תשובה אוטומטית (גם לא «איך משלמים» / «כמה»), התזכורות מושהות מיד (לא PERMANENT — ייתכן שזה
         # מספר משותף של המשפחה; המספר לא נחסם), כרטיס לבעל העסק לברר את המספר הנכון.

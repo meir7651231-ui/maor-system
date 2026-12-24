@@ -52,7 +52,8 @@ def test_649_customer_dispute_control(svc, fake_gi, text):
 
 def test_649_daughter_no_debt_disclosed_control(svc, fake_gi):
     r, bodies = _send(svc, "אני לא דנה, אני הבת שלה — מה החוב?")
-    assert r["opted_out"] and not re.search(r"1,?200|₪", bodies)
+    # מבקר 805 + 762 (גבי מנוע 24.12): קרוב/ה מזדהה ⇒ השהיה + 👪, לא הסרה (מספר משפחתי); אפס גילוי חוב נשמר
+    assert r["phone"] and not r["opted_out"] and not re.search(r"1,?200|₪", bodies)
 
 
 @pytest.mark.parametrize("text,act", [("הסר", "reject"), ("הסר", "approve"), ("אני במצוקה", "reject")])
