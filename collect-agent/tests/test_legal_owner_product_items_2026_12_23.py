@@ -33,7 +33,7 @@ def test_s5_standing_order_pauses_until_owner():
 
 
 @pytest.mark.parametrize("text", ["שילמתי בטעות לחשבון אחר", "העברתי לחשבון שגוי"])
-def test_s6_wrong_account_short_pause_card_no_pay_again(text):
+def test_s6_wrong_account_pause_card_no_pay_again(text):
     d = _d(text)
     assert "paid_wrong_account" in d.tags
     assert d.stop == Stop.PAUSE and d.escalate != Escalation.NONE and not d.auto_send
