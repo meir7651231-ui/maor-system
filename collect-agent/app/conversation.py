@@ -7261,14 +7261,17 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         n = int(g) if g.isdigit() else _NUM_WORDS.get(g, 0)
         if n:
             return _add_offset_811(today, n, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?(?:חצי\s+שנה|שישה\s+חודשימ)(?![\w])", t):
+    # מבקר 597 · TTTTTTTTTTTTT: גם «עוד שנה» / «עוד חצי שנה» / «עוד שנתיים» (בלי «ב») ו«(ב)עוד רבעון» = 3 חודשים
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?(?:חצי\s+שנה|שישה\s+חודשימ)(?![\w])", t):
         return _add_offset_811(today, 6, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה\s+וחצי(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנה\s+וחצי(?![\w])", t):
         return _add_offset_811(today, 18, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנתיימ(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנתיימ(?![\w])", t):
         return _add_offset_811(today, 24, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנה(?![\w])", t):
         return _add_offset_811(today, 12, "month"), False
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?רבעונ(?![\w])", t):
+        return _add_offset_811(today, 3, "month"), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?יומיים", t):
         return today + timedelta(days=2), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שבועיים", t):
@@ -12527,6 +12530,28 @@ def _invoice_fix(t: str) -> bool:
               r"(?:wrong|incorrect|misspelled)\b", t))
 
 
+# מבקר 597 · TTTTTTTTTTTTT (תקיפת 591): אופק ארוך בניסוח **לא-מספרי** — «אשלם בשנה הבאה», «בעוד כמה חודשים», «ברבעון
+# הבא», «I'll pay next year», «in the coming months» — אין ממנו תאריך, ולכן נפל ל«עד מתי?» + השהיה 3 ימים **בלי כרטיס**:
+# בקשת דחייה של חודשים / שנה לא הגיעה לבעל העסק. לא ממציאים תאריך (ב-24.12 «בשנה הבאה» היה יוצא «בעוד שבוע»):
+# השאלה «עד מתי?» נשארת, ובעל העסק רואה את הבקשה ומחליט. נבדק רק כשלא פוענח תאריך ⇒ «ב-5.1 בשנה הבאה» לא נוגע.
+FAR_HORIZON_TAG_597 = "far_horizon"
+_FAR_VAGUE_597_RX = _c(
+    r"(?<![\w])(?:[בל]|עד\s+ה?|רק\s+ב)?שנה\s+(?:הבאה|שאחרי|שלאחר\s+מכנ)(?![\w])"
+    r"|(?<![\w])(?:[בל])?שנימ\s+הקרובות(?![\w])|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כ)?(?:כמה|מספר|הרבה)\s+שנימ(?![\w])"
+    r"|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כ)?(?:כמה|מספר|הרבה|כמה\s+וכמה)\s+(?:חודשימ|חדשימ)(?![\w])"
+    r"|(?<![\w])(?:[בל])?(?:חודשימ|חדשימ)\s+הקרובימ(?![\w])"
+    r"|(?<![\w])(?:[בל]|עד\s+ה?)?רבעונ\s+(?:הבא|הקרוב)(?![\w])|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כמה|מספר|שני|שלושה)\s+רבעונימ(?![\w])"
+    r"|\b(?:(?:some\s?time|early|late|mid|later)\s+)?next\s+year\b|\bin\s+the\s+new\s+year\b|\bnext\s+quarter\b"
+    r"|\bin\s+a\s+(?:quarter|year\s+or\s+(?:so|two))\b"
+    r"|\b(?:in|within|after)\s+(?:a\s+few|several|some|many|a\s+number\s+of)\s+(?:months|years|quarters)\b"
+    r"|\bin\s+the\s+(?:coming|next\s+few|next\s+several)\s+(?:months|years)\b")
+
+
+def far_vague_horizon_597(t: str) -> bool:
+    """הטקסט (מנורמל) נוקב אופק של חודשים / שנה בלי תאריך — «בשנה הבאה», «בעוד כמה חודשים», «next year»."""
+    return bool(_FAR_VAGUE_597_RX.search(t))
+
+
 def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מנהל 851 (מבקר 637 ב): «שילמתי 0%» / «אפס אחוז» = לא שולם כלום ⇒ לא טענת תשלום (בלי תודה, בלי השהיה).
     _zero_851 = Intent.PAID_CLAIM in intents and _percent_claim_850(t)[0] == 0
@@ -13510,6 +13535,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             tags.append("promise_kept")
             summary = (f"{name} חזר/ה ואמר/ה שישלם/תשלם (בלי תאריך חדש). ההבטחה הקיימת עד "
                        f"{_he_date(promise_date, ctx.today)} נשמרה.")
+            if far_vague_horizon_597(t):   # מבקר 597: ביקש/ה דחייה של חודשים / שנה — ההבטחה נשמרת, בעל העסק רואה
+                bump(Escalation.NORMAL)
+                tags.append(FAR_HORIZON_TAG_597)
+                summary += (f" אבל ציין/ה מועד רחוק ולא מדויק (חודשים / שנה), מעבר ל-{p.max_defer_days} הימים שמותר לי "
+                            f"לאשר לבד; לא אישרתי דחייה.")
+                actions.append("לקבוע מועד מול הלקוח/ה — או להשאיר את המועד הקיים")
         else:
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! כדי שלא נטריד סתם — "
                      f"עד איזה תאריך בערך יהיה נוח לכם?{sig}")
@@ -13529,7 +13560,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             if vague:
                 tags.append("vague_date")
             _far = holiday_after(t, ctx.today, horizon=400) if ctx.state == State.AWAITING_DATE else None
-            if _far is not None:
+            if far_vague_horizon_597(t):
+                # מבקר 597 · TTTTTTTTTTTTT: «בשנה הבאה» / «בעוד כמה חודשים» / «next year» — בכל מצב שיחה, לא רק אחרי «עד מתי?»
+                bump(Escalation.NORMAL)
+                tags.append(FAR_HORIZON_TAG_597)
+                summary = (f"{name} אמר/ה שישלם/תשלם במועד רחוק ולא מדויק (חודשים / שנה) — מעבר ל-"
+                           f"{p.max_defer_days} הימים שמותר לי לאשר לבד. לא אישרתי דחייה; שאלתי עד מתי, הושהה ל-3 ימים.")
+                actions.append("לאשר דחייה ארוכה ולקבוע מועד — או לחדש את התזכורות")
+            elif _far is not None:
                 # מבקר 592 · OOOOOOOOOOOOO: כבר שאלנו «עד מתי?» והתשובה חג רחוק (מעבר ל-60 יום, «אחרי פסח») ⇒ היה אותה
                 # שאלה שוב ושוב, בלי כרטיס. השאלה נשארת (מנהל 253/481/512/523), אבל בעל העסק רואה את בקשת הדחייה.
                 bump(Escalation.NORMAL)
