@@ -8239,6 +8239,9 @@ def lawyer_declared(t: str) -> bool:
     return bool(_s(_LAWYER_DECLARED_600, t))
 
 
+LAWYER_MENTIONED_TAG = "lawyer_mentioned"   # משפט 23.12 §8: אזכור עו״ד שלא הוביל להשהיה (התייעצות, לא ייצוג)
+
+
 def _lawyer_gate(text: str, d: Decision) -> Decision:
     """מבקר 600 · WWWWWWWWWWWWW (Grok 15.12): הצהרת ייצוג ⇒ השהיה מסוג «עו״ד» + כרטיס, יהיה הסיווג אשר יהיה
     (fail-safe) — גם שאלה, גם הבטחה (בלי שחרור אוטומטי במועד ההבטחה). הסרה (PERMANENT) נשמרת כמות שהיא; LEGAL
@@ -10844,7 +10847,9 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # משפט 8.12 §3ג (מנהל 680): ספק מי מחזיק בטלפון ⇒ שום תשובה לא יוצאת לבד (גילוי לזר). ער״ן לא מושפעת —
             # יוצאת דרך CRISIS_TAG (inbox._send_crisis), לא דרך auto_send.
             auto_send=False,
-            tags=d.tags + ("protective_floor",),
+            # גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות ≠ ייצוג, המענה מותר
+            # כטיוטה; הצ׳יפ «⚖️ הזכיר/ה עו״ד» כדי שבעל העסק ישקול לפני האישור
+            tags=d.tags + ("protective_floor",) + ((LAWYER_MENTIONED_TAG,) if Intent.LEGAL in dropped else ()),
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))

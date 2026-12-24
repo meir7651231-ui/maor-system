@@ -58,6 +58,9 @@ export const STANDING_ORDER_TAG = 'standing_order_claim';
 export const ON_BEHALF_TAG = 'opt_out_on_behalf';
 /** שארית 900 (א): 🔗 הלקוח/ה ביקש/ה לא לקבל קישור תשלום — המנוע הוריד אותו מהטיוטה; הצ׳יפ שומר שלא יוחזר בעריכה. */
 export const LINK_DECLINED_TAG = 'link_declined';
+/** גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות אינה ייצוג; הטיוטה עם הסכום
+ *  מותרת, רק באישור. הצ׳יפ כדי שבעל העסק ישקול לפני האישור (ייצוג מפורש ⇒ כרטיס `legal` דחוף, בלי הצ׳יפ הזה). */
+export const LAWYER_TAG = 'lawyer_mentioned';
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
@@ -89,6 +92,8 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הלקוח כתב שהתשלום יורד בהוראת קבע. התזכורות מושהות עד שתבדקו מה נגבה בפועל — כדי למנוע לחץ מיותר ותשלום כפול.' },
   { tag: ON_BEHALF_TAG, label: '👪 נכתב בשם קרוב/ה', tone: 'info',
     title: 'הבקשה להפסיק נכתבה בשם קרוב/ה. ההסרה חלה על המספר הזה כרגיל; שימו לב שמישהו אחר קורא את ההודעות שנשלחות אליו.' },
+  { tag: LAWYER_TAG, label: '⚖️ הזכיר/ה עו״ד', tone: 'warn',
+    title: 'הלקוח כתב שהתייעץ עם עורך דין ושאל על הסכום. התייעצות אינה ייצוג, ולכן מותר לענות — אבל רק אחרי שתשקלו. אם יתברר שהלקוח מיוצג, המשיכו מול העו״ד ולא ישירות.' },
   { tag: LINK_DECLINED_TAG, label: '🔗 ביקש/ה בלי קישור', tone: 'info',
     title: 'הלקוח ביקש לא לקבל קישור תשלום, ולכן הקישור הוסר מהטיוטה. אם תערכו את המענה — אל תוסיפו אותו בחזרה.' },
   { tag: PARTIAL_PROMISE_TAG, label: '🧩 הבטחה על חלק מהחוב', tone: 'info',

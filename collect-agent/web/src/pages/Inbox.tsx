@@ -10,6 +10,7 @@ import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '
 import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
 import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
+import { footerHint } from '../lib/footerHint.ts';
 import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, paidClaimHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
@@ -161,6 +162,8 @@ function DraftCard({ d }: { d: Draft }) {
           <textarea value={body} onChange={e => setBody(e.target.value)} rows={3} aria-label={`מענה ל${d.customer}`}
             className="mt-1 w-full rounded-xl border border-ink-200 p-3 text-sm focus:border-brand focus:ring-2 focus:ring-brand/30 outline-none" />
         </label>
+        {/* גבי עיצוב 24.12 (מנהל 698 → מעצב): 🌐 — שורת ההסרה העברית תוחלף באנגלית; לא לתרגם אותה */}
+        {footerHint(d.tags, body) && <div className="text-xs text-sky-900 bg-sky-50 rounded-lg px-3 py-2 mt-1" data-testid="draft-footer-hint"><span aria-hidden>🌐</span> {footerHint(d.tags, body)}</div>}
         {d.channel === 'sms' && <div className="text-xs text-ink-500"><span className="num">{seg.chars}</span> תווים · <span className="num">{seg.segments}</span> מקטעי SMS · נוסח שנערך עובר את מסנן הניסוח (בלי שיווק/איומים)</div>}
         {odd.length > 0 && (
           <label className="mt-3 flex items-start gap-2 text-sm rounded-xl bg-red-50 text-red-900 px-3 py-2" data-testid="draft-confirm-amount">
