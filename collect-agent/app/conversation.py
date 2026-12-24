@@ -2428,6 +2428,15 @@ _extend(Intent.PROMISE,
         + _FUT_DELIVERY_TIME_EN_965 + r"\b(?![^?\n]*\?)",
         r"\b(?:the\s+|my\s+|our\s+|your\s+)?(?:payment|transfer|money|check|cheque|wire|funds)\s+(?:will|'ll|is\s+going\s+to|should|shall)"
         r"\s+(?:go\s+through|come\s+through|land|clear)\b(?![^?\n]*\?)")
+# מנהל 977 (QA42 E 🟠): «you should receive the check on Thursday», «you should get the money by Friday», «you should have
+# it tomorrow» ⇒ היו «הודעה שלא זיהיתי» (בלי מועד, התזכורות ממשיכות), בעוד «you'll receive the check on Thursday» כבר
+# הבטחה. עכשיו אותו דין — רק עם מועד צמוד. לא נתפס: שאלה («should you receive…?»), שלילה («you shouldn't receive»),
+# תנאי צמוד («if you should receive»), עבר («you should have received» — אין מושא אחרי have), «your check / a refund»
+# (כסף של העסק ללקוח/ה), ו-«you should send me the invoice» (בקשה מהעסק).
+_extend(Intent.PROMISE,
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)(?<!\bshould\s)\byou\s+(?:should|ought\s+to)\s+(?:have|get|receive)\s+"
+        r"(?:(?:the|my|our|a)\s+(?:whole\s+|full\s+|entire\s+)?(?:check|cheque|wire|bank\s+transfer|money|payment|transfer|funds|rest|balance"
+        r"|amount|sum)|it(?:\s+all)?|everything)\b(?!\s+in\s+writing)" + _FUT_DELIVERY_TIME_EN_965 + r"(?![^?\n]*\?)")
 # מנהל 975 (מבקר 794 · IIIIIIIIIIIIIIIIIIIII 🟠): הגעת תשלום בזמן עבר לא זוהתה — «הצ'ק כבר אצלכם», «הצ'ק הגיע אליכם
 # אתמול», «ההעברה כבר נכנסה», «the check already arrived», «you already got the check» ⇒ היו «הודעה שלא זיהיתי» והתזכורות
 # המשיכו, בעוד «הכסף כבר אצלכם» / «the transfer already went through» כבר נקראו כטענת תשלום. עכשיו אותו דין.
@@ -10180,6 +10189,18 @@ _DOUBLE_NEG_HE_790 = re.compile(_either_FINALS_970(
 _DOUBLE_NEG_EN_790 = re.compile(
     r"^\s*(?:(?:but|honestly|trust\s+me)\s*,?\s+)?(?:there(?:['’]s|\s+is)\s+)?(?:absolutely\s+)?no\s+(?:way|chance)\s+(?:that\s+)?"
     r"(?:i|we)\s+(?:won['’]?t|will\s+not|wo\s*n['’]?t)\s+(?=(?:pay|transfer|wire|send|settle|deposit)\b)", re.I)
+# מנהל 977 (QA42 B-EN): «there's no way I'm not paying by Friday» — אותה שלילה כפולה בהווה מתמשך ⇒ «I'll pay by Friday».
+_DOUBLE_NEG_EN_PROG_977 = re.compile(
+    r"^\s*(?:(?:but|honestly|trust\s+me)\s*,?\s+)?(?:there(?:['’]s|\s+is)\s+)?(?:absolutely\s+)?no\s+(?:way|chance)\s+(?:that\s+)?"
+    r"(?:i\s*['’]?m|i\s+am|we\s*['’]?re|we\s+are)\s+not\s+(?:(?:gonna|going\s+to)\s+(?=(?:pay|transfer|wire|send|settle|deposit)\b)"
+    r"|(?P<verb>pay|transferr|wir|send|settl|deposit)ing\b)", re.I)
+# הניסיון השני («I'll » בלי תואר) רק כשהמושא הוא הכסף עצמו ומיד אחריו מועד / סוף — «send it back», «send you a
+# lawyer's letter», «send the invoice to my accountant» לא עוברים דרכו.
+_DOUBLE_NEG_PLAIN_OK_977 = re.compile(
+    r"^(?:pay|transfer|wire|send|settle|deposit)\s+(?:it|it\s+all|everything|(?:the|my|our)\s+(?:money|payment|transfer|check|cheque|funds"
+    r"|rest|balance|amount))(?:\s+over)?(?:\s+to\s+you)?"
+    r"(?=\s+(?:by|on|before|until|till|this|next|today|tonight|tomorrow|(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b|[\s.!]*$)", re.I)
+_PROG_BASE_977 = {"pay": "pay", "transferr": "transfer", "wir": "wire", "send": "send", "settl": "settle", "deposit": "deposit"}
 _DOUBLE_NEG_BLOCK_790 = re.compile(_either_FINALS_970(
     r"(?<![א-ת])(?:לא|אין|בלי|אולי|אם|ספק|ייתכן|יתכן|כנראה|תלוי|אנסה|ננסה|מקווה|מקווים)(?![א-ת])"
     r"|\b(?:not|no|never|maybe|perhaps|possibly|probably|if|unless|might|may|hopefully|depends|try)\b|n['’]t\b|[?]"), re.I)
@@ -10188,22 +10209,32 @@ _DOUBLE_NEG_BLOCK_790 = re.compile(_either_FINALS_970(
 def _double_negation_promise_790(text: str, ctx: Context, llm: LLMClassifier | None,
                                  drafter: LLMDrafter | None) -> Decision | None:
     t = text or ""
-    m, lead = None, ""
-    for rx, c in ((_DOUBLE_NEG_HE_790, "בטוח ש"), (_DOUBLE_NEG_EN_790, "I'll definitely ")):
+    m, leads = None, ()
+    # מנהל 977 (QA42 B-EN): «…I won't send it on Friday» — «I'll definitely send it» לא נקרא (תואר הפועל), «I'll send it» כן
+    # ⇒ שני ניסיונות באנגלית; ובהווה מתמשך («I'm not paying») הפועל מוחזר לצורת הבסיס.
+    for rx, c in ((_DOUBLE_NEG_HE_790, ("בטוח ש",)), (_DOUBLE_NEG_EN_790, ("I'll definitely ", "I'll ")),
+                  (_DOUBLE_NEG_EN_PROG_977, ("I'll definitely ", "I'll "))):
         m = rx.match(t)
         if m:
-            lead = c
+            leads = c
             break
     if m is None:
         return None
     rest = t[m.end():].strip()
-    if not rest or _DOUBLE_NEG_BLOCK_790.search(rest):
+    if rx is _DOUBLE_NEG_EN_PROG_977 and m.group("verb"):
+        rest = (_PROG_BASE_977[m.group("verb").lower()] + " " + rest).strip()
+    elif not rest:
         return None
-    canon = lead + rest
-    d = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
-    if d.intent is not Intent.PROMISE or d.secondary:
+    if _DOUBLE_NEG_BLOCK_790.search(rest):
         return None
-    return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(canon), _clip(text)) or d.owner_summary)
+    for lead in leads:
+        if lead == "I'll " and not _DOUBLE_NEG_PLAIN_OK_977.match(rest):
+            continue
+        canon = lead + rest
+        d = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
+        if d.intent is Intent.PROMISE and not d.secondary:
+            return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(canon), _clip(text)) or d.owner_summary)
+    return None
 
 
 def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
