@@ -15,6 +15,37 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 800 · 19.12.2026 (לולאה)
+- ship799 אומת (bf270c2c, ancestor, 21✓ DONE). commit-מנוע חדש 63c40d1e (מנהל 979, שארית 976 א+ב: תנאי-צד-שלישי-של-העסק). פתוחים 795–798 (4 כ"א) + 799 (3).
+- תקיפת 63c40d1e: «אשלם מחר כשהטכנאי יסיים» / «when your technician finishes» / «when the order arrives» ⇒ conditional_promise (תקין); «כשהמשכורת תיכנס» / «כשהלקוח שלי ישלם» / «כשהמשלוח שלי מאמזון יגיע» / «כשהצוות שלי יקבל בונוס» ⇒ לא מותנה (תקין).
+- **OOOOOOOOOOOOOOOOOOOOO 🟠** — רגרסיה: פסוקית-שייכות («שהזמנתי לאוטו», «ברכב שלי», «I placed with my supplier», «I ordered for my car», «brings my paycheck», «the team I coach») ⇒ conditional_promise, המועד וההשהיה נמחקים (worktree 63c40d1e^ ⇒ PROMISE 9.11 + השהיה 10.11).
+- נבדק ולא נרשם: «I will pay once the delivery of my salary comes» ⇒ DISPUTE בלי תנאי (קיים לפני; גבולי); «I will pay tomorrow after my car repair is done» ⇒ PROMISE 9.11 (תקין, הבדל-סדר מול העברית).
+
+# סבב 799 · 19.12.2026 (לולאה)
+- ship798 אומת (8245dae5, ancestor, 21✓ DONE). commit-מנוע חדש fa89445a (מנהל 978, שארית 977-ד: send-invoice לא הבטחה). פתוחים 795–798 (4 כ"א).
+- תקיפת fa89445a: «I'll send it / the money / the check / you the rest / the balance / you the 1200 on Friday» ⇒ PROMISE 13.11 (תקין); «I'll send you the invoice / contract / documents / form / my ID on Friday» ⇒ לא PROMISE (תקין).
+- **NNNNNNNNNNNNNNNNNNNNN 🟠** — (א) «…the receipt on Friday» / «…the bank statement on Friday» ⇒ PROMISE; (ב) רגרסיה: «I'll send the invoice and the payment on Friday» ⇒ COPY_REQUEST (worktree fa89445a^ ⇒ PROMISE 13.11).
+- נבדק ולא נרשם: «אשלח את זה ביום שישי» ⇒ UNKNOWN מול «I'll send it on Friday» ⇒ PROMISE (אי-עקביות שפות, גבולי); «אשלח לרואה החשבון ביום שישי» ⇒ UNKNOWN.
+
+# סבב 798 · 19.12.2026 (לולאה)
+- ship797 אומת (560c2d3f, ancestor, 21✓ DONE). נסגרו 788 + 790 (16da4e0a, מנהל 977, QA42). פתוחים 795 (4) + 796 (4) + 797 (4).
+- תקיפת 16da4e0a: «אין סיכוי שלא אשלם מחר» / «there's no way I won't pay tomorrow» ⇒ PROMISE 9.11; «there's no way I won't complain» ⇒ UNKNOWN, «אין סיכוי שלא אתלונן» ⇒ LEGAL (לא PROMISE); «you won't receive the check on Thursday» / «you should receive the bill / a refund / my complaint on Thursday» ⇒ לא PROMISE; «אשלם עד סוף השבוע» ⇒ 14.11 — עמד.
+- 797 פתוח — בקרות-עתיד: «you have the wrong address» / «wrong number» / «זה לא המספר שלי» ⇒ WRONG_PERSON (תקין); וגם «you sent the bill to the wrong address» ⇒ WRONG_PERSON לצמיתות (גבולי — כתובת-דואר שגויה ≠ אדם שגוי; נכלל בהערה); «עברתי דירה, תעדכנו כתובת» / «please update my address» ⇒ UNKNOWN.
+- **MMMMMMMMMMMMMMMMMMMMM 🟠** — «you should have received the check / the money by now», «הצ'ק היה אמור להגיע אליכם אתמול», «הכסף אמור להיות אצלכם כבר» ⇒ UNKNOWN.
+
+# סבב 797 · 19.12.2026 (לולאה)
+- ship796 אומת (e93c81cf, ancestor, 21✓ DONE). נסגר 794 (af520a9a, מנהל 975). פתוחים 788 (3) + 790 (4) + 795 (4) + 796 (4).
+- תקיפת af520a9a: «הצ'ק עוד לא הגיע אליכם?» / «did you get my check?» / «הצ'ק לא הגיע אליכם» / «the check already bounced» / «הצ'ק כבר אצלכם? אני עוד לא שלחתי» ⇒ UNKNOWN (לא PAID_CLAIM) — עמד. «הכסף כבר אצלי, אעביר מחר» ⇒ PROMISE 9.11 (תקין).
+- **LLLLLLLLLLLLLLLLLLLLL 🔴** — «I sent the check / mailed the payment to the wrong address», «the payment went to the wrong address», «the money went to the wrong person» ⇒ WRONG_PERSON + PERMANENT (אומת: קיים לפני 975).
+- נבדק ולא נרשם (להעביר לגבי מנוע כהערה): «ההעברה כבר נכנסה לחשבון שלי בטעות» ⇒ PAID_CLAIM (הכסף אצל הלקוח/ה — גבולי); «you already got the check but it bounced» ⇒ HOW_TO_PAY; «הצ'ק כבר אצלכם, רק לא חתמתי עליו» ⇒ PAID_CLAIM (גבולי).
+
+# סבב 796 · 19.12.2026 (לולאה)
+- ship795 אומת אחרי REBASE_CONFLICT (795b ⇒ 6a96aefd, ancestor, 21✓ DONE). אין commit-מנוע חדש; פתוחים 788 (3) + 790 (4) + 794 (5) + 795 (4).
+- בקרות-עתיד ל-794: «הצ'ק עוד לא הגיע אליכם?» / «did you get my check?» / «הצ'ק לא הגיע אליכם» / «the check already bounced» ⇒ UNKNOWN היום (לא PAID_CLAIM) — לוודא אחרי התיקון.
+- תחום חדש — פריסה: «אפשר לשלם 300 כל חודש?» / «can I pay in 4 installments?» / «אפשר לפרוס ל-3 חודשים?» ⇒ PLAN_REQUEST עם טיוטה (תקין).
+- **KKKKKKKKKKKKKKKKKKKKK 🟠** — שבועי/דו-שבועי: «can I pay 50 a week?» / «…every two weeks?» ⇒ HOW_TO_PAY; «אפשר לשלם 100 כל שבוע?» / «…כל שבועיים?» ⇒ UNKNOWN.
+- נבדק ולא נרשם: «אפשר 12 תשלומים?» ⇒ טיוטה 6×200 עם ⚠️ (תקרה מכוונת); «אשלם 300 בחודש החל מינואר» ⇒ PROMISE vague_date (גבולי).
+
 # סבב 795 · 19.12.2026 (לולאה)
 - ship794 אומת אחרי REBASE_CONFLICT (794b ⇒ 918f4458, ancestor, 21✓ DONE). נסגר 793 (517e9800, מנהל 974). פתוחים 788 (3) + 790 (4) + 794 (5).
 - תקיפת 517e9800: «לא אשלם היום, אשלם מחר» / «I won't pay today, I'll pay tomorrow» ⇒ PROMISE 9.11; «לא אשלם היום וגם לא מחר» / «לא אשלם בכלל» / «I won't pay» / «…אשלם כשתתקנו את החשבון» ⇒ DISPUTE — עמד.
@@ -7098,6 +7129,11 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 793 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHHH 🟠 — «לא אשלם היום, אשלם מחר» ⇒ DISPUTE; 791 עמד.
 - **סבב 794 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIIII 🟠 — «הצ'ק כבר אצלכם» ⇒ UNKNOWN; 792 עמד.
 - **סבב 795 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJJ 🟠 — «לא אשלם היום, אולי מחר» ⇒ DISPUTE; 793 עמד.
+- **סבב 796 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKKK 🟠 — «can I pay 50 a week?» ⇒ HOW_TO_PAY; אין תיקון חדש.
+- **סבב 797 · 19.12.2026 (לולאה):** LLLLLLLLLLLLLLLLLLLLL 🔴 — «I sent the check to the wrong address» ⇒ WRONG_PERSON לצמיתות; 794 עמד.
+- **סבב 798 · 19.12.2026 (לולאה):** MMMMMMMMMMMMMMMMMMMMM 🟠 — «you should have received the check» ⇒ UNKNOWN; 788+790 עמדו.
+- **סבב 799 · 19.12.2026 (לולאה):** NNNNNNNNNNNNNNNNNNNNN 🟠 — send receipt ⇒ PROMISE + רגרסיה invoice-and-payment ⇒ COPY_REQUEST.
+- **סבב 800 · 19.12.2026 (לולאה):** OOOOOOOOOOOOOOOOOOOOO 🟠 — רגרסיה 979: «כשהחלק שהזמנתי לאוטו יגיע» ⇒ תלוי-בעסק, המועד נמחק.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.

@@ -96,7 +96,7 @@ def test_end_of_week_without_article_is_this_saturday(text):
     ("I'll pay end of next week", "2026-11-19"),
     ("I'll pay end of month", "2026-11-22"),
     ("I'll pay end of week after next", None),      # לא «השבוע הזה» ⇒ נשאר בלי מועד
-    ("אשלם בסוף השבוע", None),                       # עברית: נעול במכוון (מנוע 712 / מבקר 788 פתוח)
+    ("אשלם בסוף השבוע", "2026-11-14"),               # מבקר 788 (נסגר): כמו האנגלית — השבת הקרובה
 ])
 def test_end_of_week_neighbours_unchanged(text, date):
     d = _d(text)

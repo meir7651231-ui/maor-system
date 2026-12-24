@@ -22,7 +22,8 @@ def test_end_of_next_week_is_thursday(text):
 
 @pytest.mark.parametrize("text,want", [
     ("אשלם בשבוע הבא", date(2026, 12, 17)), ("I'll pay next week", date(2026, 12, 17)),
-    ("אשלם בסוף השבוע", None), ("אשלם באמצע השבוע הבא", None),
+    ("אשלם בסוף השבוע", date(2026, 12, 12)),  # מבקר 788: השבת הקרובה (היה None)
+    ("אשלם באמצע השבוע הבא", None),
 ])
 def test_controls_unchanged(text, want):
     assert respond(text, CTX).promise_date == want

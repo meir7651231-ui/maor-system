@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCCCC: «אשלם עד סוף השבוע» ⇒ בלי תאריך")
 @pytest.mark.parametrize("text", NO_DATE)
 def test_end_of_this_week_has_date(text):
     d = _d(text)
