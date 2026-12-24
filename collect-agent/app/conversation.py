@@ -8383,22 +8383,31 @@ _BIZ3_COND_EN_979 = _c(r"\b(?:only\s+if|provided(?:\s+that)?|providing(?:\s+that
                        r"[^.,;!?\n]*")
 
 
-# גבי מנוע (מבקר 800 · OOOOOOOOOOOOOOOOOOOOO 🟠, רגרסיה מ-979): 979 חסם רק «של(י|נו)» מיד אחרי שם-העצם — לא פסוקית-שייכות:
-# «כשהחלק שהזמנתי לאוטו יגיע», «אחרי שהתיקון ברכב שלי יסתיים», «when the order I placed with my supplier arrives», «the parts
-# I ordered for my car» ⇒ «התנאי תלוי בך» והמועד נמחק. כלל: סימן גוף-ראשון בתוך התנאי (פועל-עבר ש…תי / ש…נו, שלי / לי /
-# אצלי, I / my / we / our / me) **ובלי** סימן של העסק (שלכם / ששלחתם / you / your) ⇒ הצד של הלקוח/ה, לא תנאי-עסק.
-_BIZ3_OWN_HE_800 = _c(r"(?<![\w])(?:ש(?:ה)?[א-ת]{2,}(?:תי|נו)|של(?:י|נו)|לי|לנו|אצלי|אצלנו)(?![\w])")
-_BIZ3_OWN_EN_800 = _c(r"\b(?:i|i'?ve|i'?d|we|we'?ve|my|our|me|us|mine|myself)\b")
-_BIZ3_THEIRS_800 = _c(r"(?<![\w])(?:שלכמ|שלכ|שלכנ|מכמ|מכנ|מאיתכמ|ששלחתמ|שהבטחתמ|שהזמנתמ|אצלכמ|לכמ)(?![\w])|\b(?:you|your|yours|you'?ve|you'?re)\b")
+# מנהל 981 · מבקר 800 🟠 (רגרסיה מ-979): שם-העצם שייך ל**לקוח/ה** דרך פסוקית / צירוף שייכות ולא רק «שלי» צמוד —
+# «כשהחלק שהזמנתי לאוטו יגיע», «אחרי שהתיקון ברכב שלי יסתיים», «when the order I placed with my supplier arrives»,
+# «when the parts I ordered for my car arrive» ⇒ לא תנאי שתלוי בעסק (ההבטחה והמועד נשארים). נשאר תלוי-בעסק:
+# «כשהחלק שהזמנתי יגיע», «כשהחלק שהזמנתי מכם יגיע», «כשהטכנאי יגיע לבית שלי» (השייכות אחרי הפועל = מושא, לא בעלים).
+_OWN_THING_HE_981 = r"(?:אוטו|רכב|מכונית|אופנוע|בית|דירה|עסק|חנות|משרד|מוסכ|ספק)"
+_BIZ3_OWN_HE_981 = _c(
+    r"(?:ה)?" + _BIZ3_NOUN_HE_979 + r"(?![\w])(?:"
+    # «התיקון ברכב שלי», «החלק שהזמנתי לרכב שלי», «ההזמנה שהזמנתי מהספק שלי»
+    r"(?:\s+ש\w+(?:תי|נו))?\s+(?:[בלמ]|עבור\s+|בשביל\s+)(?:ה)?\w+\s+של(?:י|נו)(?![\w])"
+    # «החלק שהזמנתי לאוטו», «ההזמנה שעשינו מהספק»
+    r"|\s+ש\w+(?:תי|נו)\s+(?:[בלמ]|עבור\s+|בשביל\s+)(?:ה)?" + _OWN_THING_HE_981 + r"(?![\w]))")
+_BIZ3_OWN_EN_981 = _c(
+    r"\b(?:the|your)\s+(?:order|parts?|goods|shipment|delivery|parcel|package|repair|replacement|installation)\s+(?:"
+    # «the order I placed with my supplier», «the parts we ordered for our shop»
+    r"(?:that\s+)?(?:i|we)(?:'ve|\s+have)?\s+\w+\s+(?:for|with|from|at|to|on|through|via)\s+(?:my|our)\b"
+    # «the repair on my car», «the parts for our truck» — לא «the parts for my order» (ההזמנה אצל העסק)
+    r"|(?:for|on|at|in|to|from)\s+(?:my|our)\s+(?!(?:order|purchase|invoice|account|booking)s?\b)\w+)")
 
 
 def _biz_third_party_condition_979(t: str) -> str | None:
     """התנאי כפי שנאמר («כשהטכנאי יסיים») כשההבטחה תלויה במישהו / משהו מצד העסק; אחרת None."""
     m = _BIZ3_COND_HE_979.search(t) or _BIZ3_COND_EN_979.search(t)
-    if m and (_BIZ3_OWN_HE_800.search(m.group(0)) or _BIZ3_OWN_EN_800.search(m.group(0))) \
-            and not _BIZ3_THEIRS_800.search(m.group(0)):
-        return None   # מבקר 800: החלק / ההזמנה / התיקון של הלקוח/ה
-    return _refinal_979(_clip(m.group(0).strip(), 80)) if m else None
+    if not m or _BIZ3_OWN_HE_981.search(m.group(0)) or _BIZ3_OWN_EN_981.search(m.group(0)):
+        return None
+    return _refinal_979(_clip(m.group(0).strip(), 80))
 
 
 # מבקר 593: בקשת הנחה / ויתור כתנאי לתשלום
