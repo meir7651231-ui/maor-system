@@ -1885,6 +1885,14 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:עכשיו|כרגע|היומ|בינתיימ|החודש)(?![\w])",
         r"\b(?:can|could|may)\s+(?:i|we)\s+pay\s+(?:it\s+|this\s+|that\s+|the\s+(?:bill|debt|balance)\s+)?(?:off\s+)?"
         r"(?:a\s+(?:bit|little)\s+|some\s+|part\s+)?(?:monthly|each\s+month|every\s+month|per\s+month|month\s+by\s+month|a\s+month)\b",
+        # גבי מנוע (מבקר 796 · KKKKKKKKKKKKKKKKKKKKK 🟠): קצב שבועי / דו-שבועי — «can I pay 50 a week?», «…every two weeks?»,
+        # «אפשר לשלם 100 כל שבוע?», «אפשר לשלם כל שבועיים?» ⇒ היו HOW_TO_PAY / «לא זיהיתי» (רק «a month» / «כל חודש» נתפסו).
+        r"(?:אפשר|ניתנ|אפשרי|אוכל|נוכל|יכול|יכולה)\s+(?:ל)?שלמ\s+(?:את\s+זה\s+|את\s+ה?(?:חוב|סכומ)\s+)?(?:רק\s+)?"
+        r"(?:(?:\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+)?(?:(?:ב)?כל\s+שבוע(?:יימ)?|כל\s+שבועיימ|שבועי|שבועית"
+        r"|דו[\s-]?שבועי\w*|פעמיימ\s+בחודש)|\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:בשבוע|לשבוע))(?![\w])(?!\s+ה?(?:הבא|הזה))",
+        r"\b(?:can|could|may)\s+(?:i|we)\s+pay\s+(?:it\s+|this\s+|that\s+|the\s+(?:bill|debt|balance)\s+)?(?:off\s+)?(?:just\s+)?"
+        r"(?:[$₪]\s*)?(?:\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s+)?(?:a\s+week|per\s+week|each\s+week|every\s+week"
+        r"|every\s+(?:two|2|other)\s+weeks?|weekly|bi-?weekly|fortnightly|twice\s+a\s+month)\b",
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -3471,6 +3479,22 @@ _FINISHED_PAYING_858 = (
     r"(?:\s+(?:off\s+)?(?:all\s+)?(?:of\s+)?(?:the\s+|my\s+)?(?:payments|installments|instalments)\b)?")
 _FINISHED_PAYING_858_RX = _c(_FINISHED_PAYING_858)
 _extend(Intent.PAID_CLAIM, _FINISHED_PAYING_858)
+
+# גבי מנוע (מבקר 798 · MMMMMMMMMMMMMMMMMMMMM 🟠): «you should have received the check (on Thursday)», «you should have the money by
+# now», «הצ'ק היה אמור להגיע אליכם אתמול», «הכסף אמור להיות אצלכם כבר» ⇒ היו «לא זיהיתי» — הלקוח/ה אומר/ת שהתשלום **כבר**
+# נשלח. רק צורת-עבר / «כבר / by now / אתמול»: «you should receive the check on Thursday», «הכסף אמור להגיע מחר» = הבטחה.
+_SHOULD_HAVE_798 = (
+    r"\byou\s+should(?:'?ve|\s+have)\s+(?:already\s+)?(?:received|gotten|got|seen)\s+(?:the|my|our|a)\s+"
+    r"(?:check|cheque|payment|money|transfer|funds|deposit)\b",
+    r"\byou\s+should\s+(?:already\s+)?have\s+(?:the|my|our)\s+(?:check|cheque|payment|money|transfer|funds)\s+(?:by\s+now|already)\b",
+    r"\b(?:the|my|our)\s+(?:check|cheque|payment|money|transfer|funds)\s+should(?:'?ve|\s+have)\s+(?:already\s+)?"
+    r"(?:arrived|reached\s+you|come\s+through|gone\s+through|cleared|landed)\b",
+    r"(?<![\w])ה?(?:צ['׳’]?ק|שיק|המחאה|כספ|תשלומ|העברה)\s+(?:היה|הייתה|היתה)\s+(?:אמור|אמורה)\s+"
+    r"(?:כבר\s+)?(?:להגיע|להיות|להיכנס|להיכנס|לעבור|להתקבל)(?![\w])",
+    r"(?<![\w])ה?(?:צ['׳’]?ק|שיק|המחאה|כספ|תשלומ|העברה)\s+(?:כבר\s+)?(?:אמור|אמורה)\s+(?:כבר\s+)?"
+    r"(?:להגיע|להיות|להיכנס|לעבור|להתקבל)\s+(?:(?:אליכמ|אצלכמ|לחשבונ\s+שלכמ|לחשבונ|לכמ)\s+)?(?:כבר|מזמנ|מאתמול)(?![\w])",
+)
+_extend(Intent.PAID_CLAIM, *_SHOULD_HAVE_798)
 
 # ═══ מנהל 262 · הדבקת מילים כללית (המשך q13-01) ═══
 # 261 תיקן «תפסיקולשלוחלי» בתבנית ייעודית. כל צירוף מגן אחר שהודבק («תורידואותי», «איןליכסף לאוכל», «אנירוצה למות»,
@@ -8359,9 +8383,21 @@ _BIZ3_COND_EN_979 = _c(r"\b(?:only\s+if|provided(?:\s+that)?|providing(?:\s+that
                        r"[^.,;!?\n]*")
 
 
+# גבי מנוע (מבקר 800 · OOOOOOOOOOOOOOOOOOOOO 🟠, רגרסיה מ-979): 979 חסם רק «של(י|נו)» מיד אחרי שם-העצם — לא פסוקית-שייכות:
+# «כשהחלק שהזמנתי לאוטו יגיע», «אחרי שהתיקון ברכב שלי יסתיים», «when the order I placed with my supplier arrives», «the parts
+# I ordered for my car» ⇒ «התנאי תלוי בך» והמועד נמחק. כלל: סימן גוף-ראשון בתוך התנאי (פועל-עבר ש…תי / ש…נו, שלי / לי /
+# אצלי, I / my / we / our / me) **ובלי** סימן של העסק (שלכם / ששלחתם / you / your) ⇒ הצד של הלקוח/ה, לא תנאי-עסק.
+_BIZ3_OWN_HE_800 = _c(r"(?<![\w])(?:ש(?:ה)?[א-ת]{2,}(?:תי|נו)|של(?:י|נו)|לי|לנו|אצלי|אצלנו)(?![\w])")
+_BIZ3_OWN_EN_800 = _c(r"\b(?:i|i'?ve|i'?d|we|we'?ve|my|our|me|us|mine|myself)\b")
+_BIZ3_THEIRS_800 = _c(r"(?<![\w])(?:שלכמ|שלכ|שלכנ|מכמ|מכנ|מאיתכמ|ששלחתמ|שהבטחתמ|שהזמנתמ|אצלכמ|לכמ)(?![\w])|\b(?:you|your|yours|you'?ve|you'?re)\b")
+
+
 def _biz_third_party_condition_979(t: str) -> str | None:
     """התנאי כפי שנאמר («כשהטכנאי יסיים») כשההבטחה תלויה במישהו / משהו מצד העסק; אחרת None."""
     m = _BIZ3_COND_HE_979.search(t) or _BIZ3_COND_EN_979.search(t)
+    if m and (_BIZ3_OWN_HE_800.search(m.group(0)) or _BIZ3_OWN_EN_800.search(m.group(0))) \
+            and not _BIZ3_THEIRS_800.search(m.group(0)):
+        return None   # מבקר 800: החלק / ההזמנה / התיקון של הלקוח/ה
     return _refinal_979(_clip(m.group(0).strip(), 80)) if m else None
 
 
@@ -10470,6 +10506,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
+    d = _weekly_plan_note_796(text, d)
     d = _balance_claim_gate_953(text, ctx, d)
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
@@ -11503,12 +11540,14 @@ def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
 # הכסף אצלנו), על «לחשבון אחר» בלי «בטעות» (ייתכן חשבון אחר של העסק), ועל מי שכבר העביר שוב.
 PAID_WRONG_ACCOUNT_TAG = "paid_wrong_account"
 _WA_VERB_862 = (r"(?:(?<![\w])ו?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)(?![\w])"
-                r"|\b(?:paid|payed|sent|transferred|wired|deposited)\b)")
-_WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ)(?![\w])"
+                # מבקר 797: גם דואר / «הלך ל…» — «I mailed the check», «the payment went to the wrong address»
+                r"|\b(?:paid|payed|sent|transferred|wired|deposited|mailed|posted|went|delivered)\b)")
+_WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ|כתובת)(?![\w])"
                 r"(?:\s+ה?(?:בנק|חשבונ))?(?:\s+של\s+\w+)?")   # פסיקת משפט 23.12 §6: «למספר חשבון לא נכון»
 _WA_BAD_862 = r"ה?(?:לא\s+נכונ\w*|שגוי\w*|מוטע\w*)(?![\w])"
 _WA_OTHER_862 = r"אחר(?:ת|ימ)?(?![\w])"
-_WA_EN_DEST_862 = r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people)"
+_WA_EN_DEST_862 = (r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people"
+                   r"|address|addressee|office|house|mailbox|po\s+box|branch)")   # מבקר 797: גם «address»
 _WRONG_ACCOUNT_862_RX = _ci(
     _WA_DEST_862 + r"\s+" + _WA_BAD_862
     + r"|(?<![\w])בטעות\s+(?:[^\s.!?]+\s+){0,3}?" + _WA_DEST_862 + r"\s+" + _WA_OTHER_862
@@ -11520,7 +11559,14 @@ _WRONG_ACCOUNT_862_RX = _ci(
       r"\s+" + _WA_EN_DEST_862 + r"\b")
 _WA_BARE_VERB_L6_RX = _ci(
     r"(?:כבר\s+|בטעות\s+)*(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)"
-    r"(?:\s+(?:את|ה?תשלומ|ה?כספ|ה?סכומ|כבר|בטעות|היומ|אתמול|לכמ|לכ))*")
+    r"(?:\s+(?:את|ה?תשלומ|ה?כספ|ה?סכומ|ה?צ['׳’]?ק|ה?שיק|ה?המחאה|בדואר|כבר|בטעות|היומ|אתמול|לכמ|לכ))*")
+# מבקר 797 (LLLLLLLLLLLLLLLLLLLLL 🔴): «I sent the check to the wrong address», «the payment went to the wrong address /
+# person» ⇒ היה WRONG_PERSON + הסרה קבועה — ממי שאומר ששילם. מה שנשאר אחרי הוצאת היעד השגוי הוא פועל-תשלום חשוף.
+_WA_BARE_EN_797_RX = _ci(
+    r"(?:(?:i|we)\s+(?:already\s+|accidentally\s+|mistakenly\s+)?(?:sent|mailed|posted|paid|transferred|wired|delivered)"
+    r"(?:\s+(?:you\s+)?(?:the|my|a|our)\s+(?:check|cheque|payment|money|transfer|funds))?(?:\s+(?:by\s+mistake|accidentally))?"
+    r"|(?:the|my|our)\s+(?:payment|money|check|cheque|transfer|funds)\s+(?:went|was\s+sent|got\s+sent|was\s+mailed|was\s+delivered)"
+    r"(?:\s+(?:by\s+mistake|accidentally))?)", re.I)
 _WA_NEG_862_RX = _ci(r"(?:(?<![\w])(?:לא|שלא|ולא|בלי|אל)\s+(?:\w+\s+)?|\b(?:not|never|did\s*n'?t|did\s+not)\s+(?:\w+\s+)?)$")
 
 
@@ -11576,9 +11622,11 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
     if not m:
         return d
     if d.intent is Intent.UNKNOWN:
-        if d.secondary or not _wrong_account_en_subjectless_863(t, m):
+        rest_he = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!-־")
+        he_bare = bool(_WA_BARE_VERB_L6_RX.fullmatch(rest_he))   # מבקר 797: «שלחתי את הצ'ק לכתובת לא נכונה»
+        if d.secondary or not (_wrong_account_en_subjectless_863(t, m) or he_bare):
             return d
-        base = respond("I paid", ctx)
+        base = respond("שילמתי" if he_bare else "I paid", ctx)
         if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
             return d
         d = replace(base, tags=tuple(dict.fromkeys(d.tags + base.tags)))
@@ -11591,6 +11639,8 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         if not rest or set(d.secondary) - own:
             return d
         base = respond(rest, ctx)
+        if base.intent is not Intent.PAID_CLAIM and not base.secondary and _WA_BARE_EN_797_RX.fullmatch(rest):
+            base = respond("I paid", ctx)   # מבקר 797: «I sent the check …», «the payment went …» — פועל-תשלום חשוף
         if base.intent is Intent.UNKNOWN and not base.secondary and _WA_BARE_VERB_L6_RX.fullmatch(rest):
             base = respond("שילמתי", ctx)   # QA #41 (משפט 23.12 §6): «שלחתי את התשלום …» — פועל-תשלום חשוף
         if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
@@ -11742,6 +11792,21 @@ _RELATIVE_L4_RX = _ci(
     r"|\bmy\s+(?:husband|wife|mother|mom|mum|father|dad|son|daughter|brother|sister|grand(?:mother|ma|father|pa)|parents?"
     r"|partner|spouse|mother-in-law|father-in-law|kid|child)\b", re.I)
 OPTOUT_BY_RELATIVE_NOTE = "(הבקשה נכתבה בשם קרוב/ה — ייתכן שמישהו אחר קורא את ההודעות במספר הזה.)"
+
+
+# מבקר 796: הלקוח/ה ביקש/ה קצב שבועי / דו-שבועי, והטיוטה האוטומטית מציעה פריסה חודשית ⇒ הערה בכרטיס, שבעל העסק ידע.
+_WEEKLY_PACE_796_RX = _ci(r"(?<![\w])(?:(?:ב)?כל\s+שבוע(?:יימ)?|שבועי|שבועית|דו[\s-]?שבועי\w*|פעמיימ\s+בחודש|\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?"
+                          r"\s+(?:בשבוע|לשבוע))(?![\w])|\b(?:a|per|each|every)\s+week\b|\bevery\s+(?:two|2|other)\s+weeks?\b"
+                          r"|\b(?:bi-?weekly|weekly|fortnightly)\b", re.I)
+WEEKLY_PACE_NOTE_796 = "(ביקש/ה לשלם בקצב שבועי / דו-שבועי — הטיוטה מציעה פריסה חודשית; אפשר להתאים לפני שליחה.)"
+
+
+def _weekly_plan_note_796(text: str, d: Decision) -> Decision:
+    if d.intent is not Intent.PLAN_REQUEST or not d.owner_summary or WEEKLY_PACE_NOTE_796 in d.owner_summary:
+        return d
+    if not _WEEKLY_PACE_796_RX.search(normalize(text or "")):
+        return d
+    return replace(d, owner_summary=_note_before_quote_848(d.owner_summary, WEEKLY_PACE_NOTE_796))
 
 
 def _optout_by_relative_l4(text: str, ctx: Context, d: Decision) -> Decision:
