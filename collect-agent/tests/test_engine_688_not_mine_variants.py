@@ -71,4 +71,4 @@ def test_plain_thanks_promise_unchanged(text):
 def test_floor_card_no_contradiction():
     for text in ["הכתובת שלי אצלכם לא נכונה", "השם שלי שגוי אצלכם", "הכתובת שלי אצלכם לא נכונה, תתקנו בבקשה תודה"]:
         d = respond(text, CTX)
-        assert not any("סימן ל-dispute" in a for a in d.owner_actions), (text, d.owner_actions)
+        assert not any("שהמנוע לא אישר" in a for a in d.owner_actions), (text, d.owner_actions)
