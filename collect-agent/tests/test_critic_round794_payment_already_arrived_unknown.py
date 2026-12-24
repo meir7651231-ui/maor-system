@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIIIIII: «הצ'ק כבר אצלכם» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", ARRIVED)
 def test_payment_already_arrived_is_paid_claim(text):
     assert _d(text).intent is Intent.PAID_CLAIM

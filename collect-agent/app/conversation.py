@@ -2425,6 +2425,24 @@ _extend(Intent.PROMISE,
         + _FUT_DELIVERY_TIME_EN_965 + r"\b(?![^?\n]*\?)",
         r"\b(?:the\s+|my\s+|our\s+|your\s+)?(?:payment|transfer|money|check|cheque|wire|funds)\s+(?:will|'ll|is\s+going\s+to|should|shall)"
         r"\s+(?:go\s+through|come\s+through|land|clear)\b(?![^?\n]*\?)")
+# מנהל 975 (מבקר 794 · IIIIIIIIIIIIIIIIIIIII 🟠): הגעת תשלום בזמן עבר לא זוהתה — «הצ'ק כבר אצלכם», «הצ'ק הגיע אליכם
+# אתמול», «ההעברה כבר נכנסה», «the check already arrived», «you already got the check» ⇒ היו «הודעה שלא זיהיתי» והתזכורות
+# המשיכו, בעוד «הכסף כבר אצלכם» / «the transfer already went through» כבר נקראו כטענת תשלום. עכשיו אותו דין.
+# לא נתפס: שלילה («הצ'ק לא הגיע», «the check hasn't arrived»), שאלה, תנאי («אם הצ'ק הגיע», «if you got the check»),
+# ומועד עתידי אחרי הפועל («הכסף נכנס מחר» — הווה שמשמעו עתיד).
+_PAY_SUBJ_HE_975 = (r"(?<![\w])(?<!אמ\s)(?<!אמ\s\s)[שו]?ה?(?:צ['׳’]?ק|שיק|המחאה|העברה|תשלומ|כספ|הפקדה)(?![\w])"
+                    r"(?:\s+(?:שלי|שלנו|ששלחתי|ששלחנו|הבנקאית))?")
+_NOT_FUTURE_HE_975 = r"(?![^.,;!?\n]*(?<![\w])(?:מחר|מחרתיימ|בקרוב|בשבוע\s+הבא|בחודש\s+הבא|בימימ\s+הקרובימ)(?![\w]))(?![^?\n]*\?)"
+_extend(Intent.PAID_CLAIM,
+        _PAY_SUBJ_HE_975 + r"\s+(?:כבר\s+)?(?:הגיע|הגיעה|נכנס|נכנסה|התקבל|התקבלה|הופקד|הופקדה|נמסר|נמסרה)(?![\w])"
+        + _NOT_FUTURE_HE_975,
+        _PAY_SUBJ_HE_975 + r"\s+כבר\s+(?:אצלכמ|אצלכ|אצלכנ|בחשבונ\s+שלכמ|בחשבונ\s+שלכ|בידיימ\s+שלכמ)(?![\w])" + _NOT_FUTURE_HE_975,
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\b(?:the|my|our)\s+(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds|deposit)"
+        r"\s+(?:(?:has|have)\s+)?(?:already\s+)?(?:arrived|landed|cleared|went\s+through|gone\s+through|came\s+through|come\s+through"
+        r"|reached\s+you|hit\s+your\s+account|been\s+(?:received|deposited|delivered|cashed))\b(?![^?\n]*\?)",
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bdid\s)(?<!\bhave\s)(?<!\bwhether\s)\byou(?:\s+have|['’]ve)?\s+(?:already\s+)?(?:got|received)"
+        r"\s+(?:the|my|our)\s+(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds)\b(?![^?\n]*\?)",
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\byou\s+already\s+have\s+(?:the|my|our)\s+(?:check|cheque|money|transfer|wire|funds)\b(?![^?\n]*\?)")
 # 🔴 q13-09: «אני על סף התמוטטות» ⇒ היה «לא ברור»; יחד עם «אשלם ב-20» נרשמה הבטחה בלי הסלמה.
 _extend(Intent.DISTRESS,
         r"על סף (?:ה)?(?:התמוטטות|קריסה|שבירה|ייאוש)(?![\w])",
@@ -8221,6 +8239,9 @@ def lawyer_declared(t: str) -> bool:
     return bool(_s(_LAWYER_DECLARED_600, t))
 
 
+LAWYER_MENTIONED_TAG = "lawyer_mentioned"   # משפט 23.12 §8: אזכור עו״ד שלא הוביל להשהיה (התייעצות, לא ייצוג)
+
+
 def _lawyer_gate(text: str, d: Decision) -> Decision:
     """מבקר 600 · WWWWWWWWWWWWW (Grok 15.12): הצהרת ייצוג ⇒ השהיה מסוג «עו״ד» + כרטיס, יהיה הסיווג אשר יהיה
     (fail-safe) — גם שאלה, גם הבטחה (בלי שחרור אוטומטי במועד ההבטחה). הסרה (PERMANENT) נשמרת כמות שהיא; LEGAL
@@ -10826,7 +10847,9 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # משפט 8.12 §3ג (מנהל 680): ספק מי מחזיק בטלפון ⇒ שום תשובה לא יוצאת לבד (גילוי לזר). ער״ן לא מושפעת —
             # יוצאת דרך CRISIS_TAG (inbox._send_crisis), לא דרך auto_send.
             auto_send=False,
-            tags=d.tags + ("protective_floor",),
+            # גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות ≠ ייצוג, המענה מותר
+            # כטיוטה; הצ׳יפ «⚖️ הזכיר/ה עו״ד» כדי שבעל העסק ישקול לפני האישור
+            tags=d.tags + ("protective_floor",) + ((LAWYER_MENTIONED_TAG,) if Intent.LEGAL in dropped else ()),
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
