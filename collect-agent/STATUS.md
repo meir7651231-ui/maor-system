@@ -1,4 +1,29 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–988, 24.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–989, 24.12)
+
+
+## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 989) — מבקר 807 🟠 נסגר: «I'm not Dana, I'm her son, I won't pay her debts» / «אני הבן של דנה, לא אשלם את החוב שלה» ⇒ כרטיס 👪 «קרוב/ה עונה ומסרב/ת» + השהיה (היה: «🔴 דנה כהן חולק/ת על החוב» — מחלוקת דחופה שהחייב/ת לא העלה/תה)
+
+- **צעד 0 (CI):** הריצות על `34b53223` (ראש 988), `e08fb92a`, `54bdd7b2` — **success**. הריצה על `54a8afcc` (מבקר 808, ראש הענף בתחילת ההפעלה) הייתה בתור כשבדקתי — לא ראיתי את תוצאתה.
+- **צעד 0 (מיזוג):** נסרקו כל ענפי ה-remote מול `collect-agent` — שלושה ענפים עם commits שנוגעים ב-`collect-agent/`. **אין מה למזג:** `claude/keen-clarke-vcq1v2`, `claude/gabi-019-inbound` — מיזוג-ניסיון (`git merge-tree`) נותן עץ זהה לראש הענף; `claude/stoic-mccarthy-23f03p` (6.11) — כמו ב-975–988, לא מוזג (קונפליקטים מול קוד ישן). מבקר 808 (`54a8afcc`) נדחף ישירות ל-`collect-agent` בזמן ההפעלה ונמשך (fast-forward). workflow ה-CI (`.github/workflows/collect-agent.yml`) ו-`./demo.sh` קיימים — ללא שינוי.
+- **המשימה שנבחרה:** מבקר 807 🟠 — ראשון בתור לפי 988.
+- **לפני ⇒ אחרי:** «I'm not Dana, I'm her son, I won't pay her debts», «…, it's not my debt», «I'm not Dana, I'm her daughter, I'm not paying», «Dana is my mother, I won't pay her debts», «I'm her son, I won't pay her debts», «This is Dana's son, I'm not paying for her», «I'm her husband and I won't pay her debts», «אני הבן של דנה, לא אשלם את החוב שלה», «אני הבת של דנה, זה לא החוב שלי», «דנה היא אמא שלי, אני לא אשלם את החוב שלה» ⇒ UNKNOWN + השהיה + כרטיס רגיל 👪 + תגים `kin_answering` + `kin_refuses_debt`, בלי תשובה אוטומטית ובלי הסרה (היו: DISPUTE דחוף; ב«Dana is my mother…» גם נשלחה ללקוח/ה תשובת «נחזור אליכם כדי לברר»).
+- **הכלל (`app/conversation.py`, `_kin_refuses_gate_989`, אחרי שער 986):** רק כשההחלטה היא DISPUTE בלי כוונה משנית מגינה, בלי «?», וההודעה **כולה** מורכבת מהכחשת זהות בשם + הצהרת קרבה (762, או «X is my mother» / «X היא אמא שלי») + סירוב לשלם. כל שארית אחרת ⇒ המחלוקת נשארת.
+- **ננעל שלא השתנה:** «I won't pay», «I won't pay her debts», «it's not my debt», «לא אשלם בכלל», «לא אשלם את החוב שלה» (בלי קרבה מוצהרת) ⇒ DISPUTE; «I'm her son, I won't pay her debts, she never ordered anything», «…, the amount is wrong», «I'm her son, she won't pay this», «I'm her son, I won't pay until you fix it», «אני הבן של דנה, לא אשלם את החוב שלה כי הסכום לא נכון» ⇒ DISPUTE; «…, stop texting me» ⇒ OPT_OUT + הסרה; «…, I'll see you in court» ⇒ LEGAL; «אני לא דנה, אני הבן שלה, אשלם מחר» ⇒ PROMISE; «אני לא דנה, אני הבן שלה, אני לא משלם את החובות שלה» ⇒ WRONG_PERSON + הסרה (לא נגעתי).
+- **בדיקה קיימת ששונתה:** `tests/test_mgr988_…` נעלה את «I'm not Ronit, I'm her brother, I'm not paying her bill» כ-DISPUTE — זה בדיוק המקרה של 807. הופרדה לבדיקה משלה: עדיין לא `kin_payer`, ועכשיו UNKNOWN + `kin_refuses_debt`. שני המקרים האחרים באותה בדיקה (בלי קרבה מוצהרת / שאלה) נשארו DISPUTE.
+- **בדיקות:** `tests/test_mgr989_kin_refuses_relative_debt.py` (26) + ה-4 של מבקר 807 (ה-xfail הוסר) עוברות. הרצה מלאה מקומית (Python 3.13, `-n 4`, TMPDIR מבודד, venv מ-`requirements-dev.lock`): ריצה ראשונה — **כשל אחד** (הבדיקה של 988 שלמעלה); אחרי העדכון, ריצה מלאה שנייה: **35,814 עברו, 24 דולגו, 16 xfail, אפס כשלים**. `ruff check .` נקי. `./demo.sh --check` ⇒ יציאה 0.
+- **סטים עיוורים מול העץ הזה (ללא שינוי):** #44 15/17 · קריטיים 12/14 (H9 / H10). #44b 9/12 (W2 / W4 / L3). #43 23/23. #42 26/29 · קריטיים 24/27 (D1 / D2 / G4).
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; תוצאת ה-CI על ה-commit הזה — לא ראיתי.
+- **שארית 989:** (א) «אני לא דנה, אני הבן שלה, אני לא משלם את החובות שלה» ⇒ WRONG_PERSON + הסרה לצמיתות, בעוד אותו משפט באנגלית / בלי «אני לא דנה» ⇒ השהיה + כרטיס 👪 — אי-עקביות, להכרעת משפט (יחד עם 988 ב). (ב) «Dana is my mother, she passed away, I won't pay her debts» ⇒ DISPUTE דחוף עם תגי `sensitive` + `deceased` (ההשהיה והכרטיס קיימים, אבל הכותרת «חולק/ת על החוב» שגויה). (ג) «אני הבת של דנה, אני לא משלמת» ⇒ UNKNOWN + `kin_answering` בלי התג החדש (המנוע לא קרא אותה כמחלוקת מלכתחילה; המהות זהה). (ד) «it is my mother, I won't pay» (בלי שם) נתפס כהצהרת קרבה ⇒ כרטיס 👪. (ה) התג `kin_refuses_debt` בלי צ׳יפ ייעודי בדשבורד (מוצג דרך owner_summary).
+- **חסמים:** ללא שינוי מ-976 (פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר).
+
+### הצעד הבא לכל תפקיד (989)
+- **מנוע / מנהל:** מבקר 808 🟠 («אין לי כסף החודש אבל אשלם מחר», «I'm broke but I'll pay Friday» ⇒ CANT_PAY + הצעת פריסה, וההבטחה עם המועד אובדת; אחד המקרים רגרסיה מ-987) — ראשון; אחריו QA44b W2 / W4 🟠, QA42 D1 / D2, שארית 989 (ב), שארית 987 (ג)+(ד), ושאר התור של 988.
+- **Backend / תשתית:** כמו 988 — לסרוק את שאר `web/e2e/*.mjs` לדפוס המרוץ של 986; למזג מ-`collect-agent` לענף העבודה (989 נגע ב-`app/conversation.py`).
+- **QA:** כמו 988 (לעדכן `RESULTS.md` ל-#44, הכרעת H9 / H10); סט עיוור חדש ל«קרוב/ה מסרב/ת לשלם» — כולל ניסוחים עם טענה נוספת שצריכים להישאר מחלוקת.
+- **מבקר:** לתקוף את 989 — «I'm her son and she already paid, I won't pay again», «I'm her son, I won't pay a cent more», «אני הבן שלה ולא אשלם שקל», «My mother Dana won't pay and neither will I», «I'm her ex-husband, not my debt anymore», «אני הבעל של דנה, לא משלם, תפנו אליה»; ועדיין פתוח מ-988.
+- **משפט:** שארית 989 (א) יחד עם 988 (ב) ו-986 (א)+(ב) — מתי קרוב/ה שמכחיש/ה בשם מוסר/ת לצמיתות ומתי רק מושהה; ועדיין פתוח: 985 (א), 984 (א).
+- **ווב:** צ׳יפ ל-`kin_refuses_debt` לצד הפתוחים מ-986 (`kin_payer`, `deferral_no_commitment`, `missent_payment_unclear`, `conditional_discount`).
+- **אבטחה / שיווק:** ללא שינוי מ-973.
 
 
 ## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 988) — QA44 K3 🔴 נסגר: «this isn't Ronit, it's her brother, I'm paying her bill» ⇒ השהיה + כרטיס 👪 (היה: «מספר שגוי» + הסרה לצמיתות של מי שמשלם/ת את החוב) · בקרת QA44 🟠 נסגרה: «הכסף הלך אליכם אתמול בהעברה» ⇒ טענת תשלום (היה: «לא זיהיתי», התזכורות ממשיכות)

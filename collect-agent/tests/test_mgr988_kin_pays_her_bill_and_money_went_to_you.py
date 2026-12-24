@@ -53,11 +53,18 @@ def test_denial_without_own_payment_statement_unchanged(text):
 
 
 @pytest.mark.parametrize("text", ["this isn't Ronit, I'm not paying her bill",
-                                  "I'm not Ronit, I'm her brother, I'm not paying her bill",
                                   "I'm not Ronit, why am I paying her bill?"])
 def test_refusal_to_pay_her_bill_is_not_a_kin_payer(text):
     d = _d(text)
     assert KIN_PAYER_TAG_986 not in d.tags and d.intent is Intent.DISPUTE
+
+
+def test_declared_kin_refusal_is_kin_card_not_dispute_989():
+    # מנהל 989 (מבקר 807): עם קרבה מוצהרת («I'm her brother») הסירוב הוא של הקרוב/ה, לא מחלוקת של החייב/ת —
+    # היה ננעל כאן כ-DISPUTE (988); עדיין לא «משלם/ת בשבילה».
+    d = _d("I'm not Ronit, I'm her brother, I'm not paying her bill")
+    assert KIN_PAYER_TAG_986 not in d.tags and d.intent is Intent.UNKNOWN and d.stop is Stop.PAUSE
+    assert "kin_refuses_debt" in d.tags
 
 
 @pytest.mark.parametrize("text", ["I'm paying her bill", "אני משלם את החוב שלה"])

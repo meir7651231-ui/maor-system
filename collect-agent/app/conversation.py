@@ -10714,7 +10714,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
         d = _plain_refusal_ellipsis_try_973(text, ctx, llm, drafter, d)   # מנהל 973 (שארית 972 ג)
         d = _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
-        return _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
+        d = _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
+        return _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12070,6 +12071,71 @@ def _identity_denial_clause_984(text: str, ctx: Context) -> bool:
         if respond(clause, ctx).intent is Intent.WRONG_PERSON:
             return True
     return False
+
+
+# מנהל 989 (מבקר 807 · VVVVVVVVVVVVVVVVVVVVV 🟠): קרוב/ה שעונה במספר ומסרב/ת לשלם חוב **של אחר/ת** — «I'm not Dana, I'm
+# her son, I won't pay her debts», «…, it's not my debt», «Dana is my mother, I won't pay her debts», «אני הבן של דנה, לא
+# אשלם את החוב שלה» — נקרא DISPUTE דחוף: «🔴 דנה כהן חולק/ת על החוב». דנה לא חלקה על כלום; מי שאינו/ה חייב/ת אמר/ה שלא
+# ישלם/תשלם. ⇒ רצפת «קרוב/ה עונה» (762) בלי מחלוקת: השהיה, כרטיס רגיל, בלי תשובה אוטומטית ובלי הסרה. רק כשההודעה
+# **כולה** היא הכחשת זהות / הצהרת קרבה / סירוב לשלם — כל טענה אחרת («she never ordered it», «הסכום לא נכון») משאירה
+# מחלוקת. בלי הצהרת קרבה («I won't pay», «it's not my debt» לבדם) ⇒ מחלוקת של החייב/ת כמו קודם.
+_KIN_EN_989 = (r"(?:son|daughter|husband|wife|brother|sister|mother|mom|mum|father|dad|partner|grandson|granddaughter|niece"
+               r"|nephew|grandmother|grandma|grandfather|grandpa|aunt|uncle|cousin)")
+_KIN_OF_NAME_989 = (rf"\b(?:she|he|[a-z]{{2,}})\s+is\s+my\s+{_KIN_EN_989}\b|\b(?:she|he)'s\s+my\s+{_KIN_EN_989}\b"
+                    rf"|(?<![\w])(?:היא|הוא|[א-ת]{{2,}})\s+(?:היא\s+|הוא\s+|זו\s+|זה\s+)?(?:ה)?{_KIN_REL_728}\s+שלי(?![\w])")
+_THEIR_DEBT_EN_989 = (r"(?:her|his|their|my\s+" + _KIN_EN_989 + r"'?s|[a-z]{2,}'s)\s+"
+                      r"(?:debts?|bills?|invoices?|balance|account|tab)")
+_KIN_REFUSAL_989 = (
+    r"\b(?:i|we)\s*(?:won'?t|will\s+not|'m\s+not|\s+am\s+not|'re\s+not|\s+are\s+not|\s+refuse\s+to|'m\s+not\s+going\s+to"
+    r"|\s+am\s+not\s+going\s+to)\s+(?:be\s+)?pay(?:ing)?(?:\s+off)?"
+    r"(?:\s+(?:for\s+(?:her|him|them|it|this|that)|(?:for\s+)?" + _THEIR_DEBT_EN_989 + r"|it|this|that))?(?![\w'])"
+    r"|\b(?:it|this|that)(?:'s|\s+is)\s*n(?:o|')t\s+(?:my|our)\s+(?:debt|bill|invoice|problem|responsibility)\b"
+    r"|\b(?:it|this|that)\s+isn'?t\s+(?:my|our)\s+(?:debt|bill|invoice|problem|responsibility)\b"
+    r"|\bnot\s+my\s+(?:debt|bill|problem|responsibility)\b"
+    r"|(?<![\w])ו?(?:אני\s+|אנחנו\s+)?לא\s+(?:אשלמ|נשלמ|משלמ\w*|מתכוונ\w*\s+לשלמ|הולכ\w*\s+לשלמ)"
+    r"(?:\s+(?:את\s+(?:זה|ה(?:חוב|חובות|חשבונ|חשבונית|יתרה)(?:\s+(?:שלה|שלו|שלהמ|הזה|הזאת))?)"
+    r"|בשבילה|בשבילו|במקומה|במקומו|עבורה|עבורו))?(?![\w])"
+    r"|(?<![\w])ו?(?:זה|זו|זאת)\s+לא\s+ה(?:חוב|חשבונ|בעיה|אחריות)\s+שלי(?![\w])")
+_KIN_REFUSAL_LEFTOVER_989_RX = re.compile(
+    r"(?:(?:אני|זו|זה|זאת|פה|כאנ|לא|ו|אז|this|it|i|no|sorry|hi|hello|and|but|so|היי|שלומ|סליחה)?[\s,.;:!\-־]*)*")
+KIN_REFUSES_TAG_989 = "kin_refuses_debt"
+
+
+def _kin_refuses_gate_989(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or d.stop is Stop.PERMANENT or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or "") \
+            or set(d.secondary) - {Intent.UNKNOWN, Intent.WRONG_PERSON}:
+        return d
+    t = normalize(text or "")
+    parts = (ctx.customer_name or "").split()
+    first = parts[0] if parts else ""
+    if len(first) >= 2:   # הכחשת זהות בשם («I'm not Dana», «אני לא דנה») — לא טענה נגד החוב
+        t = re.sub(_ID_DENY_HE_984 + re.escape(normalize(first)) + r"(?![\w])", " ", t)
+        lat_rx = _latin_name_rx(first) or (r"(?<![a-z])" + re.escape(first.lower()) + r"(?![a-z])"
+                                           if re.fullmatch(r"[A-Za-z]{2,}", first) else None)
+        if lat_rx:
+            t = re.sub(r"(?i)" + _ID_DENY_EN_984 + lat_rx.replace("(?i)", "") + r"(?!['’`]s\b)", " ", t)
+    kin_rx = _c(_KIN_SELF_762 + "|" + _KIN_OF_NAME_989)
+    refuse_rx = _c(_KIN_REFUSAL_989)
+    if not kin_rx.search(t) or not refuse_rx.search(t):
+        return d
+    left = refuse_rx.sub(" ", kin_rx.sub(" ", t))
+    if len(first) >= 2:   # «אני הבן של דנה» — השם שנשאר אחרי «של»
+        left = re.sub(r"(?<![\w])" + re.escape(normalize(first)) + r"(?![\w])", " ", left)
+        lat_name = _latin_name_rx(first)
+        if lat_name:
+            left = re.sub(lat_name, " ", left)
+    if not _KIN_REFUSAL_LEFTOVER_989_RX.fullmatch(left.strip()):
+        return d   # יש בהודעה עוד טענה — נשארת מחלוקת
+    who = ctx.customer_name or "הלקוח/ה"
+    return replace(
+        d, intent=Intent.UNKNOWN, secondary=tuple(i for i in d.secondary if i is not Intent.DISPUTE),
+        stop=Stop.PAUSE, reply=None, auto_send=False, next_state=State.AWAITING_OWNER, escalate=Escalation.NORMAL,
+        tags=tuple(dict.fromkeys(d.tags + ("kin_answering", KIN_REFUSES_TAG_989))),
+        owner_summary=(f"👪 ענה/תה במספר של {who} מי שהזדהה כקרוב/ה וכתב/ה שלא ישלם/תשלם את החוב — זו לא מחלוקת של "
+                       f"הלקוח/ה על החוב. התזכורות הושהו ולא נשלחה תשובה (בלי פרטי חוב לצד שלישי). "
+                       f"ההודעה: \"{(text or '').strip()[:200]}\"."),
+        owner_actions=("לברר מול הלקוח/ה עצמו/ה את מספר הקשר הנכון — לא למסור פרטי חוב לקרוב/ה ולא לדרוש ממנו/ה תשלום",))
 
 
 # מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —

@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVVVV: «I'm her son, I won't pay her debts» ⇒ DISPUTE")
 @pytest.mark.parametrize("text", KIN_REFUSE)
 def test_kin_refusal_not_debtor_dispute(text):
     d = _d(text)
