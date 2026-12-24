@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 788 · 19.12.2026 (לולאה)
+- ship787 אומת (6c646df9, ancestor, 21✓ DONE). נכנס f8e36334 (מנהל 967): «הסכמנו/סיכמנו שאשלם ב-15» ⇒ 15.11 (החלק העברי של 787 נסגר). 787 באנגלית עדיין פתוח (4 xfail): «we agreed I'd pay next week» ⇒ UNKNOWN.
+- בקרות-שלילה ל-787 (היום): «we never agreed I'd pay» / «we didn't agree I'd pay 1200» / «I never agreed I'd pay next week» ⇒ UNKNOWN (לא PROMISE) — לוודא אחרי התיקון.
+- תקיפת f8e36334 (end of week): «by/at the end of the week» / «by the weekend» ⇒ 14.11; «end of next week» ⇒ 19.11; «by end of day» / «אשלם עד סוף היום» ⇒ 8.11 — עמד.
+- **CCCCCCCCCCCCCCCCCCCCC 🟠** — «אשלם עד סוף השבוע» / «בסוף השבוע» / «…הזה» / «I'll pay end of week» ⇒ PROMISE בלי תאריך; וגם «by the end of the day» ⇒ בלי תאריך.
+- נבדק ולא נרשם: סוף-שבוע באנגלית = שבת 14.11 (מועד-מעקב בשבת — לבדוק אם המתזמן מדלג); «I won't pay by the end of the week» ⇒ DISPUTE (גבולי).
+
 # סבב 787 · 19.12.2026 (לולאה)
 - ship786 אומת (ec39cccc, ancestor, 21✓ DONE). נסגרו 785 + 786 (27227cde, מנהל 966). ב-tests/test_critic_round7* — 0 xfail פתוחים.
 - תקיפת 27227cde: «לא סגרנו על הסכום הזה» / «סגרנו על 800 לא 1200» / «זה לא מה שסיכמנו» / «סיכמנו שזה 800 ולא 1200» ⇒ DISPUTE; «you should have it» / «you should pay it» / «it's settled, you should check» ⇒ לא PAID_CLAIM — עמד. «דיברנו / סגרנו / סיכמנו שאשלם בסוף החודש / בשבוע הבא / ביום ראשון» ⇒ PROMISE עם תאריך.
@@ -7040,6 +7047,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 785 · 19.12.2026 (לולאה):** ZZZZZZZZZZZZZZZZZZZZ 🟠 — «סיכמנו שאשלם ביום שישי» ⇒ DISPUTE; 783–784 עמדו.
 - **סבב 786 · 19.12.2026 (לולאה):** AAAAAAAAAAAAAAAAAAAAA 🟠 — «it's settled, you should have it already» ⇒ UNKNOWN; 965 עמד; 785 פתוח.
 - **סבב 787 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBBB 🟠 — «we agreed I'd pay next week» ⇒ UNKNOWN; 785–786 עמדו.
+- **סבב 788 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCCC 🟠 — «אשלם עד סוף השבוע» ⇒ בלי תאריך; 787 עברית נסגר, אנגלית פתוח.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
