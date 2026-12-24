@@ -16,6 +16,7 @@ import { HolidayBanner } from '../components/HolidayBanner.tsx';
 import { CsvFreshBanner } from '../components/CsvFreshBanner.tsx';
 import { lapsedChip } from '../lib/promiseLapsed.ts';
 import { wrongAccountChip } from '../lib/wrongAccount.ts';
+import { sharedResumeNote } from '../lib/sharedResume.ts';
 import { CoverageBox } from '../components/CoverageBox.tsx';
 import type { ContactCoverage } from '../lib/contactCoverage.ts';
 import { SmsOutageBanner } from '../components/SmsOutageBanner.tsx';
@@ -612,6 +613,8 @@ function NeedsYou() {
             <div className="text-ink-700 text-xs mt-0.5">{pauseLabel(c.paused!)}</div>
             {/* גבי עיצוב: לעובד/ת שלא יכול/ה לחדש — בלי «חדשו רק אחרי שבדקתם» (סותר את הנעילה) */}
             {resumeWarning(c.paused!) && !resumeOwnerOnly(me, c.paused) && <div className="text-amber-800 text-xs mt-0.5 font-bold" data-testid="resume-warning">{resumeWarning(c.paused!)}</div>}
+            {/* גבי עיצוב 24.12 (משפט 23.12 §3): חידוש על כתובת משותפת משחרר גם את מי שעל אותו מספר — אומרים את זה לפני */}
+            {sharedResumeNote(c, customers) && <div className="text-amber-900 text-xs mt-0.5 font-bold" data-testid="resume-shared-note"><span aria-hidden>👥</span> {sharedResumeNote(c, customers)}</div>}
             {resumeOwnerOnly(me, c.paused) ? (
               // מבקר 195: השהיה שבעל העסק סימן — עובד/ת לא מחדש/ת (השרת: 403, critic 191א) ⇒ כפתור נעול + תג
               <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="resume-locked">
