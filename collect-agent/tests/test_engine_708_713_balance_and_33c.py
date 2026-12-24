@@ -61,8 +61,9 @@ def test_712_shabbat_has_date(t):
     assert d.intent == Intent.PROMISE and d.promise_date is not None and d.promise_date.weekday() == 5, t
 
 
-def test_712_end_of_week_stays_without_date():
-    assert _d("אשלם בסוף השבוע").promise_date is None
+def test_712_end_of_week_is_coming_shabbat():
+    # עודכן (מבקר 788 · CCCCCCCCCCCCCCCCCCCCC): הנעילה «בלי מועד» הייתה זהירות של המנוע, לא פסיקה ⇒ השבת הקרובה
+    assert str(_d("אשלם בסוף השבוע").promise_date) == "2026-11-14"
 
 
 @pytest.mark.parametrize("t,amt", [("I paid the remaining 300", 30000), ("I paid today the remaining 300", 30000),
