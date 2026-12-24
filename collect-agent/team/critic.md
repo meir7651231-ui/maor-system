@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 805 · 19.12.2026 (לולאה)
+- ship804 אומת אחרי REBASE_CONFLICT (804b ⇒ 291b1734, ancestor, 21✓ DONE). נסגרו 802 + 803 (013d92b1, מנהל 984). פתוחים 795 (4) + 804 (5).
+- תקיפת 013d92b1: «I'm not sure / I'm not happy / I'm not the one who owes, I sent the check to the wrong address» / «Dana is my wife, …» / «אני לא בטוחה, …» ⇒ PAID_CLAIM (לא WRONG_PERSON — תקין); «I am not Dana, I'm her lawyer» ⇒ WRONG_PERSON + legal.
+- **TTTTTTTTTTTTTTTTTTTTT 🔴** — רגרסיה: «I'm not Dana, I'm her son / daughter, …wrong address» ⇒ WRONG_PERSON PERMANENT (worktree 013d92b1^ ⇒ PAID_CLAIM kin_answering); וקיים לפני: «…I'm her husband, I'll pay tomorrow», «I am not Dana but I'm paying for her», «אני לא דנה, אני הבעל שלה ושלחתי…».
+- נבדק ולא נרשם (להעביר למנוע כהערה): «I will pay tomorrow when the product I bought on Amazon arrives» / «…the product I sold arrives» ⇒ conditional_promise, המועד נמחק (התיקון של 802-ב רחב מדי — product בלי from you); «I'm not Dana Cohen, I'm Dana Levi, I paid already» ⇒ WRONG_PERSON (גבולי).
+
 # סבב 804 · 19.12.2026 (לולאה)
 - ship803 אומת (ebbb290a, ancestor, 21✓ DONE). אין commit-מנוע חדש; פתוחים 795 (4) + 802 (4) + 803 (3).
 - סריקת עברית ל-982: «שלחתי את הצ'ק / התשלום לכתובת הלא נכונה» / «שלחתי את הכסף לאדם הלא נכון» / «העברתי לחשבון הלא נכון» / «שילמתי למספר / לחברה הלא נכונה» / «שילמתי בטעות למישהו אחר» ⇒ PAID_CLAIM paid_wrong_account (תקין).
@@ -7160,6 +7166,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 802 · 19.12.2026 (לולאה):** QQQQQQQQQQQQQQQQQQQQQ 🟠 — «הטכנאי ששכרתי» ⇒ תלוי-בעסק, המועד נמחק; 800 עמד.
 - **סבב 803 · 19.12.2026 (לולאה):** RRRRRRRRRRRRRRRRRRRRR 🔴 — רגרסיה 982: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM; 796–798+801 עמדו.
 - **סבב 804 · 19.12.2026 (לולאה):** SSSSSSSSSSSSSSSSSSSSS 🔴 — «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON לצמיתות; אין תיקון חדש.
+- **סבב 805 · 19.12.2026 (לולאה):** TTTTTTTTTTTTTTTTTTTTT 🔴 — רגרסיה 984: «I'm not Dana, I'm her son, I sent the check…» ⇒ WRONG_PERSON לצמיתות; 802+803 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
