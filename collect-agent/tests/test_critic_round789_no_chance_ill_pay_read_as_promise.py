@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDDDDD: «אין סיכוי שאשלם מחר» ⇒ PROMISE")
+# נסגר במנהל 970 (היה xfail)
 @pytest.mark.parametrize("text", REFUSALS)
 def test_no_chance_is_not_promise(text):
     d = _d(text)

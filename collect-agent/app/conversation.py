@@ -9984,6 +9984,79 @@ def _denied_agreed_try_969(text: str, ctx: Context, llm: LLMClassifier | None,
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(t2), _clip(text)) or d2.owner_summary)
 
 
+# מנהל 970 (מבקר 789 🔴 + שארית 969 ב 🟠): «אין סיכוי שאשלם מחר», «אין מצב שאשלם ביום שישי», «there's no chance I'll
+# pay tomorrow» ⇒ נרשמו כהבטחה עם מועד + השהיית תזכורות — סירוב מפורש נקרא כהתחייבות. אותו כשל בהכחשה / שאלה על
+# ההסכמה בעברית: «מי אמר שאשלם מחר?», «מתי אמרתי שאשלם מחר?», «אף אחד לא אמר שאשלם מחר». המנוע ראה רק «שאשלם מחר».
+# הכלל חל **רק** כשהקריאה הרגילה היא הבטחה והמסגרת בראש ההודעה, צמודה לפועל התשלום:
+#   (1) אם אחרי הפסוקית שנשללה יש המשך שהמנוע מזהה («…, אשלם ביום שישי», «…, כבר שילמתי») — ההמשך הוא התשובה.
+#   (2) אחרת: סירוב ⇒ כמו «לא אשלם» / «I won't pay» (מחלוקת + העברה לבעל העסק); הכחשה ⇒ כמו «לא אמרתי שאשלם»
+#       («הודעה שלא זיהיתי», בלי השהיה). הציטוט לבעל העסק נשאר במילים של הלקוח.
+# «אין סיכוי שאשלם לפני יום שישי» / «no way I'll pay before Friday» («לא לפני X») לא נוגעים — נשאר כמו שהיה.
+_FIN_PAIRS_970 = dict(zip("ךםןףץ", "כמנפצ", strict=True))
+
+
+def _either_FINALS_970(pattern: str) -> str:
+    """ההתאמה כאן על הטקסט הגולמי של הלקוח; כל אות סופית בתבנית מתקבלת בשתי הצורות (ם / מ)."""
+    return re.sub("[ךםןףץ]", lambda m: f"[{m.group()}{_FIN_PAIRS_970[m.group()]}]", pattern)
+
+
+_PAY_VERB_HE_970 = (r"(?:[אנ](?:שלם|עביר|סדיר|פקיד|שלח|סגור)|משלמ(?:ת|ים|ות)?|משלם|מעביר(?:ה|ים|ות)?|"
+                    r"הולכ(?:ת|ים|ות)?\s+לשלם|הולך\s+לשלם)(?![א-ת])")
+_PRE_HE_970 = r"^\W*(?:(?:היי|הי|שלום|אוקיי|אוקי|אבל|רגע|סליחה|תגידו|תגיד|תגידי|וואלה|תקשיבו|תקשיב|תקשיבי|לא)\W+)*"
+_SUBJ_HE_970 = r"\s+ש(?:אני\s+|אנחנו\s+|אנו\s+)?(?=" + _PAY_VERB_HE_970 + ")"
+_REFUSAL_HE_970 = re.compile(_either_FINALS_970(
+    _PRE_HE_970
+    + r"(?:אין\s+(?:שום\s+|אף\s+)?(?:סיכוי|סיכויים|מצב|שאנס|צ['׳]אנס)(?:\s+(?:בעולם|בחיים))?"
+    r"|לא\s+יקרה|אין\s+דבר\s+כזה|בחלומות(?:\s+(?:שלך|שלכם))?|בחלום(?:\s+(?:שלך|שלכם))?)"
+    + _SUBJ_HE_970))
+_DENIAL_HE_970 = re.compile(_either_FINALS_970(
+    _PRE_HE_970
+    + r"(?:מי\s+(?:אמר|סיכם|קבע|החליט|הבטיח)(?:\s+(?:לך|לכם))?"
+    r"|(?:מתי|איפה|ממתי|ממתי\s+ש|מאיפה)\s+(?:אמרתי|אמרנו|סיכמנו|סיכמתי|הסכמתי|הסכמנו|הבטחתי|הבטחנו|קבענו)"
+    r"|מאיפה\s+(?:הבאת|הבאתם|המצאת|המצאתם)|איפה\s+כתוב|ממתי\s+סוכם"
+    r"|אף\s+אחד\s+לא\s+(?:אמר|סיכם|הבטיח|קבע|החליט)(?:\s+(?:לך|לכם))?"
+    r"|האם\s+(?:אמרתי|אמרנו|סיכמנו|סיכמתי|הסכמתי|הסכמנו|הבטחתי|הבטחנו|קבענו))"
+    + _SUBJ_HE_970))
+_REFUSAL_EN_970 = re.compile(
+    r"^\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry|lol|haha)\W+)*"
+    r"(?:there(?:['’]?s|\s+is|\s+ain['’]?t)\s+)?(?:absolutely\s+|literally\s+)?(?:no|not\s+a|zero)\s+(?:chance|way)"
+    r"(?:\s+(?:in\s+hell|on\s+earth|at\s+all))?(?:\s+that)?\s+"
+    r"(?:am\s+i|are\s+we|(?:i|we)(?:\s+will|['’]?ll|\s+am|['’]?m|\s+are|['’]?re))\s+(?:(?:going\s+to|gonna)\s+)?"
+    r"(?=(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling)\b)", re.I)
+_NOT_BEFORE_970 = re.compile(r"(?<![א-ת])לפני(?![א-ת])|\b(?:before|earlier\s+than|sooner\s+than)\b", re.I)
+_CLAUSE_END_970 = re.compile(r"[,;!?\n]|\.(?=\s|$)|\s(?:אבל|אלא|but|however)\s", re.I)
+_LETTER_970 = re.compile(r"[A-Za-zא-ת]")
+
+
+def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE:
+        return d
+    t = text or ""
+    m, canon = None, ""
+    for rx, c in ((_REFUSAL_HE_970, "לא אשלם"), (_DENIAL_HE_970, "לא אמרתי שאשלם"), (_REFUSAL_EN_970, "I won't pay")):
+        m = rx.match(t)
+        if m:
+            canon = c
+            break
+    if m is None:
+        return d
+    end = _CLAUSE_END_970.search(t, m.end())
+    clause = t[m.end(): end.start() if end else len(t)]
+    if _NOT_BEFORE_970.search(clause):
+        return d
+    rest = t[end.end():].strip() if end else ""
+    if _LETTER_970.search(rest):
+        d2 = _unread_sentence_gate_605(rest, ctx, _respond_gated_824(rest, ctx, llm=llm, drafter=drafter))
+        if d2.intent is not Intent.UNKNOWN:
+            return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(rest), _clip(text))
+                           or d2.owner_summary)
+    d2 = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
+    if d2.intent is Intent.PROMISE:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
 def _agreed_would_968(text: str) -> str:
     m = _AGREED_WOULD_968.match(text or "")
     if not m or _AGREED_WOULD_BLOCK_968.search(text[m.end():]):
@@ -10019,7 +10092,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         if d968 is not None:
             return d968
         d = _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
-        return _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
+        d = _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
+        return _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
