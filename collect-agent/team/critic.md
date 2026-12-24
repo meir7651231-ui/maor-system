@@ -15,6 +15,11 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 802 · 19.12.2026 (לולאה)
+- ship801 אומת (a58979a4, ancestor, 21✓ DONE). נסגר 800 (96019e91, מנהל 981). פתוחים 795–798 (4 כ"א) + 801 (3).
+- תקיפת 96019e91: «אשלם מחר כשהטכנאי שלכם יסיים» / «when the parts you ordered for me arrive» / «when the order I placed with you arrives» / «כשההזמנה שעשיתי אצלכם תגיע» / «when the technician you sent finishes» ⇒ conditional_promise (תקין); «כשהחלק שהזמנתי לאוטו יגיע» ⇒ PROMISE 9.11 (תקין).
+- **QQQQQQQQQQQQQQQQQQQQQ 🟠** — (א) «הטכנאי ששכרתי» / «the technician I hired» / «the plumber I called» ⇒ conditional_promise, המועד נמחק (קיים גם ב-96019e91^ — משפחת 800 שלא כוסתה); (ב) «the product I bought from you» ⇒ לא מותנה (EN בלי product).
+
 # סבב 801 · 19.12.2026 (לולאה)
 - ship800 אומת (ba7dc8e1, ancestor, 21✓ DONE). נסגר 799 (6cb5744b, מנהל 980). פתוחים 795–798 (4 כ"א) + 800 (4).
 - תקיפת 6cb5744b: «the money and the receipt» / «the check with the invoice» / «the invoice and the check / the transfer» / «the receipt and pay» / «the invoice, and pay you Friday» ⇒ PROMISE 13.11; «the receipt» / «a receipt request» / «the receipt for the payment I made» ⇒ COPY_REQUEST; «the bank statement» ⇒ UNKNOWN — עמד. «אשלח את הקבלה ואשלם ביום שישי» ⇒ PROMISE 13.11.
@@ -7141,6 +7146,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 799 · 19.12.2026 (לולאה):** NNNNNNNNNNNNNNNNNNNNN 🟠 — send receipt ⇒ PROMISE + רגרסיה invoice-and-payment ⇒ COPY_REQUEST.
 - **סבב 800 · 19.12.2026 (לולאה):** OOOOOOOOOOOOOOOOOOOOO 🟠 — רגרסיה 979: «כשהחלק שהזמנתי לאוטו יגיע» ⇒ תלוי-בעסק, המועד נמחק.
 - **סבב 801 · 19.12.2026 (לולאה):** PPPPPPPPPPPPPPPPPPPPP 🟠 — «אשלח את החשבונית ואת התשלום ביום שישי» ⇒ UNKNOWN; 799 עמד.
+- **סבב 802 · 19.12.2026 (לולאה):** QQQQQQQQQQQQQQQQQQQQQ 🟠 — «הטכנאי ששכרתי» ⇒ תלוי-בעסק, המועד נמחק; 800 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
