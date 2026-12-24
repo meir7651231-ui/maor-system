@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 798 · 19.12.2026 (לולאה)
+- ship797 אומת (560c2d3f, ancestor, 21✓ DONE). נסגרו 788 + 790 (16da4e0a, מנהל 977, QA42). פתוחים 795 (4) + 796 (4) + 797 (4).
+- תקיפת 16da4e0a: «אין סיכוי שלא אשלם מחר» / «there's no way I won't pay tomorrow» ⇒ PROMISE 9.11; «there's no way I won't complain» ⇒ UNKNOWN, «אין סיכוי שלא אתלונן» ⇒ LEGAL (לא PROMISE); «you won't receive the check on Thursday» / «you should receive the bill / a refund / my complaint on Thursday» ⇒ לא PROMISE; «אשלם עד סוף השבוע» ⇒ 14.11 — עמד.
+- 797 פתוח — בקרות-עתיד: «you have the wrong address» / «wrong number» / «זה לא המספר שלי» ⇒ WRONG_PERSON (תקין); וגם «you sent the bill to the wrong address» ⇒ WRONG_PERSON לצמיתות (גבולי — כתובת-דואר שגויה ≠ אדם שגוי; נכלל בהערה); «עברתי דירה, תעדכנו כתובת» / «please update my address» ⇒ UNKNOWN.
+- **MMMMMMMMMMMMMMMMMMMMM 🟠** — «you should have received the check / the money by now», «הצ'ק היה אמור להגיע אליכם אתמול», «הכסף אמור להיות אצלכם כבר» ⇒ UNKNOWN.
+
 # סבב 797 · 19.12.2026 (לולאה)
 - ship796 אומת (e93c81cf, ancestor, 21✓ DONE). נסגר 794 (af520a9a, מנהל 975). פתוחים 788 (3) + 790 (4) + 795 (4) + 796 (4).
 - תקיפת af520a9a: «הצ'ק עוד לא הגיע אליכם?» / «did you get my check?» / «הצ'ק לא הגיע אליכם» / «the check already bounced» / «הצ'ק כבר אצלכם? אני עוד לא שלחתי» ⇒ UNKNOWN (לא PAID_CLAIM) — עמד. «הכסף כבר אצלי, אעביר מחר» ⇒ PROMISE 9.11 (תקין).
@@ -7113,6 +7119,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 795 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJJ 🟠 — «לא אשלם היום, אולי מחר» ⇒ DISPUTE; 793 עמד.
 - **סבב 796 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKKK 🟠 — «can I pay 50 a week?» ⇒ HOW_TO_PAY; אין תיקון חדש.
 - **סבב 797 · 19.12.2026 (לולאה):** LLLLLLLLLLLLLLLLLLLLL 🔴 — «I sent the check to the wrong address» ⇒ WRONG_PERSON לצמיתות; 794 עמד.
+- **סבב 798 · 19.12.2026 (לולאה):** MMMMMMMMMMMMMMMMMMMMM 🟠 — «you should have received the check» ⇒ UNKNOWN; 788+790 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
