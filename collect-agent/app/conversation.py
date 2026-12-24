@@ -11333,7 +11333,7 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     dropped = raw_protective - set(d.all_intents)
     if dropped and t:
         # שורש משותף לרגרסיות (critic 80/88/91): עידון הוריד כוונה מגינה ולא בא דבר במקומה ⇒ לפחות השהיה + כרטיס
-        names = ", ".join(sorted(i.value for i in dropped))
+        names = ", ".join(FLOOR_INTENT_HE[i] for i in _FLOOR_INTENTS if i in dropped)
         # critic סבב 93 🟡: לקוח שרוצה לשלם (קישור/הבטחה) ושנפל אצלו רק אזכור עו"ד/מחלוקת ⇒ כרטיס בלי השהיה.
         # הסרה/מספר שגוי/קטין/מצוקה שנפלו ⇒ תמיד השהיה.
         payer_only = d.intent in (Intent.HOW_TO_PAY, Intent.PROMISE) and dropped <= {Intent.LEGAL, Intent.DISPUTE}
@@ -11351,9 +11351,9 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות ≠ ייצוג, המענה מותר
             # כטיוטה; הצ׳יפ «⚖️ הזכיר/ה עו״ד» כדי שבעל העסק ישקול לפני האישור
             tags=d.tags + ("protective_floor",) + ((LAWYER_MENTIONED_TAG,) if Intent.LEGAL in dropped else ()),
-            # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
+            # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן למחלוקת» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
-                                             (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
+                                             (f"לבדוק: בהודעה יש סימן ל{names} שהמנוע לא אישר — להחליט אם לעצור",)))
     if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)
                                       or _HE_RECUR_CLAUSE_798.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
@@ -13176,6 +13176,9 @@ def _strip_resend_doc_878(t: str) -> str:
 
 
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
+# גבי עיצוב 24.12 (QA43-עיצוב): שורת «לבדוק: בהודעה יש סימן ל-…» מוצגת לבעל העסק ⇒ בעברית, לא שם ה-intent הפנימי.
+FLOOR_INTENT_HE = {Intent.OPT_OUT: "בקשת הסרה", Intent.DISPUTE: "מחלוקת", Intent.LEGAL: "עו״ד / משפטי",
+                   Intent.DISTRESS: "מצוקה", Intent.MINOR: "קטין/ה", Intent.WRONG_PERSON: "מספר שגוי"}
 
 
 def _esc_rank(e: Escalation) -> int:
