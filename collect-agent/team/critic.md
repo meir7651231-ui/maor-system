@@ -15,6 +15,13 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 808 · 19.12.2026 (לולאה)
+- ship807 אומת (e08fb92a, ancestor, 21✓ DONE). נסגר 806 (749f2da1, מנהל 987); חדש גם a461d768 (מנהל 988, QA44 K3 kin_payer). פתוח 807 (4).
+- תקיפת 749f2da1: «the money went to you already» / «כל הכסף הלך אליכם» ⇒ PAID_CLAIM; «the money went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «the money went to my lawyer» ⇒ LEGAL — עמד.
+- תקיפת a461d768: «this isn't Dana, it's her brother, I'm paying her bill» / «אני לא דנה, אני אחיה, אני משלם את החשבון שלה» ⇒ kin_payer + PAUSE (תקין).
+- **WWWWWWWWWWWWWWWWWWWWW 🟠** — «אין לי כסף החודש אבל אשלם מחר» / «I'm broke but I'll pay Friday» ⇒ CANT_PAY בלי מועד (קיים לפני); «after rent I have nothing left, but I'll pay you Friday» ⇒ רגרסיה מ-749f2da1.
+- נבדק ולא נרשם (להעביר למנוע): «all my money went into my business, so I'm great» / «my money went into a new car» / «I spent everything on a vacation» ⇒ CANT_PAY (749f2da1 רחב — ללא סימן-מצוקה; גבולי); «I'm not Dana, I'm her ex-husband, I'll pay tomorrow» ⇒ WRONG_PERSON PERMANENT (שארית 805).
+
 # סבב 807 · 19.12.2026 (לולאה)
 - ship806 אומת (6fe39a9f, ancestor, 21✓ DONE). נסגר 805 (57be06cd, מנהל 986). פתוח 806 (5).
 - תקיפת 57be06cd: «I'm not Dana, I sent the check to the wrong address» / «I'm not Dana, I'm her neighbor» / «…ex-husband, stop texting me» ⇒ WRONG_PERSON (תקין); «I'm not Dana, I'm her son, she passed away» ⇒ CANT_PAY deceased (תקין).
@@ -7181,6 +7188,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 805 · 19.12.2026 (לולאה):** TTTTTTTTTTTTTTTTTTTTT 🔴 — רגרסיה 984: «I'm not Dana, I'm her son, I sent the check…» ⇒ WRONG_PERSON לצמיתות; 802+803 עמדו.
 - **סבב 806 · 19.12.2026 (לולאה):** UUUUUUUUUUUUUUUUUUUUU 🟠 — «כל הכסף הלך על תרופות» ⇒ UNKNOWN; 804+795 עמדו.
 - **סבב 807 · 19.12.2026 (לולאה):** VVVVVVVVVVVVVVVVVVVVV 🟠 — «I'm her son, I won't pay her debts» ⇒ DISPUTE; 805 עמד.
+- **סבב 808 · 19.12.2026 (לולאה):** WWWWWWWWWWWWWWWWWWWWW 🟠 — «אין לי כסף החודש אבל אשלם מחר» ⇒ ההבטחה אבדה (+ רגרסיה 987); 806 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
