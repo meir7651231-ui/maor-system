@@ -95,11 +95,9 @@ def test_owner_summary_quotes_customer_words():
     assert "אין סיכוי שאשלם היום" in (d.owner_summary or "")
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 972 (ב): «אולי ביום שישי» לבדו נקרא במנוע כהבטחה — לא טופל")
 def test_residue_doubt_then_maybe_date():
     assert _d("לא בטוח שאשלם מחר, אולי ביום שישי").intent is not Intent.PROMISE
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 972 (ג): «לא אשלם היום, מחר בטוח» ⇒ מחלוקת (קיים לפני 970) — לא טופל")
 def test_residue_plain_refusal_today_then_bare_date():
     assert _d("לא אשלם היום, מחר בטוח").intent is Intent.PROMISE

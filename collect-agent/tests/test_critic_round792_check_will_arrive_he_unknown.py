@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGGGG: «הצ'ק יגיע בדואר מחר» ⇒ UNKNOWN")
+# נסגר — מנהל 973
 @pytest.mark.parametrize(("text", "date"), ARRIVE)
 def test_check_will_arrive_is_promise(text, date):
     d = _d(text)
