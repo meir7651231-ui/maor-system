@@ -8322,12 +8322,43 @@ _BIZ_COND_SKIP_976 = _c(r"(?<![\w])(?:(?:ה)?קישור|(?:ה)?פרטימ|(?:ה)
                         r"(?:ה)?ביט|(?:ה)?פייבוקס)(?![\w])|\b(?:link|bank\s+details|account\s+(?:details|number)|iban|paybox|bit)\b")
 
 
+_REFINAL_979 = str.maketrans("כמנפצ", "ךםןףץ")
+
+
+def _refinal_979(s: str) -> str:
+    """ציטוט לכרטיס מתוך הטקסט המנורמל: מחזיר אותיות סופיות בסוף מילה («רק אמ תתקנו את הסכומ» ⇒ «רק אם … הסכום»)."""
+    return re.sub(r"[כמנפצ](?![\u05d0-\u05ea\w])", lambda m: m.group().translate(_REFINAL_979), s)
+
+
 def _biz_condition_976(t: str) -> str | None:
     """התנאי כפי שנאמר («בתנאי שתתקנו את החשבונית») כשההבטחה תלויה בפעולה של העסק; אחרת None."""
     m = _BIZ_COND_HE_976.search(t) or _BIZ_COND_EN_976.search(t)
     if not m or _BIZ_COND_SKIP_976.search(m.group(0)):
         return None
-    return _clip(m.group(0).strip(), 80)
+    return _refinal_979(_clip(m.group(0).strip(), 80))
+
+
+# מנהל 979 · שארית 976 (ב): תנאי בגוף שלישי שתלוי ב**צד של העסק** — «אשלם כשהטכנאי יסיים», «once the technician comes
+# back», «כשהמשלוח יגיע». לא תנאי כזה: «כשהמשכורת תיכנס», «כשהלקוח שלי ישלם», «הטכנאי שלי» (תלוי בלקוח/ה).
+# «עבודה / work / job» רב-משמעי («אחרי העבודה» = המשמרת של הלקוח/ה) ⇒ רק עם פועל סיום.
+_BIZ3_NOUN_HE_979 = (r"(?:טכנאי|מתקינ|מתקינימ|שליח|משלוח|מוצר|מוצרימ|סחורה|הזמנה|תיקונ|התקנה|חלק|חלקימ|חלפימ|"
+                     r"נציג|איש\s+(?:ה)?מקצוע|צוות)")
+_BIZ3_COND_HE_979 = _c(r"(?<![\w])(?:בתנאי\s+ש|רק\s+אמ\s+|אמ\s+|רק\s+אחרי\s+ש|אחרי\s+ש|לאחר\s+ש|רק\s+כש|ברגע\s+ש|כש)"
+                       r"(?:(?:ה)?" + _BIZ3_NOUN_HE_979 + r"(?![\w])(?!\s+של(?:י|נו)(?![\w]))\s+\w+"
+                       r"|(?:ה)?עבודה\s+(?:תסתיימ|תיגמר|תושלמ|תסתיימ|תהיה\s+(?:מוכנה|גמורה)|תבוצע))[^.,;!?\n]*")
+_BIZ3_COND_EN_979 = _c(r"\b(?:only\s+if|provided(?:\s+that)?|providing(?:\s+that)?|as\s+long\s+as|"
+                       r"on\s+(?:the\s+)?condition(?:\s+that)?|only\s+(?:after|once|when)|if|once|after|as\s+soon\s+as|when)\s+"
+                       r"(?:(?:the|your)\s+(?:technician|installer|engineer|plumber|electrician|contractor|delivery|shipment|"
+                       r"goods|order|parcel|package|repair|replacement|installation|parts?|driver|courier|team|guys?)"
+                       r"\s+(?!of\b)\w+"
+                       r"|(?:the|your)\s+(?:work|job)\s+(?:is|gets|has\s+been|'s)\s+(?:done|finished|complete[d]?))"
+                       r"[^.,;!?\n]*")
+
+
+def _biz_third_party_condition_979(t: str) -> str | None:
+    """התנאי כפי שנאמר («כשהטכנאי יסיים») כשההבטחה תלויה במישהו / משהו מצד העסק; אחרת None."""
+    m = _BIZ3_COND_HE_979.search(t) or _BIZ3_COND_EN_979.search(t)
+    return _refinal_979(_clip(m.group(0).strip(), 80)) if m else None
 
 
 # מבקר 593: בקשת הנחה / ויתור כתנאי לתשלום
@@ -13678,7 +13709,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # only if you send a corrected invoice») נרשמה כהבטחה רגילה: «רשמנו שהתשלום צפוי…» + כרטיס «התחייב/ה עד …» בלי
     # התנאי — ובמועד התזכורות חזרו אף שהעסק לא עשה את חלקו. התנאי = עבודה של בעל העסק ⇒ לא מאשרים מועד; כרטיס עם
     # התנאי והמועד שנאמר, השהיה עד הכרעה (כמו 593).
-    _cond_976 = (_biz_condition_976(t) if primary == Intent.PROMISE and "conditional_discount" not in tags
+    _cond_976 = ((_biz_condition_976(t) or _biz_third_party_condition_979(t))
+                 if primary == Intent.PROMISE and "conditional_discount" not in tags
                  and esc != Escalation.URGENT and ctx.state != State.OPTED_OUT else None)
     if _cond_976:
         _said_976 = promise_date or requested_date
@@ -13691,6 +13723,20 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         tags.append("conditional_promise")
         summary = (f"{name} מוכן/ה לשלם{(' עד ' + _said_976.strftime('%d/%m/%Y')) if _said_976 else ''} — "
                    f"אבל רק בתנאי: «{_cond_976}». \"{_clip(t)}\". לא אישרתי מועד — התנאי תלוי בך.")
+        actions.append("הלקוח/ה התנה/תה את התשלום בפעולה שלך — לטפל בתנאי ולעדכן את הלקוח/ה, או לענות שאין שינוי")
+
+    # מנהל 979 · שארית 976 (א): «אשלם ביום חמישי רק אם תתקנו את הסכום» / «אשלם ברגע שהמשלוח יגיע» ⇒ מחלוקת (נעצר,
+    # מגיע לבעלים) — אבל הכרטיס אמר רק «מחלוקת», בלי שהלקוח/ה כבר אמר/ה שישלם/תשלם ובלי המועד. המסלול (מחלוקת,
+    # דחוף, השהיה) לא משתנה; מוסיפים לכרטיס את התנאי + המועד שנאמר ואת התגית.
+    _cond_979 = ((_biz_condition_976(t) or _biz_third_party_condition_979(t))
+                 if primary == Intent.DISPUTE and _s(_OWN_PROMISE_33, t) and "conditional_promise" not in tags
+                 and ctx.state != State.OPTED_OUT else None)
+    if _cond_979:
+        _said_979 = extract_date_ctx(t, ctx)[0]
+        tags.append("conditional_promise")
+        summary = ((summary + " ") if summary else "") + (
+            f"{name} אמר/ה שישלם/תשלם{(' עד ' + _said_979.strftime('%d/%m/%Y')) if _said_979 else ''} — "
+            f"אבל רק בתנאי: «{_cond_979}». לא אישרתי מועד — התנאי תלוי בך.")
         actions.append("הלקוח/ה התנה/תה את התשלום בפעולה שלך — לטפל בתנאי ולעדכן את הלקוח/ה, או לענות שאין שינוי")
 
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise

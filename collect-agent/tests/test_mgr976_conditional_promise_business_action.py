@@ -86,6 +86,6 @@ def test_discount_condition_stays_593():
     assert "conditional_discount" in d.tags and "conditional_promise" not in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 976 (א): תנאי על הסכום — «רק אם תתקנו את הסכום» נקרא כמחלוקת, בלי התנאי")
 def test_residual_amount_condition_tagged():
+    # שארית 976 (א) — נסגרה במנהל 979 (היה xfail): נשאר מחלוקת, אבל התנאי מסומן בכרטיס
     assert "conditional_promise" in _d("אשלם ביום חמישי רק אם תתקנו את הסכום").tags
