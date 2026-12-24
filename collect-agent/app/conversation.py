@@ -2778,6 +2778,21 @@ _extend(Intent.OPT_OUT,
         r"(?:\s+(?:אליי|אלי|לי|אותי|אלינו|לנו|אותנו))?(?:\s+(?:יותר|שוב|עוד|בכלל|הודעות|יותר\s+הודעות))?"
         r"(?=\s*(?:$|[,.;!?\n])|\s+(?:אז|אבל|כי)(?![\w])|\s+ו\w)")
 
+# ═══ מבקר 659 (שארית 876 (ה), הוראת Grok 24.12): «שוב פעם הודעה?? אמרתי לכם» ═══
+# «אמרתי לכם» בלי תוכן לבדו נשאר «לא ברור» + כרטיס (מה נאמר? להפסיק / ששילמתי / שאשלם) — לא מסירים על ניחוש. אבל
+# כשההודעה כולה היא **מחאה על כך שהגיעה עוד הודעה** («שוב פעם הודעה??», «עוד סמס?!», «שוב אתם שולחים») + «אמרתי /
+# ביקשתי לכם» תלוי בסופה — מה שנאמר הוא שלא לשלוח: בקשת הפסקה חוזרת (כמו 875 / 876), והצד השמרני (§30א) הוא לעצור.
+# רק כשאין בהודעה שום תוכן אחר: «…אמרתי לכם, שילמתי כבר» / «…אמרתי לכם שאשלם ביום ראשון» לא כאן (ה«אמרתי» לא תלוי).
+# ההסרה מסומנת `opt_out_inferred` + כרטיס, כדי שבעל העסק יראה שהיא הוסקה ויוכל לחדש (`_inferred_opt_out_659`).
+_MSG_AGAIN_659 = (r"(?:שוב|עוד)(?:\s+פעמ)?\s+(?:ה)?(?:הודעה|הודעות|סמס|סמסימ|מסרונ|מסרונימ|תזכורת|תזכורות|מייל|מיילימ)"
+                  r"|(?:שוב|עוד\s+פעמ)\s+(?:אתמ\s+)?(?:שולחימ|כותבימ|מטרידימ|מציקימ|שלחתמ|כתבתמ)(?:\s+לי)?")
+_TOLD_YOU_659 = (r"(?:אמרתי|אמרנו|ביקשתי|ביקשנו|בקשתי|כתבתי|כתבנו)\s+(?:(?:כבר|שוב)\s+)?(?:לכמ|מכמ|לכ|לכנ)"
+                 r"(?:\s+כבר)?(?:\s+(?:כמה|מספיק|אלפ|מיליונ|מאה|עשר|\d+)\s+פעמימ)?")
+_FILL_659 = r"[\s,.;:!?…-]*(?:(?:נו|באמת|די|כבר|הרי|חברימ|אנשימ)[\s,.;:!?…-]*){0,3}"
+_INFERRED_STOP_659 = (r"^[^\w]*(?:" + _MSG_AGAIN_659 + r")" + _FILL_659 + r"(?:" + _TOLD_YOU_659 + r")[^\w]*$"
+                      r"|^[^\w]*(?:" + _TOLD_YOU_659 + r")" + _FILL_659 + r"(?:" + _MSG_AGAIN_659 + r")[^\w]*$")
+_extend(Intent.OPT_OUT, _INFERRED_STOP_659)
+
 # ═══ critic סבב 145: «this isn't my number» / «this number isnt mine» (המשך לסבב 120 — הצורה המקוצרת) ═══
 _extend(Intent.WRONG_PERSON,
         r"\b(?:this|that|it)\s*(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t|'?s\s+not)\s+my\s+(?:phone\s+)?"
@@ -10505,7 +10520,24 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
-    return _on_behalf_opt_out_s4(text, _bot_question_gate(text, ctx, d))
+    return _inferred_opt_out_659(text, _on_behalf_opt_out_s4(text, _bot_question_gate(text, ctx, d)))
+
+
+# מבקר 659 (שארית): ההסרה של «שוב פעם הודעה?? אמרתי לכם» הוסקה מההקשר — הלקוח/ה לא כתב/ה «להפסיק». ההסרה עצמה
+# זהה לכל בקשת הפסקה (קבועה, אותו נוסח); נוסף רק אות לבעל העסק: תג + שורה + כרטיס, כדי שיוכל לחדש אם הכוונה הייתה אחרת.
+OPT_OUT_INFERRED_TAG_659 = "opt_out_inferred"
+OPT_OUT_INFERRED_LINE_659 = ("ℹ️ ההסרה הוסקה מההקשר: הלקוח/ה מחה/תה על הודעה נוספת וכתב/ה «אמרתי לכם», בלי לכתוב במפורש "
+                             "«להפסיק». עצרתי לפי הצד השמרני — אם הכוונה הייתה אחרת, אפשר לחדש.")
+
+
+def _inferred_opt_out_659(text: str, d: Decision) -> Decision:
+    if d.intent != Intent.OPT_OUT or OPT_OUT_INFERRED_TAG_659 in d.tags or not _s(_INFERRED_STOP_659, normalize(text or "")):
+        return d
+    head, sep, quote = (d.owner_summary or "").partition(" ההודעה:")   # השורה לפני ציטוט ההודעה, לא אחריו
+    return replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                   tags=d.tags + (OPT_OUT_INFERRED_TAG_659,),
+                   owner_summary=(head + " " if head else "") + OPT_OUT_INFERRED_LINE_659 + sep + quote,
+                   owner_actions=d.owner_actions + ("לוודא שהכוונה הייתה להפסיק את ההודעות — אחרת לחדש את התזכורות",))
 
 
 # גבי עיצוב 23.12 (משפט 23.12 §4, «מומלץ — מנוע/עיצוב»): קרוב/ה מבקש/ת הסרה בשם החייב/ת («בעלי ביקש שתפסיקו», «תפסיקו
