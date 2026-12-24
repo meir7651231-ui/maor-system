@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 797 · 19.12.2026 (לולאה)
+- ship796 אומת (e93c81cf, ancestor, 21✓ DONE). נסגר 794 (af520a9a, מנהל 975). פתוחים 788 (3) + 790 (4) + 795 (4) + 796 (4).
+- תקיפת af520a9a: «הצ'ק עוד לא הגיע אליכם?» / «did you get my check?» / «הצ'ק לא הגיע אליכם» / «the check already bounced» / «הצ'ק כבר אצלכם? אני עוד לא שלחתי» ⇒ UNKNOWN (לא PAID_CLAIM) — עמד. «הכסף כבר אצלי, אעביר מחר» ⇒ PROMISE 9.11 (תקין).
+- **LLLLLLLLLLLLLLLLLLLLL 🔴** — «I sent the check / mailed the payment to the wrong address», «the payment went to the wrong address», «the money went to the wrong person» ⇒ WRONG_PERSON + PERMANENT (אומת: קיים לפני 975).
+- נבדק ולא נרשם (להעביר לגבי מנוע כהערה): «ההעברה כבר נכנסה לחשבון שלי בטעות» ⇒ PAID_CLAIM (הכסף אצל הלקוח/ה — גבולי); «you already got the check but it bounced» ⇒ HOW_TO_PAY; «הצ'ק כבר אצלכם, רק לא חתמתי עליו» ⇒ PAID_CLAIM (גבולי).
+
 # סבב 796 · 19.12.2026 (לולאה)
 - ship795 אומת אחרי REBASE_CONFLICT (795b ⇒ 6a96aefd, ancestor, 21✓ DONE). אין commit-מנוע חדש; פתוחים 788 (3) + 790 (4) + 794 (5) + 795 (4).
 - בקרות-עתיד ל-794: «הצ'ק עוד לא הגיע אליכם?» / «did you get my check?» / «הצ'ק לא הגיע אליכם» / «the check already bounced» ⇒ UNKNOWN היום (לא PAID_CLAIM) — לוודא אחרי התיקון.
@@ -7106,6 +7112,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 794 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIIII 🟠 — «הצ'ק כבר אצלכם» ⇒ UNKNOWN; 792 עמד.
 - **סבב 795 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJJ 🟠 — «לא אשלם היום, אולי מחר» ⇒ DISPUTE; 793 עמד.
 - **סבב 796 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKKK 🟠 — «can I pay 50 a week?» ⇒ HOW_TO_PAY; אין תיקון חדש.
+- **סבב 797 · 19.12.2026 (לולאה):** LLLLLLLLLLLLLLLLLLLLL 🔴 — «I sent the check to the wrong address» ⇒ WRONG_PERSON לצמיתות; 794 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
