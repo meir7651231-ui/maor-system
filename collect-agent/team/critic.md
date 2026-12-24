@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 806 · 19.12.2026 (לולאה)
+- ship805 אומת אחרי REBASE_CONFLICT (805b ⇒ 0d7b4bd0, ancestor, 21✓ DONE). נסגרו 804 (a9afa7f9, מנהל 985) ו-795. פתוח 805 (5).
+- תקיפת a9afa7f9: «הכסף הלך לחשבון של מישהו אחר» / «התשלום הלך לחשבון שגוי» / «the payment went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «החשבון שלי הלך לבנק אחר» / «the bill went to the wrong account» / «הבן שלי הלך לחשבון» / «my husband went to the bank» ⇒ לא PAID_CLAIM — עמד. «the message / the reminder went to the wrong number» ⇒ WRONG_PERSON (תקין).
+- **UUUUUUUUUUUUUUUUUUUUU 🟠** — מצוקה «הכסף הלך על…» / «לא נשאר לי כלום» ⇒ UNKNOWN.
+- נבדק ולא נרשם: «ההודעה הלכה לאדם הלא נכון» ⇒ UNKNOWN מול «the message went to the wrong person» ⇒ WRONG_PERSON (אי-עקביות שפות); «הבנק סגר לי את החשבון» ⇒ UNKNOWN (גבולי).
+
 # סבב 805 · 19.12.2026 (לולאה)
 - ship804 אומת אחרי REBASE_CONFLICT (804b ⇒ 291b1734, ancestor, 21✓ DONE). נסגרו 802 + 803 (013d92b1, מנהל 984). פתוחים 795 (4) + 804 (5).
 - תקיפת 013d92b1: «I'm not sure / I'm not happy / I'm not the one who owes, I sent the check to the wrong address» / «Dana is my wife, …» / «אני לא בטוחה, …» ⇒ PAID_CLAIM (לא WRONG_PERSON — תקין); «I am not Dana, I'm her lawyer» ⇒ WRONG_PERSON + legal.
@@ -7167,6 +7173,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 803 · 19.12.2026 (לולאה):** RRRRRRRRRRRRRRRRRRRRR 🔴 — רגרסיה 982: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM; 796–798+801 עמדו.
 - **סבב 804 · 19.12.2026 (לולאה):** SSSSSSSSSSSSSSSSSSSSS 🔴 — «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON לצמיתות; אין תיקון חדש.
 - **סבב 805 · 19.12.2026 (לולאה):** TTTTTTTTTTTTTTTTTTTTT 🔴 — רגרסיה 984: «I'm not Dana, I'm her son, I sent the check…» ⇒ WRONG_PERSON לצמיתות; 802+803 עמדו.
+- **סבב 806 · 19.12.2026 (לולאה):** UUUUUUUUUUUUUUUUUUUUU 🟠 — «כל הכסף הלך על תרופות» ⇒ UNKNOWN; 804+795 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
