@@ -20,14 +20,12 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQQQQ: «הטכנאי ששכרתי» ⇒ תלוי-בעסק, המועד נמחק")
 @pytest.mark.parametrize("text", HIRED)
 def test_own_hired_contractor_keeps_date(text):
     d = _d(text)
     assert "conditional_promise" not in d.tags and str(d.promise_date) == "2026-11-09", (d.tags, d.promise_date)
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQQQQ: «the product I bought from you» ⇒ לא מותנה")
 def test_product_bought_from_you_is_conditional():
     assert "conditional_promise" in _d("I will pay tomorrow when the product I bought from you arrives").tags
 

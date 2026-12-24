@@ -8407,8 +8407,9 @@ _BIZ3_COND_HE_979 = _c(r"(?<![\w])(?:בתנאי\s+ש|רק\s+אמ\s+|אמ\s+|רק
 _BIZ3_COND_EN_979 = _c(r"\b(?:only\s+if|provided(?:\s+that)?|providing(?:\s+that)?|as\s+long\s+as|"
                        r"on\s+(?:the\s+)?condition(?:\s+that)?|only\s+(?:after|once|when)|if|once|after|as\s+soon\s+as|when)\s+"
                        r"(?:(?:the|your)\s+(?:technician|installer|engineer|plumber|electrician|contractor|delivery|shipment|"
-                       r"goods|order|parcel|package|repair|replacement|installation|parts?|driver|courier|team|guys?)"
-                       r"\s+(?!of\b)\w+"
+                       r"goods|order|parcel|package|repair|replacement|installation|parts?|driver|courier|team|guys?"
+                       r"|products?)"   # מנהל 984 (מבקר 802 ב): «when the product I bought from you arrives»
+                       r"\s+(?!(?:of|sells?|sold)\b)\w+"
                        r"|(?:the|your)\s+(?:work|job)\s+(?:is|gets|has\s+been|'s)\s+(?:done|finished|complete[d]?))"
                        r"[^.,;!?\n]*")
 
@@ -8425,17 +8426,30 @@ _BIZ3_OWN_HE_981 = _c(
     # «החלק שהזמנתי לאוטו», «ההזמנה שעשינו מהספק»
     r"|\s+ש\w+(?:תי|נו)\s+(?:[בלמ]|עבור\s+|בשביל\s+)(?:ה)?" + _OWN_THING_HE_981 + r"(?![\w]))")
 _BIZ3_OWN_EN_981 = _c(
-    r"\b(?:the|your)\s+(?:order|parts?|goods|shipment|delivery|parcel|package|repair|replacement|installation)\s+(?:"
+    r"\b(?:the|your)\s+(?:order|parts?|goods|shipment|delivery|parcel|package|repair|replacement|installation|products?)\s+(?:"
     # «the order I placed with my supplier», «the parts we ordered for our shop»
     r"(?:that\s+)?(?:i|we)(?:'ve|\s+have)?\s+\w+\s+(?:for|with|from|at|to|on|through|via)\s+(?:my|our)\b"
     # «the repair on my car», «the parts for our truck» — לא «the parts for my order» (ההזמנה אצל העסק)
     r"|(?:for|on|at|in|to|from)\s+(?:my|our)\s+(?!(?:order|purchase|invoice|account|booking)s?\b)\w+)")
 
 
+# מנהל 984 · מבקר 802 🟠 (שארית 981): בעל-מקצוע **שהלקוח/ה שכר/ה** — «כשהטכנאי ששכרתי יסיים», «when the technician
+# I hired finishes», «when the plumber I called finishes» ⇒ תלוי בלקוח/ה, לא בעסק (ההבטחה והמועד נשארים). נשאר
+# תלוי-בעסק: «הטכנאי ששלחתם», «the technician you sent», «הטכנאי שהזמנתי» (ייתכן שהוזמן מהעסק), «… I hired from you».
+_BIZ3_PRO_HE_984 = r"(?:טכנאי|מתקינ|מתקינימ|שליח|נציג|איש\s+(?:ה)?מקצוע|צוות)"
+_BIZ3_HIRED_HE_984 = _c(r"(?:ה)?" + _BIZ3_PRO_HE_984 + r"\s+ש(?:שכרתי|שכרנו|העסקתי|העסקנו|הבאתי|הבאנו|מצאתי|מצאנו|לקחתי|לקחנו)"
+                        r"(?![\w])(?!\s+(?:מכמ|אצלכמ|דרככמ|מכ|אצלכ))")
+_BIZ3_HIRED_EN_984 = _c(r"\b(?:the|your)\s+(?:technician|installer|engineer|plumber|electrician|contractor|driver|courier|team|guys?)"
+                        r"\s+(?:(?:that|who|whom)\s+)?(?:i|we)(?:'ve|\s+have)?\s+"
+                        r"(?:hired|called|found|brought(?:\s+in)?|got|employed|contracted|engaged|booked)\b"
+                        r"(?!\s+(?:from|through|via|with|at)\s+(?:you|your)\b)")
+
+
 def _biz_third_party_condition_979(t: str) -> str | None:
     """התנאי כפי שנאמר («כשהטכנאי יסיים») כשההבטחה תלויה במישהו / משהו מצד העסק; אחרת None."""
     m = _BIZ3_COND_HE_979.search(t) or _BIZ3_COND_EN_979.search(t)
-    if not m or _BIZ3_OWN_HE_981.search(m.group(0)) or _BIZ3_OWN_EN_981.search(m.group(0)):
+    if not m or _BIZ3_OWN_HE_981.search(m.group(0)) or _BIZ3_OWN_EN_981.search(m.group(0)) \
+            or _BIZ3_HIRED_HE_984.search(m.group(0)) or _BIZ3_HIRED_EN_984.search(m.group(0)):
         return None
     return _refinal_979(_clip(m.group(0).strip(), 80))
 
@@ -11850,6 +11864,45 @@ def _missent_then_more_982(t: str, m: re.Match[str], ctx: Context, d: Decision) 
         owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",) + base.owner_actions)
 
 
+# מנהל 984 (מבקר 803 · RRRRRRRRRRRRRRRRRRRRR 🔴 · רגרסיה מ-982): הכחשת זהות מפורשת גוברת על «תשלום ליעד שגוי» —
+# «I sent the check to the wrong address, I am not Dana», «I'm not Dana, I sent the check to the wrong address», «I never
+# heard of Dana, I sent the money to the wrong person» נקראו PAID_CLAIM + השהיה: אחרי ההשהיה הגבייה חוזרת אל אדם זר
+# (פרטיות + הטרדה). אם פסוקית אחרת בהודעה — לבדה — היא «מספר שגוי», או מכחישה את החייב/ת בשמו/ה הפרטי, נשאר
+# WRONG_PERSON + הסרה. «I sent the check to the wrong address» לבדו נשאר paid_wrong_account (797).
+_ID_CLAUSE_SPLIT_984_RX = re.compile(r"[,.;:!?\n]+|\s+(?:but|and|so|because)\s+|\s+(?:אבל|כי)\s+")
+
+
+_ID_DENY_EN_984 = (r"\b(?:never\s+heard\s+of|(?:don'?t|do\s+not|dont)\s+know(?:\s+(?:any|a|who|anyone\s+(?:named|called)))?"
+                   r"|(?:i'?m|i\s+am|am|it'?s|this\s+is|is)\s+not|is\s*n'?t|no\s+one\s+(?:named|called)|who\s+is)\s+")
+_ID_DENY_HE_984 = (r"(?<![\w])(?:(?:לא|אינני|איננו)\s+(?:(?:מכיר|מכירה|מכירימ|יודע|יודעת)\s+(?:את\s+|שומ\s+|אפ\s+|מי\s+ז[הוא]ת?\s+)*)?"
+                   r"|(?:אינ|מי\s+ז[הוא]ת?)\s+(?:פה\s+|כאנ\s+)?(?:שומ\s+|אפ\s+)?)ה?")
+
+
+def _identity_denial_clause_984(text: str, ctx: Context) -> bool:
+    """האם פסוקית אחרת בהודעה (לא זו של «ליעד שגוי») היא הכחשת זהות מפורשת — «I am not Dana», «wrong number»,
+    «never heard of Dana», «אני לא דנה», «לא מכיר שום דנה». עובד על הטקסט המקורי (אות גדולה בשם נשמרת)."""
+    parts = (ctx.customer_name or "").split()
+    first = parts[0] if parts else ""
+    he = lat = None
+    if len(first) >= 2:
+        he = re.compile(_ID_DENY_HE_984 + re.escape(normalize(first)) + r"(?![\w])")
+        lat_rx = _latin_name_rx(first) or (r"(?i)(?<![a-z])" + re.escape(first) + r"(?![a-z])"
+                                           if re.fullmatch(r"[A-Za-z]{2,}", first) else None)
+        if lat_rx:
+            # «it is not Dana's address / fault» — שייכות, לא הכחשת זהות
+            lat = re.compile(r"(?i)" + _ID_DENY_EN_984 + lat_rx.replace("(?i)", "") + r"(?!['’`]s\b)")
+    for clause in _ID_CLAUSE_SPLIT_984_RX.split(text or ""):
+        clause = clause.strip(" -־")
+        nc = normalize(clause)
+        if not nc or _WRONG_ACCOUNT_862_RX.search(nc):
+            continue
+        if (he is not None and he.search(nc)) or (lat is not None and lat.search(nc)):
+            return True
+        if respond(clause, ctx).intent is Intent.WRONG_PERSON:
+            return True
+    return False
+
+
 def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent not in (Intent.PAID_CLAIM, Intent.WRONG_PERSON, Intent.DISPUTE, Intent.UNKNOWN) \
             or PAID_WRONG_ACCOUNT_TAG in d.tags or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
@@ -11877,6 +11930,8 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         own = {Intent.PAID_CLAIM} | ({Intent.HOW_TO_PAY} if "חשבונ" in m.group(0) else set())
         if not rest:
             return d
+        if d.intent is Intent.WRONG_PERSON and _identity_denial_clause_984(text, ctx):
+            return d   # מנהל 984 (מבקר 803): הכחשת זהות מפורשת בפסוקית אחרת — נשאר «מספר שגוי» + הסרה
         if set(d.secondary) - own:
             # מנהל 982 (מבקר 797): «the check went to the wrong address, I'll send a new one tomorrow» — הפסוקית עצמה
             # היא תשלום שנשלח ליעד שגוי, וההמשך הוא עניין אחר ⇒ ההמשך קובע (הבטחה וכו׳), לא «מספר שגוי».
@@ -12115,6 +12170,8 @@ def _missent_query_gate_983(text: str, ctx: Context, d: Decision) -> Decision:
         return d
     m = _MQ_DEST_983_RX.search(t)
     if not m or not _MQ_HEAD_983_RX.fullmatch(t[:m.start()].strip(" ,.;:!?-־")):
+        return d
+    if _identity_denial_clause_984(text, ctx):   # מנהל 984 (מבקר 803): «…, I am not Dana» — הכחשת זהות מפורשת גוברת
         return d
     tail = t[m.end():].strip(" ,.;:!?-־")
     if tail and not _MQ_TAIL_FILLER_983_RX.fullmatch(tail):
