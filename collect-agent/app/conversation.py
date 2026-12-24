@@ -10942,6 +10942,43 @@ def _distress_part_617(text: str, ctx: Context) -> tuple[Decision | None, str | 
     return None, ambiguous
 
 
+# מבקר 598 · UUUUUUUUUUUUU: איזה משפט-שלא-זוהה מכריע את הכוונה. ניסיון ראשון — «כל היגד שלא זוהה» — נפסל: השער מסמן
+# כלא-מזוהה גם הערות תמימות שהן חלק משאלת התשלום («אין לי מושג איך לשלם, יש קישור?», «חזרתי מחופשה, רק עכשיו ראיתי»,
+# «I don't have the link, send me the link»), ושם «שאלת תשלום» היא הכותרת הנכונה (23 בדיקות נעולות). אין סימן **מבני**
+# שמבדיל «חזרתי מחופשה» מ«ברחתי מהבית עם הילדים» — רק תוכן. לכן: גזעי-תוכן לפי **קטגוריה** (אלימות / מחסה ובריחה /
+# פיגוע ואסון / מחלה קשה וטיפול / אובדן דיור וצווים / אבל), לא רשימת משפטים: «יש לי לימפומה», «אובחנתי בלימפומה»,
+# «הבן שלי חולה בלימפומה» נתפסים באותו גזע. חל רק על משפט שהשער כבר סימן כלא-מזוהה (הכרטיס נפתח בכל מקרה — מנהל
+# 815), כך שטעות בגזע משנה רק את הכותרת של כרטיס קיים, לעולם לא פותחת או סוגרת כרטיס.
+_HARDSHIP_STEMS_598 = _c(
+    # אלימות / התעללות
+    r"(?<![\w])[ומבלהכש]{0,3}אלימות(?![\w])|התעללות|מתעלל|מכה\s+אותי|מכימ\s+אותי|מרביצ|מאיימ\w*\s+עלי|הותקפתי|נאנסתי|אונס(?![\w])"
+    # מחסה / בריחה / חסרות בית
+    r"|(?<![\w])[ומבלהכש]{0,3}מחסה(?![\w])|ברחתי|ברחנו|נמלטתי|נמלטנו|בורחת\s+מ|חסר\w*\s+בית|הומלס|ישנ\w*\s+ברחוב|גר\w*\s+ברחוב"
+    # פיגוע / מלחמה / אסון
+    r"|פיגוע|נפגעתי|נפצעתי|נפצענו|(?<![\w])טיל(?![\w])|רקטה|פונינו|מפונ\w+|נשרפ|שריפה|הוצפ|רעידת\s+אדמה"
+    # מחלה קשה / טיפול
+    r"|לוקמיה|לימפומה|סרטנ|גידול(?!\s+ב(?:מחיר|חשבונ|סכומ|תשלומ))|ממאיר|גרורות|כימותרפי|הקרנות|דיאליזה|השתל(?:ה|ת)(?![\w])|מושתל"
+    r"|אירוע\s+מוחי|שבצ(?![\w])|התקפ\s+לב|טרשת|אלצהיימר|פרקינסונ|אפילפסיה|משותק|שיתוק|טיפול\s+נמרצ|מונשמ|תרדמת|מחלה\s+קשה"
+    r"|מחלה\s+סופנית|חולה\s+סופני"
+    # אובדן דיור / צווים
+    r"|צו\s+הריסה|צו\s+פינוי|פינו\s+אותנו|פונינו\s+מהבית|עיקלו|עיקול|הוצאה\s+לפועל|הוצל\"פ|פשיטת\s+רגל|חדלות\s+פירעונ"
+    # אבל
+    r"|נפטר|נהרג|נרצח|התאבד|מת\s+לי|מתה\s+לי|איבדתי\s+את"
+    r"|\b(?:abus(?:e|ed|ive)|violen(?:ce|t)|assault(?:ed)?|raped?|beats?\s+me|hits?\s+me|stalk(?:er|ed|ing)"
+    r"|shelter|fled|ran\s+away|homeless|on\s+the\s+streets?"
+    r"|terror(?:ist)?\s+attack|injured|wounded|rocket|missile|evacuat(?:ed|ion)|house\s+fire|burn(?:ed|t)\s+down|flood(?:ed)?|earthquake"
+    r"|leuk(?:a)?emia|lymphoma|cancer|tumou?r|malignan(?:t|cy)|chemo(?:therapy)?|radiation|dialysis|transplant|stroke|heart\s+attack"
+    r"|alzheimer'?s?|parkinson'?s?|epilep(?:sy|tic)|paraly[sz]ed|intensive\s+care|icu|coma|terminal(?:ly)?\s+ill|hospice"
+    r"|demolition|evict(?:ion|ed)|foreclos(?:ure|ed)|repossess(?:ed|ion)?|bankrupt(?:cy)?"
+    r"|died|passed\s+away|was\s+killed|murdered|suicide)\b")
+
+
+def hardship_statement_598(x: str) -> bool:
+    """משפט (גולמי) שתוכנו מצוקה / מחלה קשה / אסון / אובדן דיור — לפי גזעי-תוכן, או לפי הרשימות הרגישות הקיימות."""
+    t = normalize(x or "")
+    return bool(_HARDSHIP_STEMS_598.search(t) or _s(_SENSITIVE_ILL, t))
+
+
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent != Intent.HOW_TO_PAY or d.escalate != Escalation.NONE or d.stop != Stop.NONE or d.secondary:
         return d
@@ -10969,10 +11006,11 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
     # מבקר 598 · UUUUUUUUUUUUU (שארית מנהל 815): הכרטיס כבר נפתח, אבל הכוונה נשארה «שאל/ה איך משלמים — נשלח קישור
     # תשלום» — כותרת שמסתירה את «יש לי לוקמיה» / «ברחתי מהבית עם הילדים» ומציגה לבעל העסק שאלת תשלום רגילה. משפט
-    # שלבדו היה «לא ברור» + כרטיס **מכריע את הכוונה** גם לצד שאלת תשלום (כמו חלק-מצוקה ב-617): הכוונה = לא ברור,
-    # שאלת התשלום = כוונה משנית, והטיוטה (קישור) נשארת לאישור — בעל העסק מחליט אם לשלוח. בלי רשימת מחלות / מצוקות.
-    # רק **היגד** מכריע: משפט שהוא עצמו שאלה שלא זוהתה («עד מתי?», «אפשר בכרטיס?») נשאר שאלת תשלום + כרטיס, כמו קודם.
-    if all(x.rstrip().endswith("?") or _Q_OPEN_607.match(x.lstrip()) for x in unread):
+    # מצוקה שלבדו היה «לא ברור» + כרטיס **מכריע את הכוונה** גם לצד שאלת תשלום (כמו חלק-מצוקה ב-617): הכוונה = לא
+    # ברור, שאלת התשלום = כוונה משנית, והטיוטה (קישור) נשארת לאישור — בעל העסק מחליט אם לשלוח.
+    # רק משפט שתוכנו מצוקה / מחלה קשה / אסון מכריע (`hardship_statement_598`). כל משפט אחר שלא זוהה — הערה תמימה,
+    # שאלה נוספת, פתיח — נשאר שאלת תשלום + כרטיס, בדיוק כמו קודם (מנהל 815).
+    if not any(hardship_statement_598(x) for x in unread):
         return replace(d, escalate=Escalation.NORMAL, auto_send=False,
                        tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
                        owner_actions=d.owner_actions + (

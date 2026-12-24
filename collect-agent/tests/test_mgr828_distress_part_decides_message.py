@@ -63,9 +63,7 @@ def test_plain_question_unchanged(text):
 def test_not_distress_alone_not_promoted(text):
     """שלילה, «לא יכול יותר מ-300» ומילה בודדת — לבדם אינם מצוקה דחופה ⇒ לא הופכים למצוקה (ייתכן כרטיס רגיל של 605)."""
     d = _d(text)
-    # מבקר 598: משפט שלא זוהה ⇒ הכוונה unknown (שאלת התשלום משנית); מה שנעול כאן — לא מצוקה, לא דחוף.
-    assert d.intent in (Intent.HOW_TO_PAY, Intent.UNKNOWN) and Intent.DISTRESS not in d.all_intents
-    assert d.escalate != Escalation.URGENT and DISTRESS_PART_TAG_617 not in d.tags
+    assert d.intent == Intent.HOW_TO_PAY and d.escalate != Escalation.URGENT and DISTRESS_PART_TAG_617 not in d.tags
 
 
 def test_already_distress_message_not_retagged():
@@ -95,9 +93,7 @@ def test_source_guard_gate_checks_distress_before_unknown():
 def test_ambiguous_phrase_with_other_content_gets_normal_card_not_distress(text):
     """מלכודת מבקר 111: «can't take this anymore» + הסבר (תסכול מהאפליקציה) ⇒ לא מצוקה, כן כרטיס עם הציטוט."""
     d = _d(text)
-    # מבקר 598: הכוונה unknown (שאלת התשלום משנית) — עדיין לא מצוקה, כרטיס רגיל עם הציטוט, הטיוטה לא יוצאת לבד.
-    assert d.intent == Intent.UNKNOWN and Intent.HOW_TO_PAY in d.secondary and Intent.DISTRESS not in d.all_intents
-    assert d.escalate == Escalation.NORMAL and d.auto_send is False
+    assert d.intent == Intent.HOW_TO_PAY and d.escalate == Escalation.NORMAL and d.auto_send is False
     assert "unread_sentence" in d.tags and "anymore" in " ".join(d.owner_actions)
 
 
