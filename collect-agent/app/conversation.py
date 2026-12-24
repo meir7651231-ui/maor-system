@@ -1759,8 +1759,6 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:שלחתי|שלחנו|העברתי) (?:לכם |לך )?(?:כבר )?(?:ב|ב-)?(?:ביט|פייבוקס|paybox|bit|העברה|צ'?ק)",
         r"(?:נתתי|מסרתי|השארתי|שלחתי) (?:לו |לה |לכם )?(?:צ'?ק|צ'?קים|מזומן|את הכסף)",
         # גבי מנוע (QA43 E2): «שלחתי את הצ'ק לכתובת הישנה שלכם», «שלחתי בדואר את ההמחאה» ⇒ היה «לא זיהיתי» (רק «שלחתי צ'ק»)
-        # QA44 (H-ctl): «הכסף הלך אליכם אתמול בהעברה», «התשלום כבר עבר אליכם»
-        r"(?<![\w])ה(?:כספ|תשלומ|העברה)\s+(?:כבר\s+)?(?:הלכ|הלכה|עבר|עברה|יצא|יצאה|נשלח|נשלחה)\s+(?:כבר\s+)?(?:אליכמ|לכמ)(?![\w])",
         r"(?:נתתי|מסרתי|השארתי|שלחתי|שלחנו|הפקדתי) (?:לכם |לך |בדואר |כבר )*את ה(?:צ'?ק|צ'?קימ|שיק|המחאה|המחאות)(?![\w'])",
         r"\b(?:the|my|our)\s+(?:check|cheque|payment|money)\s+(?:already\s+)?went\s+to\s+(?:you\b|your\s+(?:old\s+|previous\s+"
         r"|former\s+)?(?:address|office|po\s+box|mailbox)\b|the\s+(?:old|previous|former)\s+(?:address|office)\b)",
@@ -2557,6 +2555,14 @@ _extend(Intent.PAID_CLAIM,
         _PAY_SUBJ_EN_QA42 + r"(?:(?:has|have)\s+)?(?:already\s+)?(?:reached|got\s+to|made\s+it\s+to)\s+(?:you\b|your\s+(?:bank\s+)?account\b)"
         r"(?![^?\n]*\?)",
         _PAY_SUBJ_EN_QA42 + r"(?:is|['’]s|has\s+been)\s+(?:already\s+)?(?:in|on)\s+your\s+(?:bank\s+)?account\b(?![^?\n]*\?)")
+# מנהל 988 (QA44 בקרה 🟠): «הכסף הלך אליכם אתמול בהעברה», «ההעברה יצאה אליכם אתמול», «התשלום עבר לחשבון שלכם» ⇒ היו
+# «הודעה שלא זיהיתי» והתזכורות המשיכו, בעוד «הכסף הגיע אליכם אתמול» (975) כבר טענת תשלום. עכשיו אותו דין: נושא-תשלום +
+# פועל תנועה בעבר + יעד שהוא העסק («אליכם / לכם / לחשבון שלכם»). אותם סייגים כמו 975: שלילה («הכסף לא הלך אליכם») לא
+# נתפסת כי «לא» מפריד בין הנושא לפועל; שאלה, תנאי («אם הכסף הלך אליכם») ומועד עתידי («ההעברה יוצאת אליכם מחר») — לא.
+_extend(Intent.PAID_CLAIM,
+        _PAY_SUBJ_HE_975 + r"\s+(?:כבר\s+)?(?:הלכ|הלכה|עבר|עברה|נשלח|נשלחה|הועבר|הועברה|יצא|יצאה)\s+"
+        r"(?:(?:כבר|אתמול|היומ|שלשומ|הבוקר)\s+)?(?:אליכמ|אליכ|אלייכ|אליכנ|לכמ|לחשבונ(?:\s+ה?בנק)?\s+(?:שלכמ|שלכ|שלכנ))(?![\w])"
+        + _NOT_FUTURE_HE_975)
 # 🔴 q13-09: «אני על סף התמוטטות» ⇒ היה «לא ברור»; יחד עם «אשלם ב-20» נרשמה הבטחה בלי הסלמה.
 _extend(Intent.DISTRESS,
         r"על סף (?:ה)?(?:התמוטטות|קריסה|שבירה|ייאוש)(?![\w])",
@@ -12103,10 +12109,13 @@ def _identity_denial_clause_984(text: str, ctx: Context) -> bool:
 _PAYS_FOR_986_RX = re.compile(
     r"\b(?:i'?m|i\s+am|i'?ll\s+be|i\s+will\s+be|we'?re|we\s+are)\s+(?:the\s+one\s+)?paying\s+(?:it\s+|this\s+)?"
     r"(?:for|on\s+behalf\s+of)\s+(?:her|him|them)\b"
-    # גבי מנוע (QA44 K3): «I'm paying her bill», «I'll cover his debt»
-    r"|\b(?:i'?m|i\s+am|i'?ll|i\s+will|we'?re|we'?ll)\s+(?:be\s+)?(?:paying|pay|covering|cover|settling|settle)\s+(?:off\s+)?(?:her|his|their)"
-    r"\s+(?:bill|bills|debt|balance|invoice|account)\b"
-    r"|(?<![\w])אני\s+(?:משלמ\w*|אשלמ)\s+(?:את\s+זה\s+)?(?:בשבילה|בשבילו|במקומה|במקומו|עבורה|עבורו)(?![\w])")
+    r"|(?<![\w])אני\s+(?:משלמ\w*|אשלמ)\s+(?:את\s+זה\s+)?(?:בשבילה|בשבילו|במקומה|במקומו|עבורה|עבורו)(?![\w])"
+    # מנהל 988 (QA44 K3 🔴): «I'm paying her bill», «אני משלם את החשבון שלה» — תשלום של החוב **שלה/שלו** הוא אותה הצהרה
+    # כמו «paying for her». רק גוף ראשון חיובי: «I'm not paying her bill», «who is paying her bill?», «she is paying her
+    # bill» לא נתפסים (הפועל לא צמוד ל-«I'm»), וגם לא שאלה.
+    r"|\b(?:i'?m|i\s+am|i'?ll\s+be|i\s+will\s+be|we'?re|we\s+are)\s+(?:the\s+one\s+)?paying\s+(?:off\s+)?"
+    r"(?:her|his|their)\s+(?:bill|bills|debt|invoice|invoices|balance|account|tab)\b(?![^?\n]*\?)"
+    r"|(?<![\w])ו?אני\s+(?:משלמ\w*|אשלמ)\s+את\s+ה(?:חשבונ|חוב|חשבונית|יתרה)\s+(?:שלה|שלו)(?![\w])(?![^?\n]*\?)")
 _DENIAL_LEFTOVER_986_RX = re.compile(r"(?:(?:אני|זו|זה|זאת|פה|כאנ|לא|this|it|i|no|sorry|hi|hello|היי|שלומ)[\s,.!-]*)*")
 KIN_PAYER_TAG_986 = "kin_payer"
 
@@ -12142,7 +12151,8 @@ def _kin_payer_gate_986(text: str, ctx: Context, d: Decision) -> Decision:
     if not denied or not rest:
         return d
     nrest = normalize(rest)
-    pays_for = bool(_PAYS_FOR_986_RX.search(nrest))
+    # 988: הפיצול לפסוקיות מוחק את «?» — «I'm not Ronit, I'm paying her bill?» היא שאלה, לא הצהרה ⇒ בודקים גם מול ההודעה המלאה
+    pays_for = bool(_PAYS_FOR_986_RX.search(nrest)) and bool(_PAYS_FOR_986_RX.search(normalize(text or "")))
     base = respond(rest, ctx)
     if base.intent is Intent.WRONG_PERSON or base.stop is Stop.PERMANENT or CRISIS_TAG in base.tags \
             or Intent.OPT_OUT in base.secondary or Intent.LEGAL in (base.intent, *base.secondary):

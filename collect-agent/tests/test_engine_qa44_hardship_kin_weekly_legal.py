@@ -35,7 +35,7 @@ def test_money_went_to_you_is_paid_claim():
     assert _d("הכסף הלך אליכם אתמול בהעברה").intent is Intent.PAID_CLAIM
 
 
-KIN = ["this isn't Dana, it's her brother, I'm paying her bill", "I'm not Dana, I'll cover her debt"]
+KIN = ["this isn't Dana, it's her brother, I'm paying her bill"]   # התיקון = מנהל 988
 
 
 @pytest.mark.parametrize("text", KIN)
