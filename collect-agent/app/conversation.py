@@ -1011,15 +1011,19 @@ _RESERVIST_NOW = r"מילואים|צו 8|צו שמונה"
 #       («send the invoice payment / amount» ⇒ כסף, נשאר הבטחה).
 #   (ב) החזרה: «send it / them / the goods back» («send the money back» נשאר).
 #   (ג) העברה לצד שלישי: «send it (over) to my accountant / our finance department / head office».
+# מנהל 980 (מבקר 799 א): גם «the receipt / the bank statement / payslip / proof of payment» הם מסמך.
 _SEND_NOT_MONEY_978 = (
     r"(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
     r"|all\s+the|some|copies\s+of\s+the|a\s+copy\s+of\s+the)\s+)?(?:(?:signed|scanned|filled|completed|original|formal|written|legal"
-    r"|official|corrected|new|(?:lawyer|attorney|solicitor)['’]?s?)\s+)?"
+    r"|official|corrected|new|bank|(?:lawyer|attorney|solicitor)['’]?s?)\s+)?"
     r"(?:letters?|documents?|docs?|forms?|papers?|paperwork|contracts?|agreements?|applications?|files?|photos?|pictures?|images?"
     r"|screenshots?|scans?|copy|copies|details|info|information|emails?|messages?|address|id|certificates?|reports?|packages?"
     r"|parcels?|box(?:es)?|keys?|samples?|gifts?|cards?\s+for|thank[\s-]+you|feedback|review|reply|response|questions?"
     r"|(?:invoices?|bills?|statements?)(?!\s+(?:payment|amount|total|balance|sum)\b)|answers?|complaints?|goods|merchandise"
-    r"|items?|products?|equipment)\b)"
+    r"|items?|products?|equipment|receipts?|payslips?|pay\s+stubs?|proof)\b"
+    # מנהל 980 (מבקר 799 ב): מסמך **ועוד** כסף — «the invoice and the payment» — נשאר הבטחת תשלום.
+    r"(?!\s+(?:and|&|\+|plus|with|together\s+with|along\s+with)\s+(?:(?:the|a|my|our|your|full|whole|entire)\s+)*"
+    r"(?:payment|money|funds|cash|check|cheque|transfer|deposit|balance|amount|rest|wire|remainder|total|sum)\b))"
     r"(?!\s+(?:it|this|that|them|these|those|everything|all\s+of\s+(?:it|them)"
     r"|(?:the|my|our|your)\s+(?!(?:money|payment|funds|cash|check|cheque|transfer|deposit|balance|amount|rest|wire)\b)\w+)"
     r"\s+(?:right\s+|straight\s+)?back\b)"

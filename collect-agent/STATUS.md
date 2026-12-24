@@ -1,4 +1,26 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–979, 24.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–980, 24.12)
+
+
+## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 980) — מבקר 799 🟠 נסגר: «I'll send you the receipt / the bank statement on Friday» ⇒ לא הבטחת תשלום (היו: הבטחה ל-13.11 + השהיית תזכורות); רגרסיית 978 «I'll send the invoice and the payment on Friday» ⇒ שוב הבטחה ל-13.11 (היה: בקשת עותק)
+
+- **צעד 0 (CI):** `39955e53` (ראש הענף בתחילת ההפעלה) — security, web, שני demo-clean, sqlcipher 3.11 / 3.13 ו-test 3.11 / 3.13 — כולם **success**.
+- **צעד 0 (מיזוג):** נסרקו כל ענפי ה-remote מול `collect-agent`. **אין מה למזג:** מיזוג-ניסיון של `claude/vigilant-brown-lpaigo`, `claude/keen-clarke-vcq1v2`, `claude/gabi-019-inbound` — נקי וההבדל ריק; `claude/stoic-mccarthy-23f03p` (6.11) — כמו ב-975–979, לא מוזג. workflow ה-CI ו-`./demo.sh` קיימים — ללא שינוי.
+- **המשימה שנבחרה:** הראשון בתור מ-979 — מבקר 799.
+- **לפני ⇒ אחרי (א):** «I'll send you the receipt on Friday», «I'll send the receipts on Friday», «We'll send you the receipt on Friday», «my accountant will send the receipt tomorrow» ⇒ COPY_REQUEST; «I'll send you the bank statement / my payslip / proof of payment on Friday» ⇒ UNKNOWN. בכולן אין מועד הבטחה ואין השהיה (היו: PROMISE עם מועד). זה סוגר גם את שארית 978 (א).
+- **לפני ⇒ אחרי (ב):** «I'll send the invoice and the payment on Friday», «I'll send the receipt and the money on Friday», «We'll send the invoice with the payment on Friday», «I'll send the documents plus the full amount on Friday», «I'll send the invoice and the rest on Friday» ⇒ PROMISE 13.11.
+- **הכלל (`app/conversation.py`, `_SEND_NOT_MONEY_978`):** לרשימת המסמכים נוספו receipt(s), payslip(s), pay stub(s), proof, והתואר bank («bank statement»; «bank transfer» נשאר כסף). מסמך שאחריו «and / & / plus / with / together with / along with» + מילת כסף (payment, money, funds, cash, check, transfer, deposit, balance, amount, rest, wire, remainder, total, sum) ⇒ לא נחשב מסמך, וההבטחה נשארת.
+- **ננעל שלא השתנה:** «I'll send the payment and the invoice / the money / the bank transfer / a check / the invoice payment / you the rest on Friday» ⇒ PROMISE 13.11; «I'll send the invoice and the documents on Friday» ⇒ לא הבטחה.
+- **בדיקות:** `tests/test_mgr980_send_receipt_and_invoice_plus_payment.py` (19 עוברות + xfail אחד לשארית); שלושת ה-xfail של מבקר 799 וה-xfail של שארית 978 (א) הפכו לבדיקות רגילות. הרצה מלאה מקומית (Python 3.13, `-n 4`): **35,072 עברו, 23 דולגו, 57 xfail, נכשלה אחת** — `test_ruff_clean_on_base`, על שורת docstring ארוכה מדי בקובץ הבדיקה של המבקר שערכתי; השורה תוקנה, ואחרי התיקון הורצו שוב `ruff check .` (נקי) ושלושת קובצי הבדיקה הנוגעים + `test_critic_round368_dev_gates.py` (עוברים). ההרצה המלאה לא הורצה שוב אחרי התיקון הזה (שינוי docstring בלבד). `python -m evals.harness` — פלט זהה לפני ואחרי. `./demo.sh --check` (מקומי, `DEMO_NO_VENV=1`) — exit 0.
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; תוצאת ה-CI על ה-commit הזה — לא ראיתי. `evals.sequences` וסט QA #42 לא הורצו.
+- **שארית 980:** (א) «I'll send the payment confirmation on Friday» ⇒ עדיין PROMISE 13.11 (xfail) — «payment» נתפס ככסף. (ב) «receipt» לבדו מסווג COPY_REQUEST — כלומר גבי עונה כאילו הלקוח/ה ביקש/ה עותק, אף שהוא/היא מציע/ה לשלוח אישור; אותה משפחה כמו שארית 978 (ב) («I'll send you the invoice»). (ג) «I'll send the documents and pay on Friday» ⇒ PROMISE (תקין, אבל לא ננעל בבדיקה).
+- **חסמים:** ללא שינוי מ-976 (פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר).
+
+### הצעד הבא לכל תפקיד (980)
+- **מנוע / מנהל:** שארית 977 (א)+(ב) — ראשון; אחריהן שארית 978 (ב) + 980 (ב) (הצעה לשלוח מסמך ≠ בקשת עותק), שארית 979 (א)+(ד), שארית 980 (א), שארית 974 (א)+(ב), שארית 973 (ב), שארית 975 (א), QA42 (§8).
+- **QA:** להריץ שוב את סט #42 מול ראש הענף ולעדכן את השורה ב-BACKLOG.
+- **מבקר:** לתקוף את 980 — «and» שמחבר משפט אחר («I'll send the receipt and the payment was already made»), «with» במובן אחר («the invoice with the total on it»), «bank» + מסמך אחר («bank details»), ועדיין פתוח מ-979.
+- **ווב:** תווית / צ׳יפ לכרטיסי `conditional_promise` (כולל על כרטיס מחלוקת) ו-`conditional_discount`.
+- **אבטחה / משפטי / שיווק:** ללא שינוי מ-973.
 
 
 ## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 979) — שארית 976 (א)+(ב) 🟠 נסגרו: «אשלם ביום חמישי רק אם תתקנו את הסכום» ⇒ מחלוקת **עם התנאי והמועד בכרטיס**; «אשלם מחר כשהטכנאי יסיים» / «I'll pay Friday once the technician comes back» ⇒ כרטיס עם התנאי, בלי אישור מועד (היו: הבטחה רגילה עם מועד)

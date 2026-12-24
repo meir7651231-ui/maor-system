@@ -110,7 +110,7 @@ def test_guard_is_shared_by_all_send_patterns():
     assert not re.search(r"\(\?:[a-z|\\+ ]*\bsend\|", block)
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 978 (א): «send you the receipt / proof of payment» — אישור, לא מועד")
+# שארית 978 (א) — נסגרה במנהל 980 (היה xfail).
 @pytest.mark.parametrize("text", ["I'll send you the receipt on Friday", "I'll send you proof of payment tomorrow"])
 def test_residue_receipt_is_not_a_dated_promise(text):
     assert _d(text).intent is not Intent.PROMISE
