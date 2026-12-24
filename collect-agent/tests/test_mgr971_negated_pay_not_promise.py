@@ -86,6 +86,5 @@ def test_locked_unchanged(text, intent, when):
     assert d.intent is intent and d.promise_date == when, (d.intent, d.promise_date)
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 971 (ב): ספק נקרא כהבטחה ל-9.11 — לא טופל")
 def test_residue_not_sure_paying_is_not_promise():
     assert _d("I'm not sure I'm paying tomorrow").intent is not Intent.PROMISE

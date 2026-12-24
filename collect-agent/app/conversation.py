@@ -10040,6 +10040,51 @@ _REFUSAL_NEG_EN_971 = re.compile(
     r"(?:(?:i|we)(?:\s+am|['’]?m|\s+are|['’]?re)\s+(?:(?:definitely|absolutely|certainly|really|simply|just|so|still)\s+)?not"
     r"|(?:i|we)\s+(?:ain['’]?t|aren['’]?t))\s+(?:(?:going\s+to|gonna)\s+)?"
     r"(?=(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling|deposit|depositing)\b)", re.I)
+# מנהל 972 (שארית 971 ב 🔴): ספק נקרא כהתחייבות — «I'm not sure I'm paying tomorrow», «I doubt I'll pay tomorrow»,
+# «I don't think / don't know if I'll pay tomorrow», «לא בטוח שאשלם מחר», «אני לא חושב שאשלם מחר», «לא יודע אם אשלם
+# מחר», «ספק אם אשלם מחר», «לא נראה לי שאשלם מחר» ⇒ נרשמו כהבטחה ל-9.11 + השהיית תזכורות. מי שכותב שהוא לא בטוח
+# לא התחייב: נקרא כמו «לא אמרתי שאשלם» («הודעה שלא זיהיתי», בלי השהיה). אותו מנגנון ואותם תנאים כמו 970 / 971.
+# «אני בטוח שאשלם מחר», «I'm sure I'll pay tomorrow», «לא בטוח, אשלם מחר» (פסיק, בלי «ש») — לא נתפסים.
+_DOUBT_HE_972 = re.compile(_either_FINALS_970(
+    _PRE_HE_970
+    + r"(?:(?:אני|אנחנו|אנו)\s+)?(?:(?:ממש|בכלל|עדיין|כבר|באמת)\s+)?"
+    r"(?:לא\s+(?:(?:ממש|כל\s+כך|לגמרי|באמת|בכלל)\s+)?"
+    r"(?:בטוח(?:ה|ים|ות)?|משוכנע(?:ת|ים|ות)?|חושב(?:ת|ים|ות)?|יודע(?:ת|ים|ות)?|מאמינ(?:ה|ים|ות)?|מאמין"
+    r"|נראה\s+לי|סגור(?:ה|ים|ות)?(?:\s+על\s+זה)?)"
+    r"|(?:יש\s+)?ספק(?:\s+(?:גדול|רב))?|בספק(?:\s+גדול)?|מסופק(?:ת|ים|ות)?)"
+    r"\s+(?:ש|אם\s+)(?:אני\s+|אנחנו\s+|אנו\s+)?(?=(?:(?:[אנ]וכל|יכול(?:ה|ים|ות)?|[אנ]צליח|[אנ]ספיק)\s+)?(?:"
+    + _PAY_VERB_HE_970 + r"|ל(?:שלם|העביר|הסדיר|הפקיד|שלוח|סגור)(?![א-ת])))"))
+_DOUBT_EN_972 = re.compile(
+    r"^\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry|lol|haha|honestly|tbh)\W+)*"
+    r"(?:(?:(?:i|we)(?:\s+am|['’]?m|\s+are|['’]?re)\s+)?(?:(?:really|still|just|honestly)\s+)?"
+    r"(?:not\s+(?:(?:so|too|really|entirely|totally|quite|100%|even)\s+)?(?:sure|certain|convinced|positive)|unsure|doubtful)"
+    r"|(?:i|we)\s+(?:(?:really|highly|seriously|honestly)\s+)?doubt"
+    r"|(?:i|we)\s+(?:(?:really|honestly)\s+)?(?:do\s*n['’]?t|do\s+not)\s+(?:(?:really|even)\s+)?(?:think|know|believe)"
+    r"|(?:i\s+)?dunno)"
+    r"(?:\s+(?:that|if|whether))?\s+"
+    r"(?:i|we)(?:\s+will|['’]?ll|\s+am|['’]?m|\s+are|['’]?re|\s+can|\s+could|\s+would|['’]?d)?\s+"
+    r"(?:(?:be\s+)?(?:going\s+to|gonna|able\s+to|manage\s+to)\s+)?"
+    r"(?=(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling|deposit|depositing)\b)", re.I)
+# מנהל 972 (מבקר 791 🟠, רגרסיה מ-970): «אין סיכוי שאשלם היום, מחר בטוח», «…היום אבל מחר בטוח», «…היום, רק מחר»,
+# «no chance I'll pay today, tomorrow for sure» ⇒ נקראו כמחלוקת + עצירת תזכורות, כי ההמשך בלי פועל («מחר בטוח»)
+# לא מזוהה לבדו. המשך קצר שאין בו שלילה / ספק / תנאי נקרא עכשיו גם כהשלמה של פועל התשלום («אשלם מחר בטוח»);
+# מתקבל רק אם יוצאת ממנו הבטחה **עם מועד**. «…היום, מחר גם לא», «…מחר, אולי בשבוע הבא» — נשארים סירוב.
+_ELLIPSIS_LEAD_972 = re.compile(_either_FINALS_970(r"^(?:(?:אבל|אלא|רק|כן|but|only|just|rather)\s+)*"), re.I)
+_ELLIPSIS_BLOCK_972 = re.compile(_either_FINALS_970(
+    r"(?<![א-ת])(?:לא|אין|בלי|אולי|אם|ספק|נראה|ייתכן|יתכן|כנראה|אף|שום|תלוי|אנסה|ננסה|מקווה|מקווים)(?![א-ת])"
+    r"|\b(?:not|no|never|neither|nor|maybe|perhaps|possibly|probably|if|unless|might|may|hopefully|depends|try)\b"
+    r"|n['’]t\b|[?]"), re.I)
+_HE_LETTER_972 = re.compile(r"[א-ת]")
+# ההשלמה מתקבלת רק כשכל המילים בהמשך הן מילות מועד / ודאות — «תתקשרו מחר», «salary comes Friday», «מחר שבת»
+# (אחרי «…שאשלם מחר») אינן הבטחה.
+_ELLIPSIS_WORD_972 = re.compile(_either_FINALS_970(
+    r"(?:[בלמ]?-?\d{1,2}(?:[./]\d{1,2}(?:[./]\d{2,4})?)?|(?:ה|ב|ל|מ)?(?:יום|שבוע|חודש)|השבוע|החודש|היום|הערב|הלילה"
+    r"|מחר|מחרתיים|(?:ב|ל)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)|הבא|הבאה|הקרוב|הקרובה|הזה|הזאת"
+    r"|(?:ב|ל)?(?:סוף|תחילת|אמצע)|עד|עוד|תוך|בתוך|אחרי|יומיים|שבועיים|ימים|שבועות|כמה|בבוקר|בערב|בצהריים|בלילה"
+    r"|בטוח|בוודאות|בודאות|בטח|מבטיח|מבטיחה|מבטיחים|כן|רק|אבל|אלא|כבר|לכל|המאוחר|היותר"
+    r"|tomorrow|today|tonight|on|next|this|coming|week|month|by|end|of|the|for|sure|definitely|certainly|promise"
+    r"|i|only|just|but|rather|in|within|a|an|few|couple|two|three|days?|weeks?|morning|evening|afternoon|at|latest"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?:st|nd|rd|th)?)"), re.I)
 _ILL_PAY_971 = re.compile(r"^ill\s+(?=(?:pay|transfer|wire|send|settle|deposit)\b)", re.I)
 _NOT_BEFORE_970 = re.compile(r"(?<![א-ת])לפני(?![א-ת])|\b(?:before|earlier\s+than|sooner\s+than)\b", re.I)
 _CLAUSE_END_970 = re.compile(r"[,;!?\n]|\.(?=\s|$)|\s(?:אבל|אלא|but|however)\s", re.I)
@@ -10053,7 +10098,8 @@ def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
     t = text or ""
     m, canon = None, ""
     for rx, c in ((_REFUSAL_HE_970, "לא אשלם"), (_DENIAL_HE_970, "לא אמרתי שאשלם"), (_REFUSAL_EN_970, "I won't pay"),
-                      (_DENIAL_NEG_HE_971, "לא אמרתי שאשלם"), (_REFUSAL_NEG_EN_971, "I won't pay")):   # מנהל 971
+                      (_DENIAL_NEG_HE_971, "לא אמרתי שאשלם"), (_REFUSAL_NEG_EN_971, "I won't pay"),   # מנהל 971
+                      (_DOUBT_HE_972, "לא אמרתי שאשלם"), (_DOUBT_EN_972, "לא אמרתי שאשלם")):   # מנהל 972
         m = rx.match(t)
         if m:
             canon = c
@@ -10062,16 +10108,31 @@ def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     end = _CLAUSE_END_970.search(t, m.end())
     clause = t[m.end(): end.start() if end else len(t)]
-    if rx is not _DENIAL_NEG_HE_971 and _NOT_BEFORE_970.search(clause):   # 971: בהכחשה «לפני X» אינו מועד שהובטח
+    # 971 / 972: בהכחשה ובספק «לפני X» אינו מועד שהובטח
+    if rx not in (_DENIAL_NEG_HE_971, _DOUBT_HE_972, _DOUBT_EN_972) and _NOT_BEFORE_970.search(clause):
         return d
     rest = t[end.end():].strip() if end else ""
-    if rx is _REFUSAL_NEG_EN_971:   # «im not paying today, ill pay tomorrow» — «ill» בלי גרש בראש ההמשך = I'll
+    if rx in (_REFUSAL_NEG_EN_971, _DOUBT_EN_972):   # «im not paying today, ill pay tomorrow» — «ill» בלי גרש = I'll
         rest = _ILL_PAY_971.sub("I'll ", rest)
     if _LETTER_970.search(rest):
         d2 = _unread_sentence_gate_605(rest, ctx, _respond_gated_824(rest, ctx, llm=llm, drafter=drafter))
         if d2.intent is not Intent.UNKNOWN:
             return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(rest), _clip(text))
                            or d2.owner_summary)
+        # מנהל 972 (מבקר 791): המשך קצר בלי פועל («מחר בטוח», «tomorrow for sure») = השלמה של פועל התשלום
+        tail = _ELLIPSIS_LEAD_972.sub("", rest).strip()
+        words = [w.strip(".,;:!\"'’׳״()-") for w in tail.split()]
+        if (tail and len(words) <= 5 and not _ELLIPSIS_BLOCK_972.search(rest)
+                and all(_ELLIPSIS_WORD_972.fullmatch(w) for w in words if w)):
+            verb = "אשלם " if _HE_LETTER_972.search(tail) else "I'll pay "
+            full = verb + tail
+            d3 = _unread_sentence_gate_605(full, ctx, _respond_gated_824(full, ctx, llm=llm, drafter=drafter))
+            neg = verb + clause.strip()   # המועד שנשלל — «…שאשלם מחר! מחר שבת» אינו הבטחה למחר
+            dn = _unread_sentence_gate_605(neg, ctx, _respond_gated_824(neg, ctx, llm=llm, drafter=drafter))
+            if (d3.intent is Intent.PROMISE and d3.promise_date is not None
+                    and not (dn.intent is Intent.PROMISE and dn.promise_date == d3.promise_date)):
+                return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(full), _clip(text))
+                               or d3.owner_summary)
     d2 = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
     if d2.intent is Intent.PROMISE:
         return d

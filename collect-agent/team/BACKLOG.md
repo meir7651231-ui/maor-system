@@ -373,7 +373,7 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
-- [ ] FFFFFFFFFFFFFFFFFFFFF (מבקר 791, 🟠, רגרסיה מ-20686641): «אין סיכוי שאשלם היום אבל מחר בטוח» / «…, מחר בטוח» / «…, רק מחר» / «no chance I'll pay today, tomorrow for sure» ⇒ 🔴 DISPUTE (לפני: PROMISE). עם פועל-שני («…היום, אשלם מחר») ⇒ PROMISE 9.11. `tests/test_critic_round791_no_chance_today_tomorrow_sure_dispute.py` (4 xfail + 3 בקרות).
+- [x] (נסגר — מנהל 972) FFFFFFFFFFFFFFFFFFFFF (מבקר 791, 🟠, רגרסיה מ-20686641): «אין סיכוי שאשלם היום אבל מחר בטוח» / «…, מחר בטוח» / «…, רק מחר» / «no chance I'll pay today, tomorrow for sure» ⇒ 🔴 DISPUTE (לפני: PROMISE). עם פועל-שני («…היום, אשלם מחר») ⇒ PROMISE 9.11. `tests/test_critic_round791_no_chance_today_tomorrow_sure_dispute.py` (4 xfail + 3 בקרות).
 - [x] (נסגר — מנהל 970) DDDDDDDDDDDDDDDDDDDDD (מבקר 789, 🔴): «אין סיכוי / אין מצב שאשלם מחר / ביום שישי / השבוע», «אין סיכוי שאשלם», «there's no chance I'll pay tomorrow» ⇒ PROMISE + השהיית תזכורות — סירוב מפורש נקרא כהתחייבות. «בחיים לא אשלם עד יום שישי» ⇒ DISPUTE, «no way I'm paying by Friday» ⇒ לא PROMISE. `tests/test_critic_round789_no_chance_ill_pay_read_as_promise.py` (4 xfail + 3 בקרות).
 - [x] (נסגר — מנהל 971) שארית 970 (ח) (🔴): «I'm not paying tomorrow» / «we're not paying tomorrow» / «I ain't paying tomorrow» ⇒ PROMISE + השהיה; «לא אמרתי / לא הבטחתי שאני אשלם מחר» ⇒ PROMISE ל-9.11. עכשיו: סירוב ⇒ DISPUTE, הכחשה ⇒ UNKNOWN, המשך מזוהה אחרי הפסוקית הוא התשובה. `tests/test_mgr971_negated_pay_not_promise.py`.
 - [ ] שארית 971 (ב) (🔴 לדעת המנהל): «I'm not sure I'm paying tomorrow» ⇒ PROMISE ל-9.11 + השהיה — ספק נקרא כהתחייבות (xfail ב-`test_mgr971`). לבדוק גם «לא בטוח שאשלם מחר», «I doubt I'll pay tomorrow».

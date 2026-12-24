@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFFFFF: «אין סיכוי שאשלם היום, מחר בטוח» ⇒ DISPUTE")
+# נסגר במנהל 972 — ה-xfail הוסר
 @pytest.mark.parametrize("text", TODAY_NO)
 def test_no_today_but_tomorrow_is_promise(text):
     d = _d(text)
