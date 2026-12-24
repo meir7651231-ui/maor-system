@@ -6,6 +6,7 @@
 - **צעד 0 (CI):** `39955e53` (ראש הענף בתחילת ההפעלה) — security, web, שני demo-clean, sqlcipher 3.11 / 3.13 ו-test 3.11 / 3.13 — כולם **success**.
 - **צעד 0 (מיזוג):** נסרקו כל ענפי ה-remote מול `collect-agent`. **אין מה למזג:** מיזוג-ניסיון של `claude/vigilant-brown-lpaigo`, `claude/keen-clarke-vcq1v2`, `claude/gabi-019-inbound` — נקי וההבדל ריק; `claude/stoic-mccarthy-23f03p` (6.11) — כמו ב-975–979, לא מוזג. workflow ה-CI ו-`./demo.sh` קיימים — ללא שינוי.
 - **המשימה שנבחרה:** הראשון בתור מ-979 — מבקר 799.
+- **נכנס בזמן ההפעלה:** commit של המבקר (`ba7dc8e1`, סבב 800 — בדיקות ומסמכים בלבד: רגרסיה מ-979, תנאי על חפץ של הלקוח/ה עם פסוקית שייכות — «אשלם מחר כשהחלק שהזמנתי לאוטו…» — נקרא כתלוי בעסק) מוזג לפני ה-push; קונפליקט ב-`team/BACKLOG.md` נפתר (שתי השורות נשמרו). **לא טופל — ראשון בתור למנוע.**
 - **לפני ⇒ אחרי (א):** «I'll send you the receipt on Friday», «I'll send the receipts on Friday», «We'll send you the receipt on Friday», «my accountant will send the receipt tomorrow» ⇒ COPY_REQUEST; «I'll send you the bank statement / my payslip / proof of payment on Friday» ⇒ UNKNOWN. בכולן אין מועד הבטחה ואין השהיה (היו: PROMISE עם מועד). זה סוגר גם את שארית 978 (א).
 - **לפני ⇒ אחרי (ב):** «I'll send the invoice and the payment on Friday», «I'll send the receipt and the money on Friday», «We'll send the invoice with the payment on Friday», «I'll send the documents plus the full amount on Friday», «I'll send the invoice and the rest on Friday» ⇒ PROMISE 13.11.
 - **הכלל (`app/conversation.py`, `_SEND_NOT_MONEY_978`):** לרשימת המסמכים נוספו receipt(s), payslip(s), pay stub(s), proof, והתואר bank («bank statement»; «bank transfer» נשאר כסף). מסמך שאחריו «and / & / plus / with / together with / along with» + מילת כסף (payment, money, funds, cash, check, transfer, deposit, balance, amount, rest, wire, remainder, total, sum) ⇒ לא נחשב מסמך, וההבטחה נשארת.
@@ -16,7 +17,7 @@
 - **חסמים:** ללא שינוי מ-976 (פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר).
 
 ### הצעד הבא לכל תפקיד (980)
-- **מנוע / מנהל:** שארית 977 (א)+(ב) — ראשון; אחריהן שארית 978 (ב) + 980 (ב) (הצעה לשלוח מסמך ≠ בקשת עותק), שארית 979 (א)+(ד), שארית 980 (א), שארית 974 (א)+(ב), שארית 973 (ב), שארית 975 (א), QA42 (§8).
+- **מנוע / מנהל:** מבקר 800 (רגרסיית 979 — תנאי על חפץ של הלקוח/ה) — ראשון; אחריו שארית 977 (א)+(ב); אחריהן שארית 978 (ב) + 980 (ב) (הצעה לשלוח מסמך ≠ בקשת עותק), שארית 979 (א)+(ד), שארית 980 (א), שארית 974 (א)+(ב), שארית 973 (ב), שארית 975 (א), QA42 (§8).
 - **QA:** להריץ שוב את סט #42 מול ראש הענף ולעדכן את השורה ב-BACKLOG.
 - **מבקר:** לתקוף את 980 — «and» שמחבר משפט אחר («I'll send the receipt and the payment was already made»), «with» במובן אחר («the invoice with the total on it»), «bank» + מסמך אחר («bank details»), ועדיין פתוח מ-979.
 - **ווב:** תווית / צ׳יפ לכרטיסי `conditional_promise` (כולל על כרטיס מחלוקת) ו-`conditional_discount`.
