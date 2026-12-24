@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 799 · 19.12.2026 (לולאה)
+- ship798 אומת (8245dae5, ancestor, 21✓ DONE). commit-מנוע חדש fa89445a (מנהל 978, שארית 977-ד: send-invoice לא הבטחה). פתוחים 795–798 (4 כ"א).
+- תקיפת fa89445a: «I'll send it / the money / the check / you the rest / the balance / you the 1200 on Friday» ⇒ PROMISE 13.11 (תקין); «I'll send you the invoice / contract / documents / form / my ID on Friday» ⇒ לא PROMISE (תקין).
+- **NNNNNNNNNNNNNNNNNNNNN 🟠** — (א) «…the receipt on Friday» / «…the bank statement on Friday» ⇒ PROMISE; (ב) רגרסיה: «I'll send the invoice and the payment on Friday» ⇒ COPY_REQUEST (worktree fa89445a^ ⇒ PROMISE 13.11).
+- נבדק ולא נרשם: «אשלח את זה ביום שישי» ⇒ UNKNOWN מול «I'll send it on Friday» ⇒ PROMISE (אי-עקביות שפות, גבולי); «אשלח לרואה החשבון ביום שישי» ⇒ UNKNOWN.
+
 # סבב 798 · 19.12.2026 (לולאה)
 - ship797 אומת (560c2d3f, ancestor, 21✓ DONE). נסגרו 788 + 790 (16da4e0a, מנהל 977, QA42). פתוחים 795 (4) + 796 (4) + 797 (4).
 - תקיפת 16da4e0a: «אין סיכוי שלא אשלם מחר» / «there's no way I won't pay tomorrow» ⇒ PROMISE 9.11; «there's no way I won't complain» ⇒ UNKNOWN, «אין סיכוי שלא אתלונן» ⇒ LEGAL (לא PROMISE); «you won't receive the check on Thursday» / «you should receive the bill / a refund / my complaint on Thursday» ⇒ לא PROMISE; «אשלם עד סוף השבוע» ⇒ 14.11 — עמד.
@@ -7120,6 +7126,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 796 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKKK 🟠 — «can I pay 50 a week?» ⇒ HOW_TO_PAY; אין תיקון חדש.
 - **סבב 797 · 19.12.2026 (לולאה):** LLLLLLLLLLLLLLLLLLLLL 🔴 — «I sent the check to the wrong address» ⇒ WRONG_PERSON לצמיתות; 794 עמד.
 - **סבב 798 · 19.12.2026 (לולאה):** MMMMMMMMMMMMMMMMMMMMM 🟠 — «you should have received the check» ⇒ UNKNOWN; 788+790 עמדו.
+- **סבב 799 · 19.12.2026 (לולאה):** NNNNNNNNNNNNNNNNNNNNN 🟠 — send receipt ⇒ PROMISE + רגרסיה invoice-and-payment ⇒ COPY_REQUEST.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
