@@ -10575,6 +10575,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
     d = _address_update_gate_l10(text, ctx, d)
+    d = _missent_query_gate_983(text, ctx, d)   # מנהל 983 (שארית 982 ה)
     d = _balance_claim_gate_953(text, ctx, d)
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
@@ -12070,6 +12071,69 @@ def _address_update_gate_l10(text: str, ctx: Context, d: Decision) -> Decision:
                        f"שגוי»: הלקוח/ה לא הוסר/ה והטלפון נשמר. לא נשלח מענה אוטומטי; התזכורות לא הושהו. "
                        f"ההודעה: \"{_clip(text)}\""),
         owner_actions=("לברר עם הלקוח/ה את הכתובת הנכונה ולעדכן", "לשלוח שוב את החשבונית לכתובת המעודכנת"))
+
+
+# מנהל 983 (שארית 982 (ה) 🔴 · משפט 24.12 §10): **שאלה / שלילה / ספק** על תשלום שנשלח ליעד שגוי — «did the payment go to
+# the wrong address?», «I did not send the check to the wrong address», «maybe the check went to the wrong address?»,
+# «I hope the payment didn't go to the wrong person» — נשארו WRONG_PERSON: הסרה לצמיתות + מחיקת הטלפון של חייב/ת
+# שמדבר/ת על התשלום שלו/ה. שער 862 לא נוגע בהן בכוונה (שלילה / שאלה אינן טענת תשלום). עכשיו: כרטיס ❓ לבעל העסק, בלי
+# הסרה, בלי השהיה ובלי מענה אוטומטי. חל רק כשהפסוקית שלפני «to / at the wrong …» היא פסוקית תשלום שלמה (התשלום כנושא,
+# או «I / we» + פועל משלוח) — «the reminder about my payment went to the wrong address», «did this message go to the
+# wrong person?», «you have the wrong address» נשארים WRONG_PERSON.
+MISSENT_UNCLEAR_TAG = "missent_payment_unclear"
+_MQ_PRE_983 = (r"(?:(?:sorry|oops|oh\s+no|hi|hello|hey|so|but|and|wait|well|ok|okay|hmm+|please|i\s+think|i\s+believe|it\s+seems"
+               r"|looks\s+like|i\s+hope|i\s+wonder\s+(?:if|whether)|maybe|perhaps|possibly|what\s+if|any\s+chance"
+               r"|is\s+it\s+possible(?:\s+that)?|could\s+it\s+be(?:\s+that)?|do\s+you\s+think|do\s+you\s+know\s+(?:if|whether)"
+               r"|(?:can|could)\s+you\s+(?:please\s+)?(?:check|tell\s+me|confirm)\s+(?:if|whether)"
+               r"|(?:please\s+)?(?:check|tell\s+me|confirm)\s+(?:if|whether)"
+               r"|i(?:'m|\s+am)\s+(?:not\s+sure|worried|afraid)(?:\s+(?:if|whether|that))?"
+               r"|i\s+do(?:n'?t|\s+not)\s+think(?:\s+that)?)[\s,.!-]+)*")
+_MQ_AUXQ_983 = r"(?:(?:did|does|do|has|have|had|could|can|might|may|would|will|is|was|were)(?:n'?t)?\s+)?"
+_MQ_MID_983 = (r"(?:(?:did|does|do|has|have|had|could|can|might|may|would|will|must|should|is|was|were)(?:n'?t)?"
+               r"|not|never|already|just|actually|really|possibly|maybe|somehow|been|be|get|got|even)\s+")
+_MQ_MOVE_983 = (r"(?:go|goes|gone|went|going|arrive|arrives|arrived|end(?:ed|s)?\s+up|land(?:ed|s)?"
+                r"|sent|mailed|posted|delivered|transferred|wired|paid|deposited)")
+_MQ_SEND_983 = (r"(?:send|sent|mail|mailed|post|posted|pay|paid|payed|transfer|transferred|wire|wired|deposit|deposited"
+                r"|deliver|delivered)")
+_MQ_HEAD_983_RX = _ci(
+    r"^" + _MQ_PRE_983 + _MQ_AUXQ_983 + r"(?:"
+    r"(?:the|my|our|that|this)\s+" + _WA_MONEY_NOUN_982 + r"\s+(?:" + _MQ_MID_983 + r")*" + _MQ_MOVE_983
+    + r"|(?:i|we)(?:'ve)?\s+(?:" + _MQ_MID_983 + r")*" + _MQ_SEND_983
+    + r"(?:\s+(?:it|(?:the|my|our|a|that)\s+" + _WA_MONEY_NOUN_982 + r"))?"
+    r")(?:\s+(?:by\s+mistake|by\s+accident|accidentally|mistakenly|already|instead))*$")
+_MQ_DEST_983_RX = _ci(r"\b(?:to|at)\s+(?:the|a)\s+wrong\s+" + _WA_EN_DEST_862 + r"\b")
+_MQ_TAIL_FILLER_983_RX = _ci(r"(?:(?:or\s+not|or\s+what|by\s+mistake|by\s+accident|accidentally|mistakenly|maybe|right|did\s+it"
+                             r"|please|thanks|thank\s+you|instead)[\s,.!?-]*)*")
+
+
+def _missent_query_gate_983(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.WRONG_PERSON or CRISIS_TAG in d.tags or PAID_WRONG_ACCOUNT_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    t = normalize(text or "")
+    if _WA_NOT_EN_863_RX.search(t):
+        return d
+    m = _MQ_DEST_983_RX.search(t)
+    if not m or not _MQ_HEAD_983_RX.fullmatch(t[:m.start()].strip(" ,.;:!?-־")):
+        return d
+    tail = t[m.end():].strip(" ,.;:!?-־")
+    if tail and not _MQ_TAIL_FILLER_983_RX.fullmatch(tail):
+        base = respond(tail, ctx)
+        if base.intent is Intent.WRONG_PERSON:   # «…, this is not my number» — ההמשך עצמו אומר «מספר שגוי»
+            return d
+        if base.stop is Stop.PERMANENT or CRISIS_TAG in base.tags:   # בקשת הסרה מפורשת / מצוקה — ההמשך קובע
+            return replace(base, tags=tuple(x for x in base.tags if x != EN_FREE_TEXT_TAG),
+                           owner_actions=tuple(a for a in base.owner_actions if not a.startswith("הלקוח כתב באנגלית")))
+    who = summary_name(ctx.customer_name)
+    return replace(
+        d, intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False, plan=(), promise_date=None,
+        requested_date=None, stop=Stop.NONE, pause_until=None, next_state=State.AWAITING_OWNER,
+        escalate=Escalation.NORMAL, tags=d.tags + (MISSENT_UNCLEAR_TAG,),
+        owner_summary=(f"❓ {who} שאל/ה או הכחיש/ה שתשלום נשלח לכתובת / לנמען שגוי — ההודעה עוסקת בתשלום שלו/ה, זה לא "
+                       f"«מספר שגוי»: הלקוח/ה לא הוסר/ה והטלפון נשמר. לא נשלח מענה אוטומטי; התזכורות לא הושהו. "
+                       f"ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",
+                       "לחזור ללקוח/ה אישית: האם ולאן נשלח התשלום"))
 
 
 # מבקר 796: הלקוח/ה ביקש/ה קצב שבועי / דו-שבועי, והטיוטה האוטומטית מציעה פריסה חודשית ⇒ הערה בכרטיס, שבעל העסק ידע.
