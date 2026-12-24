@@ -100,8 +100,20 @@ if [[ -n "$GABI_TOUCHED" && -z "${GABI_SKIP_PYGATE:-}" ]]; then
     ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && ruff check . ) || { echo "❌ ruff אדום על collect-agent (${GABI_SHA:0:9}) — לא דוחפים (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2; exit 1; }
     # hook רץ עם GIT_DIR וכו׳ (worktree) ⇒ בדיקות שקוראות ל-git ls-files ייכשלו; מנקים את משתני git המקומיים
     GABI_LOG=$(mktemp)
-    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider $GABI_XDIST ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+    # גבי backend 24.12: כשל חד-פעמי בשער (23.12) אבד — רק tail -n 25 הודפס והלוג נמחק ⇒ שם הבדיקה לא נשמר.
+    # עכשיו: -rfE מפורש (סיכום FAILED/ERROR גם אם addopts משנה את -r) · כל שורות FAILED/ERROR מכל הלוג, לפני הזנב ·
+    # הלוג המלא נשמר (GABI_KEEP_LOG_DIR, ברירת מחדל TMPDIR) ונתיבו מודפס.
+    ( unset $(git rev-parse --local-env-vars); cd "$GABI_DIR" && "$GABI_PYTHON" -m pytest -q -x -p no:cacheprovider $GABI_XDIST -rfE ${GABI_PYTEST_ARGS:-} >"$GABI_LOG" 2>&1 ) || {
+      GABI_FAILS=$(grep -E '^(FAILED|ERROR) ' "$GABI_LOG" | head -n 100)
+      GABI_KEEP="${GABI_KEEP_LOG_DIR:-${TMPDIR:-/tmp}}/gabi-pytest-${GABI_SHA:0:9}.log"
+      cp "$GABI_LOG" "$GABI_KEEP" 2>/dev/null || GABI_KEEP=""
       tail -n 25 "$GABI_LOG" >&2; rm -f "$GABI_LOG"
+      if [[ -n "$GABI_FAILS" ]]; then
+        echo "── בדיקות שנכשלו (${GABI_SHA:0:9}) ──" >&2; echo "$GABI_FAILS" >&2
+      else
+        echo "── לא נמצאה שורת FAILED/ERROR בפלט (קריסת איסוף / worker?) — ראו את הלוג המלא ──" >&2
+      fi
+      [[ -n "$GABI_KEEP" ]] && echo "📄 לוג מלא: $GABI_KEEP" >&2
       echo "❌ pytest של collect-agent נכשל (${GABI_SHA:0:9}) — לא דוחפים. להרצה: cd collect-agent && $GABI_PYTHON -m pytest -q -x (עקיפה בחירום: GABI_SKIP_PYGATE=1)" >&2
       exit 1
     }
