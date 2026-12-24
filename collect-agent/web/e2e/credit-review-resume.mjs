@@ -112,6 +112,8 @@ try {
   // 3) חידוש אמיתי על X
   await uCard(X.id).getByTestId('ui-notice-credit-resume').click(); await uCard(X.id).getByTestId('ui-notice-credit-resume').click();
   await u.locator('#niDone').filter({ hasText: 'התזכורות חודשו' }).waitFor();
+  // מנהל 986: ההודעה נכתבת ב-/ui **לפני** `await loadNotices()` שמוריד את הכרטיס ⇒ ממתינים לירידה, לא סופרים מיד (מרוץ ב-CI)
+  await uCard(X.id).waitFor({ state: 'detached', timeout: 10000 }).catch(() => {});
   ok(await uCard(X.id).count() === 0, '/ui: הכרטיס לא ירד אחרי חידוש');
   ok(await pausedOf(X.customer_id) === null, '/ui: הלקוח נשאר מושהה אחרי חידוש מהכרטיס');
   ok((await cards()).length === 1, '/ui: מספר הכרטיסים בשרת שגוי');
