@@ -18,9 +18,11 @@ WINDOW = [
     "do not email me until January", "do not contact me till the 15th", "Do not contact me again until tomorrow",
     "please do not message me for now", "don't text me for the next few days", "do not contact us before 1/1",
     "do not text this number until Monday", "don't send me any more reminders this month",
+    # גבי מנוע 24.12 (משפט 21.12 §23): «at night» — חלון חוזר ⇒ השהיה + כרטיס (היה הסרה)
+    "do not text me at night",
 ]
 PERMANENT = [
-    "Do not contact me", "Never contact me again", "Do not send me messages", "do not text me at night",
+    "Do not contact me", "Never contact me again", "Do not send me messages",
     "Stop. Do not text me before Sunday", "unsubscribe, don't text me on saturdays",
     "do not contact me before you fix the invoice", "do not contact me until you fix the invoice",
     "don't text me", "do not contact me anymore", "Do not contact me. Until when will this go on",
