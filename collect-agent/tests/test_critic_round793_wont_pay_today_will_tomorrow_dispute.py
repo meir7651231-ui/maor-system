@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHHHHHHH: «לא אשלם היום, אשלם מחר» ⇒ DISPUTE")
+# נסגר — מנהל 974 (tests/test_mgr974_wont_pay_today_will_pay_tomorrow.py)
 @pytest.mark.parametrize("text", WONT_TODAY)
 def test_wont_today_will_tomorrow_is_promise(text):
     d = _d(text)

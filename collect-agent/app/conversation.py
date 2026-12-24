@@ -10177,29 +10177,64 @@ _PLAIN_REFUSAL_973 = re.compile(_either_FINALS_970(
     r"\s+(?:pay|transfer|wire|send|settle|deposit)\b"), re.I)
 
 
+# מנהל 974 (מבקר 793 🟠): אותה דחייה ביום, בשני ניסוחים שכלל 973 לא כיסה —
+#   (א) ההמשך עם פועל תשלום משלו: «לא אשלם היום, אשלם מחר», «I won't pay today, I'll pay tomorrow» (973 קיבל רק המשך
+#       שכולו מילות מועד / ודאות). ההמשך נקרא כמו שהוא, ומתקבל רק אם הוא נפתח בפועל תשלום בגוף ראשון, אין בו שלילה /
+#       ספק / תנאי / סימן שאלה, ויוצאת ממנו הבטחה **עם מועד** ששונה מהמועד שנשלל.
+#   (ב) המועד שנשלל לפני הפועל: «היום לא אשלם, מחר כן», «today I won't pay, tomorrow for sure».
+# «לא אשלם היום וגם לא מחר», «לא אשלם היום, אשלם מחר אם יהיה לי», «לא אשלם היום, אולי אשלם מחר» — נשארים כמו שהיו.
+_WHEN_HE_974 = (r"(?:היום|הערב|הלילה|עכשיו|כרגע|מחר|מחרתיים|השבוע|החודש"
+                r"|(?:ב|ל)?יום\s+(?:ראשון|שני|שלישי|רביעי|חמישי|שישי)(?:\s+(?:הזה|הקרוב|הבא))?)")
+_FRONTED_REFUSAL_HE_974 = re.compile(_either_FINALS_970(
+    _PRE_HE_970 + r"(?:(?:אני|אנחנו|אנו)\s+)?(?P<when>" + _WHEN_HE_974 + r")\s+(?:(?:אני|אנחנו|אנו)\s+)?לא\s+(?="
+    + _PAY_VERB_HE_970 + r")[א-ת]+(?:\s+לשלם)?(?![א-ת])"))
+_FRONTED_REFUSAL_EN_974 = re.compile(
+    r"^\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry)\W+)*"
+    r"(?P<when>today|tonight|tomorrow|this\s+week|this\s+month|right\s+now|now)\W+"
+    r"(?:i|we)\s*(?:wo['’]?n['’]?t|will\s+not|ca['’]?n['’]?t|cannot|(?:am|are|['’]?m|['’]?re)\s+not)"
+    r"\s+(?:pay|paying|transfer|transferring|wire|wiring|send|sending|settle|settling|deposit|depositing)\b", re.I)
+_OWN_VERB_REST_974 = re.compile(_either_FINALS_970(
+    r"^(?:(?:אני|אנחנו|אנו)\s+)?(?:כן\s+)?" + _PAY_VERB_HE_970
+    + r"|^(?:(?:i|we)(?:\s+will|['’]ll)|ill)\s+(?:pay|transfer|wire|send|settle|deposit)\b"), re.I)
+
+
 def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier | None,
                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.DISPUTE:
         return d
     t = text or ""
     m = _PLAIN_REFUSAL_973.match(t)
+    fronted = None
+    if m is None:   # מנהל 974 (ב)
+        m = _FRONTED_REFUSAL_HE_974.match(t) or _FRONTED_REFUSAL_EN_974.match(t)
+        fronted = m.group("when") if m else None
     end = _CLAUSE_END_970.search(t, m.end()) if m else None
     if m is None or end is None:
         return d
     clause, rest = t[m.end(): end.start()].strip(), t[end.end():].strip()
+    if fronted is not None:
+        if clause:   # «היום לא אשלם לכם, מחר כן» — הפסוקית שנשללה אינה מועד בלבד
+            return d
+        clause = fronted
     cwords = [w.strip(".,;:!\"'’׳״()-") for w in clause.split()]
     if not clause or not all(_ELLIPSIS_WORD_972.fullmatch(w) for w in cwords if w) or _ELLIPSIS_BLOCK_972.search(rest):
         return d
     tail = _ELLIPSIS_LEAD_972.sub("", rest).strip()
     words = [w.strip(".,;:!\"'’׳״()-") for w in tail.split()]
-    if not tail or len(words) > 5 or not all(_ELLIPSIS_WORD_972.fullmatch(w) for w in words if w):
-        return d
     verb = "אשלם " if _HE_LETTER_972.search(tail) else "I'll pay "
-    d3 = _unread_sentence_gate_605(verb + tail, ctx, _respond_gated_824(verb + tail, ctx, llm=llm, drafter=drafter))
+    if not tail:
+        return d
+    if len(words) <= 5 and all(_ELLIPSIS_WORD_972.fullmatch(w) for w in words if w):
+        full = verb + tail
+    elif len(words) <= 8 and _OWN_VERB_REST_974.match(tail):   # מנהל 974 (א)
+        full = _ILL_PAY_971.sub("I'll ", tail)
+    else:
+        return d
+    d3 = _unread_sentence_gate_605(full, ctx, _respond_gated_824(full, ctx, llm=llm, drafter=drafter))
     dn = _unread_sentence_gate_605(verb + clause, ctx, _respond_gated_824(verb + clause, ctx, llm=llm, drafter=drafter))
     if (d3.intent is Intent.PROMISE and d3.promise_date is not None
             and not (dn.intent is Intent.PROMISE and dn.promise_date == d3.promise_date)):
-        return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(verb + tail), _clip(text))
+        return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(full), _clip(text))
                        or d3.owner_summary)
     return d
 
