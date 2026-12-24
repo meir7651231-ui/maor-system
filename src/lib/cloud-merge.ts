@@ -7,6 +7,7 @@ import { emptyAyin, mergeDelLogs, type AyinCase, type DelEntry, type Db } from '
 import { ENTITY_COLLECTIONS, type EntityCol } from './cloud-diff';
 import { AYIN_STAGES } from './ayin';
 import { healFamilyIds, healSupporterIds } from './dupIds';
+import { keepPendingEdits } from './pendingEdits';
 
 /**
  * חיזוק מסמך ישות מרוחק: מסמך שנכתב בגרסה ישנה / נערך ידנית ב-Firestore עלול
@@ -142,7 +143,9 @@ export function applyEntityPartial(
       if (inc) {
         incoming.delete(x.id);
         // איחוד-תרומות חסין-אובדן (פריט ח') — לתומכים בלבד; שאר האוספים כרגיל.
-        const merged = mergeDonationsPreserving(col, x as unknown as Record<string, unknown>, inc);
+        // ✍️ (24.12.2026) רשומה עם עריכה מקומית שטרם אושרה ⇒ מיזוג שלוש-דרכים במקום דריסה.
+        const kept = keepPendingEdits(col, x as unknown as Record<string, unknown>, inc);
+        const merged = mergeDonationsPreserving(col, x as unknown as Record<string, unknown>, kept);
         return merged as unknown as { id: string };
       }
       return x;

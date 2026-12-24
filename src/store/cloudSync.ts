@@ -13,6 +13,7 @@
 import { allNestedIds, ownSeqFloor } from '../lib/dupIds';
 import { AUTO_COMPAT_TRIED_KEY, compatModeOn, planAutoCompat, setCompatMode } from '../lib/fsCompat';
 import { deviceTag } from '../lib/ids';
+import { clearPending, confirmSent, keepPendingEdits, markSent, notePending } from '../lib/pendingEdits';
 import { mergeDonationsPreserving } from '../lib/cloud-merge';
 import { mergeDelLogs, type AuditEntry, type Db } from '../types/domain';
 import { diffDb, emptyDiff, ENTITY_COLLECTIONS, fullDbDiff, stripSupporterDonations, type DbDiff } from '../lib/cloud-diff';
@@ -245,7 +246,10 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
           .filter((c) => !(local.delLog ?? []).some((e) => e.col === col && e.id === c.id && !localIds.has(c.id)))
           .map((c) => {
             const l = localById.get(c.id);
-            return l ? (mergeDonationsPreserving(col, l as unknown as Record<string, unknown>, c as unknown as Record<string, unknown>) as unknown as { id: string }) : c;
+            if (!l) return c;
+            // ✍️ (24.12.2026) שם/כמות/הערה שהוקלדו לפני שהחיבור הושלם לא נדרסים — מיזוג שלוש-דרכים
+            const kept = keepPendingEdits(col, l as unknown as Record<string, unknown>, c as unknown as Record<string, unknown>);
+            return mergeDonationsPreserving(col, l as unknown as Record<string, unknown>, kept) as unknown as { id: string };
           });
         const cloudIds = new Set(cloudList.map((x) => x.id));
         const localOnly = localList.filter((x) => !cloudIds.has(x.id) && !tombs.has(col + '|' + x.id));
@@ -263,7 +267,9 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
       // diffDb(cloudDb, merged) = רק התוספות המקומיות (merged ⊇ ישויות הענן, אין
       // מחיקות), וללא שינוי meta (merged שומר את meta של הענן) → הענן נשאר סמכותי.
       const additions = diffDb(cloudDb, merged);
+      markSent(additions.sets);
       await pushSplitAware(cloudDb.supporters, merged.supporters, additions);
+      if (hooks === h) confirmSent(additions.sets, h.getDb());
     }
     // התנתקות (logout) יכולה לרוץ סינכרונית במהלך ה-push-ים למעלה; אז hooks אופס
     // ו-stopCloudSync כבר סיים. בלי שער נוסף כאן היינו מחיים active=true, מתקינים
@@ -306,7 +312,10 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     // cloudOnDbChange דילג עליהן (!active) ולא נדחפו לעולם. דחיפת-השלמה חד-פעמית:
     // diff בין מה שהענן מחזיק (syncedBaseline) לבין המצב החי כעת.
     const liveDb = h.getDb();
-    await pushSplitAware(syncedBaseline.supporters, liveDb.supporters, diffDb(syncedBaseline, liveDb));
+    const catchUp = diffDb(syncedBaseline, liveDb);
+    markSent(catchUp.sets);
+    await pushSplitAware(syncedBaseline.supporters, liveDb.supporters, catchUp);
+    if (hooks === h) confirmSent(catchUp.sets, h.getDb());
     lastError = null; hooks?.setLastError?.(null);
     setStat(h, 'synced');
   } catch (e) {
@@ -350,7 +359,9 @@ async function flushPush(): Promise<void> {
     return; // כל שינוי-תרומה משנה גם את מסמך-התומך ⇒ diff לא-ריק (גם בפיצול)
   }
   try {
+    markSent(diff.sets);
     await pushSplitAware(base.supporters, latest.supporters, diff);
+    if (hooks) confirmSent(diff.sets, hooks.getDb());
     pushFails = 0;
     if (active) { lastError = null; hooks?.setLastError?.(null); setStat(hooks, 'synced'); }
   } catch (e) {
@@ -387,7 +398,9 @@ async function flushPush(): Promise<void> {
  * אחד. אסור לחסום שמירה מקומית — הפונקציה סינכרונית ולעולם לא זורקת.
  */
 export function cloudOnDbChange(prev: Db, next: Db): void {
-  if (!active || applyingRemote) return;
+  if (applyingRemote) return;
+  notePending(prev, next); // ✍️ גם לפני שהחיבור הושלם — כדי שלחיצת-היד לא תדרוס את מה שהוקלד
+  if (!active) return;
   // שינוי מקומי שטרם נדחף ⇒ הנקודה מחווה "ממתין" (חוזרת ל"מסונכרן" אחרי flush)
   if (statusCache === 'synced') setStat(hooks, 'pending');
   pushBase ??= prev;
@@ -407,6 +420,7 @@ export function cloudOnDbChange(prev: Db, next: Db): void {
  * חוסמים מיזוג-מרוחק תוך-כדי (applyingRemote), ודוחפים מיד וממתינים.
  */
 export async function cloudReplaceNow(prev: Db, next: Db): Promise<void> {
+  clearPending(); // איפוס/שחזור = החלפה סמכותית; אין עריכות-ממתינות לשמר
   if (!active) return;
   // ביטול כל דחיפה מושהית — היא הייתה מבוססת live ומחיה את הנמחקים
   clearTimeout(pushTimer);

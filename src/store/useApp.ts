@@ -61,6 +61,7 @@ import { fetchCloudSite, withCloudSite } from '../lib/publicSiteCloud';
 import { applyTheme, donationSplitOn, employeeSignUpError, featureOn, isAdminAuthority, isSuperAdmin, loadOrgConfig, orgSlugFromUrl, resolveOrgConfig, saveConfigOverride, signUpError, supEnforceOn, termOf, writeCloudConfigCache } from '../lib/config';
 import { formatIsraeliPhone } from '../lib/validate';
 import { guardDemo } from '../lib/exportGate';
+import { notePending } from '../lib/pendingEdits';
 import { deviceTag, makeId } from '../lib/ids';
 import { supporterAggregates } from '../lib/supporterAgg';
 import { planDemoPurge, purgeSummary } from '../lib/demoPurge';
@@ -958,7 +959,9 @@ export const useApp = create<AppState>()((set, get) => {
     if (!get().staleTab) writeExitJournal(get().db);
     scheduleSave();
     // דחיפה לענן (debounced במודול הענן) — no-op כשאין ענן / בזמן החלת שינוי מרוחק
-    cloudMod?.cloudOnDbChange(prev, get().db);
+    if (cloudMod) cloudMod.cloudOnDbChange(prev, get().db);
+    // ✍️ (24.12.2026) מודול-הענן עוד נטען ⇒ זוכרים את העריכה, שהמשיכה הראשונה לא תדרוס אותה
+    else if (get().config.firebase) notePending(prev, get().db);
   }
 
   /** עדכון שדה cloud חלקי. */
