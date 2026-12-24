@@ -1758,6 +1758,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:עשיתי|ביצעתי|ביצענו|עשינו) (?:כבר )?(?:העברה|תשלום|ביט|פייבוקס)",
         r"(?:שלחתי|שלחנו|העברתי) (?:לכם |לך )?(?:כבר )?(?:ב|ב-)?(?:ביט|פייבוקס|paybox|bit|העברה|צ'?ק)",
         r"(?:נתתי|מסרתי|השארתי|שלחתי) (?:לו |לה |לכם )?(?:צ'?ק|צ'?קים|מזומן|את הכסף)",
+        # גבי מנוע (QA43 E2): «שלחתי את הצ'ק לכתובת הישנה שלכם», «שלחתי בדואר את ההמחאה» ⇒ היה «לא זיהיתי» (רק «שלחתי צ'ק»)
+        r"(?:נתתי|מסרתי|השארתי|שלחתי|שלחנו|הפקדתי) (?:לכם |לך |בדואר |כבר )*את ה(?:צ'?ק|צ'?קימ|שיק|המחאה|המחאות)(?![\w'])",
+        r"\b(?:the|my|our)\s+(?:check|cheque|payment|money)\s+(?:already\s+)?went\s+to\s+(?:you\b|your\s+(?:old\s+|previous\s+"
+        r"|former\s+)?(?:address|office|po\s+box|mailbox)\b|the\s+(?:old|previous|former)\s+(?:address|office)\b)",
         r"הכסף (?:כבר )?(?:הועבר|נשלח|אצלכם|ירד|יצא)", r"(?:התשלום|הכסף) (?:בוצע|יצא|ירד מהחשבון)",
         r"\b(?:already )?paid\b",
         # מבקר 748: תשלום בדרך — «הכסף בדרך», «הצ'ק בדרך», «the check is in the mail», «I wrote you a check dated…»
@@ -1895,6 +1899,17 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:can|could|may)\s+(?:i|we)\s+pay\s+(?:it\s+|this\s+|that\s+|the\s+(?:bill|debt|balance)\s+)?(?:off\s+)?(?:just\s+)?"
         r"(?:[$₪]\s*)?(?:\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s+)?(?:a\s+week|per\s+week|each\s+week|every\s+week"
         r"|every\s+(?:two|2|other)\s+weeks?|weekly|bi-?weekly|fortnightly|twice\s+a\s+month)\b",
+        # גבי מנוע (QA43 D1): הצעת קצב שבועי שאינה שאלה — «I could do 75 per week», «how about 75 a week?», «would 100 every
+        # two weeks work?», «אני יכולה 75 בשבוע», «מה דעתכם על 100 כל שבועיים?» ⇒ היו «לא זיהיתי». חובה סכום (בלי ⇒ «this week»).
+        r"\b(?:(?:i|we)\s+(?:could|can|'?d\s+be\s+able\s+to|might\s+be\s+able\s+to)(?:\s+(?:probably|maybe|only|just))?\s+"
+        r"(?:do|pay|manage|afford|send|give\s+you)|how\s+about|what\s+about|would|could\s+(?:i|we)\s+do|is)\s+(?:about\s+|around\s+"
+        r"|maybe\s+|like\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s*(?:(?:a|per|each|every)\s+week\b"
+        r"|every\s+(?:two|2|other)\s+weeks?\b|/\s*(?:week|wk)\b|weekly\b|bi-?weekly\b|fortnightly\b)",
+        r"(?<!לא )(?<!לא\s\s)(?:(?:אני|אנחנו)\s+)?(?:יכול|יכולה|יכולימ|אוכל|נוכל|מסוגל|מסוגלת)\s+(?:לשלמ\s+|להעביר\s+|לתת\s+)?"
+        r"(?:בערכ\s+|רק\s+|אולי\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:בשבוע|לשבוע|כל\s+שבוע(?:יימ)?|בכל\s+שבוע)(?![\w])"
+        r"(?!\s+ה?(?:הבא|הזה))",
+        r"(?:מה\s+(?:דעתכמ|דעתכ|דעתך|לגבי|עמ)|ואמ|אולי)\s+(?:על\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:בשבוע|לשבוע"
+        r"|כל\s+שבוע(?:יימ)?|בכל\s+שבוע)(?![\w])(?!\s+ה?(?:הבא|הזה))",
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
