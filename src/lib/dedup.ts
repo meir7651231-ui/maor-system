@@ -9,6 +9,8 @@ import type { Family, Member, FamilyDoc, Supporter, SupPhone } from '../types/do
 import { nameSortKey } from './validate';
 import { allSupPhones, mergeHist } from '../components/supporters/lib';
 import { allFamilyPhones } from '../components/families/lib';
+import { mergeAyinCases } from './ayin';
+import { dedupeIds } from './dupIds';
 import { PHOTO_MAX } from './photoGallery';
 
 /** ספרות בלבד, נרמול קידומת ישראלית (972→0) — להשוואת טלפונים.
@@ -397,7 +399,7 @@ export function findSupporterDupGroups(supporters: Supporter[]): string[][] {
 /**
  * מיזוג טהור: כל הכסף (donations+hist, ה-rid נשמר) עובר ל"שומר", הצבירה
  * מחושבת מחדש מהתרומות הממוזגות; שדות-קשר — של השומר, ריק ⇒ של הנמחק;
- * הערות מובחנות מאוחדות; hok/ayin — של השומר אם יש, אחרת של הנמחק.
+ * הערות מובחנות מאוחדות; hok — של השומר אם יש, אחרת של הנמחק; ayin — איחוד (mergeAyinCases).
  */
 export function mergeSupporterInto(keep: Supporter, drop: Supporter): Supporter {
   const donations = [...keep.donations, ...drop.donations].sort((a, b) => a.date.localeCompare(b.date));
@@ -415,8 +417,12 @@ export function mergeSupporterInto(keep: Supporter, drop: Supporter): Supporter 
   const seenPc = new Set<string>();
   const plannedCharges = [...(keep.plannedCharges ?? []), ...(drop.plannedCharges ?? [])].filter((p) => !seenPc.has(p.id) && !!seenPc.add(p.id));
   // 🙏 שמות-לתפילה (5.9): איחוד לפי id — שם של הכרטיס הנבלע לא אובד במיזוג.
+  // 24.12.2026: אותו מזהה ושם **אחר** אינו כפילות — נשמר עם מזהה חדש (קודם נזרק בשקט).
   const seenPr = new Set<string>();
-  const prayerNames = [...(keep.prayerNames ?? []), ...(drop.prayerNames ?? [])].filter((p) => !seenPr.has(p.id) && !!seenPr.add(p.id));
+  const prayerNames = dedupeIds(
+    [...(keep.prayerNames ?? []), ...(drop.prayerNames ?? [])].filter((p) => !seenPr.has(p.id + '|' + p.name) && !!seenPr.add(p.id + '|' + p.name)),
+    'pr',
+  );
   const ils = donations.filter((d) => d.cur !== '$').reduce((a, d) => a + d.amount, 0);
   const usd = donations.filter((d) => d.cur === '$').reduce((a, d) => a + d.amount, 0);
   const notes = [keep.notes, drop.notes].map((n) => (n || '').trim()).filter(Boolean);
@@ -459,7 +465,8 @@ export function mergeSupporterInto(keep: Supporter, drop: Supporter): Supporter 
     ...(keep.firstName || drop.firstName ? { firstName: keep.firstName || drop.firstName } : {}),
     ...(keep.lastName || drop.lastName ? { lastName: keep.lastName || drop.lastName } : {}),
     ...(keep.hok || drop.hok ? { hok: keep.hok ?? drop.hok } : {}),
-    ...(keep.ayin || drop.ayin ? { ayin: keep.ayin ?? drop.ayin } : {}),
+    // 🧿 (24.12.2026): `keep.ayin ?? drop.ayin` מחק את כל השמות/הכמויות/ההיסטוריה של הכרטיס הנבלע
+    ...(keep.ayin || drop.ayin ? { ayin: mergeAyinCases(keep.ayin, drop.ayin) } : {}),
   }, mergeExtraPhones([phone], [supSource(keep), supSource(drop)]));
 }
 

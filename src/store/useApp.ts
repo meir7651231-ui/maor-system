@@ -76,7 +76,7 @@ import { isoToday as isoTodayLocal, isoLocal } from '../lib/date-util';
 import { CRED_RED_THRESHOLD } from '../components/families/lib';
 import { freshNextYearEnrollment, nextAcademicYearLabel, nextYearCourseDraft } from '../components/courses/reenroll-lib';
 import { pushNav, pushRecent, sameLoc, type NavLoc } from '../lib/navhist';
-import { AYIN_STAGES, applyAyinSheet, featLabel, namesToTemplateLines, planAddName, planAyinAdvance, revertPatch, stageIndex, templateLinesToNames, type AyinSheetUpd } from '../lib/ayin';
+import { AYIN_STAGES, applyAyinSheet, featLabel, namesToTemplateLines, newRoundPatch, planAddName, planAyinAdvance, revertPatch, stageIndex, templateLinesToNames, upsertEyesLog, type AyinSheetUpd } from '../lib/ayin';
 import { appendCall, applyOutcome, OUTCOME_LABELS, popCall, startCampaign, undoLast } from '../lib/dialer';
 import {
   dailySnapshot,
@@ -3760,8 +3760,12 @@ export const useApp = create<AppState>()((set, get) => {
       }));
     },
     ayinAddName(id, name, eyes) {
-      const c = curAyin(id);
-      if (!c) return;
+      const c0 = curAyin(id);
+      if (!c0) return;
+      // 🧿 (24.12.2026, מירי «אי אפשר לרשום ביום אחד יותר משם אחד»): שם חדש בתיק שהושלם פותח סבב חדש —
+      // השמות שהושלמו עוברים להיסטוריה (past). עד היום לא היה איפה להוסיף, ו"מחזור חדש" מחק אותם.
+      const round = c0.a.stage === 'done' && name.trim() ? newRoundPatch(c0.a, isoToday()) : null;
+      const c = round ? { sp: c0.sp, a: { ...c0.a, ...round } } : c0;
       // בדיקה מקדימה (בלי מזהה) כדי לא לבזבז seq על כשל
       const probe = planAddName(c.a, name, eyes, '');
       if (!probe.ok) {
@@ -3770,8 +3774,8 @@ export const useApp = create<AppState>()((set, get) => {
       }
       const plan = planAddName(c.a, name, eyes, get().nextId('an'));
       if (!plan.ok) return;
-      setAyin(id, plan.log ? { names: plan.names, log: plan.log } : { names: plan.names });
-      get().toast('"' + name.trim() + '" נוסף לרשימה');
+      setAyin(id, { ...round, names: plan.names, ...(plan.log ? { log: plan.log } : {}) });
+      get().toast('"' + name.trim() + '" נוסף לרשימה' + (round ? ' — נפתח סבב חדש, הקודמים בהיסטוריה' : ''));
     },
     ayinSetPaid(id, paid) {
       const c = curAyin(id);
@@ -3795,8 +3799,10 @@ export const useApp = create<AppState>()((set, get) => {
     ayinSetNameEyes(id, nameId, eyes) {
       const c = curAyin(id);
       if (!c) return;
+      const row = c.a.names.find((n) => n.id === nameId);
+      if (!row) return;
       const names = c.a.names.map((n) => (n.id === nameId ? { ...n, eyes } : n));
-      setAyin(id, { names });
+      setAyin(id, { names, log: upsertEyesLog(c.a.log, row.name, eyes, isoToday()) });
     },
     ayinSetNameRate(id, nameId, rate) {
       const c = curAyin(id);
@@ -3809,8 +3815,12 @@ export const useApp = create<AppState>()((set, get) => {
       if (!c) return;
       const val = name.trim();
       if (!val) return;
+      const old = c.a.names.find((n) => n.id === nameId)?.name;
+      if (old === undefined || old === val) return;
       const names = c.a.names.map((n) => (n.id === nameId ? { ...n, name: val } : n));
-      setAyin(id, { names });
+      // רישום-הכמות מהיום הולך עם השם המתוקן; רישומים מימים קודמים נשארים כפי שנכתבו
+      const today = isoToday();
+      setAyin(id, { names, log: c.a.log.map((l) => (l.date === today && l.name === old ? { ...l, name: val } : l)) });
     },
     ayinSetNameNote(id, nameId, note) {
       const c = curAyin(id);
@@ -4071,19 +4081,10 @@ export const useApp = create<AppState>()((set, get) => {
       get().toast('נרשם בהיסטוריה');
     },
     ayinRestart(id) {
-      // איפוס התיק העובד — שומר את log ו-answers כהיסטוריה
-      setAyin(id, {
-        stage: 'new',
-        names: [],
-        note: '',
-        nextTalk: '',
-        nextTalkTime: '',
-        answerPushed: false,
-        // לוח-מעקב 3.9: מחזור חדש = תשלום חדש (אחרת שער-התשלום נעקף במחזור השני) + מפתחות-אירועים
-        // נקיים (אחרת revert במחזור-2 מחק את אירועי-הלוח של מחזור-1 — אובדן היסטוריה).
-        paid: false,
-        boardEventIds: {},
-      });
+      const c = curAyin(id);
+      if (!c) return;
+      // איפוס התיק העובד — log ו-answers נשמרים, והשמות עצמם עוברים להיסטוריה (newRoundPatch, 24.12.2026)
+      setAyin(id, { ...newRoundPatch(c.a, isoToday()), note: '', nextTalk: '', nextTalkTime: '' });
       get().toast('נפתח מחזור חדש מההתחלה — ההיסטוריה נשמרה');
     },
     ayinApplySheet(upds) {

@@ -510,6 +510,13 @@ export interface AyinLog {
   name?: string;
 }
 
+/** סבב-טיפול שנסגר — צילום השמות כפי שהיו ברגע פתיחת הסבב הבא. */
+export interface AyinRound {
+  /** יום הטיפול האחרון בסבב (lastTouch), ובהיעדרו יום הסגירה. */
+  date: IsoDate;
+  names: AyinName[];
+}
+
 /** תיק טיפול פר-תומכ/ת — נשאר undefined עד השימוש הראשון. */
 export interface AyinCase {
   stage: AyinStage;
@@ -527,6 +534,12 @@ export interface AyinCase {
   names: AyinName[];
   answers: AyinAnswer[];
   log: AyinLog[];
+  /**
+   * 🧿 סבבים קודמים (24.12.2026, בקשת מירי «לא נשמרת כל היסטוריית השמות») — השמות של כל סבב
+   * שנסגר, עם הכמות/ההערה/בוצע של כל שם; החדש ראשון. עד היום "מחזור חדש" מחק את names, ורק שם
+   * שנוסף עם כמות השאיר עקבה ב-log. additive, אופציונלי, אין מיגרציה; חסר בתיקים ישנים.
+   */
+  past?: AyinRound[];
   /** שעתון-הפרויקט (תיוג-שעות) — additive, ורטיקל מסחרי; undefined בתיקים ישנים. */
   time?: TimeEntry[];
   /** חומרים/רכש של הפרויקט — additive, ורטיקל מסחרי; undefined בתיקים ישנים. */

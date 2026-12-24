@@ -15,11 +15,11 @@ describe('💛 ratchet — כרטיס-תורם מאוחד (opt-in)', () => {
   it('🛡 כבוי = הכרטיס הרגיל; דלוק = הכרטיס המאוחד (בורר-cardOn)', () => {
     expect(viewSrc).toContain('cardOn');
     expect(viewSrc).toContain('<SupporterCard');
-    expect(viewSrc).toContain('<SupporterDetail supporter={selected}');
+    expect(viewSrc).toContain('<SupporterDetail key={selected.id} supporter={selected}');
   });
 
   it('🛡 המעטפת מרנדרת את SupporterDetail הקיים verbatim (אפס-שכפול)', () => {
-    expect(cardSrc).toContain('<SupporterDetail supporter={props.supporter} onBack={props.onBack} />');
+    expect(cardSrc).toContain('<SupporterDetail key={props.supporter.id} supporter={props.supporter} onBack={props.onBack} />');
   });
 
   it('🛡 לשונית-המודיעין נהוגה מהמנועים הטהורים', () => {

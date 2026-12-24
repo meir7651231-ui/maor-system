@@ -69,6 +69,15 @@ export function DialerModal({ onClose }: { onClose: () => void }) {
   const prog = dialer ? progress(dialer) : null;
   const id = dialer ? currentId(dialer) : null;
   const sp = id ? supporters.find((s) => s.id === id) : null;
+  // 🔑 (24.12.2026): טיוטת שם/כמות/הערה שייכת לאדם שעל הקו — מתאפסת כשהתור מתקדם, אחרת הייתה נרשמת על הבא
+  const [draftFor, setDraftFor] = useState<string | null>(id);
+  if (draftFor !== id) {
+    setDraftFor(id);
+    setNameVal('');
+    setEyesVal('');
+    setNameNoteVal('');
+    setNote('');
+  }
   // אזהרת "שעה לא-נוחה" לפי קידומת-הטלפון (תורם בחו״ל = אזור-זמן אחר).
   const _now = new Date();
   const win = sp?.phone ? contactWindow(sp.phone, _now.getHours(), -_now.getTimezoneOffset() / 60) : null;

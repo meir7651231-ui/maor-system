@@ -689,9 +689,11 @@ export function SupportersView() {
   const selRaw = db.supporters.find((s) => s.id === selId);
   const selected = selRaw && supporterVisibleForDesignations(selRaw, desigLimit) ? selRaw : undefined;
   if (selected) {
+    // 🔑 key לפי אדם (24.12.2026, מירי «מה שכותבים אצל אחד נכתב אצל כולם»): החיפוש המהיר מחליף כרטיס בלי unmount —
+    // בלי key, הטיוטות המקומיות (הערה · שם · כמות · תשובה) של האדם הקודם הופיעו בכרטיס הבא, ו-blur שמר אותן עליו.
     return cardOn
       ? <SupporterCard supporter={selected} supporters={db.supporters} config={config} usdRate={db.usdRate} onBack={() => setSelId(null)} />
-      : <SupporterDetail supporter={selected} onBack={() => setSelId(null)} />;
+      : <SupporterDetail key={selected.id} supporter={selected} onBack={() => setSelId(null)} />;
   }
 
   // חלון-העבודה — נפרס רק כשהוא opt-in ובמצב-עבודה. פתיחת-כרטיס מנתבת ל-SupporterDetail

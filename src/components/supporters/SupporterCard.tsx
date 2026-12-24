@@ -159,7 +159,7 @@ export function SupporterCard(props: {
       </div>
 
       {tab === 'card' ? (
-        <SupporterDetail supporter={props.supporter} onBack={props.onBack} />
+        <SupporterDetail key={props.supporter.id} supporter={props.supporter} onBack={props.onBack} />
       ) : (
         <IntelPanel supporter={props.supporter} supporters={props.supporters} usdRate={props.usdRate} config={props.config} onGoCard={() => setTab('card')} />
       )}

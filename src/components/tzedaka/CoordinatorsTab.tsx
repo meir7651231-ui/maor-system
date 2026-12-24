@@ -42,7 +42,7 @@ export function CoordinatorsTab(props: { selId: string | null; onSelect: (id: st
   const [boxSort, setBoxSort] = useState<'num' | 'lastCollection' | 'total'>('num');
 
   const selected = db.tzCoordinators.find((c) => c.id === props.selId);
-  if (selected) return <CoordinatorCard coordinator={selected} onBack={() => props.onSelect(null)} />;
+  if (selected) return <CoordinatorCard key={selected.id} coordinator={selected} onBack={() => props.onSelect(null)} />;
 
   const shown = filterCoordinators(db.tzCoordinators, db.tzBoxes, q, onlyActive, sort);
 
