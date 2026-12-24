@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJJJ: «לא אשלם היום, אולי מחר» ⇒ DISPUTE")
 @pytest.mark.parametrize("text", DEFER)
 def test_deferral_not_dispute(text):
     assert _d(text).intent is not Intent.DISPUTE

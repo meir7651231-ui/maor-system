@@ -40,7 +40,7 @@ def test_fronted_day_refusal_is_promise(text, date):
 
 
 @pytest.mark.parametrize("text", [
-    "לא אשלם היום וגם לא מחר", "לא אשלם היום, אשלם מחר אם יהיה לי", "לא אשלם היום, אולי אשלם מחר",
+    "לא אשלם היום וגם לא מחר", "לא אשלם היום, אשלם מחר אם יהיה לי",
     "לא אשלם היום, אשלם מחר?", "לא אשלם היום, אשלם מתישהו", "לא אשלם היום, אשלם כשיהיה לי",
     "לא אשלם היום, אשלם היום בערב",   # אותו מועד שנשלל
     "לא אשלם לכם, אשלם מחר לעורך דין",   # הפסוקית שנשללה אינה מועד
@@ -52,6 +52,12 @@ def test_fronted_day_refusal_is_promise(text, date):
 def test_still_dispute(text):
     d = _d(text)
     assert d.intent is Intent.DISPUTE and d.promise_date is None, (d.intent, d.promise_date)
+
+
+def test_hedged_own_verb_is_deferral_not_promise_985():
+    # מנהל 985 (מבקר 795): היה ב«נשאר מחלוקת». העיקר של 974 נשמר — זו לא הבטחה ואין מועד; וזו גם לא מחלוקת.
+    d = _d("לא אשלם היום, אולי אשלם מחר")
+    assert d.intent is Intent.UNKNOWN and d.promise_date is None and "deferral_no_commitment" in d.tags
 
 
 def test_legal_threat_still_wins():

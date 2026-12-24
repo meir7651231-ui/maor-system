@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSSSSSS: «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON")
 @pytest.mark.parametrize("text", WENT)
 def test_went_to_wrong_account_is_paid_claim(text):
     d = _d(text)
