@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRRRRR: «I'm not Dana + wrong address» ⇒ PAID_CLAIM")
 @pytest.mark.parametrize("text", NOT_ME)
 def test_not_debtor_is_wrong_person(text):
     d = _d(text)
