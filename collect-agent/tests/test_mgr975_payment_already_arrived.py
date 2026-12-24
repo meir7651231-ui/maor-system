@@ -16,6 +16,9 @@ PAID = [
     "the check already arrived", "the cheque already arrived", "the money already arrived",
     "the money already went through", "the check has cleared", "you already got the check",
     "you already got the money", "you've received my payment", "you already have the check",
+    # QA סט #42 (F): ארבעת המקרים נסגרים באותו כלל
+    "ההמחאה כבר אצלכם", "you've already received my payment", "the cheque reached you yesterday",
+    "התשלום כבר אצלכם בחשבון",
 ]
 
 UNCHANGED_NOT_PAID = [
