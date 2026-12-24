@@ -612,14 +612,15 @@ function drawDebts(){
     <td class="num sent">${x.reminders_sent}${esc(lastSent(x))}</td><td><span class="chip ${x.status==="open"&&!x.customer_block&&L&&(L.status==="pending_approval"||L.amount_drift)?"pending":""}">${esc(st)}</span></td></tr>`}).join("");
 }
 // גבי עיצוב 24.12 (משפט 23.12 §3): חידוש על כתובת משותפת משחרר גם את מי שעל אותו מספר/מייל — אותו כלל ונוסח כמו
-// sharedResumeNote ב-web/src/lib/sharedResume.ts (NT.sharedResume): רק מי שיחזור באמת (לא הוסר/ה, לא מושהה/ית בעצמו/ה)
+// sharedResumeNote ב-web/src/lib/sharedResume.ts (NT.sharedResume): רק מי שיחזור באמת (לא הוסר/ה, לא מושהה/ית בעצמו/ה).
+// לפי נייד בלבד: תצוגת view=list של החובות לא כוללת כתובות מייל במכוון (test_dashboard_email_state) — מייל משותף ב-/app.
 const shPhone=p=>{let d=String(p||"").replace(/\D/g,"");if(d.startsWith("972"))d="0"+d.slice(3);return /^0\d{8,9}$/.test(d)?d:""};
 const shHe=n=>/^[\u0590-\u05ff]/.test(n);
-const shTxt=x=>{const p=shPhone(x.phone),m=String(x.email||"").trim().toLowerCase();if(!p&&!m)return"";const seen=new Set,ns=[];let byP=false;
+const shTxt=x=>{const p=shPhone(x.phone);if(!p)return"";const seen=new Set,ns=[];
   for(const o of dRows){const id=o.customer_id;if(id===x.customer_id||seen.has(id)||o.customer_block==="opted_out"||o.customer_block==="inherited_optout"||o.paused_reason)continue;
-    const hp=!!p&&shPhone(o.phone)===p,hm=!!m&&String(o.email||"").trim().toLowerCase()===m;if(!hp&&!hm)continue;seen.add(id);ns.push(o.customer);byP=byP||hp}
+    if(shPhone(o.phone)!==p)continue;seen.add(id);ns.push(o.customer)}
   if(!ns.length)return"";const T=NT.sharedResume,last=ns[ns.length-1],j=ns.length>1?ns.slice(0,-1).join(", ")+" ו"+(shHe(last)?"":"-")+last:ns[0];
-  return `<div class="slogan" data-testid="ui-resume-shared"><span aria-hidden="true">👥</span> ${esc(T.text.replace("{n}",(shHe(j)?"":"-")+j).replace("{via}",byP?T.phone:T.email))}</div>`};
+  return `<div class="slogan" data-testid="ui-resume-shared"><span aria-hidden="true">👥</span> ${esc(T.text.replace("{n}",(shHe(j)?"":"-")+j).replace("{via}",T.phone))}</div>`};
 $("#dFind").addEventListener("input",e=>{dQ=e.target.value;dLim=DPAGE;drawDebts()});
 // חידוש ללקוח מושהה (למשל אחרי «שילמתי» שלא אומת): לחיצה ראשונה מחמשת, השנייה מבצעת
 $("#debts").addEventListener("click",async e=>{const b=e.target.closest("button.resume");if(!b||busy||b.dataset.ownerOnly)return;
