@@ -10966,6 +10966,44 @@ _KIN_RELAY_728 = (r"(?<![\w])(?:היא|הוא)\s+(?:כבר\s+)?(?:תשלמ|יש�
                   r"|\b(?:she|he)(?:'ll|\s+will|\s+is\s+going\s+to|\s+can)\s+(?:\w+\s+)?pay\b|\bshe\s+asked\s+me\s+to\s+tell\s+you\b")
 
 
+# מבקר 595 · RRRRRRRRRRRRR: פיצול תשלום **מוצהר** — «מחר אעביר 300 שקל ואת השאר בחודש הבא», «אשלם חצי מחר ואת היתרה
+# בדצמבר», «היום אעביר 500 והשאר אחרי המשכורת», «I'll pay 100 tomorrow and the rest later». בצורת שאלה («can I pay
+# part now and the rest next month?») זו כבר בקשת פריסה + כרטיס (מנהל 251); בצורת הודעה נרשמה **הבטחה** לתאריך החלק
+# הראשון, בלי בעל העסק — הסדר פריסה חד-צדדי אושר לבד, ובחלוף המועד התזכורות חזרו על מלוא היתרה.
+# הכלל: חלק (סכום קטן מהיתרה / חצי / חלק) + **היתרה במועד שאינו בסמכותי** — רחוק מ-max_defer_days, עמום («אחרי
+# המשכורת», «later») או בלי מועד ⇒ בקשת פריסה + כרטיס, אותו דין כמו השאלה. כשכל הפיצול בתוך max_defer_days עם מועד
+# מפורש («אשלם חצי ביום שלישי ואת השאר בשבוע הבא», בקרת מבקר 664) ⇒ נשאר הבטחה לתאריך החלק הראשון, כמו קודם.
+# לא נוגע: טענת תשלום + יתרה («שילמתי 600 ואת השאר אשלם ב-20.11», מנהל 847), פשרה («אשלם 1000 אם תוותרו על השאר»,
+# מבקר 757), סכום חלקי בלי אזכור היתרה («אשלם 500 היום», מבקר 760).
+DECLARED_SPLIT_TAG_595 = "declared_split"
+_SPLIT_REST_595_RX = _c(
+    r"(?<![\w])ו?(?:את\s+)?(?:ה?יתרה|היתר|השאר|שאר\s+ה(?:סכומ|חוב|כספ|תשלומ)|יתרת\s+ה(?:חוב|סכומ|תשלומ))(?![\w])"
+    r"|\bthe\s+(?:rest|remainder|remaining(?:\s+(?:amount|balance|sum|part))?|balance|other\s+half|second\s+half)\b")
+_SPLIT_PART_595_RX = _c(r"(?<![\w])ה?(?:חצי|מחצית|חלק|מקדמה)(?![\w])|\b(?:half|part|some|a\s+portion|a\s+deposit)\b")
+_SPLIT_VETO_595_RX = _c(r"(?<![\w])(?:אמ|בתנאי|אולי|לא|אינ\w*|בלי|תוותרו|תוותר|תוותרי|ויתור)(?![\w])"
+                        r"|\b(?:if|unless|maybe|not|never|no|waive|forgive|drop)\b|n['’]t\b")
+
+
+def declared_split_595(t: str, ctx: Context) -> bool:
+    """הטקסט (מנורמל) מצהיר על תשלום חלק במועד קרוב ועל היתרה במועד שבעל העסק צריך לאשר (רחוק / עמום / חסר)."""
+    m = _SPLIT_REST_595_RX.search(t)
+    if m is None or _s(_DISCOUNT_ASK_593, t):
+        return False
+    head = t[:m.start()]
+    amount = _promised_amount_760(head, ctx.currency)
+    partial = bool(amount and (not ctx.total_agorot or ctx.mixed_currency or amount < ctx.total_agorot))
+    if not (partial or _SPLIT_PART_595_RX.search(head)):
+        return False
+    end = re.search(r"[.!?\n]", t[m.end():])
+    rest = t[m.start():m.end() + end.start()] if end else t[m.start():]
+    if _REST_PAST_847_RX.search(rest) or _SPLIT_VETO_595_RX.search(rest):
+        return False
+    dd, vague = extract_date_ctx(rest, ctx)
+    near = (dd is not None and not vague
+            and ctx.today <= dd <= ctx.today + timedelta(days=ctx.policy.max_defer_days))
+    return not near
+
+
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                   drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
@@ -10979,6 +11017,10 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         # ערבית/רוסית: אין הבטחת תמיכה — עוצרים אוטומציה ומעבירים לבעל העסק, בלי ניחוש ובלי LLM
         return _foreign(lang, text, ctx)
     intents = detect(text, ctx)
+    _split595 = (bool(t) and intents[0] == Intent.PROMISE and not {Intent.PAID_CLAIM, Intent.PLAN_REQUEST} & set(intents)
+                 and declared_split_595(t, ctx))
+    if _split595:   # מבקר 595: פיצול מוצהר שהיתרה שלו לא בסמכותי ⇒ בקשת פריסה (כרטיס), לא הבטחה
+        intents = [Intent.PLAN_REQUEST] + [i for i in intents[1:] if i != Intent.PROMISE]
     # רצפת הגנה: תבניות מגינות שנתפסו בטקסט הגולמי לפני עידונים (חוקי discard)
     raw_protective = {it for it in _FLOOR_INTENTS if _hits(RX[it], t, negatable=it in NEGATABLE)}
     confidence = "rules"
@@ -10993,6 +11035,12 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     if intents == [Intent.UNKNOWN]:
         confidence = "none"
     d = _decide(t, intents, ctx)
+    if _split595 and d.intent == Intent.PLAN_REQUEST:
+        d = replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
+                    tags=d.tags + (DECLARED_SPLIT_TAG_595,),
+                    owner_summary=("✂️ הלקוח/ה הודיע/ה בעצמו/ה על פיצול התשלום (חלק במועד קרוב, היתרה מאוחר יותר) — "
+                                   "זו פריסה שלא אישרת: לא רשמתי הבטחה ולא אישרתי מועד. " + (d.owner_summary or "")),
+                    owner_actions=d.owner_actions + ("להחליט אם לאשר את הפיצול שהלקוח/ה הציע/ה — או להציע פריסה אחרת",))
     dropped = raw_protective - set(d.all_intents)
     if dropped and t:
         # שורש משותף לרגרסיות (critic 80/88/91): עידון הוריד כוונה מגינה ולא בא דבר במקומה ⇒ לפחות השהיה + כרטיס
