@@ -1015,12 +1015,12 @@ _RESERVIST_NOW = r"מילואים|צו 8|צו שמונה"
 _SEND_NOT_MONEY_978 = (
     r"(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
     r"|all\s+the|some|copies\s+of\s+the|a\s+copy\s+of\s+the)\s+)?(?:(?:signed|scanned|filled|completed|original|formal|written|legal"
-    r"|official|corrected|new|bank|(?:lawyer|attorney|solicitor)['’]?s?)\s+)?"
+    r"|official|corrected|new|bank|payment|transfer|wire|deposit|(?:lawyer|attorney|solicitor)['’]?s?)\s+)?"
     r"(?:letters?|documents?|docs?|forms?|papers?|paperwork|contracts?|agreements?|applications?|files?|photos?|pictures?|images?"
     r"|screenshots?|scans?|copy|copies|details|info|information|emails?|messages?|address|id|certificates?|reports?|packages?"
     r"|parcels?|box(?:es)?|keys?|samples?|gifts?|cards?\s+for|thank[\s-]+you|feedback|review|reply|response|questions?"
     r"|(?:invoices?|bills?|statements?)(?!\s+(?:payment|amount|total|balance|sum)\b)|answers?|complaints?|goods|merchandise"
-    r"|items?|products?|equipment|receipts?|payslips?|pay\s+stubs?|proof)\b"
+    r"|items?|products?|equipment|receipts?|payslips?|pay\s+stubs?|proof|confirmations?|slips?|vouchers?)\b"
     # מנהל 980 (מבקר 799 ב): מסמך **ועוד** כסף — «the invoice and the payment» — נשאר הבטחת תשלום.
     r"(?!\s+(?:and|&|\+|plus|with|together\s+with|along\s+with)\s+(?:(?:the|a|my|our|your|full|whole|entire)\s+)*"
     r"(?:payment|money|funds|cash|check|cheque|transfer|deposit|balance|amount|rest|wire|remainder|total|sum)\b))"
@@ -1119,6 +1119,8 @@ _EN_FUT_AUX = (r"(?:i'?ll|ill|i\s+will|we'?ll|we\s+will|(?:i'?m|i\s+am|we'?re|we
 _EN_FUT_XFER = re.compile(
     r"\b" + _EN_FUT_AUX + r"(?:make|do|send|get|complete|process|initiate|arrange|set\s+up|put\s+through)\s+(?:the|a|an|my|our)\s+"
     r"(?:bank\s+)?(?:transfer|wire(?:\s+transfer)?|payment|deposit)\b"
+    # מנהל 982 (מבקר 801 ב): «send a payment receipt / the transfer confirmation / the deposit slip» = אישור על תשלום, לא תשלום.
+    r"(?!\s+(?:receipts?|confirmations?|proofs?|slips?|advice|screenshots?|records?|vouchers?|reference)\b)"
     r"(?!\s+(?:of|for)\s+(?:my|our|his|her|the)\s+(?!payment|bill|invoice|balance|debt|amount)\w+)"
     r"(?!\s+to\s+(?:my|our|his|her)\s+(?!account)\w+)"
     r"(?:\s+(?:done|through|sent|made))?"
@@ -2381,6 +2383,16 @@ _extend(Intent.PROMISE,
         r"(?:cash|money|payment|check|cheque)\b",
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b"
         r"[^.!?]{0,50}?\bwith\s+(?:the\s+|a\s+|my\s+|our\s+)?(?:cash|money|payment|check|cheque)\b")
+# מנהל 982 (מבקר 801 א · PPPPPPPPPPPPPPPPPPPPP 🟠): המקבילה העברית ל-980 (ב) — מסמך **ועוד** כסף: «אשלח את החשבונית ואת
+# התשלום ביום שישי», «אשלח את הקבלה ואת הכסף ביום שישי», «נשלח לכם את החשבונית עם התשלום» ⇒ היו UNKNOWN /
+# COPY_REQUEST, והבטחת התשלום עם המועד אבדה. פועל מסירה בגוף ראשון עתיד + מסמך + «ו / וגם / עם / יחד עם / בצירוף» + מושא
+# כספי ⇒ הבטחה. מסמך לבד («אשלח את החשבונית ביום שישי») לא נוגע כאן.
+_DOC_OBJ_HE_982 = (r"(?:חשבונית|חשבוניות|קבלה|קבלות|אסמכתא|אישור|טופס|טפסימ|מסמכ|מסמכימ|פירוט|דוח|חוזה|הסכמ|מכתב)"
+                   r"(?![א-ת])(?:\s+ה?(?:חתומ|חתומה|מתוקנ|מתוקנת|מקורי|מקורית|זה|זאת|זו))?")
+_extend(Intent.PROMISE,
+        r"(?<![\w])(?:ו|ש)?(?:אביא|נביא|אמסור|נמסור|אשאיר|נשאיר|אשלח|נשלח|אניח|נניח|אעביר|נעביר)\s+"
+        r"(?:(?:לכמ|לכ|לכנ|אליכמ|אצלכמ)\s+)?(?:את\s+)?ה?" + _DOC_OBJ_HE_982 +
+        r"\s+(?:ו(?:גמ\s+)?|עמ\s+|יחד\s+עמ\s+|בצירופ\s+|פלוס\s+)(?:את\s+)?(?:ה|ב)?" + _MONEY_OBJ_950)
 # מנהל 952 · QA39b (גבי בדיקות, סט #39b) — 4 ניסוחים שכנים ל-763 / 766 / 769 / 771 שנשארו «לא זיהיתי» בלי השהיה:
 # (763) «אשתי מטפלת בכל התשלומים בבית» — «כל ה…» לפני המושא ו«בבית / במשפחה» אחריו (תוקן ב-941 למעלה; «בעבודה» עדיין תפקיד).
 # (771) «I'll hand you the cash on Tuesday» / «I'll give you the money …» — «hand» בלי «over», «give you» (תוקן בכלל 950).
@@ -11523,18 +11535,39 @@ def _payment_failure_card(base: Decision, text: str, ctx: Context) -> Decision:
 # אוטומטי (נדרש מענה אישי); ההשהיה הקצרה של טענת תשלום נשארת עד שבעל העסק בודק. לא חל על «מחשבון אחר» (משלם אחר —
 # הכסף אצלנו), על «לחשבון אחר» בלי «בטעות» (ייתכן חשבון אחר של העסק), ועל מי שכבר העביר שוב.
 PAID_WRONG_ACCOUNT_TAG = "paid_wrong_account"
+# מנהל 982 (מבקר 797 · LLLLLLLLLLLLLLLLLLLLL 🔴 · משפט 24.12 §10): תשלום שנשלח ל**כתובת** / לאדם שגוי — «I sent the check
+# to the wrong address», «I mailed the payment to the wrong address», «the payment went to the wrong address», «the check
+# already arrived at the wrong address», «the money went to the wrong person» — נקרא «מספר שגוי»: הסרה לצמיתות + מחיקת
+# הטלפון של חייב/ת שבדיוק הודה/תה בחוב וניסה/תה לשלם. עכשיו אותו מסלול כמו «לחשבון הלא נכון» (§6): השהיה + כרטיס, בלי
+# הסרה ובלי מענה אוטומטי. «wrong address» / «you have the wrong address» / «you sent the invoice to the wrong address» /
+# «this message went to the wrong person» (לא תשלום) נשארים WRONG_PERSON.
+_WA_MONEY_NOUN_982 = r"(?:payments?|money|checks?|cheques?|transfer|funds|deposit|wire|cash)"
+_WA_MONEY_VERB_982 = (r"(?:(?:already|just|actually|apparently|probably|must\s+have|may\s+have|might\s+have)\s+)*"
+                      r"(?:went|arrived|ended\s+up|landed|got\s+(?:sent|mailed|posted|delivered|transferred|wired)"
+                      r"|(?:was|were|has\s+been|had\s+been)\s+(?:already\s+)?(?:sent|mailed|posted|delivered|transferred|wired|paid|deposited)"
+                      r"|has\s+gone|had\s+gone|is\s+gone|gone)")
+_WA_MONEY_SUBJ_982 = (r"\b(?:the|my|our|that|this)\s+" + _WA_MONEY_NOUN_982 + r"\s+" + _WA_MONEY_VERB_982 + r"\b")
+_WA_EN_BARE_VERB_982_RX = _ci(
+    r"^(?:(?:sorry|oops|oh\s+no|hi|hello|hey|i\s+think|i\s+believe)[\s,.!-]+)*(?:i|we)(?:'ve|\s+have)?\s+"
+    r"(?:(?:already|just|actually|accidentally|mistakenly)\s+)*(?:paid|payed|sent|transferred|wired|deposited|mailed|posted)"
+    r"(?:\s+(?:it|(?:the|my|our|a|that)\s+" + _WA_MONEY_NOUN_982 + r"))?"
+    r"(?:\s+(?:by\s+mistake|by\s+accident|accidentally|mistakenly|already|yesterday|today|last\s+week))*$")
+_WA_MONEY_SUBJ_REST_982_RX = _ci(r"^(?:(?:sorry|oops|oh\s+no|hi|hello|hey|i\s+think|i\s+believe|it\s+seems|looks\s+like)[\s,.!-]+)*"
+                                 + _WA_MONEY_SUBJ_982 + r"(?:\s+(?:by\s+mistake|by\s+accident|accidentally|mistakenly|instead))?$")
 _WA_VERB_862 = (r"(?:(?<![\w])ו?(?:שילמתי|שילמנו|העברתי|העברנו|הפקדתי|הפקדנו|שלחתי|שלחנו)(?![\w])"
-                r"|\b(?:paid|payed|sent|transferred|wired|deposited)\b)")
-_WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ)(?![\w])"
+                r"|\b(?:paid|payed|sent|transferred|wired|deposited|mailed|posted)\b"
+                # מנהל 982 (מבקר 797): התשלום עצמו כנושא — «the payment went / was mailed / arrived …»
+                r"|" + _WA_MONEY_SUBJ_982 + r")")
+_WA_DEST_862 = (r"(?<![\w])ל(?:חשבונ|חברה|ספק|עסק|בנק|מוטב|נמענ|אדמ|בנאדמ|מישהו|מישהי|מספר|לקוח|עמותה|גורמ|כתובת)(?![\w])"
                 r"(?:\s+ה?(?:בנק|חשבונ))?(?:\s+של\s+\w+)?")   # פסיקת משפט 23.12 §6: «למספר חשבון לא נכון»
 _WA_BAD_862 = r"ה?(?:לא\s+נכונ\w*|שגוי\w*|מוטע\w*)(?![\w])"
 _WA_OTHER_862 = r"אחר(?:ת|ימ)?(?![\w])"
-_WA_EN_DEST_862 = r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people)"
+_WA_EN_DEST_862 = r"(?:account|company|person|business|bank|number|recipient|supplier|vendor|guy|people|address|place|office)"
 _WRONG_ACCOUNT_862_RX = _ci(
     _WA_DEST_862 + r"\s+" + _WA_BAD_862
     + r"|(?<![\w])בטעות\s+(?:[^\s.!?]+\s+){0,3}?" + _WA_DEST_862 + r"\s+" + _WA_OTHER_862
     + r"|" + _WA_DEST_862 + r"\s+" + _WA_OTHER_862 + r"\s+(?:[^\s.!?]+\s+){0,2}?בטעות(?![\w])"
-    + r"|\bto\s+(?:the|a)\s+wrong\s+" + _WA_EN_DEST_862 + r"\b"
+    + r"|\b(?:to|at)\s+(?:the|a)\s+wrong\s+" + _WA_EN_DEST_862 + r"\b"
     + r"|\bto\s+(?:another|someone\s+else'?s|a\s+different|the\s+other)\s+(?:" + _WA_EN_DEST_862 + r"\s+)?"
       r"(?:by\s+mistake|by\s+accident|accidentally|mistakenly)\b"
     + r"|\b(?:by\s+mistake|accidentally|mistakenly)\s+(?:\w+\s+){0,3}?to\s+(?:another|someone\s+else'?s|a\s+different)"
@@ -11586,6 +11619,30 @@ def _wrong_account_part_863(t: str, m: re.Match[str], d: Decision) -> int | None
     return int(am.group(1).replace(",", "")) if others else None
 
 
+def _missent_then_more_982(t: str, m: re.Match[str], ctx: Context, d: Decision) -> Decision:
+    """WRONG_PERSON שנשען על «to the wrong address / person» בתוך פסוקית של תשלום שנשלח, כשיש המשך אחר בהודעה:
+    ההכרעה לפי ההמשך (בלי הסרה ובלי מחיקת טלפון), עם תג paid_wrong_account. אחרת — d כמו שהוא."""
+    head = t[:m.start()].strip(" ,.;:!?-־")
+    tail = t[m.end():].strip(" ,.;:!?-־")
+    if d.intent is not Intent.WRONG_PERSON or not tail \
+            or not (_WA_MONEY_SUBJ_REST_982_RX.fullmatch(head) or _WA_EN_BARE_VERB_982_RX.fullmatch(head)):
+        return d
+    base = respond(tail, ctx)
+    if base.intent is Intent.WRONG_PERSON or PAID_WRONG_ACCOUNT_TAG in base.tags:
+        return d
+    # שער האנגלית רץ שוב אחרי השער הזה — בלי תג / פעולת «לתרגם» כפולים
+    base = replace(base, tags=tuple(x for x in base.tags if x != EN_FREE_TEXT_TAG),
+                   owner_actions=tuple(a for a in base.owner_actions if not a.startswith("הלקוח כתב באנגלית")))
+    if base.stop is Stop.PERMANENT or CRISIS_TAG in base.tags:
+        return base
+    who = summary_name(ctx.customer_name)
+    return replace(
+        base, escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank), tags=base.tags + (PAID_WRONG_ACCOUNT_TAG,),
+        owner_summary=(f"⚠️ {who} כתב/ה שתשלום נשלח לכתובת / לנמען שגוי — לפי ההודעה הכסף לא הגיע אליכם. "
+                       + (f"{base.owner_summary} " if base.owner_summary else "") + f"ההודעה המלאה: \"{_clip(t)}\""),
+        owner_actions=("לבדוק בבנק/בסליקה אם התקבל תשלום כלשהו",) + base.owner_actions)
+
+
 def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent not in (Intent.PAID_CLAIM, Intent.WRONG_PERSON, Intent.DISPUTE, Intent.UNKNOWN) \
             or PAID_WRONG_ACCOUNT_TAG in d.tags or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
@@ -11609,11 +11666,18 @@ def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
         rest = (t[:m.start()] + " " + t[m.end():]).strip(" ,.;:!?-־")
         # פסיקת משפט 23.12 §6: «למספר חשבון לא נכון» — ה-HOW_TO_PAY נשען על «מספר חשבון» שבתוך הביטוי עצמו
         own = {Intent.PAID_CLAIM} | ({Intent.HOW_TO_PAY} if "חשבונ" in m.group(0) else set())
-        if not rest or set(d.secondary) - own:
+        if not rest:
             return d
+        if set(d.secondary) - own:
+            # מנהל 982 (מבקר 797): «the check went to the wrong address, I'll send a new one tomorrow» — הפסוקית עצמה
+            # היא תשלום שנשלח ליעד שגוי, וההמשך הוא עניין אחר ⇒ ההמשך קובע (הבטחה וכו׳), לא «מספר שגוי».
+            return _missent_then_more_982(t, m, ctx, d)
         base = respond(rest, ctx)
         if base.intent is Intent.UNKNOWN and not base.secondary and _WA_BARE_VERB_L6_RX.fullmatch(rest):
             base = respond("שילמתי", ctx)   # QA #41 (משפט 23.12 §6): «שלחתי את התשלום …» — פועל-תשלום חשוף
+        elif base.intent is not Intent.PAID_CLAIM and (_WA_MONEY_SUBJ_REST_982_RX.fullmatch(rest)
+                                                       or _WA_EN_BARE_VERB_982_RX.fullmatch(rest)):
+            base = respond("I paid", ctx)   # מנהל 982 (מבקר 797): «the payment went / was mailed …» — התשלום כנושא
         if base.intent is not Intent.PAID_CLAIM or base.secondary or base.stop is Stop.PERMANENT:
             return d
         d = base

@@ -140,6 +140,19 @@ def _revocation_ledger(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("REVOCATION_LEDGER", str(tmp_path_factory.mktemp("rev") / "revocations.jsonl"))
 
 
+@pytest.fixture(scope="session")
+def _gabi_keep_log_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("gabi-keep-log")
+
+
+@pytest.fixture(autouse=True)
+def _prepush_log_out_of_tmpdir(monkeypatch, _gabi_keep_log_dir):
+    """מנהל 982: שער ה-push (24.12) שומר את הלוג המלא של pytest כשהוא נכשל — ברירת המחדל TMPDIR. בדיקות שמריצות את
+    ה-hook האמיתי עם pytest מזויף אדום (573, 369, 370, …) השאירו `gabi-pytest-<sha>.log` ב-TMPDIR ⇒ שומר ה-TMPDIR
+    ב-CI נפל בארבעה ג׳ובים (71ccfa6c). בבדיקות הלוג נשמר תחת basetemp של pytest."""
+    monkeypatch.setenv("GABI_KEEP_LOG_DIR", str(_gabi_keep_log_dir))
+
+
 @pytest.fixture(autouse=True)
 def no_real_network(monkeypatch):
     """כל ניסיון לפתוח חיבור רשת אמיתי בבדיקות ⇒ כישלון."""

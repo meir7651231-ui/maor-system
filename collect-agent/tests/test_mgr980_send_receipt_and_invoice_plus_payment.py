@@ -52,7 +52,6 @@ def test_money_object_unchanged(text):
     assert d.intent is Intent.PROMISE and str(d.promise_date) == "2026-11-13", (d.intent, d.promise_date)
 
 
-# שארית 980: «payment confirmation» — אישור תשלום הוא מסמך, אבל תבנית אחרת («payment … on Friday») עדיין תופסת.
-@pytest.mark.xfail(strict=True, reason="שארית 980: «I'll send the payment confirmation on Friday» ⇒ PROMISE")
+# שארית 980: «payment confirmation» — אישור תשלום הוא מסמך. נסגר במנהל 982 (ה-xfail הוסר).
 def test_residual_payment_confirmation():
     assert _d("I'll send the payment confirmation on Friday").intent is not Intent.PROMISE
