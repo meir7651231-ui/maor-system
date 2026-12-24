@@ -5,8 +5,8 @@
 הטלפון של החייב/ת נמחק והוא/היא מוסר/ת מהגבייה, אף שבדיוק הודה/תה בחוב.
 אחרי: מסלול §6 («לחשבון הלא נכון») — PAID_CLAIM עם `paid_wrong_account`,
 השהיה + כרטיס, בלי מענה אוטומטי. עם המשך אחר בהודעה («…, I'll send a new one tomorrow») — ההמשך קובע.
-ננעל שלא השתנה: «wrong address», «you have the wrong address», «you sent the invoice to the wrong address»,
-«this message went to the wrong person» — לא תשלום ⇒ WRONG_PERSON.
+ננעל שלא השתנה: «wrong address», «you have the wrong address», «this message went to the wrong person» — לא תשלום
+⇒ WRONG_PERSON. «you sent the invoice to the wrong address» ⇒ ✏️ address_update (גבי מנוע, משפט 24.12 §10).
 """
 import pytest
 
@@ -56,9 +56,6 @@ def test_missent_then_explicit_optout_is_optout_not_wrong_person():
 @pytest.mark.parametrize("text", [
     "wrong address",
     "you have the wrong address",
-    "you sent the invoice to the wrong address",
-    "you mailed the bill to the wrong address",
-    "your letter arrived at the wrong address",
     "this message went to the wrong person",
     "you sent this to the wrong person",
     "the reminder about my payment went to the wrong address",
@@ -68,6 +65,18 @@ def test_missent_then_explicit_optout_is_optout_not_wrong_person():
 def test_not_a_payment_stays_wrong_person(text):
     d = _d(text)
     assert d.intent is Intent.WRONG_PERSON and d.stop is Stop.PERMANENT, (d.intent, d.stop)
+
+
+DOC_WRONG_ADDRESS = ["you sent the invoice to the wrong address", "you mailed the bill to the wrong address",
+                     "your letter arrived at the wrong address"]
+
+
+@pytest.mark.parametrize("text", DOC_WRONG_ADDRESS)
+def test_document_to_wrong_address_is_address_update_not_removal(text):
+    """משפט 24.12 §10 (גבי מנוע, מוזג במקביל): מסמך לכתובת שגויה ⇒ ✏️ עדכון כתובת — לא הסרה ולא טענת תשלום."""
+    d = _d(text)
+    assert d.intent is not Intent.WRONG_PERSON and d.stop is Stop.NONE, (d.intent, d.stop)
+    assert "address_update" in d.tags and TAG not in d.tags
 
 
 @pytest.mark.parametrize("text", ["I sent the money to the wrong person",

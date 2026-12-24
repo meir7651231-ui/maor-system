@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMMMM: «you should have received the check» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", SHOULD_HAVE)
 def test_should_have_received_is_paid_claim(text):
     assert _d(text).intent is Intent.PAID_CLAIM

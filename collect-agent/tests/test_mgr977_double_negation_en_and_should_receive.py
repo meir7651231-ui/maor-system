@@ -54,7 +54,8 @@ NOT_PROMISE = [
     ("should you receive the check on Thursday?", Intent.UNKNOWN),
     ("you shouldn't receive the check on Thursday", Intent.UNKNOWN),
     ("you should not receive the check on Thursday", Intent.UNKNOWN),
-    ("you should have received the check on Thursday", Intent.UNKNOWN),
+    # מבקר 798 (נסגר, גבי מנוע): צורת-עבר = הצ'ק כבר נשלח ⇒ טענת תשלום (עדיין לא הבטחה, בלי מועד)
+    ("you should have received the check on Thursday", Intent.PAID_CLAIM),
     ("if you should receive the check on Thursday let me know", Intent.UNKNOWN),
     ("you should get your check on Thursday", Intent.UNKNOWN),                  # כסף של העסק ללקוח/ה
     ("you should receive a refund on Thursday", Intent.UNKNOWN),

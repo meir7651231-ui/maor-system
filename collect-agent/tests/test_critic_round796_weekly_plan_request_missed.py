@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="KKKKKKKKKKKKKKKKKKKKK: «can I pay 50 a week?» ⇒ HOW_TO_PAY")
 @pytest.mark.parametrize("text", WEEKLY)
 def test_weekly_plan_is_plan_request(text):
     d = _d(text)
