@@ -2798,6 +2798,21 @@ _extend(Intent.OPT_OUT,
         r"(?:\s+(?:אליי|אלי|לי|אותי|אלינו|לנו|אותנו))?(?:\s+(?:יותר|שוב|עוד|בכלל|הודעות|יותר\s+הודעות))?"
         r"(?=\s*(?:$|[,.;!?\n])|\s+(?:אז|אבל|כי)(?![\w])|\s+ו\w)")
 
+# ═══ מבקר 659 (שארית 876 (ה), הוראת Grok 24.12): «שוב פעם הודעה?? אמרתי לכם» ═══
+# «אמרתי לכם» בלי תוכן לבדו נשאר «לא ברור» + כרטיס (מה נאמר? להפסיק / ששילמתי / שאשלם) — לא מסירים על ניחוש. אבל
+# כשההודעה כולה היא **מחאה על כך שהגיעה עוד הודעה** («שוב פעם הודעה??», «עוד סמס?!», «שוב אתם שולחים») + «אמרתי /
+# ביקשתי לכם» תלוי בסופה — מה שנאמר הוא שלא לשלוח: בקשת הפסקה חוזרת (כמו 875 / 876), והצד השמרני (§30א) הוא לעצור.
+# רק כשאין בהודעה שום תוכן אחר: «…אמרתי לכם, שילמתי כבר» / «…אמרתי לכם שאשלם ביום ראשון» לא כאן (ה«אמרתי» לא תלוי).
+# ההסרה מסומנת `opt_out_inferred` + כרטיס, כדי שבעל העסק יראה שהיא הוסקה ויוכל לחדש (`_inferred_opt_out_659`).
+_MSG_AGAIN_659 = (r"(?:שוב|עוד)(?:\s+פעמ)?\s+(?:ה)?(?:הודעה|הודעות|סמס|סמסימ|מסרונ|מסרונימ|תזכורת|תזכורות|מייל|מיילימ)"
+                  r"|(?:שוב|עוד\s+פעמ)\s+(?:אתמ\s+)?(?:שולחימ|כותבימ|מטרידימ|מציקימ|שלחתמ|כתבתמ)(?:\s+לי)?")
+_TOLD_YOU_659 = (r"(?:אמרתי|אמרנו|ביקשתי|ביקשנו|בקשתי|כתבתי|כתבנו)\s+(?:(?:כבר|שוב)\s+)?(?:לכמ|מכמ|לכ|לכנ)"
+                 r"(?:\s+כבר)?(?:\s+(?:כמה|מספיק|אלפ|מיליונ|מאה|עשר|\d+)\s+פעמימ)?")
+_FILL_659 = r"[\s,.;:!?…-]*(?:(?:נו|באמת|די|כבר|הרי|חברימ|אנשימ)[\s,.;:!?…-]*){0,3}"
+_INFERRED_STOP_659 = (r"^[^\w]*(?:" + _MSG_AGAIN_659 + r")" + _FILL_659 + r"(?:" + _TOLD_YOU_659 + r")[^\w]*$"
+                      r"|^[^\w]*(?:" + _TOLD_YOU_659 + r")" + _FILL_659 + r"(?:" + _MSG_AGAIN_659 + r")[^\w]*$")
+_extend(Intent.OPT_OUT, _INFERRED_STOP_659)
+
 # ═══ critic סבב 145: «this isn't my number» / «this number isnt mine» (המשך לסבב 120 — הצורה המקוצרת) ═══
 _extend(Intent.WRONG_PERSON,
         r"\b(?:this|that|it)\s*(?:is\s*n'?t|isnt|is\s+not|aint|ain'?t|'?s\s+not)\s+my\s+(?:phone\s+)?"
@@ -7297,14 +7312,17 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         n = int(g) if g.isdigit() else _NUM_WORDS.get(g, 0)
         if n:
             return _add_offset_811(today, n, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?(?:חצי\s+שנה|שישה\s+חודשימ)(?![\w])", t):
+    # מבקר 597 · TTTTTTTTTTTTT: גם «עוד שנה» / «עוד חצי שנה» / «עוד שנתיים» (בלי «ב») ו«(ב)עוד רבעון» = 3 חודשים
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?(?:חצי\s+שנה|שישה\s+חודשימ)(?![\w])", t):
         return _add_offset_811(today, 6, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה\s+וחצי(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנה\s+וחצי(?![\w])", t):
         return _add_offset_811(today, 18, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנתיימ(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנתיימ(?![\w])", t):
         return _add_offset_811(today, 24, "month"), False
-    if _s(r"(?:בעוד|תוך)\s+(?:כ)?שנה(?![\w])", t):
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שנה(?![\w])", t):
         return _add_offset_811(today, 12, "month"), False
+    if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?רבעונ(?![\w])", t):
+        return _add_offset_811(today, 3, "month"), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?יומיים", t):
         return today + timedelta(days=2), False
     if _s(r"(?:בעוד|תוך|עוד)\s+(?:כ)?שבועיים", t):
@@ -8466,7 +8484,35 @@ def _settlement_offer_936(t: str, total_agorot: int) -> bool:
 # מבקר 594: בקשה לפנות לצד שלישי (פועל פנייה + מספר טלפון), עם משלם אחר או כינוי גוף שלישי
 _REDIRECT_VERB_594 = (r"(?<![\w])(?:תפנו|תפנה|תפני|פנו|תתקשרו|תתקשר|תתקשרי|התקשרו|תכתבו|תכתוב|תכתבי|כתבו|תשלחו|שלחו|"
                       r"תדברו|דברו|צרו\s+קשר|תיצרו\s+קשר)(?![\w])"
-                      r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b")
+                      r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b"
+                      # מבקר 596 · SSSSSSSSSSSSS: «send him the link» / «send the invoice to my husband» — send רק עם מושא
+                      # של הודעה (קישור / חשבונית / פרטים), כדי ש«I'll send them the money» לא ייקרא כפנייה לצד שלישי
+                      r"|\bsend\s+(?:him|her|them|my\s+\w+)\s+(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+                      r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement)\b"
+                      r"|\bsend\s+(?:it|(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+                      r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement))\s+to\s+(?:him|her|them|my\s+\w+)\b")
+# מבקר 596 · SSSSSSSSSSSSS: «בעלי ישלם, שלחו לו קישור לתשלום למספר 052…» — הכוונה הראשית היא «איך משלמים» (קישור),
+# ולכן זיהוי הצד השלישי של 594 (רק PROMISE / CALLBACK) לא רץ: יצאה טיוטת קישור **ללקוחה**, בלי כרטיס, והמספר נבלע.
+# בכוונה שאינה הבטחה / חזרה נדרש אות צמוד: פועל-שליחה שהמושא שלו הוא צד שלישי («שלחו לו», «תשלחו לבעלי», «send him
+# the link») — לא «שלחו לי קישור, בעלי ישלם» (המושא הוא הלקוחה עצמה).
+_KIN_OBJ_596 = (r"ל(?:ה)?(?:בעלי|בעל\s+שלי|אשתי|אישה\s+שלי|אבא|אמא|אבי|אמי|אחי|אחותי|בני|בתי|בנ\s+שלי|בת\s+שלי|גיסי|גיסתי|סבא|סבתא"
+                r"|שותפ\w*|רואה\s+ה?חשבונ|רואת\s+ה?חשבונ|מנהל\w*|בוס|בנ\s?זוג\w*|בת\s?זוג\w*|הורימ\s+שלי)")
+_SEND_TO_THIRD_596_RX = _c(
+    r"(?<![\w])(?:תשלחו|שלחו|תשלח|תשלחי|שלח|שלחי|תעבירו|העבירו|תעביר|תעבירי|לשלוח|להעביר)\s+(?:גמ\s+)?"
+    r"(?!(?:לי|לנו|אלי|אליי|אלינו)(?![\w]))(?:(?:את\s+)?ה?(?:קישור|לינק|חשבונית|פירוט|פרטימ|הודעה|תזכורת|דרישה)(?:\s+(?:ל|ה)?תשלומ)?\s+)?"
+    r"(?:לו|לה|להמ|אליו|אליה|אליהמ|" + _KIN_OBJ_596 + r")(?![\w])"
+    r"|\bsend\s+(?:him|her|them|my\s+\w+)\s+(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+    r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement)\b"
+    r"|\b(?:send|forward|text|email)\s+(?:it|(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+    r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement))\s+to\s+(?:him|her|them|my\s+\w+)\b")
+THIRD_PARTY_LINK_TAG_596 = "third_party_link_request"
+
+
+def send_to_third_596(t: str) -> bool:
+    """הטקסט (מנורמל) מבקש לשלוח הודעה / קישור / חשבונית **לצד שלישי** («שלחו לו קישור», «send him the link»)."""
+    return bool(_SEND_TO_THIRD_596_RX.search(t))
+
+
 _THIRD_PARTY_594 = (r"(?<![\w])(?:אליו|אליה|אליהמ|איתו|איתה|לו|לה|ישלמ|ישלמו|יעביר|תעביר|יסדר|תסדר)(?![\w])"
                     r"|(?<![\w])(?:ל|ב|ש|ה)?(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|הבנ|הבת|בני|בתי|השותפ|הרואה\s+חשבונ|רואת\s+החשבונ|המנהל|הבוס"
                     # גבי מנוע (QA 33 · m6): «לרואה החשבון שלי» / «לרואת החשבון» / «גיסי» / «הבעל» …
@@ -10533,7 +10579,24 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _installments_left_gate_955(text, ctx, d)
     d = _checks_given_gate_867(text, ctx, _check_voided_gate_867(text, ctx, d))
     d = _link_declined_gate_900(text, ctx, _english_gate(text, ctx, _postdated_check_gate_866(text, ctx, d)))
-    return _on_behalf_opt_out_s4(text, _bot_question_gate(text, ctx, d))
+    return _inferred_opt_out_659(text, _on_behalf_opt_out_s4(text, _bot_question_gate(text, ctx, d)))
+
+
+# מבקר 659 (שארית): ההסרה של «שוב פעם הודעה?? אמרתי לכם» הוסקה מההקשר — הלקוח/ה לא כתב/ה «להפסיק». ההסרה עצמה
+# זהה לכל בקשת הפסקה (קבועה, אותו נוסח); נוסף רק אות לבעל העסק: תג + שורה + כרטיס, כדי שיוכל לחדש אם הכוונה הייתה אחרת.
+OPT_OUT_INFERRED_TAG_659 = "opt_out_inferred"
+OPT_OUT_INFERRED_LINE_659 = ("ℹ️ ההסרה הוסקה מההקשר: הלקוח/ה מחה/תה על הודעה נוספת וכתב/ה «אמרתי לכם», בלי לכתוב במפורש "
+                             "«להפסיק». עצרתי לפי הצד השמרני — אם הכוונה הייתה אחרת, אפשר לחדש.")
+
+
+def _inferred_opt_out_659(text: str, d: Decision) -> Decision:
+    if d.intent != Intent.OPT_OUT or OPT_OUT_INFERRED_TAG_659 in d.tags or not _s(_INFERRED_STOP_659, normalize(text or "")):
+        return d
+    head, sep, quote = (d.owner_summary or "").partition(" ההודעה:")   # השורה לפני ציטוט ההודעה, לא אחריו
+    return replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                   tags=d.tags + (OPT_OUT_INFERRED_TAG_659,),
+                   owner_summary=(head + " " if head else "") + OPT_OUT_INFERRED_LINE_659 + sep + quote,
+                   owner_actions=d.owner_actions + ("לוודא שהכוונה הייתה להפסיק את ההודעות — אחרת לחדש את התזכורות",))
 
 
 # גבי עיצוב 23.12 (משפט 23.12 §4, «מומלץ — מנוע/עיצוב»): קרוב/ה מבקש/ת הסרה בשם החייב/ת («בעלי ביקש שתפסיקו», «תפסיקו
@@ -10876,10 +10939,17 @@ _STMT_OPEN_609 = re.compile(r"(?<![\w])(?=(?:ו)?(?:אני|אנחנו|יש\s+ל�
                             r"|\b(?=(?:and\s+)?(?:i'?m|i\s+am|i'?ve|i\s+have|i\s+had|i\s+was|we'?re|we\s+are|we\s+have)\b)", re.I)
 
 
+_Q_WORD_END_598 = re.compile(r"(?<![\w])(?:כמה|אי[ךכ]|מה|למה|מתי|איפה)\s*$|\b(?:how(?:\s+much)?|what|why|when|where)\s*$", re.I)
+
+
 def _unread_after_question_609(folded: str, ctx: Context) -> list[str]:
     for m in list(_STMT_OPEN_609.finditer(folded))[:4]:
         head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip(" ,;:.!?-\u2013\u2014")
         if len(re.findall(r"\w+", head)) < 2 or len(re.findall(r"\w+", tail)) < 2 or _noise_607(tail) or not _has_content_609(tail):
+            continue
+        if _Q_WORD_END_598.search(head):
+            # מבקר 598: החיתוך נפל **בתוך** שאלה («כמה אני חייבת, כמה | אני חייבת») — «אני חייבת» הוא המשך של «כמה»,
+            # לא גילוי. היה: כרטיס «משפט שלא זוהה: אני חייבת» על שאלה שנשאלה פעמיים.
             continue
         q = _solo_613(head, ctx)
         if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
@@ -10963,6 +11033,43 @@ def _distress_part_617(text: str, ctx: Context) -> tuple[Decision | None, str | 
     return None, ambiguous
 
 
+# מבקר 598 · UUUUUUUUUUUUU: איזה משפט-שלא-זוהה מכריע את הכוונה. ניסיון ראשון — «כל היגד שלא זוהה» — נפסל: השער מסמן
+# כלא-מזוהה גם הערות תמימות שהן חלק משאלת התשלום («אין לי מושג איך לשלם, יש קישור?», «חזרתי מחופשה, רק עכשיו ראיתי»,
+# «I don't have the link, send me the link»), ושם «שאלת תשלום» היא הכותרת הנכונה (23 בדיקות נעולות). אין סימן **מבני**
+# שמבדיל «חזרתי מחופשה» מ«ברחתי מהבית עם הילדים» — רק תוכן. לכן: גזעי-תוכן לפי **קטגוריה** (אלימות / מחסה ובריחה /
+# פיגוע ואסון / מחלה קשה וטיפול / אובדן דיור וצווים / אבל), לא רשימת משפטים: «יש לי לימפומה», «אובחנתי בלימפומה»,
+# «הבן שלי חולה בלימפומה» נתפסים באותו גזע. חל רק על משפט שהשער כבר סימן כלא-מזוהה (הכרטיס נפתח בכל מקרה — מנהל
+# 815), כך שטעות בגזע משנה רק את הכותרת של כרטיס קיים, לעולם לא פותחת או סוגרת כרטיס.
+_HARDSHIP_STEMS_598 = _c(
+    # אלימות / התעללות
+    r"(?<![\w])[ומבלהכש]{0,3}אלימות(?![\w])|התעללות|מתעלל|מכה\s+אותי|מכימ\s+אותי|מרביצ|מאיימ\w*\s+עלי|הותקפתי|נאנסתי|אונס(?![\w])"
+    # מחסה / בריחה / חסרות בית
+    r"|(?<![\w])[ומבלהכש]{0,3}מחסה(?![\w])|ברחתי|ברחנו|נמלטתי|נמלטנו|בורחת\s+מ|חסר\w*\s+בית|הומלס|ישנ\w*\s+ברחוב|גר\w*\s+ברחוב"
+    # פיגוע / מלחמה / אסון
+    r"|פיגוע|נפגעתי|נפצעתי|נפצענו|(?<![\w])טיל(?![\w])|רקטה|פונינו|מפונ\w+|נשרפ|שריפה|הוצפ|רעידת\s+אדמה"
+    # מחלה קשה / טיפול
+    r"|לוקמיה|לימפומה|סרטנ|גידול(?!\s+ב(?:מחיר|חשבונ|סכומ|תשלומ))|ממאיר|גרורות|כימותרפי|הקרנות|דיאליזה|השתל(?:ה|ת)(?![\w])|מושתל"
+    r"|אירוע\s+מוחי|שבצ(?![\w])|התקפ\s+לב|טרשת|אלצהיימר|פרקינסונ|אפילפסיה|משותק|שיתוק|טיפול\s+נמרצ|מונשמ|תרדמת|מחלה\s+קשה"
+    r"|מחלה\s+סופנית|חולה\s+סופני"
+    # אובדן דיור / צווים
+    r"|צו\s+הריסה|צו\s+פינוי|פינו\s+אותנו|פונינו\s+מהבית|עיקלו|עיקול|הוצאה\s+לפועל|הוצל\"פ|פשיטת\s+רגל|חדלות\s+פירעונ"
+    # אבל
+    r"|נפטר|נהרג|נרצח|התאבד|מת\s+לי|מתה\s+לי|איבדתי\s+את"
+    r"|\b(?:abus(?:e|ed|ive)|violen(?:ce|t)|assault(?:ed)?|raped?|beats?\s+me|hits?\s+me|stalk(?:er|ed|ing)"
+    r"|shelter|fled|ran\s+away|homeless|on\s+the\s+streets?"
+    r"|terror(?:ist)?\s+attack|injured|wounded|rocket|missile|evacuat(?:ed|ion)|house\s+fire|burn(?:ed|t)\s+down|flood(?:ed)?|earthquake"
+    r"|leuk(?:a)?emia|lymphoma|cancer|tumou?r|malignan(?:t|cy)|chemo(?:therapy)?|radiation|dialysis|transplant|stroke|heart\s+attack"
+    r"|alzheimer'?s?|parkinson'?s?|epilep(?:sy|tic)|paraly[sz]ed|intensive\s+care|icu|coma|terminal(?:ly)?\s+ill|hospice"
+    r"|demolition|evict(?:ion|ed)|foreclos(?:ure|ed)|repossess(?:ed|ion)?|bankrupt(?:cy)?"
+    r"|died|passed\s+away|was\s+killed|murdered|suicide)\b")
+
+
+def hardship_statement_598(x: str) -> bool:
+    """משפט (גולמי) שתוכנו מצוקה / מחלה קשה / אסון / אובדן דיור — לפי גזעי-תוכן, או לפי הרשימות הרגישות הקיימות."""
+    t = normalize(x or "")
+    return bool(_HARDSHIP_STEMS_598.search(t) or _s(_SENSITIVE_ILL, t))
+
+
 def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent != Intent.HOW_TO_PAY or d.escalate != Escalation.NONE or d.stop != Stop.NONE or d.secondary:
         return d
@@ -10988,8 +11095,24 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
                            f"בהודעה יותר מ-{_MAX_PARTS_614} משפטים — לא כולם נבדקו אחד-אחד; "
                            "לקרוא לפני ששולחים את התשובה",))
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
-    return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+    # מבקר 598 · UUUUUUUUUUUUU (שארית מנהל 815): הכרטיס כבר נפתח, אבל הכוונה נשארה «שאל/ה איך משלמים — נשלח קישור
+    # תשלום» — כותרת שמסתירה את «יש לי לוקמיה» / «ברחתי מהבית עם הילדים» ומציגה לבעל העסק שאלת תשלום רגילה. משפט
+    # מצוקה שלבדו היה «לא ברור» + כרטיס **מכריע את הכוונה** גם לצד שאלת תשלום (כמו חלק-מצוקה ב-617): הכוונה = לא
+    # ברור, שאלת התשלום = כוונה משנית, והטיוטה (קישור) נשארת לאישור — בעל העסק מחליט אם לשלוח.
+    # רק משפט שתוכנו מצוקה / מחלה קשה / אסון מכריע (`hardship_statement_598`). כל משפט אחר שלא זוהה — הערה תמימה,
+    # שאלה נוספת, פתיח — נשאר שאלת תשלום + כרטיס, בדיוק כמו קודם (מנהל 815).
+    if not any(hardship_statement_598(x) for x in unread):
+        return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+                       tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
+                       owner_actions=d.owner_actions + (
+                           f"בהודעה יש גם משפט שלא זוהה: {quote} — לקרוא לפני ששולחים את התשובה",))
+    _tail = (d.owner_summary or "").split("ההודעה:", 1)
+    return replace(d, intent=Intent.UNKNOWN, secondary=tuple(dict.fromkeys((Intent.HOW_TO_PAY,) + d.secondary)),
+                   escalate=Escalation.NORMAL, auto_send=False,
                    tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
+                   owner_summary=(f"❓ בהודעה מ-{summary_name(ctx.customer_name)} יש משפט שלא זיהיתי: {quote} — לצד שאלה איך "
+                                  "משלמים. טיוטת התשובה (קישור תשלום) ממתינה לאישורך; לא נשלחה."
+                                  + (" ההודעה:" + _tail[1] if len(_tail) > 1 else "")),
                    owner_actions=d.owner_actions + (
                        f"בהודעה יש גם משפט שלא זוהה: {quote} — לקרוא לפני ששולחים את התשובה",))
 
@@ -11022,6 +11145,44 @@ _KIN_RELAY_728 = (r"(?<![\w])(?:היא|הוא)\s+(?:כבר\s+)?(?:תשלמ|יש�
                   r"|\b(?:she|he)(?:'ll|\s+will|\s+is\s+going\s+to|\s+can)\s+(?:\w+\s+)?pay\b|\bshe\s+asked\s+me\s+to\s+tell\s+you\b")
 
 
+# מבקר 595 · RRRRRRRRRRRRR: פיצול תשלום **מוצהר** — «מחר אעביר 300 שקל ואת השאר בחודש הבא», «אשלם חצי מחר ואת היתרה
+# בדצמבר», «היום אעביר 500 והשאר אחרי המשכורת», «I'll pay 100 tomorrow and the rest later». בצורת שאלה («can I pay
+# part now and the rest next month?») זו כבר בקשת פריסה + כרטיס (מנהל 251); בצורת הודעה נרשמה **הבטחה** לתאריך החלק
+# הראשון, בלי בעל העסק — הסדר פריסה חד-צדדי אושר לבד, ובחלוף המועד התזכורות חזרו על מלוא היתרה.
+# הכלל: חלק (סכום קטן מהיתרה / חצי / חלק) + **היתרה במועד שאינו בסמכותי** — רחוק מ-max_defer_days, עמום («אחרי
+# המשכורת», «later») או בלי מועד ⇒ בקשת פריסה + כרטיס, אותו דין כמו השאלה. כשכל הפיצול בתוך max_defer_days עם מועד
+# מפורש («אשלם חצי ביום שלישי ואת השאר בשבוע הבא», בקרת מבקר 664) ⇒ נשאר הבטחה לתאריך החלק הראשון, כמו קודם.
+# לא נוגע: טענת תשלום + יתרה («שילמתי 600 ואת השאר אשלם ב-20.11», מנהל 847), פשרה («אשלם 1000 אם תוותרו על השאר»,
+# מבקר 757), סכום חלקי בלי אזכור היתרה («אשלם 500 היום», מבקר 760).
+DECLARED_SPLIT_TAG_595 = "declared_split"
+_SPLIT_REST_595_RX = _c(
+    r"(?<![\w])ו?(?:את\s+)?(?:ה?יתרה|היתר|השאר|שאר\s+ה(?:סכומ|חוב|כספ|תשלומ)|יתרת\s+ה(?:חוב|סכומ|תשלומ))(?![\w])"
+    r"|\bthe\s+(?:rest|remainder|remaining(?:\s+(?:amount|balance|sum|part))?|balance|other\s+half|second\s+half)\b")
+_SPLIT_PART_595_RX = _c(r"(?<![\w])ה?(?:חצי|מחצית|חלק|מקדמה)(?![\w])|\b(?:half|part|some|a\s+portion|a\s+deposit)\b")
+_SPLIT_VETO_595_RX = _c(r"(?<![\w])(?:אמ|בתנאי|אולי|לא|אינ\w*|בלי|תוותרו|תוותר|תוותרי|ויתור)(?![\w])"
+                        r"|\b(?:if|unless|maybe|not|never|no|waive|forgive|drop)\b|n['’]t\b")
+
+
+def declared_split_595(t: str, ctx: Context) -> bool:
+    """הטקסט (מנורמל) מצהיר על תשלום חלק במועד קרוב ועל היתרה במועד שבעל העסק צריך לאשר (רחוק / עמום / חסר)."""
+    m = _SPLIT_REST_595_RX.search(t)
+    if m is None or _s(_DISCOUNT_ASK_593, t):
+        return False
+    head = t[:m.start()]
+    amount = _promised_amount_760(head, ctx.currency)
+    partial = bool(amount and (not ctx.total_agorot or ctx.mixed_currency or amount < ctx.total_agorot))
+    if not (partial or _SPLIT_PART_595_RX.search(head)):
+        return False
+    end = re.search(r"[.!?\n]", t[m.end():])
+    rest = t[m.start():m.end() + end.start()] if end else t[m.start():]
+    if _REST_PAST_847_RX.search(rest) or _SPLIT_VETO_595_RX.search(rest):
+        return False
+    dd, vague = extract_date_ctx(rest, ctx)
+    near = (dd is not None and not vague
+            and ctx.today <= dd <= ctx.today + timedelta(days=ctx.policy.max_defer_days))
+    return not near
+
+
 def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                   drafter: LLMDrafter | None = None) -> Decision:
     text = _fold(text)
@@ -11035,6 +11196,10 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         # ערבית/רוסית: אין הבטחת תמיכה — עוצרים אוטומציה ומעבירים לבעל העסק, בלי ניחוש ובלי LLM
         return _foreign(lang, text, ctx)
     intents = detect(text, ctx)
+    _split595 = (bool(t) and intents[0] == Intent.PROMISE and not {Intent.PAID_CLAIM, Intent.PLAN_REQUEST} & set(intents)
+                 and declared_split_595(t, ctx))
+    if _split595:   # מבקר 595: פיצול מוצהר שהיתרה שלו לא בסמכותי ⇒ בקשת פריסה (כרטיס), לא הבטחה
+        intents = [Intent.PLAN_REQUEST] + [i for i in intents[1:] if i != Intent.PROMISE]
     # רצפת הגנה: תבניות מגינות שנתפסו בטקסט הגולמי לפני עידונים (חוקי discard)
     raw_protective = {it for it in _FLOOR_INTENTS if _hits(RX[it], t, negatable=it in NEGATABLE)}
     confidence = "rules"
@@ -11049,6 +11214,12 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     if intents == [Intent.UNKNOWN]:
         confidence = "none"
     d = _decide(t, intents, ctx)
+    if _split595 and d.intent == Intent.PLAN_REQUEST:
+        d = replace(d, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
+                    tags=d.tags + (DECLARED_SPLIT_TAG_595,),
+                    owner_summary=("✂️ הלקוח/ה הודיע/ה בעצמו/ה על פיצול התשלום (חלק במועד קרוב, היתרה מאוחר יותר) — "
+                                   "זו פריסה שלא אישרת: לא רשמתי הבטחה ולא אישרתי מועד. " + (d.owner_summary or "")),
+                    owner_actions=d.owner_actions + ("להחליט אם לאשר את הפיצול שהלקוח/ה הציע/ה — או להציע פריסה אחרת",))
     dropped = raw_protective - set(d.all_intents)
     if dropped and t:
         # שורש משותף לרגרסיות (critic 80/88/91): עידון הוריד כוונה מגינה ולא בא דבר במקומה ⇒ לפחות השהיה + כרטיס
@@ -12699,6 +12870,28 @@ def _invoice_fix(t: str) -> bool:
               r"(?:wrong|incorrect|misspelled)\b", t))
 
 
+# מבקר 597 · TTTTTTTTTTTTT (תקיפת 591): אופק ארוך בניסוח **לא-מספרי** — «אשלם בשנה הבאה», «בעוד כמה חודשים», «ברבעון
+# הבא», «I'll pay next year», «in the coming months» — אין ממנו תאריך, ולכן נפל ל«עד מתי?» + השהיה 3 ימים **בלי כרטיס**:
+# בקשת דחייה של חודשים / שנה לא הגיעה לבעל העסק. לא ממציאים תאריך (ב-24.12 «בשנה הבאה» היה יוצא «בעוד שבוע»):
+# השאלה «עד מתי?» נשארת, ובעל העסק רואה את הבקשה ומחליט. נבדק רק כשלא פוענח תאריך ⇒ «ב-5.1 בשנה הבאה» לא נוגע.
+FAR_HORIZON_TAG_597 = "far_horizon"
+_FAR_VAGUE_597_RX = _c(
+    r"(?<![\w])(?:[בל]|עד\s+ה?|רק\s+ב)?שנה\s+(?:הבאה|שאחרי|שלאחר\s+מכנ)(?![\w])"
+    r"|(?<![\w])(?:[בל])?שנימ\s+הקרובות(?![\w])|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כ)?(?:כמה|מספר|הרבה)\s+שנימ(?![\w])"
+    r"|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כ)?(?:כמה|מספר|הרבה|כמה\s+וכמה)\s+(?:חודשימ|חדשימ)(?![\w])"
+    r"|(?<![\w])(?:[בל])?(?:חודשימ|חדשימ)\s+הקרובימ(?![\w])"
+    r"|(?<![\w])(?:[בל]|עד\s+ה?)?רבעונ\s+(?:הבא|הקרוב)(?![\w])|(?<![\w])(?:בעוד|עוד|תוכ|אחרי)\s+(?:כמה|מספר|שני|שלושה)\s+רבעונימ(?![\w])"
+    r"|\b(?:(?:some\s?time|early|late|mid|later)\s+)?next\s+year\b|\bin\s+the\s+new\s+year\b|\bnext\s+quarter\b"
+    r"|\bin\s+a\s+(?:quarter|year\s+or\s+(?:so|two))\b"
+    r"|\b(?:in|within|after)\s+(?:a\s+few|several|some|many|a\s+number\s+of)\s+(?:months|years|quarters)\b"
+    r"|\bin\s+the\s+(?:coming|next\s+few|next\s+several)\s+(?:months|years)\b")
+
+
+def far_vague_horizon_597(t: str) -> bool:
+    """הטקסט (מנורמל) נוקב אופק של חודשים / שנה בלי תאריך — «בשנה הבאה», «בעוד כמה חודשים», «next year»."""
+    return bool(_FAR_VAGUE_597_RX.search(t))
+
+
 def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מנהל 851 (מבקר 637 ב): «שילמתי 0%» / «אפס אחוז» = לא שולם כלום ⇒ לא טענת תשלום (בלי תודה, בלי השהיה).
     _zero_851 = Intent.PAID_CLAIM in intents and _percent_claim_850(t)[0] == 0
@@ -13682,6 +13875,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             tags.append("promise_kept")
             summary = (f"{name} חזר/ה ואמר/ה שישלם/תשלם (בלי תאריך חדש). ההבטחה הקיימת עד "
                        f"{_he_date(promise_date, ctx.today)} נשמרה.")
+            if far_vague_horizon_597(t):   # מבקר 597: ביקש/ה דחייה של חודשים / שנה — ההבטחה נשמרת, בעל העסק רואה
+                bump(Escalation.NORMAL)
+                tags.append(FAR_HORIZON_TAG_597)
+                summary += (f" אבל ציין/ה מועד רחוק ולא מדויק (חודשים / שנה), מעבר ל-{p.max_defer_days} הימים שמותר לי "
+                            f"לאשר לבד; לא אישרתי דחייה.")
+                actions.append("לקבוע מועד מול הלקוח/ה — או להשאיר את המועד הקיים")
         else:
             reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! כדי שלא נטריד סתם — "
                      f"עד איזה תאריך בערך יהיה נוח לכם?{sig}")
@@ -13701,7 +13900,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             if vague:
                 tags.append("vague_date")
             _far = holiday_after(t, ctx.today, horizon=400) if ctx.state == State.AWAITING_DATE else None
-            if _far is not None:
+            if far_vague_horizon_597(t):
+                # מבקר 597 · TTTTTTTTTTTTT: «בשנה הבאה» / «בעוד כמה חודשים» / «next year» — בכל מצב שיחה, לא רק אחרי «עד מתי?»
+                bump(Escalation.NORMAL)
+                tags.append(FAR_HORIZON_TAG_597)
+                summary = (f"{name} אמר/ה שישלם/תשלם במועד רחוק ולא מדויק (חודשים / שנה) — מעבר ל-"
+                           f"{p.max_defer_days} הימים שמותר לי לאשר לבד. לא אישרתי דחייה; שאלתי עד מתי, הושהה ל-3 ימים.")
+                actions.append("לאשר דחייה ארוכה ולקבוע מועד — או לחדש את התזכורות")
+            elif _far is not None:
                 # מבקר 592 · OOOOOOOOOOOOO: כבר שאלנו «עד מתי?» והתשובה חג רחוק (מעבר ל-60 יום, «אחרי פסח») ⇒ היה אותה
                 # שאלה שוב ושוב, בלי כרטיס. השאלה נשארת (מנהל 253/481/512/523), אבל בעל העסק רואה את בקשת הדחייה.
                 bump(Escalation.NORMAL)
@@ -13918,7 +14124,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
     # לצד שלישי בענייני חוב = הכרעת בעל העסק ⇒ לא פונים אוטומטית; כרטיס עם המספר, השהיה עד הכרעה.
-    _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) else None
+    # מבקר 596 · SSSSSSSSSSSSS: גם כשהכוונה הראשית היא קישור / העתק / לא-ברור — אם פועל-השליחה מכוון לצד שלישי
+    _send596 = (primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST, Intent.UNKNOWN, Intent.THANKS)
+                and stop != Stop.PERMANENT and send_to_third_596(t))
+    _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) or _send596 else None
     # QA סט 32 · c-mixed (Grok 15.12): הלקוח/ה גם מבטיח/ה בעצמו/ה («אשלם מחר, אחרת תתקשרו לבעלי …») — ההבטחה לא נבלעת:
     # מסומנת בכרטיס (עם המועד) לצד המספר של הצד השלישי.
     # QA 33 · r5: «אחותי תשלם» אינה הבטחה של הלקוח/ה — רק פועל בגוף ראשון («אשלם», «I'll pay»)
@@ -13945,6 +14154,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         bump(Escalation.NORMAL)
         tags.append("promise_with_third_party")
         actions.append("הלקוח/ה ביקש/ה לפנות גם לצד שלישי (בלי מספר) — לבקש פרטי קשר אם ההבטחה לא תתקיים")
+    elif _send596 and primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST):
+        # מבקר 596 (בלי מספר): «בעלי ישלם, שלחו לו את הקישור» — אין לאן לפנות, והטיוטה (קישור / העתק) היא ללקוח/ה עצמו/ה.
+        # הטיוטה נשארת, אבל לא יוצאת לבד, ובעל העסק רואה שהבקשה הייתה לשלוח לצד שלישי.
+        bump(Escalation.NORMAL)
+        tags.append(THIRD_PARTY_LINK_TAG_596)
+        summary = ("👥 הלקוח/ה ביקש/ה לשלוח את זה לצד שלישי (בלי מספר) — לא פניתי לאף אחד; הטיוטה היא ללקוח/ה עצמו/ה. "
+                   + summary)
+        actions.append("הלקוח/ה ביקש/ה לשלוח לצד שלישי בלי מספר — לבקש פרטי קשר, או לשלוח ללקוח/ה כדי שיעביר/תעביר")
 
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),

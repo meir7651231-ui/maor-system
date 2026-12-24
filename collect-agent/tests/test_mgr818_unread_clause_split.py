@@ -23,7 +23,10 @@ def _d(text):
 ])
 def test_disclosure_reaches_owner_whatever_the_punctuation(text):
     d = _d(text)
-    assert d.intent == Intent.HOW_TO_PAY and d.escalate != Escalation.NONE and "unread_sentence" in d.tags
+    # מבקר 598 (גבי backend 24.12): המשפט שלא זוהה מכריע את הכוונה (unknown) ושאלת התשלום משנית — היה how_to_pay.
+    # מה שהבדיקה נועלת לא השתנה: בכל פיסוק הגילוי מגיע לבעל העסק והטיוטה לא יוצאת לבד.
+    assert d.intent == Intent.UNKNOWN and Intent.HOW_TO_PAY in d.secondary
+    assert d.escalate != Escalation.NONE and "unread_sentence" in d.tags
     assert not d.auto_send
 
 
