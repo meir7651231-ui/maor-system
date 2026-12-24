@@ -1875,6 +1875,17 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+)?spent\s+(?:everything|it\s+all|all\s+(?:of\s+)?(?:it|my\s+\w+|our\s+\w+|the\s+money))\b",
         r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:got\s+)?nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer)\b)",
         r"\b(?:i'?m|i\s+am|we'?re|we\s+are|my\s+account\s+is)\s+(?:deep\s+)?in\s+the\s+red\b",
+        # מנהל 987 · QA44 (סט #44, 1/8 אחרי התיקון הראשון): אותה משפחה בניסוחים אחרים — «הכסף נגמר», «החשבון על אפס»,
+        # «לא נשארה לי אגורה», «every shekel went on …», «there's nothing left», «overdrawn», «scraping by»
+        r"(?<!לא )(?:ה)?(?:כסף|משכורת|תקציב)(?: שלי| שלנו)? (?:נגמר|נגמרה|אזל|אזלה)(?![\w])",
+        r"(?:החשבונ|חשבונ הבנק|העו\"?ש)(?: שלי| שלנו)? (?:על (?:ה)?אפס|ריק|במינוס|ביתרת חובה)(?![\w])",
+        r"לא (?:נשאר|נשארה|נשארו) (?:לי|לנו) (?:אפילו )?(?:שקל|אגורה|גרוש|כלומ|שומ דבר|כספ)(?! (?:לשלמ|להעביר|לסגור))",
+        r"\bevery\s+(?:last\s+)?(?:shekel|penny|cent|dollar|dime)\s+(?:i\s+(?:have|had|earn|make)\s+)?(?:went|goes|is\s+going|has\s+gone)\s+"
+        r"(?:to|on|towards?|into)\s+(?!you\b|your\b)",
+        r"\bthere(?:'s|\s+is|\s+was)\s+nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer|say|discuss)\b)",
+        r"\b(?:i'?m|i\s+am|we'?re|we\s+are|(?:my|our)\s+(?:bank\s+)?account\s+is)\s+(?:badly\s+|way\s+)?overdrawn\b",
+        r"\b(?:scraping|barely\s+getting|just\s+getting)\s+by\b", r"\bpay\s*check\s+to\s+pay\s*check\b",
+        r"\b(?:can'?t|cannot|can\s+not|struggling\s+to)\s+make\s+ends\s+meet\b",
         # מנהל 245 (qa2/qa3 פספוסים בטוחים): «יש לי קושי כלכלי», «נכנסתי למינוס ענק»
         r"(?:קושי|קשיים) (?:כלכלי|כלכליים|כספי|כספיים|בתזרים)", r"(?:נכנסתי|נכנסנו|ירדתי|ירדנו|נקלעתי|נקלענו) ל?(?:ה)?מינוס", r"(?<![\w])למינוס(?![\w])",
         r"(?:(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו)" + _NOT_RID + r"|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
@@ -3146,7 +3157,8 @@ _MEDICAL_SPEND_987 = (r"(?<![\w])(?:הלכ|הלכה|הולכ|הולכת|יצא|�
                       r"|רופאימ|רופא|ניתוחימ|בדיקות\s+רפואיות|הוצאות\s+רפואיות)(?![\w])"
                       r"|\b(?:went|goes|going|gone|spent|spending)\b[^.!?\n]{0,40}?\b(?:on|to|towards?|into|for)\s+(?:the\s+|my\s+|our\s+|his\s+|her\s+)?"
                       r"(?:medical\s+(?:bills?|expenses|costs|treatments?|care)|medicines?|medications?|meds|treatments?"
-                      r"|doctors?(?:'s?)?\s+bills?|surgery)\b")
+                      r"|doctors?(?:'s?)?\s+bills?|surgery)\b"
+                      r"|\b(?:medical|hospital)\s+(?:bills?|expenses|costs)\b")
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _MEDICAL_SPEND_987
 # «כל הכסף הולך לטיפולים» / «המשכורת הלכה לתרופות» (עם «ל», בלי «על») — גם זו מצוקה, לא «לא זיהיתי»
 _extend(Intent.CANT_PAY,

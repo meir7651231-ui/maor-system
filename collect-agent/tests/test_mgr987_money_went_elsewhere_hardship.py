@@ -85,3 +85,30 @@ def test_tier3_budget_priority_is_plain_cant_pay(text):
 def test_locked_treatment_word_alone_is_not_medical_spend(text):
     d = _d(text)
     assert "sensitive" not in d.tags
+
+
+# QA44 (סט #44): אותה משפחה בניסוחים אחרים — נמדדה 1/8 אחרי התיקון הראשון של 987, ואז הורחב הכלל
+@pytest.mark.parametrize("text", [
+    "הכסף נגמר על הגן והאוכל", "החשבון שלי על אפס עד העשירי", "אחרי החשמל והמים לא נשארה לי אגורה",
+    "every shekel went on fixing my car", "after the medical bills there's nothing left", "my account is overdrawn",
+    "I'm scraping by until payday", "we live paycheck to paycheck", "I can't make ends meet",
+])
+def test_qa44_hardship_variants(text):
+    d = _d(text)
+    assert d.intent is Intent.CANT_PAY and d.stop is Stop.PAUSE and CRISIS_TAG not in d.tags, (d.intent, d.stop)
+
+
+@pytest.mark.parametrize("text", ["כל המשכורת הלכה על הטיפולים של אבא", "after the medical bills there's nothing left"])
+def test_qa44_medical_variants_are_tier2(text):
+    d = _d(text)
+    assert d.intent is Intent.CANT_PAY and "sensitive" in d.tags and "₪" not in (d.reply or "")
+
+
+@pytest.mark.parametrize("text", ["הכסף לא נגמר", "there's nothing left to pay", "my account is not overdrawn",
+                                  "I'm not overdrawn", "every shekel went to you already"])
+def test_qa44_locked_not_hardship(text):
+    assert _d(text).intent is not Intent.CANT_PAY
+
+
+def test_qa44_locked_paid_everything():
+    assert _d("I paid everything, there's nothing left").intent is Intent.PAID_CLAIM
