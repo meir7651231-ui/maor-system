@@ -8275,6 +8275,31 @@ def _pay_means_beyond_balance(t: str, found) -> bool:
     return bool(RX[Intent.HOW_TO_PAY].search(rest))
 
 
+# מנהל 976 · QA42 (D): תנאי שתלוי ב**פעולה של העסק** — מילת תנאי + פועל בגוף שני (עתיד) שהעסק אמור לעשות.
+# לא תנאי: «תשלחו לי קישור / פרטי חשבון» (זו שאלת «איך משלמים», לא עבודה בחשבונית), «אם יהיה לי כסף» (תלוי בלקוח).
+_BIZ_VERB_HE_976 = (r"(?:תתקנו|תתקנ|תתקני|תשלחו|תשלח|תשלחי|תוציאו|תוציא|תנפיקו|תנפיק|תעדכנו|תעדכנ|תחזירו|תחזיר|"
+                    r"תספקו|תספק|תסיימו|תסיימ|תשלימו|תשלימ|תחליפו|תחליפ|תזכו|תזכה|תעבירו|תעביר|תבואו|תגיעו|"
+                    r"תטפלו|תטפל|תסדרו|תסדר|תביאו|תביא|תמציאו|תמציא|תאשרו|תאשר)")
+_BIZ_COND_HE_976 = _c(r"(?<![\w])(?:בתנאי\s+ש|רק\s+אמ\s+|אמ\s+|רק\s+אחרי\s+ש|אחרי\s+ש|לאחר\s+ש|רק\s+כש|ברגע\s+ש|כש)"
+                      r"(?:אתמ\s+|אתה\s+|את\s+)?(?:קודמ\s+)?" + _BIZ_VERB_HE_976 + r"(?![\w])[^.,;!?\n]*")
+_BIZ_COND_EN_976 = _c(r"\b(?:only\s+if|provided(?:\s+that)?|providing(?:\s+that)?|as\s+long\s+as|"
+                      r"on\s+(?:the\s+)?condition(?:\s+that)?|only\s+(?:after|once|when)|if|once|after|as\s+soon\s+as|when)\s+"
+                      r"you(?:\s+guys)?\s+(?:first\s+)?(?:have\s+|'ve\s+)?"
+                      r"(?:send|sent|fix(?:ed)?|correct(?:ed)?|reissue[d]?|issue[d]?|update[d]?|refund(?:ed)?|deliver(?:ed)?|"
+                      r"finish(?:ed)?|complete[d]?|replace[d]?|repair(?:ed)?|credit(?:ed)?|provide[d]?|sort(?:ed)?|confirm(?:ed)?)"
+                      r"\b[^.,;!?\n]*")
+_BIZ_COND_SKIP_976 = _c(r"(?<![\w])(?:(?:ה)?קישור|(?:ה)?פרטימ|(?:ה)?לינק|פרטי\s+(?:ה)?(?:חשבונ|בנק|העברה|תשלומ)|מספר\s+(?:ה)?חשבונ|"
+                        r"(?:ה)?ביט|(?:ה)?פייבוקס)(?![\w])|\b(?:link|bank\s+details|account\s+(?:details|number)|iban|paybox|bit)\b")
+
+
+def _biz_condition_976(t: str) -> str | None:
+    """התנאי כפי שנאמר («בתנאי שתתקנו את החשבונית») כשההבטחה תלויה בפעולה של העסק; אחרת None."""
+    m = _BIZ_COND_HE_976.search(t) or _BIZ_COND_EN_976.search(t)
+    if not m or _BIZ_COND_SKIP_976.search(m.group(0)):
+        return None
+    return _clip(m.group(0).strip(), 80)
+
+
 # מבקר 593: בקשת הנחה / ויתור כתנאי לתשלום
 _DISCOUNT_ASK_593 = (r"(?<![\w])(?:אמ|רק\s+אמ|בתנאי\s+ש)\s*(?:\w+\s+){0,2}?(?:תורידו|תוריד|תורידי|תוותרו|תוותר|תוותרי|תבטלו|תבטל)(?![\w])"
                      r"|(?<![\w])(?:תורידו|תוריד|תורידי)\s+(?:לי\s+)?(?:ל-?\s*\d|\d|את\s+(?:ה)?(?:ריבית|קנס|עמלה|תוספת|הפרש))"
@@ -13596,6 +13621,25 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = (f"{name} מציע/ה לסגור את החוב בסכום נמוך מהיתרה ({ctx.total_text()}): \"{_clip(t)}\". "
                        f"לא אישרתי מועד ולא פשרה — מה עונים?")
             actions[:] = ["להחליט על הצעת הפשרה: לאשר / לסרב / להציע פריסה"]
+
+    # מנהל 976 · QA42 (D) 🟠: הבטחה **מותנית בפעולה של העסק** («אשלם מחר בתנאי שתתקנו את החשבונית», «I'll pay Friday
+    # only if you send a corrected invoice») נרשמה כהבטחה רגילה: «רשמנו שהתשלום צפוי…» + כרטיס «התחייב/ה עד …» בלי
+    # התנאי — ובמועד התזכורות חזרו אף שהעסק לא עשה את חלקו. התנאי = עבודה של בעל העסק ⇒ לא מאשרים מועד; כרטיס עם
+    # התנאי והמועד שנאמר, השהיה עד הכרעה (כמו 593).
+    _cond_976 = (_biz_condition_976(t) if primary == Intent.PROMISE and "conditional_discount" not in tags
+                 and esc != Escalation.URGENT and ctx.state != State.OPTED_OUT else None)
+    if _cond_976:
+        _said_976 = promise_date or requested_date
+        reply = (f"תודה{(' ' + ctx.first_name) if ctx.first_name else ''}! העברנו את הבקשה לבעל העסק, "
+                 f"ונחזור אליכם עם תשובה.{sig}")
+        bump(Escalation.NORMAL, Stop.PAUSE)
+        state = State.AWAITING_OWNER
+        promise_date = requested_date = None
+        pause_until = None
+        tags.append("conditional_promise")
+        summary = (f"{name} מוכן/ה לשלם{(' עד ' + _said_976.strftime('%d/%m/%Y')) if _said_976 else ''} — "
+                   f"אבל רק בתנאי: «{_cond_976}». \"{_clip(t)}\". לא אישרתי מועד — התנאי תלוי בך.")
+        actions.append("הלקוח/ה התנה/תה את התשלום בפעולה שלך — לטפל בתנאי ולעדכן את הלקוח/ה, או לענות שאין שינוי")
 
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
