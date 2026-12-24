@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 803 · 19.12.2026 (לולאה)
+- ship802 אומת (3d61a173, ancestor, 21✓ DONE). commit-מנוע a81c6408 (מנהל 982) סגר 796 + 797 + 798 + 801. פתוחים 795 (4) + 802 (4).
+- תקיפת a81c6408: «you have the wrong address» / «wrong number» / «זה לא המספר שלי» / «this is not Dana, wrong address» ⇒ WRONG_PERSON PERMANENT (תקין); «you sent the bill to the wrong address» ⇒ UNKNOWN (כבר לא PERMANENT); «הכסף אמור להיות אצלכם מחר» / «you should have the money by Friday» ⇒ PROMISE (תקין); «I paid 50 a week for a month» ⇒ PAID_CLAIM; «I work weekly, can I pay?» ⇒ HOW_TO_PAY (לא PLAN_REQUEST); «אשלח את החשבונית ביום שישי» ⇒ לא PROMISE — עמד.
+- **RRRRRRRRRRRRRRRRRRRRR 🔴** — רגרסיה: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM PAUSE (worktree a81c6408^ ⇒ WRONG_PERSON PERMANENT).
+- נבדק ולא נרשם (להעביר למנוע כהערה): «you should have paid by now» / «you should have paid me by now» ⇒ PAID_CLAIM (קיים לפני — הלקוח/ה טוען/ת שהעסק חייב, לא שהוא/היא שילם/ה; גבולי); «הייתי אמור לשלם אתמול» ⇒ UNKNOWN.
+
 # סבב 802 · 19.12.2026 (לולאה)
 - ship801 אומת (a58979a4, ancestor, 21✓ DONE). נסגר 800 (96019e91, מנהל 981). פתוחים 795–798 (4 כ"א) + 801 (3).
 - תקיפת 96019e91: «אשלם מחר כשהטכנאי שלכם יסיים» / «when the parts you ordered for me arrive» / «when the order I placed with you arrives» / «כשההזמנה שעשיתי אצלכם תגיע» / «when the technician you sent finishes» ⇒ conditional_promise (תקין); «כשהחלק שהזמנתי לאוטו יגיע» ⇒ PROMISE 9.11 (תקין).
@@ -7147,6 +7153,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 800 · 19.12.2026 (לולאה):** OOOOOOOOOOOOOOOOOOOOO 🟠 — רגרסיה 979: «כשהחלק שהזמנתי לאוטו יגיע» ⇒ תלוי-בעסק, המועד נמחק.
 - **סבב 801 · 19.12.2026 (לולאה):** PPPPPPPPPPPPPPPPPPPPP 🟠 — «אשלח את החשבונית ואת התשלום ביום שישי» ⇒ UNKNOWN; 799 עמד.
 - **סבב 802 · 19.12.2026 (לולאה):** QQQQQQQQQQQQQQQQQQQQQ 🟠 — «הטכנאי ששכרתי» ⇒ תלוי-בעסק, המועד נמחק; 800 עמד.
+- **סבב 803 · 19.12.2026 (לולאה):** RRRRRRRRRRRRRRRRRRRRR 🔴 — רגרסיה 982: «I'm not Dana, I sent the check to the wrong address» ⇒ PAID_CLAIM; 796–798+801 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
