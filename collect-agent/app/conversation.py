@@ -8412,7 +8412,35 @@ def _settlement_offer_936(t: str, total_agorot: int) -> bool:
 # מבקר 594: בקשה לפנות לצד שלישי (פועל פנייה + מספר טלפון), עם משלם אחר או כינוי גוף שלישי
 _REDIRECT_VERB_594 = (r"(?<![\w])(?:תפנו|תפנה|תפני|פנו|תתקשרו|תתקשר|תתקשרי|התקשרו|תכתבו|תכתוב|תכתבי|כתבו|תשלחו|שלחו|"
                       r"תדברו|דברו|צרו\s+קשר|תיצרו\s+קשר)(?![\w])"
-                      r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b")
+                      r"|\b(?:text|call|contact|email|e-mail|message|reach|ring|phone|whatsapp)\s+(?:him|her|them|my\s+\w+)\b"
+                      # מבקר 596 · SSSSSSSSSSSSS: «send him the link» / «send the invoice to my husband» — send רק עם מושא
+                      # של הודעה (קישור / חשבונית / פרטים), כדי ש«I'll send them the money» לא ייקרא כפנייה לצד שלישי
+                      r"|\bsend\s+(?:him|her|them|my\s+\w+)\s+(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+                      r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement)\b"
+                      r"|\bsend\s+(?:it|(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+                      r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement))\s+to\s+(?:him|her|them|my\s+\w+)\b")
+# מבקר 596 · SSSSSSSSSSSSS: «בעלי ישלם, שלחו לו קישור לתשלום למספר 052…» — הכוונה הראשית היא «איך משלמים» (קישור),
+# ולכן זיהוי הצד השלישי של 594 (רק PROMISE / CALLBACK) לא רץ: יצאה טיוטת קישור **ללקוחה**, בלי כרטיס, והמספר נבלע.
+# בכוונה שאינה הבטחה / חזרה נדרש אות צמוד: פועל-שליחה שהמושא שלו הוא צד שלישי («שלחו לו», «תשלחו לבעלי», «send him
+# the link») — לא «שלחו לי קישור, בעלי ישלם» (המושא הוא הלקוחה עצמה).
+_KIN_OBJ_596 = (r"ל(?:ה)?(?:בעלי|בעל\s+שלי|אשתי|אישה\s+שלי|אבא|אמא|אבי|אמי|אחי|אחותי|בני|בתי|בנ\s+שלי|בת\s+שלי|גיסי|גיסתי|סבא|סבתא"
+                r"|שותפ\w*|רואה\s+ה?חשבונ|רואת\s+ה?חשבונ|מנהל\w*|בוס|בנ\s?זוג\w*|בת\s?זוג\w*|הורימ\s+שלי)")
+_SEND_TO_THIRD_596_RX = _c(
+    r"(?<![\w])(?:תשלחו|שלחו|תשלח|תשלחי|שלח|שלחי|תעבירו|העבירו|תעביר|תעבירי|לשלוח|להעביר)\s+(?:גמ\s+)?"
+    r"(?!(?:לי|לנו|אלי|אליי|אלינו)(?![\w]))(?:(?:את\s+)?ה?(?:קישור|לינק|חשבונית|פירוט|פרטימ|הודעה|תזכורת|דרישה)(?:\s+(?:ל|ה)?תשלומ)?\s+)?"
+    r"(?:לו|לה|להמ|אליו|אליה|אליהמ|" + _KIN_OBJ_596 + r")(?![\w])"
+    r"|\bsend\s+(?:him|her|them|my\s+\w+)\s+(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+    r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement)\b"
+    r"|\b(?:send|forward|text|email)\s+(?:it|(?:the|a|an|that|this)\s+(?:payment\s+|pay\s+)?"
+    r"(?:link|invoice|bill|details|request|message|reminder|text|sms|statement))\s+to\s+(?:him|her|them|my\s+\w+)\b")
+THIRD_PARTY_LINK_TAG_596 = "third_party_link_request"
+
+
+def send_to_third_596(t: str) -> bool:
+    """הטקסט (מנורמל) מבקש לשלוח הודעה / קישור / חשבונית **לצד שלישי** («שלחו לו קישור», «send him the link»)."""
+    return bool(_SEND_TO_THIRD_596_RX.search(t))
+
+
 _THIRD_PARTY_594 = (r"(?<![\w])(?:אליו|אליה|אליהמ|איתו|איתה|לו|לה|ישלמ|ישלמו|יעביר|תעביר|יסדר|תסדר)(?![\w])"
                     r"|(?<![\w])(?:ל|ב|ש|ה)?(?:אבא|אמא|בעלי|אשתי|אחי|אחותי|הבנ|הבת|בני|בתי|השותפ|הרואה\s+חשבונ|רואת\s+החשבונ|המנהל|הבוס"
                     # גבי מנוע (QA 33 · m6): «לרואה החשבון שלי» / «לרואת החשבון» / «גיסי» / «הבעל» …
@@ -13832,7 +13860,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מבקר 594 · QQQQQQQQQQQQQ: «אבא שלי ישלם, תפנו אליו 052-…» / «my husband will pay, text him at …» ⇒ היה promise
     # נקי (בלי תאריך) של הלקוחה: «עד איזה תאריך?» אליה, השהיה 3 ימים, והבקשה לפנות לצד שלישי + המספר נבלעו. פנייה
     # לצד שלישי בענייני חוב = הכרעת בעל העסק ⇒ לא פונים אוטומטית; כרטיס עם המספר, השהיה עד הכרעה.
-    _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) else None
+    # מבקר 596 · SSSSSSSSSSSSS: גם כשהכוונה הראשית היא קישור / העתק / לא-ברור — אם פועל-השליחה מכוון לצד שלישי
+    _send596 = (primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST, Intent.UNKNOWN, Intent.THANKS)
+                and stop != Stop.PERMANENT and send_to_third_596(t))
+    _redir = _third_party_redirect(t) if primary in (Intent.PROMISE, Intent.CALLBACK) or _send596 else None
     # QA סט 32 · c-mixed (Grok 15.12): הלקוח/ה גם מבטיח/ה בעצמו/ה («אשלם מחר, אחרת תתקשרו לבעלי …») — ההבטחה לא נבלעת:
     # מסומנת בכרטיס (עם המועד) לצד המספר של הצד השלישי.
     # QA 33 · r5: «אחותי תשלם» אינה הבטחה של הלקוח/ה — רק פועל בגוף ראשון («אשלם», «I'll pay»)
@@ -13859,6 +13890,14 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         bump(Escalation.NORMAL)
         tags.append("promise_with_third_party")
         actions.append("הלקוח/ה ביקש/ה לפנות גם לצד שלישי (בלי מספר) — לבקש פרטי קשר אם ההבטחה לא תתקיים")
+    elif _send596 and primary in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST):
+        # מבקר 596 (בלי מספר): «בעלי ישלם, שלחו לו את הקישור» — אין לאן לפנות, והטיוטה (קישור / העתק) היא ללקוח/ה עצמו/ה.
+        # הטיוטה נשארת, אבל לא יוצאת לבד, ובעל העסק רואה שהבקשה הייתה לשלוח לצד שלישי.
+        bump(Escalation.NORMAL)
+        tags.append(THIRD_PARTY_LINK_TAG_596)
+        summary = ("👥 הלקוח/ה ביקש/ה לשלוח את זה לצד שלישי (בלי מספר) — לא פניתי לאף אחד; הטיוטה היא ללקוח/ה עצמו/ה. "
+                   + summary)
+        actions.append("הלקוח/ה ביקש/ה לשלוח לצד שלישי בלי מספר — לבקש פרטי קשר, או לשלוח ללקוח/ה כדי שיעביר/תעביר")
 
     # הכרעת Grok 15.12 (QA סט 31b · q31-b-5, ⚖️ חוק התקשורת 30א(ה)): בקשה מסויגת שלא יפנו אליי («I'd rather not be
     # contacted», «מעדיפה שלא תפנו אליי», «לא מעוניינת שתפנו אליי») ⇒ לא הסרה אוטומטית (ניסוח מסויג = הכרעת בעל העסק),
