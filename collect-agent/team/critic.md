@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 809 · 19.12.2026 (לולאה)
+- ship808 אומת (54a8afcc, ancestor, 21✓ DONE). נסגר 807 (bcbf71d4, מנהל 989 — תגית kin_refuses_debt). פתוח 808 (3).
+- תקיפת bcbf71d4: «לא אשלם בכלל» / «I won't pay» / «I won't pay my debts» ⇒ DISPUTE; «I'm her son, I'll pay her debts» ⇒ PROMISE; «I'm her son, I won't pay her debts, they're wrong» / «אני הבן שלה, לא אשלם, הסכום שגוי» ⇒ DISPUTE (מחלוקת אמיתית — תקין) — עמד.
+- **XXXXXXXXXXXXXXXXXXXXX 🔴** — «she has Alzheimer's» / «I'm her son, she has dementia» / «she is in a nursing home» / «היא בבית אבות» ⇒ בלי sensitive (מול עברית דמנציה/אלצהיימר ⇒ sensitive).
+- נבדק ולא נרשם: «I'm Dana's husband, we won't pay this» / «אני הבעל של דנה, אנחנו לא משלמים את זה» ⇒ kin_refuses_debt (ה«אנחנו» כולל את החייבת — גבולי, אולי DISPUTE); «אמא שלי לא תשלם» ⇒ UNKNOWN NONE מול «my mother won't pay you» ⇒ DISPUTE.
+
 # סבב 808 · 19.12.2026 (לולאה)
 - ship807 אומת (e08fb92a, ancestor, 21✓ DONE). נסגר 806 (749f2da1, מנהל 987); חדש גם a461d768 (מנהל 988, QA44 K3 kin_payer). פתוח 807 (4).
 - תקיפת 749f2da1: «the money went to you already» / «כל הכסף הלך אליכם» ⇒ PAID_CLAIM; «the money went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «the money went to my lawyer» ⇒ LEGAL — עמד.
@@ -7189,6 +7195,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 806 · 19.12.2026 (לולאה):** UUUUUUUUUUUUUUUUUUUUU 🟠 — «כל הכסף הלך על תרופות» ⇒ UNKNOWN; 804+795 עמדו.
 - **סבב 807 · 19.12.2026 (לולאה):** VVVVVVVVVVVVVVVVVVVVV 🟠 — «I'm her son, I won't pay her debts» ⇒ DISPUTE; 805 עמד.
 - **סבב 808 · 19.12.2026 (לולאה):** WWWWWWWWWWWWWWWWWWWWW 🟠 — «אין לי כסף החודש אבל אשלם מחר» ⇒ ההבטחה אבדה (+ רגרסיה 987); 806 עמד.
+- **סבב 809 · 19.12.2026 (לולאה):** XXXXXXXXXXXXXXXXXXXXX 🔴 — «she has Alzheimer's» ⇒ בלי sensitive; 807 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
