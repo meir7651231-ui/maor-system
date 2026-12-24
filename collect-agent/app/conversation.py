@@ -10668,7 +10668,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
         d = _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
         d = _plain_refusal_ellipsis_try_973(text, ctx, llm, drafter, d)   # מנהל 973 (שארית 972 ג)
-        return _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
+        d = _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
+        return _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -11332,7 +11333,7 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
     dropped = raw_protective - set(d.all_intents)
     if dropped and t:
         # שורש משותף לרגרסיות (critic 80/88/91): עידון הוריד כוונה מגינה ולא בא דבר במקומה ⇒ לפחות השהיה + כרטיס
-        names = ", ".join(sorted(i.value for i in dropped))
+        names = ", ".join(FLOOR_INTENT_HE[i] for i in _FLOOR_INTENTS if i in dropped)
         # critic סבב 93 🟡: לקוח שרוצה לשלם (קישור/הבטחה) ושנפל אצלו רק אזכור עו"ד/מחלוקת ⇒ כרטיס בלי השהיה.
         # הסרה/מספר שגוי/קטין/מצוקה שנפלו ⇒ תמיד השהיה.
         payer_only = d.intent in (Intent.HOW_TO_PAY, Intent.PROMISE) and dropped <= {Intent.LEGAL, Intent.DISPUTE}
@@ -11350,9 +11351,9 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות ≠ ייצוג, המענה מותר
             # כטיוטה; הצ׳יפ «⚖️ הזכיר/ה עו״ד» כדי שבעל העסק ישקול לפני האישור
             tags=d.tags + ("protective_floor",) + ((LAWYER_MENTIONED_TAG,) if Intent.LEGAL in dropped else ()),
-            # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן ל-dispute» שסותרת אותו
+            # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן למחלוקת» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
-                                             (f"לבדוק: בהודעה יש סימן ל-{names} שהמנוע לא אישר — להחליט אם לעצור",)))
+                                             (f"לבדוק: בהודעה יש סימן ל{names} שהמנוע לא אישר — להחליט אם לעצור",)))
     if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)
                                       or _HE_RECUR_CLAUSE_798.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
@@ -12024,6 +12025,75 @@ def _identity_denial_clause_984(text: str, ctx: Context) -> bool:
         if respond(clause, ctx).intent is Intent.WRONG_PERSON:
             return True
     return False
+
+
+# מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —
+# «I'm not Dana, I'm her son, I sent the check to the wrong address», «I'm not Dana, I'm her husband, I'll pay tomorrow»,
+# «I am not Dana but I'm paying for her», «אני לא דנה, אני הבעל שלה ושלחתי את הצ'ק לכתובת הלא נכונה» — נקרא «מספר שגוי» +
+# הסרה לצמיתות: החוב נמחק מול מי שמשלם/ת אותו. אדם זר לא משלם חוב של מישהו שהוא לא מכיר; מי שכותב «שילמתי / אשלם /
+# משלם בשבילה» קשור לחוב ⇒ ההמשך קובע (טענת תשלום / הבטחה), עם רצפת «קרוב/ה עונה» (762): השהיה, כרטיס, בלי תשובה
+# אוטומטית ובלי הסרה. נשאר «מספר שגוי»: הכחשה לבדה (803), הכחשה + «אני הבת שלה — מה החוב?» (421: בלי תשלום),
+# «…, stop texting me», «…, I don't know her», עו״ד («I'm her lawyer»).
+_PAYS_FOR_986_RX = re.compile(
+    r"\b(?:i'?m|i\s+am|i'?ll\s+be|i\s+will\s+be|we'?re|we\s+are)\s+(?:the\s+one\s+)?paying\s+(?:it\s+|this\s+)?"
+    r"(?:for|on\s+behalf\s+of)\s+(?:her|him|them)\b"
+    r"|(?<![\w])אני\s+(?:משלמ\w*|אשלמ)\s+(?:את\s+זה\s+)?(?:בשבילה|בשבילו|במקומה|במקומו|עבורה|עבורו)(?![\w])")
+_DENIAL_LEFTOVER_986_RX = re.compile(r"(?:(?:אני|זו|זה|זאת|פה|כאנ|לא|this|it|i|no|sorry|hi|hello|היי|שלומ)[\s,.!-]*)*")
+KIN_PAYER_TAG_986 = "kin_payer"
+
+
+def _kin_payer_gate_986(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.WRONG_PERSON or d.stop is not Stop.PERMANENT or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or d.secondary and Intent.OPT_OUT in d.secondary \
+            or "wrong_number_opt_out" in d.tags or "legal" in d.tags:
+        return d
+    parts = (ctx.customer_name or "").split()
+    first = parts[0] if parts else ""
+    if len(first) < 2:
+        return d
+    he = re.compile(_ID_DENY_HE_984 + re.escape(normalize(first)) + r"(?![\w])")
+    lat_rx = _latin_name_rx(first) or (r"(?i)(?<![a-z])" + re.escape(first) + r"(?![a-z])"
+                                       if re.fullmatch(r"[A-Za-z]{2,}", first) else None)
+    lat = re.compile(r"(?i)" + _ID_DENY_EN_984 + lat_rx.replace("(?i)", "") + r"(?!['’`]s\b)") if lat_rx else None
+    kept, denied = [], False
+    for clause in _ID_CLAUSE_SPLIT_984_RX.split(text or ""):
+        clause = clause.strip(" -־")
+        nc = normalize(clause)
+        if not nc:
+            continue
+        m = he.search(nc) or (lat.search(nc) if lat is not None else None)
+        if not m:
+            kept.append(clause)
+            continue
+        denied = True
+        left = (nc[:m.start()] + " " + nc[m.end():]).strip(" ,.;:!?-־")
+        if left and not _DENIAL_LEFTOVER_986_RX.fullmatch(left):
+            kept.append(left)
+    rest = ", ".join(kept)
+    if not denied or not rest:
+        return d
+    nrest = normalize(rest)
+    pays_for = bool(_PAYS_FOR_986_RX.search(nrest))
+    base = respond(rest, ctx)
+    if base.intent is Intent.WRONG_PERSON or base.stop is Stop.PERMANENT or CRISIS_TAG in base.tags \
+            or Intent.OPT_OUT in base.secondary or Intent.LEGAL in (base.intent, *base.secondary):
+        return d
+    if not (pays_for or _s(_KIN_SELF_762, nrest)):
+        return d   # בלי קשר מוצהר לחייב/ת — «I'm not Dana, I sent the check to the wrong address» נשאר «מספר שגוי» (803)
+    if not (pays_for or base.intent in (Intent.PAID_CLAIM, Intent.PROMISE) or PAID_WRONG_ACCOUNT_TAG in base.tags):
+        return d   # בלי תשלום של הכותב/ת — «אני הבת שלה — מה החוב?» נשאר «מספר שגוי» (421)
+    who = ctx.customer_name or "הלקוח/ה"
+    kin = "kin_answering" in base.tags
+    return replace(
+        base, stop=base.stop if base.stop is not Stop.NONE else Stop.PAUSE, reply=None, auto_send=False,
+        next_state=State.AWAITING_OWNER, escalate=max(base.escalate, Escalation.NORMAL, key=_esc_rank),
+        tags=tuple(dict.fromkeys(base.tags + ("kin_answering", KIN_PAYER_TAG_986))),
+        owner_summary=(("" if kin else f"👪 ענה/תה במספר של {who} מי שכתב/ה שאינו/ה הלקוח/ה, אבל משלם/ת בשבילו/ה. "
+                        "התזכורות הושהו ולא נשלחה תשובה (בלי פרטי חוב לצד שלישי). ")
+                       + (base.owner_summary or "")
+                       + " ℹ️ הכותב/ת הכחיש/ה שהוא/היא הלקוח/ה בשמו/ה — לא הוסר/ה, כי כתב/ה שהוא/היא משלם/ת את החוב."),
+        owner_actions=base.owner_actions + (() if kin else (
+            "לברר מול הלקוח/ה עצמו/ה מי משלם/ת ומה מספר הקשר הנכון — לא למסור פרטי חוב לצד שלישי",)))
 
 
 # QA42 (F, מבקר 794): «התשלום כבר אצלכם בחשבון» ⇒ טענת תשלום (975) אבל גם PROMISE משני — «אצלכם בחשבון» לבדו נקרא
@@ -13106,6 +13176,9 @@ def _strip_resend_doc_878(t: str) -> str:
 
 
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
+# גבי עיצוב 24.12 (QA43-עיצוב): שורת «לבדוק: בהודעה יש סימן ל-…» מוצגת לבעל העסק ⇒ בעברית, לא שם ה-intent הפנימי.
+FLOOR_INTENT_HE = {Intent.OPT_OUT: "בקשת הסרה", Intent.DISPUTE: "מחלוקת", Intent.LEGAL: "עו״ד / משפטי",
+                   Intent.DISTRESS: "מצוקה", Intent.MINOR: "קטין/ה", Intent.WRONG_PERSON: "מספר שגוי"}
 
 
 def _esc_rank(e: Escalation) -> int:
