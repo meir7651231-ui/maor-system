@@ -1005,6 +1005,30 @@ _INSOLVENCY_TAG = (r"\binsolvency\b|\bbankrupt(?:cy)?\b|\breceivership\b|\bliqui
 _RESERVIST_NOW = r"מילואים|צו 8|צו שמונה"
 
 
+# מבקר 773 + מנהל 978 (שארית 977 ד): «send» = הבטחת תשלום רק כשהמושא אינו מסמך / פריט לא-כספי. הבדיקה באה מיד אחרי
+# «send\b» בכל תבניות ההבטחה («I'll / we'll / he'll / my accountant will / will send»), לא רק ב-«I'll send».
+#   (א) מסמך / פריט: «send (you) the invoice / the documents / a complaint / a legal letter / the goods»
+#       («send the invoice payment / amount» ⇒ כסף, נשאר הבטחה).
+#   (ב) החזרה: «send it / them / the goods back» («send the money back» נשאר).
+#   (ג) העברה לצד שלישי: «send it (over) to my accountant / our finance department / head office».
+_SEND_NOT_MONEY_978 = (
+    r"(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
+    r"|all\s+the|some|copies\s+of\s+the|a\s+copy\s+of\s+the)\s+)?(?:(?:signed|scanned|filled|completed|original|formal|written|legal"
+    r"|official|corrected|new|(?:lawyer|attorney|solicitor)['’]?s?)\s+)?"
+    r"(?:letters?|documents?|docs?|forms?|papers?|paperwork|contracts?|agreements?|applications?|files?|photos?|pictures?|images?"
+    r"|screenshots?|scans?|copy|copies|details|info|information|emails?|messages?|address|id|certificates?|reports?|packages?"
+    r"|parcels?|box(?:es)?|keys?|samples?|gifts?|cards?\s+for|thank[\s-]+you|feedback|review|reply|response|questions?"
+    r"|(?:invoices?|bills?|statements?)(?!\s+(?:payment|amount|total|balance|sum)\b)|answers?|complaints?|goods|merchandise"
+    r"|items?|products?|equipment)\b)"
+    r"(?!\s+(?:it|this|that|them|these|those|everything|all\s+of\s+(?:it|them)"
+    r"|(?:the|my|our|your)\s+(?!(?:money|payment|funds|cash|check|cheque|transfer|deposit|balance|amount|rest|wire)\b)\w+)"
+    r"\s+(?:right\s+|straight\s+)?back\b)"
+    r"(?!\s+(?:it|this|that|them|these|those|everything)\s+(?:(?:on|over|along|off)\s+)?to\s+(?:(?:my|our|the)\s+)?"
+    r"(?:accountant|book-?keeper|cpa|boss|manager|supervisor|director|cfo|ceo|owner|partner|husband|wife|dad|father|mom|mother"
+    r"|accounting|accounts|finance|bookkeeping|head\s+office|main\s+office|office|headquarters|hq|management|secretary"
+    r"|insurance|lawyer|attorney|solicitor)\b)")
+
+
 def _rx(*parts: str) -> re.Pattern[str]:
     return _c("|".join(_guard(p) for p in parts))
 
@@ -1918,8 +1942,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:" + _FUT_DELIVERY_HE_965 + r")" + _FUT_DELIVERY_TIME_HE_965,
         # מנהל 251 (qa8): «Sending it today», «he'll drop by with the cash tomorrow», «can we push it a few days?»
         r"\b(?:sending|transferring|wiring|paying)\s+(?:it|you|the\s+(?:money|payment|rest))?\s*(?:today|tonight|tomorrow|(?:right\s+)?now|this\s+week|on\s+\w+day)\b",
-        r"\b(?:he|she|they|we)(?:'ll|\s+will)\s+(?:pay|transfer|send|bring|drop\s+(?:by|off)|wire|settle)\b",
-        r"\b(?:husband|wife|partner|son|daughter|dad|father|mom|mother|brother|sister|accountant|boss)\s+(?:will|'ll|is\s+going\s+to)\s+(?:pay|transfer|send|wire|settle|bring)\b",
+        r"\b(?:he|she|they|we)(?:'ll|\s+will)\s+(?:pay|transfer|bring|drop\s+(?:by|off)|wire|settle)\b",
+        r"\b(?:he|she|they|we)(?:'ll|\s+will)\s+send\b" + _SEND_NOT_MONEY_978,
+        r"\b(?:husband|wife|partner|son|daughter|dad|father|mom|mother|brother|sister|accountant|boss)\s+(?:will|'ll|is\s+going\s+to)\s+(?:pay|transfer|wire|settle|bring|send\b" + _SEND_NOT_MONEY_978 + r")\b",
         r"\b(?:push|postpone|delay|move)\s+(?:it|the\s+(?:payment|date|deadline))\s+(?:by\s+|to\s+|a\s+few|a\s+couple|a\s+week|until|till|back)",
         r"\bcan'?t\s+make\s+it\s+(?:on|by)\s+\w+day\b",
         # מנהל 248 (qa2 xq2-48): «רק צריך עוד שבוע» — בקשת זמן בלי מילה «זמן»
@@ -1930,15 +1955,11 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:pay|transfer|settle|wire)\b",
         # מבקר 773: «I'll send the letter / documents by mail» — שליחת מסמך אינה תשלום. «send» = הבטחה רק כשהמושא אינו
         # מסמך / פריט לא-כספי («I'll send the payment / a check / it / you the money» ⇒ נשאר)
-        r"\bi(?:'ll| will| am going to|'m going to)\s+send\b(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
-        r"|all\s+the|some|copies\s+of\s+the|a\s+copy\s+of\s+the)\s+)?(?:signed\s+|scanned\s+|filled\s+|completed\s+|original\s+)?"
-        r"(?:letters?|documents?|docs?|forms?|papers?|paperwork|contracts?|agreements?|applications?|files?|photos?|pictures?|images?"
-        r"|screenshots?|scans?|copy|copies|details|info|information|emails?|messages?|address|id|certificates?|reports?|packages?"
-        r"|parcels?|box(?:es)?|keys?|samples?|gifts?|cards?\s+for|thank[\s-]+you|feedback|review|reply|response|questions?)\b)",
+        r"\bi(?:'ll| will| am going to|'m going to)\s+send\b" + _SEND_NOT_MONEY_978,
         # מנהל 269 (qa15 q15-20 🔴): «I'll stop by the studio on the 20th and pay in cash. thanks!» ⇒ היה «תודה», בלי מועד
         r"\b(?:i|we)(?:'ll|\s+will|\s+am\s+going\s+to|'m\s+going\s+to)\s+(?:stop|come|drop|swing|pop)\s+(?:by|in|over)\b[^.!?]{0,50}?\b(?:pay|bring\s+(?:the\s+)?(?:cash|money|payment|check|cheque)|settle)\b",
         # מנהל 249 (qa7 x7-28/46): «will transfer… by end of month», «I'll take care of it this week»
-        r"(?:^|[.,!]\s*)(?:we\s+)?will\s+(?:transfer|send|wire|settle)\b", r"\b(?:i|we)(?:'ll|\s+will)\s+(?:take\s+care\s+of|handle|sort\s+out)\s+(?:it|this|that)\b", r"\b(?:i|we)(?:'ll|\s+will)\s+sort\s+(?:it|this|that)\s+out\b",
+        r"(?:^|[.,!]\s*)(?:we\s+)?will\s+(?:transfer|wire|settle|send\b" + _SEND_NOT_MONEY_978 + r")\b", r"\b(?:i|we)(?:'ll|\s+will)\s+(?:take\s+care\s+of|handle|sort\s+out)\s+(?:it|this|that)\b", r"\b(?:i|we)(?:'ll|\s+will)\s+sort\s+(?:it|this|that)\s+out\b",
         r"\b(?:paying|pay|will\s+pay)\s+(?:it\s+|you\s+)?(?:on\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b", r"\bmoney is coming\b|\bpayment is coming\b",
         # מנהל 254 (רצפי רגרסיה): «I haven't transferred it yet, will do Thursday» ⇒ «לא ברור» (אין פועל תשלום ליד המועד)
         r"\b(?:i(?:'ll|\s+will)|will)\s+do\s+(?:it\s+|that\s+|so\s+)?(?:today|tonight|tomorrow|this\s+week|next\s+week|(?:on\s+|by\s+)?(?:sun|mon|tues|wednes|thurs|fri|satur)day)\b",
