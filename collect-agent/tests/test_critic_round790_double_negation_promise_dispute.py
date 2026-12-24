@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEEEEE: «אין סיכוי שלא אשלם מחר» ⇒ DISPUTE")
 @pytest.mark.parametrize(("text", "date"), DOUBLE)
 def test_double_negation_is_promise(text, date):
     d = _d(text)

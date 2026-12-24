@@ -83,8 +83,8 @@ def test_explicit_dates_still_win(text, date):
     "שילמתי בסוף השבוע", "שילמתי בסוף השבוע שעבר", "I paid at the end of last week", "אין לי כסף עד סוף השבוע",
     "לא אשלם עד סוף השבוע", "I won't be able to pay by the end of the week", "עד סוף השבוע", "by the end of the week",
     "אל תפנו אליי עד סוף השבוע", "I'll pay by the end of the week after next", "i'll pay this week", "אשלם השבוע",
-    # מנוע 712 — ננעל במכוון, לא שונה: «סוף השבוע» בעברית נשאר בלי מועד
-    "אשלם בסוף השבוע", "אשלם עד סוף השבוע", "תקבלו עד סוף השבוע", "אשלם אחרי סוף השבוע",
+    # «אשלם בסוף השבוע» / «עד סוף השבוע» / «תקבלו…» / «אחרי סוף השבוע» — הוצאו מכאן (מבקר 788): עכשיו יש מועד,
+    # ראו tests/test_engine_788_790.py
 ])
 def test_not_a_dated_promise(text):
     assert _d(text).promise_date is None

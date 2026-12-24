@@ -1924,7 +1924,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\bcan'?t\s+make\s+it\s+(?:on|by)\s+\w+day\b",
         # מנהל 248 (qa2 xq2-48): «רק צריך עוד שבוע» — בקשת זמן בלי מילה «זמן»
         r"(?:צריך|צריכה|צריכים|נצטרך|אצטרך) (?:רק )?עוד (?:יום|יומיים|כמה ימים|שבוע|שבועיים|חודש|קצת)(?![\w])",
-        r"\bi(?:'ll| will| am going to|'m going to)\s+(?:pay|transfer|settle|wire)\b",
+        # גבי מנוע (עם מבקר 790): גם תואר-ודאות בין העזר לפועל — «I'll definitely / surely / certainly pay tomorrow» היה
+        # UNKNOWN (רק «…pay Friday» נתפס דרך היום). «probably» — לא כאן (הסתייגות).
+        r"\bi(?:'ll| will| am going to|'m going to)\s+(?:(?:definitely|surely|certainly|absolutely|really|for\s+sure)\s+)?"
+        r"(?:pay|transfer|settle|wire)\b",
         # מבקר 773: «I'll send the letter / documents by mail» — שליחת מסמך אינה תשלום. «send» = הבטחה רק כשהמושא אינו
         # מסמך / פריט לא-כספי («I'll send the payment / a check / it / you the money» ⇒ נשאר)
         r"\bi(?:'ll| will| am going to|'m going to)\s+send\b(?!\s+(?:(?:you|u|over|back|in|out)\s+)?(?:(?:the|a|an|my|our|your|this|that|those|these"
@@ -7077,13 +7080,19 @@ _SHABBAT_712 = _c(r"(?<![\w])(?:ב|עד\s+)?(?:מוצאי\s+שבת|מוצ\"?ש|�
                   r"|\b(?:this|the|over\s+the|on\s+the|by\s+the)\s+weekend\b|\bon\s+shabbat\b|\bsaturday\s+night\b"
                   # מנהל 967 (שארית 965 ג): «by the end of the week» ⇒ היה הבטחה בלי מועד («עד איזה תאריך?» אחרי שהלקוח
                   # כבר נקב מועד). עכשיו: השבת הקרובה, כמו «by the weekend». «end of next week» נפתר קודם (466) ולא מגיע
-                  # לכאן. בעברית «אשלם בסוף השבוע» נשאר בלי מועד — ננעל במכוון במנוע 712 (test_712_end_of_week_stays_without_date).
+                  # לכאן.
                   r"|\b(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)|\b(?:by|at|before|until|till)\s+end\s+of\s+week\b|\bby\s+eow\b"
                   # מנהל 969 (מבקר 788, החלק האנגלי): «I'll pay end of week» / «I'll pay EOW» (בלי the / by) ⇒ היה בלי מועד.
-                  r"|\bend\s+of\s+week\b(?!\s+after)|\beow\b")
+                  r"|\bend\s+of\s+week\b(?!\s+after)|\beow\b"
+                  # גבי מנוע (מבקר 788 · CCCCCCCCCCCCCCCCCCCCC): «אשלם עד / בסוף השבוע (הזה)» ⇒ היה בלי מועד (הנעילה של 712
+                  # הייתה זהירות של המנוע, לא פסיקה) ⇒ השבת הקרובה, כמו האנגלית ו«בסופ״ש» — תזכורת לא לפני המועד שנקב.
+                  # «סוף השבוע הבא» נפתר קודם (466), «שעבר / הקודם» = עבר.
+                  r"|(?<![\w])(?:ב|עד\s+|לקראת\s+)סופ\s+ה?שבוע(?:\s+(?:הזה|הנוכחי))?(?![\w])(?!\s+(?:ה)?(?:הבא|שעבר|הקודמ|שאחרי))")
 _AFTER_SHABBAT_712 = _c(r"(?<![\w])(?:אחרי|לאחר|אחרי\s+ה)\s*שבת(?![\w])|\bafter\s+(?:the\s+)?(?:shabbat|shabbos|sabbath|the\s+weekend)\b"
                         # מנהל 967: «after the end of the week» ⇒ יום ראשון, כמו «after the weekend»
-                        r"|\bafter\s+(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)")
+                        r"|\bafter\s+(?:the\s+)?end\s+of\s+(?:the|this)\s+week\b(?!\s+after)"
+                        # מבקר 788: «אחרי סוף השבוע» ⇒ יום ראשון, כמו «after the end of the week»
+                        r"|(?<![\w])(?:אחרי|לאחר)\s+סופ\s+ה?שבוע(?:\s+(?:הזה|הנוכחי))?(?![\w])(?!\s+(?:ה)?(?:הבא|שעבר|הקודמ))")
 
 
 def _shabbat_date_712(t: str, today: date) -> date | None:
@@ -10114,6 +10123,43 @@ _CLAUSE_END_970 = re.compile(r"[,;!?\n]|\.(?=\s|$)|\s(?:אבל|אלא|but|howeve
 _LETTER_970 = re.compile(r"[A-Za-zא-ת]")
 
 
+# גבי מנוע (מבקר 790 · EEEEEEEEEEEEEEEEEEEEE 🟠): שלילה כפולה = הבטחה — «אין סיכוי / אין מצב שלא אשלם מחר», «לא יכול להיות
+# שלא אשלם ביום שישי», «there's no way I won't pay tomorrow», «no chance I won't pay Friday» ⇒ היו 🔴 מחלוקת בלי תאריך
+# (המסגרת «אין סיכוי ש…» של 970 = סירוב). עכשיו: כשהמשפט כולו הוא «אין סיכוי ש**לא** + פועל תשלום בעתיד», וההמשך בלי
+# שלילה / ספק / תנאי / שאלה — נקרא כ«בטוח ש…» (אותו מועד, אותה השהיה). «אין סיכוי שאשלם» (789, שלילה אחת) — ללא שינוי.
+_DOUBLE_NEG_HE_790 = re.compile(_either_FINALS_970(
+    r"^\s*(?:(?:אבל|ו?תאמינו\s+לי|תשמעו)\s*,?\s+)?(?:אין\s+(?:שום\s+|בכלל\s+)?(?:סיכוי|מצב|דרך|אפשרות)(?:\s+בעולם)?"
+    r"|לא\s+(?:יכול|יכולה|ייתכן|יתכן)(?:\s+להיות)?)\s+ש(?:אני\s+|אנחנו\s+)?לא\s+"
+    r"(?=(?:אשלם|נשלם|אעביר|נעביר|אסדיר|נסדיר|אפקיד|נפקיד|תקבלו|תקבל|תקבלי)(?![א-ת]))"))
+_DOUBLE_NEG_EN_790 = re.compile(
+    r"^\s*(?:(?:but|honestly|trust\s+me)\s*,?\s+)?(?:there(?:['’]s|\s+is)\s+)?(?:absolutely\s+)?no\s+(?:way|chance)\s+(?:that\s+)?"
+    r"(?:i|we)\s+(?:won['’]?t|will\s+not|wo\s*n['’]?t)\s+(?=(?:pay|transfer|wire|send|settle|deposit)\b)", re.I)
+_DOUBLE_NEG_BLOCK_790 = re.compile(_either_FINALS_970(
+    r"(?<![א-ת])(?:לא|אין|בלי|אולי|אם|ספק|ייתכן|יתכן|כנראה|תלוי|אנסה|ננסה|מקווה|מקווים)(?![א-ת])"
+    r"|\b(?:not|no|never|maybe|perhaps|possibly|probably|if|unless|might|may|hopefully|depends|try)\b|n['’]t\b|[?]"), re.I)
+
+
+def _double_negation_promise_790(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None) -> Decision | None:
+    t = text or ""
+    m, lead = None, ""
+    for rx, c in ((_DOUBLE_NEG_HE_790, "בטוח ש"), (_DOUBLE_NEG_EN_790, "I'll definitely ")):
+        m = rx.match(t)
+        if m:
+            lead = c
+            break
+    if m is None:
+        return None
+    rest = t[m.end():].strip()
+    if not rest or _DOUBLE_NEG_BLOCK_790.search(rest):
+        return None
+    canon = lead + rest
+    d = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
+    if d.intent is not Intent.PROMISE or d.secondary:
+        return None
+    return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(canon), _clip(text)) or d.owner_summary)
+
+
 def _refusal_frame_try_970(text: str, ctx: Context, llm: LLMClassifier | None,
                            drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.PROMISE:
@@ -10270,6 +10316,9 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
                                  if len((x or "").strip()) >= 2))
     _tok = _DEBTOR_NAMES_732.set(_names)   # מבקר 732
     try:
+        d790 = _double_negation_promise_790(text, ctx, llm, drafter)   # גבי מנוע (מבקר 790)
+        if d790 is not None:
+            return d790
         d968 = _agreed_would_try_968(text, ctx, llm, drafter)   # מנהל 968 (מבקר 787)
         if d968 is not None:
             return d968
