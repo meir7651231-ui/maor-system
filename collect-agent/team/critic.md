@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 789 · 19.12.2026 (לולאה)
+- ship788 אומת (ac5c9c99, ancestor, 21✓ DONE). נסגר 787 (c74cf1ef, מנהל 968). פתוח 788 (4 xfail): «אשלם עד סוף השבוע» ⇒ בלי תאריך.
+- תקיפת c74cf1ef: «we agreed I'd pay next week» ⇒ 19.11; «we never agreed I'd pay» / «I never agreed I'd pay next week» ⇒ UNKNOWN (לא PROMISE) — עמד. שארית: «we agreed I'd pay 800 next week» / «you said I'd pay next week» ⇒ UNKNOWN.
+- **DDDDDDDDDDDDDDDDDDDDD 🔴** — «אין סיכוי/אין מצב שאשלם מחר / ביום שישי / השבוע», «אין סיכוי שאשלם», «there's no chance I'll pay tomorrow» ⇒ PROMISE + pause_until.
+- נבדק ולא נרשם: «לא אוכל לשלם עד יום שישי» / «אני לא יכולה לשלם עד סוף השבוע» ⇒ PROMISE (קריאה סבירה: «לא לפני X» = ישלם ב-X); «לא אוכל לשלם עד סוף החודש» ⇒ promise_over_limit (תקין).
+
 # סבב 788 · 19.12.2026 (לולאה)
 - ship787 אומת (6c646df9, ancestor, 21✓ DONE). נכנס f8e36334 (מנהל 967): «הסכמנו/סיכמנו שאשלם ב-15» ⇒ 15.11 (החלק העברי של 787 נסגר). 787 באנגלית עדיין פתוח (4 xfail): «we agreed I'd pay next week» ⇒ UNKNOWN.
 - בקרות-שלילה ל-787 (היום): «we never agreed I'd pay» / «we didn't agree I'd pay 1200» / «I never agreed I'd pay next week» ⇒ UNKNOWN (לא PROMISE) — לוודא אחרי התיקון.
@@ -7048,6 +7054,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 786 · 19.12.2026 (לולאה):** AAAAAAAAAAAAAAAAAAAAA 🟠 — «it's settled, you should have it already» ⇒ UNKNOWN; 965 עמד; 785 פתוח.
 - **סבב 787 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBBB 🟠 — «we agreed I'd pay next week» ⇒ UNKNOWN; 785–786 עמדו.
 - **סבב 788 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCCC 🟠 — «אשלם עד סוף השבוע» ⇒ בלי תאריך; 787 עברית נסגר, אנגלית פתוח.
+- **סבב 789 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDDD 🔴 — «אין סיכוי שאשלם מחר» ⇒ PROMISE+השהיה; 787 עמד; 788 פתוח.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
