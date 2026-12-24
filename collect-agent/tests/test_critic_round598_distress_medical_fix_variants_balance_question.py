@@ -8,6 +8,12 @@
 בלי השהיה, טיוטת קישור-תשלום, תקציר «שאל/ה איך משלמים — נשלח קישור תשלום».
 הצעה: משפט לא-מסווג לצד שאלת-יתרה לא יוריד את הכרטיס (במקום להרחיב רשימות).
 בקרה: «בעלי מכה אותי. כמה…» ⇒ distress; «אני בטיפולי כימותרפיה. כמה…» ⇒ cant_pay דחוף.
+
+נסגר (גבי backend 24.12, הוראת Grok) — לפי הצעת המבקר, בלי להרחיב רשימות: מנהל 815 כבר פתח כרטיס, אבל הכוונה נשארה
+«שאל/ה איך משלמים — נשלח קישור תשלום». עכשיו **היגד** שלבדו «לא ברור» + כרטיס מכריע את הכוונה גם לצד שאלת תשלום:
+intent=unknown, שאלת התשלום כוונה משנית, התקציר מצטט את המשפט, והטיוטה (קישור) נשארת לאישור בעל העסק — בכל פיסוק.
+שאלה שלא זוהתה («עד מתי אפשר?») נשארת שאלת תשלום + כרטיס; שאלה שנשאלה פעמיים («כמה אני חייבת, כמה אני חייבת»)
+כבר לא פותחת כרטיס על «אני חייבת».
 """
 import pytest
 
@@ -26,14 +32,12 @@ HARD = ["אני סובלת מאלימות.", "ברחתי מהבית עם היל�
         "קיבלנו צו הריסה לבית."]
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUU: מצוקה/מחלה מחוץ לרשימה + שאלת-יתרה ⇒ how_to_pay נקי")
 @pytest.mark.parametrize("t", HARD)
 def test_hardship_with_balance_question_not_clean_pay(t):
     d = _d(t + Q)
     assert d.intent != Intent.HOW_TO_PAY and d.escalate != Escalation.NONE, (d.intent, d.escalate)
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUU: מקצה לקצה — needs_owner=0, קישור תשלום")
 def test_inbound_leukemia_balance_reaches_owner(svc):
     svc.sync()
     out = svc.inbound("sms", "050-1234567", "יש לי לוקמיה." + Q)
@@ -42,7 +46,7 @@ def test_inbound_leukemia_balance_reaches_owner(svc):
 
 
 def test_high_risk_pregnancy_closed_by_756():
-    """«אני בהריון בסיכון גבוה» נסגר במבקר 756 (גבי מנוע 22.12) — שאר הרשימה נשאר פתוח (xfail)."""
+    """«אני בהריון בסיכון גבוה» נסגר במבקר 756 (גבי מנוע 22.12); שאר הרשימה נסגר ב-24.12 (ראו למעלה)."""
     d = _d("אני בהריון בסיכון גבוה." + Q)
     assert d.intent != Intent.HOW_TO_PAY and d.escalate != Escalation.NONE
 
@@ -52,3 +56,47 @@ def test_controls():
     d = _d("אני בטיפולי כימותרפיה." + Q)
     assert d.intent == Intent.CANT_PAY and d.escalate == Escalation.URGENT
     assert _d("יש לי לוקמיה").escalate != Escalation.NONE
+
+
+@pytest.mark.parametrize("t", HARD)
+@pytest.mark.parametrize("sep", [" ", ", ", "; ", " — ", "\n"])
+def test_statement_decides_intent_whatever_the_punctuation(t, sep):
+    d = _d(t.rstrip(".") + sep + "כמה אני חייבת?")
+    assert d.intent != Intent.HOW_TO_PAY and d.escalate != Escalation.NONE and not d.auto_send, (d.intent, d.tags)
+
+
+@pytest.mark.parametrize("t", ["יש לי לוקמיה.", "ברחתי מהבית עם הילדים."])
+def test_unread_statement_card_quotes_it_and_keeps_the_draft_for_approval(t):
+    d = _d(t + Q)
+    assert d.intent == Intent.UNKNOWN and d.secondary == (Intent.HOW_TO_PAY,) and "unread_sentence" in d.tags
+    assert t.rstrip(".") in d.owner_summary and "לא זיהיתי" in d.owner_summary
+    assert "נשלח קישור תשלום" not in d.owner_summary.split("ההודעה:")[0]
+    assert d.reply and not d.auto_send and d.escalate == Escalation.NORMAL
+
+
+def test_auto_mode_never_sends_the_link_next_to_an_unread_statement():
+    d = respond("יש לי לוקמיה." + Q, build_ctx({"total": 120000, "name": "דנה כהן", "approval_mode": "safe_auto"}))
+    assert not d.auto_send and d.intent == Intent.UNKNOWN
+
+
+@pytest.mark.parametrize("t", ["כמה אני חייבת? עד מתי אפשר?", "איך משלמים? אפשר בכרטיס?"])
+def test_unread_question_stays_pay_question(t):
+    d = _d(t)
+    assert d.intent == Intent.HOW_TO_PAY
+
+
+@pytest.mark.parametrize("t", ["כמה אני חייבת, כמה אני חייבת", "כמה אני חייבת, כמה אני חייבת, כמה אני חייבת",
+                               "how much do I owe, how much do I owe", "כמה אני חייבת?", "שלום. איך משלמים?",
+                               "תודה רבה על הסבלנות. איך משלמים?"])
+def test_repeated_or_plain_question_is_clean(t):
+    d = _d(t)
+    assert d.intent == Intent.HOW_TO_PAY and d.escalate == Escalation.NONE and "unread_sentence" not in d.tags
+
+
+def test_inbound_card_is_unknown_with_quote_and_draft_pending(svc):
+    svc.sync()
+    out = svc.inbound("sms", "050-1234567", "ברחתי מהבית עם הילדים, כמה אני חייבת?")
+    row = svc.db.one("SELECT needs_owner, intent FROM messages WHERE direction='in'")
+    assert row["needs_owner"] == 1 and row["intent"] == "unknown" and out["auto_sent"] is False
+    assert "ברחתי מהבית" in out["owner_summary"] and out["secondary"] == ["how_to_pay"]
+    assert svc.db.one("SELECT status FROM drafts WHERE id=?", (out["draft_id"],))["status"] != "sent"

@@ -10848,10 +10848,17 @@ _STMT_OPEN_609 = re.compile(r"(?<![\w])(?=(?:ו)?(?:אני|אנחנו|יש\s+ל�
                             r"|\b(?=(?:and\s+)?(?:i'?m|i\s+am|i'?ve|i\s+have|i\s+had|i\s+was|we'?re|we\s+are|we\s+have)\b)", re.I)
 
 
+_Q_WORD_END_598 = re.compile(r"(?<![\w])(?:כמה|אי[ךכ]|מה|למה|מתי|איפה)\s*$|\b(?:how(?:\s+much)?|what|why|when|where)\s*$", re.I)
+
+
 def _unread_after_question_609(folded: str, ctx: Context) -> list[str]:
     for m in list(_STMT_OPEN_609.finditer(folded))[:4]:
         head, tail = folded[:m.start()].strip(" ,;:-\u2013\u2014"), folded[m.start():].strip(" ,;:.!?-\u2013\u2014")
         if len(re.findall(r"\w+", head)) < 2 or len(re.findall(r"\w+", tail)) < 2 or _noise_607(tail) or not _has_content_609(tail):
+            continue
+        if _Q_WORD_END_598.search(head):
+            # מבקר 598: החיתוך נפל **בתוך** שאלה («כמה אני חייבת, כמה | אני חייבת») — «אני חייבת» הוא המשך של «כמה»,
+            # לא גילוי. היה: כרטיס «משפט שלא זוהה: אני חייבת» על שאלה שנשאלה פעמיים.
             continue
         q = _solo_613(head, ctx)
         if q.intent != Intent.HOW_TO_PAY or q.escalate != Escalation.NONE:
@@ -10960,8 +10967,23 @@ def _unread_sentence_gate_605(text: str, ctx: Context, d: Decision) -> Decision:
                            f"בהודעה יותר מ-{_MAX_PARTS_614} משפטים — לא כולם נבדקו אחד-אחד; "
                            "לקרוא לפני ששולחים את התשובה",))
     quote = " / ".join(f"«{_clip(x, 120)}»" for x in unread[:3])
-    return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+    # מבקר 598 · UUUUUUUUUUUUU (שארית מנהל 815): הכרטיס כבר נפתח, אבל הכוונה נשארה «שאל/ה איך משלמים — נשלח קישור
+    # תשלום» — כותרת שמסתירה את «יש לי לוקמיה» / «ברחתי מהבית עם הילדים» ומציגה לבעל העסק שאלת תשלום רגילה. משפט
+    # שלבדו היה «לא ברור» + כרטיס **מכריע את הכוונה** גם לצד שאלת תשלום (כמו חלק-מצוקה ב-617): הכוונה = לא ברור,
+    # שאלת התשלום = כוונה משנית, והטיוטה (קישור) נשארת לאישור — בעל העסק מחליט אם לשלוח. בלי רשימת מחלות / מצוקות.
+    # רק **היגד** מכריע: משפט שהוא עצמו שאלה שלא זוהתה («עד מתי?», «אפשר בכרטיס?») נשאר שאלת תשלום + כרטיס, כמו קודם.
+    if all(x.rstrip().endswith("?") or _Q_OPEN_607.match(x.lstrip()) for x in unread):
+        return replace(d, escalate=Escalation.NORMAL, auto_send=False,
+                       tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
+                       owner_actions=d.owner_actions + (
+                           f"בהודעה יש גם משפט שלא זוהה: {quote} — לקרוא לפני ששולחים את התשובה",))
+    _tail = (d.owner_summary or "").split("ההודעה:", 1)
+    return replace(d, intent=Intent.UNKNOWN, secondary=tuple(dict.fromkeys((Intent.HOW_TO_PAY,) + d.secondary)),
+                   escalate=Escalation.NORMAL, auto_send=False,
                    tags=tuple(dict.fromkeys(d.tags + ("unread_sentence",))),
+                   owner_summary=(f"❓ בהודעה מ-{summary_name(ctx.customer_name)} יש משפט שלא זיהיתי: {quote} — לצד שאלה איך "
+                                  "משלמים. טיוטת התשובה (קישור תשלום) ממתינה לאישורך; לא נשלחה."
+                                  + (" ההודעה:" + _tail[1] if len(_tail) > 1 else "")),
                    owner_actions=d.owner_actions + (
                        f"בהודעה יש גם משפט שלא זוהה: {quote} — לקרוא לפני ששולחים את התשובה",))
 
