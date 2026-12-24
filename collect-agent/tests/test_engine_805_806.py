@@ -58,11 +58,11 @@ def test_806_controls(text):
 
 
 TIER2 = ["כל הכסף הלך על תרופות", "I spent everything on medical bills", "the money went to medication",
-         "כל הכסף הלך על אוכל"]
+         "after the medical bills there's nothing left"]
 
 
 @pytest.mark.parametrize("text", TIER2)
-def test_806_tier2_health_or_food_is_sensitive(text):
+def test_806_tier2_health_is_sensitive(text):
     # משפט 24.12 §12 דרגה 2: מסלול «מצב רגיש» — טיוטה בלי קישור ובלי סכום
     d = _d(text)
     assert "sensitive" in d.tags and d.stop is Stop.PAUSE

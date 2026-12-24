@@ -1866,6 +1866,28 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:ה)?מצב (?:קשה|לא טוב|על הפנים|גרוע|בכי רע)", r"אין (?:לי|לנו) את (?:כל )?(?:ה)?(?:סכום|כסף)",
         r"(?<![\w])(?:ו|ש|כש)?(?:לחוצ|לחוצה|לחוצים)(?![\w]) (?:לי |לנו )?(?:כלכלית|בכסף|החודש)?", r"(?:החודש|התקופה) (?:ממש |מאוד |קצת )?(?:לחוצ|קשה|צפופ|על הפנים)",
         r"לא נשאר (?:לי|לנו) (?:שקל|כסף|גרוש|אגורה)",
+        # מנהל 987 (מבקר 806 · UUUUUUUUUUUUUUUUUUUUU 🟠): מצוקה בצורת «הכסף הלך על X» / «לא נשאר לי כלום» — היו «לא זיהיתי»
+        # והתזכורות המשיכו. «לא נשאר לי כלום לשלם» (= שילמתי הכול) ו-«I have nothing left to pay» — לא.
+        r"(?<!לא )(?:ה)?(?:כסף|משכורת|שכר|קצבה)(?: שלי| שלנו)? (?:הלכ|הלכה|הולכ|הולכת|יצא|יצאה) על (?!מה(?![\w]))",
+        r"לא נשאר (?:לי|לנו) (?:כלומ|שומ דבר)(?! (?:לשלמ|להעביר|לסגור|להגיד|לדבר|להוסיפ|לומר))", r"(?:אני|אנחנו|אנו) על (?:ה)?אפס(?![\w])",
+        r"\b(?:all\s+(?:of\s+)?(?:my|our|the)|my|our)\s+(?:money|salary|paycheck|pay\s*check|wages|income|savings)\s+"
+        r"(?:went|goes|is\s+going|has\s+gone|have\s+gone)\s+(?:to|on|towards?|into)\s+(?!(?:the|a)\s+wrong\b|another\b|some(?:one|body)\b|you\b|your\b)",
+        r"\bthe\s+money\s+(?:went|goes|is\s+going|has\s+gone)\s+(?:to|on|towards?)\s+(?:the\s+|my\s+|our\s+)?(?:rent|mortgage|medical|hospital|doctors?"
+        r"|medicines?|medication|bills|food|groceries|debts?|loans?|taxes|tuition|funeral)\b",
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:already\s+)?spent\s+(?:everything|it\s+all|all\s+(?:of\s+)?(?:it|my\s+\w+|our\s+\w+|the\s+money))\b",
+        r"\b(?:i|we)(?:'ve|\s+have)?\s+(?:got\s+)?nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer|say|add|talk|discuss)\b)",   # «…to say» — גבי מנוע
+        r"\b(?:i'?m|i\s+am|we'?re|we\s+are|my\s+account\s+is)\s+(?:deep\s+)?in\s+the\s+red\b",
+        # מנהל 987 · QA44 (סט #44, 1/8 אחרי התיקון הראשון): אותה משפחה בניסוחים אחרים — «הכסף נגמר», «החשבון על אפס»,
+        # «לא נשארה לי אגורה», «every shekel went on …», «there's nothing left», «overdrawn», «scraping by»
+        r"(?<!לא )(?:ה)?(?:כסף|משכורת|תקציב)(?: שלי| שלנו)? (?:נגמר|נגמרה|אזל|אזלה)(?![\w])",
+        r"(?:החשבונ|חשבונ הבנק|העו\"?ש)(?: שלי| שלנו)? (?:על (?:ה)?אפס|ריק|במינוס|ביתרת חובה)(?![\w])",
+        r"לא (?:נשאר|נשארה|נשארו) (?:לי|לנו) (?:אפילו )?(?:שקל|אגורה|גרוש|כלומ|שומ דבר|כספ)(?! (?:לשלמ|להעביר|לסגור|להגיד|לדבר|להוסיפ|לומר))",
+        r"\bevery\s+(?:last\s+)?(?:shekel|penny|cent|dollar|dime)\s+(?:i\s+(?:have|had|earn|make)\s+)?(?:went|goes|is\s+going|has\s+gone)\s+"
+        r"(?:to|on|towards?|into)\s+(?!you\b|your\b)",
+        r"\bthere(?:'s|\s+is|\s+was)\s+nothing\s+left\b(?!\s+to\s+(?:pay|settle|send|transfer|say|discuss)\b)",
+        r"\b(?:i'?m|i\s+am|we'?re|we\s+are|(?:my|our)\s+(?:bank\s+)?account\s+is)\s+(?:badly\s+|way\s+)?overdrawn\b",
+        r"\b(?:scraping|barely\s+getting|just\s+getting)\s+by\b", r"\bpay\s*check\s+to\s+pay\s*check\b",
+        r"\b(?:can'?t|cannot|can\s+not|struggling\s+to)\s+make\s+ends\s+meet\b",
         # מנהל 245 (qa2/qa3 פספוסים בטוחים): «יש לי קושי כלכלי», «נכנסתי למינוס ענק»
         r"(?:קושי|קשיים) (?:כלכלי|כלכליים|כספי|כספיים|בתזרים)", r"(?:נכנסתי|נכנסנו|ירדתי|ירדנו|נקלעתי|נקלענו) ל?(?:ה)?מינוס", r"(?<![\w])למינוס(?![\w])",
         r"(?:(?:נפטר(?!(?:תי|נו|תם|תן)(?![\w]))|נפטרה|נפטרו)" + _NOT_RID + r"|הלך לעולמו|הלכה לעולמה|הלוויה|לוויה)",  # מנהל 259: «נפטרתי מהחוב» ≠ אבל
@@ -2524,6 +2546,17 @@ _extend(Intent.PAID_CLAIM,
         r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bdid\s)(?<!\bhave\s)(?<!\bwhether\s)\byou(?:\s+have|['’]ve)?\s+(?:already\s+)?(?:got|received)"
         r"\s+(?:the|my|our)\s+(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds)\b(?![^?\n]*\?)",
         r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\byou\s+already\s+have\s+(?:the|my|our)\s+(?:check|cheque|money|transfer|wire|funds)\b(?![^?\n]*\?)")
+# QA42 (F, מבקר 794 — שארית 975): צורות אנגליות שעוד לא נתפסו — «you already have my payment» (payment חסר ברשימה),
+# «the payment reached your account», «the money is already in your (bank) account», «the cheque got to you yesterday».
+# אותם סייגים כמו 975: לא אחרי if/when/once/whether, לא שאלה; שלילה («hasn't reached», «isn't in») ועתיד («will reach»)
+# לא נתפסים כי הפועל לא בצורה הזו.
+_PAY_SUBJ_EN_QA42 = (r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\b(?:the|my|our)\s+"
+                     r"(?:check|cheque|money|payment|transfer|bank\s+transfer|wire|funds|deposit)\s+")
+_extend(Intent.PAID_CLAIM,
+        r"(?<!\bif\s)(?<!\bwhen\s)(?<!\bonce\s)(?<!\bwhether\s)\byou(?:\s+should)?\s+already\s+have\s+(?:the|my|our)\s+payment\b(?![^?\n]*\?)",
+        _PAY_SUBJ_EN_QA42 + r"(?:(?:has|have)\s+)?(?:already\s+)?(?:reached|got\s+to|made\s+it\s+to)\s+(?:you\b|your\s+(?:bank\s+)?account\b)"
+        r"(?![^?\n]*\?)",
+        _PAY_SUBJ_EN_QA42 + r"(?:is|['’]s|has\s+been)\s+(?:already\s+)?(?:in|on)\s+your\s+(?:bank\s+)?account\b(?![^?\n]*\?)")
 # 🔴 q13-09: «אני על סף התמוטטות» ⇒ היה «לא ברור»; יחד עם «אשלם ב-20» נרשמה הבטחה בלי הסלמה.
 _extend(Intent.DISTRESS,
         r"על סף (?:ה)?(?:התמוטטות|קריסה|שבירה|ייאוש)(?![\w])",
@@ -3136,57 +3169,29 @@ _BIRTH_756 = (r"(?<![\w])(?:ילדתי|ילדנו|הולדתי)(?=\s*$|\s*[.,!]|
               r"|\bjust\s+(?:delivered|had\s+twins)\b|\b(?:i|we)\s+(?:had|have\s+had)\s+(?:a\s+|the\s+|my\s+|our\s+)?baby\s+"
               r"(?:last|this|yesterday|two|three|a\s+few)\b")
 _extend(Intent.CANT_PAY, _BIRTH_756)
-# גבי מנוע (מבקר 806 · UUUUUUUUUUUUUUUUUUUUU 🟠): מצוקה בצורת «הכסף הלך על X» / «לא נשאר לי כלום» — «כל הכסף הלך על תרופות»,
-# «הכסף הלך על שכר דירה», «all my money went to the hospital», «I spent everything on medical bills», «אחרי שכר הדירה לא נשאר
-# לי כלום», «after rent I have nothing left», «אני על אפס», «I'm in the red» ⇒ היו «לא זיהיתי» והתזכורות המשיכו. נשארים בחוץ:
-# «הכסף הלך לחשבון של מישהו אחר» (797/804), «the money went to your account», «nothing left to say», «לא נשאר לי כלום להגיד».
-_SPENT_ON_ = (r"(?:ה)?(?:תרופות|תרופה|טיפול\w*|בית\s+(?:ה)?חולימ|אשפוז|ניתוח|רופא\w*|שכר\s+(?:ה)?דירה|שכירות|משכנתא|אוכל|מזונ"
-              r"|הוצאות|לימודימ|ילדימ|הילדימ|סופר|קניות|דלק|חשמל|ארנונה|גנ|מעונ|לוויה|הלוויה|תיקונימ|קבורה)")
-_HARDSHIP_SPENT_806 = (
-    r"(?<![\w])(?:כל\s+)?ה(?:כספ|משכורת|שכר|קצבה|פנסיה|חסכונות)(?:\s+של(?:י|נו))?\s+(?:כבר\s+)?(?:הלכ|הלכה|הולכ|הולכת|נגמר"
-    r"|נגמרה|נשרפ|נשרפה|עפ|עפה|התבזבז)\s+(?:כולו\s+|כולה\s+|לי\s+)?(?:על\s+(?:" + _SPENT_ON_ + r"|חשבונות)|ל" + _SPENT_ON_ + r")"
-    r"(?![\w])",
-    r"(?<![\w])(?:אחרי|מלבד|בגלל)\s+[^.!?\n]{1,30}?לא\s+נשאר(?:ה|ו)?\s+(?:לי|לנו)\s+(?:כלומ|שקל|אגורה|כספ)(?![\w])"
-    r"(?!\s+(?:ל(?:הגיד|דבר|הוסיפ|כתוב)|מה\s+ל))",
-    r"(?<![\w])לא\s+נשאר(?:ה|ו)?\s+(?:לי|לנו)\s+(?:אפילו\s+)?(?:שקל|אגורה|כספ)(?![\w])(?!\s+ל(?:הגיד|דבר))",
-    r"(?<![\w])(?:אני|אנחנו|נשארתי|נשארנו)\s+על\s+אפס(?![\w])(?!\s+כוח)",
-    r"\b(?:all\s+)?(?:my|our|the)\s+(?:money|salary|paycheck|pay|wages|savings|pension|benefits?)\s+(?:all\s+)?(?:went|goes|is\s+going"
-    r"|has\s+gone|got\s+eaten\s+up)\s+(?:on|to|into|towards?)\s+(?:the\s+|my\s+|our\s+)?(?:hospital|medical|medicine|medications?"
-    r"|meds|doctors?|rent|mortgage|food|groceries|bills|treatments?|therapy|surgery|kids|childcare|funeral|vet|repairs?)\b",
-    r"\b(?:i|we)\s+(?:spent|had\s+to\s+spend|used\s+up)\s+(?:everything|all\s+(?:my|our|the)\s+money|all\s+(?:i|we)\s+had"
-    r"|every\s+(?:penny|shekel|cent))\s+on\b",
-    r"\b(?:i|we)\s+(?:have|'ve\s+got|got)\s+nothing\s+left\b(?!\s+to\s+(?:say|add|lose|talk|discuss))(?!\s+(?:for|of)\s+you\b)",
-    r"\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:deep\s+|way\s+)?in\s+the\s+red\b",
-    # QA44 (H3–H8): «החשבון שלי על אפס», «every shekel went on fixing my car», «after the … there's nothing left», «my account is
-    # overdrawn», «I'm scraping by until payday»
-    r"(?<![\w])ה?חשבונ\s+(?:ה?בנק\s+)?(?:שלי|שלנו)\s+(?:כבר\s+|נמצא\s+)?(?:על\s+אפס|ריק|במינוס)(?![\w])",
-    r"\bevery\s+(?:last\s+)?(?:shekel|penny|cent|dollar|pound|nis)\s+(?:i\s+(?:had|have|earn|make)\s+)?(?:went|goes|is\s+going)\s+"
-    r"(?:on|to|into|towards?)\b",
-    r"\bafter\s+[^.!?\n]{1,40}?(?:there'?s|there\s+is|i\s+have|i'?ve\s+got|we\s+have)\s+nothing\s+left\b"
-    r"(?!\s+to\s+(?:say|add|talk|discuss))",
-    r"\b(?:my|our)\s+(?:bank\s+)?account\s+is\s+(?:already\s+)?(?:overdrawn|in\s+the\s+red|empty|at\s+zero)\b"
-    r"|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:already\s+)?overdrawn\b",
-    r"\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:barely\s+|just\s+)?(?:scraping\s+by|living\s+(?:from\s+)?paycheck\s+to\s+paycheck"
-    r"|struggling\s+to\s+(?:make\s+ends\s+meet|get\s+by))\b",
-)
-_extend(Intent.CANT_PAY, *_HARDSHIP_SPENT_806)
-# משפט 24.12 §12 (דרגה 2): הכסף הלך על **בריאות** או **אוכל** ⇒ מסלול «מצב רגיש» הקיים (השהיה בלי חידוש אוטומטי, טיוטה
-# אמפתית בלי קישור ובלי סכום). שכר דירה / חשבונות / «לא נשאר לי כלום» לבד = דרגה 3 (cant_pay), כמו שנקבע שם.
-_SPENT_MED_806 = (
-    r"(?<![\w])(?:כל\s+)?ה(?:כספ|משכורת|שכר|קצבה|פנסיה|חסכונות)(?:\s+של(?:י|נו))?\s+(?:כבר\s+)?(?:הלכ|הלכה|הולכ|הולכת|נגמר"
-    r"|נגמרה|נשרפ|נשרפה|עפ|עפה)\s+(?:כולו\s+|כולה\s+|לי\s+)?(?:על|ל)\s*(?:ה)?(?:תרופות|תרופה|טיפול\w*|בית\s+(?:ה)?חולימ"
-    r"|אשפוז|ניתוח|רופא\w*|אוכל|מזונ)(?![\w])"
-    r"|\b(?:i|we)\s+(?:spent|had\s+to\s+spend|used\s+up)\s+(?:everything|all\s+(?:my|our|the)\s+money|all\s+(?:i|we)\s+had"
-    r"|every\s+(?:penny|shekel|cent))\s+on\s+(?:my\s+|our\s+|the\s+)?(?:medical|medicine|medications?|meds|hospital|doctors?"
-    r"|treatments?|therapy|surgery|food|groceries)\b"
-    r"|\b(?:all\s+)?(?:my|our|the)\s+(?:money|salary|paycheck|savings|pension)\s+(?:all\s+)?(?:went|goes|is\s+going|has\s+gone)"
-    r"\s+(?:on|to|into|towards?)\s+(?:the\s+|my\s+|our\s+)?(?:medical|medicine|medications?|meds|treatments?|therapy|surgery"
-    r"|food|groceries)\b"
-    r"|\bafter\s+(?:the\s+|my\s+|our\s+|all\s+the\s+)?(?:medical|hospital|doctors?'?|medication|medicine|treatment|surgery)\b"
+# משפט §12 דרגה 2 (שארית 987): «after the medical bills there's nothing left», «אחרי התרופות לא נשאר לי כלום» ⇒ «מצב רגיש»
+_AFTER_MEDICAL_Q44 = (
+    r"\bafter\s+(?:the\s+|my\s+|our\s+|all\s+the\s+)?(?:medical|hospital|doctors?'?|medications?|medicines?|treatments?|surgery)\b"
     r"[^.!?\n]{0,25}?(?:there'?s|there\s+is|i\s+have|i'?ve\s+got|we\s+have)\s+nothing\s+left\b"
     r"|(?<![\w])אחרי\s+(?:ה)?(?:תרופות|טיפול\w*|אשפוז|ניתוח|בית\s+(?:ה)?חולימ)[^.!?\n]{0,20}?לא\s+נשאר(?:ה|ו)?\s+(?:לי|לנו)(?![\w])")
-_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SPENT_MED_806
+_extend(Intent.CANT_PAY, _AFTER_MEDICAL_Q44)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _AFTER_MEDICAL_Q44
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _BIRTH_756
+# מנהל 987 · משפט 24.12 §12 (מבקר 806), דרגה 2 — הכסף הלך על **בריאות**: «כל הכסף הלך על תרופות», «I spent everything on
+# medical bills» ⇒ מסלול «מצב רגיש» הקיים (השהיה שלא מתחדשת לבד + דחוף + טיוטה אמפתית בלי קישור ובלי סכום; בלי ער״ן
+# אוטומטי). רק לצד cant_pay (נבדק ב-_decide) — «הלך על שכר דירה» / «לא נשאר לי כלום» נשארים דרגה 3 (cant_pay רגיל).
+_MEDICAL_SPEND_987 = (r"(?<![\w])(?:הלכ|הלכה|הולכ|הולכת|יצא|יצאה|הוצאתי|הוצאנו)\s+(?:\S+\s+){0,2}?(?:על\s+|ל)(?:ה)?(?:תרופות|תרופה|טיפולימ|טיפול"
+                      r"|רופאימ|רופא|ניתוחימ|בדיקות\s+רפואיות|הוצאות\s+רפואיות)(?![\w])"
+                      r"|\b(?:went|goes|going|gone|spent|spending)\b[^.!?\n]{0,40}?\b(?:on|to|towards?|into|for)\s+(?:the\s+|my\s+|our\s+|his\s+|her\s+)?"
+                      r"(?:medical\s+(?:bills?|expenses|costs|treatments?|care)|medicines?|medications?|meds|treatments?"
+                      r"|doctors?(?:'s?)?\s+bills?|surgery)\b"
+                      r"|\b(?:medical|hospital)\s+(?:bills?|expenses|costs)\b")
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _MEDICAL_SPEND_987
+# «כל הכסף הולך לטיפולים» / «המשכורת הלכה לתרופות» (עם «ל», בלי «על») — גם זו מצוקה, לא «לא זיהיתי»
+_extend(Intent.CANT_PAY,
+        r"(?<!לא )(?<![\w])(?:ה)?(?:כספ|משכורת|שכר|קצבה)(?:\s+שלי|\s+שלנו)?\s+(?:הלכ|הלכה|הולכ|הולכת|יצא|יצאה)\s+ל(?:ה)?(?:תרופות|תרופה|טיפולימ"
+        r"|רופאימ|ניתוח|ניתוחימ|בית\s+ה?חולימ)(?![\w])",
+        r"(?<!לא )(?<![\w])(?:הוצאתי|הוצאנו)\s+(?:את\s+)?(?:הכול|הכל|כל\s+(?:ה)?(?:כספ|משכורת|חסכונות)(?:\s+שלי|\s+שלנו)?)\s+על\s+\S")
 # מבקר 756: שריפה בבית בניסוח שכן ⇒ מצוקה (כמו «הבית שלי נשרף», 586)
 _extend(Intent.DISTRESS,
         r"(?<![\w])(?:היתה|הייתה|פרצה|יש)\s+(?:לנו|לי)\s+שריפה\s+(?:ב)?(?:ה)?(?:בית|דירה)(?![\w])",
@@ -3331,7 +3336,10 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
               + r"|on\s+(?:" + _EN_DAYNAME + r"|" + _EN_WHEN + r")"
               r"|today|tonight|this\s+(?:week|weekend|month|morning|afternoon|evening)|for\s+now|right\s+now|at\s+the\s+moment"
               r"|for\s+(?:a|the\s+next|the\s+coming|another)\s+(?:few\s+|couple\s+of\s+|\d+\s+)?(?:days?|weeks?|months?|while)"
-              r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours))")
+              r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours)"
+              # גבי מנוע 24.12 (פסיקת משפט 21.12 §23): «do not text me at night» — חלון חוזר ⇒ השהיה + כרטיס (היה הסרה, 797)
+              r"|(?:late\s+)?at\s+night(?:s|time)?|in\s+the\s+(?:evenings?|night)|(?:during\s+the\s+)?night\s*time|after\s+dark)")
+_EN_NIGHT_798_RX = _c(r"\b(?:at\s+night|in\s+the\s+(?:evenings?|night)|night\s*time|after\s+dark)\b")
 # מנהל 800 · FFFFFFFFFFF: היתר לפנות שוב בהמשך המשפט («you can», «is fine / ok», «works», «again», «feel free»); שלילה
 # («you can't», «is not ok», «not fine») אינה היתר.
 _EN_AFTER_PERMIT = (r"(?![^.!?\n]*(?:\b(?:never|ever|not|no|cannot|neither|nor|either)\b|n['’]t\b|\b(?:cant|wont|dont)\b))"
@@ -3502,8 +3510,21 @@ _HE_NO_CONTACT = (r"(?<![\w])(?:אל\s+(?:תפנו|תפנה|תפני|תשלחו|
                   r"|(?:נא\s+|בבקשה\s+)?לא\s+ל(?:פנות|שלוח|כתוב|סמס|הטריד|יצור\s+(?:איתי\s+)?קשר))(?![\w])"
                   r"(?:\s+(?:אליי|אלי|אלינו|לי|לנו|אותי|אותנו|איתי|איתנו))?"
                   r"(?:\s+(?:עוד\s+|יותר\s+)?(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת))?"
-                  r"(?:\s+(?:בבקשה|שוב|יותר))?\s+" + _HE_WINDOW)
+                  r"(?:\s+(?:בבקשה|שוב|יותר))?\s+")
+_HE_NO_CONTACT_HEAD = _HE_NO_CONTACT
+_HE_NO_CONTACT = _HE_NO_CONTACT_HEAD + _HE_WINDOW
 _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
+# גבי מנוע 24.12 (פסיקת משפט 21.12 §22–23, «מומלץ — לשיקול המנוע»): חלון **חוזר** — «אל תשלחו לי הודעות בשבת / בלילה /
+# בערב / בסופ״ש / בחגים / ביום שישי» — היה הסרה לצמיתות (הדפוס הבסיסי «אל תשלחו לי הודעות» תפס קודם), בעוד
+# «Never text me on Shabbat» ⇒ השהיה + כרטיס. מאוחד: השהיה + כרטיס `time_window`, בלי מועד שחרור ובלי מענה. ההגנה לא
+# יורדת — גבי ממילא לא שולח בשבת ובלילה, ואדם מחליט מתי לחדש. «… ובכלל / ואף פעם / לעולם / ולתמיד / יותר» אחרי החלון,
+# או בקשת הסרה נוספת בהודעה ⇒ הסרה כמו קודם. חלון חד-פעמי («היום», «לפני ראשון») — דין 804/809, לא נגעתי.
+_HE_RECUR_WINDOW_798 = (r"ב(?:יומ\s+|ימי\s+)?(?:" + _HE_DAY + r"|שבתות|חג|חגימ|סופש|סופ\s+ה?שבוע)(?![\w])"
+                        r"|בסופ[\"״”]ש(?![\w])|ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
+_HE_NIGHT_798_RX = _c(r"ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
+_HE_RECUR_CLAUSE_798 = _c(_HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r")")
+_HE_RECUR_FOREVER_798 = _c(r"(?<![\w])(?:ו|או\s+)?(?:בכלל|אפ\s+פעמ|אי\s+פעמ|לעולמ|לתמיד|בשומ|יותר|שוב|גמ\s+לא|תסירו|הסירו|להסיר)(?![\w])"
+                           r"|(?<![\w])(?:ו|או\s+)?ב?כל\s+(?:יומ|זמנ|שעה)\s+אחר")
 # מבקר 739 🔴 (הכרעת 798 — חלון-זמן לעולם לא ממשיך לשלוח): הצורה **החיובית** — «תשלחו רק אחרי 18:00», «תשלחו לי רק
 # בערב», «לא בבוקר בבקשה», «only on weekends please». פועל-פנייה + «רק» + זמן, או הודעה שכולה חלון-זמן. «אשלם רק אחרי
 # 18:00» / «I can only pay on weekends» — זמן תשלום, לא זמן פנייה ⇒ לא כאן.
@@ -9086,6 +9107,12 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
         t_w = _EN_WINDOW_CLAUSE.sub(" ", t)
         if not (t_w.strip(" ,.;!?-") and Intent.OPT_OUT in _detect(t_w, ctx, _split)):
             found.discard(Intent.OPT_OUT)
+    # גבי מנוע 24.12 (משפט 21.12 §22): «אל תשלחו לי הודעות בשבת / בלילה» — הסרה רק אם נשארת גם בלי פסוקית החלון החוזר,
+    # ואין אחריה מילת-תמידיות / בקשת הסרה
+    if Intent.OPT_OUT in found and (mw := _HE_RECUR_CLAUSE_798.search(t)) and not _HE_RECUR_FOREVER_798.search(t[mw.end():]):
+        t_hw = (t[:mw.start()] + " " + t[mw.end():]).strip(" ,.;!?-")
+        if not (t_hw and Intent.OPT_OUT in _detect(t_hw, ctx, _split)):
+            found.discard(Intent.OPT_OUT)
     # מנהל 804 (א): «please don't stop texting me» — הסרה רק אם נשארת גם בלי הפסוקית השלולה
     if Intent.OPT_OUT in found and re.search(r"[a-z]", t) and _EN_NEG_STOP.search(t):
         t_ns = _EN_NEG_STOP.sub(" ", t)
@@ -10714,6 +10741,7 @@ def _respond_gated_824(text: str, ctx: Context, *, llm: LLMClassifier | None = N
     d = _lawyer_gate(text, _mixed_stop_gate(text, ctx, _respond_core(text, ctx, llm=llm, drafter=drafter)))
     d = _customer_side_gate_871(text, ctx, _payment_failure_gate(text, ctx, _language_barrier_gate(text, ctx, d)))
     d = _wrong_account_gate_862(text, ctx, _standing_order_gate_864(text, ctx, d))
+    d = _already_with_you_gate_qa42(text, d)   # QA42 (F, מבקר 794)
     d = _standing_order_en_gate_l5(text, ctx, d)
     d = _optout_by_relative_l4(text, ctx, d)
     d = _weekly_plan_note_796(text, d)
@@ -11392,12 +11420,27 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן למחלוקת» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל{names} שהמנוע לא אישר — להחליט אם לעצור",)))
-    if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)):
+    if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)
+                                      or _HE_RECUR_CLAUSE_798.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
         d = replace(d, stop=Stop.PAUSE, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), auto_send=False,
                     tags=d.tags + ("time_window",),
                     owner_actions=d.owner_actions
                     + ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",))
+    if t and d.stop == Stop.PAUSE and d.intent is not Intent.OPT_OUT and CRISIS_TAG not in d.tags \
+            and (_HE_RECUR_CLAUSE_798.search(t) or _EN_WINDOW_CLAUSE.search(t)):
+        # גבי מנוע 24.12 (משפט 21.12 §8 חובה 4 + §22–23): השהיית חלון — בלי מועד שחרור, בלי מענה, וכרטיס `time_window`
+        # אחיד (גם כשההשהיה באה מרצפת-ההגנה). לילה/ערב: אצל הלקוח «לילה» אולי מתחיל לפני 20:00 — הכרטיס אומר זאת.
+        night = bool((_HE_RECUR_CLAUSE_798.search(t) and _HE_NIGHT_798_RX.search(t))
+                     or (_EN_WINDOW_CLAUSE.search(t) and _EN_NIGHT_798_RX.search(t)))
+        acts = () if "time_window" in d.tags else ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",)
+        if night and "time_window_night" not in d.tags:
+            acts += ("גבי שולח עד 20:00; אם זה מאוחר מדי ללקוח/ה — להשאיר מושהה או להסיר",)
+        d = replace(d, auto_send=False, pause_until=None, reply=None,
+                    escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+                    tags=d.tags + tuple(x for x in ("time_window",) + (("time_window_night",) if night else ())
+                                        if x not in d.tags),
+                    owner_actions=d.owner_actions + acts)
     if t and d.stop == Stop.NONE and d.intent in (Intent.UNKNOWN, Intent.THANKS) and _no_call_kind(t) == "qualified":
         # תצפית 806 (ג): «don't call me at work» / «אל תתקשרו אליי בלילה» — אותו דין של «don't call me», והכרטיס אומר
         # שהבקשה מוגבלת במקום/זמן (אולי מספיק לשנות שעה, לא להסיר)
@@ -12120,6 +12163,22 @@ def _kin_payer_gate_986(text: str, ctx: Context, d: Decision) -> Decision:
                        + " ℹ️ הכותב/ת הכחיש/ה שהוא/היא הלקוח/ה בשמו/ה — לא הוסר/ה, כי כתב/ה שהוא/היא משלם/ת את החוב."),
         owner_actions=base.owner_actions + (() if kin else (
             "לברר מול הלקוח/ה עצמו/ה מי משלם/ת ומה מספר הקשר הנכון — לא למסור פרטי חוב לצד שלישי",)))
+
+
+# QA42 (F, מבקר 794): «התשלום כבר אצלכם בחשבון» ⇒ טענת תשלום (975) אבל גם PROMISE משני — «אצלכם בחשבון» לבדו נקרא
+# כהבטחה. הצירוף הוא הצהרה שהכסף כבר הגיע, לא הבטחה ⇒ מורידים את ה-PROMISE המשני רק כשהוא נשען על הצירוף הזה
+# (בלעדיו בשאר ההודעה אין הבטחה). «הכסף כבר אצלכם בחשבון ואת השאר אשלם מחר» — ההבטחה נשארת.
+_ALREADY_WITH_YOU_QA42_RX = _c(_PAY_SUBJ_HE_975 + r"\s+כבר\s+(?:אצלכמ|אצלכ|אצלכנ)(?:\s+בחשבונ(?:\s+(?:ה?בנק|שלכמ|שלכ))?)?(?![\w])")
+
+
+def _already_with_you_gate_qa42(text: str, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or Intent.PROMISE not in d.secondary:
+        return d
+    t = normalize(text or "")
+    m = _ALREADY_WITH_YOU_QA42_RX.search(t)
+    if m is None or RX[Intent.PROMISE].search((t[:m.start()] + " " + t[m.end():]).strip()):
+        return d
+    return replace(d, secondary=tuple(x for x in d.secondary if x is not Intent.PROMISE))
 
 
 def _wrong_account_gate_862(text: str, ctx: Context, d: Decision) -> Decision:
