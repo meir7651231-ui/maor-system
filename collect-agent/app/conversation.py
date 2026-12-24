@@ -10738,7 +10738,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _plain_refusal_ellipsis_try_973(text, ctx, llm, drafter, d)   # מנהל 973 (שארית 972 ג)
         d = _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
         d = _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
-        return _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
+        d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
+        return _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12163,6 +12164,51 @@ def _kin_refuses_gate_989(text: str, ctx: Context, d: Decision) -> Decision:
                        f"הלקוח/ה על החוב. התזכורות הושהו ולא נשלחה תשובה (בלי פרטי חוב לצד שלישי). "
                        f"ההודעה: \"{(text or '').strip()[:200]}\"."),
         owner_actions=("לברר מול הלקוח/ה עצמו/ה את מספר הקשר הנכון — לא למסור פרטי חוב לקרוב/ה ולא לדרוש ממנו/ה תשלום",))
+
+
+# מנהל 990 (מבקר 808 · WWWWWWWWWWWWWWWWWWWWW 🟠 · אחד המקרים רגרסיה מ-987): קושי ואחריו התחייבות עם מועד —
+# «אין לי כסף החודש אבל אשלם מחר», «I'm broke but I'll pay Friday», «after rent I have nothing left, but I'll pay you
+# Friday» — נקראו CANT_PAY + הצעת פריסה: ההבטחה לשלם ביום מסוים לא נרשמה ולא נעקבה, והלקוח/ה קיבל/ה הצעת פריסה אף
+# שהתחייב/ה לשלם. ה«אבל» הופך את הקושי לרקע ואת ההתחייבות לעיקר ⇒ ההבטחה נרשמת (מועד + השהיה), ולבעל העסק שורה
+# שמזכירה את הקושי. צר בכוונה: רק מילת ניגוד מפורשת (אבל / אך / but / however), הרישא לבדה CANT_PAY, והסיפא לבדה
+# הבטחה נקייה עם מועד — בלי סכום חלקי, בלי תנאי / ספק («אם», «אנסה», «maybe», «try», «half»), בלי שאלה. כל השאר ⇒
+# נשאר CANT_PAY + הצעת פריסה כמו קודם.
+HARDSHIP_THEN_PROMISE_TAG_990 = "hardship_then_promise"
+_BUT_SPLIT_990_RX = re.compile(r"[\s,;.–—-]+(?:but|however|אבל|א[ךכ]|אול[םמ])[\s,]+", re.I)
+_SOFT_TAIL_990_RX = re.compile(
+    r"(?i)\b(?:if|unless|maybe|perhaps|probably|might|may|try|trying|hope|hopefully|half|part|some|something|"
+    r"a\s+bit|a\s+little|when\s+i\s+can|what\s+i\s+can|whatever|not\s+sure|can'?t|cannot|won'?t|don'?t|not)\b"
+    r"|(?<![\w])(?:א[םמ]|אולי|כנראה|אנסה|ננסה|מנסה|לנסות|מקווה|חלק|קצת|משהו|חצי|כשאוכל|מה\s+שאוכל|כמה\s+שאוכל|"
+    r"לא|בלי\s+נדר|בעזרת\s+ה['׳]?|בע[\"״]ה)(?![\w])")
+
+
+def _hardship_then_promise_990(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or "") \
+            or set(d.tags) - {"en_free_text"} or set(d.secondary) - {Intent.UNKNOWN, Intent.PROMISE}:
+        return d
+    cuts = list(_BUT_SPLIT_990_RX.finditer(text or ""))
+    if len(cuts) != 1:
+        return d
+    head, tail = text[: cuts[0].start()].strip(), text[cuts[0].end():].strip()
+    if not head or not tail or _SOFT_TAIL_990_RX.search(tail):
+        return d
+
+    def _alone(part: str) -> Decision:
+        return _unread_sentence_gate_605(part, ctx, _respond_gated_824(part, ctx, llm=llm, drafter=drafter))
+
+    dt = _alone(tail)
+    if dt.intent is not Intent.PROMISE or dt.promise_date is None or dt.requested_date is not None \
+            or dt.promised_agorot is not None or dt.secondary or set(dt.tags) - {"en_free_text"}:
+        return d
+    if _alone(head).intent is not Intent.CANT_PAY:
+        return d
+    summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
+    return replace(
+        dt, tags=tuple(dict.fromkeys(dt.tags + (HARDSHIP_THEN_PROMISE_TAG_990,))),
+        owner_summary=(f"{summary} 💬 באותה הודעה סיפר/ה גם על קושי כלכלי — לא הצעתי פריסה, כי התחייב/ה לשלם במועד. "
+                       f"אם התשלום לא יגיע עד אז, כדאי להציע פריסה."))
 
 
 # מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —

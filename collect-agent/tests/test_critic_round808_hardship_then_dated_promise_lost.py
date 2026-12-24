@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWWWWW: «אין לי כסף החודש אבל אשלם מחר» ⇒ ההבטחה אבדה")
 @pytest.mark.parametrize(("text", "when"), CASES)
 def test_hardship_then_dated_promise_keeps_date(text, when):
     d = _d(text)
