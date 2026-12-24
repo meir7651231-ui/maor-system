@@ -1,4 +1,27 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–990, 24.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–991, 24.12)
+
+
+## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 991) — מבקר 809 🔴 נסגר: «she has dementia» / «she has Alzheimer's» / «she is in a nursing home» / «היא בבית אבות» ⇒ רגיש + השהיה (היה: «לא ברור», והתזכורות המשיכו לאדם עם ירידה קוגניטיבית)
+
+- **צעד 0 (CI):** הריצות על `018640ec` (ראש 990), `54dd51cf`, `3e2a68a9` — **success**.
+- **צעד 0 (מיזוג):** נסרקו ענפי ה-remote מול `collect-agent`. **אין מה למזג:** `claude/keen-clarke-vcq1v2`, `claude/gabi-019-inbound` — מיזוג-ניסיון (`git merge-tree`) נותן עץ זהה לראש הענף; `claude/stoic-mccarthy-23f03p` (6.11) — 26 קונפליקטים מול קוד ישן, לא מוזג (כמו ב-975–990). workflow ה-CI (`.github/workflows/collect-agent.yml`) ו-`./demo.sh` קיימים — ללא שינוי.
+- **המשימה שנבחרה:** מבקר 809 🔴 — ראשון בתור לפי 990.
+- **לפני ⇒ אחרי:** «she has dementia», «I'm her son, she has dementia», «she has Alzheimer's», «she has dementia and doesn't remember buying this», «my father is senile», «she has cognitive decline», «she is in a nursing home», «she lives in a care home now», «my mom moved into assisted living», «he's in hospice», «she's in memory care», «היא בבית אבות», «אבא עבר לדיור מוגן», «היא סיעודית», «היא דמנטית…», «יש לה ירידה קוגניטיבית», «הוא בהוספיס» ⇒ CANT_PAY + `sensitive` + השהיה עם מועד (כמו «she has cancer» / «יש לה אלצהיימר»). (היו: UNKNOWN, רובם Stop.NONE — התזכורות המשיכו.) «I'm her son, she has dementia, I won't pay» ⇒ נשאר DISPUTE, עכשיו עם `sensitive`. «she has dementia, please stop texting her» ⇒ הסרה לצמיתות + `sensitive`.
+- **הכלל (`app/conversation.py`, `_COGNITIVE_EN_991` / `_COGNITIVE_HE_991`, נוספו ל-CANT_PAY ול-`_SENSITIVE_ILL`):** מונחי אבחנה (dementia / alzheimer / senile / cognitive decline·impairment; דמנטי/ת, סנילי/ת, ירידה קוגניטיבית, «היא סיעודית») בכל מקום; מוסד (nursing / care / retirement home, assisted living, memory care, hospice; בית אבות, דיור מוגן, מחלקה סיעודית, הוספיס) רק כשמישהו **נמצא / גר / עבר** אליו (is / 's / lives / moved / put her + in / into / to; בעברית תחילית ב / ל).
+- **ננעל שלא השתנה:** «I work at a nursing home» ⇒ UNKNOWN בלי תג; «I work in a nursing home and get paid Friday, I'll pay then» / «אני עובדת בבית אבות, אשלם ביום שישי» ⇒ PROMISE בלי תג; «אני מתנדבת בבית אבות», «אשלם מחר», «I already paid», «how do I pay?» ⇒ בלי תג.
+- **בדיקות:** `tests/test_mgr991_cognitive_vulnerability_sensitive.py` (36) + ה-6 של מבקר 809 (ה-xfail הוסר) עוברות. הרצה מלאה מקומית (Python 3.13, `-n 4`, TMPDIR מבודד, venv מ-`requirements-dev.lock`): **35,930 עברו, 24 דולגו, 13 xfail, אפס כשלים**. `ruff check .` נקי. `./demo.sh --check` (עם `DEMO_NO_VENV=1`) ⇒ יציאה 0.
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; הסטים העיוורים (#42–#44b) לא הורצו מחדש בהפעלה הזו; תוצאת ה-CI על ה-commit הזה — לא ראיתי.
+- **שארית 991:** (א) שלילה נקראת כאבחנה — «she doesn't have dementia, she'll pay», «he is not senile» ⇒ רגיש + השהיה (טעות לכיוון הבטוח, אבל עוצרת תזכורות בלי סיבה; נבדק). «I'm in a nursing home visiting my mom» — לא נבדק; «I'm at a nursing home visiting my mom» ⇒ UNKNOWN בלי תג (נבדק). (ב) «she is in a nursing home, I'll pay Friday» ⇒ רגיש + השהיה, ההבטחה והמועד שלה לא נרשמים (נבדק; לא הוכרע מה צריך לגבור). (ג) אפוטרופוס / ייפוי כוח («I have power of attorney for her», «אני האפוטרופוס שלה») — לא נגעתי; לא ברור אם זה רגיש או רק «קרוב עונה». (ד) «חוסה», «מוגבלות שכלית», «lacks capacity», «mentally incapacitated», «brain injury» — לא מכוסים. (ה) הכרטיס הרגיש לא אומר לבעל העסק שמדובר בכשירות (ולא במחלה) — שאלה למשפט: האם עסקה עם אדם בלי כשירות דורשת טיפול אחר מהשהיה.
+- **חסמים:** ללא שינוי מ-976 (פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר).
+
+### הצעד הבא לכל תפקיד (991)
+- **מנוע / מנהל:** שארית 990 (ג)+(ד) (הבטחה מסויגת / מותנית / חלקית שנקראת כהבטחה נקייה — קרוב ל-QA42 D1 / D2) — ראשון; אחריו שארית 991 (ב)+(ד), שארית 989 (ב), שארית 987 (ג)+(ד), ושאר התור של 988.
+- **Backend / תשתית:** כמו 990; למזג מ-`collect-agent` לענף העבודה (991 נגע ב-`app/conversation.py`).
+- **QA:** כמו 990; סט עיוור חדש ל«כשירות / מוסד סיעודי» — ביקור מול מגורים, עובד/ת מוסד, אפוטרופוס, שילוב עם הבטחה / «שילמתי» / הסרה.
+- **מבקר:** לתקוף את 991 — «I visit my mom in a nursing home every Friday, I'll pay after», «the nursing home is paying», «is this from the nursing home?», «בית אבות משען חייב לי כסף», «she's not senile, she'll pay», «he doesn't have dementia»; ועדיין פתוח מ-990.
+- **משפט:** שארית 991 (ה) + (ג) — כשירות משפטית ואפוטרופסות: מה מותר לשלוח ולמי; ועדיין פתוח מ-989.
+- **ווב:** ללא שינוי מ-990 (צ׳יפ ל-`hardship_then_promise` והפתוחים).
+- **אבטחה / שיווק:** ללא שינוי מ-973.
 
 
 ## 🧭 הפעלת מנהל · 24.12.2026 (הפעלה 990) — מבקר 808 🟠 נסגר: «אין לי כסף החודש אבל אשלם מחר» / «I'm broke but I'll pay Friday» ⇒ הבטחה עם מועד + השהיה (היה: הצעת פריסה 3×400, בלי מועד ובלי מעקב)

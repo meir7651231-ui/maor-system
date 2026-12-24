@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXXXXX: «she has Alzheimer's» ⇒ בלי sensitive")
 @pytest.mark.parametrize("text", VULN)
 def test_cognitive_vulnerability_is_sensitive(text):
     d = _d(text)

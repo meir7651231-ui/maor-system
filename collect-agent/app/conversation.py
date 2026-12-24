@@ -3166,6 +3166,23 @@ _SENSITIVE_HE_590 = (r"(?<![\w])(?:ב|ה|מ)?(?:סרטנ|גידול\s+סרטני
                      r"|(?<![\w])(?:אני\s+)?(?:מטפל|מטפלת)\s+(?:באבא|באמא|בבעלי|באשתי|בבני|בבתי|בהורימ|בסבא|בסבתא)(?![\w])")
 _extend(Intent.CANT_PAY, _SENSITIVE_HE_590)
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SENSITIVE_HE_590
+# מנהל 991 (מבקר 809 🔴): פגיעות קוגניטיבית / מוסד סיעודי — באנגלית לא זוהו בכלל («she has dementia», «she has
+# Alzheimer's», «she is in a nursing home» ⇒ unknown, והתזכורות המשיכו לאדם עם ירידה קוגניטיבית); בעברית רק
+# «אלצהיימר / דמנציה» זוהו, «היא בבית אבות» לא. עכשיו cant_pay + sensitive (השהיה + כרטיס רגיש), כמו «she has cancer».
+# מוסד נספר רק כשמישהו **נמצא / גר / עבר** אליו — «I work at a nursing home», «אני עובדת בבית אבות» לא נתפסים.
+_CARE_HOME_EN_991 = (r"(?:nursing|care|old[\s-]age|old\s+folks'?|retirement)\s+home|assisted[\s-]living(?:\s+facility)?"
+                     r"|memory[\s-]care(?:\s+(?:unit|facility|home))?|hospice(?:\s+care)?|(?:long[\s-]term|residential)\s+care(?:\s+facility)?")
+_COGNITIVE_EN_991 = (r"\bdementia\b|\balzheimer(?:['’]?s)?\b|\bsenil(?:e|ity)\b"
+                     r"|\bcognitive(?:ly)?\s+(?:decline|impair(?:ed|ment)|disab(?:led|ility))\b"
+                     r"|(?:\b(?:is|am|are|was|lives?|living|resides?|residing|moved|placed|put\s+(?:her|him|them|my\s+\w+))|['’](?:s|m|re))"
+                     r"\s+(?:now\s+|currently\s+|already\s+)?(?:in|into|to)\s+(?:a\s+|an\s+|the\s+)?(?:" + _CARE_HOME_EN_991 + r")\b")
+_COGNITIVE_HE_991 = (r"(?<![\w])(?<!עובד\s)(?<!עובדת\s)(?<!עובדימ\s)(?<!מתנדב\s)(?<!מתנדבת\s)(?:ב|ל)(?:בית\s+(?:ה)?אבות|דיור\s+(?:ה)?מוגנ"
+                     r"|מחלקה\s+(?:ה)?סיעודית|מוסד\s+(?:ה)?סיעודי|הוספיס)(?![\w])"
+                     r"|(?<![\w])(?:דמנטי|דמנטית|סנילי|סנילית)(?![\w])"
+                     r"|(?<![\w])(?:הוא|היא|אבא|אמא|בעלי|אשתי|סבא|סבתא|אני)\s+(?:כבר\s+)?(?:סיעודי|סיעודית)(?![\w])"
+                     r"|(?<![\w])(?:ירידה|הידרדרות)\s+קוגניטיבית(?![\w])")
+_extend(Intent.CANT_PAY, _COGNITIVE_EN_991, _COGNITIVE_HE_991)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _COGNITIVE_EN_991 + "|" + _COGNITIVE_HE_991
 # מבקר 756: «ילדתי (לפני שבוע / השבוע)», «אני אחרי לידה», «בחופשת לידה», «אני בהריון בשמירה», «on bed rest» ⇒ רגיש
 _BIRTH_756 = (r"(?<![\w])(?:ילדתי|ילדנו|הולדתי)(?=\s*$|\s*[.,!]|\s+(?:לפני|השבוע|אתמול|החודש|בשבוע|הרגע|עכשיו|לאחרונה|תאומ\w*"
               r"|בניתוח|בקיסרי|ב-?\d|בן\s+(?!\d)|בת\s+(?!\d)))"
