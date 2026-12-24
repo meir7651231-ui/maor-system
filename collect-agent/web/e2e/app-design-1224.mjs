@@ -87,6 +87,9 @@ try {
       await cB.waitFor();
       ok((await cB.getByTestId('draft-tag-lawyer_mentioned').textContent()) === '⚖️ הזכיר/ה עו״ד', '/app §8 צ׳יפ');
       ok(await cB.getByTestId('draft-footer-hint').count() === 0, '/app: רמז 🌐 בכרטיס עברי');
+      // QA43-עיצוב: שורת המשימה בעברית — בלי שם ה-intent הפנימי («legal»)
+      { const tB = await cB.innerText();
+        ok(tB.includes('סימן לעו״ד / משפטי') && !/\blegal\b/.test(tB), '/app QA43: ' + tB); }
       ok((await cC.getByTestId('draft-footer-hint').textContent()).includes('תוחלף אוטומטית בשורת הסרה באנגלית'), '/app 698 רמז');
       for (const [c, n] of [[cB, 'lawyer'], [cC, 'footer-hint']]) {
         await c.scrollIntoViewIfNeeded();
@@ -108,6 +111,8 @@ try {
     await lB.waitFor();
     ok((await lB.locator('.hd .tag[data-tag="lawyer_mentioned"]').textContent()).includes('⚖️ הזכיר/ה עו״ד'), `/ui ${scheme} §8`);
     ok(await lB.getByTestId('ui-footer-hint').count() === 0, `/ui ${scheme}: רמז 🌐 בכרטיס עברי`);
+    { const tB = await lB.innerText();
+      ok(tB.includes('סימן לעו״ד / משפטי') && !/\blegal\b/.test(tB), `/ui ${scheme} QA43: ` + tB); }
     ok((await lC.getByTestId('ui-footer-hint').textContent()).includes('תוחלף אוטומטית'), `/ui ${scheme} 698`);
     for (const [l, n] of [[lB, 'lawyer'], [lC, 'footer-hint']]) {
       await l.scrollIntoViewIfNeeded();
