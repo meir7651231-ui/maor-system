@@ -12499,12 +12499,22 @@ _UNSURE_PAY_822_RX = re.compile(
     r"[\s.!]*$")
 
 
+_HEDGE_PAY_822_RX = re.compile(
+    r"(?i)(?<![\w])(?:חושב|חושבת|חושבימ|נדמה\s+לי|נראה\s+לי|אולי|לא\s+בטוח\w*|לא\s+זוכר\w*|אינ\s+לי\s+מושג)(?![\w])"
+    r"|\b(?:i\s+think|i\s+believe|i\s+guess|maybe|perhaps|probably|not\s+sure|i\s+(?:don['’]?t|can['’]?t)\s+(?:remember|recall)"
+    r"|no\s+idea)\b")
+
+
 def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
     m = _UNSURE_PAY_822_RX.match(normalize(" ".join((text or "").split())))
-    if m is None:
+    if m is None:   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי, לא בטוחה») נשארת PAID_CLAIM, הכרטיס מסומן «לא בטוח/ה»
+        claim = "טוען/ת ששילם/ה"
+        if _HEDGE_PAY_822_RX.search(normalize(text or "")) and claim in (d.owner_summary or "") \
+                and "(לא בטוח/ה)" not in d.owner_summary:
+            return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
         return d
     clause = m.group("clause").strip(" ,")
     canon = ("לא זוכרת אמ " if _HEB_LETTER.search(clause) else "I don't remember if ") + clause

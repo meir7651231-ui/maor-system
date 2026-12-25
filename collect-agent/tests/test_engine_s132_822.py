@@ -36,3 +36,15 @@ def test_822_unsure_not_paid_claim(text):
 @pytest.mark.parametrize("text", ["העברתי לך את הכסף?", "שלחתי לך 1200 אתמול"])
 def test_822_controls_unchanged(text):
     assert _d(text).intent is Intent.PAID_CLAIM
+
+
+@pytest.mark.parametrize("text", ["אני חושבת ששילמתי, לא בטוחה", "I think I paid already, not sure"])
+def test_s15_soft_claim_card_marked_unsure(text):
+    # משפט 25.12 §15 (מומלץ): טענה רכה נשארת PAID_CLAIM (מגן), אבל הכרטיס לא «טוען/ת ששילם/ה» מוחלט
+    d = _d(text)
+    assert d.intent is Intent.PAID_CLAIM and "(לא בטוח/ה)" in d.owner_summary
+    assert "טוען/ת ששילם/ה" not in d.owner_summary
+
+
+def test_s15_plain_claim_card_unchanged():
+    assert "טוען/ת ששילם/ה" in _d("שלחתי לך 1200 אתמול").owner_summary
