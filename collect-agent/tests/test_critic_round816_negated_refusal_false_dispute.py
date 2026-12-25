@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="EEEEEEEEEEEEEEEEEEEEEE: «I'd never refuse to pay» ⇒ DISPUTE")
+# מנהל 998: תוקן (`_negated_refusal_998`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", NEG)
 def test_negated_refusal_not_dispute(text):
     d = _d(text)

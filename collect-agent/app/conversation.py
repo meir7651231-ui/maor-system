@@ -10769,7 +10769,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
-        return _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
+        d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
+        return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12446,6 +12447,57 @@ def _en_never_refusal_996(text: str, ctx: Context, llm: LLMClassifier | None,
     if d2.intent is not Intent.DISPUTE:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_NEVER_REFUSAL_TAG_996,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,
+# just give me a week», «I never said I won't pay, give me until Friday», «I'm not saying I won't pay», «לא אמרתי שלא
+# אשלם, תן לי עד יום שישי» — נקרא DISPUTE («חולק/ת על החוב», כרטיס דחוף + השהיה): מילות הסירוב נקראו בלי השלילה שלפניהן.
+# עכשיו: כשההודעה **מתחילה** באחת ממסגרות ההכחשה הסגורות שלמטה (גוף ראשון), ואחריה סוף ההודעה / מפריד / «but · אבל» —
+# מסווגים לפי **שאר ההודעה** בלבד. שאר ההודעה עדיין מחלוקת («…but the invoice is wrong», «…. I won't pay») ⇒ לא נוגעים.
+# אין שאר ⇒ אותה החלטה כמו «I'm not refusing to pay» / «אני לא מסרב/ת לשלם» (UNKNOWN — לבעל העסק, בלי התרעת מחלוקת).
+# רק מ-DISPUTE, בלי «?», ורק כשהשאר נקרא כהבטחה / בקשת הסדר / קושי / «שילמתי» / לא ידוע בלי עצירה לצמיתות.
+# לא נתפסים (נשארים כמו שהיו): «I never refuse to pay» (הווה כללי), «I'd never refuse to pay if…» (תנאי — אין מפריד),
+# «I never said I would pay» (הפוך), גוף שלישי («she never said she won't pay»).
+# הביטויים רצים על הטקסט הגולמי וגם על מנורמל ⇒ אותיות סופיות כמחלקה ([םמ]) — שומר 280.
+_WONT_PAY_998 = (r"(?:(?:i|we)\s*(?:won['’]?t|will\s+not|wouldn['’]?t|would\s+not|refuse\s+to"
+                 r"|(?:am|are|['’]?m|['’]?re)\s+not\s+(?:going\s+to|gonna)|(?:am|are|['’]?m|['’]?re)\s+refusing\s+to)\s+pay)")
+_OBJ_998 = r"(?:\s+(?:you|u|it|this|that|(?:the|this|that|your)\s+(?:bill|invoice|debt)))?"
+_HE_OBJ_998 = r"(?:\s+(?:לכ[םמ]|ל[ךכ]|אותו|אותה|את\s+זה|את\s+החוב|את\s+החשבונית|את\s+החשבו[ןנ]))?"
+_NEGATED_REFUSAL_998_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
+    r"(?:i|we)\s*(?:would|['’]?d|will|['’]?ll)\s+never\s+refuse\s+to\s+pay" + _OBJ_998
+    + r"|(?:i|we)\s+(?:never\s+said|didn['’]?t\s+say|did\s+not\s+say|(?:have\s+|['’]ve\s+)?never\s+said)(?:\s+that)?\s+"
+    + _WONT_PAY_998 + _OBJ_998
+    + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+saying(?:\s+that)?\s+" + _WONT_PAY_998 + _OBJ_998
+    + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+refusing\s+to\s+pay" + _OBJ_998
+    + r"|(?:i|we)\s+(?:don['’]?t|do\s+not)\s+refuse\s+to\s+pay" + _OBJ_998
+    + r"|(?:אני\s+)?לא\s+(?:אמרתי|אמרנו|אומר|אומרת|טענתי)\s+ש(?:אני\s+|אנחנו\s+)?(?:לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ])"
+      r"|מסרב\s+לשל[םמ]|מסרבת\s+לשל[םמ]|מסרבי[םמ]\s+לשל[םמ])" + _HE_OBJ_998
+    + r")(?P<sep>\s*$|\s*[,.;:!—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.*)$", re.S)
+_REST_LEAD_998_RX = re.compile(r"(?i)^(?:but|אבל)\b[\s,]*")
+_REST_COND_998_RX = re.compile(r"(?i)^(?:if|unless|until|once|when|as\s+long\s+as|only\s+if|א[םמ]|אלא\s+א[םמ]|עד\s+ש|כש|רק\s+א[םמ]|בתנאי)")
+NEGATED_REFUSAL_TAG_998 = "negated_refusal"
+
+
+def _negated_refusal_998(text: str, ctx: Context, llm: LLMClassifier | None,
+                         drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+        return d
+    body = " ".join((text or "").split())
+    m = _NEGATED_REFUSAL_998_RX.match(body)
+    if m is None:
+        return d
+    rest = _REST_LEAD_998_RX.sub("", m.group("rest").strip()).strip(" .!,;-")
+    if rest and _REST_COND_998_RX.match(rest):
+        return d
+    he = _HEB_LETTER.search(body) is not None
+    canon = rest or ("אני לא מסרב לשלם" if he else "I'm not refusing to pay")
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent not in (Intent.PROMISE, Intent.PLAN_REQUEST, Intent.CANT_PAY, Intent.PAID_CLAIM, Intent.UNKNOWN) \
+            or Intent.DISPUTE in d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NEGATED_REFUSAL_TAG_998,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
