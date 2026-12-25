@@ -12499,8 +12499,15 @@ _UNSURE_PAY_822_RX = re.compile(
     r"[\s.!]*$")
 
 
+_DOUBT_PAY_822_RX = re.compile(
+    r"(?i)(?<![\w])(?:לא\s+(?:זוכר|זוכרת|בטוח|בטוחה|יודע|יודעת)|אינ\s+לי\s+מושג)(?![\w])"
+    r"|\b(?:not\s+sure|i\s+(?:don['’]?t|can['’]?t|do\s+not|cannot)\s+(?:remember|recall)|no\s+idea)\b"
+    r"(?!\s+(?:why|what|how|ש|אמ\s+(?:אוכל|נוכל|אצליח|אשלמ)))")
+_SOFT_HEDGE_822_RX = re.compile(
+    r"(?i)(?<![\w])(?:חושב|חושבת|נדמה\s+לי|נראה\s+לי|אולי|ייתכנ|יתכנ|יכול\s+להיות)(?![\w])"
+    r"|\b(?:i\s+think|i\s+believe|i\s+guess|maybe|perhaps|probably)\b")
 _HEDGE_PAY_822_RX = re.compile(
-    r"(?i)(?<![\w])(?:חושב|חושבת|חושבימ|נדמה\s+לי|נראה\s+לי|אולי|לא\s+בטוח\w*|לא\s+זוכר\w*|אינ\s+לי\s+מושג)(?![\w])"
+    r"(?i)(?<![\w])(?:חושב|חושבת|חושבימ|נדמה\s+לי|נראה\s+לי|אולי|ייתכנ|יתכנ|יכול\s+להיות|לא\s+בטוח\w*|לא\s+זוכר\w*|אינ\s+לי\s+מושג)(?![\w])"
     r"|\b(?:i\s+think|i\s+believe|i\s+guess|maybe|perhaps|probably|not\s+sure|i\s+(?:don['’]?t|can['’]?t)\s+(?:remember|recall)"
     r"|no\s+idea)\b")
 
@@ -12509,7 +12516,14 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
-    m = _UNSURE_PAY_822_RX.match(normalize(" ".join((text or "").split())))
+    nt = normalize(" ".join((text or "").split()))
+    m = _UNSURE_PAY_822_RX.match(nt)
+    if m is None and _SOFT_HEDGE_822_RX.search(nt) and _DOUBT_PAY_822_RX.search(nt) and "?" not in nt:
+        # QA45 U2/U5: «נדמה לי ששילמתי, אבל אני לא זוכרת», «ייתכן שבעלי כבר שילם, לא בטוחה» — ספק מפורש בלי «?» ⇒ ספק
+        canon = "לא זוכרת אמ שילמתי" if _HEB_LETTER.search(nt) else "I don't remember if I paid"
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.PAID_CLAIM and d2.stop is not Stop.PERMANENT:
+            return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
     if m is None:   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי, לא בטוחה») נשארת PAID_CLAIM, הכרטיס מסומן «לא בטוח/ה»
         claim = "טוען/ת ששילם/ה"
         if _HEDGE_PAY_822_RX.search(normalize(text or "")) and claim in (d.owner_summary or "") \
@@ -12551,9 +12565,11 @@ def _severe_own_illness_promise_132(text: str, ctx: Context, llm: LLMClassifier 
         return d
     head = body[: cuts[0].start()].strip()
     nh = normalize(head)
-    if not _SEVERE_OWN_132_RX.search(nh) or not _FIRST_PERSON_132_RX.search(nh) or _KIN_SUBJECT_993_RX.search(nh) \
-            or re.search(r"(?<![\w])(?:של|ל)(?:אמא|אבא|בעלי|אשתי|הבנ|הבת|סבא|סבתא|אחי|אחותי)(?![\w])|\bmy\s+(?:mother|father|mom|dad"
-                         r"|husband|wife|son|daughter|brother|sister|grand\w+)\b", nh, re.I):
+    acute = bool(_ACUTE_KIN_995_RX.search(nh))   # QA45 S3: אשפוז / טיפול נמרץ של כל אחד/ת (815: ההגנה מנצחת)
+    own_severe = _SEVERE_OWN_132_RX.search(nh) and _FIRST_PERSON_132_RX.search(nh) and not _KIN_SUBJECT_993_RX.search(nh) \
+            and re.search(r"(?<![\w])(?:של|ל)(?:אמא|אבא|בעלי|אשתי|הבנ|הבת|סבא|סבתא|אחי|אחותי)(?![\w])|\bmy\s+(?:mother|father|mom|dad"
+                         r"|husband|wife|son|daughter|brother|sister|grand\w+)\b", nh, re.I) is None
+    if not (acute or own_severe):
         return d
     canon = "אני חולה בסרטן" if _HEB_LETTER.search(body) else "I have cancer"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)

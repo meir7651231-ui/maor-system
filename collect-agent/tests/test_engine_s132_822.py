@@ -12,7 +12,8 @@ def _d(text):
 @pytest.mark.parametrize("text", ["יש לי לוקמיה, אשלם ביום שישי", "I have leukemia, I'll pay Friday",
                                   "יש לי גידול, אשלם ביום שישי", "I'm in intensive care, I'll pay Friday",
                                   "I have lymphoma but I'll pay Friday", "אני בדיאליזה, אשלם ביום שישי",
-                                  "I'm on dialysis, I'll pay Friday", "אני חולה בסרטן, אשלם ביום שישי"])
+                                  "I'm on dialysis, I'll pay Friday", "אני חולה בסרטן, אשלם ביום שישי",
+                                  "my husband is in intensive care, I'll pay next week"])
 def test_severe_own_illness_protection_wins(text):
     d = _d(text)
     assert "sensitive" in d.tags and d.promise_date is None and d.stop is Stop.PAUSE, (d.intent, d.tags)
@@ -28,7 +29,8 @@ def test_kin_and_generic_keep_date(text):
 
 @pytest.mark.parametrize("text", ["העברתי לך את הכסף? לא זוכרת", "שלחתי לך את הכסף? לא זוכרת",
                                   "שילמתי לכם? אין לי מושג",
-                                  "העברתי לך את הכסף? אני לא בטוחה"])
+                                  "העברתי לך את הכסף? אני לא בטוחה", "נדמה לי ששילמתי, אבל אני לא זוכרת",
+                                  "ייתכן שבעלי כבר שילם, לא בטוחה", "I think I paid already, not sure"])
 def test_822_unsure_not_paid_claim(text):
     assert _d(text).intent is not Intent.PAID_CLAIM
 
@@ -38,7 +40,7 @@ def test_822_controls_unchanged(text):
     assert _d(text).intent is Intent.PAID_CLAIM
 
 
-@pytest.mark.parametrize("text", ["אני חושבת ששילמתי, לא בטוחה", "I think I paid already, not sure"])
+@pytest.mark.parametrize("text", ["אני חושבת ששילמתי", "I think I paid already"])
 def test_s15_soft_claim_card_marked_unsure(text):
     # משפט 25.12 §15 (מומלץ): טענה רכה נשארת PAID_CLAIM (מגן), אבל הכרטיס לא «טוען/ת ששילם/ה» מוחלט
     d = _d(text)
