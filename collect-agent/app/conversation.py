@@ -3172,11 +3172,21 @@ _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SENSITIVE_HE_590
 # מוסד נספר רק כשמישהו **נמצא / גר / עבר** אליו — «I work at a nursing home», «אני עובדת בבית אבות» לא נתפסים.
 _CARE_HOME_EN_991 = (r"(?:nursing|care|old[\s-]age|old\s+folks'?|retirement)\s+home|assisted[\s-]living(?:\s+facility)?"
                      r"|memory[\s-]care(?:\s+(?:unit|facility|home))?|hospice(?:\s+care)?|(?:long[\s-]term|residential)\s+care(?:\s+facility)?")
-_COGNITIVE_EN_991 = (r"\bdementia\b|\balzheimer(?:['’]?s)?\b|\bsenil(?:e|ity)\b"
-                     r"|\bcognitive(?:ly)?\s+(?:decline|impair(?:ed|ment)|disab(?:led|ility))\b"
+# מנהל 993 (מבקר 811 🟠 · רגרסיה מ-991): מילת המפתח לבדה תפסה גם שלילה («she doesn't have dementia, she just forgot»),
+# חיית מחמד («my dog has Alzheimer's») והקשר זר («the Alzheimer's foundation», «a dementia ward», «dementia insurance»,
+# «dementia runs in my family») ⇒ רגיש + השהיה של 30 יום למי שלא סיפר/ה על שום פגיעות. עכשיו המילה לא נספרת אחרי
+# שלילה צמודה / חיית מחמד, ולא לפני שם של מוסד / מקצוע / ביטוח / «runs in».
+_NOT_COG_BEFORE_993 = (r"(?<!n't have\s)(?<!n’t have\s)(?<!not have\s)(?<!never had\s)(?<!n't got\s)(?<!n’t got\s)(?<!not got\s)"
+                       r"(?<!\bno\s)(?<!\bnot\s)(?<!\bwithout\s)(?<!\bdog has\s)(?<!\bcat has\s)(?<!\bpet has\s)"
+                       r"(?<!\bdog with\s)(?<!\bcat with\s)(?<!\bdog's\s)(?<!\bcat's\s)")
+_NOT_COG_AFTER_993 = (r"(?!(?:['’]?s)?\s+(?:ward|unit|wing|clinic|center|centre|foundation|association|society|charity|fund|fundraiser"
+                      r"|research|study|studies|awareness|walk|insurance|policy|patients?|residents?|care\s+(?:home|facility|unit)"
+                      r"|nurse|carer|caregiver|specialist|doctor|course|training|conference|runs?\b|ran\b))")
+_COGNITIVE_EN_991 = (r"\b" + _NOT_COG_BEFORE_993 + r"(?:dementia|alzheimer(?:['’]?s)?|senil(?:e|ity))\b" + _NOT_COG_AFTER_993 +
+                     r"|\b" + _NOT_COG_BEFORE_993 + r"cognitive(?:ly)?\s+(?:decline|impair(?:ed|ment)|disab(?:led|ility))\b"
                      r"|(?:\b(?:is|am|are|was|lives?|living|resides?|residing|moved|placed|put\s+(?:her|him|them|my\s+\w+))|['’](?:s|m|re))"
                      r"\s+(?:now\s+|currently\s+|already\s+)?(?:in|into|to)\s+(?:a\s+|an\s+|the\s+)?(?:" + _CARE_HOME_EN_991 + r")\b")
-_COGNITIVE_HE_991 = (r"(?<![\w])(?<!עובד\s)(?<!עובדת\s)(?<!עובדימ\s)(?<!מתנדב\s)(?<!מתנדבת\s)(?:ב|ל)(?:בית\s+(?:ה)?אבות|דיור\s+(?:ה)?מוגנ"
+_COGNITIVE_HE_991 = (r"(?<![\w])(?<!עובד\s)(?<!עובדת\s)(?<!עובדימ\s)(?<!מתנדב\s)(?<!מתנדבת\s)(?<!(?<![\w])לא\s)(?<!(?<![\w])כבר\sלא\s)(?:ב|ל)(?:בית\s+(?:ה)?אבות|דיור\s+(?:ה)?מוגנ"
                      r"|מחלקה\s+(?:ה)?סיעודית|מוסד\s+(?:ה)?סיעודי|הוספיס)(?![\w])"
                      r"|(?<![\w])(?:דמנטי|דמנטית|סנילי|סנילית)(?![\w])"
                      r"|(?<![\w])(?:הוא|היא|אבא|אמא|בעלי|אשתי|סבא|סבתא|אני)\s+(?:כבר\s+)?(?:סיעודי|סיעודית)(?![\w])"
@@ -10756,7 +10766,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
         d = _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
         d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
-        return _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
+        d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
+        return _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12249,6 +12260,44 @@ def _hardship_then_promise_990(text: str, ctx: Context, llm: LLMClassifier | Non
     return replace(
         dt, tags=tuple(dict.fromkeys(dt.tags + (HARDSHIP_THEN_PROMISE_TAG_990,))),
         owner_summary=f"{summary} {note}")
+
+
+# מנהל 993 (מבקר 811 · ZZZZZZZZZZZZZZZZZZZZZ 🟠 · רגרסיה מ-991): «my grandmother has dementia but I'll pay Friday» — לפני 991
+# הבטחה ל-13.11; אחרי 991 מילת המפתח הפכה את כל ההודעה ל-CANT_PAY + השהיה של 30 יום, וההתחייבות אבדה. מי שמספר/ת על
+# **קרוב/ה** עם ירידה קוגניטיבית / במוסד סיעודי ומתחייב/ת בעצמו/ה למועד ⇒ ההבטחה נרשמת ונעקבת, ולבעל העסק שורה על
+# הנסיבות. צר בכוונה: רק נושא מפורש «my <קרוב/ה>» / «<קרוב/ה> שלי» ברישא (לא «she / I / היא» — שם ייתכן שהחייב/ת עצמו/ה
+# פגיע/ה, והרגיש גובר), רק מילת ניגוד אחת, והסיפא לבדה הבטחה נקייה עם מועד (בלי תנאי / ספק / סכום חלקי / שאלה).
+KIN_COGNITIVE_THEN_PROMISE_TAG_993 = "kin_illness_then_promise"
+_KIN_SUBJECT_993_RX = re.compile(
+    r"(?i)^\s*(?:my|our)\s+(?:grand(?:mother|father|ma|pa|parents?)|granny|nana|mother|father|mom|mum|dad|parents?"
+    r"|mother[\s-]in[\s-]law|father[\s-]in[\s-]law|aunt|uncle|great[\s-]?(?:aunt|uncle))\b"
+    r"|^\s*(?:סבתא|סבא|אמא|אבא|חמותי|חמי|דודה|דוד|ההורימ)(?:\s+של(?:י|נו))?(?![\w])")
+
+
+def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier | None,
+                                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or "") \
+            or set(d.tags) - {"en_free_text", "sensitive"} or "sensitive" not in d.tags \
+            or set(d.secondary) - {Intent.UNKNOWN, Intent.PROMISE}:
+        return d
+    cuts = list(_BUT_SPLIT_990_RX.finditer(text or ""))
+    if len(cuts) != 1:
+        return d
+    head, tail = text[: cuts[0].start()].strip(), text[cuts[0].end():].strip()
+    nh = normalize(head)
+    if not head or not tail or _SOFT_TAIL_990_RX.search(tail) or not _KIN_SUBJECT_993_RX.search(nh) \
+            or not (_s(_COGNITIVE_EN_991, nh) or _s(_COGNITIVE_HE_991, nh)):
+        return d
+    dt = _unread_sentence_gate_605(tail, ctx, _respond_gated_824(tail, ctx, llm=llm, drafter=drafter))
+    if dt.intent is not Intent.PROMISE or dt.promise_date is None or dt.requested_date is not None \
+            or dt.promised_agorot is not None or dt.secondary or set(dt.tags) - {"en_free_text"}:
+        return d
+    summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
+    note = ("💬 באותה הודעה סיפר/ה על קרוב/ת משפחה במצב רפואי / סיעודי — ההתחייבות לשלם במועד נרשמה. "
+            "מומלץ לפנות ברגישות.")
+    return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (KIN_COGNITIVE_THEN_PROMISE_TAG_993,))),
+                   owner_summary=f"{summary} {note}")
 
 
 # מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —

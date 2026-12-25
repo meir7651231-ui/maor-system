@@ -20,13 +20,11 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZZZZ: «she doesn't have dementia» ⇒ sensitive")
 @pytest.mark.parametrize("text", FALSE_POS)
 def test_negated_or_unrelated_not_sensitive(text):
     assert "sensitive" not in _d(text).tags
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZZZZ: «grandmother has dementia but I'll pay Friday» ⇒ אבד")
 def test_kin_dementia_with_promise_keeps_date():
     d = _d("my grandmother has dementia but I'll pay Friday")
     assert d.intent is Intent.PROMISE and str(d.promise_date) == "2026-11-13", (d.intent, d.promise_date)
