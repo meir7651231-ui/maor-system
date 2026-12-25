@@ -79,3 +79,13 @@ def test_odd_total_half_not_guessed():
 def test_paid_then_rest_control():
     d = _d("שילמתי 300 והשאר ביום שישי")
     assert d.intent == Intent.PAID_CLAIM and "rest_promised" in d.tags
+
+
+def test_qa46_t1_t3_second_date_on_card():
+    """סט #46 (בדיקות 25.12): T1 «…600 on Tuesday and the rest on Friday», T3 «אעביר 400 מחר ואת היתר ב-20 לחודש»."""
+    d = _d("I'll pay 600 on Tuesday and the rest on Friday")
+    assert "rest_promised" in d.tags and "היתרה 600 ₪ הובטחה עד יום שישי 13.11" in d.owner_summary
+    assert d.promise_date == date(2026, 11, 10)
+    d = _d("אעביר 400 מחר ואת היתר ב-20 לחודש")
+    assert "rest_promised" in d.tags and "היתרה 800 ₪ הובטחה עד יום שישי 20.11" in d.owner_summary
+    assert d.promise_date == date(2026, 11, 9)

@@ -15830,7 +15830,9 @@ def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
     for clause in clauses[1:]:
         if _REST_PAST_847_RX.search(clause) or _s(_SPLIT_HEDGE_1012, clause):
             continue
-        whole = bool(_s(_REST_REF_708, clause)) or (half and bool(_s(_HALF_1012, clause)))
+        # QA46-T3: «ואת היתר ב-20 לחודש» — «היתר» (= השאר) אינו ברשימה של 708
+        whole = (bool(_s(_REST_REF_708, clause)) or bool(_s(r"(?<![\w])(?:את\s+)?היתר(?![\w])", clause))
+                 or (half and bool(_s(_HALF_1012, clause))))
         if not whole and not half:
             for m in _REM_NUM_708.finditer(clause):
                 cur = _cur_at(clause, m.start(1), m.end())
