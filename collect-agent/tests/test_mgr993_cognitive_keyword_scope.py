@@ -50,7 +50,7 @@ def test_kin_cognitive_then_promise_keeps_date(text, date):
 @pytest.mark.parametrize("text", [
     "she has dementia but I'll pay Friday", "I have dementia but I'll pay Friday",
     "my grandmother has dementia but I'll try to pay Friday", "my grandmother has dementia but I'll pay 200 on Friday",
-    "my grandmother has dementia but will you wait until Friday?", "my grandmother has cancer but I'll pay Friday",
+    "my grandmother has dementia but will you wait until Friday?",   # סרטן + «אבל» עבר ל-PROMISE במנהל 995 (מבקר 813)
 ])
 def test_stays_sensitive_cant_pay(text):
     d = _d(text)

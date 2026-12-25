@@ -12275,6 +12275,21 @@ _KIN_SUBJECT_993_RX = re.compile(
     r"|^\s*(?:סבתא|סבא|אמא|אבא|חמותי|חמי|דודה|דוד|ההורימ)(?:\s+של(?:י|נו))?(?![\w])")
 
 
+# מנהל 995 (מבקר 813 · BBBBBBBBBBBBBBBBBBBBBB 🟠 · שארית 993): אותו כלל גם (א) בלי «אבל» — «my mother has dementia, I'll pay
+# Friday» / «אמא שלי בבית אבות. אשלם ביום שישי»: מפריד משפטים **יחיד** (כמו 992); (ב) לכל מחלה / אשפוז של קרוב/ה, לא רק
+# ירידה קוגניטיבית — «my mother has cancer but I'll pay Friday», «אמא שלי חולה בסרטן אבל אשלם ביום שישי» (מחלה מתמשכת;
+# אשפוז / טיפול נמרץ של קרוב/ה נשארים רגיש + השהיה — נעול ממבקר 18). הרישא לבדה חייבת
+# להיות רגיש נקי (CANT_PAY + sensitive, בלי תגים אחרים — אבל / פטירה / חדלות פירעון לא נכנסים), והסיפא הבטחה בגוף ראשון.
+_KIN_ILLNESS_995_RX = re.compile(   # מחלה מתמשכת בלבד; אשפוז / טיפול נמרץ / ניתוח נשארים רגיש + השהיה (מבקר 18, נעול)
+    r"(?i)\b(?:cancer|tumou?r|chemo\w*|leuk(?:a)?emia|lymphoma)\b"
+    r"|(?<![\w])[בהמל]?(?:סרטנ|גידול|כימו\w*|הקרנות|אונקולוג\w*)(?![\w])")
+_ACUTE_KIN_995_RX = re.compile(
+    r"(?i)\b(?:hospital\w*|surgery|operation|icu|intensive\s+care|emergency|er)\b"
+    r"|(?<![\w])[בהמל]?(?:מאושפז\w*|אשפוז|בית\s+ה?חולימ|בי\"?ח|ניתוח|טיפול\s+נמרצ|מיונ)(?![\w])")
+_THIRD_PERSON_TAIL_995_RX = re.compile(
+    r"(?i)\b(?:she|he|they|her|his|their)\b|(?<![\w])(?:היא|הוא|המ|הנ|תשלמ|ישלמ|ישלמו)(?![\w])")
+
+
 def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier | None,
                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
@@ -12283,16 +12298,30 @@ def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier 
             or set(d.secondary) - {Intent.UNKNOWN, Intent.PROMISE}:
         return d
     cuts = list(_BUT_SPLIT_990_RX.finditer(text or ""))
+    if not cuts:   # מנהל 995 (מבקר 813): בלי מילת ניגוד — מפריד משפטים יחיד (פסיק / נקודה / נקודה-פסיק / שורה)
+        body = (text or "").strip().rstrip(".!,; \n")
+        cuts = list(_SENT_SPLIT_992_RX.finditer(body))
+        text = body if len(cuts) == 1 else text
     if len(cuts) != 1:
         return d
     head, tail = text[: cuts[0].start()].strip(), text[cuts[0].end():].strip()
     nh = normalize(head)
     if not head or not tail or _SOFT_TAIL_990_RX.search(tail) or not _KIN_SUBJECT_993_RX.search(nh) \
-            or not (_s(_COGNITIVE_EN_991, nh) or _s(_COGNITIVE_HE_991, nh)):
+            or _THIRD_PERSON_TAIL_995_RX.search(normalize(tail)) \
+            or _ACUTE_KIN_995_RX.search(nh) \
+            or not (_s(_COGNITIVE_EN_991, nh) or _s(_COGNITIVE_HE_991, nh) or _KIN_ILLNESS_995_RX.search(nh)):
         return d
-    dt = _unread_sentence_gate_605(tail, ctx, _respond_gated_824(tail, ctx, llm=llm, drafter=drafter))
+
+    def _alone(part: str) -> Decision:
+        return _unread_sentence_gate_605(part, ctx, _respond_gated_824(part, ctx, llm=llm, drafter=drafter))
+
+    dt = _alone(tail)
     if dt.intent is not Intent.PROMISE or dt.promise_date is None or dt.requested_date is not None \
             or dt.promised_agorot is not None or dt.secondary or set(dt.tags) - {"en_free_text"}:
+        return d
+    dh = _alone(head)   # מנהל 995: הרישא לבדה רגיש נקי — בלי אבל / פטירה / חדלות פירעון / מחלוקת
+    if dh.intent is not Intent.CANT_PAY or dh.secondary or set(dh.tags) - {"en_free_text", "sensitive"} \
+            or "sensitive" not in dh.tags:
         return d
     summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
     note = ("💬 באותה הודעה סיפר/ה על קרוב/ת משפחה במצב רפואי / סיעודי — ההתחייבות לשלם במועד נרשמה. "

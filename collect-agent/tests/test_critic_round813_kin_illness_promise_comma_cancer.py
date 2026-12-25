@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBBBBB: «my mother has dementia, I'll pay Friday» ⇒ אבד")
 @pytest.mark.parametrize("text", CASES)
 def test_kin_illness_promise_keeps_date(text):
     d = _d(text)
