@@ -9523,6 +9523,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             or _DOUBT_PAID_HE_767.search(t)) \
             and not _s(r"(?:^|[.!,\n] *)(?:כבר )?(?:שילמתי|שילמנו|העברתי|העברנו)(?![^.!?\n]*\?)", t):
         found.discard(Intent.PAID_CLAIM)
+    # מנהל 1006 (מבקר 822 · KKKKKKKKKKKKKKKKKKKKKK 🟠): «העברתי / שלחתי / שילמתי לך את הכסף? לא זוכרת» ⇒ היה PAID_CLAIM
+    # («טוען/ת ששילם/ה 1,200 ₪» + השהיה) על מי שאמר/ה שאינו/ה זוכר/ת. משפט יחיד שנגמר ב-«?» ומיד אחריו ספק סגור עד סוף
+    # ההודעה ⇒ לא טענת תשלום (כמו «שילמתי? לא זוכרת»). «…, לא זוכרת מתי», «…? בטח שהעברתי», משפט נוסף לפני ⇒ לא נוגעים.
+    if Intent.PAID_CLAIM in found and _UNSURE_AFTER_QUESTION_1006_RX.match(t):
+        found.discard(Intent.PAID_CLAIM)
     # מנהל 249 (qa7 x7-42/45): «I haven't paid yet» / «not sure if I paid» ≠ טענת תשלום (אחרת: «תודה שעדכנתם» + השהיה)
     if Intent.PAID_CLAIM in found:
         t_en = re.sub(r"\b(?:have\s*n'?t|have\s+not|has\s*n'?t|has\s+not|had\s*n'?t|did\s*n'?t|did\s+not|not|never|"
@@ -10804,6 +10809,14 @@ def _agreed_would_try_968(text: str, ctx: Context, llm: LLMClassifier | None,
     if d.intent is not Intent.PROMISE or d.promise_date is None:
         return None
     return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(t2), _clip(text)) or d.owner_summary)
+
+
+_UNSURE_AFTER_QUESTION_1006_RX = re.compile(
+    r"(?i)^[^.!?\n]*\?\s*(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
+    r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
+    r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure|no\s+idea"
+    r")[\s.!…]*$")
 
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
