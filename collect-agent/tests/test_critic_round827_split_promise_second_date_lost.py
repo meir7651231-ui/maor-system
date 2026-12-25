@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPPPPPP: «I'll pay 300 tomorrow and 900 on Friday» ⇒ אבד")
 @pytest.mark.parametrize("text", CASES)
 def test_split_promise_keeps_second_date(text):
     d = _d(text)

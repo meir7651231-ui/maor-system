@@ -1,0 +1,52 @@
+"""גבי מנוע · מבקר 827 (מועד שני בהבטחה מפוצלת) · משפט §15 (כרטיס/טיוטה לספק בתשלום) · שארית 1009 (א)."""
+import pytest
+
+from app.conversation import Intent, Stop, respond
+from evals.harness import build_ctx
+
+
+def _d(text):
+    return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
+
+
+@pytest.mark.parametrize("text", ["I'll pay 300 tomorrow and 900 on Friday", "אשלם 300 עכשיו והשאר ביום שישי",
+                                  "אשלם מחר 300 ועוד 900 ביום שישי", "אשלם חצי מחר וחצי ביום שישי"])
+def test_827_second_date_recorded(text):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and "rest_promised" in d.tags and "13.11" in d.owner_summary
+    assert d.promise_date < d.pause_until and str(d.pause_until) >= "2026-11-14"   # ההשהיה לא נגמרת לפני המועד השני
+    assert "נשארת פתוחה" not in d.owner_summary
+
+
+@pytest.mark.parametrize("text", ["אשלם 300 מחר", "אשלם מחר ואעדכן ביום שישי"])
+def test_827_controls(text):
+    assert "rest_promised" not in _d(text).tags
+
+
+@pytest.mark.parametrize("text", ["העברתי לך את הכסף? לא זוכרת", "שילמתי? לא זוכרת", "שילמתי כבר?",
+                                  "נדמה לי ששילמתי, אבל אני לא זוכרת", "ייתכן שבעלי כבר שילם, לא בטוחה",
+                                  "העברתי לך את הכסף? לא זוכרת. תבדוק",
+                                  "did I already pay you? I can't remember. can you check?"])
+def test_s15_doubt_card_and_neutral_draft(text):
+    d = _d(text)
+    assert d.intent is not Intent.PAID_CLAIM and "payment_doubt" in d.tags and not d.auto_send
+    assert "שאל/ה אם כבר שילם/ה (לא בטוח/ה)" in d.owner_summary and "טוען/ת ששילם/ה" not in d.owner_summary
+    assert d.reply and ("נבדוק ברישומים ונעדכן" in d.reply or "check our records" in d.reply)
+    assert "לא שילמת" not in d.reply and "₪" not in d.reply and "http" not in d.reply
+
+
+@pytest.mark.parametrize("text", ["שלחתי לך 1200 אתמול", "שלחתי לך 1200 אתמול, תבדוק", "העברתי לך את הכסף?"])
+def test_s15_real_claims_unchanged(text):
+    assert _d(text).intent is Intent.PAID_CLAIM
+
+
+@pytest.mark.parametrize("text,other", [("אשלח לך 1200", "אעביר לך 1200"), ("אשלח לך בביט", "אעביר לך בביט")])
+def test_1009a_will_send_without_date_like_transfer(text, other):
+    d, o = _d(text), _d(other)
+    assert d.intent is o.intent is Intent.PROMISE and d.promise_date is None and d.stop is o.stop is Stop.PAUSE
+
+
+@pytest.mark.parametrize("text", ["אשלח לך את המסמך", "לא אשלח לך 1200", "אשלח לך 1200 אם תתקנו את החשבונית",
+                                  "אשלח לך 1200 חולצות"])
+def test_1009a_closed_frame_kept(text):
+    assert _d(text).intent is not Intent.PROMISE
