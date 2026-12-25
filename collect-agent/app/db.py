@@ -364,6 +364,11 @@ class DB:
             if not self._batch_depth:
                 self.conn.commit()
 
+    @property
+    def in_batch(self) -> bool:
+        """האם יש כרגע `batch()` פתוח (בכל thread — החיבור משותף, ה-lock RLock)."""
+        return self._batch_depth > 0
+
     @contextmanager
     def batch(self) -> Iterator[None]:
         """critic סבב 37: טרנזקציה אחת לכמה כתיבות (`x` לא עושה commit בפנים). כשל ⇒ rollback של הכול.

@@ -7796,6 +7796,13 @@ class CollectService:
     OUT_PENDING = "out_pending"
 
     def _log_out_begin(self, cid: int, msg: Message, now: datetime, ref: str) -> int:
+        # BACKLOG מנהל 775 (ב): שורת ה«בדרך» שווה משהו רק אם היא **מתחייבת לדיסק לפני** הקריאה לספק. בתוך `db.batch()`
+        # ה-INSERT לא נכתב ל-commit עד סוף הבלוק ⇒ נפילה באמצע הקריאה = הודעה שאולי יצאה בלי זכר (בדיוק מה ש-775 סגר).
+        # היום אין שליחה מתוך batch; אם תיכתב — נכשלים **לפני** הספק (שום הודעה לא יוצאת), לא commit באמצע ה-batch
+        # (שהיה שובר את האטומיות שלו).
+        if self.db.in_batch:
+            raise RuntimeError("send inside db.batch(): the out_pending row would not be committed before the provider "
+                               "call (BACKLOG 775 b) — send after the batch")
         return self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,payload,created_at) "
                          "VALUES(?,?,?,?,?,?,?)",
                          (cid, self.OUT_PENDING, msg.channel, redact_tokens(msg.body), ref,
