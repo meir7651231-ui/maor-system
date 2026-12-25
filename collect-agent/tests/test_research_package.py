@@ -349,7 +349,16 @@ def test_beta_kit_leftover_tracked():
     design = backlog.split("## גבייה עיצוב")[1].split("\n## ")[0]
     assert "H10 R5" in design and "H10 R6" in design
     assert "H10 R5, חלק הסטטוס" in backlog.split("## גבי חיבורים")[1].split("\n## ")[0]
-    # R5 חסום (אין מעבר-למייל בקוד) ⇒ אסור שההרשמה תבטיח «יוצאות במייל» עד שזה ממומש
+    # R5 נוסח: עד 25.12 היה חסום (אין מעבר-למייל בקוד). מאז חיבורים §37 (`33af809a`) המעבר אמיתי ⇒ ההרשמה אומרת
+    # «עד שהאימות יסתיים, התזכורות יוצאות במייל» — רק כשה-SMS נבחר, ורק כל עוד השרת באמת עושה את זה.
     signup = (ROOT / "web" / "src" / "pages" / "Signup.tsx").read_text(encoding="utf-8")
-    assert "התזכורות יוצאות במייל" not in signup
-    assert "🧱 **H10 R5, חלק הנוסח" in design
+    copy = (ROOT / "web" / "src" / "lib" / "connectCopy.ts").read_text(encoding="utf-8")
+    assert "עד שהאימות יסתיים, התזכורות יוצאות במייל" in copy
+    assert "{f.sms && <div" in signup and "SMS_VERIFY_NOTE" in signup
+    note = copy.split("export const SMS_VERIFY_NOTE")[1].split(";")[0]
+    assert "וידאו" not in note and "תעודה מזהה" not in note, "תהליך האימות אצל הספק לא מאומת (מסמך 019)"
+    integ = (ROOT / "team" / "integrations.md").read_text(encoding="utf-8")
+    assert "## 37. R5/H3" in integ, "ההבטחה נשענת על §37 — אם המעבר למייל הוסר, להחזיר את החסימה"
+    svc = (ROOT / "app" / "service.py").read_text(encoding="utf-8")
+    assert "sms_sender_unverified_email" in svc, "אין מעבר אוטומטי למייל בשרת ⇒ הנוסח בהרשמה לא נכון"
+    assert "- [x] ✅ **H10 R5, חלק הנוסח" in design
