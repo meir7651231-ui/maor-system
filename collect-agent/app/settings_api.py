@@ -129,6 +129,12 @@ def reject_secret_fields(raw: dict) -> list[str]:
     return [k for k in raw if SECRET_HINT.search(k)]
 
 
+def sender_verified(s: Settings) -> bool:
+    """R5/H3: שם השולח הנוכחי ב-SMS אומת אצל הספק (השם שאומת == השם שמוגדר; ריק ⇒ לא)."""
+    sid = (s.sms_sender_id or "").strip()
+    return bool(sid) and sid == (s.sms_sender_verified or "").strip()
+
+
 def public_view(s: Settings) -> dict:
     """מה שהממשק רואה. אין כאן אף ערך סודי — רק סטטוס."""
     def st(v: str) -> str:
@@ -136,6 +142,7 @@ def public_view(s: Settings) -> dict:
 
     return {
         "business": {"name": s.business_name, "sms_sender_id": s.sms_sender_id,
+                     "sms_sender_verified": sender_verified(s),   # R5/H3: קריאה בלבד
                      "email_reply_to": s.email_reply_to, "extra_holidays": list(s.holidays)},
         "payment": {"provider": s.payment_provider,
                     "provider_label": PAYMENT_PROVIDERS[s.payment_provider]["label"],
@@ -227,8 +234,8 @@ def save_overrides(db, s: Settings, keys: list[str], now_iso: str) -> None:
              (k, json.dumps(list(v) if isinstance(v, tuple) else v, ensure_ascii=False), now_iso))
 
 
-_OVERLAY_KEYS = ("business_name", "sms_sender_id", "payment_provider", "payment_link",
-                 "email_reply_to", "holidays", "sms_two_way", "source_system")
+_OVERLAY_KEYS = ("business_name", "sms_sender_id", "sms_sender_verified", "payment_provider",
+                 "payment_link", "email_reply_to", "holidays", "sms_two_way", "source_system")
 
 
 def _overlay_value_ok(k: str, v) -> bool:
@@ -351,7 +358,9 @@ def design_view(s: Settings, db, *, api_connected: bool, has_csv: bool,
                                 "acked": promo_ack(db), "explain": PROMO_ACK_EXPLAIN},
         "reply_email": s.email_reply_to,
         "sms": {"primary": s.sms_provider, "backup": "inforu" if s.sms_provider == "019" else "019",
-                "sender": s.sms_sender_id},
+                "sender": s.sms_sender_id,
+                # R5/H3: קריאה בלבד — האימות מגיע מהספק/מהקונפיג, לא מסימון של בעל העסק
+                "sender_verified": sender_verified(s)},
         "pay": {"provider": s.payment_provider, "page_url": s.payment_page,
                 "is_mock": not s.payment_link},
         "source": {"type": "csv" if sysdef.kind == "csv" else

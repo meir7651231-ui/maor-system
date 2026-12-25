@@ -81,7 +81,15 @@ SHARED_CONTACT_HOLD = "shared_contact_hold"
 INHERITED_OPTOUT = "inherited_optout"
 AMOUNT_CHECK = "amount_check"   # הפעלה 123: סכום חריג ⇒ אישור מפורש (לא חסימה קשה)
 HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "business_name_ack",
-               "business_name_invalid"}
+               "business_name_invalid", "sms_sender_unverified"}
+# R5/H3 (הכרעת Grok 25.12): שם השולח ב-SMS לא אומת אצל ספק ה-SMS ⇒ שום SMS לא יוצא. יש מייל תקין ⇒ התזכורת
+# נבנית למייל (SENDER_FALLBACK — רך, מאשרים כרגיל); אין ⇒ ממתינה (SENDER_UNVERIFIED — קשה) + כרטיס אחד לבעלים.
+# השם אומת ⇒ ההמתנות מבוטלות והתכנון בונה אותן מחדש עם SMS (כמו NAME_BLOCK). בכרטיס אין שם ספק (הכרעה 8.12).
+SENDER_UNVERIFIED = "sms_sender_unverified"
+SENDER_FALLBACK = "sms_sender_unverified_email"
+SENDER_CARD = "sms_sender_unverified"
+SENDER_UNVERIFIED_HE = ("שם השולח ב-SMS עוד לא אומת אצל ספק ה-SMS, ואין ללקוח מייל תקין — התזכורת ממתינה. "
+                        "הוסיפו ללקוח מייל, או המתינו לאימות השם; אחרי האימות התזכורת תיבנה מחדש עם SMS")
 # מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
 # לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
 BIZ_NAME_ACK = "business_name_ack"
@@ -1044,6 +1052,56 @@ class CollectService:
         if not self.business_name_needs_ack():
             self.db.x("UPDATE reminders SET block_reason=NULL WHERE status='pending_approval' AND block_reason=?",
                       (BIZ_NAME_ACK,))
+
+    # ---------- R5/H3: אימות שם השולח ב-SMS ----------
+    def sender_verified(self) -> bool:
+        """שם השולח הנוכחי ב-SMS אומת אצל הספק ⇔ השם שאומת == השם שמוגדר. החלפת שם ⇒ לא מאומת עד אימות חדש."""
+        from . import settings_api
+        return settings_api.sender_verified(self.s)
+
+    def mark_sender_verified(self, name: str | None, actor: str = "system") -> bool:
+        """רישום השם שאומת אצל ספק ה-SMS (None/"" ⇒ אף שם). מוק עד שיש לספק API אימות (מסמך 019 — ממתין למאיר).
+        **לא חשוף לבעל העסק** (סימון עצמי היה עוקף את השער): קונפיג (SMS_SENDER_VERIFIED) / בדיקת ספק / תפעול."""
+        from . import settings_api
+        v = (name or "").strip()
+        self.s = replace(self.s, sms_sender_verified=v)
+        settings_api.save_overrides(self.db, self.s, ["sms_sender_verified"], _iso(self.clock()))
+        self.audit(actor, "sms_sender_verified_set", {"name": v})
+        self._sync_sender_holds()
+        return self.sender_verified()
+
+    def _sender_card_key(self) -> str:
+        return "sender_unverified:" + hashlib.sha256(str(self.s.sms_sender_id).encode()).hexdigest()[:16]
+
+    def _sync_sender_holds(self) -> int:
+        """אומת (או שאין ערוץ SMS) ⇒ טיוטות שהמתינו בגלל השם / שהועברו למייל בגללו מבוטלות — התכנון בונה אותן מחדש
+        באותה רשומה, עם SMS — והכרטיס יורד. לא אומת ⇒ יש טיוטות ממתינות ⇒ כרטיס אחד לבעלים (פעם אחת לכל שם)."""
+        if self.sender_verified() or "sms" not in self.s.channels:
+            n = self.db.update("UPDATE reminders SET status='cancelled' WHERE status='pending_approval' "
+                               "AND block_reason IN (?,?)", (SENDER_UNVERIFIED, SENDER_FALLBACK))
+            if n:
+                self.audit("system", "sms_sender_holds_released", {"reminders": n})
+            for r in self.db.q("SELECT id FROM messages WHERE intent=? AND message_id LIKE 'sender_unverified:%'",
+                               (SENDER_CARD,)):
+                self.db.x("UPDATE messages SET needs_owner=0, message_id=? WHERE id=?",
+                          (f"sender_ok:{r['id']}", r["id"]))
+            return n
+        key = self._sender_card_key()
+        for r in self.db.q("SELECT id FROM messages WHERE intent=? AND message_id LIKE 'sender_unverified:%' "
+                           "AND message_id!=?", (SENDER_CARD, key)):   # שם קודם הוחלף ⇒ הכרטיס שלו לא נכון עוד
+            self.db.x("UPDATE messages SET needs_owner=0, message_id=? WHERE id=?", (f"sender_old:{r['id']}", r["id"]))
+        held = self.db.one("SELECT COUNT(*) n FROM reminders WHERE status='pending_approval' AND block_reason=?",
+                           (SENDER_UNVERIFIED,))["n"]
+        if not held or self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (SENDER_CARD, key)):
+            return 0
+        body = (f"שם השולח ב-SMS ({self.s.sms_sender_id}) עוד לא אומת אצל ספק ה-SMS, ולכן גבי לא שולחת SMS ללקוחות. "
+                "לקוחות עם מייל תקין מקבלים את התזכורת במייל. "
+                f"ללקוחות בלי מייל תקין התזכורות ממתינות (כרגע {held}). הוסיפו להם מייל, או המתינו לאימות השם — "
+                "אחרי האימות התזכורות ייבנו מחדש עם SMS.")
+        self.db.x("INSERT INTO messages(customer_id,direction,channel,body,intent,needs_owner,message_id,"
+                  "created_at) VALUES(NULL,'system','owner',?,?,1,?,?)", (body, SENDER_CARD, key, _iso(self.clock())))
+        self.audit("system", "sms_sender_unverified_notice", {"held": held})
+        return 0
 
     def adopt_source_business_name(self) -> str | None:
         """מנהל 565 (הכרעת Grok): ברירת המחדל לשם שנשלח ללקוח = השם בפרופיל העסק במערכת החשבוניות.
@@ -3150,7 +3208,8 @@ class CollectService:
             return f
 
         phone = normalize_il_phone(cust["phone"])
-        sms_on = "sms" in self.s.channels and is_il_mobile(phone)
+        sms_ok = "sms" in self.s.channels and is_il_mobile(phone)
+        sms_on = sms_ok and self.sender_verified()   # R5/H3: שם שולח שלא אומת ⇒ אין SMS (מייל במקום, או המתנה)
         email_ok = "email" in self.s.channels and valid_email(cust["email"])
         # review חור 6: המייל אומר «השיבו למייל הזה». בלי Reply-To לתיבה של העסק (או ל-inbound שלנו)
         # «שילמתי» הולך לכתובת מתה והתזכורות ממשיכות ⇒ ערוץ המייל חסום עד שמוגדר Reply-To.
@@ -3202,7 +3261,11 @@ class CollectService:
         if msgs is None:
             return [], "compliance"
         if msgs:
-            return msgs, (BIZ_NAME_ACK if self.business_name_needs_ack() else None)
+            if self.business_name_needs_ack():
+                return msgs, BIZ_NAME_ACK
+            return msgs, (SENDER_FALLBACK if sms_ok and not sms_on else None)
+        if sms_ok and not sms_on:
+            return msgs, SENDER_UNVERIFIED
         return msgs, ("no_reply_to" if email_ok else "no_contact")
 
     # ---------- שער שליחה יחיד (ממצא מבקר 2.6 §5) ----------
@@ -3344,6 +3407,8 @@ class CollectService:
             return "email_bounced"
         if self.business_name_blocked():
             return "business_name"   # מנהל 734: השם פותח את ה-SMS / שם השולח במייל — פסול ⇒ שום הודעה לא יוצאת
+        if channel == "sms" and not self.sender_verified():
+            return SENDER_UNVERIFIED   # R5/H3: גם טיוטה/תשובה שנבנו כשהשם עוד היה מאומת
         if self.policy.reason_closed(self.clock()):
             return "outside_window"
         return None
@@ -3723,6 +3788,7 @@ class CollectService:
         dsr.sweep(self)   # בקשות עיון/תיקון/מחיקה: התראה 5 ימים לפני המועד ובאיחור
         self._release_name_blocks()   # מנהל 734: גם כשהשם תוקן בסביבה (בלי update_settings)
         self._notify_name_blocked()   # מנהל 735: לפני שער הניסיון — בעל העסק צריך לדעת למה ההודעות נעצרו
+        self._sync_sender_holds()   # R5/H3: השם אומת (גם בסביבה) ⇒ ההמתנות משתחררות לפני הבנייה
         self._resolve_negligible_cards()   # מנהל 768: כרטיס «יתרה זניחה» שכבר לא נכון יורד (ניקוי פנימי, לא שליחה)
         self._resolve_date_cards()   # מנהל 769: כרטיס «אין מועד» / «ישנה» שכבר לא נכון יורד
         self._resolve_amount_check_cards()   # מנהל 772
@@ -3747,6 +3813,7 @@ class CollectService:
                         created.append(rid)
         if created:
             self.audit("system", "plan", {"created": created})
+        self._sync_sender_holds()   # R5/H3: נוצרו המתנות בגלל שם השולח ⇒ כרטיס לבעלים
         return created
 
     # ---------- תזכורת מאוחדת ללקוח (critic 15.1/2.12, הכרעת מאיר 7.11.2026) ----------
@@ -5058,6 +5125,7 @@ class CollectService:
                               BIZ_NAME_ACK: "שם העסק נראה כמו פרסומת ועוד לא אושר — אשרו אותו פעם אחת "
                                             "בהגדרות (או החליפו את השם), והתזכורת תשתחרר",
                               NAME_BLOCK: NAME_BLOCK_HE,
+                              SENDER_UNVERIFIED: SENDER_UNVERIFIED_HE,
                               }[r["block_reason"]])
         tiny = [i for i in invs if negligible_balance(i["amount_agorot"])]
         if tiny:
@@ -5274,6 +5342,17 @@ class CollectService:
                 if stopped and ids:
                     self.audit("system", "dispatch_stopped_midway", {"reminder": r["id"], "reason": stopped,
                                                                      "sent": len(ids)})
+                if not ids and SENDER_UNVERIFIED in gated and gated <= {SENDER_UNVERIFIED, "email_bounced"} \
+                        and not stopped:
+                    # R5/H3: אושרה כ-SMS כשהשם עוד היה מאומת ⇒ נבנית מחדש (מייל אם יש, אחרת המתנה) וחוזרת לאישור —
+                    # ערוץ אחר = נוסח אחר, ולא שולחים נוסח שבעל העסק לא ראה (ר-12)
+                    cur = self._reminder(r["id"])
+                    invs = [self._invoice(i) for i in self.reminder_invoice_ids(r["id"])] or \
+                        [self._invoice(r["invoice_id"])]
+                    if cur and cur["status"] == "sending":
+                        self._rebuild_for_amount(cur, invs, why=SENDER_FALLBACK)
+                    self._sync_sender_holds()
+                    continue
                 if not ids:
                     # critic 188: כל הערוצים נחסמו רק בגלל מייל שחזר ⇒ סיבה מדויקת (לא «ביקש הסרה»)
                     why = "email_bounced" if gated == {"email_bounced"} else (stopped or "opted_out")

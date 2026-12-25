@@ -44,6 +44,7 @@ def demo_source() -> str:
 
 def demo_settings():
     return load_settings({"SOURCE_SYSTEM": demo_source(), "BUSINESS_NAME": "סטודיו דמו", "SMS_SENDER_ID": "StudioDemo",
+                          "SMS_SENDER_VERIFIED": "1",   # R5/H3: בדמו השם «מאומת» (מוק)
                           "PAYMENT_LINK_MODE": "static", "PAYMENT_LINK": DEMO_PAY_LINK,
                           "PAYMENT_DOMAINS": "pay.example", "EMAIL_FROM": "gabi@example.com",
                           "EMAIL_REPLY_TO": "owner@example.com",
