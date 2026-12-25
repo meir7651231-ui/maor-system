@@ -2772,7 +2772,9 @@ _extend(Intent.PROMISE,
 # אמרתי שאני חייבת לכם» ⇒ היו «לא זיהיתי» ⇒ מחלוקת (השהיה + כרטיס דחוף). «I never said I won't pay» (816) ⇒ לא.
 _extend(Intent.DISPUTE,
         r"\b(?:i|we)\s+(?:never|never\s+ever|did\s+not|didn'?t)\s+(?:ever\s+)?(?:(?:agreed|agree|consented|consent)(?!\s+(?:that|on|upon|to\s+(?:that|the|a|this)\s+(?:date|day|time|schedule|plan|deadline)"
-        r"|(?:i|we|i['’]ll|we['’]ll|i['’]m|we['’]re)\b))"
+        r"|(?:i|we|i['’]ll|we['’]ll|i['’]m|we['’]re)\b"
+        r"|to\s+pay\s+(?:it\s+|this\s+|that\s+)?(?:on|by|next|this\s+(?:week|month|friday)|tomorrow|today|until|till|before|in|within"
+        r"|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))"
         r"|signed\s+(?:anything|any\s+\w+|a\s+contract|for\s+(?:this|that|it))|sign\s+(?:anything|any\s+\w+|a\s+contract)"
         r"|authori[sz]ed|authori[sz]e|(?:committed|commit)(?=\s+to\s+(?:pay|paying|this|that|it|any(?:thing)?|the\s+(?:debt|bill|charge"
         r"|payment|contract)))\b)\b(?!\s+(?:to\s+)?(?:not\s+pay|that\s+i\s+won))",
@@ -2780,7 +2782,9 @@ _extend(Intent.DISPUTE,
         r"(?:i|we)\s+(?:owe|owed|owes)\b",
         r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא|בחיימ\s+לא|לא\s+אף\s+פעמ)\s+(?:הסכמתי|הסכמנו|חתמתי|חתמנו|אישרתי|אישרנו"
         r"|(?:התחייבתי|התחייבנו)(?=\s+(?:לשלמ|על|לזה|לכלומ|לשומ|לתשלומ|לחוב|לעסקה|לחוזה)))(?:\s+(?:לשלמ|על|לזה|לכ|לשומ|לתשלומ"
-        r"|לעסקה|לחוזה|את))?(?![\w])(?!\s+(?:שלא|לא\s+לשלמ|ל(?:מועד|תאריכ|יומ)))",
+        r"|לעסקה|לחוזה|את))?(?![\w])(?!\s+(?:שלא|לא\s+לשלמ|ל(?:מועד|תאריכ|יומ)))"
+        # משפט 25.12 §14 (גבול): הכחשת **מועד** בלבד («לא הסכמתי לשלם ביום שישי / מחר / ב-15») ⇒ לא מחלוקת
+        r"(?<!(?<![\w])לשלמ(?=\s))(?!(?:\s+לשלמ)?\s+(?:ב|עד\s+|ל)?-?(?:יומ|מחר|מחרתיימ|השבוע|שבוע|החודש|חודש|\d|ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת|סופ))",
         r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא)\s+(?:אמרתי|אמרנו|הודיתי|הודינו|הודתי)\s+ש(?:אני|אנחנו)\s+(?:חייב|חייבת|חייבימ|חייבות)"
         r"(?![\w])")
 # גבי מנוע (שארית 998 (א)): «no way I can pay (this month)», «אין סיכוי שאני יכולה לשלם החודש» = אי-יכולת (קושי), לא סירוב
@@ -10390,10 +10394,21 @@ _DENIED_AGREED_969 = re.compile(
     r"(?=(?:pay|transfer|wire|send|settle|deposit|bit|paybox)\b)", re.I)
 
 
+# גבי מנוע (משפט 25.12 §14, גבול): «I never agreed to pay on Friday» = הכחשת **מועד** ⇒ נקרא «I never agreed on Friday» —
+# לא הבטחה (וגם לא מחלוקת). חל רק כשהקריאה הרגילה היא הבטחה (השער ב-_denied_agreed_try_969).
+_DENIED_AGREED_TO_814 = re.compile(
+    r"^(\W*(?:(?:ok|okay|no|hi|hello|hey|but|and|so|well|listen|look|sorry)\W+)*(?:we|i)\s+(?:have\s+)?(?:never|didn['’]?t|did\s+not)"
+    r"\s+(?:ever\s+)?(?:agree|agreed|promise|promised))\s+to\s+(?:pay|transfer|wire|send|settle|deposit)(?:\s+(?:it|you|this|that))?\b", re.I)
+
+
 def _denied_agreed_969(text: str) -> str:
     m = _DENIED_AGREED_969.match(text or "")
     if not m:
-        return text
+        m2 = _DENIED_AGREED_TO_814.match(text or "")
+        if not m2:
+            return text
+        rest = text[m2.end():].lstrip()
+        return f"{m2.group(1)} {'' if rest.lower().startswith('on ') else 'on '}{rest}"   # «…agreed on (next week)» — מועד
     return f"{m.group(1)}{m.group(2)}'d {text[m.end():]}"
 
 
@@ -12419,7 +12434,7 @@ def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
     if not _GENERIC_SICK_815_RX.search(nh) or _s(_SENSITIVE_ILL, _GENERIC_SICK_815_RX.sub(" ", nh)):
         return d   # רגיש אחר ברישא (פטירה / אבל / סרטן / ניתוח…) ⇒ נשאר כמו שהיה
     summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
-    note = "💬 באותה הודעה סיפר/ה על מחלה — ההתחייבות לשלם במועד נרשמה. מומלץ לפנות ברגישות."
+    note = "💬 ציין/ה מחלה — ההתחייבות לשלם במועד נרשמה (משפט 25.12 §13(ג)). מומלץ לפנות ברגישות."
     return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (ILLNESS_THEN_PROMISE_TAG_815,))),
                    owner_summary=f"{summary} {note}")
 

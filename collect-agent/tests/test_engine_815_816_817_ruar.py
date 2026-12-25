@@ -59,3 +59,25 @@ def test_ruar_protective_intents_no_reply(text, intent, tag):
 def test_ruar_non_protective_stays_unknown(text):
     d = _d(text)
     assert d.intent is Intent.UNKNOWN and d.reply is None and d.stop is Stop.PAUSE
+
+
+@pytest.mark.parametrize("text", ["לא הסכמתי לשלם ביום שישי", "לא הסכמתי לשלם מחר", "I never agreed to pay on Friday",
+                                  "I never agreed to pay it by Friday"])
+def test_s14_date_only_denial_neither_dispute_nor_promise(text):
+    # משפט 25.12 §14 (גבול): הכחשת מועד בלבד ⇒ לא מחלוקת ולא הבטחה (כרטיס רגיל)
+    d = _d(text)
+    assert d.intent not in (Intent.DISPUTE, Intent.PROMISE) and d.promise_date is None, d.intent
+
+
+@pytest.mark.parametrize("text", ["אני חולה בסרטן, אשלם ביום שישי", "I'm on chemo, I'll pay Friday",
+                                  "I have cancer, I'll pay Friday"])
+def test_s13_severe_own_illness_protection_wins(text):
+    # משפט 25.12 §13.2: מחלה קשה של הכותב/ת (סרטן / כימו) ⇒ כמו אשפוז. דיאליזה / לוקמיה + מועד — פתוח (BACKLOG)
+    d = _d(text)
+    assert "sensitive" in d.tags and d.promise_date is None and d.stop is Stop.PAUSE
+
+
+def test_s13_card_says_only_mentioned_illness():
+    # משפט 25.12 §13(ב)+(ג): מענה האישור לא מזכיר מחלה; בכרטיס לכל היותר «ציין/ה מחלה»
+    d = _d("אני חולה, אשלם ביום שישי")
+    assert "ציין/ה מחלה" in d.owner_summary and "חול" not in (d.reply or "").split(":", 1)[-1]
