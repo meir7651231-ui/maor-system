@@ -15743,8 +15743,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מבקר 760: הבטחה על סכום חלקי — הסכום בשורת-הסטטוס + תג, כדי שבעל העסק לא יצפה לכל היתרה
     promised_amt = None
     if primary == Intent.PROMISE and not ctx.mixed_currency and ctx.total_agorot:
-        _pa = _promised_amount_760(t, ctx.currency)
-        if _pa and 0 < _pa < ctx.total_agorot:
+        # מנהל 1016: סכום במילים אחרי פועל ההבטחה («אשלם אלפיים מחר») נקרא כמו בספרות — רק לצורך הבלוק הזה
+        _tw = _promise_words_to_digits_1016(t)
+        _pa = _promised_amount_760(_tw, ctx.currency)
+        # מנהל 1016 (שארית 1014 (א)): מטבע החוב + מטבע זר באותה הבטחה («300 דולר ו-500 שקל») ⇒ 💱, לא partial
+        _mix = _promised_mixed_currency_1016(_tw, ctx.currency)
+        if _mix:
+            tags.append("promise_foreign_currency")
+            _mxs = (f"{_mix} — חלק מהסכום במטבע שאינו מטבע החוב ({fmt_amount(ctx.total_agorot, ctx.currency)}); "
+                    f"לא בוצעה המרה, ולא ברור אם זה כל החוב —")
+            if "התחייב/ה לשלם" in summary:
+                summary = "💱 " + summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_mxs}", 1)
+            elif "אמר/ה שישלם/תשלם" in summary:
+                summary = "💱 " + summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_mxs}", 1)
+            else:
+                summary = f"💱 {name} נקב/ה בסכום {_mxs} לבדוק. " + summary
+            actions.append("לברר מול הלקוח/ה כמה ישולם במטבע החוב, ואם זה כל הסכום")
+        elif _pa and 0 < _pa < ctx.total_agorot:
             promised_amt = _pa
             tags.append("partial_promise")
             _pf = (f"{fmt_amount(_pa, ctx.currency)} (חלק מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}; "
@@ -15756,9 +15771,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             else:
                 summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
             actions.append("לברר מתי תשולם היתרה")
-        elif (_pa and _pa > ctx.total_agorot and not _PROMISE_OVER_SKIP_1015_RX.search(t)
+        elif (_pa and _pa > ctx.total_agorot and not _PROMISE_OVER_SKIP_1015_RX.search(_tw)
               # המספר הוא תחילת תאריך («2026-11-25», «2026/11/25») — לא סכום
-              and not re.search(rf"(?<![\d,]){_pa // 100}[-/.]\d", t)):
+              and not re.search(rf"(?<![\d,]){_pa // 100}[-/.]\d", _tw)):
             # מנהל 1015 (מבקר 830): הסכום שהובטח גבוה מהיתרה ⇒ ⚠️ לבעל העסק (טעות הקלדה / חוב אחר / חשבונית שלא
             # אצלנו). לא קובעים סכום: promised_agorot נשאר None, אין partial_promise. הסיווג, המועד וההשהיה לא משתנים.
             tags.append("promise_over_balance")
@@ -15771,7 +15786,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             else:
                 summary = f"⚠️ {name} נקב/ה בסכום {_ovs} לבדוק. " + summary
             actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — הסכום שננקב גבוה מיתרת החוב")
-        elif not _pa and (_fx := _promised_foreign_1014(t, ctx.currency)):
+        elif not _pa and (_fx := _promised_foreign_1014(_tw, ctx.currency)):
             # מנהל 1014 (מבקר 829): הסכום שהובטח במטבע אחר ⇒ 💱 לבעל העסק; לא ממירים ולא קובעים אם זה כל החוב
             tags.append("promise_foreign_currency")
             _fxs = (f"{fmt_amount(_fx[0], _fx[1])} — במטבע שאינו מטבע החוב ({fmt_amount(ctx.total_agorot, ctx.currency)}); "
@@ -15989,6 +16004,74 @@ def _promised_foreign_1014(t: str, currency: str = "ILS") -> tuple[int, str] | N
 
 _PROMISED_CUR_942_BY = dict(_PROMISED_CUR_942)
 _PROMISE_FX_MONTHLY_1014_RX = _c(r"\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)(?![\w])")
+
+# מנהל 1016 (שארית 1015 (ה)): סכום במילים אחרי פועל ההבטחה — «אשלם אלפיים מחר», «אעביר לך מחר אלף וחמש מאות»,
+# «I'll pay two thousand tomorrow». היה: בלי שום סימון (לא ⚠️ מעל היתרה, לא partial, לא 💱) — ה-RX של 760 / 1011 /
+# 1014 קוראים רק ספרות. כאן ממירים לספרות רצף מילות-מספר **צמוד לפועל ההבטחה** (אחרי נמען / מועד מהרשימה הסגורה
+# של 1011), ורק ≥100 או עם מטבע מפורש — כמו 270 / 273. ההמרה משמשת רק את בלוק הסכום-שהובטח; הסיווג, המועד,
+# ההשהיה והטיוטה ללקוח נקבעו לפני כן ולא משתנים. לא ממירים לפני אחוז / פעמים / תשלומים / ימים (`_PAID_WORDS_GUARD`).
+_PROMISE_WORDS_CUR_1016 = (r"(?P<cur>₪|ש\"ח|שח|שקל\w*|דולר\w*|יורו|אירו|פאונד\w*|\$|€|£"
+                           r"|shekels?|nis|ils|dollars?|bucks|usd|euros?|eur|pounds?|gbp)?")
+_PROMISE_WORDS_HE_1016_RX = re.compile((
+    r"((?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:רק\s+|עוד\s+)?)"
+    r"((?:" + _HE_NUMTOK + r")(?:\s+ו?(?:" + _HE_NUMTOK + r"))*)(?![\w])"
+    r"(?=\s*" + _PROMISE_WORDS_CUR_1016 + r")" + _PAID_WORDS_GUARD).translate(_FINALS))
+_PROMISE_WORDS_EN_1016_RX = re.compile(
+    r"(\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?)"
+    r"((?:" + _EN_NUMTOK + r")\b(?:(?:\s+and\s+|\s+|-)(?:" + _EN_NUMTOK + r")\b)*)"
+    r"(?=\s*" + _PROMISE_WORDS_CUR_1016 + r")" + _PAID_WORDS_GUARD.translate(_FINALS))
+
+
+def _promise_words_to_digits_1016(t: str) -> str:
+    t = t or ""
+    for rx, tok in ((_PROMISE_WORDS_HE_1016_RX, _he_amount_tokens), (_PROMISE_WORDS_EN_1016_RX, _en_amount_tokens)):
+        def rep(m: re.Match[str], tok: Callable[[str], list[int | str]] = tok) -> str:
+            try:
+                v = _words_value(tok(m.group(2)))
+            except KeyError:
+                return m.group(0)
+            if v is None or (v < 100 and not m.group("cur")):
+                return m.group(0)
+            return f"{m.group(1)}{v}"
+        t = rx.sub(rep, t)
+    return t
+
+
+# מנהל 1016 (שארית 1014 (א)): «אשלם 300 דולר ו-500 שקל מחר» / «אשלם 500 שקל ו-300 דולר מחר» / «I'll pay $300 and
+# 500 nis tomorrow» — סכום במטבע החוב **וגם** סכום במטבע אחר באותה הבטחה. היה: בלי סימון (או, כשמטבע החוב ראשון,
+# partial «היתרה 700 ₪ נשארת פתוחה» שמתעלם מה-$300). עכשיו: 💱 + promise_foreign_currency, שני הסכומים בכרטיס כפי
+# שנאמרו, בלי המרה ובלי partial. מחזיר את הטקסט להצגה («$300 + 500 ₪») או None. פריסה חודשית / אחוז ⇒ None.
+_MIXED_AMT_1016_RX = _c(r"(?P<sym>[$€£₪])?\s?(?<![\w.,/:])(?P<n>\d{1,3}(?:,\d{3})+|\d{1,7})(?![\d/:%]|\.\d|,\d)")
+_MIXED_VERB_1016_RX = _c(r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)(?![\w])|\b(?:pay|send|transfer|wire)\b")
+_MIXED_SYM_1016 = {"$": "USD", "€": "EUR", "£": "GBP", "₪": "ILS"}
+
+
+def _promised_mixed_currency_1016(t: str, currency: str = "ILS") -> str | None:
+    t = t or ""
+    debt = currency if currency in ("ILS", "USD", "EUR", "GBP") else "ILS"
+    v = _MIXED_VERB_1016_RX.search(t)
+    if not v:
+        return None
+    found: list[tuple[int, str]] = []
+    for m in _MIXED_AMT_1016_RX.finditer(t, v.end()):
+        tail = t[m.end("n"):m.end("n") + 24]
+        cur = _MIXED_SYM_1016.get(m.group("sym") or "")
+        rest = tail
+        if cur is None:
+            cur = next((c for c, rx in _PROMISED_CUR_942 if rx.match(tail)), None)
+            if cur is None:
+                continue
+            rest = tail[_PROMISED_CUR_942_BY[cur].match(tail).end():]
+        if _PROMISE_FX_MONTHLY_1014_RX.match(rest):
+            return None
+        found.append((int(m.group("n").replace(",", "")) * 100, cur))
+    if len(found) != 2 or sum(1 for _, c in found if c == debt) != 1:
+        return None   # בדיוק סכום אחד במטבע החוב וסכום אחד במטבע אחר — כל צירוף אחר נשאר כמו שהיה
+    return " + ".join(fmt_amount(a, c) for a, c in found)
+
 
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,
 # «I'll pay 300 tomorrow and 900 on Friday», «אשלם חצי מחר וחצי ביום שישי». הכרטיס אמר «היתרה 900 ₪ נשארת פתוחה»
