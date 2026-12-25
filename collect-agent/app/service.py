@@ -3639,14 +3639,38 @@ class CollectService:
             self.audit("system", "plan", {"created": created, "after": "open_list_confirmed"})
         return created
 
-    def mark_paid_outside(self, iid: int, actor: str = "owner") -> dict:
+    def stated_remainder_open(self, cid: int) -> str | None:
+        """שארית 905 (ג) · עיצוב 25.12 → backend: היתרה שהלקוח/ה נקב/ה בעצמו/ה («שילמתי, חסר 300») בכרטיס שעוד לא
+        טופל (טיוטה ממתינה / דורש-טיפול) — הטקסט המעוצב («300 ₪») או None. האחרונה קובעת (טיוטה חדשה מחליפה)."""
+        # שירות בלי מודול השיחה (אין טבלת drafts / עמודה מלפני 25.12) ⇒ אין כרטיס ⇒ אין יתרה מוצהרת
+        if not self.db.one("SELECT 1 FROM pragma_table_info('drafts') WHERE name='stated_remainder_text'"):
+            return None
+        row = self.db.one("SELECT stated_remainder_text FROM drafts WHERE customer_id=? AND "
+                          "status IN ('pending_approval','needs_owner') ORDER BY id DESC LIMIT 1", (cid,))
+        v = row["stated_remainder_text"] if row else None
+        return v if isinstance(v, str) and v.strip() else None
+
+    def mark_paid_outside(self, iid: int, actor: str = "owner", confirm_full: bool | None = None) -> dict:
         """BACKLOG גבייה סוכן #3: «שולם מחוץ למערכת» (ביט/העברה/מזומן) מכל חשבונית פתוחה בדשבורד.
-        סוגר כאן, מבטל תזכורות פעילות (גם מאושרות), לא נפתח מחדש בסנכרון, ומתועד ב-audit."""
+        סוגר כאן, מבטל תזכורות פעילות (גם מאושרות), לא נפתח מחדש בסנכרון, ומתועד ב-audit.
+
+        שארית 905 (ג) (עיצוב 25.12): «שולם» סוגר את **כל** החשבונית — גם כשהלקוח/ה כתב/ה שנשארה יתרה («שילמתי, חסר
+        300»), ואין סגירה חלקית. השרת לא חוסם כברירת מחדל (הלחיצה הכפולה בממשק היא האישור, ולקוח ישן לא נשבר), אבל:
+          · `confirm_full=False` (לקוח שמבקש בדיקה) ויש יתרה מוצהרת בכרטיס פתוח ⇒ 409 + `X-Gabi-Needs-Confirm:
+            stated_remainder` עם הסכום — שום דבר לא נסגר; שליחה חוזרת עם `confirm_full=True` סוגרת.
+          · בכל סגירה מעל יתרה מוצהרת — ה-audit רושם `stated_remainder` + `confirmed_full`, והתשובה מחזירה
+            `stated_remainder_text` (לטוסט «נסגר במלואו — לדבריו/ה נשארו 300 ₪ · ביטול»)."""
         inv = self._invoice(iid)
         if inv is None:
             raise KeyError(iid)
         if inv["status"] != "open":
             raise ValueError("החשבונית כבר לא פתוחה")
+        stated = self.stated_remainder_open(inv["customer_id"])
+        if stated and confirm_full is False:
+            e = ValueError(f"הלקוח/ה כתב/ה שנשארו {stated}. «שולם» סוגר את כל החשבונית — לאשר סגירה מלאה?")
+            e.needs_confirm = "stated_remainder"   # type: ignore[attr-defined]
+            e.stated_remainder = stated            # type: ignore[attr-defined]
+            raise e
         now = _iso(self.clock())
         # מנהל 482: מותנה — לחיצה כפולה/שני מכשירים ⇒ השני מקבל «כבר לא פתוחה» (לא audit כפול, closed_at לא נדרס)
         if not self.db.update("UPDATE invoices SET status='closed', open_reviewed_at=COALESCE(open_reviewed_at,?), "
@@ -3659,11 +3683,16 @@ class CollectService:
         self._resolve_amount_check_cards(iid)   # מנהל 772
         self._ledger_paid(iid, inv["external_id"], True, actor)
         self.audit(actor, "invoice_marked_paid", {"invoice": iid, "number": inv["number"],
-                                                  "amount_agorot": inv["amount_agorot"]})
+                                                  "amount_agorot": inv["amount_agorot"],
+                                                  **({"stated_remainder": True, "confirmed_full": confirm_full is True}
+                                                     if stated else {})})
         # מבקר 284ℹ️: בעל העסק סימן «שולם» בעצמו = הבדיקה של «שילמתי» נעשתה ⇒ הכרטיס יורד מיד (אותו כלל של 224:
         # רק כשאין ללקוח עוד חשבונית פתוחה). היה: יורד רק בסנכרון/ייבוא הבא — בעסק CSV עד הקובץ הבא.
         self._resolve_paid_claims_closed_at_source(inv["customer_id"], "paid_claim_confirmed_by_owner")
-        return dict(self._invoice(iid))
+        out = dict(self._invoice(iid))
+        if stated:
+            out["stated_remainder_text"] = stated
+        return out
 
     def reopen_invoice(self, iid: int, actor: str = "owner") -> dict:
         """מנהל 570 (מבקר 366🟡 DDDD): ביטול «שולם» ידני שסומן בטעות. היה: הסימון סופי — הסנכרון לא פותח
