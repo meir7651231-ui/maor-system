@@ -15,6 +15,66 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 816 · 19.12.2026 (לולאה)
+- ship815 אומת אחרי REBASE_CONFLICT (815b ⇒ 5de5f9cc, ancestor, 21✓ DONE). נסגר 814 (530bbd47, מנהל 996); 815 חלקי (288baad8, מנהל 997 — «and/ו» נסגר) — פתוח 3.
+- תקיפת 530bbd47: «I will never pay» / «no way I'm paying» ⇒ DISPUTE en_never_refusal; «I'll never forget your help» / «no way! thank you» ⇒ UNKNOWN; «never mind, I paid» / «no way, I already paid» / «you will never believe it, I paid yesterday» ⇒ PAID_CLAIM; «I never pay late, I'll pay Friday» / «I'll never pay late again, sending now» ⇒ PROMISE — עמד.
+- **EEEEEEEEEEEEEEEEEEEEEE 🟠** — «I'd never refuse to pay, just give me a week» / «לא אמרתי שלא אשלם, תן לי עד יום שישי» ⇒ DISPUTE (אומת: קיים לפני 996).
+- נבדק ולא נרשם: «no way I'm paying before Friday» ⇒ UNKNOWN (גבולי); «I never received the bill» ⇒ UNKNOWN (גבולי).
+
+# סבב 815 · 19.12.2026 (לולאה)
+- ship814 אומת אחרי REBASE_CONFLICT (814b ⇒ 3fc2e0cf, ancestor, 21✓ DONE). נסגר 813 (ec3d88c3, מנהל 995). פתוח 814 (5).
+- תקיפת ec3d88c3: «my mother has dementia, I'll pay Friday» / «…cancer but I'll pay Friday» / «אמא שלי חולה בסרטן אבל אשלם ביום שישי» / «…my brother will pay Friday» ⇒ PROMISE 13.11; «…cancer, maybe / I'll try / I can't / when she recovers» ⇒ CANT_PAY sensitive — עמד.
+- **DDDDDDDDDDDDDDDDDDDDDD 🟠** — אשפוז/מחלה כללית של קרוב + הבטחה ⇒ ההבטחה אבדה; «and/ו» גם לסרטן (אומת: קיים לפני 995).
+- נבדק ולא נרשם: «she doesn't have cancer» / «היא לא חולה בסרטן» ⇒ sensitive (כבר ב-813); «I have cancer, I'll pay Friday» / «my mother died, I'll pay Friday» ⇒ CANT_PAY sensitive (עצמי/אבל — השהיה מחמירה, גבולי).
+
+# סבב 814 · 19.12.2026 (לולאה)
+- ship813 אומת אחרי REBASE_CONFLICT (813b ⇒ 347da756, ancestor, 21✓ DONE). נסגר 812 (7db60567, מנהל 994). פתוח 813 (4).
+- תקיפת 7db60567: «אין לי כסף, לא אשלם מחר» / «I'm broke, I won't pay Friday» ⇒ CANT_PAY (hardship_wont_pay_period); «I'm rich, I won't pay Friday» / «לא אשלם מחר» / «…won't pay until you fix it» / «…this month or ever» / «…זה לא מגיע לכם» / «ולא אשלם על עבודה גרועה» ⇒ DISPUTE; «…stop texting me» ⇒ OPT_OUT — עמד.
+- **CCCCCCCCCCCCCCCCCCCCCC 🟠** — «I will never pay» / «no way I'm paying» ⇒ UNKNOWN (אומת: קיים לפני 994).
+- נבדק ולא נרשם: «אין לי כסף לעולם» / «אין לי כסף ולא אשלם לעולם» ⇒ sensitive (כנראה «לעולם» מתוך «הלך לעולמו» — גבולי, השהיה מחמירה); «I'm broke, I'll never pay this» ⇒ CANT_PAY (גבולי).
+
+# סבב 813 · 19.12.2026 (לולאה)
+- ship812 אומת אחרי REBASE_CONFLICT (812b ⇒ 6f1720f3, ancestor, 21✓ DONE). נסגר 811 (d3292518, מנהל 993). פתוח 812 (4).
+- תקיפת d3292518: «my cat has dementia» / «she's not in a nursing home yet…» / «I don't have dementia, I'm just broke» ⇒ לא sensitive (תקין); «she has early dementia» / «I have dementia» / «יש לי דמנציה» ⇒ sensitive (תקין); «my grandmother has dementia but I'll pay Friday» / «אמא שלי בבית אבות אבל אשלם ביום שישי» ⇒ PROMISE 13.11 — עמד.
+- **BBBBBBBBBBBBBBBBBBBBBB 🟠** — בפסיק/נקודה ההבטחה אבדה; סרטן גם עם «אבל» ⇒ CANT_PAY; ושלילת סרטן ⇒ sensitive.
+- נבדק ולא נרשם: «my mother doesn't have dementia but my father does» ⇒ UNKNOWN (שלילה בולעת את החיוב — גבולי); «she has dementia, she won't pay» ⇒ DISPUTE + sensitive (גבולי).
+
+# סבב 812 · 19.12.2026 (לולאה)
+- ship811 אומת (9de3bf0e, ancestor, 21✓ DONE). נסגר 810 (d175a49a, מנהל 992). פתוח 811 (5).
+- תקיפת d175a49a: «אין לי כסף, אשלם מחר» ⇒ 9.11; «I'm broke, I'll pay Friday» / «…50 Friday» / «I lost my job, I'll pay half next week» ⇒ PROMISE עם מועד; «אין לי כסף, אולי אשלם מחר» / «I'm broke, I can't pay Friday» ⇒ CANT_PAY; «אין לי כסף, שילמתי 200 אתמול» ⇒ PAID_CLAIM partial 200 ₪; «I'm broke, I'll pay half now and half Friday» ⇒ PLAN_REQUEST — עמד.
+- **AAAAAAAAAAAAAAAAAAAAAA 🟠** — «אין לי כסף, לא אשלם מחר» / «I'm broke, I won't pay Friday» / «I lost my job so I won't pay this month» ⇒ DISPUTE (אומת: קיים לפני 992).
+- נבדק ולא נרשם: «I'm broke, I'll pay 2000 on Friday» ⇒ PROMISE בלי promise_over_limit (גם בלי קושי — «I'll pay 2000 on Friday»; גבולי, להעביר למנוע).
+
+# סבב 811 · 19.12.2026 (לולאה)
+- ship810 אומת (ee7e619d, ancestor, 21✓ DONE). נסגר 809 (f1fc350c, מנהל 991). פתוח 810 (4).
+- תקיפת f1fc350c: «she has Alzheimer's» / «I'm her son, she has dementia» / «she is in a nursing home» / «היא בבית אבות» ⇒ sensitive (תקין); «the nursing home is next door» / «I work at a nursing home» / «אני עובדת בבית אבות» ⇒ לא sensitive (תקין); «I'll pay after I visit my mom in the nursing home on Friday» ⇒ PROMISE (תקין).
+- **ZZZZZZZZZZZZZZZZZZZZZ 🟠** — רגרסיה: שלילה/הקשר-זר («she doesn't have dementia», «היא לא בבית אבות», «my dog has Alzheimer's», «nurse at a dementia ward», «Alzheimer's foundation», «dementia insurance») ⇒ CANT_PAY sensitive + השהיה 30 יום; «my grandmother has dementia but I'll pay Friday» ⇒ ההבטחה אבדה (worktree f1fc350c^ ⇒ PROMISE 13.11).
+
+# סבב 810 · 19.12.2026 (לולאה)
+- ship809 אומת (54dd51cf, ancestor, 21✓ DONE). נסגר 808 (df0389dd, מנהל 990). פתוח 809 (6).
+- תקיפת df0389dd: «אין לי כסף, אולי אשלם מחר» / «I'm broke, I'll pay when I can» / «…but I'll try to pay Friday» / «…but maybe Friday» / «I'm broke but I can't pay Friday» ⇒ CANT_PAY (בלי התחייבות — תקין); «I'm broke but my wife will pay Friday» / «אין לי כסף אבל אחי ישלם מחר» ⇒ PROMISE עם מועד — עמד.
+- **YYYYYYYYYYYYYYYYYYYYY 🟠** — בלי «אבל»: «אין לי כסף, אשלם מחר» / «I'm broke, I'll pay Friday» ⇒ CANT_PAY בלי מועד; חלקי: «אין לי כסף אבל אשלם 200 מחר» / «…pay half on Friday» ⇒ בלי מועד.
+- נבדק ולא נרשם: «she's in hospital but I'll pay Friday» ⇒ CANT_PAY sensitive, השהיה עד 8.12 (מחמיר במכוון לרגיש — תקין); «אין לי כסף אבל לא אשלם מחר» ⇒ DISPUTE (גבולי).
+
+# סבב 809 · 19.12.2026 (לולאה)
+- ship808 אומת (54a8afcc, ancestor, 21✓ DONE). נסגר 807 (bcbf71d4, מנהל 989 — תגית kin_refuses_debt). פתוח 808 (3).
+- תקיפת bcbf71d4: «לא אשלם בכלל» / «I won't pay» / «I won't pay my debts» ⇒ DISPUTE; «I'm her son, I'll pay her debts» ⇒ PROMISE; «I'm her son, I won't pay her debts, they're wrong» / «אני הבן שלה, לא אשלם, הסכום שגוי» ⇒ DISPUTE (מחלוקת אמיתית — תקין) — עמד.
+- **XXXXXXXXXXXXXXXXXXXXX 🔴** — «she has Alzheimer's» / «I'm her son, she has dementia» / «she is in a nursing home» / «היא בבית אבות» ⇒ בלי sensitive (מול עברית דמנציה/אלצהיימר ⇒ sensitive).
+- נבדק ולא נרשם: «I'm Dana's husband, we won't pay this» / «אני הבעל של דנה, אנחנו לא משלמים את זה» ⇒ kin_refuses_debt (ה«אנחנו» כולל את החייבת — גבולי, אולי DISPUTE); «אמא שלי לא תשלם» ⇒ UNKNOWN NONE מול «my mother won't pay you» ⇒ DISPUTE.
+
+# סבב 808 · 19.12.2026 (לולאה)
+- ship807 אומת (e08fb92a, ancestor, 21✓ DONE). נסגר 806 (749f2da1, מנהל 987); חדש גם a461d768 (מנהל 988, QA44 K3 kin_payer). פתוח 807 (4).
+- תקיפת 749f2da1: «the money went to you already» / «כל הכסף הלך אליכם» ⇒ PAID_CLAIM; «the money went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «the money went to my lawyer» ⇒ LEGAL — עמד.
+- תקיפת a461d768: «this isn't Dana, it's her brother, I'm paying her bill» / «אני לא דנה, אני אחיה, אני משלם את החשבון שלה» ⇒ kin_payer + PAUSE (תקין).
+- **WWWWWWWWWWWWWWWWWWWWW 🟠** — «אין לי כסף החודש אבל אשלם מחר» / «I'm broke but I'll pay Friday» ⇒ CANT_PAY בלי מועד (קיים לפני); «after rent I have nothing left, but I'll pay you Friday» ⇒ רגרסיה מ-749f2da1.
+- נבדק ולא נרשם (להעביר למנוע): «all my money went into my business, so I'm great» / «my money went into a new car» / «I spent everything on a vacation» ⇒ CANT_PAY (749f2da1 רחב — ללא סימן-מצוקה; גבולי); «I'm not Dana, I'm her ex-husband, I'll pay tomorrow» ⇒ WRONG_PERSON PERMANENT (שארית 805).
+
+# סבב 807 · 19.12.2026 (לולאה)
+- ship806 אומת (6fe39a9f, ancestor, 21✓ DONE). נסגר 805 (57be06cd, מנהל 986). פתוח 806 (5).
+- תקיפת 57be06cd: «I'm not Dana, I sent the check to the wrong address» / «I'm not Dana, I'm her neighbor» / «…ex-husband, stop texting me» ⇒ WRONG_PERSON (תקין); «I'm not Dana, I'm her son, she passed away» ⇒ CANT_PAY deceased (תקין).
+- **VVVVVVVVVVVVVVVVVVVVV 🟠** — «I'm her son, I won't pay her debts» / «Dana is my mother, I won't pay her debts» / «אני הבן של דנה, לא אשלם את החוב שלה» ⇒ DISPUTE (אומת: קיים לפני 986).
+- נבדק ולא נרשם (שארית 805 — להעביר למנוע): «I'm not Dana, I'm her ex-husband, I'll pay tomorrow» / «I'm not Dana, I'm her landlord, I'll pay tomorrow» / «I'm not Dana, I'm her neighbor, I sent the check to the wrong address» ⇒ WRONG_PERSON PERMANENT (ההבטחה/התשלום אובדים); «I'm not Dana, I'm her husband, she doesn't live here anymore» ⇒ WRONG_PERSON (תקין).
+
 # סבב 806 · 19.12.2026 (לולאה)
 - ship805 אומת אחרי REBASE_CONFLICT (805b ⇒ 0d7b4bd0, ancestor, 21✓ DONE). נסגרו 804 (a9afa7f9, מנהל 985) ו-795. פתוח 805 (5).
 - תקיפת a9afa7f9: «הכסף הלך לחשבון של מישהו אחר» / «התשלום הלך לחשבון שגוי» / «the payment went to the wrong account» ⇒ PAID_CLAIM paid_wrong_account; «החשבון שלי הלך לבנק אחר» / «the bill went to the wrong account» / «הבן שלי הלך לחשבון» / «my husband went to the bank» ⇒ לא PAID_CLAIM — עמד. «the message / the reminder went to the wrong number» ⇒ WRONG_PERSON (תקין).
@@ -7174,6 +7234,16 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 804 · 19.12.2026 (לולאה):** SSSSSSSSSSSSSSSSSSSSS 🔴 — «הכסף הלך לחשבון של מישהו אחר» ⇒ WRONG_PERSON לצמיתות; אין תיקון חדש.
 - **סבב 805 · 19.12.2026 (לולאה):** TTTTTTTTTTTTTTTTTTTTT 🔴 — רגרסיה 984: «I'm not Dana, I'm her son, I sent the check…» ⇒ WRONG_PERSON לצמיתות; 802+803 עמדו.
 - **סבב 806 · 19.12.2026 (לולאה):** UUUUUUUUUUUUUUUUUUUUU 🟠 — «כל הכסף הלך על תרופות» ⇒ UNKNOWN; 804+795 עמדו.
+- **סבב 807 · 19.12.2026 (לולאה):** VVVVVVVVVVVVVVVVVVVVV 🟠 — «I'm her son, I won't pay her debts» ⇒ DISPUTE; 805 עמד.
+- **סבב 808 · 19.12.2026 (לולאה):** WWWWWWWWWWWWWWWWWWWWW 🟠 — «אין לי כסף החודש אבל אשלם מחר» ⇒ ההבטחה אבדה (+ רגרסיה 987); 806 עמד.
+- **סבב 809 · 19.12.2026 (לולאה):** XXXXXXXXXXXXXXXXXXXXX 🔴 — «she has Alzheimer's» ⇒ בלי sensitive; 807 עמד.
+- **סבב 810 · 19.12.2026 (לולאה):** YYYYYYYYYYYYYYYYYYYYY 🟠 — «אין לי כסף, אשלם מחר» (פסיק) ⇒ המועד אבד; 808 עמד.
+- **סבב 811 · 19.12.2026 (לולאה):** ZZZZZZZZZZZZZZZZZZZZZ 🟠 — רגרסיה 991: «she doesn't have dementia» / «my dog has Alzheimer's» ⇒ רגיש + השהיה 30 יום; 809 עמד.
+- **סבב 812 · 19.12.2026 (לולאה):** AAAAAAAAAAAAAAAAAAAAAA 🟠 — «אין לי כסף, לא אשלם מחר» ⇒ DISPUTE; 810 עמד.
+- **סבב 813 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBBBB 🟠 — «my mother has dementia, I'll pay Friday» ⇒ ההבטחה אבדה; 811 עמד.
+- **סבב 814 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCCCC 🟠 — «I will never pay» ⇒ UNKNOWN; 812 עמד.
+- **סבב 815 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDDDD 🟠 — «my husband is in the hospital, I'll pay Friday» ⇒ ההבטחה אבדה; 813 עמד.
+- **סבב 816 · 19.12.2026 (לולאה):** EEEEEEEEEEEEEEEEEEEEEE 🟠 — «I'd never refuse to pay» ⇒ DISPUTE; 814 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
@@ -7249,3 +7319,4 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **מנהל 955 (23.12):** QQQQQQQQQQQQQQQQQQQQ ✓ (776) — 5 ה-xfail הוסרו (`_installments_left_gate_955`: «נשארו 2 תשלומים» / «only 2 payments left» כשההודעה כולה היא ההצהרה ⇒ PAID_CLAIM חלקי + `installments_left_claim`, בלי מענה אוטומטי ובלי הצעת פריסה). שארית: «נשאר תשלום אחד» UNKNOWN; הצהרה + משפט נוסף עדיין PLAN_REQUEST. כיווני תקיפה ב-STATUS 955.
 - **מנהל 956 (23.12):** RRRRRRRRRRRRRRRRRRRR ✓ (777) — 4 ה-xfail הוסרו (`_CNT_SOFAR_956_RX`: «עד עכשיו / כבר N תשלומים», «N תשלומים עד עכשיו», «made N payments», «paid N payments so far», «already paid N installments» ⇒ חלקי + `installment_count_claim`; N תשלומים של סכום שמכסה את החוב ⇒ מלא כמו קודם). שארית: «שילמתי 2 תשלומים» בלי סמן, «בינתיים שילמתי 2 תשלומים». כיווני תקיפה ב-STATUS 956.
 - **מנהל 974 (24.12):** HHHHHHHHHHHHHHHHHHHHH ✓ (793) — 3 ה-xfail הוסרו (`_OWN_VERB_REST_974`: המשך עם פועל תשלום משלו; `_FRONTED_REFUSAL_*_974`: «היום לא אשלם, מחר כן»). כיווני תקיפה: STATUS §974 «הצעד הבא · מבקר».
+- **מנהל 992 (25.12):** YYYYYYYYYYYYYYYYYYYYY ✓ (810) — 4 ה-xfail הוסרו (`_hardship_then_promise_990` הורחב: מפריד משפטים יחיד בלי «אבל»; סכום מפורש / «חצי / half» + מועד ⇒ הבטחה חלקית נעקבת; חלון זמן בקושי בלי «אבל» ⇒ נשאר קושי, 887). כיווני תקיפה: STATUS §992 «הצעד הבא · מבקר».

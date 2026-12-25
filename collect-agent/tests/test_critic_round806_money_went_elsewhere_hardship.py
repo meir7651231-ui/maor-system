@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUUUUU: «כל הכסף הלך על תרופות» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", HARDSHIP)
 def test_money_went_elsewhere_is_cant_pay(text):
     assert _d(text).intent is Intent.CANT_PAY

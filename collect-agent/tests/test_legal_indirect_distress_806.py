@@ -37,13 +37,11 @@ def test_tier3_cash_flow_is_cant_pay_without_crisis(text):
 
 
 # פערי 806
-@pytest.mark.xfail(strict=True, reason="משפט 24.12 §12 → מנוע: הוצאה רפואית ⇒ מסלול מצב רגיש (השהיה + כרטיס)")
 @pytest.mark.parametrize("text", ["כל הכסף הלך על תרופות", "all my money went to the hospital"])
 def test_tier2_medical_spend_pauses(text):
     _tier2_ok(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 24.12 §12 → מנוע: «לא נשאר לי כלום» ⇒ cant_pay (השהיה קצרה + פריסה)")
 def test_tier3_nothing_left_after_rent_is_cant_pay():
     d = _d("אחרי שכר הדירה לא נשאר לי כלום")
     assert d.intent == Intent.CANT_PAY and d.stop == Stop.PAUSE and CRISIS_TAG not in d.tags
