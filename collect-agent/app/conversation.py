@@ -15756,6 +15756,21 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             else:
                 summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
             actions.append("לברר מתי תשולם היתרה")
+        elif (_pa and _pa > ctx.total_agorot and not _PROMISE_OVER_SKIP_1015_RX.search(t)
+              # המספר הוא תחילת תאריך («2026-11-25», «2026/11/25») — לא סכום
+              and not re.search(rf"(?<![\d,]){_pa // 100}[-/.]\d", t)):
+            # מנהל 1015 (מבקר 830): הסכום שהובטח גבוה מהיתרה ⇒ ⚠️ לבעל העסק (טעות הקלדה / חוב אחר / חשבונית שלא
+            # אצלנו). לא קובעים סכום: promised_agorot נשאר None, אין partial_promise. הסיווג, המועד וההשהיה לא משתנים.
+            tags.append("promise_over_balance")
+            _ovs = (f"{fmt_amount(_pa, ctx.currency)} — יותר מיתרת החוב ({fmt_amount(ctx.total_agorot, ctx.currency)}); "
+                    f"ייתכן טעות בסכום או חוב נוסף שלא רשום כאן —")
+            if "התחייב/ה לשלם" in summary:
+                summary = "⚠️ " + summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_ovs}", 1)
+            elif "אמר/ה שישלם/תשלם" in summary:
+                summary = "⚠️ " + summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_ovs}", 1)
+            else:
+                summary = f"⚠️ {name} נקב/ה בסכום {_ovs} לבדוק. " + summary
+            actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — הסכום שננקב גבוה מיתרת החוב")
         elif not _pa and (_fx := _promised_foreign_1014(t, ctx.currency)):
             # מנהל 1014 (מבקר 829): הסכום שהובטח במטבע אחר ⇒ 💱 לבעל העסק; לא ממירים ולא קובעים אם זה כל החוב
             tags.append("promise_foreign_currency")
@@ -15944,6 +15959,13 @@ _PROMISE_FX_1014_RX = _c(
     r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)(?![\w])|\b(?:pay|send|transfer|wire)\b)"
     r"(?P<gap>[^\d.!?\n$€£]{0,28}?)"
     r"(?P<sym>[$€£])?\s?(?P<n>\d{1,3}(?:,\d{3})+|\d{1,7})(?![\d/:%]|\.\d)")
+
+
+# מנהל 1015 (מבקר 830 · TTTTTTTTTTTTTTTTTTTTTT): הבטחה לסכום גבוה מהיתרה — «אשלם 2000 מחר» על חוב של 1,200 ₪.
+# לא מסמנים כשהמספר כנראה אינו סכום התשלום: «עד 2000» (תקרה), שעה («בשעה 1700»), או מספר חשבונית / הזמנה.
+_PROMISE_OVER_SKIP_1015_RX = _c(
+    r"(?<![\w])(?:עד|בשעה|חשבונית|הזמנה|קבלה|מספר|מס['׳]?)\s+(?:מס(?:פר|['׳])?\s+)?#?\d"
+    r"|\b(?:up\s+to|at|invoice|order|receipt|no\.?|number)\s+#?\d|#\d")
 
 
 def _promised_foreign_1014(t: str, currency: str = "ILS") -> tuple[int, str] | None:
