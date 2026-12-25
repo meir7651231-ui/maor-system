@@ -10874,6 +10874,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
+        d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12845,6 +12846,9 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
 _ADV_EN_1010 = (r"(?:(?:just|simply|flat[\s-]?out|still|absolutely|flatly|totally|completely|outright|straight[\s-]?up"
                 r"|categorically|point[\s-]?blank)\s+)?")
 _ADV_HE_1010 = r"(?:(?:פשוט|עדיין|בכלל|ממש|לגמרי|בהחלט|בתוקף|עכשיו)\s+)?"
+# מנהל 1013 (QA46 R4): תואר **אחרי** הפועל — «היא מסרבת בתוקף לשלם לכם», «he refuses flatly to pay» ⇒ היה UNKNOWN.
+_POST_ADV_EN_1013 = r"(?:\s+(?:flatly|absolutely|categorically|outright|point[\s-]?blank|still|simply))?"
+_POST_ADV_HE_1013 = r"(?:\s+(?:בתוק[ףפ]|בכל\s+תוק[ףפ]|לחלוטי[ןנ]|לגמרי|בהחלט|עדיי[ןנ]|פשוט))?"
 _TAIL_EN_1010 = (r"(?:\s+(?:for\s+(?:it|this|that|(?:the|this|that|your)\s+(?:work|job|service|repair|bill|invoice"
                  r"|order|delivery|product|goods))|anything|a\s+(?:penny|cent|dime|thing)|a\s+single\s+(?:penny|cent)"
                  r"|at\s+all|anymore|any\s+more))?")
@@ -12857,10 +12861,11 @@ _WHY_HE_1010 = (r"(?:\s+(?:כי|בגלל\s+ש|מפני\s+ש|משו[םמ]\s+ש)\s
 _THIRD_REFUSAL_1008_RX = re.compile(
     r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
     r"(?P<en>" + _SUBJ_EN_1005 + r"(?:\s+" + _ADV_EN_1010 + r"(?:refuses|refused)"
-    r"|\s*(?:is|are|['’]s|['’]re)\s+" + _ADV_EN_1010 + r"refusing)\s+to\s+pay" + _OBJ_998 + _TAIL_EN_1010
+    r"|\s*(?:is|are|['’]s|['’]re)\s+" + _ADV_EN_1010 + r"refusing)" + _POST_ADV_EN_1013 + r"\s+to\s+pay" + _OBJ_998 + _TAIL_EN_1010
     + _WHY_EN_1010 + r")"
     r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+" + _ADV_HE_1010
-    + r"(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010 + _WHY_HE_1010 + r")"
+    + r"(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)" + _POST_ADV_HE_1013 + r"\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010
+    + _WHY_HE_1010 + r")"
     r")[\s.!]*$")
 THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
 
@@ -12909,6 +12914,10 @@ _SEND_BLOCK_1009_RX = re.compile(
     r"(?<![\w])(?:לא|בלי|א[םמ]|כש\w+|כאשר|אחרי\s+ש\w+|ברגע\s+ש\w+|רק|אולי|אבל|ה?מסמכ\w*|ה?חשבוני\w*|ה?קבל\w+|ה?אישור\w*"
     r"|ה?אסמכת\w+|ה?מייל\w*|ה?הודע\w+|ה?טופס\w*|ה?טפסי\w*|ה?צילו[םמ]\w*|ה?תמונ\w+|ה?פרטי[םמ]|ה?פרטי|ה?קוב[ץצ]\w*|ה?קבצי\w*"
     r"|ה?מספר\w*|ה?חוז\w+|ה?מכתב\w*|ה?תלונ\w+|ה?עו[\"״]?ד|ה?עורכ\w*|ה?חבילה|ה?סחורה|ה?מוצר\w*|ה?שליח\w*|ה?לינק|ה?קישור)(?![\w])")
+# מנהל 1013 (מבקר 828): «אשלח לך מחר 80» ⇒ היה UNKNOWN (1009 דרש 3 ספרות לסכום חשוף). מסגרת סגורה: (לך / לכם) + מועד
+# קרוב (מחר / מחרתיים / היום / הערב) + מספר 32–99 (לא יום בחודש, לא שעה) + סוף ההודעה.
+_SEND_SMALL_1013_RX = re.compile(
+    r"^\s+(?:(?:ל[ךכ]|לכ[םמ]|לכ[ןנ])\s+)?(?:מחר|מחרתיי[םמ]|היו[םמ]|הערב)\s+(?:רק\s+)?(?:3[2-9]|[4-9]\d)[\s.!]*$")
 WILL_SEND_AMOUNT_TAG_1009 = "will_send_amount"
 
 
@@ -12924,7 +12933,8 @@ def _will_send_amount_1009(text: str, ctx: Context, llm: LLMClassifier | None,
     if m is None:
         return d
     rest = body[m.end():]
-    if _SEND_MONEY_MARK_1009_RX.search(rest) is None or _SEND_BLOCK_1009_RX.search(rest):
+    if (_SEND_MONEY_MARK_1009_RX.search(rest) is None and _SEND_SMALL_1013_RX.match(rest) is None) \
+            or _SEND_BLOCK_1009_RX.search(rest):
         return d
     canon = m.group("when") + ("אעביר" if m.group("i") else "נעביר") + rest
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
@@ -12932,6 +12942,50 @@ def _will_send_amount_1009(text: str, ctx: Context, llm: LLMClassifier | None,
             or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (WILL_SEND_AMOUNT_TAG_1009,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1013 (QA46 T2 🟠 · שארית 1012 א): הבטחה בשני מועדים **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר
+# ו-600 ביום שישי», «400 מחר והשאר ב-20 לחודש», «half on Monday and half on Thursday» ⇒ היה UNKNOWN: בלי מועד ובלי
+# השהיה. מסגרת סגורה שהיא **כל ההודעה**: (סכום | חצי) + מועד מרשימה סגורה + (ו / , / and) + (סכום | חצי | השאר / היתרה /
+# the rest) + מועד מרשימה סגורה. ההודעה נקראת כמו «אשלם …» / «I'll pay …» ומתקבלת **רק** אם יצאה הבטחה עם מועד ועם
+# `rest_promised` — כלומר 1012 אישר ששני החלקים משלימים את כל היתרה ושהמועד השני מדויק ומאוחר מהראשון. כל דבר אחר
+# («600 מחר ו-500 ביום שישי», «חצי מחר וחצי אולי בשישי», «?») ⇒ לא נוגעים.
+_VS_AMT_1013 = r"(?:\d{1,3}(?:,\d{3})+|\d{2,6})(?:\s*(?:₪|ש[\"״']ח|שח|שקלי[םמ]|שקל|nis|ils|shekels?))?"
+_VS_DAY_HE_1013 = r"(?:ראשו[ןנ]|שני|שלישי|רביעי|חמישי|שישי)"
+_VS_WHEN_HE_1013 = (r"(?:(?:עד\s+)?(?:מחר|מחרתיי[םמ]|היו[םמ]|הערב|ב?יו[םמ]\s+" + _VS_DAY_HE_1013 + r"(?:\s+הבא)?|בשבוע\s+הבא"
+                    r"|ב-?\s?\d{1,2}(?:\s+לחודש|[./]\d{1,2})|ב?סו[ףפ]\s+ה(?:שבוע|חודש)))")
+_VERBLESS_SPLIT_HE_1013_RX = re.compile(
+    r"^\W*(?:" + _VS_AMT_1013 + r"|חצי|מחצית)\s+" + _VS_WHEN_HE_1013 + r"\s*(?:,\s*ו?-?\s?|\s+ו-?\s?)"
+    r"(?:" + _VS_AMT_1013 + r"|חצי|מחצית|(?:את\s+)?ה(?:שאר|יתרה|יתר))\s+" + _VS_WHEN_HE_1013 + r"[\s.!]*$")
+_VS_DAY_EN_1013 = r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sun)(?:day)?"
+_VS_WHEN_EN_1013 = (r"(?:today|tomorrow|(?:on\s+|by\s+)(?:next\s+)?" + _VS_DAY_EN_1013 + r"|next\s+week"
+                    r"|(?:on|by)\s+the\s+\d{1,2}(?:st|nd|rd|th)?)")
+_VERBLESS_SPLIT_EN_1013_RX = re.compile(
+    r"(?i)^\W*(?:" + _VS_AMT_1013 + r"|half)\s+" + _VS_WHEN_EN_1013 + r"\s*(?:,\s*(?:and\s+)?|\s+and\s+)"
+    r"(?:" + _VS_AMT_1013 + r"|(?:the\s+other\s+)?half|the\s+rest|the\s+remainder)\s+" + _VS_WHEN_EN_1013 + r"[\s.!]*$")
+VERBLESS_SPLIT_TAG_1013 = "verbless_split_promise"
+
+
+def _verbless_split_promise_1013(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    if _VERBLESS_SPLIT_HE_1013_RX.match(body):
+        canon = "אשלם " + body.lstrip(" .,!-")
+    elif _VERBLESS_SPLIT_EN_1013_RX.match(body):
+        canon = "I'll pay " + body.lstrip(" .,!-")
+    else:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.promise_date is None or "rest_promised" not in d2.tags or d2.secondary \
+            or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (VERBLESS_SPLIT_TAG_1013,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
@@ -15765,15 +15819,25 @@ _PROMISED_AMT_1011_RX = _c(
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?P<when>מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
-    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?:\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/.:%])"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ)(?![\w]))")
+
+
+# מנהל 1013 (מבקר 828 · QQQQQQQQQQQQQQQQQQQQQQ): «אשלם לך מחר 50» / «אעביר לך מחר 99» / «אשלם לך מחר 50 שקל» ⇒ בלי
+# partial_promise (1011 דרש 3 ספרות אחרי מועד, כי «ביום שישי 13» הוא תאריך). סכום דו-ספרתי אחרי מועד נקרא כסכום רק
+# כש: (א) מטבע מפורש צמוד («50 שקל», «13 ₪») — אחרי כל מועד; או (ב) המועד אינו «ביום <שם יום>» והמספר 32–99 — לא
+# יכול להיות יום בחודש ולא שעה. 10–31 בלי מטבע («אשלם לך מחר 15») נשאר בלי סימון — שארית.
+def _small_after_when_ok_1013(m: re.Match) -> bool:
+    if m.group("cur"):
+        return True
+    return not m.group("when").startswith("ביומ") and int(m.group("n")) >= 32
 
 
 def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
     if not m:
         m = _PROMISED_AMT_1011_RX.search(t or "")
-        if m and m.group("when") and len(m.group("n").replace(",", "")) < 3:
+        if m and m.group("when") and len(m.group("n").replace(",", "")) < 3 and not _small_after_when_ok_1013(m):
             m = None
     if not m:
         return None
