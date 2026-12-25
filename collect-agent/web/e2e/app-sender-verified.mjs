@@ -6,7 +6,7 @@
 //  מוודאים שהוא נשאר קריא), AA, ≥44px, בלי גלישה, אפס יציאות ללקוחות (רק התראת-אבטחה לבעלים על כל שמירה), 0 שגיאות. הרצה: node e2e/app-sender-verified.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, clickSave } from './lib.mjs';
 import { scan } from './contrast-lib.mjs';
 import { measure390 } from './mobile390-lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -55,20 +55,20 @@ try {
       if (out) await field.locator('xpath=ancestor::*[contains(@class,"p-5")][1]')
         .screenshot({ path: `${out}/design-sender-verified-${state}-390-${scheme}.png` });
     };
-    const save = async () => {
+    const save = async stage => {
       const r = p.waitForResponse(x => /\/settings$/.test(x.url()) && x.request().method() !== 'GET');
-      await p.getByTestId('settings-save').click();
-      ok((await r).ok(), 'שמירה נכשלה');
+      await clickSave(p, `${scheme}: ${stage}`);
+      ok((await r).ok(), `שמירה נכשלה (${stage})`);
     };
     await expect('verified', '1-load');
     await field.fill('NewName1');
     await expect('changed', '2-edited');
-    await save();
+    await save('שם חדש');
     await expect('pending', '3-saved');
     ok((await get('/settings')).sms?.sender_verified === false, `${scheme}: השרת לא ביטל אימות אחרי החלפת שם`);
     await field.fill('StudioDemo');
     await expect('changed', '4-revert-edited');
-    await save();
+    await save('חזרה לשם שאומת');
     await expect('verified', '5-revert-saved');
     ok((await get('/settings')).sms?.sender_verified === true, `${scheme}: חזרה לשם שאומת לא החזירה אימות`);
     await ctx.close();
