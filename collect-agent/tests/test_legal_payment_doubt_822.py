@@ -27,7 +27,6 @@ def test_s15_doubt_never_auto_and_never_asserts_unpaid(text):
     assert not d.reply or not UNPAID_ASSERT.search(d.reply), d.reply
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 25.12 §15 → מנוע: ספק בתשלום ⇒ הכרטיס לא «טוען/ת ששילם/ה»")
 def test_s15_doubt_card_is_not_an_absolute_claim():
     d = _d(DOUBT[0])
     assert "טוען/ת ששילם/ה" not in (d.owner_summary or ""), d.owner_summary

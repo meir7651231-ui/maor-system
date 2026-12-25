@@ -995,6 +995,7 @@ _HOLDER_UNWELL = (r"(?<![\w])(?:הוא|היא)\s+(?:כרגע\s+|עכשיו\s+|ע
                   r"|in\s+distress)\b")
 _SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר" + _NOT_RID + r"|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
                   r"|\bpassed away\b|\bfuneral\b|\bmourning\b|\bhospital|\bsurgery\b|\bicu\b"
+                  r"|\b(?:intensive|critical)\s+care\b"   # מנהל 1007 (QA45 q45-S3): «in intensive care» = «in the ICU»
                   # מנהל 299 (qa18 q18-19 🔴): «my dad passed last week» ⇒ היה cant_pay רגיל (לא דחוף). «passed» בלי away
                   r"|" + _EN_BEREAVE)
 # ר-6: חדלות פירעון (תגית insolvency)
@@ -1912,7 +1913,8 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:have|got)\s+nothing\s+(?:left\s+)?(?:to\s+pay\s+(?:it\s+|you\s+)?with|to\s+pay\s+(?:it\s+|you\s+)?from)\b",
         r"\b(?:don'?t|do\s+not)\s+have\s+(?:anything|any\s+money|the\s+money|enough(?:\s+money)?)\s+(?:right\s+now\s+|now\s+)?(?:to\s+pay|for\s+(?:this|it|the\s+bill))\b",
         r"\bpassed\s+away\b", r"\bfuneral\b", r"\bin\s+mourning\b",
-        r"\b(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|after\s+(?:a\s+|my\s+)?surgery|in\s+the\s+icu)\b"),
+        r"\b(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|after\s+(?:a\s+|my\s+)?surgery|in\s+the\s+icu"
+        r"|in\s+(?:the\s+)?(?:intensive|critical)\s+care(?:\s+unit)?|in\s+icu)\b"),   # מנהל 1007 (QA45 q45-S3)
     Intent.PLAN_REQUEST: _rx(
         _ws("תשלומים", "בתשלומים", "פריס", "לפרוס", "לפרס", "פרוס"),
         r"(?:לחלק|לפצל) (?:את (?:ה)?(?:סכום|תשלום|חוב|חשבון))?", _w("הסדר", "הסדר תשלומים"),
@@ -9523,6 +9525,17 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             or _DOUBT_PAID_HE_767.search(t)) \
             and not _s(r"(?:^|[.!,\n] *)(?:כבר )?(?:שילמתי|שילמנו|העברתי|העברנו)(?![^.!?\n]*\?)", t):
         found.discard(Intent.PAID_CLAIM)
+    # מנהל 1006 (מבקר 822 · KKKKKKKKKKKKKKKKKKKKKK 🟠): «העברתי / שלחתי / שילמתי לך את הכסף? לא זוכרת» ⇒ היה PAID_CLAIM
+    # («טוען/ת ששילם/ה 1,200 ₪» + השהיה) על מי שאמר/ה שאינו/ה זוכר/ת. משפט יחיד שנגמר ב-«?» ומיד אחריו ספק סגור עד סוף
+    # ההודעה ⇒ לא טענת תשלום (כמו «שילמתי? לא זוכרת»). «…, לא זוכרת מתי», «…? בטח שהעברתי», משפט נוסף לפני ⇒ לא נוגעים.
+    if Intent.PAID_CLAIM in found and _UNSURE_AFTER_QUESTION_1006_RX.match(t):
+        found.discard(Intent.PAID_CLAIM)
+    # מנהל 1007 (QA45 q45-U2 / U5 · משפט 25.12 §15): «נדמה לי ששילמתי, אבל אני לא זוכרת» / «ייתכן שבעלי כבר שילם, לא
+    # בטוחה» ⇒ היה PAID_CLAIM («טוען/ת ששילם/ה»). משפט יחיד ש**נפתח** בסייג (נדמה לי / נראה לי / ייתכן / יכול להיות /
+    # אולי · maybe / perhaps / I think / I guess) ו**נגמר** בספק סגור (לא זוכר/ת · לא בטוח/ה · לא יודע/ת · not sure ·
+    # don't remember) ⇒ לא טענת תשלום. סייג לבדו («נראה לי ששילמתי», «אולי שילמתי») — לא נוגעים (שארית 1006 א, להכרעה).
+    if Intent.PAID_CLAIM in found and _HEDGED_UNSURE_1007_RX.match(t):
+        found.discard(Intent.PAID_CLAIM)
     # מנהל 249 (qa7 x7-42/45): «I haven't paid yet» / «not sure if I paid» ≠ טענת תשלום (אחרת: «תודה שעדכנתם» + השהיה)
     if Intent.PAID_CLAIM in found:
         t_en = re.sub(r"\b(?:have\s*n'?t|have\s+not|has\s*n'?t|has\s+not|had\s*n'?t|did\s*n'?t|did\s+not|not|never|"
@@ -10806,6 +10819,23 @@ def _agreed_would_try_968(text: str, ctx: Context, llm: LLMClassifier | None,
     return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(t2), _clip(text)) or d.owner_summary)
 
 
+_UNSURE_AFTER_QUESTION_1006_RX = re.compile(
+    r"(?i)^[^.!?\n]*\?\s*(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
+    r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
+    r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure|no\s+idea"
+    r")[\s.!…]*$")
+
+_HEDGED_UNSURE_1007_RX = re.compile(
+    r"(?i)^\W*(?:נדמה\s+ל(?:י|נו)|נראה\s+ל(?:י|נו)|י?יתכ[ןנ]|יכול\s+להיות|אולי"
+    r"|maybe|perhaps|possibly|i\s+(?:think|guess|believe))(?![\w])[^.!?\n]*?"
+    r"(?:[,;:—–-]\s*|\s+)(?:(?:אבל|but)\s+)?(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
+    r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
+    r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure"
+    r")[\s.!…]*$")
+
+
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             drafter: LLMDrafter | None = None) -> Decision:
     if text and _AR_DIGIT_719_RX.search(text) and not _AR_LETTER_719_RX.search(text):
@@ -10832,12 +10862,15 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
         d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
+        d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
         d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
         d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
-        return _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
+        d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
+        d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
+        return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12486,6 +12519,68 @@ def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
                    owner_summary=f"{summary} {note}")
 
 
+# גבי מנוע (משפט §15, מומלץ) — השלמה למנהלים 1006/1007: טענה רכה בלבד («אני חושבת ששילמתי») ⇒ הכרטיס «לא בטוח/ה».
+_HEDGE_PAY_822_RX = re.compile(
+    r"(?i)(?<![\w])(?:חושב|חושבת|חושבימ|נדמה\s+לי|נראה\s+לי|אולי|ייתכנ|יתכנ|יכול\s+להיות|לא\s+בטוח\w*|לא\s+זוכר\w*|אינ\s+לי\s+מושג)(?![\w])"
+    r"|\b(?:i\s+think|i\s+believe|i\s+guess|maybe|perhaps|probably|not\s+sure|i\s+(?:don['’]?t|can['’]?t)\s+(?:remember|recall)"
+    r"|no\s+idea)\b")
+
+
+def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    """השלמה ל-1006/1007 (ספק ⇒ לא טענה, אצלם): טענה רכה בלבד («אני חושבת ששילמתי») ⇒ כרטיס «לא בטוח/ה» (§15, מומלץ)."""
+    if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    nt = normalize(" ".join((text or "").split()))
+    claim = "טוען/ת ששילם/ה"   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי») נשארת PAID_CLAIM, הכרטיס «לא בטוח/ה»
+    if _HEDGE_PAY_822_RX.search(nt) and claim in (d.owner_summary or "") and "(לא בטוח/ה)" not in d.owner_summary:
+        return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
+    return d
+
+
+# גבי מנוע (⚖️ משפט 25.12 §13.2 · הכרעת ראש-הצוות «שער צר להבטחה»): מחלה קשה **של הכותב/ת** + הבטחה עם מועד —
+# «יש לי לוקמיה, אשלם ביום שישי», «I have lymphoma but I'll pay Friday», «יש לי גידול, אשלם…», «I'm in intensive care,
+# I'll pay Friday» — נרשמו כהבטחה. ההגנה מנצחת: מסלול רגיש (השהיה, דחוף, בלי מועד), והמועד שנאמר נכתב בכרטיס בלבד.
+# צר בכוונה: רק כשהקריאה הסופית היא PROMISE עם מועד, מפריד יחיד, הרישא בגוף ראשון בלי קרוב/ה (קרוב/ה ⇒ 995, הבטחה),
+# והסיפא לבדה הבטחה נקייה. «אני בדיאליזה» בלי הבטחה — לא נוגעים (נעילות 607/815/818).
+_SEVERE_OWN_132_RX = re.compile(
+    r"(?i)\b(?:leuk(?:a)?emia|lymphoma|cancer|tumou?r|malignan(?:t|cy)|metasta\w*|chemo\w*|radiation\s+(?:therapy|treatment)"
+    r"|radiotherapy|dialysis|transplant|intensive\s+care|icu|coma|terminal(?:ly)?\s+ill|hospice|stroke|heart\s+attack)\b"
+    r"|(?<![\w])[בהמלו]?(?:לוקמיה|לימפומה|סרטנ|גידול|ממאיר\w*|גרורות|כימו\w*|הקרנות|דיאליזה|השתלה|השתלת|טיפול\s+נמרצ"
+    r"|אירוע\s+מוחי|שבצ|התקפ\s+לב)(?![\w])")
+_FIRST_PERSON_132_RX = re.compile(
+    r"(?i)\b(?:i|i['’]m|i\s+am|i['’]ve|i\s+have|i\s+had|i\s+was|i\s+got|my\s+(?:own\s+)?(?:cancer|leuk|lymph|tumou?r|chemo|dialysis))\b"
+    r"|(?<![\w])(?:אני|יש\s+לי|היה\s+לי|אובחנתי|חליתי|עברתי|נמצא\s+לי|גילו\s+לי|מצאו\s+לי)(?![\w])")
+
+
+def _severe_own_illness_promise_132(text: str, ctx: Context, llm: LLMClassifier | None,
+                                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.promise_date is None or "sensitive" in d.tags or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+        return d
+    body = (text or "").strip().rstrip(".!,; \n")
+    cuts = list(_BUT_SPLIT_990_RX.finditer(body)) or list(_SENT_SPLIT_992_RX.finditer(body)) \
+        or list(_AND_SPLIT_997_RX.finditer(body))
+    if len(cuts) != 1:
+        return d
+    head = body[: cuts[0].start()].strip()
+    nh = normalize(head)
+    own_severe = _SEVERE_OWN_132_RX.search(nh) and _FIRST_PERSON_132_RX.search(nh) and not _KIN_SUBJECT_993_RX.search(nh) \
+            and re.search(r"(?<![\w])(?:של|ל)(?:אמא|אבא|בעלי|אשתי|הבנ|הבת|סבא|סבתא|אחי|אחותי)(?![\w])|\bmy\s+(?:mother|father|mom|dad"
+                         r"|husband|wife|son|daughter|brother|sister|grand\w+)\b", nh, re.I) is None
+    if not own_severe:
+        return d
+    canon = "אני חולה בסרטן" if _HEB_LETTER.search(body) else "I have cancer"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if "sensitive" not in d2.tags or d2.promise_date is not None or d2.stop is not Stop.PAUSE:
+        return d
+    when = f"{d.promise_date.day}.{d.promise_date.month}"
+    note = (f"(באותה הודעה גם כתב/ה שישלם/תשלם עד {when} — המועד לא נרשם, כי במחלה קשה ההגנה גוברת (משפט §13.2); "
+            "אפשר לחדש ידנית כשמתאים.)")
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text))
+    return replace(d2, owner_summary=_note_before_quote_848(summary, note))
+
+
 # מנהל 994 (מבקר 812 · AAAAAAAAAAAAAAAAAAAAAA 🟠 · משפחת 795): קושי + סירוב **שמוגבל לתקופה** — «אין לי כסף, לא אשלם מחר»,
 # «אין לי כסף אז לא אשלם החודש», «I'm broke, I won't pay Friday», «I lost my job so I won't pay this month» — נקראו
 # «🔴 חולק/ת על החוב». הלקוח/ה לא חלק/ה על החוב: הסביר/ה שאין כסף ולכן לא ישולם באותו מועד ⇒ קושי (CANT_PAY + הצעת
@@ -12698,6 +12793,9 @@ _THIRD_NEGATED_REFUSAL_1005_RX = re.compile(
       + _HE_OBJ_998
     + r")(?P<sep>\s*[,.;:!—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.+)$", re.S)
 _REST_HE_THIRD_1005_RX = re.compile(r"^(?:היא\s+תשל[םמ]|הוא\s+ישל[םמ]|ה[םמ]\s+ישלמו)(?=\s|$)")
+# מנהל 1007 (QA45 q45-N3): «היא לא אמרה שהיא לא תשלם, היא תעביר מחר» ⇒ היה UNKNOWN — «תעביר / יעביר / יעבירו» בתחילת
+# השאר נקרא כ«אעביר» (כמו «תשלם» ⇒ «אשלם»).
+_REST_HE_THIRD_XFER_1007_RX = re.compile(r"^(?:היא\s+תעביר|הוא\s+יעביר|ה[םמ]\s+יעבירו)(?=\s|$)")
 THIRD_NEGATED_REFUSAL_TAG_1005 = "third_person_negated_refusal"
 
 
@@ -12715,12 +12813,51 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
     rest = _REST_LEAD_998_RX.sub("", m.group("rest").strip()).strip(" .!,;-")
     if not rest or _REST_COND_998_RX.match(rest):
         return d
-    canon = _REST_HE_THIRD_1005_RX.sub("אשלם", rest)
+    canon = _REST_HE_THIRD_XFER_1007_RX.sub("אעביר", _REST_HE_THIRD_1005_RX.sub("אשלם", rest))
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
             or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_NEGATED_REFUSAL_TAG_1005,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1008 (מבקר 823 · LLLLLLLLLLLLLLLLLLLLLL 🟠): סירוב מפורש ב**גוף שלישי** שהוא **כל ההודעה** — «She refuses to pay»,
+# «my husband refuses to pay», «he refused to pay this», «היא מסרבת לשלם», «בעלי מסרב לשלם» ⇒ היה UNKNOWN: בלי השהיה, בלי
+# התרעת מחלוקת, והתזכורות ממשיכות מול מי שנמסר עליו/ה שהוא/היא מסרב/ת. «she won't pay» / «my wife won't pay» כבר היו
+# DISPUTE + השהיה. עכשיו: אותה החלטה כמו «she won't pay» / «לא אשלם» (DISPUTE + השהיה + כרטיס), עם הציטוט המקורי.
+# נכלל גם הגוף הראשון בעברית «אני מסרב/ת לשלם» (היה UNKNOWN; «I refuse to pay» כבר DISPUTE).
+# מסגרת סגורה, מעוגנת לתחילת ההודעה ולסופה, בלי «?»: נושא + refuses / refused / is refusing to pay (+ מושא קצר) ·
+# נושא + מסרב/ת/ים | סירב/ה/ו לשלם (+ מושא קצר). כל המשך אחר («she refuses to pay until you fix the invoice», «היא
+# מסרבת לשלם, היא בבית חולים») ⇒ לא נוגעים. שלילה («she never refuses to pay», «היא לא מסרבת לשלם») לא נתפסת — הפועל
+# חייב לבוא מיד אחרי הנושא. לא נכללו (נעולים כ-UNKNOWN ב-tests/test_mgr996 / test_mgr242 — שארית): «she will never
+# pay», «היא לא תשלם», «בעלי לא ישלם את זה».
+_THIRD_REFUSAL_1008_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
+    r"(?P<en>" + _SUBJ_EN_1005 + r"(?:\s+(?:just\s+|simply\s+|flat[\s-]?out\s+)?(?:refuses|refused)"
+    r"|\s*(?:is|are|['’]s|['’]re)\s+(?:just\s+|simply\s+)?refusing)\s+to\s+pay" + _OBJ_998 + r")"
+    r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+(?:פשוט\s+)?(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]"
+    + _HE_OBJ_998 + r")"
+    r")[\s.!]*$")
+THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
+
+
+def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _THIRD_REFUSAL_1008_RX.match(body)
+    if m is None:
+        return d
+    canon = "לא אשלם" if m.group("he") else "she won't pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
