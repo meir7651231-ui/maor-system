@@ -10768,7 +10768,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
-        return _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
+        d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
+        return _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12384,6 +12385,61 @@ def _hardship_wont_pay_period_994(text: str, ctx: Context, llm: LLMClassifier | 
     note = ("💬 כתב/ה גם שלא ישולם במועד / בתקופה שצוינו — בגלל הקושי, לא מחלוקת על החוב.")
     return replace(dh, tags=tuple(dict.fromkeys(dh.tags + (HARDSHIP_WONT_PAY_PERIOD_TAG_994,))),
                    owner_summary=f"{summary} {note}")
+
+
+# מנהל 996 (מבקר 814 · CCCCCCCCCCCCCCCCCCCCCC 🟠): סירוב מוחלט באנגלית עם «never» / «no way» — «I will never pay»,
+# «I'll never pay this», «I'm never paying this», «I won't ever pay», «no way I'm paying», «you will never get a penny
+# from me», «forget it, not paying» — נקרא UNKNOWN: בלי השהיה, התזכורות ממשיכות מול מי שסירב/ה, ובעל העסק לא מקבל
+# התרעת מחלוקת. בעברית המקבילות («לעולם לא אשלם», «אין סיכוי שאשלם») כבר DISPUTE. עכשיו: כשההודעה **כולה** אחת
+# מהצורות הסגורות שלמטה (גוף ראשון, בלי שאלה, בלי שום תוספת) ⇒ אותה החלטה כמו «I won't pay» + תג.
+# רק מ-UNKNOWN נקי: כל מה שכבר נקרא אחרת (קושי, הבטחה, «no way I'll pay tomorrow» של 970) לא משתנה.
+# לא נתפסים (נשארים כמו שהיו): «I'll never pay late again», «I'll never pay this off», «I can never pay this»
+# (אולי קושי), «she / my husband will never pay» (גוף שלישי), «I will never pay more than 500», «I'd never not pay».
+_OBJ_996 = (r"(?:\s+(?:for\s+)?(?:it|this|that|you|u|you\s+guys|you\s+people|them|anything|a\s+thing|a\s+(?:single\s+)?"
+            r"(?:penny|cent|dime|shekel|dollar)|(?:this|that|the|your)\s+(?:bill|invoice|debt|charge|amount)))?"
+            r"(?:\s*,?\s*(?:ever|at\s+all|period|never))?")
+_COIN_996 = r"(?:penny|cent|dime|shekel|agora|dollar|nickel|thing|anything)"
+_EN_NEVER_REFUSAL_996_RX = re.compile(
+    r"(?i)(?:(?:no|nope|never|forget\s+it|sorry)\s*[,.!-]+\s*)?(?:"
+    r"(?:i|we)\s*(?:will|['’]?ll|shall|would|['’]?d)\s+never(?:\s+ever)?\s+pay" + _OBJ_996
+    + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+never(?:\s+ever)?\s+(?:paying|going\s+to\s+pay|gonna\s+pay)" + _OBJ_996
+    + r"|(?:i|we)\s+(?:won['’]?t|will\s+not|wouldn['’]?t)\s+ever\s+pay" + _OBJ_996
+    + r"|never\s+(?:paying|gonna\s+pay|going\s+to\s+pay)" + _OBJ_996
+    + r"|(?:there(?:['’]?s|\s+is)\s+)?(?:no\s+way|not\s+a\s+chance|no\s+chance)(?:\s+in\s+hell)?(?:\s+that)?\s+"
+      r"(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)(?:\s+ever)?\s+(?:paying|going\s+to\s+pay|gonna\s+pay)"
+      r"|am\s+i(?:\s+ever)?\s+(?:paying|going\s+to\s+pay)|are\s+we(?:\s+ever)?\s+(?:paying|going\s+to\s+pay)"
+      r"|(?:i|we)\s*(?:will|['’]?ll)(?:\s+ever)?\s+pay)" + _OBJ_996
+    + r"|(?:you|u)\s*(?:will|['’]?ll)\s+never(?:\s+ever)?\s+(?:get|see|receive)\s+(?:a|one|any|another|a\s+single)\s+"
+    + _COIN_996 + r"(?:\s+(?:from|out\s+of)\s+(?:me|us))?"
+    + r"|(?:you|u)\s+(?:won['’]?t|will\s+not)(?:\s+ever)?\s+(?:get|see|receive)\s+(?:a|one|any|another|a\s+single)\s+"
+    + _COIN_996 + r"(?:\s+(?:from|out\s+of)\s+(?:me|us))?"
+    + r"|(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?not\s+paying" + _OBJ_996
+    + r")")
+_FORGET_LEAD_996_RX = re.compile(r"(?i)^\W*forget\s+it\b")
+_BARE_NOT_PAYING_996_RX = re.compile(r"(?i)^\W*(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?not\s+paying\b")
+EN_NEVER_REFUSAL_TAG_996 = "en_never_refusal"
+
+
+def _en_never_refusal_996(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT \
+            or "?" in (text or "") or set(d.tags) - {"en_free_text"} or d.stop is not Stop.NONE:
+        return d
+    body = " ".join((text or "").split()).strip(" .!,;-")
+    if not body or _HEB_LETTER.search(body) or _EN_NEVER_REFUSAL_996_RX.fullmatch(body) is None:
+        return d
+    # «not paying» בלי «never» נכנס רק אחרי «forget it,» (המקרה של המבקר); לבדו — לא שלנו.
+    if _BARE_NOT_PAYING_996_RX.match(body):
+        return d
+    if re.search(r"(?i)\bnever\b|\bno\s+(?:way|chance)\b|\bnot\s+a\s+chance\b|\bever\b|\bwon['’]?t\b|\bwill\s+not\b", body) is None \
+            and not _FORGET_LEAD_996_RX.match(body):
+        return d
+    canon = "I won't pay"
+    d2 = _unread_sentence_gate_605(canon, ctx, _respond_gated_824(canon, ctx, llm=llm, drafter=drafter))
+    if d2.intent is not Intent.DISPUTE:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_NEVER_REFUSAL_TAG_996,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
 # מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —

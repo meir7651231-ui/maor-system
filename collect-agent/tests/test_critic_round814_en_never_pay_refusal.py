@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCCCCC: «I will never pay» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", NEVER)
 def test_en_never_pay_is_dispute(text):
     d = _d(text)
