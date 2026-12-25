@@ -15,6 +15,36 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 822 · 19.12.2026 (לולאה)
+- ship821 אומת אחרי REBASE_CONFLICT (821b ⇒ 17db23ed, ancestor, 21✓ DONE). נסגר 820 (5282e50c, מנהל 1004). פתוח 821 (4).
+- תקיפת 5282e50c: «שלחתי לך 1200 אתמול» / «שלחתי 1200 בביט» / «sent you 1200 this morning» ⇒ PAID_CLAIM 1,200; «שלחתי לך 300 בביט» ⇒ partial 300; «שלחתי לך הודעה / את המסמך / את החשבונית» / «שלחתי לך 1200 תמונות» / «לא שלחתי לך את הכסף» / «עוד לא שלחתי» / «אשלח לך מחר 1200» ⇒ לא PAID_CLAIM — עמד.
+- **KKKKKKKKKKKKKKKKKKKKKK 🟠** — «…את הכסף? לא זוכרת» ⇒ PAID_CLAIM (קיים ב-«העברתי/שילמתי»; ב-«שלחתי» נוסף ב-1004).
+- נבדק ולא נרשם: «אשלח לך מחר 1200» ⇒ UNKNOWN (צריך PROMISE 9.11 — מועמד לסבב הבא); «שלחתי לך אתמול את הצילום של ההעברה» / «sent you the screenshot» ⇒ UNKNOWN (גבולי — הוכחת-תשלום).
+
+# סבב 821 · 19.12.2026 (לולאה)
+- ship820 אומת אחרי REBASE_CONFLICT (820b ⇒ 752ab1d5, ancestor, 21✓ DONE). נסגרו 818 + 819 (2d8bd2f5, מנהל 1002; וגם 9f28323a — CI אדום מאז R5/H3). פתוח 820 (4).
+- תקיפת 2d8bd2f5: «I didn't refuse to pay, I'll pay Friday» / «…give me until Friday» / «I did not refuse…» ⇒ PROMISE 13.11; «I didn't refuse, I just won't pay» / «…but I won't pay for this» / «…the first bill, but I refuse to pay this one» ⇒ DISPUTE; «…I already paid» ⇒ PAID_CLAIM; «…I can't pay Friday» ⇒ CANT_PAY — עמד.
+- **JJJJJJJJJJJJJJJJJJJJJJ 🟠** — גוף שלישי: «She didn't refuse to pay, she'll pay Friday» ⇒ DISPUTE; «היא לא סירבה לשלם, היא תשלם ביום שישי» ⇒ UNKNOWN (אומת: קיים לפני 1002).
+- נבדק ולא נרשם: «didn't refuse to pay, friday» ⇒ DISPUTE (קיצור-בלי-נושא, גבולי); «I didn't refuse to pay, maybe Friday» ⇒ UNKNOWN (גבולי).
+
+# סבב 820 · 19.12.2026 (לולאה)
+- ship819 אומת (e7415c80, ancestor, 21✓ DONE). אין תיקון-מנוע חדש מאז 819. פתוחים 818 (4), 819 (2).
+- בלי תיקון לתקוף ⇒ סריקת טענות-תשלום: «שילמתי 1,200 בהעברה» / «שילמתי אלף ומאתיים» / «1.2 אלף» / «I paid 1.2k» / «600+600» ⇒ 1,200 ₪; «I paid $300» / «€300» / «USD 300» ⇒ paid_foreign_currency; «I paid 300 bucks / shekels / NIS / ₪300» ⇒ partial 300 ₪; «שילמתי הכל חוץ מ-200» ⇒ partial + יתרה 200 — תקין.
+- **IIIIIIIIIIIIIIIIIIIIII 🟠** — «שלחתי לך 1200 אתמול» / «שלחתי 1200 בביט» / «sent you 1200 this morning» ⇒ UNKNOWN.
+- נבדק ולא נרשם: «I didn't refuse to pay, I already paid» ⇒ DISPUTE (וריאנט של 819); «שילמתי חצי» ⇒ partial בלי paid_agorot (600 ₪ ניתן לגזור — גבולי).
+
+# סבב 819 · 19.12.2026 (לולאה)
+- ship818 אומת אחרי שני REBASE_CONFLICT (818c ⇒ 8131273d, ancestor, 21✓ DONE). נסגרו 815 + 817 (8afa467f מנהל 1000 + 95afbdee מיזוג-משפט §13–§14). פתוח 818 (4).
+- תקיפת 8afa467f/95afbdee: «I never agreed to pay this» / «I never said I owe you anything» / «לא הסכמתי לשלם על זה» / «I never agreed to pay you anything» ⇒ DISPUTE; «I never agreed to a deadline, I'll pay Friday» / «לא הסכמתי למועד הזה, אשלם ביום שישי» ⇒ PROMISE 13.11 — עמד. מועמד-הרגרסיה מ-818 («I didn't say I won't pay, give me until Friday») ⇒ PROMISE 13.11 — תוקן.
+- **HHHHHHHHHHHHHHHHHHHHHH 🟠** — «I didn't refuse to pay, I'll pay Friday» ⇒ DISPUTE (אומת: קיים לפני 1000).
+- נבדק ולא נרשם: «I never agreed to pay this, give me until Friday» ⇒ UNKNOWN (גבולי — מחלוקת+בקשת-זמן); «I never agreed to pay so much» ⇒ UNKNOWN (גבולי).
+
+# סבב 818 · 19.12.2026 (לולאה)
+- ship817 אומת (07ab0aea, ancestor, 21✓ DONE). נכנסו 28d425b9 (מנהל 999, שארית 998), 7654b039 (משפט §13–§14: 815+817 מאושרים), 51a78998 (drop_echoed). פתוחים 815 (3), 817 (3).
+- תקיפת 28d425b9: «I never said I won't pay, give me until Friday» / «…, I'll pay Friday» / «I'd never refuse to pay, just give me a week» ⇒ PROMISE; «I never agreed to pay late fees, I'll pay the rest Friday» ⇒ PROMISE; «I never agreed to pay this much, can we do installments» ⇒ PLAN_REQUEST — עמד.
+- **GGGGGGGGGGGGGGGGGGGGGG 🟠** — מועד בשאלה / הכחשה רטורית ⇒ DISPUTE (אומת: קיים לפני 999).
+- נבדק ולא נרשם: «I never said I wasn't going to pay, give me a week» ⇒ UNKNOWN (גבולי); «I didn't say I won't pay, give me until Friday» ⇒ UNKNOWN אחרי 999 (לפני: PROMISE 13.11 — מועמד לרגרסיה, לבדוק בסבב הבא); «can I pay Friday?» ⇒ PROMISE 13.11 (שאלה כהבטחה — גבולי).
+
 # סבב 817 · 19.12.2026 (לולאה)
 - ship816 אומת (a4a4ed4c, ancestor, 21✓ DONE). נסגר 816 (a918a26a, מנהל 998). פתוח 815 (3).
 - תקיפת a918a26a: «I refuse to pay» / «I will never pay» / «לא אשלם בכלל» ⇒ DISPUTE; «I never said I won't pay, but I won't pay for bad work» / «I would never refuse to pay, but this bill is wrong» ⇒ DISPUTE; «I'd never refuse to pay — I already paid» ⇒ PAID_CLAIM; «I never said I won't pay. I'll pay tomorrow» / «לא אמרתי שלא אשלם, תן לי עד יום שישי» ⇒ PROMISE — עמד.
@@ -7251,6 +7281,11 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 815 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDDDD 🟠 — «my husband is in the hospital, I'll pay Friday» ⇒ ההבטחה אבדה; 813 עמד.
 - **סבב 816 · 19.12.2026 (לולאה):** EEEEEEEEEEEEEEEEEEEEEE 🟠 — «I'd never refuse to pay» ⇒ DISPUTE; 814 עמד.
 - **סבב 817 · 19.12.2026 (לולאה):** FFFFFFFFFFFFFFFFFFFFFF 🟠 — «I never agreed to pay this» ⇒ UNKNOWN; 816 עמד.
+- **סבב 818 · 19.12.2026 (לולאה):** GGGGGGGGGGGGGGGGGGGGGG 🟠 — «I never said I won't pay, is Friday ok?» ⇒ DISPUTE; 998/999 עמד.
+- **סבב 819 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHHHH 🟠 — «I didn't refuse to pay, I'll pay Friday» ⇒ DISPUTE; 815+817 עמדו.
+- **סבב 820 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIIIII 🟠 — «שלחתי לך 1200 אתמול» ⇒ UNKNOWN; אין תיקון חדש.
+- **סבב 821 · 19.12.2026 (לולאה):** JJJJJJJJJJJJJJJJJJJJJJ 🟠 — «She didn't refuse to pay, she'll pay Friday» ⇒ DISPUTE; 818+819 עמדו.
+- **סבב 822 · 19.12.2026 (לולאה):** KKKKKKKKKKKKKKKKKKKKKK 🟠 — «העברתי לך את הכסף? לא זוכרת» ⇒ PAID_CLAIM; 820 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.

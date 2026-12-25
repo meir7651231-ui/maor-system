@@ -36,6 +36,9 @@ class SafetyError(RuntimeError):
 
 # שער «אישור רשימת הפתוחות» (גבייה סוכן, 15.11): ברירת מחדל דלוק. בדיקות ישנות מכבות דרך conftest.
 OPEN_REVIEW_DEFAULT = "1"
+# R5/H3 (הכרעת Grok 25.12): שם השולח ב-SMS צריך אימות אצל הספק לפני שליחה. ברירת מחדל = לא מאומת ⇒ אין SMS
+# (מייל במקום, או כרטיס לבעלים). הבדיקות הישנות (לפני השער) מסמנות מאומת דרך conftest.
+SMS_SENDER_VERIFIED_DEFAULT = "0"
 
 @dataclass(frozen=True)
 class Settings:
@@ -62,6 +65,8 @@ class Settings:
     channels: tuple[str, ...] = ("sms", "email")
     sms_provider: str = "019"             # ראשי: 019 (ברירת מחדל) | inforu. השני = גיבוי אוטומטי
     sms_sender_id: str = ""               # שם שולח אלפאנומרי, עד 11 תווים לטיניים/ספרות
+    # R5/H3: **השם** שאומת אצל ספק ה-SMS (לא בוליאני): מאומת ⇔ שווה ל-sms_sender_id. החלפת שם ⇒ לא מאומת אוטומטית
+    sms_sender_verified: str = ""
     sms_username: str = ""
     sms_token: str = field(default="", repr=False)
     sms_backup_username: str = ""          # פרטי ספק הגיבוי (InforU כשהראשי 019, ולהפך)
@@ -162,6 +167,14 @@ class Settings:
         return True  # אינווריאנט שלב 1
 
 
+def _sender_verified(e) -> str:
+    """SMS_SENDER_VERIFIED: 1/true ⇒ השם שב-SMS_SENDER_ID אומת · שם ⇒ השם הזה אומת · 0/ריק ⇒ אף שם לא אומת."""
+    v = str(e.get("SMS_SENDER_VERIFIED", SMS_SENDER_VERIFIED_DEFAULT) or "").strip()
+    if v.lower() in ("1", "true", "yes"):
+        return str(e.get("SMS_SENDER_ID", "") or "").strip()
+    return "" if v.lower() in ("", "0", "false", "no") else v
+
+
 def load_settings(env: dict[str, str] | None = None) -> Settings:
     e = os.environ if env is None else env
     open_review = e.get("OPEN_REVIEW", OPEN_REVIEW_DEFAULT).strip().lower() in ("1", "true", "yes")
@@ -184,6 +197,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         channels=_csv(e.get("CHANNELS", "sms,email")),
         sms_provider=e.get("SMS_PROVIDER", "019"),
         sms_sender_id=e.get("SMS_SENDER_ID", ""),
+        sms_sender_verified=_sender_verified(e),
         sms_username=e.get("SMS_USERNAME", ""),
         sms_token=e.get("SMS_TOKEN", ""),
         sms_backup_username=e.get("SMS_BACKUP_USERNAME", ""),

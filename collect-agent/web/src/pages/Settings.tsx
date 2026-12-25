@@ -6,7 +6,7 @@ import { fmtMoney } from '../lib/format.ts';
 import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
 import { numberAliasNotice } from '../lib/csvNumberAlias.ts';
 import { RULES } from '../lib/domain.ts';
-import { corruptSettingsText, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, isFileOnlySource, FILE_ONLY_HEAD, CSV_CONFIRM_LINE, CONFIRM_OPEN_LINE, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, senderState, SENDER_STATE_TEXT, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, isFileOnlySource, FILE_ONLY_HEAD, CSV_CONFIRM_LINE, CONFIRM_OPEN_LINE, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -277,6 +277,20 @@ export function Settings() {
         <Field label="שם השולח ב-SMS" hint={err('sender') ?? 'עד 11 אותיות לועזיות/ספרות, בלי רווחים. נרשם אצל הספק לפני שליחה ראשונה.'}>
           <input className={`${inputCls} num text-right ${errs.sender ? 'border-critical' : ''}`} disabled={lk('sender')} value={f.sender} maxLength={11} onChange={e => set('sender', e.target.value)} aria-invalid={!!errs.sender} />
         </Field>
+        {(() => {
+          // גבי עיצוב 25.12 (Grok · R5): תגית מצב אימות שם השולח — רק כשהשרת מחזיר sender_verified
+          const st = live ? senderState(server?.sms.sender_verified, f.sender, orig.sender) : null;
+          if (!st) return null;
+          const t = SENDER_STATE_TEXT[st];
+          const cls = t.tone === 'ok' ? 'bg-brand-50 text-brand-800 ring-brand-100'
+            : t.tone === 'warn' ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-sky-50 text-sky-900 ring-sky-100';
+          return (
+            <div className={`rounded-xl ring-1 ring-inset p-3 text-sm ${cls}`} data-testid="sender-status" data-state={st} role="status">
+              <b data-testid="sender-status-label">{t.label}</b>
+              <div className="mt-0.5">{t.note}</div>
+            </div>
+          );
+        })()}
       </Card>
 
       <Card className="p-5 space-y-4">

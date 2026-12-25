@@ -56,7 +56,9 @@ export function invoicesSourceLine(live: boolean, sys: SourceSystem | undefined,
 }
 export interface DesignSettings {
   business_name: string; owner_name: string; vat_id: string; reply_email: string;
-  sms: { primary: string; backup: string; sender: string };
+  /** גבי עיצוב 25.12 (Grok · H10 R5; שרת: חיבורים §37 `33af809a`): `sender_verified` — האם השם הנוכחי הוא השם שספק
+   *  ה-SMS אישר. לא מאומת ⇒ מייל במקום SMS, ובלי מייל התזכורת ממתינה. החלפת שם מבטלת את האימות. שרת ישן ⇒ חסר ⇒ בלי תגית. */
+  sms: { primary: string; backup: string; sender: string; sender_verified?: boolean };
   pay: { provider: PayProvider; page_url: string; is_mock?: boolean };
   source: {
     type: 'api' | 'csv'; api_connected: boolean;
@@ -219,3 +221,18 @@ export function explainImportError(status: number | undefined, detail: string): 
   if (status === 400) return `הקובץ לא נקלט: ${detail}`;
   return `הייבוא נכשל: ${detail}`;
 }
+
+/** גבי עיצוב 25.12 (Grok · H10 R5): מצב אימות שם השולח ב-SMS, לתגית מתחת לשדה בהגדרות.
+ *  שרת בלי השדה ⇒ null (לא מנחשים). השם נערך ועוד לא נשמר ⇒ 'changed' (המצב שהשרת החזיר שייך לשם הקודם). */
+export type SenderState = 'verified' | 'pending' | 'changed' | null;
+export function senderState(verified: boolean | undefined | null, current: string, saved: string): SenderState {
+  if (typeof verified !== 'boolean') return null;
+  if (current.trim() !== saved.trim()) return 'changed';
+  return verified ? 'verified' : 'pending';
+}
+export const SENDER_STATE_TEXT: Record<Exclude<SenderState, null>, { label: string; note: string; tone: 'ok' | 'warn' | 'info' }> = {
+  verified: { label: '✅ שם השולח אומת', note: 'ספק ה-SMS אישר את השם. תזכורות ה-SMS יוצאות בשם הזה.', tone: 'ok' },
+  pending: { label: '⏳ שם השולח ממתין לאימות',
+    note: 'ספק ה-SMS עוד לא אישר את השם. עד שיאשר, התזכורות יוצאות במייל במקום ב-SMS. ללקוחות בלי כתובת מייל הן ממתינות עד האימות.', tone: 'warn' },
+  changed: { label: '✏️ שם שולח חדש', note: 'אחרי השמירה ספק ה-SMS יצטרך לאשר את השם החדש. מצב האימות יתעדכן כאן.', tone: 'info' },
+};

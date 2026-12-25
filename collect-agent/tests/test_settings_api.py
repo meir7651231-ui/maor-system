@@ -104,7 +104,8 @@ def test_design_contract_shape(api):
     v = api.get("/settings").json()
     assert set(v) >= {"business_name", "owner_name", "vat_id", "reply_email", "sms", "pay",
                       "source", "cadence_days", "rules"}
-    assert v["sms"] == {"primary": "019", "backup": "inforu", "sender": "StudioMeir"}
+    assert v["sms"] == {"primary": "019", "backup": "inforu", "sender": "StudioMeir",
+                        "sender_verified": True}   # R5/H3 (§37): קריאה בלבד
     assert v["cadence_days"] == [1, 7, 14] and v["rules"]["max_reminders"] == 3
     assert v["rules"]["window"] == "08:00-20:00" and v["source"]["api_connected"] is True
 

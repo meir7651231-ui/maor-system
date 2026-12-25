@@ -26,6 +26,7 @@ gi = GreenInvoiceClient(SANDBOX, "test-id", "test-secret",
                         transport=httpx.MockTransport(fake.handler))
 clock = Clock(datetime(2026, 11, 8, 10, tzinfo=TZ))
 svc = CollectService(load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir",
+                                    "SMS_SENDER_VERIFIED": "1", "OPEN_REVIEW": "0", "REAL_DATA_ALLOWED": "1",
                                     "PAYMENT_LINK": "https://www.greeninvoice.co.il/pay/demo"}),
                      DB(":memory:"), gi=gi, clock=clock)
 OWNER_TOKEN = __import__("secrets").token_urlsafe(32)  # טוקן חד-פעמי לדמו
