@@ -12836,12 +12836,31 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
 # מסרבת לשלם, היא בבית חולים») ⇒ לא נוגעים. שלילה («she never refuses to pay», «היא לא מסרבת לשלם») לא נתפסת — הפועל
 # חייב לבוא מיד אחרי הנושא. לא נכללו (נעולים כ-UNKNOWN ב-tests/test_mgr996 / test_mgr242 — שארית): «she will never
 # pay», «היא לא תשלם», «בעלי לא ישלם את זה».
+# מנהל 1010 (מבקר 825 · NNNNNNNNNNNNNNNNNNNNNN 🟠, שארית 1008): אותו סירוב עם **תואר** לפני הפועל («he still refuses to
+# pay», «she absolutely refuses to pay», «הוא עדיין מסרב לשלם») או עם **המשך סגור** אחרי «to pay / לשלם» — מושא מורחב
+# («for it», «for the work», «anything», «a penny», «at all», «על זה», «על העבודה», «כלום», «שום דבר», «אגורה») או
+# פסוקית סיבה קצרה בלי פסיק («because the work was bad», «כי העבודה גרועה») ⇒ היה UNKNOWN, עכשיו אותה החלטה. פסוקית
+# הסיבה לא נתפסת אם יש בה תנאי / הבטחה / כסף-שאין («until», «unless», «but», «will pay», «עד ש», «אבל», «ישלם») —
+# וממילא השער פועל רק כשההחלטה הקודמת UNKNOWN (רגיש / אין-לי-כסף / הבטחה גוברים).
+_ADV_EN_1010 = (r"(?:(?:just|simply|flat[\s-]?out|still|absolutely|flatly|totally|completely|outright|straight[\s-]?up"
+                r"|categorically|point[\s-]?blank)\s+)?")
+_ADV_HE_1010 = r"(?:(?:פשוט|עדיין|בכלל|ממש|לגמרי|בהחלט|בתוקף|עכשיו)\s+)?"
+_TAIL_EN_1010 = (r"(?:\s+(?:for\s+(?:it|this|that|(?:the|this|that|your)\s+(?:work|job|service|repair|bill|invoice"
+                 r"|order|delivery|product|goods))|anything|a\s+(?:penny|cent|dime|thing)|a\s+single\s+(?:penny|cent)"
+                 r"|at\s+all|anymore|any\s+more))?")
+_TAIL_HE_1010 = (r"(?:\s+(?:על\s+(?:זה|העבודה|השירות|התיקו[ןנ]|החשבונית|החוב|ההזמנה|המוצר|הסחורה)|כלו[םמ]|שו[םמ]\s+דבר"
+                 r"|אגורה|שקל|בכלל|יותר))?")
+_WHY_EN_1010 = (r"(?:\s+(?:because|since|cause|cuz|as)\s+(?!.*\b(?:until|unless|but|will\s+pay|['’]ll\s+pay|going\s+to\s+pay"
+                r"|if|when|once|after)\b)[^,;?!.\n]{3,80})?")
+_WHY_HE_1010 = (r"(?:\s+(?:כי|בגלל\s+ש|מפני\s+ש|משו[םמ]\s+ש)\s*(?!.*(?:עד\s+ש|אלא\s+א[םמ]|אבל|ישל[םמ]|תשל[םמ]|ישלמו|אשל[םמ]"
+                r"|נשל[םמ]|(?<![א-ת])א[םמ](?![א-ת])|כש|אחרי\s+ש|לפני\s+ש))[^,;?!.\n]{3,80})?")
 _THIRD_REFUSAL_1008_RX = re.compile(
     r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
-    r"(?P<en>" + _SUBJ_EN_1005 + r"(?:\s+(?:just\s+|simply\s+|flat[\s-]?out\s+)?(?:refuses|refused)"
-    r"|\s*(?:is|are|['’]s|['’]re)\s+(?:just\s+|simply\s+)?refusing)\s+to\s+pay" + _OBJ_998 + r")"
-    r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+(?:פשוט\s+)?(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]"
-    + _HE_OBJ_998 + r")"
+    r"(?P<en>" + _SUBJ_EN_1005 + r"(?:\s+" + _ADV_EN_1010 + r"(?:refuses|refused)"
+    r"|\s*(?:is|are|['’]s|['’]re)\s+" + _ADV_EN_1010 + r"refusing)\s+to\s+pay" + _OBJ_998 + _TAIL_EN_1010
+    + _WHY_EN_1010 + r")"
+    r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+" + _ADV_HE_1010
+    + r"(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010 + _WHY_HE_1010 + r")"
     r")[\s.!]*$")
 THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
 

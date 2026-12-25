@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="NNNNNNNNNNNNNNNNNNNNNN: «he still refuses to pay» ⇒ UNKNOWN")
+# נסגר במנהל 1010 (`_THIRD_REFUSAL_1008_RX` הורחב: תואר + המשך סגור) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_third_person_refusal_variant_is_dispute(text):
     d = _d(text)

@@ -1,4 +1,5 @@
 """גבי בדיקות · QA45 (25.12) — היקף 4 הפערים של סט #45 (מול 7bbfff61). xfail(strict) = פער פתוח; בקרות ירוקות.
+מנהל 1010 (מיזוג): 10 מ-11 ה-xfail כבר נסגרו בראש הענף (מנהל 1006 / 1007 / משפט §15) ⇒ הפכו לבדיקות רגילות; נותר אחד.
 
 (1) ספק על תשלום («נדמה לי / נראה לי / אני חושבת / I think / אולי / ייתכן ש… שילם») ⇒ PAID_CLAIM, והבעלים קורא/ת
     «טוען/ת ששילם/ה» על מי שאמר/ה שאינו/ה בטוח/ה. ההשהיה עצמה מגינה; הפער הוא בנוסח שמוצג כעובדה.
@@ -21,7 +22,6 @@ HEDGED = ["נדמה לי ששילמתי, אבל אני לא זוכרת", "נרא
 
 
 @pytest.mark.parametrize("t", HEDGED)
-@pytest.mark.xfail(strict=True, reason="QA45 (1): ספק על תשלום ⇒ «טוען/ת ששילם/ה»")
 def test_hedged_payment_not_stated_as_claim(t):
     d = _r(t)
     assert "טוען/ת ששילם/ה" not in (d.owner_summary or "")
@@ -32,8 +32,11 @@ def test_firm_payment_is_claim(t):
     assert _r(t).intent == Intent.PAID_CLAIM
 
 
-@pytest.mark.parametrize("t", ["היא לא אמרה שהיא לא תשלם, היא תעביר מחר", "הוא לא סירב, הוא ישלם ביום שלישי"])
-@pytest.mark.xfail(strict=True, reason="QA45 (2): הכחשת סירוב בגוף שלישי + הבטחה בעברית ⇒ UNKNOWN")
+@pytest.mark.parametrize("t", [
+    "היא לא אמרה שהיא לא תשלם, היא תעביר מחר",
+    pytest.param("הוא לא סירב, הוא ישלם ביום שלישי", marks=pytest.mark.xfail(
+        strict=True, reason="QA45 (2): «לא סירב» בלי «לשלם» + הבטחה בגוף שלישי ⇒ UNKNOWN (פתוח)")),
+])
 def test_he_third_person_negated_refusal_promise(t):
     d = _r(t)
     assert d.intent == Intent.PROMISE and d.promise_date is not None
@@ -46,7 +49,6 @@ def test_third_person_promise_controls(t):
 
 @pytest.mark.parametrize("t", ["my husband is in intensive care, I'll pay next week",
                                "I'm in intensive care, I'll pay next week"])
-@pytest.mark.xfail(strict=True, reason="QA45 (3): intensive care באנגלית ⇒ הבטחה רגילה")
 def test_en_intensive_care_is_sensitive(t):
     d = _r(t)
     assert "sensitive" in d.tags and d.promise_date is None
