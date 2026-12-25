@@ -10836,7 +10836,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
         d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
-        return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
+        d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
+        return _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12666,6 +12667,60 @@ def _negated_refusal_998(text: str, ctx: Context, llm: LLMClassifier | None,
                        or (d2.intent is Intent.UNKNOWN and _DATE_QUESTION_1002_RX.fullmatch(rest))):
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NEGATED_REFUSAL_TAG_998,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1005 (מבקר 821 · JJJJJJJJJJJJJJJJJJJJJJ 🟠): הכחשת-סירוב ב**גוף שלישי** (קרוב/ה עונה בשם החייב/ת) + הבטחה עם מועד —
+# «She didn't refuse to pay, she'll pay Friday», «My wife didn't refuse to pay, she'll pay Friday», «he never said he
+# won't pay, he'll pay Friday» ⇒ היה DISPUTE (כרטיס «חולק/ת על החוב»); «היא לא סירבה לשלם, היא תשלם ביום שישי», «אשתי
+# לא אמרה שלא תשלם, היא תשלם ביום שישי» ⇒ היה UNKNOWN — בשני המקרים המועד אבד. עכשיו: כשההודעה **מתחילה** במסגרת
+# הכחשה סגורה בגוף שלישי, אחריה מפריד / «but · אבל», והשאר לבדו נקרא **הבטחה עם מועד** ⇒ ההחלטה של השאר (כמו «she'll
+# pay Friday» / «אשתי תשלם ביום שישי» לבדם). צר במכוון, צר מ-998: רק PROMISE עם מועד; בלי «?»; בלי שאר ⇒ לא נוגעים
+# («She didn't refuse to pay» לבדו נשאר כמו שהיה); שאר שהוא תנאי / מחלוקת / כל דבר אחר ⇒ לא נוגעים.
+# בעברית «היא תשלם / הוא ישלם / הם ישלמו» בתחילת השאר מסווג כ«אשלם» (אותו מועד; «היא תשלם ביום שישי» לבדו עדיין UNKNOWN —
+# שארית, לא נפתר כאן).
+_SUBJ_EN_1005 = (r"(?:she|he|they|my\s+(?:wife|husband|partner|spouse|mom|mum|mother|dad|father|son|daughter|brother"
+                 r"|sister|boss|client))")
+_PRON_EN_1005 = r"(?:she|he|they)"
+_SUBJ_HE_1005 = (r"(?:היא|הוא|ה[םמ]|אשתי|בעלי|ב[ןנ]\s+הזוג\s+שלי|בת\s+הזוג\s+שלי|אמא\s+שלי|אבא\s+שלי|הב[ןנ]\s+שלי"
+                 r"|הבת\s+שלי|אחי|אחותי|אח\s+שלי|אחות\s+שלי)")
+_THIRD_NEGATED_REFUSAL_1005_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
+    + _SUBJ_EN_1005 + r"\s+(?:(?:didn['’]?t|did\s+not|doesn['’]?t|does\s+not|don['’]?t|do\s+not)\s+refuse"
+      r"|never\s+refused)\s+to\s+pay" + _OBJ_998
+    + r"|" + _SUBJ_EN_1005 + r"\s*(?:is|are|['’]s|['’]re)\s+not\s+refusing\s+to\s+pay" + _OBJ_998
+    + r"|" + _SUBJ_EN_1005 + r"\s+(?:never\s+said|didn['’]?t\s+say|did\s+not\s+say|(?:has\s+|have\s+|['’]s\s+|['’]ve\s+)never\s+said)"
+      r"(?:\s+that)?\s+" + _PRON_EN_1005 + r"\s*(?:won['’]?t|will\s+not|wouldn['’]?t|would\s+not|refuses?\s+to|refused\s+to"
+      r"|(?:is|are|['’]s|['’]re)\s+not\s+(?:going\s+to|gonna))\s+pay" + _OBJ_998
+    + r"|" + _SUBJ_HE_1005 + r"\s+לא\s+(?:סירבה|סירב|סירבו|מסרבת|מסרב|מסרבי[םמ])\s+לשל[םמ]" + _HE_OBJ_998
+    + r"|" + _SUBJ_HE_1005 + r"\s+לא\s+(?:אמרה|אמר|אמרו|אומרת|אומר|אומרי[םמ])\s+ש(?:היא\s+|הוא\s+|ה[םמ]\s+)?"
+      r"(?:לא\s+(?:תשל[םמ]|ישל[םמ]|ישלמו|משלמת|משל[םמ]|משלמי[םמ])|מסרבת\s+לשל[םמ]|מסרב\s+לשל[םמ]|מסרבי[םמ]\s+לשל[םמ])"
+      + _HE_OBJ_998
+    + r")(?P<sep>\s*[,.;:!—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.+)$", re.S)
+_REST_HE_THIRD_1005_RX = re.compile(r"^(?:היא\s+תשל[םמ]|הוא\s+ישל[םמ]|ה[םמ]\s+ישלמו)(?=\s|$)")
+THIRD_NEGATED_REFUSAL_TAG_1005 = "third_person_negated_refusal"
+
+
+def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifier | None,
+                                       drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.DISPUTE, Intent.UNKNOWN) or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT \
+            or d.stop is Stop.PERMANENT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _THIRD_NEGATED_REFUSAL_1005_RX.match(body)
+    if m is None:
+        return d
+    rest = _REST_LEAD_998_RX.sub("", m.group("rest").strip()).strip(" .!,;-")
+    if not rest or _REST_COND_998_RX.match(rest):
+        return d
+    canon = _REST_HE_THIRD_1005_RX.sub("אשלם", rest)
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_NEGATED_REFUSAL_TAG_1005,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 

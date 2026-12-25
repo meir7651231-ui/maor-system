@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJJJJ: «She didn't refuse to pay» ⇒ DISPUTE")
 @pytest.mark.parametrize("text", CASES)
 def test_third_person_negated_refusal_keeps_date(text):
     d = _d(text)

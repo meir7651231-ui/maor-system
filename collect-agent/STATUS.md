@@ -1,5 +1,32 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1004, 25.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1005, 25.12)
 
+
+## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 1005) — 🟠 מבקר 821 נסגר: הכחשת-סירוב בגוף שלישי + הבטחה («She didn't refuse to pay, she'll pay Friday» / «היא לא סירבה לשלם, היא תשלם ביום שישי») ⇒ הבטחה עם המועד (היה DISPUTE / UNKNOWN — המועד אבד)
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת 475 ענפי ה-remote מול `collect-agent` (ראש `17db23ed`). ארבעה עם commits שנוגעים ב-`collect-agent/` ולא בענף: `claude/vigilant-brown-lpaigo`, `claude/keen-clarke-vcq1v2`, `claude/gabi-019-inbound` — `git merge-tree`: עץ זהה לראש הענף, אין מה למזג. `claude/stoic-mccarthy-23f03p` (6.11) — קוד ישן, לא נוסה שוב. אין ענף צוות חדש. `git fetch` חוזר לפני ה-commit: אין commits חדשים בענף.
+- **צעד 0 (CI):** workflow קיים (`.github/workflows/collect-agent.yml`), בלי שינוי. **ירוק** על `5282e50c` (1004), `752ab1d5`, `7db2debc`, `2d8bd2f5`; הריצה על `17db23ed` (מבקר 821, בדיקות בלבד) הייתה בתהליך בזמן הבדיקה.
+- **מה תוקן (`app/conversation.py`, `_third_person_negated_refusal_1005`, אחרי `_negated_refusal_998`):** הודעה ש**מתחילה** במסגרת הכחשה סגורה בגוף שלישי (she / he / they / my wife · husband · mom… + «didn't / doesn't refuse to pay», «is not refusing to pay», «never said / didn't say she won't pay»; היא / הוא / הם / אשתי / בעלי / אמא שלי… + «לא סירב/ה / מסרב/ת לשלם», «לא אמר/ה ש(היא) לא תשלם»), אחריה מפריד או «but / אבל», והשאר לבדו נקרא **הבטחה עם מועד** ⇒ ההחלטה של השאר + תג `third_person_negated_refusal`. צר מ-998 במכוון: רק PROMISE עם מועד, בלי «?», בלי כוונה משנית.
+- **ננעל שלא השתנה:** «She didn't refuse to pay» לבדו, «…, she'll pay Friday but the invoice is wrong», «…, the invoice is wrong», «…, she won't pay», «…, he'll pay if you fix the invoice», «…, she'll pay Friday?», «…, she'll pay» (בלי מועד) ⇒ DISPUTE. «היא לא סירבה לשלם» לבדו / + תנאי ⇒ UNKNOWN. «my lawyer never said he won't pay…» ⇒ LEGAL. גוף ראשון (998 / 1002) — בלי התג החדש.
+- **בדיקות:** `tests/test_mgr1005_third_person_negated_refusal.py` (23) + ה-xfail של `test_critic_round821_third_person_negated_refusal.py` הוסר (6 עוברות). הרצה מלאה מקומית על העץ הסופי (Python 3.13, `-n 4`, TMPDIR מבודד, venv מ-`requirements-dev.lock`): **36,661 עברו, 23 דולגו, 13 xfail, 0 נכשלו** (7:06 דק׳). `ruff check .` נקי. `python -m evals.harness` ⇒ יציאה 0; `python -m evals.sequences` ⇒ יציאה 0.
+- **`./demo.sh --check`** (עם `DEMO_NO_VENV=1`) ⇒ יציאה 0.
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; הסטים העיוורים, `smoke_server.sh` ו-`contract_checks_http.sh` לא הורצו בהפעלה הזו; תוצאת ה-CI על ה-commit הזה — לא ראיתי.
+- **שארית 1005 (שורה 🟡 ב-BACKLOG):** (א) «היא תשלם ביום שישי» / «הוא ישלם מחר» לבדם ⇒ UNKNOWN, המועד אובד («אשתי תשלם ביום שישי» ו«she'll pay Friday» ⇒ PROMISE). (ב) «She didn't refuse to pay» לבדו ⇒ DISPUTE (התרעת מחלוקת שגויה; בגוף ראשון ⇒ UNKNOWN). (ג) «…, she'll pay» בלי מועד ⇒ DISPUTE. (ד) נושא שלא ברשימה («Dana didn't refuse to pay…», «הלקוח לא סירב לשלם…») ⇒ לא נתפס. (ה) שאלה למשפט: קרוב/ה שמבטיח/ה בשם החייב/ת — הבטחה רגילה או כרטיס «צד שלישי» (§2)? היום כמו «she'll pay Friday» לבדו. שארית 1004 (א)–(ד) ו-1003 (א)–(ג) — ללא שינוי.
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה, מסמך 019 — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1005)
+- **מנוע שיחה:** ירוק מקומית; מבקר 821 נסגר. פתוח: שארית 1005 (א)–(ה), 1004 (א)–(ד), 1003 (א)–(ג).
+- **חיבורים / Backend:** ללא שינוי (אימות שם שולח מול 019 חסום עד מסמך 019).
+- **CI:** ירוק על 1002–1004.
+- **הדגמה:** `./demo.sh --check` ⇒ יציאה 0.
+- **ווב / אבטחה / שיווק / מכירות:** ללא שינוי בהפעלה הזו.
+
+### הצעד הבא לכל תפקיד (1005)
+- **מנהל (ההפעלה הבאה):** לוודא CI ירוק על ראש הענף; אחר כך שארית 1004 (ב)+(ג) (המועד ליתרה אובד), ואז שארית 1005 (א). `git fetch` שוב ממש לפני תחילת העבודה.
+- **משפט:** שארית 1005 (ה) — הבטחה מפי קרוב/ה; שארית 1003 (א)+(ב) — ללא שינוי.
+- **מנוע:** שארית 1005 (ב)–(ד), שארית 1004 (ד), שארית 999 (ב).
+- **QA:** סט עיוור להכחשת-סירוב בגוף שלישי + מועד (עברית + אנגלית, נושאים מהרשימה ומחוץ לה, עם / בלי מפריד), לצד הסט של 1004 («שלחתי / sent» + סכום).
+- **מבקר:** לתקוף את 1005 — «She didn't refuse to pay, she'll pay Friday, not a cent more», «he never said he won't pay, he'll pay Friday or never», «אשתי לא סירבה לשלם, היא תשלם ביום שישי רק חצי», «they didn't refuse to pay, they'll pay Friday once you apologize».
+- **Backend / ווב / אבטחה / שיווק:** ללא שינוי מ-1002.
 
 ## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 1004) — 🟠 מבקר 820 נסגר: «שלחתי לך 1200 אתמול» / «שלחתי לך את הכסף» / «sent you 1200 this morning» / «I sent $1,200» ⇒ טענת תשלום (היה UNKNOWN — התזכורות המשיכו למי שכתב/ה ששילם/ה)
 
