@@ -10767,7 +10767,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
         d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
-        return _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
+        d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
+        return _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12297,6 +12298,62 @@ def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier 
     note = ("💬 באותה הודעה סיפר/ה על קרוב/ת משפחה במצב רפואי / סיעודי — ההתחייבות לשלם במועד נרשמה. "
             "מומלץ לפנות ברגישות.")
     return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (KIN_COGNITIVE_THEN_PROMISE_TAG_993,))),
+                   owner_summary=f"{summary} {note}")
+
+
+# מנהל 994 (מבקר 812 · AAAAAAAAAAAAAAAAAAAAAA 🟠 · משפחת 795): קושי + סירוב **שמוגבל לתקופה** — «אין לי כסף, לא אשלם מחר»,
+# «אין לי כסף אז לא אשלם החודש», «I'm broke, I won't pay Friday», «I lost my job so I won't pay this month» — נקראו
+# «🔴 חולק/ת על החוב». הלקוח/ה לא חלק/ה על החוב: הסביר/ה שאין כסף ולכן לא ישולם באותו מועד ⇒ קושי (CANT_PAY + הצעת
+# פריסה), כמו «אין לי כסף, לא אוכל לשלם מחר». צר בכוונה: מפריד יחיד (פסיק / נקודה / «אז» / «so» / «ו» / «and»), צד אחד
+# לבדו קושי נקי, והצד השני כולו «לא אשלם» + מועד / תקופה מפורשים. סירוב בלי תקופה («אין לי כסף, לא אשלם»), «לעולם /
+# ever / בכלל», טענה נוספת («…, החוב לא שלי»), שאלה, או קושי רגיש ⇒ נשארים כמו שהיו.
+HARDSHIP_WONT_PAY_PERIOD_TAG_994 = "hardship_wont_pay_period"
+_SO_SPLIT_994_RX = re.compile(_either_FINALS_970(
+    r"\s*(?:[,;!\n]+|\.+(?=\s))\s*(?:(?:so|and|therefore|אז|לכן|ולכן)\s+)?"
+    r"|\s+(?:so|and|therefore|אז|לכן|ולכן)\s+|\s+ו(?=לא\s)"), re.I)
+_DAY_994 = (r"(?:(?:ב|ל)?יום\s+)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי)|(?:ב|ל)?שבת"
+            r"|(?:on\s+|this\s+|by\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day")
+_PERIOD_ONLY_994_RX = re.compile(
+    r"(?i)(?:היו[םמ]|הערב|הלילה|עכשיו|כרגע|מחר|מחרתיי[םמ]|השבוע|החודש|" + _DAY_994
+    + r"|today|tonight|tomorrow|right\s+now|now|this\s+week|this\s+month)"
+    r"(?:\s+(?:הזה|הזאת|הקרוב|הקרובה))?")
+_NOT_PAYING_994_RX = re.compile(
+    r"(?i)^\W*(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+(?:paying|going\s+to\s+pay|gonna\s+pay)\b")
+
+
+def _refusal_period_only_994(part: str) -> bool:
+    """«לא אשלם מחר» / «I won't pay this month» / «I'm not paying Friday» — סירוב שכולו מועד / תקופה, בלי שום תוספת."""
+    m = _PLAIN_REFUSAL_973.match(part) or _NOT_PAYING_994_RX.match(part)
+    if m is None:
+        return False
+    rest = part[m.end():].strip().strip(".!,; ")
+    return bool(rest) and _PERIOD_ONLY_994_RX.fullmatch(rest) is not None
+
+
+def _hardship_wont_pay_period_994(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or Intent.CANT_PAY not in d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or "") or set(d.tags) - {"en_free_text"} \
+            or set(d.secondary) - {Intent.CANT_PAY, Intent.PROMISE, Intent.UNKNOWN}:
+        return d
+    body = (text or "").strip().rstrip(".!,; \n")
+    cuts = list(_SO_SPLIT_994_RX.finditer(body))
+    if len(cuts) != 1:
+        return d
+    a, b = body[: cuts[0].start()].strip(), body[cuts[0].end():].strip()
+    if _refusal_period_only_994(b):
+        hard = a
+    elif _refusal_period_only_994(a):
+        hard = b
+    else:
+        return d
+    dh = _unread_sentence_gate_605(hard, ctx, _respond_gated_824(hard, ctx, llm=llm, drafter=drafter))
+    if dh.intent is not Intent.CANT_PAY or dh.secondary or set(dh.tags) - {"en_free_text"} \
+            or dh.promise_date is not None:
+        return d
+    summary = (dh.owner_summary or "").replace(_clip(hard), _clip(text))
+    note = ("💬 כתב/ה גם שלא ישולם במועד / בתקופה שצוינו — בגלל הקושי, לא מחלוקת על החוב.")
+    return replace(dh, tags=tuple(dict.fromkeys(dh.tags + (HARDSHIP_WONT_PAY_PERIOD_TAG_994,))),
                    owner_summary=f"{summary} {note}")
 
 

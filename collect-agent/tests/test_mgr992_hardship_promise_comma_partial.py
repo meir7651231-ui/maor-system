@@ -64,8 +64,8 @@ def test_unchanged_stays_hardship(text):
 
 
 @pytest.mark.parametrize(("text", "intent"), [
-    ("אין לי כסף, לא אשלם מחר", Intent.DISPUTE),
-    ("I'm broke, I won't pay Friday", Intent.DISPUTE),
+    ("אין לי כסף, לא אשלם מחר", Intent.CANT_PAY),   # מנהל 994 (מבקר 812): קושי, לא מחלוקת
+    ("I'm broke, I won't pay Friday", Intent.CANT_PAY),   # מנהל 994 (מבקר 812)
     ("I'm broke, stop texting me. I'll pay Friday", Intent.OPT_OUT),
     ("אין לי כסף, שילמתי אתמול", Intent.PAID_CLAIM),
     ("she has dementia, I'll pay Friday", Intent.CANT_PAY),   # רגיש — לא נוגעים (שארית 991 ב)

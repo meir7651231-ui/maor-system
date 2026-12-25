@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAAAAAA: «אין לי כסף, לא אשלם מחר» ⇒ DISPUTE")
 @pytest.mark.parametrize("text", HARD_WONT)
 def test_hardship_wont_pay_not_dispute(text):
     d = _d(text)
