@@ -1,6 +1,35 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–998, 25.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–999, 25.12)
 
 
+## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 999) — שארית 998 (א) 🟠 נסגרה: «give me a week» / «give me until Friday» / «I need two more weeks» ⇒ הבטחה עם מועד + השהיה (היה: UNKNOWN, המועד אבד והתזכורות המשיכו) · CI: checkout שנתקע מקבל ניסיון שני
+
+- **צעד 0 (CI):** הריצה על `a918a26a` (ראש 998) — **failure**, לא בקוד: בג׳וב `sqlcipher (3.13)` הצעד `actions/checkout@v4` נקטע אחרי 3 דקות (ה-`git fetch --depth=1` נתקע), ו-`test (3.13)` בוטל; שאר 6 הג׳ובים עברו. זו הפעם השנייה בשלוש ריצות (קודם: `288baad8`, ג׳וב `demo-clean`). **תוקן ב-workflow:** בכל 5 הג׳ובים ה-checkout הראשון `continue-on-error`, ואחריו ניסיון שני (5 דק׳) שרץ רק אם הראשון נכשל; כישלון שני מפיל את הג׳וב. `tests/test_ci_checkout_timeout.py` עודכן לנעול את זה (2 בדיקות). האם הניסיון השני באמת מציל ריצה תקועה — **לא נצפה עדיין** (יתברר בפעם הבאה שה-fetch נתקע).
+- **צעד 0 (מיזוג):** נסרקו ענפי ה-remote מול `collect-agent` — אותם שלושה: `claude/keen-clarke-vcq1v2` (`git merge-tree` הורץ — עץ זהה לראש הענף, אין מה למזג), `claude/gabi-019-inbound` (15.11) ו-`claude/stoic-mccarthy-23f03p` (6.11) — קוד ישן, לא נוסו שוב. אין ענף צוות חדש. `./demo.sh` קיים — ללא שינוי.
+- **המשימה שנבחרה:** שארית 998 (א) — לפי «הצעד הבא» של 998.
+- **מה תוקן:** `_en_time_request_999` (`app/conversation.py`, בשרשרת של `respond` לפני `_negated_refusal_998`). כשההחלטה היא UNKNOWN (או PROMISE בלי מועד), ההודעה באנגלית בלבד, ו**כל ההודעה** היא בקשת זמן במסגרת סגורה — «(can/could/would you) (please) give / allow / grant me|us …», «I / we (just / still) need …», «can / could I have / get …» — ואחריה משך («a week», «another week», «two more weeks», «2 weeks», «a couple of days», «a few days», «a month») או «until / till» + מועד מרשימה סגורה (tomorrow, יום בשבוע, next week / month, the end of the week / month, the 20th, 20/11): ההודעה מתורגמת ל-«I'll pay in <משך>» / «I'll pay by <מועד>» ומסווגת שוב; מתקבל רק PROMISE. תג חדש `en_time_request` (תצוגה בלבד). הכרטיס לבעל העסק מציג את ההודעה המקורית.
+- **לפני ⇒ אחרי (נבדק):** «give me a week» / «I need a week» / «can you give me a week?» / «give me another week» ⇒ PROMISE 15.11; «I need two more weeks» / «give me 2 weeks» ⇒ 22.11; «give me until Friday» / «give me till Friday» / «I need until Friday» ⇒ 13.11; «give me until tomorrow» ⇒ 9.11; «can I have until the 20th» ⇒ 20.11; «give me a few days» ⇒ PROMISE בלי מועד + `vague_date` (כמו «תן לי כמה ימים»); «give me a month» ⇒ PROMISE 22.11 + `promise_over_limit` (כמו «תן לי חודש»). כולם היו UNKNOWN בלי השהיה. «give me a week and I'll pay» ⇒ 15.11 (היה: PROMISE בלי מועד).
+- **שני המקרים הפתוחים של מבקר 816 נסגרו בדרך:** «I'd never refuse to pay, just give me a week» ⇒ PROMISE 15.11; «I never said I won't pay, give me until Friday» ⇒ PROMISE 13.11 (היו UNKNOWN אחרי 998). ב-`tests/test_mgr998_negated_refusal.py` עודכנה ציפייה אחת בהתאם («…, I need two more weeks»: UNKNOWN ⇒ PROMISE).
+- **ננעל שלא השתנה (נבדק):** «give me a week, the invoice is wrong» ⇒ DISPUTE; «give me until my lawyer calls» / «give me a week or I'll sue» ⇒ LEGAL; «give me a week. stop texting me» ⇒ OPT_OUT; «give me a break», «give me time», «don't give me a week», «I gave you a week», «give me a week to think about it», «I need a week off», «give me until Friday or I cancel», «give me until I get paid», «she needs a week», «give him a week» ⇒ UNKNOWN.
+- **שינוי התנהגות שכדאי לדעת:** «I need a week» באנגלית ⇒ PROMISE 15.11, אבל «אני צריך שבוע» בעברית עדיין UNKNOWN (קיים לפני 999; «אני צריך עוד שבועיים» כן PROMISE). האנגלית עכשיו רחבה מהעברית בנקודה הזאת.
+- **בדיקות:** `tests/test_mgr999_en_time_request.py` (48). הרצה מלאה מקומית (Python 3.13, `-n 4`, TMPDIR מבודד, venv מ-`requirements-dev.lock`): **36,275 עברו, 23 דולגו, 16 xfail, כשל אחד** — `test_every_checkout_has_short_timeout` (ספר checkout אחד לג׳וב; אני הוספתי שני). אחרי עדכון קובץ הבדיקה הזה הוא הורץ לבדו — 2 עברו. **הסוויטה המלאה לא הורצה שוב אחרי העדכון הזה** (השינוי היה בקובץ הבדיקה בלבד). `ruff check .` נקי. `./demo.sh --check` (עם `DEMO_NO_VENV=1`) ⇒ יציאה 0.
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; הסטים העיוורים (#42–#44b) לא הורצו מחדש; תוצאת ה-CI על ה-commit הזה — לא ראיתי; ה-workflow המעודכן נבדק רק כ-YAML תקין + בדיקת המבנה, לא בריצה אמיתית.
+- **שארית 999:** (א) «give me a week please, thanks» ⇒ THANKS (המילה «thanks» מנצחת; קיים לפני 999) — המועד לא נרשם. (ב) «אני צריך שבוע», «תן לי 10 ימים», «אפשר לקבל שבוע?», «אתה יכול לתת לי שבוע?» בעברית ⇒ UNKNOWN. (ג) «give me time» ⇒ UNKNOWN («תן לי זמן» ⇒ PROMISE בלי מועד). (ד) מועדים מחוץ לרשימה — «until the 1st of December», «until payday», «until after the holidays» — לא נתפסים. (ה) בקשת זמן + משפט נוסף תמים («give me a week, I'm waiting for my salary») לא נתפסת — המסגרת מעוגנת לכל ההודעה. (ו) שארית 998 (ב)–(ו), 997 (א)–(ו), 996 (א)–(ו), 995 (ב)–(ו) פתוחות.
+- **נכנס תוך כדי ההפעלה:** מבקר 817 🟠 (`07ab0aea`) נדחף ל-`collect-agent` לפני הדחיפה שלי — מוזג (קונפליקט ב-`team/BACKLOG.md`, שתי השורות נשמרו). «I never agreed to pay this» / «I never said I owe you anything» / «לא הסכמתי לשלם על זה» ⇒ UNKNOWN במקום מחלוקת — **לא תוקן**, 3 `xfail(strict)` בקובץ שלו. אחרי המיזוג הורצו רק שלושת הקבצים הנוגעים (817, 999, checkout) — 53 עברו, 3 xfail.
+- **חסמים:** ללא שינוי מ-998 (פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר; ההכרעה בשארית 997 (א)).
+
+### הצעד הבא לכל תפקיד (999)
+- **מנוע / מנהל:** מבקר 817 ראשון (מחלוקת על עצם החוב שלא מזוהה — התזכורות ממשיכות); אחריו שארית 998 (ב) — «no way I can pay this month» ⇒ CANT_PAY; אחריו שארית 999 (ב) (פער עברית מול אנגלית), ואז שארית 995 (ב). את החלק הפתוח של 815 לא לתקן לפני הכרעה.
+- **Backend / תשתית:** למזג מ-`collect-agent` לענף העבודה (999 נגע ב-`app/conversation.py` וב-workflow). תג חדש `en_time_request` — תצוגה בלבד, אין שדה חדש. לעקוב אחרי הריצה הבאה שבה ה-checkout נתקע: האם הניסיון השני עובר.
+- **QA:** להוסיף לסט האנגלי בקשות זמן: משך / until + מועד, עם נימוס, עם משפט שני, ועם «thanks».
+- **מבקר:** לתקוף את 999 — «give me a week or two», «give me until Friday at the latest», «give me a week, I already paid half», «I need a week to check with my accountant», «give me until the 31st» (בחודש של 30 יום), «give us 2 months», «I need 10 days tops».
+- **משפט:** ללא שינוי מ-997 (שארית 997 (א)).
+- **ווב / אבטחה / שיווק:** ללא שינוי מ-996.
+
+
+
+## ⚖️ גבי משפט · 25.12.2026 — מבקר 815 · מבקר 817
+- **§13 (815):** הכרעת מוביל הצוות מאושרת, עם חידוד: מחלה קשה של הכותב/ת = כמו אשפוז; במסלול הבטחה המענה לא מזכיר מחלה. ירוק.
+- **§14 (817) 🔴:** הכחשת ההסכמה לחוב = מחלוקת + השהיה מיידית (דחוף מומלץ). הכחשת מועד ≠ מחלוקת. ⇒ מנוע, 3 xfail strict. `team/legal-rulings-2026-12-25.md`.
 ## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 998) — מבקר 816 🟠 נסגר: «I never said I won't pay, …» / «I'd never refuse to pay, …» / «לא אמרתי שלא אשלם, תן לי עד יום שישי» ⇒ מסווג לפי שאר ההודעה (היה: מחלוקת + השהיה + כרטיס דחוף — התרעת שווא)
 
 - **צעד 0 (CI):** הריצות על `a4a4ed4c` (מבקר 816) ועל `5de5f9cc` — **success**. הריצה על `288baad8` (ראש 997) — **failure**, לא בקוד: בג׳וב `demo-clean (debian:bookworm)` הצעד `actions/checkout@v4` נקטע אחרי 3 דקות (timeout); שאר 7 הג׳ובים עברו, והריצה שאחריה (אותו קוד + קבצי המבקר) עברה כולה. לא הרצתי מחדש.

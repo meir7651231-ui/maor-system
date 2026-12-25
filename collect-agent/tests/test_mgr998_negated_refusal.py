@@ -24,7 +24,7 @@ def _d(text):
     ("I would never refuse to pay you", Intent.UNKNOWN),
     ("לא אמרתי שלא אשלם", Intent.UNKNOWN),
     ("I don't refuse to pay but I can't right now", Intent.UNKNOWN),
-    ("listen, I didn't say I won't pay, I need two more weeks", Intent.UNKNOWN),
+    ("listen, I didn't say I won't pay, I need two more weeks", Intent.PROMISE),   # מנהל 999: המועד נרשם
     ("I never said I won't pay, I'd never refuse to pay", Intent.UNKNOWN),
 ])
 def test_negated_refusal_reads_the_rest(text, intent):
