@@ -62,7 +62,7 @@ def _service():
         raise AssertionError("חיבור רשת אמיתי בהרצת זרימות CSV")
     socket.create_connection = boom
     try:
-        s = load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir",
+        s = load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir", "SMS_SENDER_VERIFIED": "1",
                            "PAYMENT_LINK": "https://www.greeninvoice.co.il/pay/studio",
                            "PUBLIC_BASE_URL": "https://gabi.example", "EMAIL_REPLY_TO": "owner@studio.example",
                            "REAL_DATA_ALLOWED": "1", "SOURCE_SYSTEM": "csv"})

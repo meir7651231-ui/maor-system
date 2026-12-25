@@ -1,5 +1,37 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1001, 25.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1002, 25.12)
 
+
+## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 1002) — 🔴 CI אדום נסגר (71 רצפים נכשלו מאז R5/H3) · 🔴 מחלה קשה + מועד ⇒ רגיש (שארית 1001) · 🟠 מבקר 818 נסגר
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת כל ענפי ה-remote מול `collect-agent` (ראש `8131273d`). שניים עם commits שנוגעים ב-`collect-agent/` ולא בענף: `claude/keen-clarke-vcq1v2` — מיזוג-ניסיון: עץ זהה, אין מה למזג. `claude/stoic-mccarthy-23f03p` (6.11) — קוד ישן עם קונפליקטים, לא מוזג (כמו ב-1001).
+- **🔴 CI — השורש:** `33af809a` (R5/H3, «שם השולח ב-SMS אומת», ברירת מחדל: לא מאומת ⇒ אין SMS) פתח את השער לכל בדיקות pytest דרך `conftest`, אבל `python -m evals.sequences` (צעד CI נפרד) בונה שירות משלו ⇒ אישור פריסה לא שלח את ההצעה ⇒ **71 רצפים נכשלו** («plan_status proposed≠approved») בשני ג׳ובי `test` (3.11 / 3.13) על `ec831b86` ו-`6eda54ee`. pytest נשאר ירוק, ולכן זה לא נתפס מקומית. **תיקון:** `"SMS_SENDER_VERIFIED": "1"` בהגדרות של `evals/sequences.py`, `evals/flows.py`, `evals/csv_flows.py` (כמו `app/demo.py`). אחרי: `python -m evals.sequences` ⇒ 0 כשלים, יציאה 0.
+- **`scripts/demo_dry_run.py` (README) היה שבור** עוד קודם: `IndexError` — הסנכרון נחסם בשער הבטא ולא נוצרו תזכורות. נוספו `REAL_DATA_ALLOWED` / `OPEN_REVIEW=0` / `SMS_SENDER_VERIFIED` (נתונים בדויים, מסד בזיכרון, dry-run) ⇒ רץ עד הסוף, יציאה 0.
+- **שימור:** `tests/test_mgr1002_harness_sender_verified.py` (6) — רצף אמיתי תחת `@pytest.mark.sender_unverified` (הכלל של המוצר, כמו בצעד ה-CI) + הרצת `demo_dry_run.py`. בלי התיקון ב-`evals/` ⇒ 4 נכשלות.
+- **🔴 שארית 1001 (⚖️ משפט §13 חידוד 2) — נסגרה:** `_SEVERE_ILL_1002` (`app/conversation.py`, ליד 590). «אני על דיאליזה», «אני חולת כליות / לב», «אירוע מוחי», «התקף לב», «מרותק/ת למיטה», «I'm on dialysis», «terminally / chronically / seriously / very ill·sick», «bedridden», «I had a stroke / heart attack», «kidney failure», «hospice» ⇒ cant_pay + sensitive (דחוף + השהיה) — לבד (היה unknown) וגם עם מועד (היה PROMISE + תזכורת ביום ש«הובטח»). 4 ה-xfail של 1001 הוסרו. **ננעל שלא השתנה:** «I'm sick, I'll pay Friday», «my son is sick…», «אני חולה, אשלם ביום שישי» ⇒ PROMISE 13.11; «I'm so sick of your messages» / «stroke of luck» ⇒ לא רגיש. `tests/test_mgr1002_severe_illness_detected.py` (53).
+- **שינוי התנהגות לידיעת משפט / QA:** «very / really / so sick·ill» באנגלית עכשיו רגיש (מקביל ל«חולה מאוד» של 1001), גם של קרוב/ה («my wife is very sick, I'll pay Friday» ⇒ רגיש, בלי מועד). זה הכיוון המחמיר (§13 חידוד 3(ד) מתיר).
+- **🟠 מבקר 818 (GGGGGGGGGGGGGGGGGGGGGG) — נסגר:** `_negated_refusal_998` — «?» כבר לא חוסם את כל המסלול. אחרי הכחשת הסירוב, שאלה **על מועד** («is Friday ok?», «can I pay Friday?», «friday ok?», «אפשר ביום שישי?», «יום שישי בסדר?») ⇒ לא מחלוקת (PROMISE עם מועד כשהשאר נקרא כך, אחרת UNKNOWN לבעל העסק). נוספו «never said i won't pay» בלי נושא ו«who said I won't pay? …» רטורי. **ללא שינוי:** שאלה אחרת («…, why do you keep texting me?», «…, is the invoice even correct?», «…, did I?»), «I never said I won't pay?», גוף שלישי ⇒ DISPUTE. xfail הוסר; 19 בדיקות בקובץ של המבקר.
+- **בדיקות:** הרצה מלאה מקומית על העץ הסופי (ראש `8131273d` + השינויים; Python 3.13, `-n 4`, TMPDIR מבודד, venv מ-`requirements-dev.lock`): **36,545 עברו, 22 דולגו, 13 xfail, 0 נכשלו** (11:12 דק׳). בהרצה הקודמת 3 בדיקות ישנות נכשלו — 607 / 815 / 818-unread השתמשו ב«אני בדיאליזה» כדוגמה ל«משפט שלא זוהה» (כרטיס רגיל); עכשיו הוא מזוהה כרגיש + דחוף. הדוגמה הוחלפה שם ב«יש לי לימפומה» (עדיין לא מזוהה), וההתנהגות החדשה של דיאליזה + שאלת יתרה ננעלה ב-`test_mgr1002_severe_illness_detected.py`.
+- **`ruff check .`** נקי. **`python -m evals.harness`** ⇒ יציאה 0. **`python -m evals.sequences`** ⇒ 0 כשלים.
+- **צעד 0 (CI):** workflow קיים (`.github/workflows/collect-agent.yml`), בלי שינוי. לפני הדחיפה: `8afa467f` ירוק (האחרון), `ec831b86` + `6eda54ee` אדומים (הרצפים), `8131273d` רץ. **תוצאת ה-CI על ה-commit הזה — לא ראיתי** (נדחף בסוף ההפעלה).
+- **לא אומת:** Python 3.11, sqlcipher ו-`web` לא הורצו מקומית; הסטים העיוורים לא הורצו מחדש.
+- **צעדי ה-CI האחרים — הורצו מקומית ועברו:** `./demo.sh --check` (עם `DEMO_NO_VENV=1`), `scripts/smoke_server.sh`, `scripts/contract_checks_http.sh`, `sandbox_day1_paid_check.py` (paid / clean ⇒ 0, unlinked ⇒ 1 כמצופה), `scripts/demo_dry_run.py`.
+- **שארית 1002:** (א) 🟠 מחלה קשה שעדיין לא מזוהה + מועד ⇒ PROMISE: «חליתי קשה, אשלם מחר», «אני מושתלת כליה…», «I have MS…», «I have heart problems…», «I'm not well at all…» (שורה ב-BACKLOG). (ב) «who said I won't pay?» לבדו ⇒ UNKNOWN (לבעל העסק) — לאימות מבקר. (ג) שארית 1001 (ב)+(ג) ושארית 999 (ב) — ללא שינוי.
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1002)
+- **מנוע שיחה:** ירוק מקומית; 3 פריטים נסגרו (🔴 ×1, 🟠 ×1 + שארית 1001). פתוח: שארית 1002 (א).
+- **חיבורים / Backend:** R5/H3 (שם שולח מאומת) בפנים; הפער שלו מול ה-evals נסגר כאן. פתוח: אימות אמיתי מול 019 — חסום עד מסמך 019 (מאיר).
+- **CI:** היה אדום על ראש הענף (רצפים); התיקון בדחיפה הזו.
+- **הדגמה:** `./demo.sh --check` + `scripts/demo_dry_run.py` — ראו «בדיקות».
+- **ווב / אבטחה / שיווק / מכירות:** ללא שינוי בהפעלה הזו.
+
+### הצעד הבא לכל תפקיד (1002)
+- **מנוע / מנהל:** שארית 1002 (א) — להרחיב את `_SEVERE_ILL_1002` (רשימה סגורה: «חליתי קשה», מושתל/ת, MS / טרשת, «heart problems / condition»). לפני שמתחילים: `git fetch` ובדיקה שאף אחד לא דחף את זה.
+- **Backend / חיבורים:** **כל שער חדש שברירת המחדל שלו חוסמת שליחה** (כמו R5) — לבדוק גם את `python -m evals.sequences` ואת `scripts/demo_dry_run.py`, לא רק pytest (ה-conftest פותח את השער ומסתיר את השבר). למזג מ-`collect-agent`.
+- **QA:** סט עיוור ל-`_SEVERE_ILL_1002` (מחלה קשה מול «sick» כללי מול «sick of…»), עברית + אנגלית + שגיאות כתיב; ולשאלות מועד אחרי הכחשת סירוב.
+- **מבקר:** לתקוף את 1002 — «I'm so sick, I'll pay Friday» מול «so sick of this, I'll pay Friday»; «who said I won't pay?» לבדו; «I never said I won't pay, is Friday ok or not?»; «חולת אהבה».
+- **משפט:** לאשר ש«very sick / ill» + מועד ⇒ רגיש (גם של קרוב/ה) תואם §13, ולסמן איפה הגבול בשארית (א).
+- **ווב / אבטחה / שיווק:** ללא שינוי מ-996.
 
 ## 🧭 הפעלת מנהל · 25.12.2026 (הפעלה 1001) — 🔴 רגרסיה מ-815 נסגרה (⚖️ משפט §13 חידוד 2): «אני חולה בדיאליזה אבל אשלם מחר» / «אני חולה סופני, אשלם מחר» / «בעלי חולה לב, אשלם ביום שישי» / «הבן שלי חולה נפש, אשלם מחר» ⇒ שוב רגיש + השהיה (היה מאז `cae50311`: הבטחה עם מועד + תזכורת ביום ש«הובטח»)
 

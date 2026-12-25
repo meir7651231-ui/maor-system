@@ -3173,6 +3173,24 @@ _SENSITIVE_HE_590 = (r"(?<![\w])(?:ב|ה|מ)?(?:סרטנ|גידול\s+סרטני
                      r"|(?<![\w])(?:אני\s+)?(?:מטפל|מטפלת)\s+(?:באבא|באמא|בבעלי|באשתי|בבני|בבתי|בהורימ|בסבא|בסבתא)(?![\w])")
 _extend(Intent.CANT_PAY, _SENSITIVE_HE_590)
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SENSITIVE_HE_590
+# מנהל 1002 (שארית 1001 🔴 · ⚖️ משפט 25.12 §13 חידוד 2 — «מחלה קשה של הכותב/ת… ההגנה מנצחת גם בלי המילה אשפוז»):
+# מחלה קשה שלא זוהתה כרגיש בכלל — «אני על דיאליזה», «אני חולת כליות», «I'm on dialysis», «I'm terminally ill»,
+# «I'm very sick», «I'm bedridden», «I had a stroke» — לבדה הייתה unknown, ועם מועד («…, אשלם מחר») נרשמה הבטחה +
+# תזכורת ביום ש«הובטח». עכשיו cant_pay + sensitive (דחוף + השהיה), כמו «I have cancer» / סרטן (590). «sick / ill»
+# כללי באנגלית נשאר לא-רגיש (§13 חידוד 3 — מועד נרשם); «so sick of your messages» אינו מחלה.
+_SEVERE_ILL_1002 = (
+    r"\bdialysis\b|\bterminal(?:ly)?\s+(?:ill|sick)(?:ness)?\b|\bterminal\s+(?:illness|disease|condition|diagnosis)\b"
+    r"|\b(?:chronically|seriously|severely|gravely|critically|very|really|extremely|so)\s+(?:ill|sick|unwell)\b"
+    r"(?!\s+(?:of|and\s+tired|to\s+death\s+of)\b)"
+    r"|\bbed[\s-]?ridden\b|\bon\s+life\s+support\b|\bin\s+(?:a\s+|the\s+)?hospice\b|\bpalliative\s+care\b"
+    r"|\b(?:had|having|suffered|suffering|after|recovering\s+from)\s+(?:a\s+|my\s+|another\s+)?(?:stroke(?!\s+of\b)|heart\s+attack)\b"
+    r"|\b(?:kidney|renal|heart|liver)\s+(?:failure|disease|transplant|patient)\b"
+    r"|(?<![\w])[בהמלו]?דיאליזה(?![\w])|(?<![\w])חולת(?![\w])"
+    r"|(?<![\w])(?:חולה|חולת|חולי)\s+(?:כליות|לב|סרטנ|נפש)(?![\w])"
+    r"|(?<![\w])(?:שבצ|אירוע\s+מוחי|התקפ\s+לב|אי\s+ספיקת\s+(?:כליות|לב))(?![\w])"
+    r"|(?<![\w])מרותק\w*\s+למיט\w+|(?<![\w])(?:מונשמ|מונשמת)(?![\w])|(?<![\w])(?:ב)?הוספיס(?![\w])")
+_extend(Intent.CANT_PAY, _SEVERE_ILL_1002)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SEVERE_ILL_1002
 # מנהל 991 (מבקר 809 🔴): פגיעות קוגניטיבית / מוסד סיעודי — באנגלית לא זוהו בכלל («she has dementia», «she has
 # Alzheimer's», «she is in a nursing home» ⇒ unknown, והתזכורות המשיכו לאדם עם ירידה קוגניטיבית); בעברית רק
 # «אלצהיימר / דמנציה» זוהו, «היא בבית אבות» לא. עכשיו cant_pay + sensitive (השהיה + כרטיס רגיש), כמו «she has cancer».
@@ -12570,20 +12588,29 @@ _NEGATED_REFUSAL_998_RX = re.compile(
     r"(?:i|we)\s*(?:would|['’]?d|will|['’]?ll)\s+never\s+refuse\s+to\s+pay" + _OBJ_998
     + r"|(?:i|we)\s+(?:never\s+said|didn['’]?t\s+say|did\s+not\s+say|(?:have\s+|['’]ve\s+)?never\s+said)(?:\s+that)?\s+"
     + _WONT_PAY_998 + _OBJ_998
+    + r"|never\s+said(?:\s+that)?\s+" + _WONT_PAY_998 + _OBJ_998                       # מנהל 1002 (מבקר 818): בלי נושא
+    + r"|who\s+(?:said|says|told\s+you)(?:\s+that)?\s+" + _WONT_PAY_998 + _OBJ_998 + r"(?=\s*\?)"   # 818: הכחשה רטורית
     + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+saying(?:\s+that)?\s+" + _WONT_PAY_998 + _OBJ_998
     + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+refusing\s+to\s+pay" + _OBJ_998
     + r"|(?:i|we)\s+(?:don['’]?t|do\s+not)\s+refuse\s+to\s+pay" + _OBJ_998
     + r"|(?:אני\s+)?לא\s+(?:אמרתי|אמרנו|אומר|אומרת|טענתי)\s+ש(?:אני\s+|אנחנו\s+)?(?:לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ])"
       r"|מסרב\s+לשל[םמ]|מסרבת\s+לשל[םמ]|מסרבי[םמ]\s+לשל[םמ])" + _HE_OBJ_998
-    + r")(?P<sep>\s*$|\s*[,.;:!—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.*)$", re.S)
+    + r")(?P<sep>\s*$|\s*[,.;:!?—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.*)$", re.S)
 _REST_LEAD_998_RX = re.compile(r"(?i)^(?:but|אבל)\b[\s,]*")
 _REST_COND_998_RX = re.compile(r"(?i)^(?:if|unless|until|once|when|as\s+long\s+as|only\s+if|א[םמ]|אלא\s+א[םמ]|עד\s+ש|כש|רק\s+א[םמ]|בתנאי)")
 NEGATED_REFUSAL_TAG_998 = "negated_refusal"
+_DATE_QUESTION_1002_RX = re.compile(   # «is Friday ok?» / «friday ok?» / «how about next week?» — שאלה שכולה מועד
+    r"(?i)(?:(?:is|would|will|how\s+about|what\s+about)\s+)?(?:by\s+|on\s+|this\s+|next\s+)?(?:tomorrow|"
+    + _DAY_994 + r"|next\s+(?:week|month)|the\s+end\s+of\s+(?:the|this|next)\s+(?:week|month))"
+    r"(?:\s+(?:be\s+)?(?:ok|okay|fine|good|alright|all\s+right|work|works))?(?:\s+(?:for\s+you|with\s+you))?\s*\?+"
+    r"|(?:(?:אפשר|מה\s+לגבי|מה\s+ע[םמ])\s+)?(?:עד\s+)?(?:מחר|" + _DAY_994
+    + r"|ב?שבוע\s+הבא|ב?חודש\s+הבא|ב?סו[ףפ]\s+ה(?:שבוע|חודש))"
+    r"(?:\s+(?:זה\s+)?(?:בסדר|מתאי[םמ]|טוב|אפשרי|אוקיי|אפשר))?\s*\?+")
 
 
 def _negated_refusal_998(text: str, ctx: Context, llm: LLMClassifier | None,
                          drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.DISPUTE or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+    if d.intent is not Intent.DISPUTE or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
     body = " ".join((text or "").split())
     m = _NEGATED_REFUSAL_998_RX.match(body)
@@ -12592,11 +12619,23 @@ def _negated_refusal_998(text: str, ctx: Context, llm: LLMClassifier | None,
     rest = _REST_LEAD_998_RX.sub("", m.group("rest").strip()).strip(" .!,;-")
     if rest and _REST_COND_998_RX.match(rest):
         return d
+    # מנהל 1002 (מבקר 818 · GGGGGGGGGGGGGGGGGGGGGG 🟠): «?» כבר לא חוסם את כל המסלול. שאלה **בשאר ההודעה** מותרת רק כשהיא
+    # שאלה על מועד תשלום («is Friday ok?», «can I pay Friday?», «friday ok?») — השאר לבדו נקרא הבטחה עם מועד, או
+    # מזכיר מועד מרשימה סגורה. כל שאלה אחרת («…, why do you keep texting me?», «…, is the invoice even correct?»,
+    # «…, did I?») ⇒ לא נוגעים. «?» שסוגר את ההכחשה עצמה («I never said I won't pay?») ⇒ לא נוגעים — חוץ מהמסגרת
+    # הרטורית «who said I won't pay?».
+    rhetorical = body[: m.start("sep")].lstrip(" \t,.!:-").lower().startswith("who")
+    if "?" in m.group("sep") and not rhetorical:
+        return d
+    rest_q = "?" in rest
     he = _HEB_LETTER.search(body) is not None
     canon = rest or ("אני לא מסרב לשלם" if he else "I'm not refusing to pay")
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent not in (Intent.PROMISE, Intent.PLAN_REQUEST, Intent.CANT_PAY, Intent.PAID_CLAIM, Intent.UNKNOWN) \
             or Intent.DISPUTE in d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    if rest_q and not ((d2.intent is Intent.PROMISE and d2.promise_date is not None)
+                       or (d2.intent is Intent.UNKNOWN and _DATE_QUESTION_1002_RX.fullmatch(rest))):
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NEGATED_REFUSAL_TAG_998,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)

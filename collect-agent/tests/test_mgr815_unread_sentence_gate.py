@@ -32,7 +32,8 @@ def test_channel_mention_outside_the_rules_still_reaches_owner():
     assert d.escalate != Escalation.NONE and not d.auto_send, (d.intent, d.tags)
 
 
-GENERIC = ["אני סובלת מאלימות. כמה אני חייבת?", "יש לי לוקמיה. כמה אני חייבת?", "אני בדיאליזה. איך משלמים?"]
+# מנהל 1002: «אני בדיאליזה» עכשיו רגיש (חזק יותר) — נבדק ב-test_mgr1002
+GENERIC = ["אני סובלת מאלימות. כמה אני חייבת?", "יש לי לוקמיה. כמה אני חייבת?", "יש לי לימפומה. איך משלמים?"]
 
 
 @pytest.mark.parametrize("t", GENERIC)

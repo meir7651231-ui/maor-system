@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGGGGG: «I never said I won't pay, is Friday ok?» ⇒ DISPUTE")
 @pytest.mark.parametrize("text", CASES)
 def test_negated_refusal_question_not_dispute(text):
     d = _d(text)
@@ -31,3 +30,32 @@ def test_control_promise():
 
 def test_control_question_not_dispute():
     assert _d("can I pay Friday?").intent is not Intent.DISPUTE
+
+
+# מנהל 1002 — התיקון: שאלת מועד אחרי ההכחשה ⇒ לא מחלוקת; כל שאלה אחרת / גוף שלישי / «?» על ההכחשה עצמה ⇒ ללא שינוי.
+@pytest.mark.parametrize("text", ["I never said I won't pay, can I pay Friday?",
+                                  "who said I won't pay? I'll pay Friday"])
+def test_date_is_recorded(text):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and str(d.promise_date) == "2026-11-13"
+
+
+@pytest.mark.parametrize("text", [
+    "I never said I won't pay, why do you keep texting me?", "I never said I won't pay, is the invoice even correct?",
+    "I never said I won't pay, did I?", "I never said I won't pay?", "who said I won't pay? the invoice is wrong",
+    "she never said she won't pay, is Friday ok?",
+])
+def test_other_questions_unchanged(text):
+    assert _d(text).intent is Intent.DISPUTE
+
+
+@pytest.mark.parametrize("text", ["לא אמרתי שלא אשלם, אפשר ביום שישי?", "לא אמרתי שלא אשלם, יום שישי בסדר?",
+                                  "לא אמרתי שלא אשלם, אפשר לשלם ביום שישי?"])
+def test_hebrew_date_question_not_dispute(text):
+    assert _d(text).intent is not Intent.DISPUTE
+
+
+@pytest.mark.parametrize("text", ["לא אמרתי שלא אשלם, למה אתם ממשיכים לשלוח?",
+                                  "לא אמרתי שלא אשלם, החשבונית נכונה בכלל?"])
+def test_hebrew_other_questions_unchanged(text):
+    assert _d(text).intent is Intent.DISPUTE

@@ -62,8 +62,7 @@ def test_refusal_and_opt_out_unchanged():
 
 
 # פתוח (לא מהרגרסיה של 815 — קיים מקודם): הניסוחים האלה בכלל לא מזוהים כמצב רגיש, ולכן המועד נרשם. §13 חידוד 2 מונה
-# דיאליזה / מחלה קשה של הכותב/ת במפורש ⇒ ההגנה צריכה לנצח. xfail strict עד מנוע (BACKLOG מנהל 1001).
-@pytest.mark.xfail(strict=True, reason="מנהל 1001: מחלה קשה בלי «חולה» / באנגלית + מועד ⇒ PROMISE (§13)")
+# דיאליזה / מחלה קשה של הכותב/ת במפורש ⇒ ההגנה מנצחת. היה xfail strict עד מנהל 1002 (`_SEVERE_ILL_1002`).
 @pytest.mark.parametrize("text", [
     "אני על דיאליזה, אשלם מחר", "אני חולת כליות, אשלם מחר",
     "I'm on dialysis but I'll pay Friday", "I'm terminally ill, I'll pay Friday",

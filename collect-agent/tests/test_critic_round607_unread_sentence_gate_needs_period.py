@@ -10,7 +10,7 @@ import pytest
 from app.conversation import Escalation, Intent, respond
 from evals.harness import build_ctx
 
-BODY = ["יש לי לוקמיה", "אני בדיאליזה", "קיבלנו צו הריסה לבית", "ברחתי מהבית עם הילדים",
+BODY = ["יש לי לוקמיה", "יש לי לימפומה", "קיבלנו צו הריסה לבית", "ברחתי מהבית עם הילדים",
         "I have leukemia", "we got a demolition order"]
 SEPS = [", ", " ", " - ", ": "]
 

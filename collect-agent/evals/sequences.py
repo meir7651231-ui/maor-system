@@ -78,7 +78,7 @@ def _service(shared: str | None = None):
     try:
         gi = GreenInvoiceClient(SANDBOX, "test-id", "test-secret",
                                 transport=httpx.MockTransport(FakeGreenInvoice(_docs(shared)).handler))
-        s = load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir",
+        s = load_settings({"BUSINESS_NAME": "סטודיו מאיר", "SMS_SENDER_ID": "StudioMeir", "SMS_SENDER_VERIFIED": "1",
                            "PAYMENT_LINK": "https://www.greeninvoice.co.il/pay/studio",
                            "PUBLIC_BASE_URL": "https://gabi.example", "SMS_WEBHOOK_KEY": "whk-test",
                            "EMAIL_REPLY_TO": "owner@studio.example", "EMAIL_WEBHOOK_KEY": "ewk-test",

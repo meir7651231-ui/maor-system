@@ -15,7 +15,7 @@ def _d(text):
 @pytest.mark.parametrize("text", [
     "יש לי לוקמיה וכמה אני חייבת?",
     "כמה אני חייבת, יש לי לוקמיה",
-    "אני בדיאליזה; איך משלמים?",
+    "יש לי לימפומה; איך משלמים?",   # מנהל 1002: «אני בדיאליזה» עכשיו רגיש — נבדק ב-test_mgr1002
     "קיבלנו צו הריסה לבית — כמה אני חייבת?",
     "I have leukemia and how do I pay?",
     "how do I pay? we got a demolition order",
