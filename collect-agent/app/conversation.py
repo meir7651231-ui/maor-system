@@ -12287,6 +12287,11 @@ _KIN_ILLNESS_995_RX = re.compile(   # מחלה מתמשכת בלבד; אשפוז
 _ACUTE_KIN_995_RX = re.compile(
     r"(?i)\b(?:hospital\w*|surgery|operation|icu|intensive\s+care|emergency|er)\b"
     r"|(?<![\w])[בהמל]?(?:מאושפז\w*|אשפוז|בית\s+ה?חולימ|בי\"?ח|ניתוח|טיפול\s+נמרצ|מיונ)(?![\w])")
+# מנהל 997 (מבקר 815 · DDDDDDDDDDDDDDDDDDDDDD 🟠, החלק של «and / ו»): «my dad has cancer and I'll pay Friday» / «אבא שלי חולה
+# בסרטן ואשלם ביום שישי» — החיבור «and / ו» לפני הבטחה בגוף ראשון נקרא כמו הפסיק של 995. רק כשאין «אבל» ואין מפריד
+# משפטים, ורק חיבור יחיד. אשפוז / «חולה» בלי פירוט של קרוב/ה לא משתנים (מבקר 18 נעול; שארית 995 (א) — להכרעה).
+_AND_SPLIT_997_RX = re.compile(
+    r"(?i)\s+and\s+(?=(?:i|we)(?:\b|['’]))|\s+ו(?=(?:אשל[םמ]|נשל[םמ]|אעביר|נעביר|אסדיר|נסדיר|אסגור|נסגור)(?![\w]))")
 _THIRD_PERSON_TAIL_995_RX = re.compile(
     r"(?i)\b(?:she|he|they|her|his|their)\b|(?<![\w])(?:היא|הוא|המ|הנ|תשלמ|ישלמ|ישלמו)(?![\w])")
 
@@ -12303,6 +12308,8 @@ def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier 
         body = (text or "").strip().rstrip(".!,; \n")
         cuts = list(_SENT_SPLIT_992_RX.finditer(body))
         text = body if len(cuts) == 1 else text
+    if not cuts:   # מנהל 997 (מבקר 815): חיבור «and I'll… / ואשלם…» יחיד, בלי מפריד אחר — אותו כלל כמו הפסיק של 995
+        cuts = list(_AND_SPLIT_997_RX.finditer(text or ""))
     if len(cuts) != 1:
         return d
     head, tail = text[: cuts[0].start()].strip(), text[cuts[0].end():].strip()
