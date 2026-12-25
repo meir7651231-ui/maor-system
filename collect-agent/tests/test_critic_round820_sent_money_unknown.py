@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIIIIIII: «שלחתי לך 1200 אתמול» ⇒ UNKNOWN")
+# מנהל 1004: תוקן — xfail הוסר.
 @pytest.mark.parametrize("text", SENT)
 def test_sent_money_is_paid_claim(text):
     d = _d(text)

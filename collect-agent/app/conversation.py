@@ -1758,6 +1758,18 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:עשיתי|ביצעתי|ביצענו|עשינו) (?:כבר )?(?:העברה|תשלום|ביט|פייבוקס)",
         r"(?:שלחתי|שלחנו|העברתי) (?:לכם |לך )?(?:כבר )?(?:ב|ב-)?(?:ביט|פייבוקס|paybox|bit|העברה|צ'?ק)",
         r"(?:נתתי|מסרתי|השארתי|שלחתי) (?:לו |לה |לכם )?(?:צ'?ק|צ'?קים|מזומן|את הכסף)",
+        # מנהל 1004 (מבקר 820 · IIIIIIIIIIIIIIIIIIIIII 🟠): «שלחתי» + כסף ⇒ היה UNKNOWN (התזכורות ממשיכות למי ששילם) —
+        # «שלחתי לך 1200 אתמול», «שלחתי לך את הכסף אתמול», «שלחתי 1200 בביט», «שלחתי לך אתמול 1200»; באנגלית בלי נושא
+        # «sent you 1200 this morning», «sent the money this morning»; ובדולר «I sent $1,200». סכום = 2–6 ספרות (לא טלפון)
+        # או עם סימן מטבע; לא ספירה של דברים («שלחתי לך 12 הודעות / 3 מיילים», «sent you 20 emails»).
+        r"(?<![\w])(?:שלחתי|שלחנו)\s+(?:(?:לכ|לכמ|לו|לה|להמ|כבר|אתמול|היומ|הבוקר|עכשיו|שלשומ)\s+)*"
+        r"(?:את\s+ה(?:כספ|תשלומ|סכומ|יתרה)(?![\w])|(?:₪\s*)?(?<![\d.,\-/])(?![0٠]\d)(?:\d{1,3}(?:,\d{3})+|\d{2,6})(?!\d)(?![,\-/:.]\d)"
+        r"(?!\s*(?:הודעות|הודעה|מיילימ|מייל|פעמימ|פעמ|תמונות|צילומימ|צילומי|מסמכימ|קבצימ|חשבוניות|קבלות|עמודימ|יחידות|חבילות"
+        r"|ימימ|יומ|שעות|דקות|אנשימ|אחוז|תזכורות|בקשות|פניות|%)))",
+        r"(?:^|[.!,;\n]\s*)(?:(?:ok|okay|yes|yeah|hi|hello|done|already|just)\W+)*sent\s+(?:(?:you|u|over|it|already)\s+)*"
+        r"(?:the\s+(?:money|payment|funds|amount|balance|transfer)\b(?!\s+(?:link|request|details|info|reminder|invoice|receipt|plan|page|form)s?\b)|(?:₪|\$|nis\s*|ils\s*)?(?![0]\d)(?:\d{1,3}(?:,\d{3})+|\d{2,6})(?!\d)(?![,\-/:]\d)"
+        r"(?!\s*(?:messages?|emails?|mails?|texts?|photos?|pictures?|screenshots?|times?|days?|hours?|minutes?|files?|pages?|invoices?|receipts?"
+        r"|reminders?|requests?|people|items?|reports?|documents?|docs?|forms?|letters?|copies|%)))",
         # גבי מנוע (QA43 E2): «שלחתי את הצ'ק לכתובת הישנה שלכם», «שלחתי בדואר את ההמחאה» ⇒ היה «לא זיהיתי» (רק «שלחתי צ'ק»)
         r"(?:נתתי|מסרתי|השארתי|שלחתי|שלחנו|הפקדתי) (?:לכם |לך |בדואר |כבר )*את ה(?:צ'?ק|צ'?קימ|שיק|המחאה|המחאות)(?![\w'])",
         r"\b(?:the|my|our)\s+(?:check|cheque|payment|money)\s+(?:already\s+)?went\s+to\s+(?:you\b|your\s+(?:old\s+|previous\s+"
@@ -1818,7 +1830,7 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:i|we)\s+(?:already\s+)?(?:transferred|wired|deposited|sent)\s+(?:you\s+)?(?:the\s+)?(?:money|payment|funds|transfer)\b",
         # מנהל 271: «I transferred 2000 yesterday», «I sent 500 via bit» ⇒ היה «לא ברור» (תזכורות ממשיכות למי ששילם)
         r"\b(?:i|we)\s+(?:(?:already|just|accidentally|mistakenly|actually|also|even|by\s+mistake)\s+)*(?:transferred|wired|deposited|sent)\s+(?:(?:you|u|over|already)\s+)*"
-        r"(?:₪|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,})(?!\s*(?:messages?|emails?|texts?|photos?|pictures?|screenshots?|times?|days?|%))",
+        r"(?:₪|\$|nis\s*|ils\s*)?(?:\d{1,3}(?:,\d{3})+|\d{2,})(?!\s*(?:messages?|emails?|texts?|photos?|pictures?|screenshots?|times?|days?|%))",
         # מנהל 275 (qa16 q16-17): «I sent you a deposit of four hundred» כהודעה ראשונה ⇒ היה «לא ברור» (התזכורות ממשיכות)
         r"\b(?:i|we)\s+(?:already\s+|just\s+)?(?:sent|transferred|wired|paid|made|gave)\s+(?:(?:you|u|over)\s+)?(?:a|the|an)\s+"
         r"(?:deposit|down\s*payment|partial\s+payment|advance(?:\s+payment)?)\b(?!\s+(?:request|invoice|receipt\s+request)\b)",
@@ -9507,7 +9519,7 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # ספק/שאלה על תשלום ("לא זוכר אם שילמתי", "האם התשלום התקבל?") ≠ טענת תשלום
     if Intent.PAID_CLAIM in found and (
             _s(r"(?:לא זוכר\w*|לא בטוח\w*|לבדוק|לברר|לוודא) (?:אם|האם|ש)", t)
-            or _s(r"(?<![\w])(?:אם|האם) (?:כבר )?(?:שילמ|העבר|התשלום|הכסף)", t)
+            or _s(r"(?<![\w])(?:אם|האם) (?:כבר )?(?:שילמ|העבר|שלחתי|שלחנו|התשלום|הכסף)", t)
             or _DOUBT_PAID_HE_767.search(t)) \
             and not _s(r"(?:^|[.!,\n] *)(?:כבר )?(?:שילמתי|שילמנו|העברתי|העברנו)(?![^.!?\n]*\?)", t):
         found.discard(Intent.PAID_CLAIM)
