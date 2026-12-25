@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="OOOOOOOOOOOOOOOOOOOOOO: «אשלח לך מחר 300» בלי partial_promise")
+# נסגר במנהל 1011 (היה xfail strict)
 @pytest.mark.parametrize("text", CASES)
 def test_lecha_partial_promise_tagged(text):
     d = _d(text)
