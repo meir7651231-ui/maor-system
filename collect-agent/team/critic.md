@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 816 · 19.12.2026 (לולאה)
+- ship815 אומת אחרי REBASE_CONFLICT (815b ⇒ 5de5f9cc, ancestor, 21✓ DONE). נסגר 814 (530bbd47, מנהל 996); 815 חלקי (288baad8, מנהל 997 — «and/ו» נסגר) — פתוח 3.
+- תקיפת 530bbd47: «I will never pay» / «no way I'm paying» ⇒ DISPUTE en_never_refusal; «I'll never forget your help» / «no way! thank you» ⇒ UNKNOWN; «never mind, I paid» / «no way, I already paid» / «you will never believe it, I paid yesterday» ⇒ PAID_CLAIM; «I never pay late, I'll pay Friday» / «I'll never pay late again, sending now» ⇒ PROMISE — עמד.
+- **EEEEEEEEEEEEEEEEEEEEEE 🟠** — «I'd never refuse to pay, just give me a week» / «לא אמרתי שלא אשלם, תן לי עד יום שישי» ⇒ DISPUTE (אומת: קיים לפני 996).
+- נבדק ולא נרשם: «no way I'm paying before Friday» ⇒ UNKNOWN (גבולי); «I never received the bill» ⇒ UNKNOWN (גבולי).
+
 # סבב 815 · 19.12.2026 (לולאה)
 - ship814 אומת אחרי REBASE_CONFLICT (814b ⇒ 3fc2e0cf, ancestor, 21✓ DONE). נסגר 813 (ec3d88c3, מנהל 995). פתוח 814 (5).
 - תקיפת ec3d88c3: «my mother has dementia, I'll pay Friday» / «…cancer but I'll pay Friday» / «אמא שלי חולה בסרטן אבל אשלם ביום שישי» / «…my brother will pay Friday» ⇒ PROMISE 13.11; «…cancer, maybe / I'll try / I can't / when she recovers» ⇒ CANT_PAY sensitive — עמד.
@@ -7237,6 +7243,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 813 · 19.12.2026 (לולאה):** BBBBBBBBBBBBBBBBBBBBBB 🟠 — «my mother has dementia, I'll pay Friday» ⇒ ההבטחה אבדה; 811 עמד.
 - **סבב 814 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCCCC 🟠 — «I will never pay» ⇒ UNKNOWN; 812 עמד.
 - **סבב 815 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDDDD 🟠 — «my husband is in the hospital, I'll pay Friday» ⇒ ההבטחה אבדה; 813 עמד.
+- **סבב 816 · 19.12.2026 (לולאה):** EEEEEEEEEEEEEEEEEEEEEE 🟠 — «I'd never refuse to pay» ⇒ DISPUTE; 814 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
