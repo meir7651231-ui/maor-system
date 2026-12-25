@@ -176,6 +176,11 @@ def real_send_blockers(settings: config.Settings, *, now: datetime | None = None
     if bad_sid:
         out.append(f"משפטי: שם השולח ב-SMS ({sid or 'ריק'}) אינו שם העסק/הנושה ({', '.join(bad_sid)}). "
                    "SMS_SENDER_ID = שם העסק באותיות לטיניות, לא «Gabi» ולא גוף אחר (team/legal-findings.md)")
+    else:
+        from . import settings_api
+        if not settings_api.sender_verified(settings):
+            # R5/H3: בלי אימות אצל הספק ה-SMS חסום בשער השליחה (מייל במקום) — לפני מעבר, לאמת את השם
+            out.append(f"019: שם השולח ב-SMS ({sid}) לא אומת אצל הספק (SMS_SENDER_VERIFIED). עד האימות לא יוצא SMS")
     op = legal.OPERATOR if operator is None else operator
     ph = [k for k, v in op.items() if "placeholder" in v.lower() or not v.strip()]
     if ph:
