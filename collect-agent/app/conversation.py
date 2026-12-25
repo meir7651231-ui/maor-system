@@ -15756,6 +15756,18 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             else:
                 summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
             actions.append("לברר מתי תשולם היתרה")
+        elif not _pa and (_fx := _promised_foreign_1014(t, ctx.currency)):
+            # מנהל 1014 (מבקר 829): הסכום שהובטח במטבע אחר ⇒ 💱 לבעל העסק; לא ממירים ולא קובעים אם זה כל החוב
+            tags.append("promise_foreign_currency")
+            _fxs = (f"{fmt_amount(_fx[0], _fx[1])} — במטבע שאינו מטבע החוב ({fmt_amount(ctx.total_agorot, ctx.currency)}); "
+                    f"לא בוצעה המרה, ולא ברור אם זה כל החוב —")
+            if "התחייב/ה לשלם" in summary:
+                summary = "💱 " + summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_fxs}", 1)
+            elif "אמר/ה שישלם/תשלם" in summary:
+                summary = "💱 " + summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_fxs}", 1)
+            else:
+                summary = f"💱 {name} נקב/ה בסכום {_fxs} לבדוק. " + summary
+            actions.append("לברר מול הלקוח/ה כמה ישולם במטבע החוב, ואם זה כל הסכום")
 
     # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — המועד של היתרה בכרטיס
     if primary == Intent.PROMISE and stop == Stop.PAUSE and not ctx.mixed_currency and ctx.total_agorot:
@@ -15922,6 +15934,39 @@ def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
         return None
     return int(m.group("n").replace(",", "")) * 100
 
+
+# מנהל 1014 (מבקר 829 · RRRRRRRRRRRRRRRRRRRRRR): הבטחה במטבע שאינו מטבע החוב — «אשלם 300 דולר מחר», «I'll pay $300
+# tomorrow», «אשלם 300 יורו מחר». 942 כבר מנע partial שגוי (300 $ ≠ 300 ₪), אבל הכרטיס אמר «התחייב/ה לשלם עד…» כאילו
+# כל החוב בשקלים. כאן רק **מסמנים** לבעל העסק (💱 + תג promise_foreign_currency) — לא ממירים, promised_agorot נשאר None.
+# מטבע החוב נאמר גם הוא («300 דולר ו-500 שקל») ⇒ None (שארית). פריסה חודשית («300 דולר בחודש») / אחוז ⇒ None.
+_PROMISE_FX_SYM_1014 = {"$": "USD", "€": "EUR", "£": "GBP"}
+_PROMISE_FX_1014_RX = _c(
+    r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)(?![\w])|\b(?:pay|send|transfer|wire)\b)"
+    r"(?P<gap>[^\d.!?\n$€£]{0,28}?)"
+    r"(?P<sym>[$€£])?\s?(?P<n>\d{1,3}(?:,\d{3})+|\d{1,7})(?![\d/:%]|\.\d)")
+
+
+def _promised_foreign_1014(t: str, currency: str = "ILS") -> tuple[int, str] | None:
+    t = t or ""
+    debt = currency if currency in ("ILS", "USD", "EUR", "GBP") else "ILS"
+    if any(rx.search(t) for cur, rx in _PROMISED_CUR_942 if cur == debt):
+        return None   # מטבע החוב נאמר גם הוא ⇒ לא מנחשים איזה סכום שייך למה
+    for m in _PROMISE_FX_1014_RX.finditer(t):
+        tail = t[m.end("n"):m.end("n") + 24]
+        cur = _PROMISE_FX_SYM_1014.get(m.group("sym") or "")
+        if cur is None:
+            cur = next((c for c, rx in _PROMISED_CUR_942 if rx.match(tail)), None)
+        if cur is None or cur == debt:
+            continue
+        rest = tail[_PROMISED_CUR_942_BY[cur].match(tail).end():] if _PROMISED_CUR_942_BY[cur].match(tail) else tail
+        if _PROMISE_FX_MONTHLY_1014_RX.match(rest):
+            return None
+        return int(m.group("n").replace(",", "")) * 100, cur
+    return None
+
+
+_PROMISED_CUR_942_BY = dict(_PROMISED_CUR_942)
+_PROMISE_FX_MONTHLY_1014_RX = _c(r"\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?)(?![\w])")
 
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,
 # «I'll pay 300 tomorrow and 900 on Friday», «אשלם חצי מחר וחצי ביום שישי». הכרטיס אמר «היתרה 900 ₪ נשארת פתוחה»

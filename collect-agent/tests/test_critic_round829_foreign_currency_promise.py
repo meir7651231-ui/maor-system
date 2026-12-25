@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="RRRRRRRRRRRRRRRRRRRRRR: «אשלם 300 דולר מחר» בלי סימון מטבע")
+# נסגר במנהל 1014 (היה xfail strict)
 @pytest.mark.parametrize("text", CASES)
 def test_foreign_currency_promise_flagged(text):
     d = _d(text)
