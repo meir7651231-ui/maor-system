@@ -2758,15 +2758,6 @@ _extend(Intent.PROMISE,
         # גבי מנוע (#29 q29-e2): «Can you give me some more time please?» / «give us a few more days»
         r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|kindly\s+)?(?:give|allow|grant)\s+(?:me|us)\s+"
         r"(?:a\s+(?:bit|little)\s+|some\s+|just\s+|a\s+few\s+|a\s+couple\s+(?:of\s+)?)?more\s+(?:time|days|weeks)\b")
-# גבי מנוע (שארית 998 (ב) · מבקר 816): «give me a week», «give me until Friday», «give me 2 weeks», «I need until Friday» ⇒ היו
-# «לא זיהיתי»; בעברית «תן לי שבוע» / «תן לי עד יום שישי» כבר הבטחה (15.11 / 13.11). «give me a week to think» ⇒ לא.
-_extend(Intent.PROMISE,
-        r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|just\s+)?(?:give|allow|grant)\s+(?:me|us)\s+(?:just\s+)?"
-        r"(?:(?:a|one|another|an\s+extra|1|2|3|4|two|three|four|a\s+few|a\s+couple(?:\s+of)?)\s+(?:more\s+)?(?:days?|weeks?|months?)"
-        r"|(?:until|till|til|to|up\s+to)\s+(?:the\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:until|till|til)\s+(?:next\s+\w+|the\s+\d"
-        r"|\d|tomorrow|payday|the\s+end\s+of))\b(?!\s+to\s+(?:think|decide|check|look|consider|talk|see|reply|answer|get\s+back))",
-        r"\b(?:i|we)\s+(?:just\s+)?need\s+(?:until|till|til)\s+(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|next\s+\w+|\d"
-        r"|tomorrow|payday|the\s+end\s+of)\b")
 # גבי מנוע (מבקר 817, הכרעת ראש-הצוות 25.12): הכחשת עצם ההסכמה / החוב — «I never agreed to pay this», «I never said I owe you
 # anything», «I never signed anything», «לא הסכמתי לשלם על זה», «מעולם לא התחייבתי לשלם», «לא חתמתי על כלום», «לא
 # אמרתי שאני חייבת לכם» ⇒ היו «לא זיהיתי» ⇒ מחלוקת (השהיה + כרטיס דחוף). «I never said I won't pay» (816) ⇒ לא.
@@ -6927,8 +6918,7 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         return today, False
     if _EN_PAY_NOW_766.search(t) and "?" not in t:
         return today, False
-    m = re.search(r"\b(?:(?:in|within)\s+|(?:give|allow|grant)\s+(?:me|us)\s+(?:just\s+)?)(\d{1,2}|a couple of|couple of|a couple|a|one"
-                  r"|two|three|four|five|six|seven|ten)\s+(?:more\s+)?(days?|weeks?)\b(?!\s+to\s+(?:think|decide|check))", t)   # +«give me a week»
+    m = re.search(r"\b(?:in|within)\s+(\d{1,2}|a couple of|couple of|a couple|a|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?)\b", t)
     if m:
         g = m.group(1)
         n = int(g) if g.isdigit() else _EN_NUM[g]
@@ -10819,6 +10809,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
+        d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
         return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12598,6 +12589,60 @@ def _negated_refusal_998(text: str, ctx: Context, llm: LLMClassifier | None,
             or Intent.DISPUTE in d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NEGATED_REFUSAL_TAG_998,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 999 (שארית 998 א): בקשת זמן באנגלית שהיא **כל ההודעה** — «give me a week», «give me until Friday», «I need two more
+# weeks», «can you give me a few more days?», «give me a week and I'll pay» — נקראה UNKNOWN (או PROMISE בלי מועד): המועד
+# אבד והתזכורות המשיכו. בעברית «תן לי שבוע» / «תן לי עד יום שישי» ⇒ PROMISE עם מועד + השהיה. עכשיו: אותה תוצאה — ההודעה
+# מתורגמת לצורה הקנונית «I'll pay in <משך>» / «I'll pay by <מועד>» ומסווגת שוב; מקבלים רק PROMISE.
+# מסגרת סגורה, מעוגנת לתחילת ההודעה ולסופה: (can/could/would you) (please) give/allow me|us · I/we (just/still) need ·
+# can/could I/we have/get — ואחריה משך (יום/שבוע/חודש עם כמות) או until/till + מועד מרשימה סגורה. כל המשך אחר
+# («give me a week, the invoice is wrong», «give me until my lawyer calls», «give me a break») ⇒ לא נוגעים.
+_NUM_999 = (r"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|a\s+few|a\s+couple(?:\s+of)?|couple(?:\s+of)?"
+            r"|few|several)")
+_DUR_999 = (r"(?P<dur>(?:(?P<another>another|one\s+more)|(?P<num>" + _NUM_999 + r")(?:\s+more)?)\s+"
+            r"(?P<unit>days?|weeks?|months?)(?:\s+more)?)")
+_DAY_999 = r"(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?"
+_UNTIL_999 = (r"(?:until|till|til|['’]til)\s+(?P<until>tomorrow|(?:next\s+|this\s+)?" + _DAY_999
+              + r"|next\s+(?:week|month)|the\s+end\s+of\s+(?:the|this|next)\s+(?:week|month)"
+              r"|the\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}[./]\d{1,2})")
+_EN_TIME_REQUEST_999_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|ok|okay|sorry|please|pls)[\s,.!:-]+)*(?:"
+    r"(?:(?:can|could|would|will)\s+(?:you|u|ya)\s+)?(?:just\s+)?(?:please\s+|pls\s+|kindly\s+)?(?:just\s+)?"
+    r"(?:give|allow|grant)\s+(?:me|us)\s+(?:just\s+)?"
+    r"|(?:i|we)\s+(?:just\s+|only\s+|still\s+)?need\s+(?:just\s+)?"
+    r"|(?:can|could|may)\s+(?:i|we)\s+(?:please\s+)?(?:have|get)\s+(?:just\s+)?"
+    r")(?:" + _DUR_999 + r"|" + _UNTIL_999 + r")"
+    r"(?:\s+to\s+(?:pay|settle|sort)(?:\s+(?:it|this|you|up))?"
+    r"|\s*,?\s+and\s+(?:i|we)\s*(?:['’]ll|\s+will)\s+pay(?:\s+(?:it|this|you))?(?:\s+(?:then|in\s+full))?)?"
+    r"(?:\s*,?\s*(?:please|pls|thanks|thank\s+you|ok|okay))*[\s.!?]*$")
+EN_TIME_REQUEST_TAG_999 = "en_time_request"
+
+
+def _en_time_request_999(text: str, ctx: Context, llm: LLMClassifier | None,
+                         drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if not (d.intent is Intent.UNKNOWN or d.intent is Intent.PROMISE and d.promise_date is None) \
+            or d.stop is Stop.PERMANENT or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if _HEB_LETTER.search(body):
+        return d
+    m = _EN_TIME_REQUEST_999_RX.match(body)
+    if m is None:
+        return d
+    if m.group("until"):
+        canon = "I'll pay by " + m.group("until")
+    else:
+        num = "a" if m.group("another") else " ".join(m.group("num").lower().split())
+        if num in ("few", "couple", "couple of"):
+            num = "a " + num
+        canon = "I'll pay in " + num + " " + m.group("unit").lower()
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT \
+            or d.intent is Intent.PROMISE and d2.promise_date is None:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_TIME_REQUEST_TAG_999,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
