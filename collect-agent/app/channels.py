@@ -443,25 +443,55 @@ def _echo_segments(text: str) -> list[str]:
     return [seg.strip() for seg in _ECHO_SPLIT.split(text) if seg.strip()]
 
 
+# גבי backend 25.12 (BACKLOG מנהל 805 ℹ️ (א)+(ב)): שתי צורות ציטוט שעוד לא זוהו, ושהשאירו בטקסט המסווג את שורות
+# הקישור שלנו ⇒ «תודה רבה» מעל הציטוט נקרא «איך משלמים» ונרשם כהבטחה + השהיה:
+#   (א) קישור ארוך שתוכנת הדואר שברה באמצע («…/u/[redact» ⇠ שורה ⇢ «ed]») ⇒ השבר השני נשאר מילה נוספת;
+#   (ב) ציטוט מגרסת ה-HTML / המרת HTML⇒טקסט: הקישור הוא טקסט-עוגן («לחצו כאן», «לתשלום», «click here») או נמחק.
+# השוואה «רופפת» למשפטים **שלנו שיש בהם קישור**: בלי הקישור, בלי המשך-קישור צמוד בלי עברית, ובלי טקסט-עוגן. היא חלה
+# **רק אחרי** שנמצא בגוף משפט שלנו בהתאמה מלאה (כלומר: אנחנו כבר בתוך הציטוט) — מה שהלקוח/ה כתב/ה מעל הציטוט לא נבלע,
+# וגם בלי ציטוט מוכח לא משתנה דבר.
+_ECHO_ANCHOR = re.compile(r"(?:(?<=\s)|^)(?:לחצו|לחצי|לחץ|הקישו|click|tap)\s+(?:כאן|here)\b"
+                          r"|(?:(?<=\s)|^)(?:כאן|here|לתשלום|pay\s+now|unsubscribe)(?=\s|$)", re.I)
+_ECHO_URL_TAIL = re.compile(r"<url>(?:\s+[^\s\u0590-\u05FF]+)?")
+_ECHO_LOOSE_MIN_CHARS, _ECHO_LOOSE_MIN_WORDS = 8, 2
+
+
+def _echo_loose(n: str) -> str:
+    n = _ECHO_ANCHOR.sub(" ", _ECHO_URL_TAIL.sub(" ", n))
+    return " ".join(n.split()).strip(" :.,;-–—")
+
+
 def drop_echoed(body: str, sent_bodies) -> str:
-    """מסיר מ-`body` משפטים שזהים למשפטים מתוך ההודעות ששלחנו (`sent_bodies`). ראו ההערה למעלה."""
-    ours = set()
+    """מסיר מ-`body` משפטים שזהים למשפטים מתוך ההודעות ששלחנו (`sent_bodies`). ראו ההערות למעלה."""
+    ours, loose = set(), set()
     for sent in sent_bodies:
         for seg in _echo_segments(str(sent or "").replace("\r\n", "\n")):
             n = _echo_norm(seg)
             if len(n) >= _ECHO_MIN_CHARS and len(n.split()) >= _ECHO_MIN_WORDS:
                 ours.add(n)
+            if "<url>" in n:
+                k = _echo_loose(n)
+                if len(k) >= _ECHO_LOOSE_MIN_CHARS and len(k.split()) >= _ECHO_LOOSE_MIN_WORDS:
+                    loose.add(k)
     if not ours or not body:
         return body
+    parts = re.split(r"(\n[ \t]*\n)", body.replace("\r\n", "\n"))
+    # ציטוט שנעטף מחדש (72 תווים) שובר משפט על פני שורות ⇒ משווים על הפסקה המאוחדת
+    segmented = [None if not para.strip() else _echo_segments(
+        " ".join(re.sub(r"^[>\s]+", "", _BIDI.sub("", ln)) for ln in para.split("\n"))) for para in parts]
+    in_quote = False
     out, changed = [], False
-    for para in re.split(r"(\n[ \t]*\n)", body.replace("\r\n", "\n")):
-        if not para.strip():
+    for para, segs in zip(parts, segmented, strict=True):
+        if segs is None:
             out.append(para)
             continue
-        # ציטוט שנעטף מחדש (72 תווים) שובר משפט על פני שורות ⇒ משווים על הפסקה המאוחדת
-        joined = " ".join(re.sub(r"^[>\s]+", "", _BIDI.sub("", ln)) for ln in para.split("\n"))
-        segs = _echo_segments(joined)
-        kept = [seg for seg in segs if _echo_norm(seg) not in ours]
+        kept = []
+        for seg in segs:
+            n = _echo_norm(seg)
+            if n in ours:
+                in_quote = True
+            elif not (in_quote and loose and _echo_loose(n) in loose):
+                kept.append(seg)
         if len(kept) == len(segs):
             out.append(para)
             continue
