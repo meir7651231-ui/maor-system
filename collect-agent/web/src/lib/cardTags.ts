@@ -67,6 +67,10 @@ export const AFTER_DATE_TAG = 'promise_after_date';
 /** גבי עיצוב 24.12 (מנהל 976/979): «אשלם אם תשלחו חשבונית מתוקנת» / «אשלם ביום חמישי רק אם תתקנו את הסכום». הכותרת
  *  אומרת «הבטיח/ה לשלם» (או «מחלוקת» ב-979), והתנאי נמצא רק בתוך הסיכום ⇒ אישור מהיר עלול לפספס שהכדור אצל בעל העסק. */
 export const CONDITIONAL_TAG = 'conditional_promise';
+/** גבי עיצוב 25.12 (שארית 905 (ג)): «שילמתי, לא הכל — חסר 300» — היתרה שהלקוח/ה נקב/ה הייתה רק בסוגריים בסיכום.
+ *  הצ׳יפ מציג אותה (`stated_remainder_text` מהשרת, מעוצב במטבע החוב). לא מאומת — «לדבריו/ה». */
+export const STATED_REMAINDER_TAG = 'stated_remainder';
+export const STATED_REMAINDER_LABEL = '🧾 לדבריו/ה נשארו {amt}';
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
@@ -100,6 +104,8 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הבקשה להפסיק נכתבה בשם קרוב/ה. ההסרה חלה על המספר הזה כרגיל; שימו לב שמישהו אחר קורא את ההודעות שנשלחות אליו.' },
   { tag: CONDITIONAL_TAG, label: '⚠️ ישלם/תשלם רק בתנאי', tone: 'warn',
     title: 'הלקוח מוכן לשלם רק אם תעשו משהו (התנאי מופיע בסיכום). גבי לא אישר מועד, והתזכורות מושהות עד שתחליטו: לטפל בתנאי ולעדכן את הלקוח, או לענות שאין שינוי.' },
+  { tag: STATED_REMAINDER_TAG, label: '🧾 נקב/ה כמה נשאר', tone: 'info',
+    title: 'הלקוח כתב ששילם חלק ונקב כמה נשאר לשלם. הסכום לא אומת ולא אושר ללקוח — לבדוק מול התנועות ולעדכן את היתרה.' },
   { tag: AFTER_DATE_TAG, label: '⏭ אחרי מועד — עוד בלי תאריך', tone: 'info',
     title: 'הלקוח כתב שישלם אחרי מועד מסוים, בלי תאריך סופי. גבי שואל עד מתי, ולא נשלחות תזכורות לפני המועד שנאמר.' },
   { tag: LAWYER_TAG, label: '⚖️ הזכיר/ה עו״ד', tone: 'warn',
@@ -120,8 +126,14 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הלקוח שאל אם התזכורות ייפסקו אחרי התשלום. זו שאלה, לא בקשת הסרה.' },
 ];
 
-export const cardBadges = (d: { tags?: readonly string[] | null }): CardBadge[] =>
-  Array.isArray(d.tags) ? BADGES.filter(b => d.tags!.includes(b.tag)) : [];
+/** הסכום בצ׳יפ: רווחים קשיחים, כדי ש«300 ₪» לא יישבר בין שורות ב-390 (כמו 760). */
+export const remainderLabel = (text?: string | null): string | null =>
+  text && text.trim() ? STATED_REMAINDER_LABEL.replace('{amt}', text.trim().replace(/ /g, '\u00a0')) : null;
+
+export const cardBadges = (d: { tags?: readonly string[] | null; stated_remainder_text?: string | null }): CardBadge[] =>
+  Array.isArray(d.tags) ? BADGES.filter(b => d.tags!.includes(b.tag)).map(b =>
+    b.tag === STATED_REMAINDER_TAG && remainderLabel(d.stated_remainder_text)
+      ? { ...b, label: remainderLabel(d.stated_remainder_text)! } : b) : [];
 
 export const BADGE_CLASS: Record<CardBadge['tone'], string> = {
   critical: 'bg-red-50 text-red-800 ring-red-300',

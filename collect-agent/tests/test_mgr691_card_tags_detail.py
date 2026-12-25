@@ -24,7 +24,7 @@ def test_allowlist_has_the_three_tags_and_keeps_old():
         "offline_method_question", "paid_part_repaid",
         "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
         "link_declined", "lawyer_mentioned", "promise_after_date",
-        "conditional_promise"}
+        "conditional_promise", "stated_remainder"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):

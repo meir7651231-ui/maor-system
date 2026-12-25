@@ -187,6 +187,9 @@ class Decision:
     # מבקר 760: סכום שהלקוח/ה **מתחייב/ת** לשלם כשהוא קטן מהיתרה («אשלם 500 היום» על 1,200) — None = כל החוב / לא צוין.
     # שדה נוסף (ברירת מחדל None) — הבקאנד שומר אותו לצד promise_date כדי שהכרטיס והתזכורת אחרי המועד יידעו שנותרה יתרה.
     promised_agorot: int | None = None
+    # גבי עיצוב 25.12 (שארית 905 (ג)): היתרה שהלקוח/ה נקב/ה בעצמו/ה («שילמתי, חסר 300») — רק עם התג stated_remainder
+    stated_remainder_agorot: int | None = None
+    stated_remainder_text: str | None = None   # אותו סכום, מעוצב במטבע החוב (fmt_amount) — לכרטיס
     owner_summary: str = ""
     owner_actions: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
@@ -14135,6 +14138,8 @@ def _strip_resend_doc_878(t: str) -> str:
     return " · ".join(out)
 
 
+# גבי עיצוב 25.12 (שארית 905 (ג)): «שילמתי, חסר 300» — היתרה שהלקוח/ה נקב/ה מגיעה לכרטיס כצ׳יפ עם הסכום
+STATED_REMAINDER_TAG = "stated_remainder"
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
 # גבי עיצוב 24.12 (QA43-עיצוב): שורת «לבדוק: בהודעה יש סימן ל-…» מוצגת לבעל העסק ⇒ בעברית, לא שם ה-intent הפנימי.
 FLOOR_INTENT_HE = {Intent.OPT_OUT: "בקשת הסרה", Intent.DISPUTE: "מחלוקת", Intent.LEGAL: "עו״ד / משפטי",
@@ -14213,6 +14218,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     summary = ""
     actions: list[str] = []
     tags: list[str] = [ZERO_PERCENT_TAG] if _zero_851 else [ZERO_AMOUNT_TAG] if _zero_854 else []
+    stated_rem_905: int | None = None   # גבי עיצוב 25.12 (שארית 905 (ג)): לצ׳יפ בכרטיס
 
     def bump(e: Escalation = Escalation.NONE, s: Stop = Stop.NONE) -> None:
         nonlocal esc, stop
@@ -14608,6 +14614,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 summary = (f"{name} טוען/ת ששילם/ה — לא ברור אם חלק או את כל היתרה (החוב הפתוח {total}). "
                            f"לבדוק ולעדכן יתרה.")
             if _rem_amt_905 is not None and paid is None:
+                stated_rem_905 = _rem_amt_905
+                tags.append(STATED_REMAINDER_TAG)
                 summary += (f" (לדבריו/ה נשארו {fmt_amount(_rem_amt_905, ctx.currency)} לתשלום — כלומר שולמו כ-"
                             f"{fmt_amount(ctx.total_agorot - _rem_amt_905, ctx.currency)}; הסכום לא אושר ללקוח.)")
             if _amb_926 is not None and paid is None and _rem_amt_905 is None:
@@ -15575,6 +15583,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         intent=primary, secondary=secondary, reply=reply, auto_send=auto, escalate=esc, stop=stop,
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
         promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, promised_agorot=promised_amt,
+        stated_remainder_agorot=stated_rem_905 if STATED_REMAINDER_TAG in tags else None,
+        stated_remainder_text=(fmt_amount(stated_rem_905, ctx.currency)
+                               if stated_rem_905 and STATED_REMAINDER_TAG in tags else None),
         owner_summary=summary,
         owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
 

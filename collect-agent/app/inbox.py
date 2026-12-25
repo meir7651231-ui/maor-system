@@ -300,7 +300,7 @@ _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "remainder_mismatch", "installments_left_claim", "balance_ambiguous", "offline_method_question",
               "paid_part_repaid", "partial_promise", "paid_wrong_account", "standing_order_claim",
               "opt_out_on_behalf", "link_declined", "lawyer_mentioned", "promise_after_date",
-              "conditional_promise")
+              "conditional_promise", "stated_remainder")
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,
@@ -367,6 +367,12 @@ def _soft_no_contact_bounded(text: str) -> bool:
     head, tail = _long_parts_824(text)
     return soft_no_contact_request(head) or soft_no_contact_request(tail)
 
+def _stated_rem(d) -> str | None:
+    """גבי עיצוב 25.12 (שארית 905 (ג)): היתרה שהלקוח/ה נקב/ה, מעוצבת במטבע החוב — רק עם התג `stated_remainder`."""
+    v = getattr(d, "stated_remainder_text", None)
+    return v if isinstance(v, str) and v.strip() and "stated_remainder" in d.tags else None
+
+
 def _promised(d) -> int | None:
     """מבקר 760: הסכום החלקי שהובטח (`Decision.promised_agorot`) — רק להבטחה עם התג `partial_promise`."""
     v = getattr(d, "promised_agorot", None)
@@ -392,6 +398,8 @@ class ConversationInbox:
             # מבקר 760 (העברה מהמנוע 29598bf2): הסכום החלקי שהלקוח/ה התחייב/ה (NULL = כל החוב / לא הבטחה)
             if "promised_agorot" not in cols:
                 self.db.conn.execute("ALTER TABLE drafts ADD COLUMN promised_agorot INTEGER")
+            if "stated_remainder_text" not in cols:   # גבי עיצוב 25.12 (שארית 905 (ג)): «300 ₪» לצ׳יפ בכרטיס
+                self.db.conn.execute("ALTER TABLE drafts ADD COLUMN stated_remainder_text TEXT")
             ccols = {r[1] for r in self.db.conn.execute("PRAGMA table_info(conversations)")}
             if "promised_agorot" not in ccols:   # לצד pause_until — נדרס יחד איתו בכל החלטה
                 self.db.conn.execute("ALTER TABLE conversations ADD COLUMN promised_agorot INTEGER")
@@ -1413,13 +1421,14 @@ class ConversationInbox:
         body = self._with_footer(cust, channel, d.reply, d.intent.value) if d.reply else ""
         return self.db.x(
             "INSERT INTO drafts(customer_id,channel,to_addr,body,intent,status,escalate,owner_summary,"
-            "owner_actions,plan_id,created_at,total_agorot,tags,promised_agorot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "owner_actions,plan_id,created_at,total_agorot,tags,promised_agorot,stated_remainder_text) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (cust["id"], channel, self._addr(cust, channel), body, d.intent.value, status,
              d.escalate.value,
              d.owner_summary,
              json.dumps(list(d.owner_actions), ensure_ascii=False), plan_id,
              _iso(self.svc.clock()), self._open_total(cust["id"]),
-             json.dumps([t for t in d.tags if t in _CARD_TAGS]), _promised(d)))
+             json.dumps([t for t in d.tags if t in _CARD_TAGS]), _promised(d), _stated_rem(d)))
 
     def _open_snapshot(self, cid: int) -> dict:
         """מבקר 760: החשבוניות הפתוחות ויתרתן ברגע ההבטחה החלקית — ביום ההבטחה משווים **אותן** (חשבונית חדשה
