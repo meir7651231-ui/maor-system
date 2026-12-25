@@ -50,3 +50,20 @@ def test_1009a_will_send_without_date_like_transfer(text, other):
                                   "אשלח לך 1200 חולצות"])
 def test_1009a_closed_frame_kept(text):
     assert _d(text).intent is not Intent.PROMISE
+
+
+@pytest.mark.parametrize(("text", "second"), [("אעביר 400 מחר ואת היתר ב-20 לחודש", "20.11"),
+                                              ("חצי ביום שני וחצי ביום חמישי", "12.11"),
+                                              ("300 מחר ו-900 ביום שישי", "13.11")])
+def test_qa46_split_variants(text, second):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and "rest_promised" in d.tags and second in d.owner_summary
+
+
+def test_qa46_bare_half_alone_untouched():
+    assert _d("חצי ביום שני").intent is Intent.UNKNOWN
+
+
+def test_qa46_refuses_with_adverb_after_verb():
+    d = _d("היא מסרבת בתוקף לשלם לכם")
+    assert d.intent is Intent.DISPUTE and d.stop is Stop.PAUSE

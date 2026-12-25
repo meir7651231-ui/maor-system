@@ -12595,12 +12595,24 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
 # צר: חיבור יחיד («ו…» / «and…» / פסיק) שאחריו סימן-תשלום שני (סכום / השאר / היתרה / חצי / ועוד · the rest / half /
 # the remaining / another) **ומועד משלו מאוחר מהראשון**. אחרת — לא נוגעים.
 _SECOND_PART_827_RX = re.compile(
-    r"(?i)(?:,\s*|\s+)(?:ו-?|and\s+|then\s+|ואז\s+)(?=(?:\S+\s+){0,2}?(?:-?\d{2,6}|ה?שאר|ה?יתרה|חצי|עוד|את\s+ה?(?:שאר|יתרה)"
+    r"(?i)(?:,\s*|\s+)(?:ו-?|and\s+|then\s+|ואז\s+)(?=(?:\S+\s+){0,2}?(?:-?\d{2,6}|ה?שאר|ה?יתרה|ה?יתר|חצי|עוד|את\s+ה?(?:שאר|יתרה|יתר)"
     r"|the\s+(?:rest|remaining|remainder|balance|other\s+half)|half|another|the\s+other)(?![\w]))")
 REST_PROMISED_827_TAG = "rest_promised"
 
 
+_BARE_SPLIT_827_RX = re.compile(r"^\W*(?:חצי|\d{2,6}(?:\s*(?:₪|שח|ש\"ח|שקל\w*))?)\s+(?:עד\s+)?(?:מחר|היו[םמ]|ביו[םמ]|ב-?\d)")
+
+
 def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is Intent.UNKNOWN and d.stop is Stop.NONE and not d.secondary and "?" not in (text or "") \
+            and ctx.state != State.OPTED_OUT and _BARE_SPLIT_827_RX.match(text or "") \
+            and len(list(_SECOND_PART_827_RX.finditer(text or ""))) == 1:
+        # QA46 T2: חלוקה חשופה בלי פועל («חצי ביום שני וחצי ביום חמישי») ⇒ נקראת כמו «אשלם חצי …»
+        canon = "אשלם " + " ".join((text or "").split())
+        d2 = respond(canon, ctx)
+        if d2.intent is Intent.PROMISE and d2.promise_date is not None and REST_PROMISED_827_TAG in d2.tags:
+            return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+        return d
     if d.intent is not Intent.PROMISE or d.promise_date is None or REST_PROMISED_827_TAG in d.tags \
             or CRISIS_TAG in d.tags or "?" in (text or ""):
         return d
@@ -12948,7 +12960,8 @@ _THIRD_REFUSAL_1008_RX = re.compile(
     r"|\s*(?:is|are|['’]s|['’]re)\s+" + _ADV_EN_1010 + r"refusing)\s+to\s+pay" + _OBJ_998 + _TAIL_EN_1010
     + _WHY_EN_1010 + r")"
     r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+" + _ADV_HE_1010
-    + r"(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010 + _WHY_HE_1010 + r")"
+    + r"(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+(?:(?:בתוק[ףפ]|לגמרי|בכלל|פשוט|ממש|בהחלט)\s+)?לשל[םמ]"   # QA46 R4
+    + _HE_OBJ_998 + _TAIL_HE_1010 + _WHY_HE_1010 + r")"
     r")[\s.!]*$")
 THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
 
