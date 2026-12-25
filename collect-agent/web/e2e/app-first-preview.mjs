@@ -6,7 +6,8 @@
 //  (3) אחרי אישור רשימת הפתוחות (התור מתמלא) ⇒ הכרטיס מציג את הנוסח האמיתי של התזכורת הראשונה בתור — זהה
 //      ל-GET /reminders/{rid}/preview — עם שם הלקוח והנמען; «לתצוגה ואישור» פותח את מסך האישור הקיים.
 //      לאורך כל הדרך: אפס יציאות ב-outbox.
-//  (4) אחרי שהתזכורת הראשונה אושרה ויצאה ⇒ הכרטיס נעלם (הוא רק ל«פעם הראשונה»).
+//  (4) אחרי שהתזכורת הראשונה אושרה ויצאה ⇒ מה שיצא ב-outbox זהה תו-בתו לדוגמה שהוצגה (ערוץ, נמען, גוף — 25.12),
+//      והכרטיס נעלם (הוא רק ל«פעם הראשונה»).
 //  390 בהיר + דסקטופ (ל-/app אין מצב כהה — Grok 21.12): בלי גלישה/חיתוך, ≥44px, AA, 0 שגיאות.
 //  גבי עיצוב 23.12: אותם ארבעה שלבים גם ב-/ui (#fp) — 390 כהה + דסקטופ בהיר; «לתצוגה ואישור» טוען את התזכורת
 //  בלוח התצוגה של /ui (#detail), בלי לאשר.
@@ -150,6 +151,10 @@ try {
       await api(`/reminders/${pv.reminder_id}/approve`, { method: 'POST', body: JSON.stringify({ seen_hash: pv.body_hash, confirm_open: true, confirm_amount: true }) });
       const d = await api('/dispatch', { method: 'POST' });
       ok(d.sent.length > 0 && await sent() > 0, `${tag}: לא יצא אחרי אישור ` + JSON.stringify(d));
+      // גבי עיצוב 25.12 (Grok · R6 «בדיוק מה שיישלח»): מה שיצא בפועל = מה שהכרטיס הראה — אותו ערוץ, אותו נמען, אותו גוף
+      { const ob = (await api('/outbox')).messages;
+        const out1 = ob.find(m => m.channel === sms.channel && m.to === sms.to);
+        ok(out1 && out1.body === sms.body, `${tag}: מה שיצא ≠ מה שהוצג\nהוצג: «${sms.body}»\nיצא: «${out1?.body}»`); }
       await home();
       ok(await card.count() === 0, `${tag}: הכרטיס נשאר אחרי שיצאה תזכורת`);
       await uHome();
