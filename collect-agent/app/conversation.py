@@ -995,6 +995,7 @@ _HOLDER_UNWELL = (r"(?<![\w])(?:הוא|היא)\s+(?:כרגע\s+|עכשיו\s+|ע
                   r"|in\s+distress)\b")
 _SENSITIVE_ILL = (_HE_BEREAVE + r"|חולה|מחלה|מאושפז|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|נפטר" + _NOT_RID + r"|לעולמ|לוויה|בבית ה?חולימ|בבי\"?ח|בטיפול נמרצ"
                   r"|\bpassed away\b|\bfuneral\b|\bmourning\b|\bhospital|\bsurgery\b|\bicu\b"
+                  r"|\b(?:intensive|critical)\s+care\b"   # מנהל 1007 (QA45 q45-S3): «in intensive care» = «in the ICU»
                   # מנהל 299 (qa18 q18-19 🔴): «my dad passed last week» ⇒ היה cant_pay רגיל (לא דחוף). «passed» בלי away
                   r"|" + _EN_BEREAVE)
 # ר-6: חדלות פירעון (תגית insolvency)
@@ -1912,7 +1913,8 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"\b(?:have|got)\s+nothing\s+(?:left\s+)?(?:to\s+pay\s+(?:it\s+|you\s+)?with|to\s+pay\s+(?:it\s+|you\s+)?from)\b",
         r"\b(?:don'?t|do\s+not)\s+have\s+(?:anything|any\s+money|the\s+money|enough(?:\s+money)?)\s+(?:right\s+now\s+|now\s+)?(?:to\s+pay|for\s+(?:this|it|the\s+bill))\b",
         r"\bpassed\s+away\b", r"\bfuneral\b", r"\bin\s+mourning\b",
-        r"\b(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|after\s+(?:a\s+|my\s+)?surgery|in\s+the\s+icu)\b"),
+        r"\b(?:in\s+(?:the\s+)?hospital|hospitali[sz]ed|after\s+(?:a\s+|my\s+)?surgery|in\s+the\s+icu"
+        r"|in\s+(?:the\s+)?(?:intensive|critical)\s+care(?:\s+unit)?|in\s+icu)\b"),   # מנהל 1007 (QA45 q45-S3)
     Intent.PLAN_REQUEST: _rx(
         _ws("תשלומים", "בתשלומים", "פריס", "לפרוס", "לפרס", "פרוס"),
         r"(?:לחלק|לפצל) (?:את (?:ה)?(?:סכום|תשלום|חוב|חשבון))?", _w("הסדר", "הסדר תשלומים"),
@@ -9528,6 +9530,12 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     # ההודעה ⇒ לא טענת תשלום (כמו «שילמתי? לא זוכרת»). «…, לא זוכרת מתי», «…? בטח שהעברתי», משפט נוסף לפני ⇒ לא נוגעים.
     if Intent.PAID_CLAIM in found and _UNSURE_AFTER_QUESTION_1006_RX.match(t):
         found.discard(Intent.PAID_CLAIM)
+    # מנהל 1007 (QA45 q45-U2 / U5 · משפט 25.12 §15): «נדמה לי ששילמתי, אבל אני לא זוכרת» / «ייתכן שבעלי כבר שילם, לא
+    # בטוחה» ⇒ היה PAID_CLAIM («טוען/ת ששילם/ה»). משפט יחיד ש**נפתח** בסייג (נדמה לי / נראה לי / ייתכן / יכול להיות /
+    # אולי · maybe / perhaps / I think / I guess) ו**נגמר** בספק סגור (לא זוכר/ת · לא בטוח/ה · לא יודע/ת · not sure ·
+    # don't remember) ⇒ לא טענת תשלום. סייג לבדו («נראה לי ששילמתי», «אולי שילמתי») — לא נוגעים (שארית 1006 א, להכרעה).
+    if Intent.PAID_CLAIM in found and _HEDGED_UNSURE_1007_RX.match(t):
+        found.discard(Intent.PAID_CLAIM)
     # מנהל 249 (qa7 x7-42/45): «I haven't paid yet» / «not sure if I paid» ≠ טענת תשלום (אחרת: «תודה שעדכנתם» + השהיה)
     if Intent.PAID_CLAIM in found:
         t_en = re.sub(r"\b(?:have\s*n'?t|have\s+not|has\s*n'?t|has\s+not|had\s*n'?t|did\s*n'?t|did\s+not|not|never|"
@@ -10816,6 +10824,15 @@ _UNSURE_AFTER_QUESTION_1006_RX = re.compile(
     r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
     r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
     r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure|no\s+idea"
+    r")[\s.!…]*$")
+
+_HEDGED_UNSURE_1007_RX = re.compile(
+    r"(?i)^\W*(?:נדמה\s+ל(?:י|נו)|נראה\s+ל(?:י|נו)|י?יתכ[ןנ]|יכול\s+להיות|אולי"
+    r"|maybe|perhaps|possibly|i\s+(?:think|guess|believe))(?![\w])[^.!?\n]*?"
+    r"(?:[,;:—–-]\s*|\s+)(?:(?:אבל|but)\s+)?(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
+    r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
+    r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure"
     r")[\s.!…]*$")
 
 
@@ -12711,6 +12728,9 @@ _THIRD_NEGATED_REFUSAL_1005_RX = re.compile(
       + _HE_OBJ_998
     + r")(?P<sep>\s*[,.;:!—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.+)$", re.S)
 _REST_HE_THIRD_1005_RX = re.compile(r"^(?:היא\s+תשל[םמ]|הוא\s+ישל[םמ]|ה[םמ]\s+ישלמו)(?=\s|$)")
+# מנהל 1007 (QA45 q45-N3): «היא לא אמרה שהיא לא תשלם, היא תעביר מחר» ⇒ היה UNKNOWN — «תעביר / יעביר / יעבירו» בתחילת
+# השאר נקרא כ«אעביר» (כמו «תשלם» ⇒ «אשלם»).
+_REST_HE_THIRD_XFER_1007_RX = re.compile(r"^(?:היא\s+תעביר|הוא\s+יעביר|ה[םמ]\s+יעבירו)(?=\s|$)")
 THIRD_NEGATED_REFUSAL_TAG_1005 = "third_person_negated_refusal"
 
 
@@ -12728,7 +12748,7 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
     rest = _REST_LEAD_998_RX.sub("", m.group("rest").strip()).strip(" .!,;-")
     if not rest or _REST_COND_998_RX.match(rest):
         return d
-    canon = _REST_HE_THIRD_1005_RX.sub("אשלם", rest)
+    canon = _REST_HE_THIRD_XFER_1007_RX.sub("אעביר", _REST_HE_THIRD_1005_RX.sub("אשלם", rest))
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
             or d2.stop is Stop.PERMANENT:
