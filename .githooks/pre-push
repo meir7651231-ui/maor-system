@@ -10,6 +10,7 @@ REPO=$(git rev-parse --show-toplevel)
 GABI_SHAS=""      # מבקר 369 · GGGG: ה-commit שנדחף (לא עץ העבודה) הוא מה שנבדק · מבקר 370 · JJJJ: כל ref שנוגע — לא רק האחרון
 GABI_TOUCHED=""   # מבקר 368 · FFFF: האם הדחיפה נוגעת ב-collect-agent/ (גבי)
 GABI_TEAM_ONLY=""  # הכרעת Grok 15.12: הטווח נוגע רק ב-collect-agent/team/ (מסמכים) ⇒ בלי pytest
+GABI_TO_COLLECT="" # BACKLOG מנהל 812: הדחיפה הולכת ל-collect-agent ⇒ בודקים שה-CI האחרון שם לא אדום (אזהרה)
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # חסום push לענף מוגן ללא קובץ אישור מפורש
@@ -20,6 +21,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       exit 1
     fi
   fi
+  [[ "$remote_ref" == "refs/heads/collect-agent" ]] && GABI_TO_COLLECT=1
   # חסום force push — השרת קדימה
   if [[ "$remote_sha" != "0000000000000000000000000000000000000000" ]]; then
     if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
@@ -49,6 +51,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     echo "$CHANGED" | grep '^collect-agent/' | grep -vq '^collect-agent/team/' && { GABI_TOUCHED=1; case " $GABI_SHAS " in *" $local_sha "*) ;; *) GABI_SHAS="$GABI_SHAS $local_sha";; esac; }
   fi
 done
+
+# ═══ BACKLOG מנהל 812 · «מי שדוחף בודק שהריצה הקודמת ירוקה» — אוטומטי, אזהרה בלבד ═══
+# ה-CI של collect-agent היה אדום 33 שעות ו-34 דחיפות נכנסו מעליו. כאן: דחיפה ל-collect-agent ⇒ שאילתה אחת ל-GitHub
+# (`gh api`, עד 15 שנ׳) על הריצה האחרונה; אדומה ⇒ אזהרה עם הקישור. **לא חוסם:** הדחיפה שמתקנת CI אדום חייבת לעבור.
+# אין gh / אין רשת / תשובה לא צפויה ⇒ שקט (לא מכשילים דחיפה בגלל בדיקה מייעצת). כיבוי: GABI_SKIP_CI_CHECK=1.
+if [[ -n "$GABI_TO_COLLECT" && -z "${GABI_SKIP_CI_CHECK:-}" ]] && command -v gh >/dev/null 2>&1; then
+  GABI_CI_REPO="${GABI_CI_REPO:-$(git remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#^.*[/:]([^/:]+/[^/]+)$#\1#')}"
+  GABI_CI=$(timeout 15 gh api "repos/${GABI_CI_REPO}/actions/runs?branch=collect-agent&per_page=1" \
+    --jq '.workflow_runs[0] | [.status, (.conclusion // ""), .head_sha[0:9], .html_url] | @tsv' 2>/dev/null || true)
+  IFS=$'\t' read -r GABI_CI_ST GABI_CI_CONC GABI_CI_SHA GABI_CI_URL <<<"$GABI_CI"
+  case "${GABI_CI_CONC:-}" in
+    failure|timed_out|startup_failure)
+      echo "⚠️ ה-CI האחרון על collect-agent אדום (${GABI_CI_CONC}, ${GABI_CI_SHA:-?}): ${GABI_CI_URL:-}" >&2
+      echo "   כלל מנהל 812: לא דוחפים מעל CI אדום — אלא אם הדחיפה הזאת מתקנת אותו. (אזהרה בלבד, לא חוסם)" >&2 ;;
+  esac
+fi
 
 # ═══ שער גבי (collect-agent/) — ruff + pytest לפני היציאה מהדלת (מבקר 368 · FFFF) ═══
 # הענף collect-agent לא מוגן וה-CI רץ אחרי הדחיפה ⇒ 13c293ad נדחף עם E501 ונשאר אדום. כאן זה נחסם מקומית.
