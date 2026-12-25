@@ -374,6 +374,8 @@
 - 🧱 פרטי החברה המפעילה + עו״ד (מאיר).
 
 ## גבי מנוע
+- [ ] LLLLLLLLLLLLLLLLLLLLLL (מבקר 823, 🟠): סירוב בגוף שלישי ⇒ UNKNOWN בלי השהיה — «She refuses to pay» / «he refuses to pay» / «my husband refuses to pay» / «she will never pay» / «היא מסרבת לשלם» / «בעלי מסרב לשלם» / «היא לא תשלם» / «אשתי לא סירבה, אבל היא לא תשלם». «she won't pay» / «he says he won't pay» ⇒ DISPUTE (תקין). קיים לפני 1005. `tests/test_critic_round823_third_person_refusal_unknown.py` (4 xfail + 2 בקרות).
+- [ ] 🟠 **QA45 (גבי בדיקות 25.12, סט #45 מול `52ac8783`)** — (822) «נדמה לי ששילמתי, אבל אני לא זוכרת» / «ייתכן שבעלי כבר שילם, לא בטוחה» ⇒ טענת תשלום; «היא לא אמרה שהיא לא תשלם, היא תעביר מחר» ⇒ UNKNOWN; «my husband is in intensive care, I'll pay next week» ⇒ הבטחה בלי `sensitive`. זרימות q45-U2 / U5 / N3 / S3.
 - [ ] 🟡 **שארית 1007** — (א) «I work in intensive care, I'll pay Friday» ⇒ רגיש (התרעת שווא, כמו «I work in the hospital»); (ב) «היא תעביר מחר» לבדו ⇒ UNKNOWN; (ג) ספק עם סייג ⇒ UNKNOWN בלי כרטיס «שאל/ה אם שילם/ה» (שארית §15).
 - [x] ✅ 🟠 **QA45 — נסגר במנהל 1007 (25.12): סט #45 15/15** (`tests/test_mgr1007_qa45_doubt_xfer_icu.py`). המקור: (גבי בדיקות 25.12, סט #45 מול `52ac8783`) — (822) «נדמה לי ששילמתי, אבל אני לא זוכרת» / «ייתכן שבעלי כבר שילם, לא בטוחה» ⇒ טענת תשלום; «היא לא אמרה שהיא לא תשלם, היא תעביר מחר» ⇒ UNKNOWN; «my husband is in intensive care, I'll pay next week» ⇒ הבטחה בלי `sensitive`. זרימות q45-U2 / U5 / N3 / S3.
 - [ ] 🟡 שארית 1006: (א) «אולי שילמתי» / «maybe I sent you the money» ⇒ PAID_CLAIM + השהיה — הכרעת משפט / מוצר. (ב) «העברתי לך את הכסף? לא זוכרת. תבדוק» ⇒ PAID_CLAIM. (ג) ספק על תשלום ⇒ UNKNOWN ממשיך תזכורות — אולי «נבדוק ונחזור». (ד) «אשלח לך מחר 1200» ⇒ UNKNOWN (צריך PROMISE). (ה) תחזוקה: ארכוב `STATUS.md` (4.6MB).
