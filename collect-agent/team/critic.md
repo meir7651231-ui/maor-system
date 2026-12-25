@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 817 · 19.12.2026 (לולאה)
+- ship816 אומת (a4a4ed4c, ancestor, 21✓ DONE). נסגר 816 (a918a26a, מנהל 998). פתוח 815 (3).
+- תקיפת a918a26a: «I refuse to pay» / «I will never pay» / «לא אשלם בכלל» ⇒ DISPUTE; «I never said I won't pay, but I won't pay for bad work» / «I would never refuse to pay, but this bill is wrong» ⇒ DISPUTE; «I'd never refuse to pay — I already paid» ⇒ PAID_CLAIM; «I never said I won't pay. I'll pay tomorrow» / «לא אמרתי שלא אשלם, תן לי עד יום שישי» ⇒ PROMISE — עמד.
+- **FFFFFFFFFFFFFFFFFFFFFF 🟠** — «I never agreed to pay this» / «I never said I owe you anything» / «לא הסכמתי לשלם על זה» ⇒ UNKNOWN (אומת: קיים לפני 998).
+- נבדק ולא נרשם (שארית 998, לסבב הבא): «I never said I won't pay, give me until Friday» ⇒ UNKNOWN בלי השהיה, המועד אבד (בעברית ⇒ PROMISE); «I'd never refuse to pay, just give me a week» ⇒ UNKNOWN; «I'm not refusing, I just won't pay this month» ⇒ DISPUTE.
+
 # סבב 816 · 19.12.2026 (לולאה)
 - ship815 אומת אחרי REBASE_CONFLICT (815b ⇒ 5de5f9cc, ancestor, 21✓ DONE). נסגר 814 (530bbd47, מנהל 996); 815 חלקי (288baad8, מנהל 997 — «and/ו» נסגר) — פתוח 3.
 - תקיפת 530bbd47: «I will never pay» / «no way I'm paying» ⇒ DISPUTE en_never_refusal; «I'll never forget your help» / «no way! thank you» ⇒ UNKNOWN; «never mind, I paid» / «no way, I already paid» / «you will never believe it, I paid yesterday» ⇒ PAID_CLAIM; «I never pay late, I'll pay Friday» / «I'll never pay late again, sending now» ⇒ PROMISE — עמד.
@@ -7244,6 +7250,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 814 · 19.12.2026 (לולאה):** CCCCCCCCCCCCCCCCCCCCCC 🟠 — «I will never pay» ⇒ UNKNOWN; 812 עמד.
 - **סבב 815 · 19.12.2026 (לולאה):** DDDDDDDDDDDDDDDDDDDDDD 🟠 — «my husband is in the hospital, I'll pay Friday» ⇒ ההבטחה אבדה; 813 עמד.
 - **סבב 816 · 19.12.2026 (לולאה):** EEEEEEEEEEEEEEEEEEEEEE 🟠 — «I'd never refuse to pay» ⇒ DISPUTE; 814 עמד.
+- **סבב 817 · 19.12.2026 (לולאה):** FFFFFFFFFFFFFFFFFFFFFF 🟠 — «I never agreed to pay this» ⇒ UNKNOWN; 816 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
