@@ -180,7 +180,8 @@ export function FamiliesView() {
     }
     return out;
   }, [q, db.families, suggestOn]);
-  if (selected) return <FamilyDetail family={selected} />;
+  // 🔑 key לפי משפחה (24.12.2026) — גם טיוטות בפאנלים הפנימיים (מסמך, ניקוד) לא עוברות למשפחה הבאה
+  if (selected) return <FamilyDetail key={selected.id} family={selected} />;
 
   const famView = db.ui.famView;
   const toggleView = () =>

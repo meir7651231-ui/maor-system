@@ -12,6 +12,7 @@ import {
   AYIN_STAGES,
   ayinActionVisible,
   ayinAdvanceLabel,
+  ayinNameHistory,
   boqLineAmount,
   boqTotal,
   eyesTotal,
@@ -81,6 +82,8 @@ export function AyinCard(props: { supporter: Supporter }) {
   const [tplName, setTplName] = useState('');
   const [tplSaving, setTplSaving] = useState(false);
   const [kitIn, setKitIn] = useState('');
+  const [allHist, setAllHist] = useState(false);
+  const [allLog, setAllLog] = useState(false);
 
   const feat = featLabel(cfg);
   const item = itemLabel(cfg);
@@ -89,6 +92,7 @@ export function AyinCard(props: { supporter: Supporter }) {
   // בקשת-בעלים 30.8: השמות נשארים על המסך גם בשלב 'מסירה' (answer) — יורדים
   // מהמסך רק כשהתיק 'הושלם' (done), שאז הם בהיסטוריה. קודם נעלמו כבר במסירה.
   const showNames = a.stage !== 'done';
+  const history = ayinNameHistory(a);
   // גידור-דגלים (FLAGMAX): חזרה-לשלב / יומן-תשובות / "מתי לדבר שוב" / מחזור-חדש —
   // חסר-דגל = פעיל (עטיפה = אפס-שינוי-ברירת-מחדל); false מסתיר.
   const revertOn = featureOn(cfg, 'supporters.ayin.revert');
@@ -163,6 +167,29 @@ export function AyinCard(props: { supporter: Supporter }) {
     setNote('');
     setEditIdx(null);
   }
+
+  // שורת-ההוספה — משותפת לרשימה הפתוחה ולתיק שהושלם (24.12.2026: אחרי "הושלם" לא היה איפה להוסיף עוד שם)
+  const addNameRow = (
+    <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
+      <input
+        value={nameIn}
+        onChange={(e) => setNameIn(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && submitName()}
+        placeholder={item}
+        style={{ flex: '1 1 140px', minWidth: 120 }}
+      />
+      <input
+        value={eyesIn}
+        onChange={(e) => setEyesIn(e.target.value.replace(/\D/g, ''))}
+        placeholder={unit}
+        dir="ltr"
+        style={{ width: 70 }}
+      />
+      <Btn sm kind="primary" onClick={submitName}>
+        + הוספה
+      </Btn>
+    </div>
+  );
 
   return (
     <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -277,25 +304,7 @@ export function AyinCard(props: { supporter: Supporter }) {
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
             {item} ({a.names.length})
           </div>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-            <input
-              value={nameIn}
-              onChange={(e) => setNameIn(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submitName()}
-              placeholder={item}
-              style={{ flex: '1 1 140px', minWidth: 120 }}
-            />
-            <input
-              value={eyesIn}
-              onChange={(e) => setEyesIn(e.target.value.replace(/\D/g, ''))}
-              placeholder={unit}
-              dir="ltr"
-              style={{ width: 70 }}
-            />
-            <Btn sm kind="primary" onClick={submitName}>
-              + הוספה
-            </Btn>
-          </div>
+          {addNameRow}
           {a.names.length === 0 ? (
             <Empty>עדיין לא נוספו פריטים — הוסיפו את הראשון למעלה</Empty>
           ) : (
@@ -403,6 +412,15 @@ export function AyinCard(props: { supporter: Supporter }) {
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 🧿 תיק שהושלם (24.12.2026): עוד שם באותו יום — פותח סבב חדש, השמות הקודמים נשארים בהיסטוריה */}
+      {!showNames && (
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>עוד {item}</div>
+          {addNameRow}
+          <div style={{ fontSize: 12, color: 'var(--ink-faint)' }}>ההוספה פותחת סבב חדש. השמות שהושלמו נשארים בהיסטוריה למטה.</div>
         </div>
       )}
 
@@ -651,12 +669,39 @@ export function AyinCard(props: { supporter: Supporter }) {
       </div>
       )}
 
+      {/* 🧿 היסטוריית השמות (24.12.2026) — כל שם מסבב שנסגר, עם הכמות, ההערה והסימון שלו */}
+      {history.length > 0 && (
+        <div data-testid="ayin-name-history">
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+            היסטוריית שמות ({history.reduce((t, r) => t + r.names.length, 0)})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {(allHist ? history : history.slice(0, 10)).map((r, i) => (
+              <div key={i} style={{ fontSize: 12.5, color: 'var(--ink-soft)' }}>
+                <div style={{ fontWeight: 700 }}>{r.date ? hebDateFull(r.date) + ' · ' + fmtDate(r.date) : 'בלי תאריך'}</div>
+                {r.names.map((n, j) => (
+                  <div key={j} style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '2px 0' }}>
+                    <span style={{ fontWeight: 600 }}>{n.name}</span>
+                    {n.note ? <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{n.note}</span> : <span style={{ flex: 1 }} />}
+                    <span style={{ fontWeight: 700 }}>{n.eyes === '' ? '—' : n.eyes}</span>
+                    <span title={n.done ? 'בוצע' : 'לא סומן כבוצע'} style={{ color: n.done ? '#12803c' : 'var(--ink-faint)' }}>{n.done ? '✓' : '·'}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+          {history.length > 10 && !allHist && (
+            <Btn sm onClick={() => setAllHist(true)}>הצגת כל ההיסטוריה ({history.length} סבבים)</Btn>
+          )}
+        </div>
+      )}
+
       {/* היסטוריית מונה */}
       {a.log.length > 0 && (
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>היסטוריית {unit}</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12.5, color: 'var(--ink-soft)' }}>
-            {a.log.slice(0, 30).map((l, i) => (
+            {(allLog ? a.log : a.log.slice(0, 30)).map((l, i) => (
               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span>
                   {hebDateFull(l.date)} · {fmtDate(l.date)}
@@ -666,6 +711,7 @@ export function AyinCard(props: { supporter: Supporter }) {
               </div>
             ))}
           </div>
+          {a.log.length > 30 && !allLog && <Btn sm onClick={() => setAllLog(true)}>הצגת כל הרישומים ({a.log.length})</Btn>}
         </div>
       )}
 

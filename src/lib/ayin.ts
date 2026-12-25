@@ -7,10 +7,11 @@
  * (nav.ayin / entity.ayinItem / entity.ayinUnit + תוויות השלבים ayin.stage.*).
  * מפתחות השלבים הפנימיים (new/lead/eyes/answer/done) קבועים — רק התצוגה משתנה.
  */
-import { emptyAyin, type AyinCase, type AyinName, type AyinStage, type Supporter } from '../types/domain';
+import { emptyAyin, type AyinCase, type AyinLog, type AyinName, type AyinRound, type AyinStage, type Supporter } from '../types/domain';
 import type { OrgConfig } from '../types/config';
 import type { Cell } from './csvx';
 import { termOf } from './config';
+import { dedupeIds } from './dupIds';
 import { normSearch } from './validate';
 import { isoToday } from './date-util';
 
@@ -281,6 +282,89 @@ export function planAddName(
   return { ok: true, names };
 }
 
+/* ── 🧿 היסטוריית-השמות (24.12.2026, בקשות מירי) ── */
+
+/** הסבבים שנסגרו + השמות הנוכחיים (השמות של הסבב הפתוח קודמים כשיש) — לא מאבד שם. */
+function archiveNames(a: AyinCase, today: string): AyinRound[] | undefined {
+  const names = (a.names ?? []).filter((n) => (n.name || '').trim());
+  if (!names.length) return a.past;
+  return [{ date: a.lastTouch || today, names }, ...(a.past ?? [])];
+}
+
+/**
+ * פתיחת סבב חדש — טהור. השמות הנוכחיים (עם הכמות, ההערה והסימון) עוברים ל-past במקום להימחק;
+ * סבב חדש = תשלום חדש ומפתחות-אירועים נקיים (אחרת revert בסבב 2 מוחק אירועי-לוח של סבב 1).
+ */
+export function newRoundPatch(a: AyinCase, today: string): Partial<AyinCase> {
+  const past = archiveNames(a, today);
+  return { stage: 'new', names: [], answerPushed: false, paid: false, boardEventIds: {}, ...(past ? { past } : {}) };
+}
+
+/** ההיסטוריה לתצוגה: סבבים שנסגרו, ובתיק שהושלם — גם השמות שלו (הם כבר לא ברשימה הפתוחה). */
+export function ayinNameHistory(a: AyinCase): AyinRound[] {
+  const past = a.past ?? [];
+  if (stageOf(a) !== 'done') return past;
+  const names = (a.names ?? []).filter((n) => (n.name || '').trim());
+  return names.length ? [{ date: a.lastTouch, names }, ...past] : past;
+}
+
+/**
+ * רישום כמות ששונתה בשורת-השם בהיסטוריית הכמות — טהור. עד היום רק כמות שהוקלדה **ברגע ההוספה**
+ * נרשמה. רישום אחד לשם ליום: הקלדה ספרה-ספרה ("1" ⇒ "12") ותיקון באותו יום מעדכנים אותו; ריקון
+ * השדה מסיר אותו; כמות זהה לרישום הקודם של אותו שם לא נרשמת שוב. שם אחר לעולם לא נוגעים בו.
+ */
+export function upsertEyesLog(log: AyinLog[], name: string, eyes: number | '', today: string): AyinLog[] {
+  const mine = (l: AyinLog) => (l.name ?? '') === name;
+  const i = log.findIndex((l) => l.date === today && mine(l));
+  const rest = i < 0 ? log : log.filter((_, j) => j !== i);
+  if (eyes === '') return rest;
+  if (rest.find(mine)?.eyes === eyes) return rest;
+  const entry: AyinLog = { date: today, eyes, name };
+  if (i < 0) return [entry, ...log];
+  return log.map((l, j) => (j === i ? entry : l));
+}
+
+/** מיזוג תיקי-טיפול של שני כרטיסים — טהור; שום שם, רישום או תשובה לא נעלמים. השומר גובר בשדות הבודדים. */
+export function mergeAyinCases(keepRaw: AyinCase | undefined, dropRaw: AyinCase | undefined): AyinCase | undefined {
+  if (!keepRaw || !dropRaw) return keepRaw ?? dropRaw;
+  const keep = normAyin(keepRaw);
+  const drop = normAyin(dropRaw);
+  const keepOpen = keep.stage !== 'done';
+  const dropOpen = drop.stage !== 'done';
+  // תיק פתוח גובר על תיק שהושלם; השמות של זה שהושלם עוברים להיסטוריה
+  const [base, other] = !keepOpen && dropOpen && drop.names.length ? [drop, keep] : [keep, drop];
+  const extra: AyinName[] = [];
+  const toPast: AyinName[] = [];
+  for (const n of other.names) {
+    if (!(n.name || '').trim()) continue;
+    const same = base.names.find((x) => normName(x.name) === normName(n.name));
+    if (same) {
+      if (same.eyes === n.eyes && (same.note ?? '') === (n.note ?? '')) continue; // אותה שורה בשני הכרטיסים
+      toPast.push(n);
+    } else if (keepOpen === dropOpen) extra.push(n);
+    else toPast.push(n);
+  }
+  const byDate = <T extends { date: string }>(x: T[], y: T[]): T[] => [...x, ...y].sort((p, q) => (q.date || '').localeCompare(p.date || ''));
+  const past = byDate<AyinRound>([...(toPast.length ? [{ date: other.lastTouch, names: toPast }] : []), ...(base.past ?? [])], other.past ?? []);
+  const time = [...(base.time ?? []), ...(other.time ?? [])];
+  const mat = [...(base.mat ?? []), ...(other.mat ?? [])];
+  return {
+    ...base,
+    names: dedupeIds([...base.names, ...extra], 'an'),
+    log: byDate(base.log, other.log),
+    answers: byDate(base.answers, other.answers),
+    ...(base.time || other.time ? { time } : {}),
+    ...(base.mat || other.mat ? { mat } : {}),
+    ...(base.kit || other.kit ? { kit: base.kit ?? other.kit } : {}),
+    note: base.note || other.note,
+    answeredNote: base.answeredNote || other.answeredNote,
+    nextTalk: base.nextTalk || other.nextTalk,
+    nextTalkTime: base.nextTalk ? base.nextTalkTime : other.nextTalkTime,
+    lastTouch: base.lastTouch > other.lastTouch ? base.lastTouch : other.lastTouch,
+    ...(past.length ? { past } : {}),
+  };
+}
+
 /**
  * שורות הדוח היומי — כל מי שטופל היום (lastTouch או רשומת log מהיום).
  * כותרות עוברות דרך מילון המונחים כדי להישאר כלליות. שורה ראשונה = כותרות.
@@ -302,7 +386,8 @@ export function ayinDailyRows(cfg: OrgConfig, supporters: Supporter[], todayIso:
     // לוח-מעקב 3.9: בלי רישום-log מהיום העמודה ריקה. הלגאסי (:1619) נפל למונה-פר-תיק `sp.ayin.eyes`
     // (שדה שאין ב-React); הנפילה הקודמת ל-eyesTotal הציגה סכום-כל-הזמנים תחת כותרת "היום" — שגוי.
     const eyesToday = logToday.length ? logToday.reduce((t, l) => t + (+l.eyes || 0), 0) : '';
-    const namesLine = a.names
+    // סבב שנסגר היום (24.12.2026) — השמות שלו טופלו היום ונשארים בדוח גם אחרי שנפתח סבב חדש
+    const namesLine = [...a.names, ...(a.past ?? []).filter((r) => r.date === todayIso).flatMap((r) => r.names)]
       .map((n) => n.name + (n.eyes !== '' && n.eyes != null ? ' ·' + n.eyes : '') + (n.done ? ' ✓' : ''))
       .join(' · ');
     const noteLine = a.answers.map((x) => x.note).join(' | ') || a.note || '';
@@ -349,6 +434,21 @@ export function ayinAllRows(cfg: OrgConfig, supporters: Supporter[]): Cell[][] {
         n.done ? 'טופל ✓' : 'ממתין',
         stageLabel(cfg, a.stage),
       ]);
+    }
+    // 🧿 (24.12.2026): גם שמות מסבבים שנסגרו — "דוח מלא של כל השמות"
+    for (const r of a.past ?? []) {
+      for (const n of r.names) {
+        if (!(n.name || '').trim()) continue;
+        rows.push([
+          sp.name,
+          sp.phone || '',
+          n.name,
+          n.eyes !== '' && n.eyes != null ? n.eyes : '',
+          n.note || '',
+          n.done ? 'טופל ✓' : 'ממתין',
+          stageLabel(cfg, 'done') + (r.date ? ' · ' + fmtD(r.date) : ''),
+        ]);
+      }
     }
   }
   return rows;
