@@ -12593,6 +12593,7 @@ _NEGATED_REFUSAL_998_RX = re.compile(
     + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+saying(?:\s+that)?\s+" + _WONT_PAY_998 + _OBJ_998
     + r"|(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+refusing\s+to\s+pay" + _OBJ_998
     + r"|(?:i|we)\s+(?:don['’]?t|do\s+not)\s+refuse\s+to\s+pay" + _OBJ_998
+    + r"|(?:i|we)\s+(?:didn['’]?t|did\s+not)\s+refuse\s+to\s+pay" + _OBJ_998   # מנהל 1002 (מבקר 819 · HHHH…)
     + r"|(?:אני\s+)?לא\s+(?:אמרתי|אמרנו|אומר|אומרת|טענתי)\s+ש(?:אני\s+|אנחנו\s+)?(?:לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ])"
       r"|מסרב\s+לשל[םמ]|מסרבת\s+לשל[םמ]|מסרבי[םמ]\s+לשל[םמ])" + _HE_OBJ_998
     + r")(?P<sep>\s*$|\s*[,.;:!?—–-]+\s*|\s+(?=(?:but|אבל)\b))(?P<rest>.*)$", re.S)
