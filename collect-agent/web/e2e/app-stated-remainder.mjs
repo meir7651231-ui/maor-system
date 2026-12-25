@@ -1,6 +1,8 @@
 // גבי עיצוב 25.12 · שארית 905 (ג): היתרה שהלקוח/ה נקב/ה הייתה רק בסוגריים בסיכום. מול שרת DEMO=1 אמיתי, בלי יירוט:
 //  A «שילמתי, לא הכל — חסר 300» ⇒ צ׳יפ «🧾 לדבריו/ה נשארו 300 ₪» (הסכום מהשרת, `stated_remainder_text`);
 //  בקרה B «שילמתי 900» (חלקי רגיל) ⇒ בלי הצ׳יפ; בקרה C «שילמתי, חסר עוד 999999» (מעל החוב, 911) ⇒ בלי.
+//  (2) הכרעת Grok 25.12: «✓ שולם» בכרטיס A — אזהרה עם הסכום + תיבת «בדקתי» שבלעדיה הכפתור נעול; אחריה חימוש «לסגור את
+//      כל #… למרות היתרה» ⇒ סגירה אמיתית בשרת. בכרטיס B (חלקי רגיל) — הקופסה הרגילה, בלי תיבה.
 //  /app (390 בהיר) + /ui (390 בהיר+כהה): צ׳יפ + אותו סכום כמו בסיכום, AA, ≥44px, בלי גלישה, אפס יציאות, 0 שגיאות.
 //  הרצה: node e2e/app-stated-remainder.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
@@ -79,10 +81,39 @@ try {
           const box = await chip.boundingBox();
           ok(box.height < 30, `/app ${k.key}: הצ׳יפ נשבר לשתי שורות (${box.height})`);
         }
+        // (2) הכרעת Grok 25.12: «שולם» בכרטיס עם יתרה מוצהרת ⇒ אזהרה עם הסכום + אישור מפורש לפני שהכפתורים נפתחים
+        const box = card.getByTestId('paid-claim-actions');
+        if (await box.count()) {
+          const btn = box.getByTestId('claim-mark-paid').first();
+          ok((await box.getAttribute('data-remainder') === '1') === k.want, `/app ${k.key}: data-remainder`);
+          ok(await box.getByTestId('paid-claim-confirm').count() === (k.want ? 1 : 0), `/app ${k.key}: תיבת אישור`);
+          if (k.want) {
+            const head = await box.getByTestId('paid-claim-head').innerText();
+            ok(head.includes(`נשארו ${k.d.stated_remainder_text.replace(/ /g, '\u00a0')} לתשלום`) && /סוגר את כל החשבונית/.test(head), `/app ${k.key}: «${head}»`);
+            ok(await btn.isDisabled(), `/app ${k.key}: «שולם» פתוח בלי אישור`);
+          } else ok(await btn.isEnabled(), `/app ${k.key}: «שולם» נעול בכרטיס רגיל`);
+        }
         await card.scrollIntoViewIfNeeded();
         await check(p, `/app ${k.key}`);
         if (out && k.want) await card.screenshot({ path: `${out}/design-stated-remainder-${k.key}-app-390-light.png` });
       }
+      // (2) המשך: «בדקתי» ⇒ הכפתור נפתח ⇒ חימוש «לסגור את כל #… למרות היתרה» ⇒ לחיצה שנייה סוגרת באמת (שרת)
+      { const k = CASES[0], card = p.getByTestId(`draft-${k.r.draft_id}`), box = card.getByTestId('paid-claim-actions');
+        await box.getByTestId('paid-claim-confirm').locator('input').check();
+        const btn = box.getByTestId('claim-mark-paid').first();
+        ok(await btn.isEnabled(), '(2) הכפתור לא נפתח אחרי «בדקתי»');
+        await btn.click();
+        ok(/^לסגור את כל #\S+ למרות היתרה שנכתבה\?$/.test((await btn.innerText()).trim()), `(2) חימוש «${await btn.innerText()}»`);
+        await box.scrollIntoViewIfNeeded();
+        await check(p, '/app (2) חימוש');
+        if (out) await box.screenshot({ path: `${out}/design-stated-remainder-paid-armed-app-390-light.png` });
+        const open0 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
+        await p.waitForTimeout(450);
+        const mp = p.waitForResponse(x => /\/mark-paid$/.test(x.url()));
+        await btn.click();
+        ok((await mp).ok(), '(2) mark-paid נכשל');
+        const open1 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
+        ok(open1 === open0 - 1, `(2) החשבונית לא נסגרה (${open0}⇒${open1})`); }
     }
     await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
     for (const k of CASES) {
@@ -99,5 +130,5 @@ try {
   }
   ok(await outN() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ app-stated-remainder: שארית 905 (ג) — «שילמתי, לא הכל — חסר 300» ⇒ 🧾 «לדבריו/ה נשארו 300 ₪» (/app + /ui, שורה אחת); בקרות «שילמתי 900» / מעל החוב בלי; 390 בהיר + /ui כהה, AA, ≥44px, אפס יציאות, 0 שגיאות');
+  console.log('✓ app-stated-remainder: שארית 905 (ג) — «שילמתי, לא הכל — חסר 300» ⇒ 🧾 «לדבריו/ה נשארו 300 ₪» (/app + /ui, שורה אחת); «שולם» נעול עד «בדקתי», חימוש «את כל החשבונית למרות היתרה», סגירה אמיתית; בקרות «שילמתי 900» / מעל החוב בלי; 390 בהיר + /ui כהה, AA, ≥44px, אפס יציאות, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

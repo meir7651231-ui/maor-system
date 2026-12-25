@@ -36,3 +36,15 @@ export const armLabel = (number: string, foreign: boolean, over = false, repaid 
   foreign ? `לאשר: #${number} שולם במלואו (אחרי המרה)?`
     : over ? `לאשר: #${number} שולם — סכום החשבונית בלבד?`
       : repaid ? `לאשר: #${number} שולם — כולל התשלום החוזר?` : `לאשר: #${number} שולם?`;
+
+/** גבי עיצוב 25.12 (הכרעת Grok, תצפית 905 ג): הלקוח/ה נקב/ה כמה **נשאר** («שילמתי, לא הכל — חסר 300») ו«✓ שולם»
+ *  סגר בלחיצה את כל החשבונית. עכשיו: אזהרה עם הסכום שנכתב + אישור מפורש (תיבת «בדקתי») לפני שהכפתורים נפתחים,
+ *  וחימוש שאומר «את כל החשבונית למרות היתרה». השרת לא משתנה כאן (הועבר ל-backend לבדיקת תמיכה בצד שרת). */
+export const REMAINDER_TAG = 'stated_remainder';
+export const isStatedRemainder = (d: { tags?: readonly string[] | null }): boolean =>
+  Array.isArray(d.tags) && d.tags.includes(REMAINDER_TAG);
+const nb = (t: string) => t.trim().replace(/ /g, '\u00a0');
+export const remainderPaidHead = (amt?: string | null): string =>
+  `⚠️ הלקוח/ה כתב/ה שנשארו ${amt && amt.trim() ? nb(amt) : 'עוד'} לתשלום. «שולם» סוגר את כל החשבונית — סמנו רק אם בדקתם בבנק שנכנס הסכום המלא. נכנס רק חלק? עדכנו את היתרה במקור החשבוניות במקום לסגור.`;
+export const REMAINDER_CONFIRM = 'בדקתי: נכנס הסכום המלא של החשבונית, למרות מה שהלקוח/ה כתב/ה';
+export const remainderArmLabel = (number: string): string => `לסגור את כל #${number} למרות היתרה שנכתבה?`;
