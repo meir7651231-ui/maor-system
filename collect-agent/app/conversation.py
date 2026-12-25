@@ -12199,6 +12199,18 @@ _SOFT_TAIL_990_RX = re.compile(
     r"לא|בלי\s+נדר|בעזרת\s+ה['׳]?|בע[\"״]ה)(?![\w])")
 
 
+# מנהל 992 (מבקר 810 · YYYYYYYYYYYYYYYYYYYYY 🟠): אותו כלל גם (א) בלי «אבל» — «אין לי כסף, אשלם מחר» / «I'm broke. I'll pay
+# Friday»: מפריד משפטים **יחיד**, הרישא לבדה קושי נקי והסיפא לבדה הבטחה עם מועד; (ב) כשההבטחה חלקית אבל מדויקת — סכום
+# מפורש או «חצי / half» + מועד («אבל אשלם 200 מחר», «but I'll pay half on Friday»): המועד נרשם ונעקב, ולבעל העסק נאמר
+# שההתחייבות חלקית ושכדאי לסכם את היתרה. «חלק / קצת / משהו / part / some» (בלי סכום) ושאר הסייגים ⇒ נשאר קושי + פריסה.
+_SENT_SPLIT_992_RX = re.compile(r"\s*(?:[,;!\n]+|\.+(?=\s))\s*")
+# בלי «אבל», חלון זמן בקושי («אין לי כסף השבוע / עד החודש הבא, אשלם ביום שלישי») סותר את המועד ⇒ נשאר קושי (נעול ב-887).
+_WINDOW_HEAD_992_RX = re.compile(r"(?i)\b(?:this|next|until|till|til|week|month)\b"
+                                 r"|(?<![\w])(?:[בהל]?שבוע|[בהל]?חודש|עד)(?![\w])")
+_HALF_TAIL_992_RX = re.compile(r"(?i)\bhalf\b|(?<![\w])חצי(?![\w])")
+_SOFT_TAIL_992_RX = re.compile(_SOFT_TAIL_990_RX.pattern.replace("half|", "").replace("חצי|", ""))
+
+
 def _hardship_then_promise_990(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
@@ -12206,10 +12218,15 @@ def _hardship_then_promise_990(text: str, ctx: Context, llm: LLMClassifier | Non
             or set(d.tags) - {"en_free_text"} or set(d.secondary) - {Intent.UNKNOWN, Intent.PROMISE}:
         return d
     cuts = list(_BUT_SPLIT_990_RX.finditer(text or ""))
+    comma = not cuts
+    if comma:   # מנהל 992 (מבקר 810): בלי מילת ניגוד — מפריד משפטים יחיד (פסיק / נקודה / נקודה-פסיק / שורה)
+        body = (text or "").strip().rstrip(".!,; \n")
+        cuts = list(_SENT_SPLIT_992_RX.finditer(body))
+        text = body if len(cuts) == 1 else text
     if len(cuts) != 1:
         return d
     head, tail = text[: cuts[0].start()].strip(), text[cuts[0].end():].strip()
-    if not head or not tail or _SOFT_TAIL_990_RX.search(tail):
+    if not head or not tail or _SOFT_TAIL_992_RX.search(tail) or (comma and _WINDOW_HEAD_992_RX.search(head)):
         return d
 
     def _alone(part: str) -> Decision:
@@ -12217,15 +12234,21 @@ def _hardship_then_promise_990(text: str, ctx: Context, llm: LLMClassifier | Non
 
     dt = _alone(tail)
     if dt.intent is not Intent.PROMISE or dt.promise_date is None or dt.requested_date is not None \
-            or dt.promised_agorot is not None or dt.secondary or set(dt.tags) - {"en_free_text"}:
+            or dt.secondary or set(dt.tags) - {"en_free_text", "partial_promise"}:
         return d
-    if _alone(head).intent is not Intent.CANT_PAY:
+    dh = _alone(head)
+    if dh.intent is not Intent.CANT_PAY or dh.secondary or set(dh.tags) - {"en_free_text"}:
         return d
     summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
+    partial = dt.promised_agorot is not None or bool(_HALF_TAIL_992_RX.search(tail))   # מנהל 992: הבטחה חלקית עם מועד
+    note = ("💬 באותה הודעה סיפר/ה גם על קושי כלכלי, וההתחייבות היא לחלק מהסכום בלבד — לא הצעתי פריסה. "
+            "כדאי לסכם איתו/ה מה קורה עם היתרה (למשל פריסה)."
+            if partial else
+            "💬 באותה הודעה סיפר/ה גם על קושי כלכלי — לא הצעתי פריסה, כי התחייב/ה לשלם במועד. "
+            "אם התשלום לא יגיע עד אז, כדאי להציע פריסה.")
     return replace(
         dt, tags=tuple(dict.fromkeys(dt.tags + (HARDSHIP_THEN_PROMISE_TAG_990,))),
-        owner_summary=(f"{summary} 💬 באותה הודעה סיפר/ה גם על קושי כלכלי — לא הצעתי פריסה, כי התחייב/ה לשלם במועד. "
-                       f"אם התשלום לא יגיע עד אז, כדאי להציע פריסה."))
+        owner_summary=f"{summary} {note}")
 
 
 # מנהל 986 (מבקר 805 · TTTTTTTTTTTTTTTTTTTTT 🔴 · רגרסיה מ-984): מי שמכחיש/ה שהוא/היא החייב/ת בשמו/ה **ומשלם/ת בעצמו/ה** —

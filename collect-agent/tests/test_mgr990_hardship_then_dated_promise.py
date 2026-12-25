@@ -36,7 +36,7 @@ def test_hardship_then_dated_promise_is_recorded(text, when):
     "אין לי כסף החודש",                              # קושי לבדו
     "I'm broke",
     "אין לי כסף אבל אשלם חלק מחר",                    # חלקי
-    "I'm broke but I'll pay 200 on Friday",
+    "I'm broke but I'll pay some on Friday",       # סכום מפורש + מועד עבר ל-test_mgr992 (מבקר 810)
     "I'm broke but I'll try to pay Friday",          # מסויג
     "אין לי כסף אבל אולי אשלם מחר",
     "I'm broke but I'll pay Friday if I get paid",   # מותנה
