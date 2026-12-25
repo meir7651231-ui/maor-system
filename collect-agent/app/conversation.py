@@ -10771,6 +10771,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
+        d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
         return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12553,6 +12554,50 @@ def _en_time_request_999(text: str, ctx: Context, llm: LLMClassifier | None,
             or d.intent is Intent.PROMISE and d2.promise_date is None:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_TIME_REQUEST_TAG_999,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1000 (מבקר 817 · FFFFFFFFFFFFFFFFFFFFFF · ⚖️ משפט 25.12 §14 🔴): הכחשת עצם ההתחייבות או הסכום — «I never agreed to
+# pay this», «I never said I owe you anything», «לא הסכמתי לשלם על זה», «לא הסכמתי לסכום הזה», «לא אמרתי שאני חייבת
+# לכם» — נקראה UNKNOWN + Stop.NONE: התזכורות המשיכו מול מי שחולק/ת על קיום החוב. הפסיקה: מחלוקת — השהיה מיידית +
+# כרטיס, מענה ניטרלי בלי סכום ובלי קישור. עכשיו: כש**כל ההודעה** היא אחת ממסגרות ההכחשה הסגורות שלמטה (גוף ראשון,
+# בלי «?») ⇒ אותה החלטה כמו «I never ordered this» / «לא הזמנתי את זה», תג `denied_agreement`, וההודעה המקורית בכרטיס.
+# הגבול של §14: הכחשת **מועד** או אופן בלבד («I never agreed I'd pay next week», «לא הסכמתי לשלם ביום שישי», «…to pay
+# by Friday», «…in installments») ⇒ לא נתפס (המסגרת מעוגנת לסוף ההודעה, והמושא מרשימה סגורה).
+# הביטויים רצים על הטקסט הגולמי ⇒ אותיות סופיות כמחלקה ([םמ]) — שומר 280.
+_EN_DEBT_OBJ_1000 = (r"(?:(?:for\s+)?(?:this|that|it|any\s+of\s+(?:this|that|it)|anything|a\s+thing|a\s+penny|a\s+cent"
+                     r"|(?:this|that|the|your|such\s+an?)\s+(?:amount|sum|price|bill|invoice|charge|fee|debt|much))"
+                     r"|you(?:\s+(?:anything|a\s+thing|a\s+penny|a\s+cent|this|that|(?:this|that)\s+(?:amount|much)))?)")
+_DENIED_AGREEMENT_1000_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|sorry|but|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ]|אבל)\s*[,.!:-]*\s+)?(?:"
+    r"(?:i|we)\s+(?:(?:have\s+|['’]ve\s+)?never|didn['’]?t|did\s+not|have\s+not|haven['’]?t)\s+agree(?:d)?\s+"
+    r"(?:to\s+(?:pay|paying)(?:\s+" + _EN_DEBT_OBJ_1000 + r")?"
+    r"|(?:to|on|with)\s+(?:this|that|the|such\s+an?)\s+(?:amount|sum|charge|fee|debt|bill))"
+    r"|(?:i|we)\s+(?:(?:have\s+|['’]ve\s+)?never\s+said|didn['’]?t\s+say|did\s+not\s+say)(?:\s+that)?\s+(?:i|we)\s+owe(?:d)?"
+    r"(?:\s+(?:you|u))?(?:\s+(?:anything|a\s+thing|a\s+penny|a\s+cent|money|any\s+money|this|that))?"
+    r"|(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?(?:אני\s+|אנחנו\s+)?(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?לא\s+(?:הסכמתי|הסכמנו)\s+"
+    r"(?:לשל[םמ](?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+(?:על|את|עבור|בשביל)\s+(?:זה|כ[ךכ]|החוב|החשבונית|החשבו[ןנ]|הסכו[םמ]|החיוב)"
+    r"(?:\s+(?:הזה|הזאת|הזו))?)?"
+    r"|ל(?:סכו[םמ]|עסקה|חיוב|חוב|תשלו[םמ])(?:\s+(?:הזה|הזאת|הזו))?)"
+    r"|(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?לא\s+(?:אמרתי|אמרנו)\s+ש(?:אני\s+|אנחנו\s+)?(?:חייב|חייבת|חייבי[םמ])"
+    r"(?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+(?:משהו|כלו[םמ]|כס[ףפ]|שו[םמ]\s+דבר))?"
+    r")[\s.!]*$")
+DENIED_AGREEMENT_TAG_1000 = "denied_agreement"
+
+
+def _denied_agreement_1000(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+        return d
+    body = " ".join((text or "").split())
+    if _DENIED_AGREEMENT_1000_RX.match(body) is None:
+        return d
+    canon = "לא הזמנתי את זה" if _HEB_LETTER.search(body) else "I never ordered this"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.stop is Stop.NONE:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (DENIED_AGREEMENT_TAG_1000,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
