@@ -12370,6 +12370,33 @@ _GENERIC_SICK_815_RX = re.compile(
     r"|(?<![\w])(?:חולה|חולת|חולימ|חלה|חלתה|חלו|מצוננ\w*|שפעת|קורונה|עמ\s+חומ|חומ\s+גבוה)(?![\w])")
 
 
+# מנהל 1001 (⚖️ משפט 25.12 §13, חידוד 2 — «מחלה קשה… שם ההגנה מנצחת גם בלי המילה אשפוז»; במקרה ספק ⇒ הכיוון המגן):
+# המסלול של 815 רשם מועד גם ל-«אני חולה בדיאליזה אבל אשלם מחר», «אני חולה סופני, אשלם מחר», «אמא חולה סופנית ואשלם מחר»,
+# «בעלי חולה לב, אשלם ביום שישי», «הבן שלי חולה נפש, אשלם מחר», «אני חולה מאוד ולא יוצא מהמיטה, אשלם מחר» — תזכורת ביום
+# ש«הובטח» לאדם במחלה קשה / כרונית. ⇒ «חולה» נחשב **כללי** רק כשאחריו אין כלום או תוספת קלה מרשימה סגורה (קצת / כרגע /
+# השבוע / בבית / כבר כמה ימים / עם חום / שפעת / קורונה); כל המשך אחר («חולה לב», «חולה סופני», «חולה מאוד», «חולה ב…»),
+# מילת חומרה בכל מקום ברישא, או שלילה («לא חולה») ⇒ נשאר במסלול הרגיש כמו לפני 815.
+_SICK_WORD_HE_1001_RX = re.compile(r"(?<![\w])(?:חולה|חולת|חולימ|חולות)(?![\w])")
+_MILD_AFTER_SICK_1001_RX = re.compile(
+    r"(?:[\s,]*(?:קצת|כרגע|עכשיו|היומ|השבוע|בבית|שוב|כבר\s+(?:יומיימ|שבוע|שבועיימ|(?:כמה|מספר)\s+ימימ)"
+    r"|(?:ו)?עמ\s+חומ|ב?שפעת|ב?קורונה|ו?מצוננ\w*))*[\s.,!]*")
+_SEVERE_ILLNESS_1001_RX = re.compile(
+    r"(?i)\b(?:dialysis|terminal(?:ly)?|critical(?:ly)?|serious(?:ly)?|severe(?:ly)?|grave(?:ly)?|chronic(?:ally)?|bedridden"
+    r"|dying|heart|kidneys?|stroke|mental(?:ly)?|psychiatric|life[\s-]threatening|incurable|palliative|hospice"
+    r"|(?:very|really|so|extremely|too)\s+(?:sick|ill|unwell))\b"
+    r"|(?<![\w])[בהמלו]?(?:דיאליזה|סופני\w*|כרוני\w*|אנוש\w*|קריטי\w*|מונשמ\w*|מורדמ\w*|גוסס\w*|מרותק\w*|סיעודי\w*|הוספיס"
+    r"|פליאטיבי\w*|חשוכ\w*\s+מרפא|שבצ|התקפ\s+לב|אירוע\s+מוחי|מיטה|מיטתו|מיטתה|נפש|פסיכיאטרי\w*|כליות|מחלה\s+קשה"
+    r"|מצב\s+(?:קשה|קריטי|אנוש))(?![\w])"
+    r"|(?<![\w])לא\s+(?:ממש\s+|באמת\s+)?חול|\b(?:not|isn['’]?t|aren['’]?t|wasn['’]?t)\s+(?:really\s+)?(?:sick|ill|unwell)\b")
+
+
+def _not_general_sick_1001(nh: str) -> bool:
+    """הרישא (מנורמלת) מתארת מחלה קשה / כרונית / שלילה — לא «חולה» כללי של §13 חידוד 3."""
+    if _SEVERE_ILLNESS_1001_RX.search(nh):
+        return True
+    return any(not _MILD_AFTER_SICK_1001_RX.fullmatch(nh[m.end():]) for m in _SICK_WORD_HE_1001_RX.finditer(nh))
+
+
 def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
                            drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
@@ -12405,6 +12432,8 @@ def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
             d, owner_summary=_note_before_quote_848(d.owner_summary or "", note))
     if not _GENERIC_SICK_815_RX.search(nh) or _s(_SENSITIVE_ILL, _GENERIC_SICK_815_RX.sub(" ", nh)):
         return d   # רגיש אחר ברישא (פטירה / אבל / סרטן / ניתוח…) ⇒ נשאר כמו שהיה
+    if _not_general_sick_1001(nh):
+        return d   # מנהל 1001 (§13 חידוד 2): מחלה קשה / כרונית / «חולה <משהו>» / שלילה ⇒ ההגנה מנצחת, המועד לא נרשם
     summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
     note = "💬 ציין/ה מחלה — ההתחייבות לשלם במועד נרשמה (משפט 25.12 §13(ג)). מומלץ לפנות ברגישות."
     return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (ILLNESS_THEN_PROMISE_TAG_815,))),
