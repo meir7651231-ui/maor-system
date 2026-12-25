@@ -3,7 +3,7 @@ import { Logo } from '../components/Logo.tsx';
 import { Button, Field, inputCls } from '../components/ui.tsx';
 import { isIlMobile } from '../lib/format.ts';
 import { go } from '../router.ts';
-import { CSV_ROUTE, KEY_GUIDE, KEY_GUIDE_TITLE, KEY_WHEN, SAFETY_LINE } from '../lib/connectCopy.ts';
+import { CSV_ROUTE, KEY_GUIDE, KEY_GUIDE_TITLE, KEY_WHEN, SAFETY_LINE, SMS_VERIFY_NOTE } from '../lib/connectCopy.ts';
 
 const STEPS = ['פרטים', 'חיבור חשבוניות', 'ערוצים'];
 
@@ -77,11 +77,13 @@ export function Signup() {
                   <span className="font-bold">{t}</span><span className="ms-auto text-xs text-ink-500">{d}</span>
                 </label>
               ))}
+              {/* גבי עיצוב 25.12 (H10 R5 נוסח): נכון מאז חיבורים §37 — עד האימות מייל במקום SMS */}
+              {f.sms && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-ink-700" data-testid="sms-verify-note">⏳ {SMS_VERIFY_NOTE}</div>}
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="accent-[#10B981] h-5 w-5 mt-0.5" checked={f.agree} onChange={e => setF({ ...f, agree: e.target.checked })} />
                 <span>אני מאשר/ת שהתזכורות נשלחות רק ללקוחות קיימים של העסק, על חשבוניות אמיתיות, ושאני אחראי/ת לנכונות הסכומים.</span>
               </label>
-              <label className="flex items-start gap-2 text-sm text-ink-700" data-testid="marketing-consent">
+              <label className="flex items-start gap-2 text-sm text-ink-700 min-h-11" data-testid="marketing-consent">
                 <input type="checkbox" className="accent-[#10B981] h-5 w-5 mt-0.5" checked={f.marketing}
                   onChange={e => setF({ ...f, marketing: e.target.checked, marketingAt: e.target.checked ? new Date().toISOString() : '' })} />
                 <span>אשמח לקבל מגבי עדכונים והצעות במייל (לא חובה; אפשר להסיר בכל מייל).</span>
