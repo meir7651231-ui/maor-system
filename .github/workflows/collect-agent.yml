@@ -36,8 +36,17 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        id: checkout1
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
+        # מנהל 999: ה-fetch נתקע שוב (ריצות על 288baad8, a918a26a) והפיל ריצה שלמה ⇒ ניסיון שני אחד במקום כישלון.
         timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: checkout — ניסיון שני (רק אם הראשון נכשל)
+        if: steps.checkout1.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -97,8 +106,17 @@ jobs:
         python: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        id: checkout1
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
+        # מנהל 999: ה-fetch נתקע שוב (ריצות על 288baad8, a918a26a) והפיל ריצה שלמה ⇒ ניסיון שני אחד במקום כישלון.
         timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: checkout — ניסיון שני (רק אם הראשון נכשל)
+        if: steps.checkout1.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -151,8 +169,17 @@ jobs:
         working-directory: collect-agent/web
     steps:
       - uses: actions/checkout@v4
+        id: checkout1
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
+        # מנהל 999: ה-fetch נתקע שוב (ריצות על 288baad8, a918a26a) והפיל ריצה שלמה ⇒ ניסיון שני אחד במקום כישלון.
         timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: checkout — ניסיון שני (רק אם הראשון נכשל)
+        if: steps.checkout1.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -430,8 +457,17 @@ jobs:
         image: ["debian:bookworm", "ubuntu:24.04"]
     steps:
       - uses: actions/checkout@v4
+        id: checkout1
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
+        # מנהל 999: ה-fetch נתקע שוב (ריצות על 288baad8, a918a26a) והפיל ריצה שלמה ⇒ ניסיון שני אחד במקום כישלון.
         timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: checkout — ניסיון שני (רק אם הראשון נכשל)
+        if: steps.checkout1.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - name: משיכת האימג׳ (עם מקורות חלופיים)
@@ -459,8 +495,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        id: checkout1
         # מנהל 274: ריצה 833 — checkout נתקע 15 דק׳ ובלע את כל ה-timeout של הג׳וב. ⇒ נכשל מהר (3 דק׳).
+        # מנהל 999: ה-fetch נתקע שוב (ריצות על 288baad8, a918a26a) והפיל ריצה שלמה ⇒ ניסיון שני אחד במקום כישלון.
         timeout-minutes: 3
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - name: checkout — ניסיון שני (רק אם הראשון נכשל)
+        if: steps.checkout1.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
