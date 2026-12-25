@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { FIRST_PREVIEW_CTA, FIRST_PREVIEW_HEAD, FIRST_PREVIEW_PROMISE, FIRST_PREVIEW_SAMPLE, FIRST_PREVIEW_WAIT } from '../src/lib/firstPreview.ts';
 import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, SOFT_NO_CONTACT_KIND, SOFT_NO_CONTACT_STAFF_HINT, UI_DECIDE_IN_APP, UNVERIFIED_EMAIL_LINE, URGENT_ORPHANS } from '../src/lib/notices.ts';
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
-import { BADGES } from '../src/lib/cardTags.ts';
+import { BADGES, STATED_REMAINDER_LABEL } from '../src/lib/cardTags.ts';
 import { INVALID_INPUT, VALIDATION_FIELD_HE } from '../src/lib/failure.ts';
 import { LAPSED_TPL, LAPSED_AMT } from '../src/lib/promiseLapsed.ts';
 import { FOOTER_HINT } from '../src/lib/footerHint.ts';
@@ -19,6 +19,7 @@ export function noticesData() {
   return { kind: KIND, act: [...ACT_CARDS], orphans: [...INBOUND_ORPHANS], urgent: [...URGENT_ORPHANS],
     decide: [...UI_DECIDE_IN_APP], softNoContact: { ...SOFT_NO_CONTACT_KIND, staffHint: SOFT_NO_CONTACT_STAFF_HINT }, ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE, cutNotSent: CUT_NOT_SENT_TITLE,
     badges: BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })),
+    remLabel: STATED_REMAINDER_LABEL,
     // גבי עיצוב 15.12 (מנהל 785): הסבר שדה-שדה ל-422 של בדיקת הקלט — אותה טבלה כמו validationText ב-/app/
     validation: { fields: VALIDATION_FIELD_HE, generic: INVALID_INPUT },
     // גבייה עיצוב (מבקר 333): הבטחה שעבר מועדה בלי תשלום — אותו נוסח כמו /app/ (promiseLapsed.ts)

@@ -195,6 +195,8 @@ export interface Draft {
   /** מנהל 623 (מבקר 405 · VVVVV): תיאור חי של השהיית הלקוח (מצוקה/עו״ד/מחלוקת/«מסומן/ת: …») — לכל כרטיס, גם בלי גבייה. חסר בשרת ישן. */
   customer_pause?: string | null;
   tags?: string[];
+  /** גבי עיצוב 25.12 (שארית 905 (ג)): היתרה שהלקוח/ה נקב/ה, מעוצבת במטבע החוב (רק עם התג stated_remainder). חסר בשרת ישן. */
+  stated_remainder_text?: string | null;
 }
 export interface InboundResult { intent: string; escalate?: boolean; escalation?: string; auto_reply?: string | null; draft_id?: number | null; owner_summary?: string; owner_actions?: string[] }
 export interface OutMsg { id: string; channel: 'sms' | 'email'; to: string; body: string }
