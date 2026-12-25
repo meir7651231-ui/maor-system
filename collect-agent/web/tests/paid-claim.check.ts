@@ -68,7 +68,7 @@ test('839: צ׳יפ ⚠️ warn בכרטיס (טבלה משותפת ל-/ui)', ()
 test('839 הגנת-מקור: הכרטיס מעביר over לאזור הסימון', () => {
   const src = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), 'utf8');
   assert.match(src, /const over = isOverPaid\(d\)/);
-  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} repaid=\{repaid\} \/>/);
+  assert.match(src, /<PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} repaid=\{repaid\}[\s\S]{0,120}?\/>/);
   assert.match(src, /paidClaimHead\(foreign, over, repaid\)/);
   assert.match(src, /armLabel\(i\.number, foreign, over, repaid\)/);
 });

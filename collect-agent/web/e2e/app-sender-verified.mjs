@@ -2,7 +2,7 @@
 // שרת DEMO=1 אמיתי, בלי יירוט. השרת מחזיר `sms.sender_verified`; מאומת ⇔ השם הנוכחי הוא השם שאומת (בדמו: StudioDemo).
 //  (1) טעינה ⇒ «✅ שם השולח אומת»; (2) עריכת השם בלי שמירה ⇒ «✏️ שם שולח חדש… אחרי השמירה»;
 //  (3) שמירה ⇒ השרת מחזיר false (החלפת שם מבטלת אימות) ⇒ «⏳ ממתין לאימות… מייל במקום SMS; בלי מייל — ממתינות»;
-//  (4) החזרה לשם שאומת ושמירה ⇒ «✅» שוב (השרת). 390 במצב בהיר ובמצב כהה (ל-/app אין ערכה כהה — Grok 21.12 —
+//  (4) החזרה לשם שאומת ושמירה ⇒ «✅» שוב (השרת). אחרי כל מצב שמור — אותו מצב גם ב-/ui (שורה מעל הלוח, 25.12). 390 במצב בהיר ובמצב כהה (ל-/app אין ערכה כהה — Grok 21.12 —
 //  מוודאים שהוא נשאר קריא), AA, ≥44px, בלי גלישה, אפס יציאות ללקוחות (רק התראת-אבטחה לבעלים על כל שמירה), 0 שגיאות. הרצה: node e2e/app-sender-verified.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
@@ -54,6 +54,24 @@ try {
       ok(!fails.length, `${tag}: ניגודיות < AA: ` + JSON.stringify(fails.slice(0, 3)));
       if (out) await field.locator('xpath=ancestor::*[contains(@class,"p-5")][1]')
         .screenshot({ path: `${out}/design-sender-verified-${state}-390-${scheme}.png` });
+      // (1) גבי עיצוב 25.12 (Grok): אותו מצב גם ב-/ui — שורה מעל הלוח (שם נערך ולא נשמר — רק ב-/app)
+      if (state !== 'changed') {
+        const u = await ctx.newPage();
+        u.on('pageerror', e => errors.push(`ui pageerror: ${e.message}`));
+        u.on('response', x => { if (x.status() >= 400) errors.push(`ui ${x.status()} ${x.url()}`); });
+        await u.goto(`${base}/ui`, { waitUntil: 'networkidle' });
+        const us = u.getByTestId('ui-sender-status');
+        await u.locator(`[data-testid="ui-sender-status"][data-state="${state}"]`).waitFor();
+        const ut = await us.innerText();
+        ok(ut.includes(WANT[state][0]) && (state === 'verified' ? !/במייל/.test(ut) : WANT[state][1].test(ut) && /להגדרות/.test(ut)), `/ui ${tag}: «${ut}»`);
+        await us.scrollIntoViewIfNeeded();
+        const um = await u.evaluate(measure390);
+        ok(um.pageScroll <= 0 && !um.overflow.length, `/ui ${tag}: גלישה ${JSON.stringify(um.overflow.slice(0, 3))}`);
+        const { fails: uf } = await scan(u);
+        ok(!uf.length, `/ui ${tag}: ניגודיות < AA: ` + JSON.stringify(uf.slice(0, 3)));
+        if (out) await us.screenshot({ path: `${out}/design-sender-verified-${state}-ui-390-${scheme}.png` });
+        await u.close();
+      }
     };
     const save = async stage => {
       const r = p.waitForResponse(x => /\/settings$/.test(x.url()) && x.request().method() !== 'GET');
@@ -79,5 +97,5 @@ try {
     ok(ob.length === 4 && ob.every(m => /שם השולח ב-SMS/.test(m.body)), 'התראות לבעלים: ' + ob.length); }
   ok((await get('/settings')).sms?.sender === 'StudioDemo', 'השם לא חזר ל-StudioDemo');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ app-sender-verified: מול השרת האמיתי — ✅ אומת · ✏️ שם נערך · שמירת שם חדש ⇒ ⏳ ממתין (מייל במקום SMS) · חזרה לשם שאומת ⇒ ✅; 390 בהיר+כהה, AA, ≥44px, אפס יציאות ללקוחות, 0 שגיאות');
+  console.log('✓ app-sender-verified: מול השרת האמיתי, /app + /ui — ✅ אומת · ✏️ שם נערך · שמירת שם חדש ⇒ ⏳ ממתין (מייל במקום SMS) · חזרה לשם שאומת ⇒ ✅; 390 בהיר+כהה, AA, ≥44px, אפס יציאות ללקוחות, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

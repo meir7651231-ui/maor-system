@@ -11,7 +11,7 @@ import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpd
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
 import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
 import { footerHint } from '../lib/footerHint.ts';
-import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, paidClaimHead } from '../lib/paidClaim.ts';
+import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
 const INTENT: Record<string, string> = {
@@ -147,7 +147,7 @@ function DraftCard({ d }: { d: Draft }) {
           <ul className="mt-2 space-y-1 text-sm text-ink-700" data-testid="draft-actions" aria-label="מה לעשות">{d.owner_actions.map(a => <li key={a}>☐ {a}</li>)}</ul>
         )}
         {foreign && <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900" data-testid="draft-foreign-note" role="note">{FOREIGN_NOTE}</p>}
-        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} foreign={foreign} over={over} repaid={repaid} />}
+        {d.intent === 'paid_claim' && <PaidClaimActions customerId={d.customer_id} foreign={foreign} over={over} repaid={repaid} remainder={isStatedRemainder(d) ? (d.stated_remainder_text ?? '') : null} />}
         {isPromiseOverLimit(d) && (
           <div className="mt-3 flex flex-wrap gap-2" data-testid="promise-request" role="group" aria-label="בדוק ואשר — המועד שהלקוח ביקש">
             <Button size="sm" disabled={busy || promiseLocked} data-testid="promise-approve"
@@ -201,29 +201,37 @@ function DraftCard({ d }: { d: Draft }) {
 /** מנהל 491 (הבא של 490): «טוען/ת ששילם/ה» — בעל העסק בדק ומצא שהכסף נכנס ⇒ «שולם» ישירות מהכרטיס, לכל חשבונית
  *  פתוחה של הלקוח/ה (אותו mark-paid של מסך החשבוניות: סוגר, מבטל תזכורות, audit). חימוש בלחיצה הראשונה, ביצוע
  *  בשנייה (400ms מגן דאבל-טאפ). אין עוד פתוחות ⇒ האזור יורד; טיוטת המענה ללקוח נשארת לאישור/סגירה כרגיל. */
-function PaidClaimActions({ customerId, foreign = false, over = false, repaid = false }: { customerId: number; foreign?: boolean; over?: boolean; repaid?: boolean }) {
+function PaidClaimActions({ customerId, foreign = false, over = false, repaid = false, remainder = null }: { customerId: number; foreign?: boolean; over?: boolean; repaid?: boolean; remainder?: string | null }) {
   const { invoices, markPaid, customerOf } = useApp();
   const [arm, setArm] = useState<string | null>(null);
   const [armedAt, setArmedAt] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);   // גבי עיצוב 25.12: יתרה מוצהרת ⇒ אישור מפורש לפני «שולם»
+  const rem = remainder !== null;
   // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
   const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
   if (!open.length) return null;
   const click = async (id: string) => {
-    if (paying) return;
+    if (paying || (rem && !checked)) return;
     if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
     try { await markPaid(id); } finally { setPaying(null); setArm(null); }
   };
   return (
-    <div className="mt-3 rounded-xl bg-emerald-50 border border-emerald-200 p-3" data-testid="paid-claim-actions" data-over={over ? '1' : undefined} data-repaid={repaid ? '1' : undefined}>
-      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{paidClaimHead(foreign, over, repaid)}</p>
+    <div className={`mt-3 rounded-xl border p-3 ${rem ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-200'}`} data-testid="paid-claim-actions"
+      data-over={over ? '1' : undefined} data-repaid={repaid ? '1' : undefined} data-remainder={rem ? '1' : undefined}>
+      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{rem ? remainderPaidHead(remainder) : paidClaimHead(foreign, over, repaid)}</p>
+      {rem && <label className="mt-2 flex items-start gap-2 text-sm text-ink-900 min-h-11 cursor-pointer" data-testid="paid-claim-confirm">
+        <input type="checkbox" className="accent-[#10B981] h-5 w-5 mt-0.5 shrink-0" checked={checked}
+          onChange={e => { setChecked(e.target.checked); if (!e.target.checked) setArm(null); }} />
+        <span>{REMAINDER_CONFIRM}</span>
+      </label>}
       <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="סימון כשולם">
         {open.map(i => (
           <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
-            disabled={paying === i.id} onClick={() => void click(i.id)}>
-            {paying === i.id ? 'מסמן…' : arm === i.id ? armLabel(i.number, foreign, over, repaid) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+            disabled={paying === i.id || (rem && !checked)} onClick={() => void click(i.id)}>
+            {paying === i.id ? 'מסמן…' : arm === i.id ? (rem ? remainderArmLabel(i.number) : armLabel(i.number, foreign, over, repaid)) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
           </Button>
         ))}
       </div>
