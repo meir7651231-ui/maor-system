@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="LLLLLLLLLLLLLLLLLLLLLL: «She refuses to pay» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_third_person_refusal_is_dispute(text):
     d = _d(text)

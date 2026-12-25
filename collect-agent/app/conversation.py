@@ -10869,6 +10869,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
         d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
         d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
+        d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
         return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12818,6 +12819,45 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
             or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_NEGATED_REFUSAL_TAG_1005,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1008 (מבקר 823 · LLLLLLLLLLLLLLLLLLLLLL 🟠): סירוב מפורש ב**גוף שלישי** שהוא **כל ההודעה** — «She refuses to pay»,
+# «my husband refuses to pay», «he refused to pay this», «היא מסרבת לשלם», «בעלי מסרב לשלם» ⇒ היה UNKNOWN: בלי השהיה, בלי
+# התרעת מחלוקת, והתזכורות ממשיכות מול מי שנמסר עליו/ה שהוא/היא מסרב/ת. «she won't pay» / «my wife won't pay» כבר היו
+# DISPUTE + השהיה. עכשיו: אותה החלטה כמו «she won't pay» / «לא אשלם» (DISPUTE + השהיה + כרטיס), עם הציטוט המקורי.
+# נכלל גם הגוף הראשון בעברית «אני מסרב/ת לשלם» (היה UNKNOWN; «I refuse to pay» כבר DISPUTE).
+# מסגרת סגורה, מעוגנת לתחילת ההודעה ולסופה, בלי «?»: נושא + refuses / refused / is refusing to pay (+ מושא קצר) ·
+# נושא + מסרב/ת/ים | סירב/ה/ו לשלם (+ מושא קצר). כל המשך אחר («she refuses to pay until you fix the invoice», «היא
+# מסרבת לשלם, היא בבית חולים») ⇒ לא נוגעים. שלילה («she never refuses to pay», «היא לא מסרבת לשלם») לא נתפסת — הפועל
+# חייב לבוא מיד אחרי הנושא. לא נכללו (נעולים כ-UNKNOWN ב-tests/test_mgr996 / test_mgr242 — שארית): «she will never
+# pay», «היא לא תשלם», «בעלי לא ישלם את זה».
+_THIRD_REFUSAL_1008_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?(?:"
+    r"(?P<en>" + _SUBJ_EN_1005 + r"(?:\s+(?:just\s+|simply\s+|flat[\s-]?out\s+)?(?:refuses|refused)"
+    r"|\s*(?:is|are|['’]s|['’]re)\s+(?:just\s+|simply\s+)?refusing)\s+to\s+pay" + _OBJ_998 + r")"
+    r"|(?P<he>(?:" + _SUBJ_HE_1005 + r"|אני|אנחנו)\s+(?:פשוט\s+)?(?:מסרבת|מסרב|מסרבי[םמ]|סירבה|סירב|סירבו)\s+לשל[םמ]"
+    + _HE_OBJ_998 + r")"
+    r")[\s.!]*$")
+THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
+
+
+def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _THIRD_REFUSAL_1008_RX.match(body)
+    if m is None:
+        return d
+    canon = "לא אשלם" if m.group("he") else "she won't pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
