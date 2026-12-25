@@ -10870,6 +10870,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
         d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
+        d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12858,6 +12859,57 @@ def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | Non
     if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,
+# «אשלח לך את ה-1200 ביום שישי» ⇒ היו UNKNOWN: בלי מועד ובלי מעקב, אף ש-«אעביר לך מחר 1200» / «אשלח לך את הכסף מחר»
+# כבר היו הבטחה עם מועד. עכשיו: הודעה ש**נפתחת** ב-«(אני) אשלח / (אנחנו) נשלח (לך / לכם)» ויש בה סימן כספי מרשימה סגורה —
+# סכום (3–6 ספרות, או מספר + ₪ / ש״ח / שקל) או אמצעי תשלום (בביט / בפייבוקס / בפייפאל / בהעברה (בנקאית)) — נקראת כמו
+# אותה הודעה עם «אעביר / נעביר», ומתקבלת רק אם יצאה הבטחה **עם מועד**. מועד מרשימה סגורה מותר גם לפני הפועל
+# («מחר אשלח 1200», «ביום שישי אשלח לך בביט»). לא נוגעים: «?», שלילה («לא אשלח» — הפועל חייב
+# לפתוח את ההודעה), מסמך / פרטים («אשלח לך מחר את המסמך», «אשלח בביט את האסמכתא», «אשלח לך 1200 מסמכים»), תנאי
+# («אם / כש / רק אחרי / ברגע ש»), מספר שהוא תאריך / שעה / טלפון («ב-15», «0501234567»), מספר + שם עצם
+# אחר («1200 חולצות» — אחרי סכום חשוף מותר רק סוף / מטבע / מועד / אמצעי תשלום), ובלי מועד («אשלח לך 1200»).
+_AMT_1009 = r"(?:[1-9]\d{2,5}|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{1,2})?"
+_SEND_MONEY_MARK_1009_RX = re.compile(
+    r"(?:(?<![\w./:,-])|(?<![\w./:,])(?:את\s+)?ה-?\s?)" + _AMT_1009 + r"(?![\w./:-]|,\d)(?=\s*(?:$|[.,!]|₪|ש[\"״']ח|שח(?![\w])|שקל|מחר|היו[םמ]|הערב|עד(?![\w])|ביו[םמ]|בשבוע|בחודש"
+    r"|בסו[ףפ]|בתחילת|בראשו[ןנ]|בשני|בשלישי|ברביעי|בחמישי|בשישי|בשבת|במוצ|בערב|בבוקר|בצהריי|בביט|בפיי|בהעברה|ב-?\d|ועוד(?![\w])"
+    r"|לחשבו[ןנ]|כבר(?![\w])|אחרי(?![\w])|לפני(?![\w])|תו[ךכ](?![\w])|בעוד(?![\w])))"
+    r"|(?<![\w./:,-])\d+(?:\.\d{1,2})?\s*(?:₪|ש[\"״']ח|שח|שקל(?:י[םמ])?)(?![\w])"
+    r"|(?<![\w])ב(?:ביט|פייבוקס|פיי\s?בוקס|פייפאל|העברה(?:\s+בנקאית)?)(?![\w])")
+_SEND_LEAD_1009_RX = re.compile(
+    r"^\W*(?:(?:שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ]|אוקיי|אוקי|בסדר|טוב|סבבה)\s*[,.!:-]*\s+)?"
+    r"(?P<when>(?:(?:מחר|מחרתיי[םמ]|היו[םמ]|הערב|(?:עד\s+)?(?:ביו[םמ]|יו[םמ])\s+(?:ראשו[ןנ]|שני|שלישי|רביעי|חמישי|שישי)"
+    r"|בשבוע\s+הבא|בחודש\s+הבא|(?:עד\s+)?(?:ב)?סו[ףפ]\s+ה(?:שבוע|חודש))\s*,?\s+)?)"
+    r"(?:(?P<i>(?:אני\s+)?אשלח)|(?P<we>(?:אנחנו\s+)?נשלח))(?=\s)")
+_SEND_BLOCK_1009_RX = re.compile(
+    r"(?<![\w])(?:לא|בלי|א[םמ]|כש\w+|כאשר|אחרי\s+ש\w+|ברגע\s+ש\w+|רק|אולי|אבל|ה?מסמכ\w*|ה?חשבוני\w*|ה?קבל\w+|ה?אישור\w*"
+    r"|ה?אסמכת\w+|ה?מייל\w*|ה?הודע\w+|ה?טופס\w*|ה?טפסי\w*|ה?צילו[םמ]\w*|ה?תמונ\w+|ה?פרטי[םמ]|ה?פרטי|ה?קוב[ץצ]\w*|ה?קבצי\w*"
+    r"|ה?מספר\w*|ה?חוז\w+|ה?מכתב\w*|ה?תלונ\w+|ה?עו[\"״]?ד|ה?עורכ\w*|ה?חבילה|ה?סחורה|ה?מוצר\w*|ה?שליח\w*|ה?לינק|ה?קישור)(?![\w])")
+WILL_SEND_AMOUNT_TAG_1009 = "will_send_amount"
+
+
+def _will_send_amount_1009(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _SEND_LEAD_1009_RX.match(body)
+    if m is None:
+        return d
+    rest = body[m.end():]
+    if _SEND_MONEY_MARK_1009_RX.search(rest) is None or _SEND_BLOCK_1009_RX.search(rest):
+        return d
+    canon = m.group("when") + ("אעביר" if m.group("i") else "נעביר") + rest
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (WILL_SEND_AMOUNT_TAG_1009,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 

@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMMMMM: «אשלח לך מחר 1200» ⇒ UNKNOWN")
 @pytest.mark.parametrize(("text", "want"), CASES)
 def test_will_send_amount_is_promise(text, want):
     d = _d(text)
