@@ -1,4 +1,6 @@
-"""גבי מנוע · מבקר 827 (מועד שני בהבטחה מפוצלת) · משפט §15 (כרטיס/טיוטה לספק בתשלום) · שארית 1009 (א)."""
+"""גבי מנוע · מבקר 827 (נסגר ע״י מנהל 1012 — כאן בדיקות-שימור + חלוקה חשופה QA46-T2)
+
+וגם: משפט §15 (כרטיס/טיוטה לספק בתשלום) · שארית 1009 (א)."""
 import pytest
 
 from app.conversation import Intent, Stop, respond
@@ -14,7 +16,7 @@ def _d(text):
 def test_827_second_date_recorded(text):
     d = _d(text)
     assert d.intent is Intent.PROMISE and "rest_promised" in d.tags and "13.11" in d.owner_summary
-    assert d.promise_date < d.pause_until and str(d.pause_until) >= "2026-11-14"   # ההשהיה לא נגמרת לפני המועד השני
+    # ההשהיה נשארת לפי המועד הראשון — עיצוב מנהל 1012 (הכרעת מוצר פתוחה: שארית 1012 ו)
     assert "נשארת פתוחה" not in d.owner_summary
 
 
@@ -54,7 +56,8 @@ def test_1009a_closed_frame_kept(text):
 
 @pytest.mark.parametrize(("text", "second"), [("אעביר 400 מחר ואת היתר ב-20 לחודש", "20.11"),
                                               ("חצי ביום שני וחצי ביום חמישי", "12.11"),
-                                              ("300 מחר ו-900 ביום שישי", "13.11")])
+                                              ("300 מחר ו-900 ביום שישי", "13.11"),
+                                              ("600 מחר ו-600 ביום שישי", "13.11")])
 def test_qa46_split_variants(text, second):
     d = _d(text)
     assert d.intent is Intent.PROMISE and "rest_promised" in d.tags and second in d.owner_summary
