@@ -18,6 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
+# מנהל 1000: תוקן (`_denied_agreement_1000`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", DENY)
 def test_denied_agreement_is_dispute(text):
     d = _d(text)

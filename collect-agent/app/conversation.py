@@ -2758,26 +2758,6 @@ _extend(Intent.PROMISE,
         # גבי מנוע (#29 q29-e2): «Can you give me some more time please?» / «give us a few more days»
         r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|kindly\s+)?(?:give|allow|grant)\s+(?:me|us)\s+"
         r"(?:a\s+(?:bit|little)\s+|some\s+|just\s+|a\s+few\s+|a\s+couple\s+(?:of\s+)?)?more\s+(?:time|days|weeks)\b")
-# גבי מנוע (מבקר 817, הכרעת ראש-הצוות 25.12): הכחשת עצם ההסכמה / החוב — «I never agreed to pay this», «I never said I owe you
-# anything», «I never signed anything», «לא הסכמתי לשלם על זה», «מעולם לא התחייבתי לשלם», «לא חתמתי על כלום», «לא
-# אמרתי שאני חייבת לכם» ⇒ היו «לא זיהיתי» ⇒ מחלוקת (השהיה + כרטיס דחוף). «I never said I won't pay» (816) ⇒ לא.
-_extend(Intent.DISPUTE,
-        r"\b(?:i|we)\s+(?:never|never\s+ever|did\s+not|didn'?t)\s+(?:ever\s+)?(?:(?:agreed|agree|consented|consent)(?!\s+(?:that|on|upon|to\s+(?:that|the|a|this)\s+(?:date|day|time|schedule|plan|deadline)"
-        r"|(?:i|we|i['’]ll|we['’]ll|i['’]m|we['’]re)\b"
-        r"|to\s+pay\s+(?:it\s+|this\s+|that\s+)?(?:on|by|next|this\s+(?:week|month|friday)|tomorrow|today|until|till|before|in|within"
-        r"|\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b))"
-        r"|signed\s+(?:anything|any\s+\w+|a\s+contract|for\s+(?:this|that|it))|sign\s+(?:anything|any\s+\w+|a\s+contract)"
-        r"|authori[sz]ed|authori[sz]e|(?:committed|commit)(?=\s+to\s+(?:pay|paying|this|that|it|any(?:thing)?|the\s+(?:debt|bill|charge"
-        r"|payment|contract)))\b)\b(?!\s+(?:to\s+)?(?:not\s+pay|that\s+i\s+won))",
-        r"\b(?:i|we)\s+(?:never|did\s+not|didn'?t)\s+(?:ever\s+)?(?:say|said|admit|admitted|acknowledge[ds]?|accept(?:ed)?)\s+(?:that\s+)?"
-        r"(?:i|we)\s+(?:owe|owed|owes)\b",
-        r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא|בחיימ\s+לא|לא\s+אף\s+פעמ)\s+(?:הסכמתי|הסכמנו|חתמתי|חתמנו|אישרתי|אישרנו"
-        r"|(?:התחייבתי|התחייבנו)(?=\s+(?:לשלמ|על|לזה|לכלומ|לשומ|לתשלומ|לחוב|לעסקה|לחוזה)))(?:\s+(?:לשלמ|על|לזה|לכ|לשומ|לתשלומ"
-        r"|לעסקה|לחוזה|את))?(?![\w])(?!\s+(?:שלא|לא\s+לשלמ|ל(?:מועד|תאריכ|יומ)))"
-        # משפט 25.12 §14 (גבול): הכחשת **מועד** בלבד («לא הסכמתי לשלם ביום שישי / מחר / ב-15») ⇒ לא מחלוקת
-        r"(?<!(?<![\w])לשלמ(?=\s))(?!(?:\s+לשלמ)?\s+(?:ב|עד\s+|ל)?-?(?:יומ|מחר|מחרתיימ|השבוע|שבוע|החודש|חודש|\d|ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת|סופ))",
-        r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא)\s+(?:אמרתי|אמרנו|הודיתי|הודינו|הודתי)\s+ש(?:אני|אנחנו)\s+(?:חייב|חייבת|חייבימ|חייבות)"
-        r"(?![\w])")
 # גבי מנוע (שארית 998 (א)): «no way I can pay (this month)», «אין סיכוי שאני יכולה לשלם החודש» = אי-יכולת (קושי), לא סירוב
 # («no way I'll pay» / «no way I'm paying» ⇒ מחלוקת, 996 — לא נגעתי).
 _extend(Intent.CANT_PAY,
@@ -10810,6 +10790,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
+        d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
         return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -12643,6 +12624,58 @@ def _en_time_request_999(text: str, ctx: Context, llm: LLMClassifier | None,
             or d.intent is Intent.PROMISE and d2.promise_date is None:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_TIME_REQUEST_TAG_999,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1000 (מבקר 817 · FFFFFFFFFFFFFFFFFFFFFF · ⚖️ משפט 25.12 §14 🔴): הכחשת עצם ההתחייבות או הסכום — «I never agreed to
+# pay this», «I never said I owe you anything», «לא הסכמתי לשלם על זה», «לא הסכמתי לסכום הזה», «לא אמרתי שאני חייבת
+# לכם» — נקראה UNKNOWN + Stop.NONE: התזכורות המשיכו מול מי שחולק/ת על קיום החוב. הפסיקה: מחלוקת — השהיה מיידית +
+# כרטיס, מענה ניטרלי בלי סכום ובלי קישור. עכשיו: כש**כל ההודעה** היא אחת ממסגרות ההכחשה הסגורות שלמטה (גוף ראשון,
+# בלי «?») ⇒ אותה החלטה כמו «I never ordered this» / «לא הזמנתי את זה», תג `denied_agreement`, וההודעה המקורית בכרטיס.
+# הגבול של §14: הכחשת **מועד** או אופן בלבד («I never agreed I'd pay next week», «לא הסכמתי לשלם ביום שישי», «…to pay
+# by Friday», «…in installments») ⇒ לא נתפס (המסגרת מעוגנת לסוף ההודעה, והמושא מרשימה סגורה).
+# הביטויים רצים על הטקסט הגולמי ⇒ אותיות סופיות כמחלקה ([םמ]) — שומר 280.
+_EN_DEBT_OBJ_1000 = (r"(?:(?:for\s+)?(?:this|that|it|any\s+of\s+(?:this|that|it)|anything|a\s+thing|a\s+penny|a\s+cent"
+                     r"|(?:this|that|the|your|such\s+an?)\s+(?:amount|sum|price|bill|invoice|charge|fee|debt|much))"
+                     r"|you(?:\s+(?:anything|a\s+thing|a\s+penny|a\s+cent|this|that|(?:this|that)\s+(?:amount|much)))?)")
+_DENIED_AGREEMENT_1000_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|sorry|but|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ]|אבל)\s*[,.!:-]*\s+)?(?:"
+    r"(?:i|we)\s+(?:(?:have\s+|['’]ve\s+)?never|didn['’]?t|did\s+not|have\s+not|haven['’]?t)\s+agree(?:d)?\s+"
+    r"(?:to\s+(?:pay|paying)(?:\s+" + _EN_DEBT_OBJ_1000 + r")?"
+    r"|(?:to|on|with)\s+(?:this|that|the|such\s+an?)\s+(?:amount|sum|charge|fee|debt|bill))"
+    r"|(?:i|we)\s+(?:(?:have\s+|['’]ve\s+)?never\s+said|didn['’]?t\s+say|did\s+not\s+say)(?:\s+that)?\s+(?:i|we)\s+owe(?:d)?"
+    r"(?:\s+(?:you|u))?(?:\s+(?:anything|a\s+thing|a\s+penny|a\s+cent|money|any\s+money|this|that))?"
+    r"|(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?(?:אני\s+|אנחנו\s+)?(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?לא\s+(?:הסכמתי|הסכמנו)\s+"
+    r"(?:לשל[םמ](?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+(?:על|את|עבור|בשביל)\s+(?:זה|כ[ךכ]|החוב|החשבונית|החשבו[ןנ]|הסכו[םמ]|החיוב)"
+    r"(?:\s+(?:הזה|הזאת|הזו))?)?"
+    r"|ל(?:סכו[םמ]|עסקה|חיוב|חוב|תשלו[םמ])(?:\s+(?:הזה|הזאת|הזו))?)"
+    r"|(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?לא\s+(?:אמרתי|אמרנו)\s+ש(?:אני\s+|אנחנו\s+)?(?:חייב|חייבת|חייבי[םמ])"
+    r"(?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+(?:משהו|כלו[םמ]|כס[ףפ]|שו[םמ]\s+דבר))?"
+    # גבי מנוע (25.12, השלמה ל-1000): «I never signed anything», «I never committed to paying this», «מעולם לא התחייבתי
+    # לשלם», «לא חתמתי על כלום / על שום דבר / על זה» — אותה מסגרת סגורה ועוגן-סוף (הכחשת מועד לא נתפסת)
+    r"|(?:i|we)\s+(?:(?:have\s+|['’]ve\s+)?never|didn['’]?t|did\s+not)\s+(?:signed?\s+(?:anything|a\s+thing|any\s+(?:contract|agreement"
+    r"|form|papers?)|(?:a|the|this|that|your|an?\s+\w+)\s+(?:contract|agreement|form)|up\s+for\s+(?:this|that|it|anything))"
+    r"|commit(?:ted)?\s+to\s+(?:pay|paying)(?:\s+" + _EN_DEBT_OBJ_1000 + r")?)"
+    r"|(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?(?:אני\s+|אנחנו\s+)?(?:(?:מעול[םמ]|א[ףפ]\s+פע[םמ])\s+)?לא\s+"
+    r"(?:(?:התחייבתי|התחייבנו)\s+(?:לשל[םמ](?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+(?:על|את|עבור)\s+(?:זה|כ[ךכ]|החוב|הסכו[םמ]))?|לזה|לכלו[םמ]|לשו[םמ]\s+דבר)"
+    r"|(?:חתמתי|חתמנו)\s+(?:על\s+)?(?:כלו[םמ]|שו[םמ]\s+דבר|זה|שו[םמ]\s+(?:חוזה|הסכ[םמ]|טופס)|(?:על\s+)?(?:החוזה|ההסכ[םמ]|הטופס)))"
+    r")[\s.!]*$")
+DENIED_AGREEMENT_TAG_1000 = "denied_agreement"
+
+
+def _denied_agreement_1000(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+        return d
+    body = " ".join((text or "").split())
+    if _DENIED_AGREEMENT_1000_RX.match(body) is None:
+        return d
+    canon = "לא הזמנתי את זה" if _HEB_LETTER.search(body) else "I never ordered this"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.stop is Stop.NONE:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (DENIED_AGREEMENT_TAG_1000,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 

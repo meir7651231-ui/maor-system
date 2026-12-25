@@ -44,6 +44,7 @@ def test_s14_control_existing_dispute():
     assert d.intent == Intent.DISPUTE and d.stop == Stop.PAUSE
 
 
+# מנהל 1000: תוקן (`_denied_agreement_1000`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", ["לא הסכמתי לשלם על זה", "I never agreed to pay this", "לא הסכמתי לסכום הזה"])
 def test_s14_denying_agreement_is_dispute(text):
     d = _d(text)
