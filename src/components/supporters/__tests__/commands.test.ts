@@ -103,3 +103,31 @@ describe('💛 ratchet — חיווט הפלטה (⌘K, opt-in)', () => {
     expect(paletteSrc).toContain('filterCommands(');
   });
 });
+
+/* 🐛 ratchet (לילה 17.12.2026): מילות-החיפוש של כרטיס-תורם כללו רק את sp.phone ⇒ הקלדת מספר
+   שנשמר ב"טלפונים נוספים" (phones[]) בפלטת ⌘K לא מצאה את הכרטיס. */
+describe('🐛 פלטת ⌘K — כרטיס-תורם נמצא גם לפי טלפון-נוסף (phones[])', () => {
+  const c = () =>
+    ctx({
+      supporters: [
+        { id: 'a', name: 'אברהם כהן', phone: '050-1111111', phones: [{ num: '054-9998877' }, null, {}] },
+        { id: 'b', name: 'שרה לוי', phone: '052-2222222' },
+      ],
+    });
+
+  it('מספר-נוסף מוצא את הכרטיס; הראשי ממשיך לעבוד; רשומה פגומה לא מפילה', () => {
+    const cmds = buildCommands(c());
+    expect(filterCommands(cmds, '054-9998877').map((x) => x.arg)).toEqual(['a']);
+    expect(filterCommands(cmds, '052-2222222').map((x) => x.arg)).toEqual(['b']);
+    expect(filterCommands(cmds, '059')).toHaveLength(0);
+  });
+
+  it('בלי phones[] — מילות-החיפוש ביט-זהות לקודם (שם + טלפון ראשי)', () => {
+    const b = buildCommands(c()).find((x) => x.arg === 'b')!;
+    expect(b.keywords).toBe('שרה לוי שרה לוי 052-2222222');
+  });
+
+  it('🛡 המסך מעביר לפלטה גם את phones[] (בלי זה המנוע עיוור למספרים-הנוספים)', () => {
+    expect(viewSrc).toMatch(/phone: s\.phone,\s*phones: s\.phones,/);
+  });
+});

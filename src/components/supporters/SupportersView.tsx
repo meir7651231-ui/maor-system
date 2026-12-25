@@ -580,6 +580,7 @@ export function SupportersView() {
         id: s.id,
         name: s.name,
         phone: s.phone,
+        phones: s.phones,
       })),
       cockpitOn,
       importOn,

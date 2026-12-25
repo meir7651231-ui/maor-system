@@ -465,6 +465,8 @@ export interface AyinBoardItem {
   nameId: string;
   supporter: string;
   phone: string;
+  /** ספרות המספרים-הנוספים (phones[]) — לחיפוש-ספרות בלבד; התצוגה נשארת המספר-הראשי. חסר = אין. */
+  morePhoneDigits?: string[];
   name: string;
   eyes: number | '';
   note: string;
@@ -478,6 +480,11 @@ export function ayinBoardItems(supporters: Supporter[]): AyinBoardItem[] {
   for (const sp of supporters) {
     if (!sp.ayin) continue;
     const a = { ...emptyAyin(), ...sp.ayin };
+    // 🐛 עד 17.12: חיפוש-הספרות הכיר רק את sp.phone ⇒ תורם שמספרו נשמר ב"טלפונים נוספים" (phones[])
+    // לא נמצא במסך-השמות. חסין לרשומה פגומה (לא-מערך / איבר null).
+    const more = (Array.isArray(sp.phones) ? sp.phones : [])
+      .map((p) => String(p?.num ?? '').replace(/\D/g, ''))
+      .filter(Boolean);
     for (const n of a.names) {
       if (!n.name.trim()) continue;
       out.push({
@@ -485,6 +492,7 @@ export function ayinBoardItems(supporters: Supporter[]): AyinBoardItem[] {
         nameId: n.id,
         supporter: sp.name,
         phone: sp.phone || '',
+        ...(more.length ? { morePhoneDigits: more } : {}),
         name: n.name,
         eyes: n.eyes !== '' && n.eyes != null ? +n.eyes : '',
         note: n.note || '',
@@ -511,7 +519,10 @@ export function filterAyinBoard(
     if (!nq) return true;
     // חיפוש-ספרות (בקשת-בעלים 9.9 "חיפוש לפי 4 ספרות"): רצף-ספרות מחפש בתוך הטלפון.
     const qd = q.replace(/\D/g, '');
-    if (qd.length >= 3 && /^[\d\s-]+$/.test(q.trim()) && it.phone.replace(/\D/g, '').includes(qd)) return true;
+    if (qd.length >= 3 && /^[\d\s-]+$/.test(q.trim())) {
+      if (it.phone.replace(/\D/g, '').includes(qd)) return true;
+      if (it.morePhoneDigits?.some((d) => d.includes(qd))) return true;
+    }
     return normSearch([it.supporter, it.name, it.note].join(' ')).includes(nq);
   });
 }
