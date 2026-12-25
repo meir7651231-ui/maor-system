@@ -19,7 +19,8 @@ dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff>=0.6", "bandit>=1.7", "pip-audit>
 sqlcipher = ["sqlcipher3==0.6.4"]
 
 [tool.pytest.ini_options]
-markers = ["open_review: שער «אישור רשימת הפתוחות» דלוק (ברירת המחדל במוצר)"]
+markers = ["open_review: שער «אישור רשימת הפתוחות» דלוק (ברירת המחדל במוצר)",
+           "sender_unverified: שם השולח ב-SMS לא מאומת (ברירת המחדל במוצר, R5/H3)"]
 testpaths = ["tests"]
 pythonpath = ["."]
 

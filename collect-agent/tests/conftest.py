@@ -173,6 +173,14 @@ def _open_review_off_by_default(monkeypatch, request):
         monkeypatch.setattr("app.config.OPEN_REVIEW_DEFAULT", "0")
 
 
+@pytest.fixture(autouse=True)
+def _sms_sender_verified_by_default(monkeypatch, request):
+    """R5/H3: במוצר שם השולח לא מאומת עד אימות אצל הספק (אין SMS). הבדיקות הקיימות (לפני השער) שולחות SMS — גם בלי
+    שם שולח ⇒ כאן השער פתוח. בדיקה שמסומנת `@pytest.mark.sender_unverified` רצה עם הכלל האמיתי."""
+    if request.node.get_closest_marker("sender_unverified") is None:
+        monkeypatch.setattr("app.settings_api.sender_verified", lambda s: True)
+
+
 def customer_sent(svc) -> list:
     """מה שיצא **ללקוחות** (בלי התראות לבעל העסק, audience='owner' — למשל מייל על כרטיס דחוף, מבקר סבב 99)."""
     return [m for m in svc.sender.sent if m.get("audience") != "owner"]
