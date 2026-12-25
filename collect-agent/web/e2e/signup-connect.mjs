@@ -1,6 +1,7 @@
 // גבי עיצוב 20.12 — מחקר H10 (R1/R2/R3/R7) במסך «חיבור חשבוניות» בהרשמה. מול שרת DEMO=1 אמיתי, בלי יירוט:
 //  ממלאים את שלב 1 ⇒ שלב 2: בלי «בשלב הבא תדביק» · «אחרי ההרשמה, בהגדרות» · מדריך 3 צעדים מתקפל (סגור ⇒ פתוח,
 //  «מוצג פעם אחת בלבד») · מסלול CSV («חיובים פתוחים») · שורת ההגנות (08:00–20:00, 24 שעות) · הערת המסלול של מאיר.
+//  שלב הערוצים (25.12, H10 R5 נוסח): SMS נבחר ⇒ «עד שהאימות יסתיים, התזכורות יוצאות במייל…»; בלי SMS ⇒ לא מוצג.
 //  390 בהיר: בלי גלישה/חיתוך, יעדים ≥44px, ניגודיות AA, 0 שגיאות. אפס יציאות (ההרשמה בבטא היא דמו).
 // הרצה: node e2e/signup-connect.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
@@ -65,6 +66,20 @@ try {
     // ממשיכים לשלב 3 — הזרימה לא נשברה
     await p.getByRole('button', { name: 'המשך' }).click();
     await p.getByRole('heading', { name: 'איך לשלוח תזכורות?' }).waitFor();
+    // גבי עיצוב 25.12 (H10 R5 נוסח, אמיתי מאז חיבורים §37): SMS נבחר ⇒ «עד שהאימות יסתיים, התזכורות יוצאות במייל»
+    const sms = p.locator('label', { hasText: '📱 SMS' }).locator('input[type=checkbox]');
+    const note = p.getByTestId('sms-verify-note');
+    if (!(await sms.isChecked())) await sms.check();
+    await note.waitFor();
+    const nt = await note.innerText();
+    ok(/עד שהאימות יסתיים, התזכורות יוצאות במייל/.test(nt) && /ללקוחות בלי כתובת מייל הן ממתינות/.test(nt) && !/וידאו|תעודה/.test(nt), `${scheme}: R5 «${nt}»`);
+    await note.scrollIntoViewIfNeeded();
+    await check390(p, `${scheme} R5`);
+    if (out) await p.screenshot({ path: `${out}/design-signup-sms-verify-390-${scheme}.png`, fullPage: true });
+    await sms.uncheck();
+    ok(await note.count() === 0, `${scheme}: R5 מוצג בלי SMS`);
+    await sms.check();
+    await note.waitFor();
     await ctx.close();
   }
   ok(await ob() === ob0, 'משהו יצא ללקוח');
