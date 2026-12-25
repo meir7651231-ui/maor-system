@@ -2758,6 +2758,38 @@ _extend(Intent.PROMISE,
         # גבי מנוע (#29 q29-e2): «Can you give me some more time please?» / «give us a few more days»
         r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|kindly\s+)?(?:give|allow|grant)\s+(?:me|us)\s+"
         r"(?:a\s+(?:bit|little)\s+|some\s+|just\s+|a\s+few\s+|a\s+couple\s+(?:of\s+)?)?more\s+(?:time|days|weeks)\b")
+# גבי מנוע (שארית 998 (ב) · מבקר 816): «give me a week», «give me until Friday», «give me 2 weeks», «I need until Friday» ⇒ היו
+# «לא זיהיתי»; בעברית «תן לי שבוע» / «תן לי עד יום שישי» כבר הבטחה (15.11 / 13.11). «give me a week to think» ⇒ לא.
+_extend(Intent.PROMISE,
+        r"\b(?:(?:can|could|would)\s+(?:you|u|ya)\s+)?(?:please\s+|pls\s+|just\s+)?(?:give|allow|grant)\s+(?:me|us)\s+(?:just\s+)?"
+        r"(?:(?:a|one|another|an\s+extra|1|2|3|4|two|three|four|a\s+few|a\s+couple(?:\s+of)?)\s+(?:more\s+)?(?:days?|weeks?|months?)"
+        r"|(?:until|till|til|to|up\s+to)\s+(?:the\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:until|till|til)\s+(?:next\s+\w+|the\s+\d"
+        r"|\d|tomorrow|payday|the\s+end\s+of))\b(?!\s+to\s+(?:think|decide|check|look|consider|talk|see|reply|answer|get\s+back))",
+        r"\b(?:i|we)\s+(?:just\s+)?need\s+(?:until|till|til)\s+(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|next\s+\w+|\d"
+        r"|tomorrow|payday|the\s+end\s+of)\b")
+# גבי מנוע (מבקר 817, הכרעת ראש-הצוות 25.12): הכחשת עצם ההסכמה / החוב — «I never agreed to pay this», «I never said I owe you
+# anything», «I never signed anything», «לא הסכמתי לשלם על זה», «מעולם לא התחייבתי לשלם», «לא חתמתי על כלום», «לא
+# אמרתי שאני חייבת לכם» ⇒ היו «לא זיהיתי» ⇒ מחלוקת (השהיה + כרטיס דחוף). «I never said I won't pay» (816) ⇒ לא.
+_extend(Intent.DISPUTE,
+        r"\b(?:i|we)\s+(?:never|never\s+ever|did\s+not|didn'?t)\s+(?:ever\s+)?(?:(?:agreed|agree|consented|consent)(?!\s+(?:that|on|upon|to\s+(?:that|the|a|this)\s+(?:date|day|time|schedule|plan|deadline)"
+        r"|(?:i|we|i['’]ll|we['’]ll|i['’]m|we['’]re)\b))"
+        r"|signed\s+(?:anything|any\s+\w+|a\s+contract|for\s+(?:this|that|it))|sign\s+(?:anything|any\s+\w+|a\s+contract)"
+        r"|authori[sz]ed|authori[sz]e|(?:committed|commit)(?=\s+to\s+(?:pay|paying|this|that|it|any(?:thing)?|the\s+(?:debt|bill|charge"
+        r"|payment|contract)))\b)\b(?!\s+(?:to\s+)?(?:not\s+pay|that\s+i\s+won))",
+        r"\b(?:i|we)\s+(?:never|did\s+not|didn'?t)\s+(?:ever\s+)?(?:say|said|admit|admitted|acknowledge[ds]?|accept(?:ed)?)\s+(?:that\s+)?"
+        r"(?:i|we)\s+(?:owe|owed|owes)\b",
+        r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא|בחיימ\s+לא|לא\s+אף\s+פעמ)\s+(?:הסכמתי|הסכמנו|חתמתי|חתמנו|אישרתי|אישרנו"
+        r"|(?:התחייבתי|התחייבנו)(?=\s+(?:לשלמ|על|לזה|לכלומ|לשומ|לתשלומ|לחוב|לעסקה|לחוזה)))(?:\s+(?:לשלמ|על|לזה|לכ|לשומ|לתשלומ"
+        r"|לעסקה|לחוזה|את))?(?![\w])(?!\s+(?:שלא|לא\s+לשלמ|ל(?:מועד|תאריכ|יומ)))",
+        r"(?<![\w])(?:לא|מעולמ\s+לא|אף\s+פעמ\s+לא)\s+(?:אמרתי|אמרנו|הודיתי|הודינו|הודתי)\s+ש(?:אני|אנחנו)\s+(?:חייב|חייבת|חייבימ|חייבות)"
+        r"(?![\w])")
+# גבי מנוע (שארית 998 (א)): «no way I can pay (this month)», «אין סיכוי שאני יכולה לשלם החודש» = אי-יכולת (קושי), לא סירוב
+# («no way I'll pay» / «no way I'm paying» ⇒ מחלוקת, 996 — לא נגעתי).
+_extend(Intent.CANT_PAY,
+        r"\bno\s+way\s+(?:i|we)\s+(?:can|could|'?ll\s+be\s+able\s+to|will\s+be\s+able\s+to|am\s+able\s+to|'?m\s+able\s+to)\s+"
+        r"(?:pay|afford|manage|cover)\b",
+        r"(?<![\w])אינ\s+(?:שומ\s+)?(?:סיכוי|מצב|סיכויי|דרכ)\s+ש(?:אני\s+|אנחנו\s+)?(?:יכול|יכולה|יכולימ|אוכל|נוכל|אצליח|נצליח)\s+"
+        r"(?:ל)?שלמ(?![\w])")
 
 # ═══ critic סבב 136: חיוב כפול בניסוחים יומיומיים («ירד לי פעמיים», «גביתם פעמיים», «I see two charges») ═══
 _extend(Intent.DISPUTE,
@@ -6891,7 +6923,8 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         return today, False
     if _EN_PAY_NOW_766.search(t) and "?" not in t:
         return today, False
-    m = re.search(r"\b(?:in|within)\s+(\d{1,2}|a couple of|couple of|a couple|a|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?)\b", t)
+    m = re.search(r"\b(?:(?:in|within)\s+|(?:give|allow|grant)\s+(?:me|us)\s+(?:just\s+)?)(\d{1,2}|a couple of|couple of|a couple|a|one"
+                  r"|two|three|four|five|six|seven|ten)\s+(?:more\s+)?(days?|weeks?)\b(?!\s+to\s+(?:think|decide|check))", t)   # +«give me a week»
     if m:
         g = m.group(1)
         n = int(g) if g.isdigit() else _EN_NUM[g]
@@ -10768,6 +10801,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
+        d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         return _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
@@ -12339,6 +12373,57 @@ def _kin_cognitive_then_promise_993(text: str, ctx: Context, llm: LLMClassifier 
                    owner_summary=f"{summary} {note}")
 
 
+# גבי מנוע (מבקר 815 · DDDDDDDDDDDDDDDDDDDDDD 🟠, הכרעת ראש-הצוות 25.12): (א) «חולה» כללי — של החייב/ת או של קרוב/ה — בלי
+# אשפוז, ועם הבטחה מפורשת בגוף ראשון עם מועד ⇒ רושמים את המועד («הבן שלי חולה, אשלם ביום שישי», «אני חולה אבל אשלם ביום
+# שישי»; באנגלית «sick» ממילא לא רגיש ⇒ כבר הבטחה). (ב) אשפוז / בית חולים / טיפול נמרץ (של החייב/ת או של קרוב/ה), גם עם
+# מועד ⇒ ההגנה מנצחת: רגיש + השהיה + כרטיס, בלי רישום מועד — אבל בכרטיס נכתב המועד שהלקוח/ה הזכיר/ה.
+ILLNESS_THEN_PROMISE_TAG_815 = "illness_then_promise"
+_GENERIC_SICK_815_RX = re.compile(
+    r"(?i)\b(?:sick|ill|unwell|(?:the\s+)?flu|covid|a\s+fever|fever)\b"
+    r"|(?<![\w])(?:חולה|חולת|חולימ|חלה|חלתה|חלו|מצוננ\w*|שפעת|קורונה|עמ\s+חומ|חומ\s+גבוה)(?![\w])")
+
+
+def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or d.promise_date is not None or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or "") or "sensitive" not in d.tags \
+            or set(d.tags) - {"en_free_text", "sensitive"} or set(d.secondary) - {Intent.UNKNOWN, Intent.PROMISE}:
+        return d
+    cuts = list(_BUT_SPLIT_990_RX.finditer(text or ""))
+    body = text or ""
+    if not cuts:
+        body = body.strip().rstrip(".!,; \n")
+        cuts = list(_SENT_SPLIT_992_RX.finditer(body))
+    if not cuts:
+        cuts = list(_AND_SPLIT_997_RX.finditer(body))
+    if len(cuts) != 1:
+        return d
+    head, tail = body[: cuts[0].start()].strip(), body[cuts[0].end():].strip()
+    nh = normalize(head)
+    if not head or not tail or _SOFT_TAIL_990_RX.search(tail) or _THIRD_PERSON_TAIL_995_RX.search(normalize(tail)):
+        return d
+
+    def _alone(part: str) -> Decision:
+        return _unread_sentence_gate_605(part, ctx, _respond_gated_824(part, ctx, llm=llm, drafter=drafter))
+
+    dt = _alone(tail)
+    if dt.intent is not Intent.PROMISE or dt.promise_date is None or dt.requested_date is not None \
+            or dt.promised_agorot is not None or dt.secondary or set(dt.tags) - {"en_free_text"}:
+        return d
+    when = f"{dt.promise_date.day}.{dt.promise_date.month}"
+    if _ACUTE_KIN_995_RX.search(nh):   # (ב) אשפוז — ההגנה מנצחת; רק מוסיפים לכרטיס את המועד שנאמר
+        note = (f"(באותה הודעה גם כתב/ה שישלם/תשלם עד {when} — המועד לא נרשם, כי במצב של אשפוז ההגנה גוברת; "
+                "אפשר לחדש ידנית כשמתאים.)")
+        return d if note in (d.owner_summary or "") else replace(
+            d, owner_summary=_note_before_quote_848(d.owner_summary or "", note))
+    if not _GENERIC_SICK_815_RX.search(nh) or _s(_SENSITIVE_ILL, _GENERIC_SICK_815_RX.sub(" ", nh)):
+        return d   # רגיש אחר ברישא (פטירה / אבל / סרטן / ניתוח…) ⇒ נשאר כמו שהיה
+    summary = (dt.owner_summary or "").replace(_clip(tail), _clip(text))
+    note = "💬 באותה הודעה סיפר/ה על מחלה — ההתחייבות לשלם במועד נרשמה. מומלץ לפנות ברגישות."
+    return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (ILLNESS_THEN_PROMISE_TAG_815,))),
+                   owner_summary=f"{summary} {note}")
+
+
 # מנהל 994 (מבקר 812 · AAAAAAAAAAAAAAAAAAAAAA 🟠 · משפחת 795): קושי + סירוב **שמוגבל לתקופה** — «אין לי כסף, לא אשלם מחר»,
 # «אין לי כסף אז לא אשלם החודש», «I'm broke, I won't pay Friday», «I lost my job so I won't pay this month» — נקראו
 # «🔴 חולק/ת על החוב». הלקוח/ה לא חלק/ה על החוב: הסביר/ה שאין כסף ולכן לא ישולם באותו מועד ⇒ קושי (CANT_PAY + הצעת
@@ -13498,15 +13583,23 @@ def _foreign(lang: str, text: str, ctx: Context, *, latin: bool = False) -> Deci
              + [(rx, h, u, hl) for rx, h, u in _HE_LATN_HINTS])
     hint = next((h for rx, h, _u, src in hints if rx.search(src)), None)
     urgent = any(u and rx.search(src) for rx, _h, u, src in hints)
+    # גבי מנוע (הכרעת ראש-הצוות 25.12, QA44 H9/H10): ברוסית / ערבית — זיהוי כוונה **מגינה בלבד** מתוך אותם רמזים
+    # (מחלוקת ⇒ DISPUTE, עו״ד ⇒ LEGAL, פטירה / רפואי ⇒ רגיש). שום דבר אחר לא משתנה: בלי מענה, בלי טיוטה (הנוסחים בשפה
+    # ממתינים למאיר), השהיה בלי מועד, כרטיס בעברית. כוונה לא-מגינה (שילם / מספר שגוי) נשארת UNKNOWN.
+    ru_ar = next((h for rx, h, _u in _FOREIGN_HINTS if rx.search(text or "")), None)
+    protective = {"מחלוקת על החוב": (Intent.DISPUTE, ()), "פנייה לעו״ד / משפטית": (Intent.LEGAL, ("legal",)),
+                  _FOREIGN_MEDICAL_HINT: (Intent.CANT_PAY, ("sensitive",)),
+                  "הודעה על פטירה — לא לפנות שוב לפני בירור": (Intent.CANT_PAY, ("sensitive", "deceased"))}.get(ru_ar or "")
     return Decision(
-        intent=Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
+        intent=protective[0] if protective else Intent.UNKNOWN, secondary=(), reply=None, auto_send=False,
         escalate=Escalation.URGENT if urgent else Escalation.NORMAL, stop=Stop.PAUSE, pause_until=None,
         next_state=State.AWAITING_OWNER,
         owner_summary=(f"🌐 {name} השיב/ה ב{label}: \"{_clip(text)}\". "
                        + (f"ייתכן: {hint} (לוודא בתרגום). " if hint else "")
                        + "האוטומציה נעצרה; נדרש מענה אישי."),
         owner_actions=("לקרוא/לתרגם ולהשיב אישית", "לחדש תזכורות רק אחרי שבירור"),
-        tags=("foreign_language", f"lang:{lang}"), confidence="none")
+        tags=("foreign_language", f"lang:{lang}") + (protective[1] if protective else ()),
+        confidence="rules" if protective else "none")
 
 
 # critic סבב 112: סימני מצוקה/קטין בסיסיים ברוסית ובערבית (לא תרגום מלא — רק כדי להסלים לדחוף)
@@ -13519,12 +13612,17 @@ _FOREIGN_DISTRESS = re.compile(
     r"|أفضل\s+(?:حالا\s+|حالاً\s+)?(?:بدوني|من\s+دوني|بغيري)|أفضل\s+(?:لو|إذا)\s+(?:لم\s+أكن|اختفيت|مت)", re.I)
 _FOREIGN_MINOR = re.compile(
     r"мне\s+(?:1[0-7]|[5-9])\s+(?:лет|год)|عمري\s+(?:1[0-7]|١[٠-٧]|[5-9]|[٥-٩])\s+(?:سنة|سنوات|عام)", re.I)
+_FOREIGN_MEDICAL_HINT = "מצב רפואי / אשפוז — לא לפנות בתזכורות לפני בירור"
 _FOREIGN_HINTS = (   # (תבנית, רמז בעברית, דחוף?)
     # מבקר 747: הודעת פטירה ברוסית/ערבית — רמז ראשון ודחוף (תזכורת גבייה למשפחה אבלה)
     (re.compile(r"умер|скончал|погиб|нет\s+в\s+живых|покойн|(?:больше\s+)?нет\s+с\s+нами|не\s+стало|ушл[аи]\s+из\s+жизни"
                 r"|ушел\s+из\s+жизни|ушёл\s+из\s+жизни|لم\s+(?:يعد|تعد)\s+معنا|فارق(?:ت)?\s+الحياة|رحل(?:ت)?\s+عنا|(?<!\w)توف(?:ي|يت|ى)(?!\w)|(?<!\w)ماتت?(?!\w)|المرحوم|رحمه\s+الله"
                 r"|رحمها\s+الله|انتقل(?:ت)?\s+إلى\s+رحمة", re.I), "הודעה על פטירה — לא לפנות שוב לפני בירור", True),
     (re.compile(r"адвокат|юрист|суд(?![а-я]*\s*(?:-|\s)?(?:поч))|المحامي|محامي|المحكمة|محكمة", re.I), "פנייה לעו״ד / משפטית", True),
+    # גבי מנוע (QA44 H9/H10, הכרעת ראש-הצוות 25.12): מצב רפואי / אשפוז / הוצאות רפואיות ברוסית / ערבית ⇒ רגיש
+    (re.compile(r"больниц|госпитал|реанимац|лекарств|лечени|операци[яию]|химиотерап|онколог|\bрак\w*|болен|больна|болеет"
+                r"|المستشفى|مستشفى|العناية\s+المركزة|الدواء|دواء|الأدوية|أدوية|العلاج|علاج|عملية\s+جراحية|سرطان|مريض|مريضة", re.I),
+     _FOREIGN_MEDICAL_HINT, True),
     (re.compile(r"ничего не должен|не должна|не заказывал|не заказывала|это ошибка|неправильн\w* сумм"
                 r"|لم أطلب|لا أدين|هذا خطأ|المبلغ خطأ|مبلغ غير صحيح", re.I), "מחלוקת על החוב", True),
     (re.compile(r"не мой номер|ошиблись номером|не тот номер|ليس رقمي|رقم خطأ|الرقم الخطأ", re.I), "מספר שגוי", False),
