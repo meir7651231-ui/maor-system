@@ -1,4 +1,4 @@
-// גבי עיצוב 25.12 (Grok · H10 R5): תגית מצב אימות שם השולח ב-SMS בהגדרות.
+// גבי עיצוב 25.12 (Grok · H10 R5): תגית מצב אימות שם השולח ב-SMS בהגדרות. השרת: sms.sender_verified (חיבורים §37).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,11 +15,11 @@ test('שרת בלי השדה ⇒ אין תגית (לא מנחשים); מאומת
 
 test('נוסחים: ממתין = מייל במקום SMS (רק למי שיש מייל); מאומת = יוצא בשם הזה; בלי שמות ספקים', () => {
   assert.match(SENDER_STATE_TEXT.pending.label, /ממתין לאימות/);
-  assert.match(SENDER_STATE_TEXT.pending.note, /במייל במקום ב-SMS \(ללקוחות שיש להם כתובת מייל\)/);
+  assert.match(SENDER_STATE_TEXT.pending.note, /במייל במקום ב-SMS\. ללקוחות בלי כתובת מייל הן ממתינות עד האימות/);
   assert.equal(SENDER_STATE_TEXT.pending.tone, 'warn');
   assert.match(SENDER_STATE_TEXT.verified.note, /יוצאות בשם הזה/);
   assert.equal(SENDER_STATE_TEXT.verified.tone, 'ok');
-  assert.match(SENDER_STATE_TEXT.changed.note, /אחרי השמירה/);
+  assert.match(SENDER_STATE_TEXT.changed.note, /אחרי השמירה ספק ה-SMS יצטרך לאשר את השם החדש/);
   for (const t of Object.values(SENDER_STATE_TEXT)) assert.doesNotMatch(t.label + t.note, /019|InforU|inforu/i);
 });
 
