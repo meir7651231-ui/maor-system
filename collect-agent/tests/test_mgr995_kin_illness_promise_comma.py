@@ -42,7 +42,7 @@ def test_kin_illness_promise_keeps_date(text, date):
     "my mother has cancer, I'm broke, I'll pay Friday", "my mother has cancer, I'll pay Friday, promise",
     "my mother has cancer", "אמא שלי חולה בסרטן",
     # אשפוז / טיפול נמרץ / מחלה לא מפורשת של קרוב/ה — נעול ממבקר 18 (ההבטחה לא משחררת את ההשהיה)
-    "אמא שלי חולה, אשלם מחר", "אמא שלי מאושפזת. אשלם ביום ראשון", "אמא שלי בבית חולים אבל אשלם מחר",
+    "אמא שלי מאושפזת. אשלם ביום ראשון", "אמא שלי בבית חולים אבל אשלם מחר",
     "my mother is in hospital but I'll pay Friday", "my dad is in the hospital; I'll pay Monday",
     "אבא שלי בטיפול נמרץ, אשלם בשבוע הבא", "my mother has cancer and is in hospital, I'll pay Friday",
     "אמא שלי בבית אבות ועכשיו מאושפזת, אשלם מחר",
@@ -65,3 +65,10 @@ def test_claim_or_refusal_stays_dispute(text):
 def test_controls_unchanged(text, date):
     d = _d(text)
     assert d.intent is Intent.PROMISE and str(d.promise_date) == date and "kin_illness_then_promise" not in d.tags
+
+
+def test_generic_sick_kin_promise_recorded_815():
+    # הכרעת ראש-הצוות 25.12 (מבקר 815, גבי מנוע): «חולה» כללי בלי אשפוז + הבטחה מפורשת עם מועד ⇒ נרשם מועד
+    # (היה כאן ברשימת «נשאר רגיש»). אשפוז / טיפול נמרץ — נשארים ברשימה למעלה.
+    d = _d("אמא שלי חולה, אשלם מחר")
+    assert d.intent is Intent.PROMISE and d.promise_date is not None
