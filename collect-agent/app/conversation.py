@@ -3191,6 +3191,21 @@ _SEVERE_ILL_1002 = (
     r"|(?<![\w])מרותק\w*\s+למיט\w+|(?<![\w])(?:מונשמ|מונשמת)(?![\w])|(?<![\w])(?:ב)?הוספיס(?![\w])")
 _extend(Intent.CANT_PAY, _SEVERE_ILL_1002)
 _SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SEVERE_ILL_1002
+# מנהל 1003 (שארית 1002 (א) 🟠 · ⚖️ משפט 25.12 §13 חידוד 2, «במקרה ספק ⇒ הכיוון המגן»): עוד מחלה קשה מפורשת שלא זוהתה
+# ונרשמה כהבטחה עם מועד — «חליתי קשה, אשלם מחר», «אני מושתלת כליה…», «יש לי טרשת נפוצה…», «יש לי בעיות לב…»,
+# «I have MS…», «I have heart problems…», «I'm not well at all…». רשימה סגורה: «חליתי» / «not well» / «לא מרגיש טוב»
+# לבדם נשארים «חולה כללי» (§13 חידוד 3 — המועד נרשם); «MS» רק אחרי have / has / with (לא «Ms. Cohen»).
+_SEVERE_ILL_1003 = (
+    r"\bmultiple\s+sclerosis\b|\b(?:have|has|having|got|diagnosed\s+with|living\s+with)\s+(?:ms|als)\b(?!\s+(?:office|word|excel|teams|access|project|dos|paint)\b)|\bparkinson['’]?s?\b"
+    r"|\bheart\s+(?:problems?|conditions?|issues?|troubles?|surgery|operation)\b"
+    r"|\b(?:organ|kidney|heart|liver|lung|bone\s+marrow)\s+transplant\b|\btransplant\s+(?:patient|recipient|list)\b"
+    r"|\b(?:i['’]?m|i\s+am|(?:he|she)\s*(?:['’]s|\s+is))\s+not\s+(?:doing\s+)?well\s+at\s+all\b"
+    r"|(?<![\w])(?:חליתי|חלינו|חלה|חלתה|חלו)\s+(?:מאוד\s+)?(?:קשה|קשות|אנושות)(?![\w])"
+    r"|(?<![\w])(?:מושתל|מושתלת)(?![\w])|(?<![\w])(?:ה)?השתלת\s+(?:ה)?(?:כליה|לב|כבד|ריאה|ריאות|מח\s+עצמ)(?![\w])"
+    r"|(?<![\w])טרשת\s+נפוצה(?![\w])|(?<![\w])(?:ב|ה)?פרקינסונ(?![\w])"
+    r"|(?<![\w])(?:בעיות|בעיה|בעיית|מחלת)\s+(?:ב)?(?:ה)?(?:לב|כליות|כליה)(?![\w])")
+_extend(Intent.CANT_PAY, _SEVERE_ILL_1003)
+_SENSITIVE_ILL = _SENSITIVE_ILL + "|" + _SEVERE_ILL_1003
 # מנהל 991 (מבקר 809 🔴): פגיעות קוגניטיבית / מוסד סיעודי — באנגלית לא זוהו בכלל («she has dementia», «she has
 # Alzheimer's», «she is in a nursing home» ⇒ unknown, והתזכורות המשיכו לאדם עם ירידה קוגניטיבית); בעברית רק
 # «אלצהיימר / דמנציה» זוהו, «היא בבית אבות» לא. עכשיו cant_pay + sensitive (השהיה + כרטיס רגיש), כמו «she has cancer».
@@ -12410,7 +12425,7 @@ _SEVERE_ILLNESS_1001_RX = re.compile(
 
 def _not_general_sick_1001(nh: str) -> bool:
     """הרישא (מנורמלת) מתארת מחלה קשה / כרונית / שלילה — לא «חולה» כללי של §13 חידוד 3."""
-    if _SEVERE_ILLNESS_1001_RX.search(nh):
+    if _SEVERE_ILLNESS_1001_RX.search(nh) or _s(_SEVERE_ILL_1003, nh):   # מנהל 1003: «אבא שלי חלה קשה, אשלם מחר»
         return True
     return any(not _MILD_AFTER_SICK_1001_RX.fullmatch(nh[m.end():]) for m in _SICK_WORD_HE_1001_RX.finditer(nh))
 
