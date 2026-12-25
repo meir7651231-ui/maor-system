@@ -15,6 +15,12 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+# סבב 820 · 19.12.2026 (לולאה)
+- ship819 אומת (e7415c80, ancestor, 21✓ DONE). אין תיקון-מנוע חדש מאז 819. פתוחים 818 (4), 819 (2).
+- בלי תיקון לתקוף ⇒ סריקת טענות-תשלום: «שילמתי 1,200 בהעברה» / «שילמתי אלף ומאתיים» / «1.2 אלף» / «I paid 1.2k» / «600+600» ⇒ 1,200 ₪; «I paid $300» / «€300» / «USD 300» ⇒ paid_foreign_currency; «I paid 300 bucks / shekels / NIS / ₪300» ⇒ partial 300 ₪; «שילמתי הכל חוץ מ-200» ⇒ partial + יתרה 200 — תקין.
+- **IIIIIIIIIIIIIIIIIIIIII 🟠** — «שלחתי לך 1200 אתמול» / «שלחתי 1200 בביט» / «sent you 1200 this morning» ⇒ UNKNOWN.
+- נבדק ולא נרשם: «I didn't refuse to pay, I already paid» ⇒ DISPUTE (וריאנט של 819); «שילמתי חצי» ⇒ partial בלי paid_agorot (600 ₪ ניתן לגזור — גבולי).
+
 # סבב 819 · 19.12.2026 (לולאה)
 - ship818 אומת אחרי שני REBASE_CONFLICT (818c ⇒ 8131273d, ancestor, 21✓ DONE). נסגרו 815 + 817 (8afa467f מנהל 1000 + 95afbdee מיזוג-משפט §13–§14). פתוח 818 (4).
 - תקיפת 8afa467f/95afbdee: «I never agreed to pay this» / «I never said I owe you anything» / «לא הסכמתי לשלם על זה» / «I never agreed to pay you anything» ⇒ DISPUTE; «I never agreed to a deadline, I'll pay Friday» / «לא הסכמתי למועד הזה, אשלם ביום שישי» ⇒ PROMISE 13.11 — עמד. מועמד-הרגרסיה מ-818 («I didn't say I won't pay, give me until Friday») ⇒ PROMISE 13.11 — תוקן.
@@ -7265,6 +7271,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 817 · 19.12.2026 (לולאה):** FFFFFFFFFFFFFFFFFFFFFF 🟠 — «I never agreed to pay this» ⇒ UNKNOWN; 816 עמד.
 - **סבב 818 · 19.12.2026 (לולאה):** GGGGGGGGGGGGGGGGGGGGGG 🟠 — «I never said I won't pay, is Friday ok?» ⇒ DISPUTE; 998/999 עמד.
 - **סבב 819 · 19.12.2026 (לולאה):** HHHHHHHHHHHHHHHHHHHHHH 🟠 — «I didn't refuse to pay, I'll pay Friday» ⇒ DISPUTE; 815+817 עמדו.
+- **סבב 820 · 19.12.2026 (לולאה):** IIIIIIIIIIIIIIIIIIIIII 🟠 — «שלחתי לך 1200 אתמול» ⇒ UNKNOWN; אין תיקון חדש.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
