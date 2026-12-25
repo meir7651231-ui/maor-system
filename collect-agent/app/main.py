@@ -570,6 +570,9 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
             # הפעלה 149: אישור על נוסח ישן (seen_hash) ⇒ כותרת שהממשק מזהה וטוען את התצוגה המקדימה מחדש
             stale = getattr(e, "stale", None)
             headers = {**({"X-Gabi-Already": state} if state else {}), **({"X-Gabi-Stale": stale} if stale else {})}
+            # שארית 905 (ג): סגירה מלאה מעל יתרה מוצהרת דורשת אישור ⇒ כותרת שהממשק מזהה (וחוזר עם confirm_full)
+            if getattr(e, "needs_confirm", None):
+                headers["X-Gabi-Needs-Confirm"] = e.needs_confirm
             raise HTTPException(409, str(e), headers=headers or None) from e
         except RuntimeError as e:
             # מנהל 431: תקרת עמודים ⇒ הסבר בעברית במקום «page_cap: more than 200 pages (types=…)»
@@ -897,8 +900,16 @@ def create_app(service: CollectService | None = None, *, owner_token: str | None
         return guard(svc.customer_data_export, cid, request.state.actor)
 
     @app.post("/invoices/{iid}/mark-paid", dependencies=auth)
-    def mark_paid(iid: int, request: Request):
-        return guard(svc.mark_paid_outside, iid, request.state.actor)
+    async def mark_paid(iid: int, request: Request):
+        # שארית 905 (ג): גוף JSON אופציונלי {"confirm_full": bool} — בלי גוף / גוף לא תקין ⇒ כמו קודם (None)
+        raw = await request.body()
+        try:
+            body = jsonsafe.loads(raw) if raw else None
+        except _BAD_JSON:   # גוף לא תקין = הלקוח הישן (לא 400: «שולם» לא נשבר בגלל גוף)
+            body = None
+        cf = body.get("confirm_full") if isinstance(body, dict) else None
+        cf = cf if isinstance(cf, bool) else None
+        return guard(svc.mark_paid_outside, iid, request.state.actor, cf)
 
     @app.post("/invoices/{iid}/unmark-paid", dependencies=auth)
     def unmark_paid(iid: int, request: Request):
