@@ -48,7 +48,8 @@ def test_send_small_not_promise(text):
 def test_verbless_split_is_promise_with_rest_date(text):
     d = _d(text)
     assert d.intent is Intent.PROMISE and d.promise_date is not None, (d.intent, d.tags)
-    assert {"partial_promise", "rest_promised", "verbless_split_promise"} <= set(d.tags), d.tags
+    # התג verbless_split_promise לא נדרש: חלק מהניסוחים נתפסים קודם בשער של גבי מנוע (5b50aaad), שמוזג במקביל
+    assert {"partial_promise", "rest_promised"} <= set(d.tags), d.tags
     assert text.rstrip(".")[:20] in (d.owner_summary or ""), d.owner_summary
 
 

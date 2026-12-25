@@ -355,8 +355,10 @@ async function loadSender(){const el=$("#sndSt");let v;
   const T=NT.sender[v?"verified":"pending"];el.dataset.state=v?"verified":"pending";el.className="snd "+T.tone;
   el.innerHTML=`<b>${esc(T.label)}</b>${v?"":` — ${esc(T.note)} <a href="/app/#/settings">להגדרות ←</a>`}`;el.hidden=false}
 async function loadDash(ask){
-  loadSender();
   const d=await api("/dashboard?view=list",{},ask);if(locked)return;const t=d.totals;
+  // מנהל 1013: loadSender רק אחרי שהלוח נטען (הטוקן אומת). קודם רץ ראשון עם retry=false ⇒ בכניסה מחדש אחרי 401
+  // (טוקן ריק) קיבל 401, נעל שוב את המסך לפני חלון הקוד, והלוח לא חזר — e2e/ui.mjs «כניסה מחדש» נכשל ב-CI.
+  loadSender();
   const tr=d.trial||{};
   {const h=d.holidays||{},w=$("#holWarn"),ok=/^\d{4}-\d{2}-\d{2}$/;
    if(h.until&&ok.test(h.until)&&ok.test(d.today||"")&&(h.expiring||h.until<d.today)){

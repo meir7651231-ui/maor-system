@@ -10865,6 +10865,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
         d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
+        d = _split_promise_second_date_827(text, ctx, d)   # גבי מנוע (מבקר 827)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
@@ -12531,15 +12532,81 @@ _HEDGE_PAY_822_RX = re.compile(
     r"|no\s+idea)\b")
 
 
+PAYMENT_DOUBT_TAG_15 = "payment_doubt"
+PAYMENT_DOUBT_REPLY_15 = "תודה על השאלה, נבדוק ברישומים ונעדכן אתכם."
+PAYMENT_DOUBT_REPLY_EN_15 = "Thanks for asking — we'll check our records and get back to you."
+_PAY_PAST_15_RX = re.compile(
+    r"(?i)(?<![\w])(?:ש|ו|וש)?(?:כבר\s+)?(?:שילמתי|שילמנו|שילמ|שילמה|שילמו|העברתי|העברנו|העביר|העבירה|העבירו|שלחתי|שלחנו)(?![\w])"
+    r"|\b(?:did\s+(?:i|we)\s+(?:already\s+)?(?:pay|send|transfer|wire)|(?:i|we)\s+(?:already\s+)?(?:paid|sent|transferred))\b")
+_DOUBT_Q_SHORT_15_RX = re.compile(
+    r"(?i)^\W*(?:(?:האמ|אמ)\s+)?(?:כבר\s+)?(?:שילמתי|שילמנו|העברתי|העברנו|שלחתי|שלחנו)(?:\s+(?:לכמ|לכ|כבר|את\s+הכספ|את\s+זה"
+    r"|את\s+התשלומ))*\s*\?+[\s.!…]*$"
+    r"|^\W*did\s+(?:i|we)\s+(?:already\s+)?(?:pay|send|transfer|wire)(?:\s+(?:you|it|the\s+money|already))*\s*\?+"
+    r"(?:\s*(?:i\s+(?:can['’]?t|don['’]?t)\s+(?:remember|recall)|not\s+sure|no\s+idea)[\s.!…]*)?$")
+
+
+_CHECK_TAIL_15_RX = re.compile(
+    r"(?i)[\s.,!;]+(?:(?:אפשר|תוכלו|תוכל|תוכלי)\s+)?(?:ל?בדוק|תבדוק|תבדקי|תבדקו|לברר|תבררו|תברר|תבררי)(?:\s+(?:בבקשה|לי|את\s+זה))*"
+    r"[\s.!…]*$|[\s.,!;]+(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:check|look\s+into\s+it)(?:\s+(?:please|for\s+me))*[\s.!?…]*$")
+
+
+def _payment_doubt_q_15(nt: str) -> bool:
+    return bool(_PAY_PAST_15_RX.search(nt)) and bool(
+        _UNSURE_AFTER_QUESTION_1006_RX.match(nt) or _HEDGED_UNSURE_1007_RX.match(nt) or _DOUBT_Q_SHORT_15_RX.match(nt))
+
+
 def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
     """השלמה ל-1006/1007 (ספק ⇒ לא טענה, אצלם): טענה רכה בלבד («אני חושבת ששילמתי») ⇒ כרטיס «לא בטוח/ה» (§15, מומלץ)."""
-    if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
     nt = normalize(" ".join((text or "").split()))
+    _chk = _CHECK_TAIL_15_RX.search(nt)
+    if d.intent is Intent.UNKNOWN and (_payment_doubt_q_15(nt) or (_chk and _payment_doubt_q_15(nt[: _chk.start()].strip()))):
+        # משפט 25.12 §15 (הכרעת ראש-הצוות): ספק בתשלום ⇒ הכרטיס «שאל/ה אם כבר שילם/ה (לא בטוח/ה)» (לא «לא זיהיתי» ולא
+        # «טוען/ת ששילם/ה»), טיוטה ניטרלית «תודה על השאלה, נבדוק ברישומים ונעדכן» — באישור בלבד, בלי סכום / קישור /
+        # «לא שילמת». ההשהיה לא משתנה (מותר בלי, §15).
+        en = not _HEB_LETTER.search(nt)
+        body = (PAYMENT_DOUBT_REPLY_EN_15 if en else PAYMENT_DOUBT_REPLY_15)
+        return replace(
+            d, reply=frame(body, ctx), auto_send=False,
+            owner_summary=f"❓ {summary_name(ctx.customer_name)} שאל/ה אם כבר שילם/ה (לא בטוח/ה): \"{_clip(text)}\".",
+            owner_actions=("לבדוק ברישומים אם התקבל תשלום ולעדכן את הלקוח/ה",) + tuple(
+                a for a in d.owner_actions if "לא זוה" not in a),
+            tags=tuple(dict.fromkeys(d.tags + (PAYMENT_DOUBT_TAG_15,))))
+    if d.intent is not Intent.PAID_CLAIM:
+        return d
+    m_chk = _CHECK_TAIL_15_RX.search(nt)
+    if m_chk and _payment_doubt_q_15(nt[: m_chk.start()].strip()):
+        # שארית 1006 (ב): «העברתי לך את הכסף? לא זוכרת. תבדוק» — ספק + בקשה לבדוק ⇒ אותו מסלול ספק (§15)
+        d2 = _unsure_payment_question_822(nt[: m_chk.start()].strip(), ctx, llm, drafter,
+                                          respond(nt[: m_chk.start()].strip(), ctx, llm=llm, drafter=drafter))
+        if PAYMENT_DOUBT_TAG_15 in d2.tags:
+            return replace(d2, owner_summary=d2.owner_summary.replace(_clip(nt[: m_chk.start()].strip()), _clip(text)))
     claim = "טוען/ת ששילם/ה"   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי») נשארת PAID_CLAIM, הכרטיס «לא בטוח/ה»
     if _HEDGE_PAY_822_RX.search(nt) and claim in (d.owner_summary or "") and "(לא בטוח/ה)" not in d.owner_summary:
         return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
+    return d
+
+
+# גבי מנוע (QA46-T2 · שארית 1012 א): חלוקה חשופה **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר ו-600 ביום
+# שישי» ⇒ UNKNOWN. כאן נקראת כמו «אשלם <אותו טקסט>» ומתקבלת רק אם מנהל 1012 זיהה בה הבטחה בשני מועדים (`rest_promised`);
+# הסיווג/ההשהיה/הכרטיס — של 1012. צר: נפתחת ב-«חצי» / סכום ואחריו מועד, חיבור יחיד לחלק השני, בלי «?».
+_SECOND_PART_827_RX = re.compile(
+    r"(?i)(?:,\s*|\s+)(?:ו-?|and\s+|then\s+|ואז\s+)(?=(?:\S+\s+){0,2}?(?:-?\d{2,6}|ה?שאר|ה?יתרה|ה?יתר|חצי|עוד"
+    r"|את\s+ה?(?:שאר|יתרה|יתר)|the\s+(?:rest|remaining|remainder|balance|other\s+half)|half|another|the\s+other)(?![\w]))")
+_BARE_SPLIT_827_RX = re.compile(r"^\W*(?:חצי|\d{2,6}(?:\s*(?:₪|שח|ש\"ח|שקל\w*))?)\s+(?:עד\s+)?(?:מחר|היו[םמ]|ביו[םמ]|ב-?\d)")
+
+
+def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or "?" in (text or "") \
+            or ctx.state == State.OPTED_OUT or not _BARE_SPLIT_827_RX.match(text or "") \
+            or len(list(_SECOND_PART_827_RX.finditer(text or ""))) != 1:
+        return d
+    canon = "אשלם " + " ".join((text or "").split())
+    d2 = respond(canon, ctx)
+    if d2.intent is Intent.PROMISE and d2.promise_date is not None and "rest_promised" in d2.tags:
+        return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
     return d
 
 
@@ -12848,7 +12915,7 @@ _ADV_EN_1010 = (r"(?:(?:just|simply|flat[\s-]?out|still|absolutely|flatly|totall
 _ADV_HE_1010 = r"(?:(?:פשוט|עדיין|בכלל|ממש|לגמרי|בהחלט|בתוקף|עכשיו)\s+)?"
 # מנהל 1013 (QA46 R4): תואר **אחרי** הפועל — «היא מסרבת בתוקף לשלם לכם», «he refuses flatly to pay» ⇒ היה UNKNOWN.
 _POST_ADV_EN_1013 = r"(?:\s+(?:flatly|absolutely|categorically|outright|point[\s-]?blank|still|simply))?"
-_POST_ADV_HE_1013 = r"(?:\s+(?:בתוק[ףפ]|בכל\s+תוק[ףפ]|לחלוטי[ןנ]|לגמרי|בהחלט|עדיי[ןנ]|פשוט))?"
+_POST_ADV_HE_1013 = r"(?:\s+(?:בתוק[ףפ]|בכל\s+תוק[ףפ]|לחלוטי[ןנ]|לגמרי|בהחלט|עדיי[ןנ]|פשוט|בכלל|ממש))?"   # + הרשימה של גבי מנוע (QA46 R4)
 _TAIL_EN_1010 = (r"(?:\s+(?:for\s+(?:it|this|that|(?:the|this|that|your)\s+(?:work|job|service|repair|bill|invoice"
                  r"|order|delivery|product|goods))|anything|a\s+(?:penny|cent|dime|thing)|a\s+single\s+(?:penny|cent)"
                  r"|at\s+all|anymore|any\s+more))?")
@@ -12938,7 +13005,9 @@ def _will_send_amount_1009(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     canon = m.group("when") + ("אעביר" if m.group("i") else "נעביר") + rest
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
-    if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
+    # גבי מנוע (שארית 1009 א · הכרעת ראש-הצוות 25.12): גם בלי מועד — «אשלח לך 1200» / «אשלח לך בביט» ⇒ PROMISE בלי מועד,
+    # בדיוק כמו «אעביר לך 1200» (היה UNKNOWN — אי-עקביות). המסגרת הסגורה (סימן כספי, בלי מסמך / שלילה / תנאי / «?») נשארת.
+    if d2.intent is not Intent.PROMISE or d2.secondary or CRISIS_TAG in d2.tags \
             or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (WILL_SEND_AMOUNT_TAG_1009,))),

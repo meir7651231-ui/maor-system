@@ -12,7 +12,9 @@ const inbox = readFileSync(new URL('../src/pages/Inbox.tsx', import.meta.url), '
 test('(1) /ui: אותו נוסח כמו /app (NT.sender), שורה מעל הלוח, נטען עם הלוח; שרת בלי השדה ⇒ מוסתר', () => {
   assert.deepEqual(noticesData().sender, SENDER_STATE_TEXT);
   assert.match(ui, /data-testid="ui-sender-status" role="status" hidden/);
-  assert.match(ui, /async function loadDash\(ask\)\{\n  loadSender\(\);/);
+  // מנהל 1013: loadSender רק **אחרי** שהלוח נטען ולא נעול — לפני כן נעל את המסך מחדש בכניסה חוזרת אחרי 401
+  assert.match(ui, /if\(locked\)return;const t=d\.totals;\n(?:  \/\/[^\n]*\n)*  loadSender\(\);/);
+  assert.doesNotMatch(ui, /async function loadDash\(ask\)\{\n  loadSender\(\);/);
   assert.match(ui, /if\(typeof v!=="boolean"\)\{el\.hidden=true;return\}/);
   assert.match(ui, /NT\.sender\[v\?"verified":"pending"\]/);
 });
