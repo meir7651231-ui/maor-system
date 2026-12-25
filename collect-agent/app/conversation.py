@@ -10832,12 +10832,14 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hardship_then_promise_990(text, ctx, llm, drafter, d)   # מנהל 990 (מבקר 808)
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
         d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
+        d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
         d = _en_time_request_999(text, ctx, llm, drafter, d)   # מנהל 999 (שארית 998 א)
         d = _denied_agreement_1000(text, ctx, llm, drafter, d)   # מנהל 1000 (מבקר 817 · משפט §14)
         d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
-        return _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
+        d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
+        return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12484,6 +12486,74 @@ def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
     note = "💬 ציין/ה מחלה — ההתחייבות לשלם במועד נרשמה (משפט 25.12 §13(ג)). מומלץ לפנות ברגישות."
     return replace(dt, tags=tuple(dict.fromkeys(dt.tags + (ILLNESS_THEN_PROMISE_TAG_815,))),
                    owner_summary=f"{summary} {note}")
+
+
+# גבי מנוע (מבקר 822 · KKKKKKKKKKKKKKKKKKKKKK 🟠): ספק מפורש על תשלום — «העברתי לך את הכסף? לא זוכרת», «שלחתי לך את
+# הכסף? לא בטוחה», «שילמתי לכם? אין לי מושג» — נרשם PAID_CLAIM («טוען/ת ששילם/ה»). מי שאומר/ת שאינו/ה זוכר/ת לא טוען/ת
+# ששילם/ה ⇒ נקרא כמו «לא זוכרת אם העברתי לך את הכסף» (שאלה לבעלים, בלי טענה). צר: כל ההודעה = פסוקית + «?» + ספק
+# מפורש מרשימה סגורה; «העברתי לך את הכסף?» לבדה / «…, לא?» (שאלה רטורית) — לא נוגעים.
+_UNSURE_PAY_822_RX = re.compile(
+    r"(?i)^\W*(?P<clause>[^?]{2,80}?)\s*\?+\s*(?:(?:אני|אנחנו)\s+)?(?:(?:ממש|באמת|כבר)\s+)?"
+    r"(?:לא\s+(?:זוכר|זוכרת|זוכרימ|זוכרות|בטוח|בטוחה|בטוחימ|בטוחות|יודע|יודעת|יודעימ)|אינ\s+לי\s+(?:מושג|מושג\s+בכלל)"
+    r"|שכחתי|i\s+(?:don['’]?t|do\s+not|can['’]?t|cannot)\s+(?:remember|recall)|not\s+sure|i['’]?m\s+not\s+sure|no\s+idea)"
+    r"[\s.!]*$")
+
+
+def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
+        return d
+    m = _UNSURE_PAY_822_RX.match(normalize(" ".join((text or "").split())))
+    if m is None:
+        return d
+    clause = m.group("clause").strip(" ,")
+    canon = ("לא זוכרת אמ " if _HEB_LETTER.search(clause) else "I don't remember if ") + clause
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is Intent.PAID_CLAIM or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# גבי מנוע (⚖️ משפט 25.12 §13.2 · הכרעת ראש-הצוות «שער צר להבטחה»): מחלה קשה **של הכותב/ת** + הבטחה עם מועד —
+# «יש לי לוקמיה, אשלם ביום שישי», «I have lymphoma but I'll pay Friday», «יש לי גידול, אשלם…», «I'm in intensive care,
+# I'll pay Friday» — נרשמו כהבטחה. ההגנה מנצחת: מסלול רגיש (השהיה, דחוף, בלי מועד), והמועד שנאמר נכתב בכרטיס בלבד.
+# צר בכוונה: רק כשהקריאה הסופית היא PROMISE עם מועד, מפריד יחיד, הרישא בגוף ראשון בלי קרוב/ה (קרוב/ה ⇒ 995, הבטחה),
+# והסיפא לבדה הבטחה נקייה. «אני בדיאליזה» בלי הבטחה — לא נוגעים (נעילות 607/815/818).
+_SEVERE_OWN_132_RX = re.compile(
+    r"(?i)\b(?:leuk(?:a)?emia|lymphoma|cancer|tumou?r|malignan(?:t|cy)|metasta\w*|chemo\w*|radiation\s+(?:therapy|treatment)"
+    r"|radiotherapy|dialysis|transplant|intensive\s+care|icu|coma|terminal(?:ly)?\s+ill|hospice|stroke|heart\s+attack)\b"
+    r"|(?<![\w])[בהמלו]?(?:לוקמיה|לימפומה|סרטנ|גידול|ממאיר\w*|גרורות|כימו\w*|הקרנות|דיאליזה|השתלה|השתלת|טיפול\s+נמרצ"
+    r"|אירוע\s+מוחי|שבצ|התקפ\s+לב)(?![\w])")
+_FIRST_PERSON_132_RX = re.compile(
+    r"(?i)\b(?:i|i['’]m|i\s+am|i['’]ve|i\s+have|i\s+had|i\s+was|i\s+got|my\s+(?:own\s+)?(?:cancer|leuk|lymph|tumou?r|chemo|dialysis))\b"
+    r"|(?<![\w])(?:אני|יש\s+לי|היה\s+לי|אובחנתי|חליתי|עברתי|נמצא\s+לי|גילו\s+לי|מצאו\s+לי)(?![\w])")
+
+
+def _severe_own_illness_promise_132(text: str, ctx: Context, llm: LLMClassifier | None,
+                                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.promise_date is None or "sensitive" in d.tags or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or "?" in (text or ""):
+        return d
+    body = (text or "").strip().rstrip(".!,; \n")
+    cuts = list(_BUT_SPLIT_990_RX.finditer(body)) or list(_SENT_SPLIT_992_RX.finditer(body)) \
+        or list(_AND_SPLIT_997_RX.finditer(body))
+    if len(cuts) != 1:
+        return d
+    head = body[: cuts[0].start()].strip()
+    nh = normalize(head)
+    if not _SEVERE_OWN_132_RX.search(nh) or not _FIRST_PERSON_132_RX.search(nh) or _KIN_SUBJECT_993_RX.search(nh) \
+            or re.search(r"(?<![\w])(?:של|ל)(?:אמא|אבא|בעלי|אשתי|הבנ|הבת|סבא|סבתא|אחי|אחותי)(?![\w])|\bmy\s+(?:mother|father|mom|dad"
+                         r"|husband|wife|son|daughter|brother|sister|grand\w+)\b", nh, re.I):
+        return d
+    canon = "אני חולה בסרטן" if _HEB_LETTER.search(body) else "I have cancer"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if "sensitive" not in d2.tags or d2.promise_date is not None or d2.stop is not Stop.PAUSE:
+        return d
+    when = f"{d.promise_date.day}.{d.promise_date.month}"
+    note = (f"(באותה הודעה גם כתב/ה שישלם/תשלם עד {when} — המועד לא נרשם, כי במחלה קשה ההגנה גוברת (משפט §13.2); "
+            "אפשר לחדש ידנית כשמתאים.)")
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text))
+    return replace(d2, owner_summary=_note_before_quote_848(summary, note))
 
 
 # מנהל 994 (מבקר 812 · AAAAAAAAAAAAAAAAAAAAAA 🟠 · משפחת 795): קושי + סירוב **שמוגבל לתקופה** — «אין לי כסף, לא אשלם מחר»,
