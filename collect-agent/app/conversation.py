@@ -9523,6 +9523,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             or _DOUBT_PAID_HE_767.search(t)) \
             and not _s(r"(?:^|[.!,\n] *)(?:כבר )?(?:שילמתי|שילמנו|העברתי|העברנו)(?![^.!?\n]*\?)", t):
         found.discard(Intent.PAID_CLAIM)
+    # מנהל 1006 (מבקר 822 · KKKKKKKKKKKKKKKKKKKKKK 🟠): «העברתי / שלחתי / שילמתי לך את הכסף? לא זוכרת» ⇒ היה PAID_CLAIM
+    # («טוען/ת ששילם/ה 1,200 ₪» + השהיה) על מי שאמר/ה שאינו/ה זוכר/ת. משפט יחיד שנגמר ב-«?» ומיד אחריו ספק סגור עד סוף
+    # ההודעה ⇒ לא טענת תשלום (כמו «שילמתי? לא זוכרת»). «…, לא זוכרת מתי», «…? בטח שהעברתי», משפט נוסף לפני ⇒ לא נוגעים.
+    if Intent.PAID_CLAIM in found and _UNSURE_AFTER_QUESTION_1006_RX.match(t):
+        found.discard(Intent.PAID_CLAIM)
     # מנהל 249 (qa7 x7-42/45): «I haven't paid yet» / «not sure if I paid» ≠ טענת תשלום (אחרת: «תודה שעדכנתם» + השהיה)
     if Intent.PAID_CLAIM in found:
         t_en = re.sub(r"\b(?:have\s*n'?t|have\s+not|has\s*n'?t|has\s+not|had\s*n'?t|did\s*n'?t|did\s+not|not|never|"
@@ -10804,6 +10809,14 @@ def _agreed_would_try_968(text: str, ctx: Context, llm: LLMClassifier | None,
     if d.intent is not Intent.PROMISE or d.promise_date is None:
         return None
     return replace(d, owner_summary=(d.owner_summary or "").replace(_clip(t2), _clip(text)) or d.owner_summary)
+
+
+_UNSURE_AFTER_QUESTION_1006_RX = re.compile(
+    r"(?i)^[^.!?\n]*\?\s*(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:כבר\s+)?(?:באמת\s+)?לא\s+(?:זוכר|בטוח|יודע)\w{0,2}|אי[ןנ]\s+לי\s+מושג"
+    r"|(?:(?:i|we)\s+)?(?:really\s+)?(?:do\s*n['’]?t|do\s+not|can['’]?t|can\s*not)\s+(?:remember|recall|know)"
+    r"|(?:i\s*['’]?m\s+|i\s+am\s+)?not\s+sure|no\s+idea"
+    r")[\s.!…]*$")
 
 
 def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
@@ -12488,17 +12501,8 @@ def _sick_then_promise_815(text: str, ctx: Context, llm: LLMClassifier | None,
                    owner_summary=f"{summary} {note}")
 
 
-# גבי מנוע (מבקר 822 · KKKKKKKKKKKKKKKKKKKKKK 🟠): ספק מפורש על תשלום — «העברתי לך את הכסף? לא זוכרת», «שלחתי לך את
-# הכסף? לא בטוחה», «שילמתי לכם? אין לי מושג» — נרשם PAID_CLAIM («טוען/ת ששילם/ה»). מי שאומר/ת שאינו/ה זוכר/ת לא טוען/ת
-# ששילם/ה ⇒ נקרא כמו «לא זוכרת אם העברתי לך את הכסף» (שאלה לבעלים, בלי טענה). צר: כל ההודעה = פסוקית + «?» + ספק
-# מפורש מרשימה סגורה; «העברתי לך את הכסף?» לבדה / «…, לא?» (שאלה רטורית) — לא נוגעים.
-_UNSURE_PAY_822_RX = re.compile(
-    r"(?i)^\W*(?P<clause>[^?]{2,80}?)\s*\?+\s*(?:(?:אני|אנחנו)\s+)?(?:(?:ממש|באמת|כבר)\s+)?"
-    r"(?:לא\s+(?:זוכר|זוכרת|זוכרימ|זוכרות|בטוח|בטוחה|בטוחימ|בטוחות|יודע|יודעת|יודעימ)|אינ\s+לי\s+(?:מושג|מושג\s+בכלל)"
-    r"|שכחתי|i\s+(?:don['’]?t|do\s+not|can['’]?t|cannot)\s+(?:remember|recall)|not\s+sure|i['’]?m\s+not\s+sure|no\s+idea)"
-    r"[\s.!]*$")
-
-
+# גבי מנוע (מבקר 822 · QA45 · משפט §15) — השלמה למנהל 1006 (מסגרת «…? לא זוכרת» אצלו): ספק בלי «?» עם גידור
+# («נדמה לי ששילמתי, אבל אני לא זוכרת») ⇒ ספק, וטענה רכה בלבד («אני חושבת ששילמתי») ⇒ הכרטיס «לא בטוח/ה».
 _DOUBT_PAY_822_RX = re.compile(
     r"(?i)(?<![\w])(?:לא\s+(?:זוכר|זוכרת|בטוח|בטוחה|יודע|יודעת)|אינ\s+לי\s+מושג)(?![\w])"
     r"|\b(?:not\s+sure|i\s+(?:don['’]?t|can['’]?t|do\s+not|cannot)\s+(?:remember|recall)|no\s+idea)\b"
@@ -12514,28 +12518,20 @@ _HEDGE_PAY_822_RX = re.compile(
 
 def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    """השלמה ל-1006 (שנוגע רק במסגרת «…? לא זוכרת»): גידור + ספק מפורש בלי «?» ⇒ ספק; גידור בלבד ⇒ כרטיס «לא בטוח/ה»."""
     if d.intent is not Intent.PAID_CLAIM or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT:
         return d
     nt = normalize(" ".join((text or "").split()))
-    m = _UNSURE_PAY_822_RX.match(nt)
-    if m is None and _SOFT_HEDGE_822_RX.search(nt) and _DOUBT_PAY_822_RX.search(nt) and "?" not in nt:
-        # QA45 U2/U5: «נדמה לי ששילמתי, אבל אני לא זוכרת», «ייתכן שבעלי כבר שילם, לא בטוחה» — ספק מפורש בלי «?» ⇒ ספק
+    if _SOFT_HEDGE_822_RX.search(nt) and _DOUBT_PAY_822_RX.search(nt) and "?" not in nt:
+        # QA45 U2/U5: «נדמה לי ששילמתי, אבל אני לא זוכרת», «ייתכן שבעלי כבר שילם, לא בטוחה» ⇒ ספק
         canon = "לא זוכרת אמ שילמתי" if _HEB_LETTER.search(nt) else "I don't remember if I paid"
         d2 = respond(canon, ctx, llm=llm, drafter=drafter)
         if d2.intent is not Intent.PAID_CLAIM and d2.stop is not Stop.PERMANENT:
             return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
-    if m is None:   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי, לא בטוחה») נשארת PAID_CLAIM, הכרטיס מסומן «לא בטוח/ה»
-        claim = "טוען/ת ששילם/ה"
-        if _HEDGE_PAY_822_RX.search(normalize(text or "")) and claim in (d.owner_summary or "") \
-                and "(לא בטוח/ה)" not in d.owner_summary:
-            return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
-        return d
-    clause = m.group("clause").strip(" ,")
-    canon = ("לא זוכרת אמ " if _HEB_LETTER.search(clause) else "I don't remember if ") + clause
-    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
-    if d2.intent is Intent.PAID_CLAIM or d2.stop is Stop.PERMANENT:
-        return d
-    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+    claim = "טוען/ת ששילם/ה"   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי») נשארת PAID_CLAIM, הכרטיס «לא בטוח/ה»
+    if _HEDGE_PAY_822_RX.search(nt) and claim in (d.owner_summary or "") and "(לא בטוח/ה)" not in d.owner_summary:
+        return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
+    return d
 
 
 # גבי מנוע (⚖️ משפט 25.12 §13.2 · הכרעת ראש-הצוות «שער צר להבטחה»): מחלה קשה **של הכותב/ת** + הבטחה עם מועד —
