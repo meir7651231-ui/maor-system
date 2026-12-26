@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="IIIIIIIIIIIIIIIIIIIIIII: «100 מחר ו-100 מחרתיים» ⇒ 10.11 בלבד")
+# נסגר — מנהל 1033 (`_split_first_date_1033`)
 @pytest.mark.parametrize("text", CASES)
 def test_split_keeps_both_dates(text):
     d = _d(text)

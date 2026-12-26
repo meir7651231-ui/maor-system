@@ -15795,6 +15795,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             state = State.AWAITING_OWNER
     elif primary == Intent.PROMISE:
         dd, vague = extract_date_ctx(t, ctx)
+        if dd is not None and not vague:   # מנהל 1033 (מבקר 845): «100 מחר ו-100 מחרתיים» — המועד הראשון, לא השני
+            dd = _split_first_date_1033(t, ctx, dd)
         _aft947 = _after_anchor_947(t, ctx) if dd is not None or re.search(r"[א-ת]", t) else None
         _floor947 = None
         if _aft947 is not None and (dd is None or dd == _aft947[0] or _aft947[1] is not None):
@@ -16938,6 +16940,52 @@ def _second_partial_843(t: str, ctx: Context, first_amt: int | None,
     if dd is None or vague or dd < ctx.today or (first_date is not None and dd <= first_date):
         return None
     return dd, first_amt, second
+
+
+# מנהל 1033 (מבקר 845 · IIIIIIIIIIIIIIIIIIIIIII): פיצול לשני תשלומים כשהמועדים צמודים («אשלם 100 מחר ו-100 מחרתיים»,
+# «300 מחר והשאר מחרתיים», «חצי מחר וחצי מחרתיים», «100 היום ו-100 מחר»). מחלץ התאריך קורא את כל ההודעה ומחזיר את
+# המועד **השני** (מחרתיים גובר על מחר, מחר על היום) ⇒ ההבטחה נרשמה ליום מאוחר מדי, 1012 / 843 ראו «מועד שני לא מאוחר
+# מהראשון» ולא סימנו, והתשלום הראשון נבלע. כאן: בדיוק שתי פסוקיות, בכל אחת חלק-תשלום (סכום / חצי / שבר / אחוז / השאר)
+# ומועד מדויק משלה, הראשון מוקדם מהשני, והמועד של כל ההודעה הוא השני ⇒ מועד ההבטחה = הראשון. היסוס / שלילה / «?» /
+# עבר («שילמתי 100 היום ו-100 אשלם מחר») ⇒ בלי שינוי.
+_SPLIT_PART_1033 = (_HALF_1012, _REST_REF_708, r"(?<![\w])(?:את\s+)?היתר(?![\w])")
+
+_SPLIT_DAY1_1033 = r"(?<![\w])(?:היומ|עכשיו|מחר)(?![\w])|\b(?:today|now|tomorrow)\b"
+_SPLIT_DAY2_1033 = r"(?<![\w])(?:מחר|מחרתיימ)(?![\w])|\btomorrow\b"
+
+
+def _split_first_date_1033(t: str, ctx: Context, dd: date) -> date:
+    if "?" in t or _REST_PAST_847_RX.search(t) or _s(_SPLIT_HEDGE_1012, t) or _s(_DISCOUNT_ASK_593, t):
+        return dd
+    start, clauses = 0, []
+    for sep in _SPLIT_SEP_1012_RX.finditer(t):
+        clauses.append(t[start:sep.start()])
+        start = sep.end()
+    clauses.append(t[start:])
+    if len(clauses) != 2:
+        return dd
+    for c in clauses:
+        if not (_REM_NUM_708.search(c) or any(_s(p, c) for p in _SPLIT_PART_1033)
+                or _FRAC_ANY_1024_RX.search(c) or _PCT_ANY_1026_RX.search(c)):
+            return dd
+    # רק מועדים יחסיים צמודים (היום / מחר / מחרתיים) — תאריך במספר («בחופשה עד 15.11. אשלם ב-20 לחודש», «…יורדים לי
+    # ב-10 לחודש, אז אוכל לשלם ב-11») אינו חלק-תשלום, ומועד רחוק («…ו-300 ביום שישי») כבר נקרא נכון
+    if not _s(_SPLIT_DAY1_1033, clauses[0]) or not _s(_SPLIT_DAY2_1033, clauses[1]):
+        return dd
+    (d1, v1), (d2, v2) = extract_date_ctx(clauses[0], ctx), extract_date_ctx(clauses[1], ctx)
+    if d1 is None or d2 is None or v1 or v2 or not ctx.today <= d1 < d2 or dd != d2 or (d2 - ctx.today).days > 2:
+        return dd
+    if d1 == ctx.today:
+        # «היום / עכשיו … והשאר מחר / מחרתיים» כשהחלקים משלימים את היתרה — מסלול 1020 / 1028 / 1029 (`now_split_promise`),
+        # לא נוגעים. כאן רק שני סכומים במספר שאינם משלימים («100 היום ו-100 מחר»).
+        n1, n2 = _REM_NUM_708.findall(clauses[0]), _REM_NUM_708.findall(clauses[1])
+        if len(n1) != 1 or len(n2) != 1 or any(_s(p, c) for p in _SPLIT_PART_1033 for c in clauses) \
+                or _FRAC_ANY_1024_RX.search(t) or _PCT_ANY_1026_RX.search(t):
+            return dd
+        _ag = [int(n[0].replace(",", "")) * 100 + int((n[1] or "0").ljust(2, "0")) for n in (n1[0], n2[0])]
+        if sum(_ag) == ctx.total_agorot:
+            return dd
+    return d1
 
 
 def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
