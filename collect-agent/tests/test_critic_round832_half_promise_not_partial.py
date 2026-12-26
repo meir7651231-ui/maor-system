@@ -10,14 +10,15 @@ import pytest
 from app.conversation import respond
 from evals.harness import build_ctx
 
-CASES = ["אשלם חצי מחר", "אשלם חצי מהסכום מחר", "I'll pay half tomorrow", "אעביר חצי ביום שישי"]
+CASES = ["אשלם חצי מחר", "אשלם חצי מהסכום מחר", "I'll pay half tomorrow", "אעביר חצי ביום שישי",
+         "I'll pay half of it on Friday", "אשלם את החצי מחר"]
 
 
 def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVVVVV: «אשלם חצי מחר» בלי partial_promise")
+# נסגר במנהל 1017 (`_promised_half_1017`) — ה-xfail הוסר
 @pytest.mark.parametrize("text", CASES)
 def test_half_promise_is_partial(text):
     d = _d(text)
