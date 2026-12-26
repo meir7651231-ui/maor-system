@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason='NNNNNNNNNNNNNNNNNNNNNNN: «אשלם 8 ש"ח מחר» בלי partial_promise')
 @pytest.mark.parametrize("text", CASES)
 def test_single_digit_with_currency_is_partial(text):
     d = _d(text)

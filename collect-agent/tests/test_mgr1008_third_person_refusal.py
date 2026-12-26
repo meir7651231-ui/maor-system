@@ -21,10 +21,10 @@ REFUSALS = [
 UNCHANGED = [
     ("she never refuses to pay", Intent.UNKNOWN), ("היא לא מסרבת לשלם", Intent.UNKNOWN),
     ("she refuses to pay?", Intent.UNKNOWN), ("היא מסרבת לשלם?", Intent.UNKNOWN),
-    ("she refuses to pay until you fix the invoice", Intent.UNKNOWN),
     ("היא מסרבת לשלם יותר מ-500", Intent.UNKNOWN),
     ("she refuses to pay, she's in hospital", Intent.CANT_PAY),
-    ("she will never pay", Intent.UNKNOWN), ("היא לא תשלם", Intent.UNKNOWN), ("הוא לא ישלם", Intent.UNKNOWN),
+    # «she will never pay» / «היא לא תשלם» / «הוא לא ישלם» / «…until you fix the invoice»: משפט 26.12 §23 פתח את הנעילה
+    # ⇒ DISPUTE + third_person_refusal, נעול ב-tests/test_mgr1038_legal_s23_s24.py
     ("She didn't refuse to pay", Intent.DISPUTE),
     ("she won't pay", Intent.DISPUTE), ("my wife won't pay", Intent.DISPUTE), ("I refuse to pay", Intent.DISPUTE),
     ("לא אשלם", Intent.DISPUTE),

@@ -10967,6 +10967,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
         d = _third_party_cant_afford_1025(text, ctx, llm, drafter, d)   # מנהל 1025 (משפט §17 תנאי 2)
         d = _third_person_inability_1031(text, ctx, llm, drafter, d)   # מנהל 1031 (משפט §21 א+ד)
+        d = _third_person_wont_pay_s23(text, ctx, llm, drafter, d)   # מנהל 1038 (משפט 26.12 §23)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
         d = _promise_double_payment_1035(text, ctx, llm, drafter, d)   # מנהל 1035 (מבקר 847)
@@ -13341,6 +13342,106 @@ def _third_person_subject_1031(body: str, ctx: Context) -> bool:
         c = cand.lower()
         if len(c) >= 2 and low.startswith(c) and re.match(r"\s", low[len(c):len(c) + 1] or ""):
             return True
+    return _debtor_name_form_s24(body, name)
+
+
+# מנהל 1038 (⚖️ משפט 26.12 §24, שארית 1031 (א), 🔴): חייב «יוסף לוי» + «יוסי לא יכול לשלם» / «Joseph can't afford it» /
+# «Yossi can't afford it» / «מר לוי לא יכול לשלם» ⇒ היו CANT_PAY + טיוטת פריסה **עם סכום** — 1031 זיהה רק את השם הרשום
+# כלשונו. הכרעת משפט: **כל צורה של שם החייב/ת** = דיבור על החייב/ת בגוף שלישי (§21 (א)): שם חיבה / קיצור, תעתיק בין
+# עברית לאנגלית, שם משפחה (עם או בלי תואר). **לא** כל שם פרטי: «יוסי» אצל חייבת «דנה» ⇒ הכותב/ת מדבר/ת על אחר ⇒ פריסה
+# מותרת (§21 (ב)) — לא נוגעים. כאן: המילה הפותחת (אחרי תואר אופציונלי — מר / גב׳ / ד״ר / Mr / Mrs / Ms / Dr) מושווית
+# לכל אחת ממילות השם הרשום: (1) שלד עיצורים חוצה-כתב (יוסף ⇄ Joseph / Yosef, לוי ⇄ Levi / Levy, דנה ⇄ Dana) — שני
+# עיצורים לפחות; (2) טבלה סגורה של שמות חיבה (יוסף ⇄ יוסי / Yossi / Joe …). ספק ⇒ צד שלישי (כיוון המגן): ההבדל רק
+# בטיוטה — בשני המקרים יש השהיה ושום דבר לא יוצא אוטומטית. שאר המסגרת של 1031 בלי שינוי (CANT_PAY, ביטוי אי-יכולת, אפס
+# מילת גוף ראשון).
+_TITLE_S24_RX = re.compile(r"(?i)^\W*(?:(?:מר|גב['׳’]?|גברת|ד[\"״']ר|דר['׳’]?|אדו[ןנ]|mr|mrs|ms|miss|dr|sir|madam)\.?\s+)?"
+                           r"(?P<w>[A-Za-zא-ת][A-Za-zא-ת'’׳-]*)(?![A-Za-zא-ת])")
+_HE_SKEL_S24 = {"ב": "b", "ג": "g", "ד": "d", "ז": "z", "ח": "k", "ט": "t", "כ": "k", "ך": "k", "ל": "l", "מ": "m", "ם": "m",
+                "נ": "n", "ן": "n", "ס": "s", "פ": "f", "ף": "f", "צ": "z", "ץ": "z", "ק": "k", "ר": "r", "ש": "s", "ת": "t"}
+_NICK_GROUPS_S24 = tuple(frozenset(g.split()) for g in (
+    "יוסף יוסי ספי ג'ו joseph yosef yossef yossi yosi joe joey sefi",
+    "אברהם אבי אברמי avraham abraham avi abe",
+    "יצחק איציק איצ'ה צחי yitzhak yitzchak isaac itzik tzachi tzahi ike",
+    "יעקב קובי יענקי ג'קי yaakov yakov jacob kobi koby jake jack jacky jackie",
+    "משה מושיק מושי moshe moses moshik moishe mosh",
+    "דוד דודו דודי דייב david dudu dudi dave davey",
+    "שלמה שלומי shlomo solomon shlomi sol",
+    "שמואל שמוליק מולי shmuel samuel shmulik sam sammy muli",
+    "מיכאל מיכה מייק מיקי michael micha mike mikey miki micky",
+    "דניאל דני daniel dani danny dan",
+    "יהונתן יונתן יוני ג'וני yehonatan yonatan jonathan yoni jon jonny johnny",
+    "בנימין בני בן benjamin binyamin beni benny ben",
+    "אלכסנדר אלכס סשה alexander alex sasha",
+    "אליהו אלי eliyahu elijah eli",
+    "אליעזר אלי eliezer eli",
+    "ישראל שרוליק srulik israel yisrael izzy",
+    "מרדכי מוטי מוטקה mordechai mordecai moti motti motke",
+    "חיים חיימקה chaim haim hayim",
+    "יהודה יודה אודי yehuda judah udi",
+    "אהוד אודי ehud udi",
+    "רפאל רפי raphael rafael rafi raffi",
+    "גבריאל גבי gavriel gabriel gabi gabe",
+    "צבי צביקה tzvi zvi tzvika zvika",
+    "נתנאל נתי netanel nathaniel nati nate nathan",
+    "עמנואל מני emanuel emmanuel mani manny",
+    "אפרים אפי efraim ephraim efi",
+    "זאב זאביק וולף zeev zev",
+    "ישי shay shai yishai jesse",
+    "רבקה ריקי רבקי rivka rebecca riki rivki becky",
+    "שרה שרי שרית sarah sara sari sarit",
+    "רחל רחלי rachel rahel racheli rochel",
+    "מרים מירי מימי miriam miri mimi",
+    "אסתר אסתי esther ester esti",
+    "חנה חני hannah hana chana chani hani anna",
+    "דבורה דבי deborah devora dvora debbie debby",
+    "מיכל מיכלי michal michali",
+    "יהודית יהודית'לה דיתי judith yehudit diti judy",
+    "אלישבע אלי שבי elisheva elizabeth liz beth shevi",
+    "טליה טל טלי talia tal tali",
+    "דנה דני dana danna",
+    "שושנה שוש שושי shoshana shosh shoshi susan",
+    "ציפורה ציפי tzipora zipora tzipi zipi",
+    "יעל יעלי yael yaeli",
+    "נעמי נומי naomi noemi nomi",
+    "קטרינה קטיה קייט katerina katherine catherine kate katya katie",
+))
+
+
+def _name_skeleton_s24(w: str) -> frozenset[str]:
+    """שלדי העיצורים האפשריים של מילת שם (עברית או לטינית). «ו» עיצורית (לוי ⇄ Levi) ⇒ שתי גרסאות."""
+    w = (w or "").lower().strip("'’׳-")
+    if re.search(r"[א-ת]", w):
+        outs = [""]
+        for ch in w:
+            if ch == "ו":
+                outs = [o + x for o in outs for x in ("", "b")][:8]
+            elif ch in _HE_SKEL_S24:
+                outs = [o + _HE_SKEL_S24[ch] for o in outs]
+        raw = outs
+    else:
+        x = re.sub(r"[^a-z]", "", w)
+        for a, b in (("sch", "s"), ("sh", "s"), ("tz", "z"), ("ts", "z"), ("ch", "k"), ("kh", "k"), ("ph", "f"), ("ck", "k"),
+                     ("c", "k"), ("q", "k"), ("x", "ks"), ("p", "f"), ("v", "b"), ("w", "b"), ("j", "")):
+            x = x.replace(a, b)
+        raw = [re.sub(r"[aeiouyh]", "", x)]
+    return frozenset(s for s in (re.sub(r"(.)\1+", r"\1", r) for r in raw) if len(s) >= 2)
+
+
+def _debtor_name_form_s24(body: str, name: str) -> bool:
+    m = _TITLE_S24_RX.match(body or "")
+    if m is None:
+        return False
+    w = m.group("w").lower().strip("'’׳-")
+    if len(w) < 2 or re.fullmatch(r"(?i)she|he|they|it|we|you|היא|הוא|ה[םמ]|ה[ןנ]|אני|אתה|את|זה|זאת", w):
+        return False
+    sk = _name_skeleton_s24(w)
+    for part in (p.lower().strip("'’׳-") for p in name.split(" ") if len(p) >= 2):
+        if part == w or (sk and sk & _name_skeleton_s24(part)):
+            return True
+        psk = _name_skeleton_s24(part)
+        for g in _NICK_GROUPS_S24:
+            if w in g and (part in g or any(psk & _name_skeleton_s24(x) for x in g)):
+                return True
     return False
 
 
@@ -13362,6 +13463,61 @@ def _third_person_inability_1031(text: str, ctx: Context, llm: LLMClassifier | N
     if _NO_MONEY_WHY_17_RX.search(body) is None:   # «לא יכול/ה לשלם» בלי «אין כסף» ⇒ לא מייחסים סיבה שלא נכתבה
         summary = summary.replace(_NO_MONEY_PAREN_1031, "", 1)
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_CANT_AFFORD_TAG_1025,))), owner_summary=summary)
+
+
+# מנהל 1038 (⚖️ משפט 26.12 §23, שארית 1008, 🔴): «she will never pay», «היא לא תשלם», «הוא לא ישלם», «אשתי לא סירבה, אבל
+# היא לא תשלם», «she refuses to pay until you fix the invoice» ⇒ היו UNKNOWN + **Stop.NONE** — התזכורות (עם הסכום) המשיכו
+# לצאת לכתובת שמי שעונה ממנה מדבר/ת על החייב/ת בגוף שלישי. הכרעת משפט: לא הסירוב מחייב עצירה, אלא **חזקת הצד השלישי**
+# (§21 (א)) — המשך תזכורות עם סכום = גילוי חוב לאחר (762). חובה: השהיה + כרטיס, אפס פרטי חוב במענה. הפסיקה פותחת את
+# הנעילות של 996 / 242 («she will never pay» / «היא לא תשלם» כ-UNKNOWN).
+# מסגרת סגורה: (1) ההחלטה הקודמת UNKNOWN בלי עצירה, בלי secondary / משבר, תגים רק מ-{en_free_text, invoice_fix};
+# (2) בלי «?»; (3) פסוקית שנפתחת (תחילת ההודעה, או אחרי מפריד / «אבל» / «but») בכינוי גוף שלישי (היא / הוא / הם / הן /
+# she / he / they) + סירוב לשלם בעתיד (לא ת/ישלם, לעולם לא…, will never / won't / will not / is not going to pay), או
+# «refuses to pay / מסרב/ת לשלם» + «until / unless you… / עד ש… / אלא אם…» (בלי התנאי — 1008 כבר תופס); (4) הפסוקית
+# מסתיימת בסוף ההודעה — אחרי «לשלם» רק מושא / זנב מהרשימות הסגורות של 998 / 1010 ותנאי «until…». «הוא לא ישלם לי»,
+# «she won't pay for parking», «he won't pay cash», «she won't pay but I will», «…יותר מ-500» ⇒ לא נוגעים.
+# ⇒ אותה החלטה כמו 1008: DISPUTE + השהיה + מענה ניטרלי בלי סכום / קישור, תג third_person_refusal. הכרטיס: בלי מילת גוף
+# ראשון בהודעה ⇒ «🔴 צד שלישי כתב/ה ש{שם} לא ישלם/תשלם:»; עם («אשתי… היא לא תשלם») ⇒ נוסח המחלוקת הרגיל (הכותב/ת כנראה
+# החייב/ת — §21 (ב); DISPUTE מותר). ביטויים על הטקסט הגולמי ⇒ אותיות סופיות כמחלקה (שומר 280).
+_UNTIL_S23 = (r"\s*,?\s+(?:until|unless|till)\s+(?:you|u|they|it|the|this|that|someone|somebody)\b[^?\n]{2,80}")
+_UNTIL_HE_S23 = r"\s*,?\s+(?:עד\s+ש|אלא\s+א[םמ]\s|כל\s+עוד\s)[^?\n]{2,80}"
+_THIRD_WONT_PAY_S23_RX = re.compile(
+    r"(?i)(?:^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
+    r"|[,.;!\n-]\s*(?:(?:but|and|so|אבל|א[ךכ]|אז|ו)\s*)?|\s(?:but|אבל|א[ךכ])\s+)"
+    r"(?:(?:she|he|they)(?:\s+(?:simply|just|really|definitely|still))?"
+    r"(?:(?:\s+(?:will\s+never|won['’]?t(?:\s+ever)?|will\s+not(?:\s+ever)?|would\s+never)"
+    r"|\s*(?:is|are|['’]s|['’]re)\s+(?:never|not)\s+(?:going\s+to|gonna))\s+pay" + _OBJ_998 + _TAIL_EN_1010
+    + r"(?:" + _UNTIL_S23 + r")?"
+    r"|(?:\s+(?:refuses|refused)|\s*(?:is|are|['’]s|['’]re)\s+refusing)\s+to\s+pay" + _OBJ_998 + _TAIL_EN_1010 + _UNTIL_S23
+    + r")"
+    r"|(?:היא|הוא|ה[םמ]|ה[ןנ])\s+(?:(?:פשוט|בחיי[םמ]|לעול[םמ]|א[ףפ]\s+פע[םמ]|בשו[םמ]\s+אופ[ןנ]|כבר)\s+)*"
+    r"(?:לא\s+(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)" + _HE_OBJ_998 + _TAIL_HE_1010 + r"(?:" + _UNTIL_HE_S23 + r")?"
+    r"|(?:מסרבת|מסרב|מסרבי[םמ]|מסרבות)\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010 + _UNTIL_HE_S23 + r"))"
+    r"[\s.!]*$")
+_THIRD_WONT_PAY_HEAD_S23 = "לא ישלם/תשלם"
+
+
+def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or set(d.tags) - {"en_free_text", "invoice_fix"}:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or _THIRD_WONT_PAY_S23_RX.search(body) is None:
+        return d
+    canon = "לא אשלם" if re.search(r"[א-ת]", body) else "she won't pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is not Stop.PAUSE:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    if _FIRST_PERSON_1031_RX.search(body) is None:
+        m = _DISPUTE_HEAD_17_RX.match(summary or "")
+        if m is not None:
+            n = m.group("n")
+            sep = "" if re.match(r"[\u0590-\u05ff]", n) else "-"
+            summary = f"🔴 צד שלישי כתב/ה ש{sep}{n} {_THIRD_WONT_PAY_HEAD_S23}:" + summary[m.end():]
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + tuple(x for x in d.tags if x == "invoice_fix")
+                                                + (THIRD_REFUSAL_TAG_1008,))), owner_summary=summary)
 
 
 # מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,
@@ -16763,12 +16919,32 @@ def _small_after_when_ok_1013(m: re.Match) -> bool:
     return not m.group("when").startswith("ביומ") and int(m.group("n")) >= 32
 
 
+# מנהל 1038 (מבקר 850 · NNNNNNNNNNNNNNNNNNNNNNN): «אשלם 8 ש"ח מחר» / «אשלם 9 ₪ מחר» / «I'll pay 8 shekels tomorrow» ⇒
+# PROMISE בלי partial_promise — בעל העסק קרא «התחייב/ה לשלם עד…» כאילו כל היתרה, והתזכורות הושהו על 8 ₪. 760 / 1011
+# דורשים שתי ספרות (ספרה בודדת בלי יחידה יכולה להיות שעה או יום). כאן, רק כששניהם לא מצאו: ספרה אחת 1–9 צמודה
+# לפועל ההבטחה (אחרי נמען / מועד מהרשימה הסגורה של 1011) ו**מטבע מפורש חובה** אחריה. בלי מטבע («אשלם 8 מחר») — לא
+# נוגעים. מטבע שאינו מטבע החוב נפסל בהמשך הפונקציה (942), כמו בשאר המסלולים.
+_PROMISED_AMT_1038_RX = _c(
+    r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:רק\s+|עוד\s+)?"
+    r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?)"
+    r"(?P<n>[1-9])(?![\d/.:%,])"
+    r"(?=\s*(?:₪|ש\"ח|שח(?![\w])|שקל(?:ימ)?(?![\w])|(?:nis|ils|shekels?|sheqels?)\b|\$|דולר(?:ימ)?(?![\w])"
+    r"|(?:dollars?|bucks|usd)\b|€|יורו(?![\w])|אירו(?![\w])|(?:euros?|eur)\b|£|(?:pounds?|gbp)\b))"
+    r"(?!\s*\S+\s+(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|ליומ|בשבוע|לשבוע|a\s+month|per\s+month|monthly|each|every"
+    r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
+
+
 def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
     if not m:
         m = _PROMISED_AMT_1011_RX.search(t or "")
         if m and m.group("when") and len(m.group("n").replace(",", "")) < 3 and not _small_after_when_ok_1013(m):
             m = None
+    if not m:
+        m = _PROMISED_AMT_1038_RX.search(t or "")
     if not m:
         return None
     tail = t[m.end("n"):m.end("n") + 24]

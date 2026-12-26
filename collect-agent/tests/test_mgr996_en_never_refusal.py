@@ -27,7 +27,8 @@ UNCHANGED = [
     ("no way I'll pay tomorrow", Intent.DISPUTE), ("never mind, I'll pay tomorrow", Intent.PROMISE),
     ("I'd never not pay", Intent.UNKNOWN), ("no way, I already paid", Intent.PAID_CLAIM),
     ("I will never pay more than 500", Intent.UNKNOWN), ("my husband will never pay this", Intent.UNKNOWN),
-    ("she will never pay", Intent.UNKNOWN), ("forget it", Intent.UNKNOWN),
+    ("she will never pay", Intent.DISPUTE),  # משפט 26.12 §23 פתח את הנעילה ⇒ tests/test_mgr1038_legal_s23_s24.py
+    ("forget it", Intent.UNKNOWN),
     ("I can never pay this", Intent.UNKNOWN), ("I could never pay that much", Intent.UNKNOWN),
     ("I can never pay on time, sorry", Intent.UNKNOWN), ("never pay attention to these messages", Intent.UNKNOWN),
     ("I never pay", Intent.UNKNOWN), ("will I never pay this off?", Intent.UNKNOWN),

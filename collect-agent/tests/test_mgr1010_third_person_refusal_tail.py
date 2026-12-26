@@ -19,7 +19,7 @@ REFUSALS = [
 
 # (טקסט, הכוונה שהייתה לפני השינוי ונשארה)
 UNCHANGED = [
-    ("she refuses to pay until you fix the invoice", Intent.UNKNOWN),
+    # «she refuses to pay until you fix the invoice»: משפט 26.12 §23 ⇒ DISPUTE (tests/test_mgr1038_legal_s23_s24.py)
     ("היא מסרבת לשלם יותר מ-500", Intent.UNKNOWN),
     ("she still refuses to pay?", Intent.UNKNOWN),
     ("he no longer refuses to pay", Intent.UNKNOWN),
