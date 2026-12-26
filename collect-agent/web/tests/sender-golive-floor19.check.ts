@@ -41,3 +41,14 @@ test('§15: unknown + payment_doubt ⇒ «שאל/ה אם כבר שילם/ה (ל�
   assert.match(src('../../app/ui.html'), /d\.intent==="unknown"&&\(d\.tags\|\|\[\]\)\.includes\("payment_doubt"\)\?NT\.doubtLabel:INTENT\[d\.intent\]/);
   assert.match(src('../src/pages/Inbox.tsx'), /\{intentLabelOf\(d\.intent, d\.tags, INTENT\)\}/);
 });
+
+// גבי עיצוב 26.12 (שארית 1035 (ה)): צ׳יפ «❔ «תשלום כפול» — לברר»
+import { cardBadges, DOUBLE_PAYMENT_TAG } from '../src/lib/cardTags.ts';
+test('1035 (ה): promise_double_payment ⇒ צ׳יפ warn עם הסבר; ב-/ui דרך NT.badges; ב-_CARD_TAGS', () => {
+  const [b] = cardBadges({ tags: [DOUBLE_PAYMENT_TAG] });
+  assert.equal(b.label, '❔ «תשלום כפול» — לברר');
+  assert.equal(b.tone, 'warn');
+  assert.match(b.title, /סכום כפול או לשני תשלומים/);
+  assert.ok(noticesData().badges.some(x => x.tag === DOUBLE_PAYMENT_TAG));
+  assert.ok(src('../../app/inbox.py').split('_CARD_TAGS = (')[1].split(')')[0].includes('"promise_double_payment"'));
+});
