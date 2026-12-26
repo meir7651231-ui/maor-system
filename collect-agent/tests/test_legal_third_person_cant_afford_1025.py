@@ -1,7 +1,7 @@
 """⚖️ גבי משפט 26.12.2026 §21 (team/legal-rulings-2026-12-26.md) — שארית מנהל 1025.
 
 (א) גוף שלישי על החייב/ת («she can't afford it», «דנה לא יכולה לשלם») ⇒ חזקת צד שלישי (§17 / 762): אפס פרטי חוב
-בטיוטה — xfail strict עד מנוע. (ב) גוף ראשון שמזכיר קרוב («בעלי לא יכול לשלם») ⇒ פריסה לאישור מותרת.
+בטיוטה — נסגר במנהל 1031. (ב) גוף ראשון שמזכיר קרוב («בעלי לא יכול לשלם») ⇒ פריסה לאישור מותרת.
 (ג) «I refuse… can't afford» ⇒ dispute או cant_pay — שניהם מותרים. בכל המקרים: השהיה, לא אוטומטי.
 """
 
@@ -34,7 +34,7 @@ def test_s21_every_variant_pauses_never_auto(text):
     assert d.stop == Stop.PAUSE and not d.auto_send, (d.intent, d.stop)
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 26.12 §21 (א) → מנוע: גוף שלישי ⇒ טיוטה בלי סכום / תשלומים / קישור")
+# מנהל 1031: נסגר במנוע (`_third_person_inability_1031`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", THIRD)
 def test_s21a_third_person_draft_has_no_debt_details(text):
     d = _d(text)

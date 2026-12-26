@@ -10958,6 +10958,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
         d = _third_party_cant_afford_1025(text, ctx, llm, drafter, d)   # מנהל 1025 (משפט §17 תנאי 2)
+        d = _third_person_inability_1031(text, ctx, llm, drafter, d)   # מנהל 1031 (משפט §21 א+ד)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
@@ -13190,6 +13191,63 @@ def _third_party_cant_afford_1025(text: str, ctx: Context, llm: LLMClassifier | 
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008, THIRD_CANT_AFFORD_TAG_1025))),
                    owner_summary=third_party_no_money_head_17(summary))
+
+
+# מנהל 1031 (⚖️ משפט 26.12 §21 (א)+(ד), שארית 1025 (א)+(ב), 🔴): «הוא לא יכול לשלם», «she can't afford it», «he can't afford
+# to pay», «דנה לא יכולה לשלם», «she refuses to pay because she can't afford it?» ⇒ היו CANT_PAY + טיוטת פריסה **עם סכום**
+# («אפשר לפרוס את 1,200 ₪… 3 תשלומים של 400 ₪») — אישור בלחיצה = גילוי פרטי חוב למי שכנראה אינו החייב/ת. הכרעת משפט: מי
+# שמדבר/ת על החייב/ת בגוף שלישי, בלי עוגן בגוף ראשון ⇒ חזקת צד שלישי ⇒ אפס פרטי חוב בטיוטה. 1025 תפס רק «מסרב/ת לשלם כי…»
+# בלי «?». עכשיו, מסגרת סגורה: (1) ההחלטה הקודמת CANT_PAY בלי תגים רגישים; (2) ההודעה **נפתחת** בכינוי גוף שלישי (היא /
+# הוא / הם / הן / she / he / they) או בשם החייב/ת הרשום/ה (שם פרטי או מלא); (3) יש בה ביטוי אי-יכולת מרשימה סגורה;
+# (4) אין בה שום מילת גוף ראשון (אני / שלי / לי / בעלי / אשתי / I / my / we …) — «בעלי לא יכול לשלם עכשיו» ⇒ (ב), פריסה
+# מותרת, לא נוגעים. «?» מותר (ד). ⇒ אותה החלטה כמו 1025: DISPUTE (מחמיר, מותר לפי §21 (ה)) + השהיה עד הכרעה + מענה ניטרלי
+# בלי סכום / תשלומים / קישור + כרטיס «צד שלישי כתב/ה ש… לא יכול/ה לשלם כרגע».
+_THIRD_SUBJ_1031 = r"(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])"
+_INABILITY_1031_RX = re.compile(
+    r"(?i)(?:(?<![א-ת])(?:לא\s+(?:יכול(?:ה|י[םמ]|ות)?|מסוגל(?:ת|י[םמ]|ות)?)\s+(?:כרגע\s+|עכשיו\s+)?לשל[םמ]"
+    r"|אי[ןנ]\s+(?:ל(?:ה|ו|ה[םמ]|ה[ןנ])\s+)?(?:כס[ףפ]|גרוש|שקל)|בלי\s+כס[ףפ]|מובטל(?:ת|י[םמ])?)(?![א-ת])"
+    r"|\b(?:can(?:['’]?t|not)\s+(?:afford|pay)|(?:is|are|['’]s|['’]re)\s+(?:unable|not\s+able)\s+to\s+pay"
+    r"|ha(?:s|ve)\s+no\s+(?:money|cash|funds)|(?:does|do)(?:n['’]?t|\s+not)\s+have\s+(?:the\s+|any\s+)?(?:money|cash|funds)"
+    r"|(?:is|are|['’]s|['’]re)\s+broke)\b)")
+_FIRST_PERSON_1031_RX = re.compile(
+    r"(?i)(?:(?<![א-ת])(?:אני|אנחנו|אנו|שלי|שלנו|לי|לנו|אותי|אותנו|אצלי|אצלנו|ממני|מאיתנו|בעלי|אשתי|בתי|אחי|אחותי|אמי|אבי)(?![א-ת])"
+    r"|\b(?:i|i['’]m|i['’]ve|i['’]ll|i['’]d|im|me|my|mine|myself|we|we['’]re|we['’]ve|we['’]ll|us|our|ours)\b)")
+_NO_MONEY_PAREN_1031 = " (אין כסף)"
+
+
+def _third_person_subject_1031(body: str, ctx: Context) -> bool:
+    """ההודעה נפתחת בכינוי גוף שלישי או בשם החייב/ת הרשום/ה (מלא, או השם הפרטי)."""
+    if _PRONOUN_SUBJ_17_RX.match(body):
+        return True
+    name = " ".join((ctx.customer_name or "").split())
+    if not name:
+        return False
+    low = body.lower()
+    for cand in (name, name.split(" ")[0]):
+        c = cand.lower()
+        if len(c) >= 2 and low.startswith(c) and re.match(r"\s", low[len(c):len(c) + 1] or ""):
+            return True
+    return False
+
+
+def _third_person_inability_1031(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or set(d.tags) - {"en_free_text"}:
+        return d
+    body = " ".join((text or "").split())
+    if not _third_person_subject_1031(body, ctx) or _FIRST_PERSON_1031_RX.search(body) \
+            or _INABILITY_1031_RX.search(body) is None:
+        return d
+    canon = "לא אשלם" if re.search(r"[א-ת]", body) else "she won't pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is not Stop.PAUSE:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    summary = third_party_no_money_head_17(summary)
+    if _NO_MONEY_WHY_17_RX.search(body) is None:   # «לא יכול/ה לשלם» בלי «אין כסף» ⇒ לא מייחסים סיבה שלא נכתבה
+        summary = summary.replace(_NO_MONEY_PAREN_1031, "", 1)
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_CANT_AFFORD_TAG_1025,))), owner_summary=summary)
 
 
 # מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,
