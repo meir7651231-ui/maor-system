@@ -9,7 +9,7 @@ import { fmtMoney } from '../lib/format.ts';
 import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '../lib/failure.ts';
 import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
-import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
+import { intentLabelOf, BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
 import { footerHint } from '../lib/footerHint.ts';
 import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
@@ -136,7 +136,7 @@ function DraftCard({ d }: { d: Draft }) {
         <div className="flex flex-wrap items-center gap-2">
           <span data-testid="draft-esc" className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${cls}`}>{esc}</span>
           <b className="text-lg">{d.customer}</b>
-          <span className="text-sm text-ink-500">· {INTENT[d.intent] ?? d.intent} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
+          <span className="text-sm text-ink-500">· {intentLabelOf(d.intent, d.tags, INTENT)} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
           {foreign && <span data-testid="draft-foreign" className="rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-300">{FOREIGN_BADGE}</span>}
           {badges.map(b => <span key={b.tag} data-testid={`draft-tag-${b.tag}`} title={b.title} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${BADGE_CLASS[b.tone]}`}>{b.label}</span>)}
           <span className="ms-auto text-xs text-ink-500">{fmtWhenIL(d.created_at)}</span>
