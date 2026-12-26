@@ -1,16 +1,12 @@
 """גבי מנוע 26.12 · מבקר 848 (חלק שני ביום-בחודש + 3 חלקים) · מבקר 849 (שעת שעון ≠ יום בחודש) · QA48/48b · משפט §22."""
 import pytest
 
-from app.conversation import Intent, Stop, extract_date_ctx, normalize, respond
+from app.conversation import Intent, Stop, respond
 from evals.harness import build_ctx
 
 
 def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
-
-
-def _ctx():
-    return build_ctx({"total": 120000, "name": "דנה כהן"})
 
 
 @pytest.mark.parametrize(("text", "parts", "left"), [
@@ -41,13 +37,14 @@ def test_848_bare_two_sums_still_untouched_1013(text):
     ("אשלם בשמונה וחצי בערב", (2026, 11, 8)), ("אשלם בשתיים בצהריים", (2026, 11, 8)),
     ("אשלם מחר בשמונה בערב", (2026, 11, 9)), ("אשלם ביום שישי בשבע בבוקר", (2026, 11, 13))])
 def test_849_clock_time_not_month_day(text, day):
-    d, vague = extract_date_ctx(normalize(text), _ctx())
-    assert (d.year, d.month, d.day) == day and not vague
+    # מבקר 849 נסגר במקביל ע״י מנהל 1037 (`_clock_time_today_1037`, שער על ההבטחה) — כאן רק נעילת המקרים הנוספים
+    d = _d(text).promise_date
+    assert (d.year, d.month, d.day) == day
 
 
 def test_849_control_month_day_without_part_of_day():
-    d, _ = extract_date_ctx(normalize("אשלם בשמונה לחודש"), _ctx())
-    assert (d.month, d.day) == (12, 8)
+    d = _d("אשלם בשמונה לחודש")   # יום בחודש (8.12, מעל התקרה) — לא שעה
+    assert "8.12" in d.owner_summary and "clock_time_today" not in d.tags
 
 
 @pytest.mark.parametrize("text", ["רק לא בשבת ובחגים בבקשה", "לא בשבתות ובחגים בבקשה", "not on Shabbat and holidays"])
