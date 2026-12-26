@@ -7516,7 +7516,8 @@ _BET_DURATION_1019_RX = _c(
 _BET_OFFSET_1023_RX = _c(
     r"(?<![\w])((?:אשלמ|נשלמ|אעביר|נעביר|אסדר|נסדר|אסדיר|נסדיר|אפקיד|נפקיד)"
     r"(?:\s+(?:את\s+)?(?:הכל|הכול|זה|החוב|החשבונית|החשבונ|היתרה|התשלומ|הסכומ))?\s+)"
-    r"ב-?\s*((?:\d{1,2}|" + _NUMW + r")\s+(?:ימימ|שבועות)|יומיימ|שבועיימ|שבוע|יומ)\s+ש?(אחרי|לאחר)(?![\w])")
+    r"ב-?\s*((?:\d{1,2}|" + _NUMW + r")\s+(?:ימימ|שבועות|חודשימ)|יומיימ|שבועיימ|שבוע|יומ|חודשיימ|חודש)"   # חודש: שארית 1023 ב
+    r"\s+ש?(אחרי|לאחר)(?![\w])")
 
 
 _WITHIN_AFTER_EVENT_1021_RX = _c(
@@ -9275,6 +9276,11 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
             found.discard(Intent.OPT_OUT)
     # גבי מנוע 24.12 (משפט 21.12 §22): «אל תשלחו לי הודעות בשבת / בלילה» — הסרה רק אם נשארת גם בלי פסוקית החלון החוזר,
     # ואין אחריה מילת-תמידיות / בקשת הסרה
+    # גבי מנוע (שארית QA47 · הכרעת ראש-הצוות 26.12, משפט §20 — «ובכלל» ⇒ opt_out, הכוונה המגינה גוברת): «אל תשלחו לי
+    # בלילה ובכלל» / «…אחרי תשע בערב ובכלל» לא זוהו כהסרה בכלל (רק «…בשבת ובכלל») ⇒ נשארו חלון. חלון חוזר + מילת-תמידיות
+    # אחריו ⇒ הסרה, בדיוק כמו «בשבת ובכלל».
+    if Intent.OPT_OUT not in found and (mw := _HE_RECUR_CLAUSE_798.search(t)) and _HE_RECUR_FOREVER_798.search(t[mw.end():]):
+        found.add(Intent.OPT_OUT)
     if Intent.OPT_OUT in found and (mw := _HE_RECUR_CLAUSE_798.search(t)) and not _HE_RECUR_FOREVER_798.search(t[mw.end():]):
         t_hw = (t[:mw.start()] + " " + t[mw.end():]).strip(" ,.;!?-")
         if not (t_hw and Intent.OPT_OUT in _detect(t_hw, ctx, _split)):
@@ -11648,6 +11654,10 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן למחלוקת» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל{names} שהמנוע לא אישר — להחליט אם לעצור",)))
+        if d.intent is Intent.HOW_TO_PAY and HOW_TO_PAY_SENT_19 in (d.owner_summary or ""):
+            # גבי מנוע (⚖️ משפט 26.12 §19, מומלץ): במסלול protective_floor שום דבר לא נשלח לפני אישור — הכרטיס לא אומר
+            # «נשלח קישור תשלום» אלא «הוכנה טיוטה עם קישור — ממתינה לאישורך» (אותו עיקרון כמו R6)
+            d = replace(d, owner_summary=d.owner_summary.replace(HOW_TO_PAY_SENT_19, HOW_TO_PAY_DRAFT_19, 1))
     if t and d.stop == Stop.NONE and (_HE_WINDOW_CLAUSE.search(t) or _POS_WINDOW_739.search(t)
                                       or _HE_RECUR_CLAUSE_798.search(t)):
         # מנהל 804 (ג): «אל תפנו אליי לפני ראשון» — בקשה זמנית בעברית ⇒ לא ממשיכים לשלוח בתוך החלון: השהיה + כרטיס
@@ -12638,6 +12648,10 @@ def _payment_doubt_q_15(nt: str) -> bool:
         _UNSURE_AFTER_QUESTION_1006_RX.match(nt) or _HEDGED_UNSURE_1007_RX.match(nt) or _DOUBT_Q_SHORT_15_RX.match(nt))
 
 
+HOW_TO_PAY_SENT_19 = " — נשלח קישור תשלום"
+HOW_TO_PAY_DRAFT_19 = " — הוכנה טיוטה עם קישור — ממתינה לאישורך"
+
+
 def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | None,
                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
     """השלמה ל-1006/1007 (ספק ⇒ לא טענה, אצלם): טענה רכה בלבד («אני חושבת ששילמתי») ⇒ כרטיס «לא בטוח/ה» (§15, מומלץ)."""
@@ -12676,9 +12690,9 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
 # שישי» ⇒ UNKNOWN. כאן נקראת כמו «אשלם <אותו טקסט>» ומתקבלת רק אם מנהל 1012 זיהה בה הבטחה בשני מועדים (`rest_promised`);
 # הסיווג/ההשהיה/הכרטיס — של 1012. צר: נפתחת ב-«חצי» / סכום ואחריו מועד, חיבור יחיד לחלק השני, בלי «?».
 _SECOND_PART_827_RX = re.compile(
-    r"(?i)(?:,\s*|\s+)(?:ו-?|and\s+|then\s+|ואז\s+)(?=(?:\S+\s+){0,2}?(?:-?\d{2,6}|ה?שאר|ה?יתרה|ה?יתר|חצי|עוד"
+    r"(?i)(?:,\s*|\s+)(?:ו-?|and\s+|then\s+|ואז\s+)(?=(?:\S+\s+){0,2}?(?:-?\d{2,6}|ה?שאר|ה?יתרה|ה?יתר|חצי|רבע|שליש|שני|שלושה|שלושת|עוד"
     r"|את\s+ה?(?:שאר|יתרה|יתר)|the\s+(?:rest|remaining|remainder|balance|other\s+half)|half|another|the\s+other)(?![\w]))")
-_BARE_SPLIT_827_RX = re.compile(r"^\W*(?:חצי|\d{2,6}(?:\s*(?:₪|שח|ש\"ח|שקל\w*))?)\s+(?:עד\s+)?(?:מחר|היו[םמ]|ביו[םמ]|ב-?\d)")
+_BARE_SPLIT_827_RX = re.compile(r"^\W*(?:חצי|רבע|שליש|שני\s+שליש(?:י[םמ])?|שלושה\s+רבעי[םמ]|שלושת\s+רבעי|\d{2,6}(?:\s*(?:₪|שח|ש\"ח|שקל\w*))?)\s+(?:עד\s+)?(?:מחר|היו[םמ]|ביו[םמ]|ב-?\d)")
 
 
 def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Decision:
@@ -12688,7 +12702,9 @@ def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Deci
         return d
     canon = "אשלם " + " ".join((text or "").split())
     d2 = respond(canon, ctx)
-    if d2.intent is Intent.PROMISE and d2.promise_date is not None and "rest_promised" in d2.tags:
+    if d2.intent is Intent.PROMISE and d2.promise_date is not None and (
+            "rest_promised" in d2.tags or (SECOND_PARTIAL_TAG_843 in d2.tags and not re.match(r"^\W*\d", text or ""))):
+        # מבקר 843: שני שברים שאינם מכסים («רבע מחר ורבע ביום שישי»); סכומים חשופים בלי פועל נשארים לא-נגועים (1013)
         return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
     return d
 
@@ -13324,7 +13340,7 @@ def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
     if d.intent not in (Intent.PLAN_REQUEST, Intent.PROMISE) or "rest_promised" in d.tags or CRISIS_TAG in d.tags \
             or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or ctx.mixed_currency or not ctx.total_agorot:
         return d
-    body = " ".join((text or "").split())
+    body, _ = _strip_affix_1022(" ".join((text or "").split()), ctx, allow_question=False)   # שארית 1020 (ד)
     if "?" in body:
         return d
     he, en = _NOW_SPLIT_HE_1020_RX.match(body), _NOW_SPLIT_EN_1020_RX.match(body)
@@ -13394,13 +13410,36 @@ _HALF_NOW_LATER_EN_1022_RX = re.compile(
 _PLAN_OFFER_TEXT_1022_RX = re.compile(
     r"(?s)(?:בשמחה\. הצעה לפריסת|אפשר לפרוס את).*(?:כתבו מה מתאי[םמ] לכ[םמ]\.|השיבו \"מאשר\"\.)")
 HALF_NOW_LATER_TAG_1022 = "half_now_rest_later"
+# גבי מנוע (שארית 1022 ג/ד · 1020 ד): פנייה / סיומת סביב המשפט — «דנה, אשלם חצי עכשיו והשאר בחודש הבא, תודה» — ובצורת
+# שאלה («אפשר חצי עכשיו והשאר בחודש הבא?») ⇒ היו טיוטת פריסה מ-15.11. מסירים פנייה (שם פרטי / היי / שלום) וסיומת נימוס;
+# קידומת-שאלה («אפשר / האם אפשר / can I») מוסרת **רק** לכרטיס 1022 (שאינו מאשר דבר) — לא ל-1020 (הכרעת מוצר 1020 ג).
+_AFFIX_HEAD_1022_RX = re.compile(r"(?i)^\W*(?:(?:היי|הי|שלו[םמ]|בוקר\s+טוב|ערב\s+טוב|hi|hey|hello)\s*[,!.]?\s*)?(?P<name>[^\s,]{2,15}\s*,\s*)?")
+_AFFIX_TAIL_1022_RX = re.compile(r"(?i)\s*[,.]?\s*(?:תודה(?:\s+רבה)?|בבקשה|thanks|thank\s+you|please|תודה\s+ו?להתראות)?[\s.!]*$")
+_ASK_HEAD_1022_RX = re.compile(r"(?i)^(?:(?:הא[םמ]\s+)?(?:אפשר|אפשרי|נית[ןנ]|זה\s+בסדר\s+א[םמ])|(?:can|could|may)\s+i(?:\s+pay)?)\s+")
+
+
+def _strip_affix_1022(body: str, ctx: Context, allow_question: bool) -> tuple[str, bool]:
+    """(גוף בלי פנייה/סיומת, האם הוסרה קידומת-שאלה)."""
+    b = body
+    m = _AFFIX_HEAD_1022_RX.match(b)
+    if m and m.group("name"):
+        first = (ctx.first_name or "").strip()
+        nm = m.group("name").rstrip(" ,")
+        if first and nm == first:   # רק השם הפרטי של הלקוח/ה נחשב פנייה
+            b = b[m.end("name"):]
+    b = re.sub(r"(?i)^\W*(?:היי|הי|שלו[םמ]|בוקר\s+טוב|ערב\s+טוב|hi|hey|hello)\s*[,!.]\s*", "", b)
+    asked = False
+    if allow_question and b.rstrip().endswith("?") and (q := _ASK_HEAD_1022_RX.match(b)):
+        b, asked = b[q.end():].rstrip(" ?"), True
+    b = _AFFIX_TAIL_1022_RX.sub("", b) if not b.rstrip().endswith("?") else b
+    return b.strip(), asked
 
 
 def _half_now_rest_later_card_1022(text: str, ctx: Context, d: Decision) -> Decision:
     if d.intent is not Intent.PLAN_REQUEST or d.next_state != State.AWAITING_PLAN_REPLY or not d.plan \
             or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.mixed_currency or not ctx.total_agorot:
         return d
-    body = " ".join((text or "").split())
+    body, _asked = _strip_affix_1022(" ".join((text or "").split()), ctx, allow_question=True)
     if "?" in body:
         return d
     m = _HALF_NOW_LATER_HE_1022_RX.match(body) or _HALF_NOW_LATER_EN_1022_RX.match(body)
@@ -15834,7 +15873,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         elif ctx.payment_link:
             amt = f" ({total})" if total else ""
             reply = f"אפשר לשלם{amt} בקישור המאובטח: {ctx.payment_link}\nתודה!{sig}"
-            summary = f"{name} שאל/ה איך משלמים — נשלח קישור תשלום."
+            summary = f"{name} שאל/ה איך משלמים{HOW_TO_PAY_SENT_19}."
         else:
             reply = f"נשלח לכם פרטי תשלום בהקדם. תודה!{sig}"
             bump(Escalation.NORMAL)
@@ -16204,47 +16243,36 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             tags.append("rest_promised" if _ok else "rest_promise_over_limit")
             _act = f"היתרה הובטחה עד {_rd} — לוודא שהתקבלה" if _ok else f"להחליט אם לאשר את {_rd} ליתרה"
             actions[:] = [a for a in actions if a != "לברר מתי תשולם היתרה"] + [_act]
-
-    # מנהל 1030 (מבקר 843): שני תשלומים חלקיים שאינם מכסים את היתרה — התשלום השני והמועד שלו בכרטיס
-    if (primary == Intent.PROMISE and stop == Stop.PAUSE and not ctx.mixed_currency and ctx.total_agorot
-            and not {"promise_over_balance", "promise_foreign_currency", "rest_promised",
-                     "rest_promise_over_limit"} & set(tags)
-            and (_p2 := _second_partial_1030(t, ctx, promised_amt, promise_date))):
-        _d2, _a1, _a2 = _p2
-        _rd2, _days2 = _he_date(_d2, ctx.today), (_d2 - ctx.today).days
-        _a1f, _a2f, _tf = (fmt_amount(_a1, ctx.currency), fmt_amount(_a2, ctx.currency),
-                           fmt_amount(ctx.total_agorot, ctx.currency))
-        _ok2 = _days2 <= p.max_defer_days
-        _what2 = (f"עוד {_a2f} הובטחו עד {_rd2}" if _ok2 else
-                  f"עוד {_a2f} התבקשו עד {_rd2} ({_days2} ימים — מעל {p.max_defer_days} הימים שמותר לי לאשר לבד; לא אישרתי)")
-        _over2 = _a1 + _a2 > ctx.total_agorot
-        _tail2 = (f"⚠️ שני הסכומים יחד ({fmt_amount(_a1 + _a2, ctx.currency)}) גבוהים מיתרת החוב — ייתכן טעות בסכום"
-                  if _over2 else
-                  f"היתרה {fmt_amount(ctx.total_agorot - _a1 - _a2, ctx.currency)} נשארת פתוחה")
-        _old2 = f"היתרה {fmt_amount(ctx.total_agorot - _a1, ctx.currency)} נשארת פתוחה)"
-        if promised_amt is None:   # החלק הראשון נכתב כשבר / אחוז ולא סומן עד כאן
-            promised_amt = _a1
-            tags.append("partial_promise")
-            _pf = f"{_a1f} (חלק מתוך {_tf}; {_what2}; {_tail2})"
-            if "התחייב/ה לשלם" in summary:
-                summary = summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_pf}", 1)
-            elif "אמר/ה שישלם/תשלם" in summary:
-                summary = summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_pf}", 1)
+        elif (_sp2 := _second_partial_843(t, ctx, promised_amt, promise_date)) is not None:
+            # גבי מנוע (מבקר 843): שני חלקים שאינם מכסים בדיוק — התשלום השני (סכום + מועד) בכרטיס, היתרה הפתוחה / העודף
+            _d2, _first, _second = _sp2
+            _rd, _days = _he_date(_d2, ctx.today), (_d2 - ctx.today).days
+            _total_f, _sec_f = fmt_amount(ctx.total_agorot, ctx.currency), fmt_amount(_second, ctx.currency)
+            _when = (f"עד {_rd}" if _days <= p.max_defer_days else
+                     f"עד {_rd} ({_days} ימים — מעל {p.max_defer_days} הימים שמותר לי לאשר לבד; לא אישרתי)")
+            _left = ctx.total_agorot - _first - _second
+            _tail = (f"ועוד {_sec_f} {_when}; היתרה {fmt_amount(_left, ctx.currency)} נשארת פתוחה" if _left > 0 else
+                     f"ועוד {_sec_f} {_when} — ⚠️ יחד {fmt_amount(_first + _second, ctx.currency)}, יותר מהיתרה "
+                     f"{_total_f}; לבדוק")
+            _open = f"היתרה {fmt_amount(ctx.total_agorot - _first, ctx.currency)} נשארת פתוחה)"
+            if promised_amt is None:   # «רבע מחר ורבע ביום שישי» / «25% מחר ו-25% ביום שישי»
+                promised_amt = _first
+                tags.append("partial_promise")
+                _pf = f"{fmt_amount(_first, ctx.currency)} (חלק מתוך {_total_f}; {_tail})"
+                if "התחייב/ה לשלם" in summary:
+                    summary = summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_pf}", 1)
+                elif "אמר/ה שישלם/תשלם" in summary:
+                    summary = summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_pf}", 1)
+                else:
+                    summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
+            elif _open in summary:
+                summary = summary.replace(_open, _tail + ")", 1)
             else:
-                summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
-            if not _over2:
-                actions.append("לברר מתי תשולם היתרה")
-        elif _old2 in summary:
-            summary = summary.replace(_old2, f"{_what2}; {_tail2})", 1)
-        else:
-            summary += f" {_what2}; {_tail2}."
-        tags.append("second_partial_promised" if _ok2 else "second_partial_over_limit")
-        actions.append(f"תשלום שני של {_a2f} הובטח עד {_rd2} — לוודא שהתקבל" if _ok2
-                       else f"להחליט אם לאשר את {_rd2} לתשלום השני ({_a2f})")
-        if _over2:
-            tags.append("parts_over_balance")
-            actions[:] = [a for a in actions if a != "לברר מתי תשולם היתרה"]
-            actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — שני הסכומים יחד גבוהים מיתרת החוב")
+                summary += f" {_tail}."
+            tags.append(SECOND_PARTIAL_TAG_843)
+            actions[:] = [a for a in actions if a != "לברר מתי תשולם היתרה"] + [
+                f"תשלום שני {_sec_f} הובטח {_when.split(' (')[0]} — לוודא שהתקבל"
+                + ("; לברר מתי תשולם היתרה" if _left > 0 else "; הסכום הכולל עולה על היתרה — לבדוק")]
 
     # מנהל 1017 (שארית 1012 (ב)): «אשלם חצי מחר» לבד — חצי מהיתרה הוא סכום חלקי, גם בלי מספר
     if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
@@ -16724,6 +16752,65 @@ def _second_part_1027(clause: str) -> Fraction | None:
 _SPLIT_SEP_1012_RX = re.compile(_REST_SEP_847_RX.pattern + r"|\sו-?\s?(?=\d)")
 
 
+SECOND_PARTIAL_TAG_843 = "second_partial_promised"
+
+
+_NOT_MONEY_AFTER_1030_RX = _c(
+    r"\s*(?:דקות|דקה|שעות|שעה|ימימ|שבועות|חודשימ|פעמימ|תשלומימ|חשבוניות|חשבונות|הודעות|לחודש|בחודש"
+    r"|payments?\b|installments?\b|minutes?\b|mins?\b|hours?\b|days?\b|weeks?\b|months?\b|times\b|invoices?\b"
+    r"|(?:st|nd|rd|th)\b|[ap]\.?m\b|o['’]?clock)")
+_NOT_MONEY_BEFORE_1030_RX = _c(r"(?:(?<![\w])ב-?|(?<![\w])בשעה\s*|(?<![\w])עד\s+ה?-?|\bat\s+|\bby\s+)$")
+
+
+def _second_partial_843(t: str, ctx: Context, first_amt: int | None,
+                        first_date: date | None) -> tuple[date, int, int] | None:
+    """גבי מנוע (מבקר 843): (מועד שני, סכום ראשון, סכום שני) כשהפסוקית השנייה נוקבת בסכום / שבר / אחוז **אחד** שאינו
+    משלים בדיוק את היתרה («300 מחר ו-300 ביום שישי», «רבע מחר ורבע ביום שישי», «25% מחר ו-25% ביום שישי», «800 מחר
+    ו-800 ביום שישי»), ובמועד מדויק מאוחר מהראשון. השלמה מדויקת היא של 1012/1027; היסוס / עבר / «?» ⇒ None."""
+    if "?" in t or _s(_DISCOUNT_ASK_593, t):
+        return None
+    start, clauses = 0, []
+    for sep in _SPLIT_SEP_1012_RX.finditer(t):
+        clauses.append(t[start:sep.start()])
+        start = sep.end()
+    clauses.append(t[start:])
+    if len(clauses) != 2:
+        return None
+    total, c1, c2 = ctx.total_agorot, clauses[0], clauses[1]
+    if _REST_PAST_847_RX.search(c2) or _s(_SPLIT_HEDGE_1012, c2) or _s(_SPLIT_HEDGE_1012, c1) \
+            or _s(_REST_REF_708, c2) or _s(r"(?<![\w])(?:את\s+)?היתר(?![\w])", c2):
+        return None
+    if first_amt is None:
+        fr = _promised_fraction_1024(c1) or _promised_percent_1026(c1)
+        if not fr or (fr[:2] == (1, 2) and total % 2):   # חוב אי-זוגי — לא מנחשים «חצי» (1012)
+            return None
+        first_amt = total * fr[0] // fr[1]
+    if not 0 < first_amt < total:
+        return None
+    part = _second_part_1027(c2)
+    if part is not None:
+        second = int(total * part)
+    else:
+        nums = list(_REM_NUM_708.finditer(c2))
+        if len(nums) != 1 or _FRAC_ANY_1024_RX.search(c2) or _PCT_ANY_1026_RX.search(c2):
+            return None
+        m = nums[0]
+        # מנהל 1030: מספר שאינו כסף — משך / שעה / כמות («ו-20 דקות אחרי זה אתקשר ביום שישי», «ואתקשר ב-5 ביום שישי»,
+        # «ו-2 חשבוניות ביום שישי») — לא נקרא כתשלום שני («ועוד 20 ₪ עד יום שישי»)
+        if _NOT_MONEY_AFTER_1030_RX.match(c2, m.end()) or _NOT_MONEY_BEFORE_1030_RX.search(c2[:m.start()]):
+            return None
+        cur = _cur_at(c2, m.start(1), m.end())
+        if cur is not None and cur != (ctx.currency if ctx.currency in _PAID_CUR_RX else "ILS"):
+            return None
+        second = int(m.group(1).replace(",", "")) * 100 + int((m.group(2) or "0").ljust(2, "0"))
+    if second <= 0 or first_amt + second == total:
+        return None
+    dd, vague = extract_date_ctx(c2, ctx)
+    if dd is None or vague or dd < ctx.today or (first_date is not None and dd <= first_date):
+        return None
+    return dd, first_amt, second
+
+
 def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
                              first_date: date | None) -> tuple[date, int] | None:
     """(מועד היתרה, הסכום הראשון באגורות) כשההודעה מבטיחה את **כל** היתרה במועד שני מדויק; אחרת None."""
@@ -16788,72 +16875,6 @@ def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
             continue
         return dd, first_amt
     return None
-
-
-# מנהל 1030 (מבקר 843 · GGGGGGGGGGGGGGGGGGGGGGG): שני תשלומים חלקיים שיחד **אינם** מכסים את היתרה — «אשלם 300 מחר ו-300
-# ביום שישי», «I'll pay 300 tomorrow and 300 on Friday», «אשלם רבע מחר ורבע ביום שישי», «אשלם 25% מחר ו-25% ביום שישי».
-# היה: «היתרה 900 ₪ נשארת פתוחה» (או הבטחה בלי תגים כאילו הכול מחר) — התשלום השני והמועד שלו אבדו מהכרטיס. 1012 / 1027
-# מטפלים רק בחלק שני שמשלים את **כל** היתרה; כאן החלק השני הוא סכום / שבר / אחוז **אחד** בפסוקית מאוחרת **אחת**, עם מועד
-# מדויק שמאוחר מהמועד הראשון. הסכום חייב לפתוח את הפסוקית («ו-300 …», «ועוד 300 …», «and another 300 …») — כך יום
-# בחודש / שעה / «20 דקות» / «2 תשלומים» לא נקראים כסכום. שאלה, היסוס / תנאי / שלילה, מטבע אחר, שלושה חלקים, מועד שני
-# עמום או לא-מאוחר ⇒ None (הכרטיס נשאר כמו קודם). הסיווג, promise_date, promised_agorot וההשהיה לא משתנים — רק הכרטיס.
-_PART2_AMT_1030_RX = _c(r"^\s*(?:(?:עוד|another|a\s+further)\s+)?(?:ה-?|ה)?(?P<a>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<c>\d{1,2}))?"
-                        r"(?![\d:/%]|\.\d|\s*(?:%|אחוז|percent|pct))"
-                        r"(?!\s+(?:תשלומימ|דקות|שעות|ימימ|שבועות|חודשימ|פעמימ|לחודש|בחודש|ב?(?:ינואר|פברואר|מרצ|מרס|אפריל"
-                        r"|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)"
-                        r"|payments?|installments?|minutes?|hours?|days?|weeks?|months?|times|of\s+\w+"
-                        r"|(?:st|nd|rd|th)\b))")
-
-
-def _second_partial_1030(t: str, ctx: Context, first_amt: int | None,
-                         first_date: date | None) -> tuple[date, int, int] | None:
-    """(המועד השני, הסכום הראשון, הסכום השני — באגורות) כשההודעה מבטיחה שני תשלומים חלקיים בשני מועדים; אחרת None.
-
-    מחזיר גם כשהסכום הכולל גבוה מהיתרה (הקורא מזהיר); סכום שמשלים בדיוק את היתרה שייך ל-1012 ⇒ None."""
-    if first_date is None or "?" in t or _s(_DISCOUNT_ASK_593, t):
-        return None
-    start, clauses = 0, []
-    for sep in _SPLIT_SEP_1012_RX.finditer(t):
-        clauses.append(t[start:sep.start()])
-        start = sep.end()
-    clauses.append(t[start:])
-    clauses = [c for c in clauses if c.strip()]
-    if len(clauses) < 2 or _s(_SPLIT_HEDGE_1012, clauses[0]):
-        return None
-    total = ctx.total_agorot
-    if first_amt is None:
-        fr = ((1, 2, "חצי") if not total % 2 and _promised_half_1017(clauses[0])
-              else _promised_fraction_1024(clauses[0]) or _promised_percent_1026(clauses[0]))
-        if not fr or (fr[:2] == (1, 2) and total % 2):
-            return None
-        first_amt = total * fr[0] // fr[1]
-    if not 0 < first_amt < total:
-        return None
-    own = ctx.currency if ctx.currency in _PAID_CUR_RX else "ILS"
-    found: list[tuple[date, int]] = []
-    for clause in clauses[1:]:
-        if _REST_PAST_847_RX.search(clause) or _s(_SPLIT_HEDGE_1012, clause) or _s(_REST_REF_708, clause):
-            return None
-        second: int | None = None
-        m = _PART2_AMT_1030_RX.search(clause)
-        if m:
-            cur = _cur_at(clause, m.start("a"), m.end())
-            if cur is not None and cur != own:
-                return None
-            second = int(m.group("a").replace(",", "")) * 100 + int((m.group("c") or "0").ljust(2, "0"))
-        else:
-            part = _second_part_1027(clause)
-            if part is not None:
-                second = int(total * part)
-        if second is None:
-            continue
-        dd, vague = extract_date_ctx(clause, ctx)
-        if second <= 0 or dd is None or vague or dd <= first_date or dd < ctx.today:
-            return None
-        found.append((dd, second))
-    if len(found) != 1 or first_amt + found[0][1] == total:
-        return None
-    return found[0][0], first_amt, found[0][1]
 
 
 def _channel_pref_603(t: str) -> bool:
