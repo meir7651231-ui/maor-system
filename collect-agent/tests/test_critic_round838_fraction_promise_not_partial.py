@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="BBBBBBBBBBBBBBBBBBBBBBB: «אשלם רבע מחר» בלי partial_promise")
+# נסגר במנהל 1024 (`_promised_fraction_1024`) — ה-xfail הוסר
 @pytest.mark.parametrize("text", CASES)
 def test_fraction_promise_is_partial(text):
     d = _d(text)
