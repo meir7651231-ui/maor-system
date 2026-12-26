@@ -345,7 +345,11 @@ def test_beta_kit_leftover_tracked():
     still_open = "רווחית" in access and "תוסף בתשלום" not in access
     tracked_open = "- [ ] 🟡 **beta-kit: שארית H11" in sales
     assert still_open == tracked_open, "beta-kit ו-BACKLOG לא מסונכרנים לגבי שארית H11"
-    # R5/R6 של H10 — כל עוד אין מסך ראשון של תצוגה מקדימה, השורות פתוחות
+    # H10 R6 (26.12): המסך הראשון קיים (`cb39fa61`) ⇒ השורה סגורה. אם הכרטיס יוסר מהבית, הבדיקה נכשלת
+    dash = (ROOT / "web" / "src" / "pages" / "Dashboard.tsx").read_text(encoding="utf-8")
+    fp = (ROOT / "web" / "src" / "lib" / "firstPreview.ts").read_text(encoding="utf-8")
+    assert "<FirstPreviewCard" in dash and "אף תזכורת לא נשלחת עד שתאשר/י אותה" in fp
+    assert "- [x] ✅ **H10 R6" in backlog.split("## גבייה עיצוב")[1].split("\n## ")[0]
     design = backlog.split("## גבייה עיצוב")[1].split("\n## ")[0]
     assert "H10 R5" in design and "H10 R6" in design
     assert "H10 R5, חלק הסטטוס" in backlog.split("## גבי חיבורים")[1].split("\n## ")[0]
