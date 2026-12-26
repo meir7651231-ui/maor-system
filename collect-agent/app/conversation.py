@@ -16566,6 +16566,42 @@ _SPLIT_HEDGE_1012 = (r"(?<![\w])(?:אמ|בתנאי|אולי|לא|אינ\w*|בל�
                      r"|\b(?:if|unless|maybe|perhaps|probably|hopefully|not|never|no|try)\b|n['’]t\b")
 
 
+# מנהל 1027 (מבקר 840 · DDDDDDDDDDDDDDDDDDDDDDD + שארית 1026 (ב)): פיצול שבו **שני** החלקים נכתבו כשבר / אחוז —
+# «אשלם רבע מחר ושלושה רבעים ביום שישי», «אשלם שליש מחר ושני שלישים ביום שישי», «I'll pay a third tomorrow and two
+# thirds on Friday», «אשלם 50% מחר ו-50% ביום שישי», «אשלם 25% מחר והשאר ביום שישי». היה: PROMISE בלי תגים ⇒ בעל העסק
+# קרא «התחייב/ה לשלם עד 9.11» כאילו הכול מחר, ומועד החלק השני אבד. עכשיו: החלק הראשון נקרא מהפסוקית הראשונה באותה
+# מסגרת צרה של 1024 / 1026 (צמוד לפועל ההבטחה, שבר / אחוז אחד בפסוקית), והחלק השני נחשב «כל היתרה» רק אם הוא שבר /
+# אחוז **אחד** בפסוקית שמשלים **בדיוק** את הראשון ל-1 (רבע + שלושה רבעים, 30% + 70%, חצי + 50%). לא משלים («רבע מחר
+# ורבע ביום שישי», «50% מחר ו-30% ביום שישי») ⇒ None, כמו סכום שני שאינו משלים ב-1012. אחוז של הנחה / ריבית / מע״מ
+# וחלק ממספר / שעה / משך זמן («רבע שעה», «רבע לשש») ⇒ לא חלק מהחוב.
+_FRAC_NOT_PART_1027 = (r"(?!\s+(?:ה?אלפ|שעה|שנה|יומ|חודש|שבוע|דקה|מיליונ|אחוז|מה?(?:שעה|יומ|זמנ|אלפ|מיליונ)|ל-?\d"
+                       r"|ל(?:אחת|שתיימ|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?![\w])"
+                       r"|(?:of\s+)?(?:an?\s+)?(?:thousand|k\b|grand|hour|day|year|month|week|minute|million|percent|price"
+                       r"|to\b|past\b)))")
+_PART_FRAC_1027_RX = re.compile(
+    (r"(?<![\w])ו?" + _FRAC_HE_1024 + r"(?![\w])" + _FRAC_NOT_PART_1027).translate(_FINALS)
+    + r"|\b" + _FRAC_EN_1024 + r"\b" + _FRAC_NOT_PART_1027.translate(_FINALS), re.I)
+_PART_PCT_1027_RX = re.compile((_PCT_1026 + _PCT_NOT_DEBT_1026).translate(_FINALS), re.I)
+
+
+def _second_part_1027(clause: str) -> Fraction | None:
+    """החלק מהיתרה שפסוקית מאוחרת נוקבת בו — שבר **או** אחוז, אחד בלבד בפסוקית; אחרת None."""
+    n_frac, n_pct = len(_FRAC_ANY_1024_RX.findall(clause)), len(_PCT_ANY_1026_RX.findall(clause))
+    if n_frac + n_pct != 1:
+        return None
+    if n_frac:
+        m = _PART_FRAC_1027_RX.search(clause)
+        if not m:
+            return None
+        n, d, _ = next(_FRAC_VAL_1024[k[1:]] for k, v in m.groupdict().items() if v)
+        return Fraction(n, d)
+    m = _PART_PCT_1027_RX.search(clause)
+    if not m:
+        return None
+    fr = Fraction(_PCT_WORDS_850[m.group("w")]) if m.group("w") else Fraction(m.group("n").replace(",", "."))
+    return fr / 100 if 0 < fr < 100 else None
+
+
 # המפריד של 847 + «ו-900» / «ו900» (ו׳ החיבור צמודה לסכום — 847 מפצל רק לפני אות)
 _SPLIT_SEP_1012_RX = re.compile(_REST_SEP_847_RX.pattern + r"|\sו-?\s?(?=\d)")
 
@@ -16583,16 +16619,26 @@ def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
     if len(clauses) < 2:
         return None
     total = ctx.total_agorot
+    first_part: Fraction | None = None   # החלק הראשון כשבר מהיתרה — רק כשנקרא משבר / אחוז (1027)
     if first_amt is None:
         if not total % 2 and _s(_HALF_1012, clauses[0]):
-            first_amt, half = total // 2, True
+            first_amt, half, first_part = total // 2, True, Fraction(1, 2)
         else:
             # מנהל 1024 (מבקר 838): «אשלם רבע עכשיו והשאר ביום שישי» — שבר אחר בפסוקית הראשונה; היתרה רק במפורש
             _m = (None if len(_FRAC_ANY_1024_RX.findall(t)) != 1 or _s(_SPLIT_HEDGE_1012, clauses[0])
                   else _FRAC_VERB_HE_1024_RX.search(clauses[0]) or _FRAC_VERB_EN_1024_RX.search(clauses[0]))
-            if not _m or _m.group("f12" if "f12" in _m.groupdict() else "e12"):
+            if _m and _m.group("f12" if "f12" in _m.groupdict() else "e12"):
                 return None
-            _n, _dn, _ = next(_FRAC_VAL_1024[k[1:]] for k, v in _m.groupdict().items() if v)
+            if _m:
+                _n, _dn, _ = next(_FRAC_VAL_1024[k[1:]] for k, v in _m.groupdict().items() if v)
+            else:
+                # מנהל 1027 (מבקר 840 + שארית 1026 (ב)): שבר / אחוז בפסוקית הראשונה כשיש חלק שני בהמשך
+                _fr = None if "?" in t or _s(_SPLIT_HEDGE_1012, clauses[0]) else (
+                    _promised_fraction_1024(clauses[0]) or _promised_percent_1026(clauses[0]))
+                if not _fr or (_fr[:2] == (1, 2) and total % 2):   # חוב אי-זוגי — לא מנחשים «חצי» (1012)
+                    return None
+                _n, _dn = _fr[0], _fr[1]
+            first_part = Fraction(_n, _dn)
             first_amt, half = total * _n // _dn, False
     else:
         half = False
@@ -16603,7 +16649,9 @@ def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
             continue
         # QA46-T3: «ואת היתר ב-20 לחודש» — «היתר» (= השאר) אינו ברשימה של 708
         whole = (bool(_s(_REST_REF_708, clause)) or bool(_s(r"(?<![\w])(?:את\s+)?היתר(?![\w])", clause))
-                 or (half and bool(_s(_HALF_1012, clause))))
+                 or (half and bool(_s(_HALF_1012, clause)))
+                 # מנהל 1027: חלק שני שנכתב כשבר / אחוז ומשלים בדיוק את הראשון לכל היתרה
+                 or (first_part is not None and _second_part_1027(clause) == 1 - first_part))
         if not whole and not half:
             for m in _REM_NUM_708.finditer(clause):
                 cur = _cur_at(clause, m.start(1), m.end())

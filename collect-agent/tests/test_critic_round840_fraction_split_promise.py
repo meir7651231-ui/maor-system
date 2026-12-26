@@ -21,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="DDDDDDDDDDDDDDDDDDDDDDD: «רבע מחר ושלושה רבעים ביום שישי» בלי partial")
 @pytest.mark.parametrize("text", CASES)
 def test_fraction_split_keeps_both_parts(text):
     d = _d(text)
