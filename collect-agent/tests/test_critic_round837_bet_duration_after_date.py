@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="AAAAAAAAAAAAAAAAAAAAAAA: «אשלם בשבוע אחרי יום שישי» ⇒ 13.11")
 @pytest.mark.parametrize(("text", "want"), CASES)
 def test_bet_duration_after_date(text, want):
     d = _d(text)

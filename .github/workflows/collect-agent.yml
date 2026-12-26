@@ -73,7 +73,9 @@ jobs:
           echo "TMPDIR=$RUNNER_TEMP/test-tmp" >> "$GITHUB_ENV"
           python3 -I scripts/tree_guard.py fs-snapshot "$RUNNER_TEMP/test-tmp-before.txt" "$RUNNER_TEMP/test-tmp"
       - name: pytest (יחידה + אבטחה + E2E + סימולציית 60 יום)
-        run: python -m pytest -q --basetemp="$RUNNER_TEMP/pytest-base"
+        # מנהל 1023: `-n auto` (pytest-xdist, כבר ב-requirements-dev.lock; ג'וב sqlcipher מריץ כך את הסוויטה המלאה
+        # מאז ומתמיד). סדרתי = 18–21 דק׳ ל-37.4K בדיקות וגדל ≈ 20 בדיקות להפעלה (שארית 1022 ה).
+        run: python -m pytest -q -n auto --basetemp="$RUNNER_TEMP/pytest-base"
       - name: שומר-עץ — הבדיקות לא השאירו קבצים בפרויקט (.venv/sqlite/demo-output…)
         run: python3 -I scripts/tree_guard.py check "$RUNNER_TEMP/tree-before.txt"
       - name: evals של מנוע השיחה (315 מקרים, נכשל על הפרת מעקה)
