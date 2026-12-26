@@ -7512,6 +7512,12 @@ _BET_OFFSET_1023_RX = _c(
     r"ב-?\s*((?:\d{1,2}|" + _NUMW + r")\s+(?:ימימ|שבועות)|יומיימ|שבועיימ|שבוע|יומ)\s+ש?(אחרי|לאחר)(?![\w])")
 
 
+_WITHIN_AFTER_EVENT_1021_RX = _c(
+    r"(?<![\w])(?:תוכ|בתוכ|בעוד|עוד)\s+(?:(?:\d{1,2}|" + _NUMW + r")\s+(?:ימימ|שבועות|חודשימ)|יומיימ|שבועיימ|שבוע|חודש|יומ)"
+    r"\s*,?\s+((?:אחרי|לאחר)\s+ה(?:חג|חגימ|משכורת|תשלומ|העברה|פסח|חנוכה|פורימ|סוכות|הבחירות|הניתוח|הלידה|המילואימ"
+    r"|החתונה|הבר\s+מצווה|הקצבה|המענק|ההחזר)(?![\w]))")
+
+
 def _bet_offset_1023(t: str, today: date) -> str:
     cand = _BET_OFFSET_1023_RX.sub(r"\1\2 \3", t, count=1)
     if cand == t:
@@ -7531,6 +7537,9 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     t = _strip_neg_now(t)   # מנהל 484 (מבקר 302🟠 F)
     t = _strip_bound_immediacy_949(t)   # מנהל 949 (מבקר 770)
     t = _bet_offset_1023(t, today)   # מנהל 1023 (מבקר 837) — לפני 1019
+    # גבי מנוע (שארית 1021 א): «אשלם תוך שבוע אחרי החג» / «תוך יומיים אחרי המשכורת» — המשך נמדד מאירוע לא-מעוגן, לא
+    # מהיום ⇒ היה 15.11 / 10.11 מומצא. מסירים את המשך ⇒ «אשלם אחרי החג» ⇒ vague_date (כמו «אשלם בשבוע אחרי החג», 1021).
+    t = _WITHIN_AFTER_EVENT_1021_RX.sub(r"\1", t)
     t = _BET_DURATION_1019_RX.sub(r"\1תוכ \2", t)   # מנהל 1019 (מבקר 833)
     he_off = _extract_offset_he_811(t, today)   # מנהל 811 (SSSSSSSSSSS): היסט מעוגן בעברית — לפני כללי העוגן עצמם
     if he_off is not None:
@@ -10926,6 +10935,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _kin_cognitive_then_promise_993(text, ctx, llm, drafter, d)   # מנהל 993 (מבקר 811)
         d = _sick_then_promise_815(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 815, הכרעת Grok 25.12)
         d = _split_promise_second_date_827(text, ctx, d)   # גבי מנוע (מבקר 827)
+        d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
         d = _en_never_refusal_996(text, ctx, llm, drafter, d)   # מנהל 996 (מבקר 814)
@@ -12672,6 +12682,81 @@ def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Deci
     return d
 
 
+# גבי מנוע (מבקר 838 🟠 · שארית 1022 ב): שבר שאינו «חצי» — «אשלם רבע עכשיו והשאר ביום שישי», «אשלם שליש מחר», «I'll pay
+# a quarter tomorrow», «שני שליש מחר» — נרשם כהבטחה **מלאה** (בלי partial_promise): בעל העסק ציפה לכל ה-1,200. כאן: השבר
+# מוחלף בסכום (מתוך יתרת החוב, מעוגל למטה לשקל שלם) ומסווג שוב — 760 / 1012 / 1020 מסמנים חלקי / מועד ליתרה כמו
+# בסכום מפורש; בכרטיס הציטוט המקורי + «(רבע = 300 ₪)». צר: שבר **אחד** בהודעה, צמוד לפועל תשלום / «עכשיו / היום / מחר»
+# או בפתח ההודעה, לא חלק מזמן / כמות («רבע שעה», «רבע לשבע», «a quarter past», «next quarter», «שליש מהזמן»),
+# בלי «?», שלילה / היסוס / תנאי. מתקבל רק אם יצא PROMISE עם partial_promise. «חצי» נשאר של 1017 / 1020.
+_FRAC_HE_838 = (("שלושה רבעי[םמ]", 3, 4), ("שלושת רבעי", 3, 4), ("שני שליש(?:י[םמ])?", 2, 3), ("שני שלישי", 2, 3),
+                ("שתי שליש(?:י[םמ])?", 2, 3), ("רבע", 1, 4), ("שליש", 1, 3))
+_FRAC_EN_838 = ((r"three\s+quarters", 3, 4), (r"two\s+thirds", 2, 3), (r"(?:a|one)\s+quarter", 1, 4),
+                (r"(?:a|one)\s+third", 1, 3))
+_FRAC_ANY_838_RX = re.compile(r"(?i)רבע|שליש|quarter|third")
+_NOW_HALF_838_RX = re.compile(r"(?i)^\W*(?P<he>(?:עכשיו|היו[םמ]|מיד)\s+(?:ה?חצי|ה?מחצית))(?![\w])|^\W*(?:now|today)\s+half\b")
+_FRAC_NOT_838 = (r"(?!\s+(?:ה?שעה|שעות|ל(?:אחת|שתיי[םמ]|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)|אחרי|ה?שנה|שנתי|ה?עונה"
+                 r"|מה?(?:זמנ|שעה|שנה|דר[ךכ]|הדר[ךכ])|דקה|ק[\"״]?מ|קילו|ליטר|גמר|ה?גמר|ה?משחק))")
+_FRAC_NOT_EN_838 = r"(?!\s+(?:of\s+an?\s+|an?\s+)?(?:hour|past|to\b|mile|pound|kilo|century|of\s+the\s+(?:way|time))|\s+(?:final|finals))"
+_FRAC_SKIP_838_RX = re.compile(
+    r"(?i)(?<![\w])(?:א[םמ]|בתנאי|אולי|לא|אינ\w*|בלי|כנראה|מקווה|אנסה|ננסה|אשתדל|נשתדל|לפחות|בער[ךכ]|כמעט|או|חצי|מחצית)(?![\w])"
+    r"|\b(?:if|unless|maybe|perhaps|probably|hopefully|not|never|no|try|or|about|almost|at\s+least|half|next\s+quarter"
+    r"|this\s+quarter|last\s+quarter|per\s+quarter|quarterly)\b|n['’]t\b|\?|%|אחוז")
+_FRAC_ANCHOR_HE_838 = (r"(?:^\W*|(?<![\w])(?:אשל[םמ]|נשל[םמ]|אעביר|נעביר|אשלח|נשלח|לשל[םמ]|להעביר|משל[םמ]|משלמת)\s+"
+                       r"(?:(?:ל[כך]|לכ[םמ]|לכ[ןנ])\s+)?(?:(?:עכשיו|היו[םמ]|מחר|הערב)\s+)?(?:רק\s+)?(?:את\s+)?ה?)")
+_FRAC_ANCHOR_EN_838 = r"(?:^\W*|\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:(?:now|today|tomorrow)\s+)?(?:only\s+|just\s+)?)"
+FRACTION_PROMISE_TAG_838 = "fraction_promise"
+
+
+def _fraction_promise_838(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.PROMISE, Intent.UNKNOWN, Intent.PLAN_REQUEST) or "partial_promise" in d.tags \
+            or d.secondary or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or ctx.mixed_currency or not ctx.total_agorot:
+        return d
+    body = " ".join((text or "").split())
+    if d.intent is Intent.UNKNOWN and "?" not in body and (mh := _NOW_HALF_838_RX.match(body)):
+        # «עכשיו חצי והשאר ביום שישי» (בלי פועל, הזמן לפני החצי) ⇒ כמו «אשלם עכשיו חצי …»
+        canon = ("אשלם " if mh.group("he") else "I'll pay ") + body.lstrip(" .,!-")
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if d2.intent is Intent.PROMISE and "partial_promise" in d2.tags and not d2.secondary and CRISIS_TAG not in d2.tags:
+            return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+        return d
+    if _FRAC_SKIP_838_RX.search(body) or len(_FRAC_ANY_838_RX.findall(body)) != 1:
+        return d
+    hits = []
+    for pat, num, den in _FRAC_HE_838:
+        hits += [(m, num, den, True) for m in re.finditer(r"(?<![\w])(?:" + pat + r")(?![\w])" + _FRAC_NOT_838, body)]
+    for pat, num, den in _FRAC_EN_838:
+        hits += [(m, num, den, False) for m in re.finditer(r"(?i)\b" + pat + r"\b" + _FRAC_NOT_EN_838, body)]
+    # «שלושה רבעים» מכיל גם «רבע»? לא — «רבעים» ≠ «רבע» בגבול-מילה; «שני שליש» מכיל «שליש» — מסננים חפיפות
+    hits = [h for h in hits if not any(o is not h and o[0].start() <= h[0].start() and h[0].end() <= o[0].end()
+                                       and (o[0].end() - o[0].start()) > (h[0].end() - h[0].start()) for o in hits)]
+    if len(hits) != 1:
+        return d
+    m, num, den, he = hits[0]
+    anchor = _FRAC_ANCHOR_HE_838 if he else _FRAC_ANCHOR_EN_838
+    if not re.search(r"(?i)" + anchor + r"$", body[:m.start()]):
+        return d
+    amt = ctx.total_agorot * num // den // 100
+    if not 0 < amt * 100 < ctx.total_agorot:
+        return d
+    canon = body[:m.start()] + str(amt) + body[m.end():]
+    if he and not re.search(r"(?<![\w])(?:אשל[םמ]|נשל[םמ]|אעביר|נעביר|אשלח|נשלח|לשל[םמ]|להעביר|משל[םמ]|משלמת)(?![\w])", canon):
+        canon = "אשלם " + canon.lstrip(" .,!-")
+    elif not he and not re.search(r"(?i)\b(?:pay|send|transfer|wire)\b", canon):
+        canon = "I'll pay " + canon.lstrip(" .,!-")
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or "partial_promise" not in d2.tags or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    word = m.group(0)
+    note = f"({word} = {fmt_amount(amt * 100, ctx.currency)} מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}" + (
+        ", מעוגל לשקל)" if ctx.total_agorot * num % (den * 100) else ")")
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text))
+    return replace(d2, owner_summary=_note_before_quote_848(summary, note),
+                   tags=tuple(dict.fromkeys(d2.tags + (FRACTION_PROMISE_TAG_838,))))
+
+
 # גבי מנוע (⚖️ משפט 25.12 §13.2 · הכרעת ראש-הצוות «שער צר להבטחה»): מחלה קשה **של הכותב/ת** + הבטחה עם מועד —
 # «יש לי לוקמיה, אשלם ביום שישי», «I have lymphoma but I'll pay Friday», «יש לי גידול, אשלם…», «I'm in intensive care,
 # I'll pay Friday» — נרשמו כהבטחה. ההגנה מנצחת: מסלול רגיש (השהיה, דחוף, בלי מועד), והמועד שנאמר נכתב בכרטיס בלבד.
@@ -13167,6 +13252,14 @@ def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
         if not a_half:   # «600 עכשיו וחצי ביום שישי» — לא ברור ממה החצי
             return d
         b = "את השאר" if he else "the rest"
+    if re.fullmatch(r"(?i)(?:עד\s+)?מחר|tomorrow", when.strip()):
+        # גבי מנוע (שארית 1020 א): «חצי עכשיו וחצי מחר» — בקנון «…היום ו… מחר» המחלץ בוחר את «מחר» כמועד הראשון ו-1012
+        # לא רואה מועד שני מאוחר ⇒ PLAN_REQUEST. מחר = יום-השבוע של מחר (שבת ⇒ לא נוגעים).
+        _wd = (ctx.today + timedelta(days=1)).weekday()
+        if _wd == 5:
+            return d
+        when = (("ביום " + ("שני", "שלישי", "רביעי", "חמישי", "שישי", "", "ראשון")[_wd]) if he
+                else "on " + ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "", "Sunday")[_wd])
     if he:
         canon = f"אשלם {a} היום ו{'-' if b[0].isdigit() else ''}{b} {when}"
     else:
