@@ -13342,10 +13342,12 @@ def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
         if not a_half:   # «600 עכשיו וחצי ביום שישי» — לא ברור ממה החצי
             return d
         b = "את השאר" if he else "the rest"
-    if re.fullmatch(r"(?i)(?:עד\s+)?מחר|tomorrow", when.strip()):
+    if re.fullmatch(r"(?i)(?:עד\s+)?(?:מחר|מחרתיי[םמ])|tomorrow", when.strip()):
         # גבי מנוע (שארית 1020 א): «חצי עכשיו וחצי מחר» — בקנון «…היום ו… מחר» המחלץ בוחר את «מחר» כמועד הראשון ו-1012
         # לא רואה מועד שני מאוחר ⇒ PLAN_REQUEST. מחר = יום-השבוע של מחר (שבת ⇒ לא נוגעים).
-        _wd = (ctx.today + timedelta(days=1)).weekday()
+        # מנהל 1029 (שארית 1028 א): אותו דבר ל«מחרתיים» — «אשלם 600 היום והשאר מחרתיים» נקרא כהבטחה למחרתיים
+        # (ההשהיה עד אז, התשלום של היום אבד, היתרה «נשארת פתוחה»). מחרתיים = יום-השבוע של עוד יומיים (שבת ⇒ לא נוגעים).
+        _wd = (ctx.today + timedelta(days=2 if "מחרתיי" in when else 1)).weekday()
         if _wd == 5:
             return d
         when = (("ביום " + ("שני", "שלישי", "רביעי", "חמישי", "שישי", "", "ראשון")[_wd]) if he
@@ -16212,6 +16214,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
         actions.append("לברר מתי תשולם היתרה")
 
+    # מנהל 1029 (מבקר 842): אחוז מעל 100 ⇒ ⚠️ מעל-היתרה, כמו סכום בספרות שגבוה מהיתרה (1015). לא קובעים סכום:
+    # promised_agorot נשאר None, אין partial_promise. הסיווג, המועד, ההשהיה והטיוטה ללקוח לא משתנים.
+    if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
+            and not {"partial_promise", "promise_over_balance", "promise_foreign_currency", "rest_promised",
+                     "rest_promise_over_limit"} & set(tags)
+            and (_ov := _promised_percent_over_1029(t))):
+        tags.append("promise_over_balance")
+        _ovs = (f"{_ov[2]} מהחוב ({fmt_amount(ctx.total_agorot * _ov[0] // _ov[1], ctx.currency)}) — יותר מיתרת החוב "
+                f"({fmt_amount(ctx.total_agorot, ctx.currency)}); ייתכן טעות בסכום או חוב נוסף שלא רשום כאן —")
+        if "התחייב/ה לשלם" in summary:
+            summary = "⚠️ " + summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_ovs}", 1)
+        elif "אמר/ה שישלם/תשלם" in summary:
+            summary = "⚠️ " + summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_ovs}", 1)
+        else:
+            summary = f"⚠️ {name} נקב/ה בסכום {_ovs} לבדוק. " + summary
+        actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — האחוז שננקב גבוה מיתרת החוב")
+
     # כשהלקוח כבר ביקש הסרה — עונים רק על בקשה מפורשת, ורק באישור
     if ctx.state == State.OPTED_OUT and primary not in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST,
                                                          Intent.CALLBACK, Intent.DISPUTE,
@@ -16568,6 +16587,33 @@ def _promised_percent_1026(t: str) -> tuple[int, int, str] | None:
         num, word = m.group("en"), m.group("ew")
     fr = Fraction(_PCT_WORDS_850[word]) if word else Fraction(num.replace(",", "."))
     if not 0 < fr < 100:
+        return None
+    label = f"{_pct_num_852(str(fr.numerator / fr.denominator))}%"
+    fr /= 100
+    return fr.numerator, fr.denominator, label
+
+
+# מנהל 1029 (מבקר 842 · FFFFFFFFFFFFFFFFFFFFFFF): הבטחה באחוז **מעל 100** — «אשלם 150% מחר», «אשלם 120% ביום שישי»,
+# «I'll pay 150% tomorrow». היה: PROMISE בלי תגים ⇒ «התחייב/ה לשלם עד 9.11» כאילו הכול בסדר, בזמן ש«אשלם 1500 מחר»
+# (אותו סכום בספרות) מקבל ⚠️ מעל-היתרה (1015). אותה מסגרת צרה של 1026 בדיוק (אחוז אחד בהודעה, צמוד לפועל ההבטחה,
+# לא הנחה / ריבית / מע״מ, בלי היסוס / שלילה / «השאר», בלי שבר) — רק הטווח שונה. 100% בדיוק ⇒ None (הכול, לא מעל).
+def _promised_percent_over_1029(t: str) -> tuple[int, int, str] | None:
+    """(מונה, מכנה, תווית) כשההודעה מבטיחה אחוז אחד **גדול מ-100** מהיתרה, צמוד לפועל ההבטחה; אחרת None."""
+    t = t or ""
+    if len(_PCT_ANY_1026_RX.findall(t)) != 1 or _HALF_SKIP_1017_RX.search(t) or _FRAC_ANY_1024_RX.search(t):
+        return None
+    m = _PCT_VERB_HE_1026_RX.search(t)
+    if m:
+        num = m.group("n")
+    else:
+        m = _PCT_VERB_EN_1026_RX.search(t)
+        if not m:
+            return None
+        num = m.group("en")
+    if not num:
+        return None
+    fr = Fraction(num.replace(",", "."))
+    if fr <= 100:
         return None
     label = f"{_pct_num_852(str(fr.numerator / fr.denominator))}%"
     fr /= 100

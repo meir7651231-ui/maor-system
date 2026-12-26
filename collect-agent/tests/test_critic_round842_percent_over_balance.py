@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="FFFFFFFFFFFFFFFFFFFFFFF: «אשלם 150% מחר» בלי promise_over_balance")
 @pytest.mark.parametrize("text", CASES)
 def test_percent_over_100_warns(text):
     d = _d(text)
