@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="JJJJJJJJJJJJJJJJJJJJJJJ: «אשלם מחר כמו ששילמתי» ⇒ PAID_CLAIM 1,200")
+# נסגר במנהל 1034 (`_promise_like_before_1034`) — היו 4 xfail strict.
 @pytest.mark.parametrize("text", CASES)
 def test_promise_mentioning_past_payment(text):
     d = _d(text)

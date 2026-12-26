@@ -10961,6 +10961,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_party_cant_afford_1025(text, ctx, llm, drafter, d)   # מנהל 1025 (משפט §17 תנאי 2)
         d = _third_person_inability_1031(text, ctx, llm, drafter, d)   # מנהל 1031 (משפט §21 א+ד)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
+        d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
@@ -13307,6 +13308,48 @@ def _will_send_amount_1009(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (WILL_SEND_AMOUNT_TAG_1009,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1034 (מבקר 846 · JJJJJJJJJJJJJJJJJJJJJJJ 🟠): הבטחה שמזכירה תשלום קודם — «אשלם מחר כמו ששילמתי בפעם הקודמת»,
+# «אשלם כמו / כפול ממה / יותר ממה ששילמתי בחודש שעבר», «I'll pay tomorrow like I paid last time», «I'll pay what I paid
+# last month» — נקראה PAID_CLAIM על כל החוב: «טוען/ת ששילם/ה 1,200 ₪», בלי מועד. טענת-תשלום שלא נאמרה.
+# מסגרת סגורה: ההודעה **מסתיימת** בפסוקית השוואה לתשלום קודם (כמו / כפי / מה / ממה ש + שילמתי / שילמנו / שולם + ציון עבר
+# אופציונלי מרשימה סגורה), בלי «?». מה שלפני הפסוקית נקרא לבדו, ומתקבל **רק** אם יצאה הבטחה ⇒ ההבטחה (עם המועד שלה),
+# תג `promise_like_before`, ובכרטיס ההודעה המקורית + הערה שהסכום לא נאמר. כל דבר אחר («שילמתי כמו ששילמתי בחודש
+# שעבר», «לא אשלם כמו ששילמתי…», «אשלם את מה שלא שילמתי» — שכבר היה תקין) ⇒ לא נוגעים.
+# הביטויים רצים על הטקסט הגולמי ⇒ אותיות סופיות כמחלקה ([םמ]) — שומר 280.
+PROMISE_LIKE_BEFORE_TAG_1034 = "promise_like_before"
+_PAST_REF_HE_1034 = (r"(?:בפע[םמ]\s+(?:הקודמת|שעברה|האחרונה)|פע[םמ]\s+(?:קודמת|שעברה)|ב(?:חודש|שבוע)\s+(?:שעבר|הקוד[םמ])"
+                     r"|בשנה\s+(?:שעברה|הקודמת)|בעבר|תמיד|עד\s+(?:עכשיו|היו[םמ])|קוד[םמ]|אז)")
+_PAST_REF_EN_1034 = r"(?:(?:the\s+)?last\s+(?:time|month|week|year)|before|previously|always|so\s+far|until\s+now)"
+_LIKE_BEFORE_1034_RX = re.compile(
+    r"(?i)\s*,?\s*(?:"
+    r"(?:בדיוק\s+)?(?:(?:כמו|כפי)\s+ש|(?:(?:כפול|יותר|פחות|פי\s+\S{1,8})\s+מ|את\s+|כמו\s+)?מה\s+ש)"
+    r"(?:שילמתי|שילמנו|שול[םמ])(?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+" + _PAST_REF_HE_1034 + r")?"
+    r"|(?:just\s+|exactly\s+)?(?:like|as|(?:the\s+)?same\s+(?:as|amount\s+(?:as\s+)?)"
+    r"|(?:(?:double|twice|more\s+than|less\s+than|the\s+same\s+as)\s+)?what)\s*(?:i|we)\s+(?:paid|did)"
+    r"(?:\s+(?:you|u))?(?:\s+" + _PAST_REF_EN_1034 + r")?"
+    r")[\s.!]*$")
+
+
+def _promise_like_before_1034(text: str, ctx: Context, llm: LLMClassifier | None,
+                              drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PAID_CLAIM or any(x is not Intent.PROMISE for x in d.secondary) or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or "؟" in body:
+        return d
+    m = _LIKE_BEFORE_1034_RX.search(body)
+    if m is None or not body[:m.start()].strip(" ,.!-"):
+        return d
+    head = body[:m.start()].rstrip(" ,-")
+    d2 = respond(head, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(head), _clip(text)) or d2.owner_summary
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (PROMISE_LIKE_BEFORE_TAG_1034,))),
+                   owner_summary=(summary or "") + " (הוזכר תשלום קודם להשוואה — זו לא טענה ששולם, והסכום לא נאמר.)")
 
 
 # מנהל 1013 (QA46 T2 🟠 · שארית 1012 א): הבטחה בשני מועדים **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר

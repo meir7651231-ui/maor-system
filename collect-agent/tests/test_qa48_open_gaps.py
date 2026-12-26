@@ -13,9 +13,13 @@ def _r(t):
     return respond(t, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.parametrize("t", ["רבע עכשיו ושלושה רבעים ב-20 לחודש", "300 מחר ועוד 300 ביום חמישי",
-                               "חצי מחר ואת השאר מחרתיים"])
-@pytest.mark.xfail(strict=True, reason="QA48 S2/S3 · QA48b M2: פיצול בעברית ⇒ UNKNOWN")
+def test_he_split_adjacent_dates_closed_1033():
+    # מנהל 1034: QA48b M2 «חצי מחר ואת השאר מחרתיים» נסגר במנהל 1033 (פיצול במועדים צמודים) — היה xfail מול 153ffacd.
+    assert _r("חצי מחר ואת השאר מחרתיים").intent == Intent.PROMISE
+
+
+@pytest.mark.parametrize("t", ["רבע עכשיו ושלושה רבעים ב-20 לחודש", "300 מחר ועוד 300 ביום חמישי"])
+@pytest.mark.xfail(strict=True, reason="QA48 S2/S3: פיצול בעברית ⇒ UNKNOWN")
 def test_he_split_recognized(t):
     assert _r(t).intent == Intent.PROMISE
 
