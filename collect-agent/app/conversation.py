@@ -10951,6 +10951,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _negated_refusal_998(text, ctx, llm, drafter, d)   # מנהל 998 (מבקר 816)
         d = _third_person_negated_refusal_1005(text, ctx, llm, drafter, d)   # מנהל 1005 (מבקר 821)
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
+        d = _third_party_cant_afford_1025(text, ctx, llm, drafter, d)   # מנהל 1025 (משפט §17 תנאי 2)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
@@ -13140,6 +13141,36 @@ def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | Non
     if _PRONOUN_SUBJ_17_RX.match(body) and len(why) == 2 and _NO_MONEY_WHY_17_RX.search(why[1]):
         summary = third_party_no_money_head_17(summary)
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))), owner_summary=summary)
+
+
+# מנהל 1025 (גבי עיצוב 26.12 → ⚖️ משפט 25.12 §17 תנאי 2, 🟠): «he refuses to pay because he can't afford it», «she refuses
+# to pay because she is broke», «הוא מסרב לשלם כי הוא מובטל» ⇒ היו CANT_PAY + טיוטת פריסה **עם סכום** («3 תשלומים חודשיים
+# של 400 ₪») — פרטי חוב לצד שלישי, אפילו כטיוטה; §17 אוסר (פסיקה 762). 1008 לא תפס כי הוא פועל רק על UNKNOWN, וכאן
+# זיהוי ה«קושי» הקדים אותו. עכשיו: אותה מסגרת סגורה של 1008 (נושא + מסרב/ת לשלם + פסוקית סיבה קצרה), **רק** עם כינוי
+# גוף שלישי (היא / הוא / הם / she / he / they — «בעלי מסרב» יכול להיכתב בידי החייב/ת), ורק כשההחלטה הקודמת CANT_PAY
+# בלי תגים רגישים ⇒ אותה החלטה כמו «…כי אין לה כסף»: DISPUTE + השהיה + כרטיס «צד שלישי כתב/ה ש… לא יכול/ה לשלם כרגע»,
+# מענה ניטרלי בלי סכום / תשלומים / קישור. גוף ראשון («אני מסרבת לשלם כי אין לי כסף») ⇒ לא נוגעים (פריסה — §17 ✅).
+THIRD_CANT_AFFORD_TAG_1025 = "third_party_cant_pay"
+
+
+def _third_party_cant_afford_1025(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or set(d.tags) - {"en_free_text"}:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or _PRONOUN_SUBJ_17_RX.match(body) is None:
+        return d
+    m = _THIRD_REFUSAL_1008_RX.match(body)
+    if m is None or len(_WHY_SPLIT_17_RX.split(body, 1)) != 2:
+        return d
+    canon = "לא אשלם" if m.group("he") else "she won't pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is not Stop.PAUSE:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008, THIRD_CANT_AFFORD_TAG_1025))),
+                   owner_summary=third_party_no_money_head_17(summary))
 
 
 # מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,
