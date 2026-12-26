@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEMO_TODAY, demoBusiness, demoCustomers, demoInvoices } from './data/demo.ts';
 import type { Business, Channel, Customer, Invoice, Step } from './lib/domain.ts';
 import { needsReminder } from './lib/stats.ts';
-import { api, apiEvents, loginRequest, logoutRequest, AuthError, detectBackend, fromDashboard, type Dashboard, type RestoreHold, type Health, type Draft, type Me, type OutMsg, type PendingRef, type Plan } from './api.ts';
+import { api, apiEvents, loginRequest, logoutRequest, AuthError, ApiError, detectBackend, fromDashboard, type Dashboard, type RestoreHold, type Health, type Draft, type Me, type OutMsg, type PendingRef, type Plan } from './api.ts';
 import { TOKEN_KEY, readToken } from './lib/auth.ts';
 const sessionStore = () => { try { return sessionStorage; } catch { return undefined; } };
 import type { WeekPoint } from './lib/series.ts';
@@ -65,7 +65,9 @@ interface Ctx {
   notices: Notice[];
   customerOf: (id: string) => Customer;
   approveAndSend: (invoiceId: string, step: Step, channels: Channel[], opts?: { confirmOpen?: boolean; confirmAmount?: boolean; seenHash?: string }) => Promise<void>;
-  markPaid: (invoiceId: string) => void | Promise<void>;
+  /** גבי עיצוב 26.12 (905 ג): מחזיר את הודעת השרת כשנדרש אישור סגירה מלאה (409 needsConfirm) — שום דבר לא נסגר;
+   *  המסך מציג אותה וקורא שוב עם confirmFull=true. */
+  markPaid: (invoiceId: string, confirmFull?: boolean) => void | Promise<void | string>;
   reload: () => Promise<void>;
   toast: string | null;
   showToast: (t: string) => void;
@@ -289,13 +291,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         showToast('✓ אושר ונכנס לתור השליחה (דמו — לא נשלחה הודעה אמיתית)');
       },
-      markPaid: async id => {
+      markPaid: async (id, confirmFull = false) => {
         if (!live) { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); return; }
         // מנהל 490 (מבקר 307🟡 M): בחי — POST /invoices/{iid}/mark-paid. השרת סוגר, מבטל תזכורות ומוריד כרטיס «שילמתי».
         // 400 «כבר לא פתוחה» (לחיצה כפולה / מכשיר אחר) ⇒ הודעת כשל + רענון, בלי «סומן».
-        try { await api.markPaid(Number(id)); }
+        try { await api.markPaid(Number(id), confirmFull); }
         catch (e) {
           if (e instanceof AuthError) throw e;
+          if (e instanceof ApiError && e.needsConfirm && !confirmFull) return e.message;
           await reload().catch(() => { /* stale */ });
           showFail(failPrefix('לא סומן כשולם', (e as Error).message)); return;
         }

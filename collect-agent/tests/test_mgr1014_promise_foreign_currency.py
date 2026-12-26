@@ -68,6 +68,6 @@ def test_shekel_partial_still_partial():
     assert "partial_promise" in d.tags and d.promised_agorot == 30000
 
 
-def test_card_tag_not_yet_in_allowlist():
-    # הצ׳יפ בכרטיס הוא עבודת עיצוב (cardTags.ts + נוסח) — עד אז האות לבעל העסק הוא ה-💱 בשורת הסיכום
-    assert TAG not in _CARD_TAGS
+def test_card_tag_in_allowlist():
+    # גבי עיצוב 26.12 (שארית 1014 (ב)): הצ׳יפ «💱 הבטחה במטבע זר» בכרטיס (cardTags.ts) — היה רק ה-💱 בשורת הסיכום
+    assert TAG in _CARD_TAGS

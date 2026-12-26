@@ -25,7 +25,10 @@ export class ApiError extends Error {
   stale: boolean;
   /** מנהל 706: השרת סימן (403 + X-Gabi-Reauth) שהפעולה דורשת אישור-מחדש של סיסמה + קוד אימות. לא כשל — המסך מבקש ומנסה שוב. */
   reauth: boolean;
-  constructor(msg: string, status: number, already: string | null = null, stale = false) { super(msg); this.status = status; this.already = already; this.stale = stale; this.reauth = false; }
+  /** גבי עיצוב 26.12 (שארית 905 ג, backend 1b765589): 409 + X-Gabi-Needs-Confirm — «שולם» על לקוח שנקב יתרה ⇒ המסך מבקש
+   *  אישור סגירה מלאה ושולח שוב עם confirm_full:true. לא כשל. */
+  needsConfirm: string | null;
+  constructor(msg: string, status: number, already: string | null = null, stale = false, needsConfirm: string | null = null) { super(msg); this.status = status; this.already = already; this.stale = stale; this.reauth = false; this.needsConfirm = needsConfirm; }
 }
 const session = (): Storage | undefined => { try { return sessionStorage; } catch { return undefined; } };
 
@@ -57,7 +60,8 @@ async function j<T>(path: string, init?: RequestInit): Promise<T> {
     const msg = failureText(r.status, detail, write);
     // מנהל 706: 403 + X-Gabi-Reauth ⇒ לא סירוב סופי — המסך מבקש סיסמה + קוד ומנסה שוב
     if (r.status === 403 && r.headers.get('X-Gabi-Reauth') === 'required') { const e = new ApiError(msg, 403); e.reauth = true; throw e; }
-    throw new ApiError(msg, r.status, r.status === 409 ? r.headers.get('X-Gabi-Already') : null, r.status === 409 && r.headers.get('X-Gabi-Stale') === 'preview');
+    throw new ApiError(msg, r.status, r.status === 409 ? r.headers.get('X-Gabi-Already') : null, r.status === 409 && r.headers.get('X-Gabi-Stale') === 'preview',
+      r.status === 409 ? r.headers.get('X-Gabi-Needs-Confirm') : null);
   }
   return r.json() as Promise<T>;
 }
@@ -232,7 +236,9 @@ export const api = {
   outbox: (limit = 6) => j<{ dry_run: true; messages: OutMsg[]; total?: number }>(`/outbox?limit=${limit}`),
   resume: (cid: number) => j<unknown>(`/customers/${cid}/resume`, { method: 'POST' }),
   // מנהל 490 (מבקר 307🟡 M): «שולם מחוץ למערכת» ב-/app/ החי — אותו מסלול של /ui (סוגר + מבטל תזכורות + audit)
-  markPaid: (iid: number) => j<unknown>(`/invoices/${iid}/mark-paid`, { method: 'POST' }),
+  // גבי עיצוב 26.12 (905 ג): הממשק תמיד מבקש בדיקה (confirm_full:false) ⇒ יתרה מוצהרת = 409 needsConfirm; אחרי אישור — true
+  markPaid: (iid: number, confirmFull = false) => j<unknown>(`/invoices/${iid}/mark-paid`,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm_full: confirmFull }) }),
   /** מנהל 310: בקשת עיון — כל המידע על לקוח אחד (קריאה בלבד; נרשם ב-access_log וב-audit בשרת) */
   customerData: (cid: number) => j<Record<string, unknown>>(`/customers/${cid}/data`),
   /** מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק + יומן הביקורת המלא — בעל העסק בלבד (403 לעובד/ת), נרשם ב-audit */

@@ -24,7 +24,8 @@ def test_allowlist_exact():
                                "balance_ambiguous", "offline_method_question", "paid_part_repaid",
                                "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
         "link_declined", "lawyer_mentioned", "promise_after_date",
-        "conditional_promise", "stated_remainder"}
+        "conditional_promise", "stated_remainder",
+        "promise_over_balance", "promise_foreign_currency"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):

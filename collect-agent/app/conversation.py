@@ -12997,6 +12997,29 @@ _THIRD_REFUSAL_1008_RX = re.compile(
     + _WHY_HE_1010 + r")"
     r")[\s.!]*$")
 THIRD_REFUSAL_TAG_1008 = "third_person_refusal"
+# גבי עיצוב 26.12 (⚖️ משפט 25.12 §17, 786f0c73): צד שלישי כתב «היא מסרבת לשלם כי אין לה כסף» ⇒ ההחלטה נשארת DISPUTE +
+# השהיה (מגן, נעול ב-test_legal_third_party_no_money_1010), אבל הכרטיס תיעד «🔴 דנה כהן **חולק/ת על החוב**» — לא מדויק:
+# דנה לא חלקה, ומי שכתב/ה הוא צד שלישי שאמר/ה שאין לה כסף. נוסח משפט: «צד שלישי כתב/ה ש-דנה לא יכולה לשלם כרגע (אין
+# כסף)». רשימה סגורה של «אין כסף» בפסוקית הסיבה; כל סיבה אחרת («כי העבודה גרועה») ⇒ הנוסח הקיים.
+_NO_MONEY_WHY_17_RX = re.compile(
+    r"(?i)(?:(?<![א-ת])(?:אי[ןנ]\s+(?:ל(?:ה|ו|ה[םמ]|ה[ןנ]|נו)\s+)?(?:כס[ףפ]|גרוש|שקל)|בלי\s+כס[ףפ]|מובטל(?:ת)?)(?![א-ת])"
+    r"|\b(?:ha(?:s|ve)\s+no\s+(?:money|cash|funds)|(?:does|do)(?:n['’]?t|\s+not)\s+have\s+(?:the\s+|any\s+)?(?:money|cash|funds)"
+    r"|can(?:['’]?t|not)\s+afford(?:\s+it)?|(?:is|are|['’]s|['’]re)\s+broke)\b)")
+_DISPUTE_HEAD_17_RX = re.compile(r"^🔴 (?P<n>.+?) חולק/ת על החוב:")
+_WHY_SPLIT_17_RX = re.compile(r"(?i)\b(?:because|since|cause|cuz|as)\b|(?<![א-ת])(?:כי|בגלל|מפני|משו[םמ])(?![א-ת])")
+# רק כינוי גוף שלישי («היא / הוא / she / he / they / הם») — «בעלי / אשתי מסרב/ת» יכול להיכתב בידי החייב/ת עצמו/ה
+_PRONOUN_SUBJ_17_RX = re.compile(r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
+                                 r"(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])\s")
+
+
+def third_party_no_money_head_17(summary: str) -> str:
+    """«🔴 {שם} חולק/ת על החוב:» ⇒ «🔴 צד שלישי כתב/ה ש{שם} לא יכול/ה לשלם כרגע (אין כסף):» (שם לועזי ⇒ «ש-»)."""
+    m = _DISPUTE_HEAD_17_RX.match(summary or "")
+    if m is None:
+        return summary
+    n = m.group("n")
+    sep = "" if re.match(r"[\u0590-\u05ff]", n) else "-"
+    return f"🔴 צד שלישי כתב/ה ש{sep}{n} לא יכול/ה לשלם כרגע (אין כסף):" + summary[m.end():]
 
 
 def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | None,
@@ -13014,8 +13037,11 @@ def _third_person_refusal_1008(text: str, ctx: Context, llm: LLMClassifier | Non
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
         return d
-    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))),
-                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    why = _WHY_SPLIT_17_RX.split(body, 1)
+    if _PRONOUN_SUBJ_17_RX.match(body) and len(why) == 2 and _NO_MONEY_WHY_17_RX.search(why[1]):
+        summary = third_party_no_money_head_17(summary)
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_REFUSAL_TAG_1008,))), owner_summary=summary)
 
 
 # מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,

@@ -207,7 +207,9 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
   const [armedAt, setArmedAt] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);   // גבי עיצוב 25.12: יתרה מוצהרת ⇒ אישור מפורש לפני «שולם»
-  const rem = remainder !== null;
+  // גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת החזיר 409 needsConfirm (יתרה מוצהרת שהכרטיס לא ידע) ⇒ אותה אזהרה
+  const [srvMsg, setSrvMsg] = useState<string | null>(null);
+  const rem = remainder !== null || srvMsg !== null;
   // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
   const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
   if (!open.length) return null;
@@ -216,12 +218,14 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
     if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
-    try { await markPaid(id); } finally { setPaying(null); setArm(null); }
+    // אישור «בדקתי» ⇒ confirm_full:true (השרת סוגר במלואו ורושם confirmed_full); אחרת בקשת בדיקה
+    try { const need = await markPaid(id, rem && checked); if (typeof need === 'string') { setSrvMsg(need); setChecked(false); } }
+    finally { setPaying(null); setArm(null); }
   };
   return (
     <div className={`mt-3 rounded-xl border p-3 ${rem ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-200'}`} data-testid="paid-claim-actions"
       data-over={over ? '1' : undefined} data-repaid={repaid ? '1' : undefined} data-remainder={rem ? '1' : undefined}>
-      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{rem ? remainderPaidHead(remainder) : paidClaimHead(foreign, over, repaid)}</p>
+      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{srvMsg && remainder === null ? `⚠️ ${srvMsg}` : rem ? remainderPaidHead(remainder) : paidClaimHead(foreign, over, repaid)}</p>
       {rem && <label className="mt-2 flex items-start gap-2 text-sm text-ink-900 min-h-11 cursor-pointer" data-testid="paid-claim-confirm">
         <input type="checkbox" className="accent-[#10B981] h-5 w-5 mt-0.5 shrink-0" checked={checked}
           onChange={e => { setChecked(e.target.checked); if (!e.target.checked) setArm(null); }} />
