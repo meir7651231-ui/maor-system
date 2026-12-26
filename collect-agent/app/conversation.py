@@ -10962,6 +10962,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_person_inability_1031(text, ctx, llm, drafter, d)   # מנהל 1031 (משפט §21 א+ד)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
+        d = _promise_double_payment_1035(text, ctx, llm, drafter, d)   # מנהל 1035 (מבקר 847)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
@@ -13350,6 +13351,47 @@ def _promise_like_before_1034(text: str, ctx: Context, llm: LLMClassifier | None
     summary = (d2.owner_summary or "").replace(_clip(head), _clip(text)) or d2.owner_summary
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (PROMISE_LIKE_BEFORE_TAG_1034,))),
                    owner_summary=(summary or "") + " (הוזכר תשלום קודם להשוואה — זו לא טענה ששולם, והסכום לא נאמר.)")
+
+
+# מנהל 1035 (מבקר 847 · KKKKKKKKKKKKKKKKKKKKKKK 🟠): הבטחה «בתשלום כפול» — «אשלם מחר בתשלום כפול», «אשלם בתשלום כפול»,
+# «אשלם בתשלומים כפולים», «אשלם בשני תשלומים כפולים» — נקראה 🔴 DISPUTE («חולק/ת על החוב»): הביטוי «תשלום כפול» שייך
+# לכללי החיוב הכפול, אבל כאן הלקוח **מבטיח** לשלם. המועד אבד והתזכורות הושהו כמחלוקת.
+# מסגרת סגורה: ההודעה **נפתחת** בפועל הבטחה בגוף ראשון (אשלם / נשלם / אעביר / נעביר / אסדיר / נסדיר), בלי «?», בלי
+# שלילה ובלי מילת חיוב / קבלה (חייבו, חיוב, גבו, ירד, קיבלתי, יש לי…). «כפול / כפולים» שאחרי «תשלום / תשלומים» מוסר,
+# והשאר נקרא לבדו; מתקבל **רק** אם יצאה הבטחה או בקשת פריסה בלי מחלוקת ⇒ אותה החלטה (מועד, פריסה), תג
+# `promise_double_payment`, ההודעה המקורית בכרטיס + הערה שלא ברור אם הכוונה לסכום כפול או לשני תשלומים. כל דבר אחר
+# («חייבו אותי בתשלום כפול», «אשלם מחר, אבל חייבתם אותי בתשלום כפול», «לא אשלם בתשלום כפול», «שילמתי בתשלום כפול») ⇒ לא נוגעים.
+PROMISE_DOUBLE_PAYMENT_TAG_1035 = "promise_double_payment"
+_DBL_PAY_HEAD_1035_RX = re.compile(r"^\W*(?:(?:אני|אנחנו|אנו)\s+)?(?:אשל[םמ]|נשל[םמ]|אעביר|נעביר|אסדיר|נסדיר)(?![\w])")
+_DBL_PAY_PHRASE_1035_RX = re.compile(r"(?<![\w])(?P<keep>ב?תשלו(?:[םמ]|מי[םמ]))\s+כפול(?:י[םמ])?(?![\w])")
+_DBL_PAY_BLOCK_1035_RX = re.compile(
+    r"(?<![\w])(?:לא|אל|בלי|אבל|א[ךכ]|א[םמ]|אולי|כי|ש?חייב\w*|ש?חיוב\w*|ש?חויב\w*|ש?גבית\w*|ש?גבו|ש?לקח\w*|ש?ירד\w*|ש?קיבל\w*"
+    r"|ש?שילמ\w*|ש?שול[םמ]|יש\s+לי|היה|הייתה|חשבונית\w*|החזר\w*)(?![\w])")
+
+
+def _promise_double_payment_1035(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or Intent.PROMISE not in d.secondary or CRISIS_TAG in d.tags \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or "؟" in body or not _DBL_PAY_HEAD_1035_RX.match(body) or _DBL_PAY_BLOCK_1035_RX.search(body):
+        return d
+    if len(_DBL_PAY_PHRASE_1035_RX.findall(body)) != 1:
+        return d
+    m = _DBL_PAY_PHRASE_1035_RX.search(body)
+    plural = m.group("keep").rstrip("םמ").endswith("מי")
+    # יחיד («בתשלום כפול») ⇒ כל הביטוי מוסר; רבים («בתשלומים כפולים») ⇒ נשאר «בתשלומים» (בקשת פריסה).
+    canon = " ".join((body[:m.start()] + (m.group("keep") if plural else "") + body[m.end():]).split())
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent not in (Intent.PROMISE, Intent.PLAN_REQUEST) or Intent.DISPUTE in d2.secondary \
+            or any(x not in (Intent.PROMISE, Intent.PLAN_REQUEST) for x in d2.secondary) \
+            or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (PROMISE_DOUBLE_PAYMENT_TAG_1035,))),
+                   owner_summary=(summary or "") + " (נאמר «" + m.group(0) + "» — לא ברור אם הכוונה לסכום כפול או לשני "
+                                 "תשלומים; זו לא טענה לחיוב כפול. כדאי לברר.)")
 
 
 # מנהל 1013 (QA46 T2 🟠 · שארית 1012 א): הבטחה בשני מועדים **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר
