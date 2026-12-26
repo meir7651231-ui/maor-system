@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="GGGGGGGGGGGGGGGGGGGGGGG: «300 מחר ו-300 ביום שישי» ⇒ 13.11 אובד")
 @pytest.mark.parametrize("text", CASES)
 def test_second_partial_kept(text):
     d = _d(text)
