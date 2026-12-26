@@ -21,8 +21,6 @@ def _d(text, currency="ILS"):
 
 
 NOT_AN_AMOUNT = [
-    "אשלם 50 אחוז היום", "אשלם 50 אחוזים היום", "אשלם 50% היום", "אשלם 50 % היום",
-    "I'll pay 50 percent today", "I'll pay 50 per cent today", "I'll pay 50 pct today", "I can only pay 30 percent",
     "אשלם 500 דולר היום", "אשלם 500 דולרים היום", "אשלם 500$ היום", "אשלם $500 היום",
     "I'll pay 500 dollars today", "I'll pay 500 bucks today", "I'll pay 500 usd today", "I'll pay $500 today",
     "אשלם 500 יורו מחר", "אשלם 500 אירו מחר", "I'll pay 500 euros tomorrow", "I'll pay €500 tomorrow",
@@ -37,6 +35,20 @@ def test_percent_or_foreign_currency_gives_no_amount(text):
     assert "partial_promise" not in d.tags
     assert "היתרה" not in d.owner_summary, d.owner_summary
     # ההודעה עצמה נשארת בכרטיס — בעל העסק רואה מה נאמר
+    assert text in d.owner_summary
+
+
+# מנהל 1026 (מבקר 839): אחוז צמוד לפועל ההבטחה מחושב עכשיו מהיתרה (כמו «חצי» ב-1017) — עדיין לעולם לא נקרא כשקלים.
+PERCENT = [("אשלם 50 אחוז היום", 60000), ("אשלם 50 אחוזים היום", 60000), ("אשלם 50% היום", 60000),
+           ("אשלם 50 % היום", 60000), ("I'll pay 50 percent today", 60000), ("I'll pay 50 per cent today", 60000),
+           ("I'll pay 50 pct today", 60000), ("I can only pay 30 percent", 36000)]
+
+
+@pytest.mark.parametrize("text,amt", PERCENT)
+def test_percent_is_share_of_debt_never_shekels(text, amt):
+    d = _d(text)
+    assert d.promised_agorot == amt and "partial_promise" in d.tags, (d.promised_agorot, d.owner_summary)
+    assert "התחייב/ה לשלם 50 ₪" not in d.owner_summary and "1,150" not in d.owner_summary
     assert text in d.owner_summary
 
 

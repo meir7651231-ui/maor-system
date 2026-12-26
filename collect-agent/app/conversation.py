@@ -16176,7 +16176,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
             and not {"partial_promise", "promise_over_balance", "promise_foreign_currency", "rest_promised",
                      "rest_promise_over_limit"} & set(tags)
-            and (_fr := ((1, 2, "חצי") if _promised_half_1017(t) else _promised_fraction_1024(t)))
+            and (_fr := ((1, 2, "חצי") if _promised_half_1017(t)
+                         else _promised_fraction_1024(t) or _promised_percent_1026(t)))
             and 0 < ctx.total_agorot * _fr[0] // _fr[1] < ctx.total_agorot):
         # מנהל 1024 (מבקר 838): גם רבע / שליש / שני שלישים / שלושה רבעים, וגם «אשלם עכשיו חצי» / «pay tomorrow half»
         promised_amt = ctx.total_agorot * _fr[0] // _fr[1]
@@ -16506,6 +16507,51 @@ def _promised_fraction_1024(t: str) -> tuple[int, int, str] | None:
     if not m:
         return None
     return next(_FRAC_VAL_1024[k[1:]] for k, v in m.groupdict().items() if v)
+
+
+# מנהל 1026 (מבקר 839 · CCCCCCCCCCCCCCCCCCCCCCC): הבטחה באחוזים — «אשלם 50% מחר», «אשלם חמישים אחוז מחר», «אשלם 25% ביום
+# שישי», «אשלם 50 אחוז מהחוב מחר», «I'll pay 50% tomorrow», «I'll pay 25 percent on Friday». היה: PROMISE בלי
+# partial_promise ⇒ בעל העסק קרא «התחייב/ה לשלם עד…» כאילו כל היתרה (המקבילה בעבר, «שילמתי 50%», מזוהה מאז 850).
+# אותה מסגרת צרה של 1017 / 1024: אחוז **אחד** בהודעה, צמוד לפועל ההבטחה (אחרי נמען / מועד מרשימה סגורה / «רק» /
+# «את»), בין 0 ל-100 לא כולל (100% = הכול ⇒ לא חלקי; 0% ומעל 100% ⇒ לא נוגעים), לא אחוז של הנחה / ריבית / מע״מ /
+# עמלה, ובלי היסוס / שלילה / «השאר» (אותה רשימת דילוג). הסכום מעוגל למטה לאגורה. הסיווג, המועד, ההשהיה והטיוטה
+# ללקוח לא משתנים.
+_PCT_1026 = (r"(?:(?P<n>\d{1,3}(?:[.,]\d{1,2})?)(?![\d.,/])\s*(?:%|(?:אחוזימ|אחוז)(?![\w])|(?:percent|per\s+cent|pct)\b)"
+             r"|(?P<w>" + "|".join(k for k in _PCT_WORDS_850 if k not in ("אפס", "מאה")) + r")\s+(?:אחוזימ|אחוז)(?![\w]))")
+_PCT_NOT_DEBT_1026 = (r"(?!\s*(?:מ?ה?(?:הנחה|ריבית|מעמ|מע\"מ|מע״מ|עמלה)"
+                      r"|(?:of\s+(?:the\s+)?)?(?:discount|off\b|interest|vat|fee)))")
+_PCT_VERB_HE_1026_RX = _c(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:עכשיו|מיד|מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:רק\s+)?(?:את\s+)?" + _PCT_1026 + _PCT_NOT_DEBT_1026)
+_PCT_VERB_EN_1026_RX = re.compile(
+    r"(?i)\b(?:pay|send|transfer|wire)\s+(?:you\s+)?"
+    r"(?:(?:right\s+now|now|today|tonight|tomorrow|this\s+week|next\s+week"
+    r"|on\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day)\s+)?"
+    r"(?:only\s+|just\s+)?" + _PCT_1026.replace("?P<n>", "?P<en>").replace("?P<w>", "?P<ew>") + _PCT_NOT_DEBT_1026)
+_PCT_ANY_1026_RX = _c(r"%|(?<![\w])(?:אחוזימ|אחוז)(?![\w])|\b(?:percent|per\s+cent|pct)\b")
+
+
+def _promised_percent_1026(t: str) -> tuple[int, int, str] | None:
+    """(מונה, מכנה, תווית) כשההודעה מבטיחה אחוז אחד (בין 0 ל-100) מהיתרה, צמוד לפועל ההבטחה; אחרת None."""
+    t = t or ""
+    if len(_PCT_ANY_1026_RX.findall(t)) != 1 or _HALF_SKIP_1017_RX.search(t) or _FRAC_ANY_1024_RX.search(t):
+        return None
+    m = _PCT_VERB_HE_1026_RX.search(t)
+    if m:
+        num, word = m.group("n"), m.group("w")
+    else:
+        m = _PCT_VERB_EN_1026_RX.search(t)
+        if not m:
+            return None
+        num, word = m.group("en"), m.group("ew")
+    fr = Fraction(_PCT_WORDS_850[word]) if word else Fraction(num.replace(",", "."))
+    if not 0 < fr < 100:
+        return None
+    label = f"{_pct_num_852(str(fr.numerator / fr.denominator))}%"
+    fr /= 100
+    return fr.numerator, fr.denominator, label
 
 
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,

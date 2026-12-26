@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="CCCCCCCCCCCCCCCCCCCCCCC: «אשלם 50% מחר» בלי partial_promise")
 @pytest.mark.parametrize("text", CASES)
 def test_percent_promise_is_partial(text):
     d = _d(text)
