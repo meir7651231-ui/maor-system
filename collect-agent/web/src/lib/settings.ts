@@ -236,3 +236,7 @@ export const SENDER_STATE_TEXT: Record<Exclude<SenderState, null>, { label: stri
     note: 'ספק ה-SMS עוד לא אישר את השם. עד שיאשר, התזכורות יוצאות במייל במקום ב-SMS. ללקוחות בלי כתובת מייל הן ממתינות עד האימות.', tone: 'warn' },
   changed: { label: '✏️ שם שולח חדש', note: 'אחרי השמירה ספק ה-SMS יצטרך לאשר את השם החדש. מצב האימות יתעדכן כאן.', tone: 'info' },
 };
+/** גבי עיצוב 26.12 (Grok · R5/H3, חיבורים §37 «שער המעבר»: `golive.real_send_blockers` חוסם שם שלא אומת): בכל מצב שאינו
+ *  «אומת» — שורה מפורשת שהמעבר לשליחה אמיתית חסום עד האימות. נוסח בלי שמות ספקים (הכרעה 8.12). */
+export const SENDER_GOLIVE_BLOCK = '🚫 העלייה לאוויר חסומה עד האימות: גבי לא עובר לשליחת SMS אמיתית בשם שספק ה-SMS לא אישר.';
+export const senderGoliveBlocked = (st: SenderState): boolean => st === 'pending' || st === 'changed';

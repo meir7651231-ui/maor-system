@@ -45,6 +45,10 @@ try {
       await p.locator(`[data-testid="sender-status"][data-state="${state}"]`).waitFor();
       ok((await p.getByTestId('sender-status-label').innerText()).trim() === WANT[state][0], `${tag}: תווית`);
       ok(WANT[state][1].test(await st.innerText()), `${tag}: «${await st.innerText()}»`);
+      // גבי עיצוב 26.12 (R5/H3 · שער המעבר): לא אומת / שם חדש ⇒ «🚫 העלייה לאוויר חסומה עד האימות»; אומת ⇒ בלי
+      const gl = p.getByTestId('sender-golive-block');
+      ok(await gl.count() === (state === 'verified' ? 0 : 1), `${tag}: שורת חסימת העלייה לאוויר ×${await gl.count()}`);
+      if (state !== 'verified') ok(/^🚫 העלייה לאוויר חסומה עד האימות/.test((await gl.innerText()).trim()), `${tag}: «${await gl.innerText()}»`);
       await field.evaluate(e => e.scrollIntoView({ block: 'center' }));
       const m = await p.evaluate(measure390);
       ok(m.pageScroll <= 0 && !m.overflow.length, `${tag}: גלישה ${JSON.stringify(m.overflow.slice(0, 3))}`);
@@ -64,6 +68,7 @@ try {
         await u.locator(`[data-testid="ui-sender-status"][data-state="${state}"]`).waitFor();
         const ut = await us.innerText();
         ok(ut.includes(WANT[state][0]) && (state === 'verified' ? !/במייל/.test(ut) : WANT[state][1].test(ut) && /להגדרות/.test(ut)), `/ui ${tag}: «${ut}»`);
+        ok(await u.getByTestId('ui-sender-golive').count() === (state === 'verified' ? 0 : 1) && (state === 'verified' || /העלייה לאוויר חסומה עד האימות/.test(ut)), `/ui ${tag}: חסימת העלייה לאוויר`);
         await us.scrollIntoViewIfNeeded();
         const um = await u.evaluate(measure390);
         ok(um.pageScroll <= 0 && !um.overflow.length, `/ui ${tag}: גלישה ${JSON.stringify(um.overflow.slice(0, 3))}`);
