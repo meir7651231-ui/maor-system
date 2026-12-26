@@ -65,8 +65,10 @@ def test_live_mark_paid_wired_source():
     api = (WEB / "api.ts").read_text(encoding="utf-8")
     store = (WEB / "store.tsx").read_text(encoding="utf-8")
     inv = (WEB / "pages" / "Invoices.tsx").read_text(encoding="utf-8")
-    assert "/mark-paid`" in api and "markPaid: (iid: number)" in api
-    assert "api.markPaid(Number(id))" in store and "failPrefix('לא סומן כשולם'" in store
+    # גבי עיצוב 26.12 (905 ג): הממשק שולח confirm_full (false = בקשת בדיקה; true אחרי אישור סגירה מלאה)
+    assert "/mark-paid`" in api and "markPaid: (iid: number, confirmFull = false)" in api
+    assert "confirm_full: confirmFull" in api
+    assert "api.markPaid(Number(id), confirmFull)" in store and "failPrefix('לא סומן כשולם'" in store
     assert 'data-testid="mark-paid"' in inv and "armOrPay(i.id)" in inv
     assert "{!live && <Button" not in inv.split("data-testid=\"mark-paid\"")[0].rsplit("\n", 3)[-1]
 

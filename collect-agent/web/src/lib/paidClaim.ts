@@ -48,3 +48,5 @@ export const remainderPaidHead = (amt?: string | null): string =>
   `⚠️ הלקוח/ה כתב/ה שנשארו ${amt && amt.trim() ? nb(amt) : 'עוד'} לתשלום. «שולם» סוגר את כל החשבונית — סמנו רק אם בדקתם בבנק שנכנס הסכום המלא. נכנס רק חלק? עדכנו את היתרה במקור החשבוניות במקום לסגור.`;
 export const REMAINDER_CONFIRM = 'בדקתי: נכנס הסכום המלא של החשבונית, למרות מה שהלקוח/ה כתב/ה';
 export const remainderArmLabel = (number: string): string => `לסגור את כל #${number} למרות היתרה שנכתבה?`;
+/** גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת עצר «שולם» (409 needsConfirm) ⇒ מה עושים עכשיו. */
+export const NEED_FULL_HINT = 'נכנס הסכום המלא? לחצו שוב «שולם» ואשרו סגירה מלאה. נכנס רק חלק — עדכנו את היתרה במקור החשבוניות.';

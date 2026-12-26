@@ -1,3 +1,4 @@
+import { NEED_FULL_HINT, remainderArmLabel } from '../lib/paidClaim.ts';
 import { EmailStateNote } from '../components/EmailStateNote.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -49,12 +50,17 @@ export function Invoices() {
   const [armPaid, setArmPaid] = useState<string | null>(null);
   const [armedAt, setArmedAt] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
+  // גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת ענה 409 needsConfirm — הלקוח/ה נקב/ה יתרה ⇒ ההודעה מתחת לכפתור,
+  // והחימוש הבא שואל «לסגור את כל החשבונית למרות היתרה?» ושולח confirm_full:true
+  const [needFull, setNeedFull] = useState<{ id: string; msg: string } | null>(null);
   const armOrPay = async (id: string) => {
     if (paying) return;
     if (armPaid !== id) { setArmPaid(id); setArmedAt(Date.now()); return; }
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
-    try { await markPaid(id); } finally { setPaying(null); setArmPaid(null); }
+    const full = needFull?.id === id;
+    try { const need = await markPaid(id, full); setNeedFull(typeof need === 'string' ? { id, msg: need } : null); }
+    finally { setPaying(null); setArmPaid(null); }
   };
   const [q, setQ] = useState('');
   // הפעלה 164: «ועוד N» ממסך הסקירה מגיע עם #/invoices?f=drift ⇒ מסונן לתזכורות שהסכום שלהן השתנה (חי בלבד)
@@ -178,7 +184,7 @@ export function Invoices() {
                         : last ? <span data-testid="sent-cell">{i.reminders.length}{last.at && <> · אחרונה {fmtDate(last.at)}</>} {sentChannels(i).map(c => c === 'sms' ? '📱' : '✉️').join('')}</span> : 'טרם נשלחה'}
                     </td>
                     <td className="px-3 sm:px-4 py-3">
-                      <div className="flex gap-1.5 justify-end">
+                      <div className={`flex gap-1.5 justify-end${live && needFull?.id === i.id ? ' flex-wrap' : ''}`}>
                         {(live ? !!pendingOf(i.id) : (i.status === 'open' || i.status === 'reminded') && d > 0) &&
                           <Button size="sm" onClick={() => setOpen(i)} title={STEP_LABEL[nextStep(i)]}>תזכורת</Button>}
                         {anchor && <button type="button" data-testid="in-merged" onClick={() => setOpen(anchor)}
@@ -189,7 +195,12 @@ export function Invoices() {
                         {i.status !== 'paid' && <Button size="sm" variant={live && armPaid === i.id ? 'primary' : 'outline'} data-testid="mark-paid"
                           disabled={paying === i.id}
                           title={live ? 'שולם מחוץ למערכת (העברה בנקאית, ביט, מזומן). סוגר את החשבונית בגבי ומבטל את התזכורות שלה' : undefined}
-                          onClick={() => live ? armOrPay(i.id) : markPaid(i.id)}>{paying === i.id ? 'מסמן…' : live && armPaid === i.id ? 'לאשר: שולם?' : 'שולם'}</Button>}
+                          onClick={() => live ? armOrPay(i.id) : markPaid(i.id)}>{paying === i.id ? 'מסמן…' : live && armPaid === i.id ? (needFull?.id === i.id ? remainderArmLabel(i.number) : 'לאשר: שולם?') : 'שולם'}</Button>}
+                        {/* גבי עיצוב 26.12 (905 ג): השרת עצר (409) ⇒ האזהרה צמודה לכפתור, באותו תא — בשורה נפרדת היא נפלה מחוץ
+                            למסך במובייל (הטבלה נגללת לרוחב ועמודת הפעולות גלויה) */}
+                        {live && needFull?.id === i.id && <p data-testid="paid-needs-confirm" role="alert"
+                          className="basis-full w-64 max-w-[70vw] whitespace-normal rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1.5 text-xs leading-snug text-amber-900">
+                          ⚠️ {needFull.msg} <b>{NEED_FULL_HINT}</b></p>}
                       </div>
                     </td>
                   </tr>

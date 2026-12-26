@@ -71,6 +71,10 @@ export const CONDITIONAL_TAG = 'conditional_promise';
  *  הצ׳יפ מציג אותה (`stated_remainder_text` מהשרת, מעוצב במטבע החוב). לא מאומת — «לדבריו/ה». */
 export const STATED_REMAINDER_TAG = 'stated_remainder';
 export const STATED_REMAINDER_LABEL = '🧾 לדבריו/ה נשארו {amt}';
+/** גבי עיצוב 26.12 (שאריות 1015 (ב) + 1014 (ב)): «אשלם 2000 מחר» על יתרה 1,200 ₪ / «אשלם 300 דולר מחר» — האות היחיד היה
+ *  ⚠️ / 💱 בתחילת שורת הסיכום; כותרת הכרטיס אומרת «הבטיח/ה לשלם» ⇒ אישור מהיר עלול לפספס שהסכום לא מתאים לחוב. */
+export const PROMISE_OVER_TAG = 'promise_over_balance';
+export const PROMISE_FOREIGN_TAG = 'promise_foreign_currency';
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
@@ -104,6 +108,10 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הבקשה להפסיק נכתבה בשם קרוב/ה. ההסרה חלה על המספר הזה כרגיל; שימו לב שמישהו אחר קורא את ההודעות שנשלחות אליו.' },
   { tag: CONDITIONAL_TAG, label: '⚠️ ישלם/תשלם רק בתנאי', tone: 'warn',
     title: 'הלקוח מוכן לשלם רק אם תעשו משהו (התנאי מופיע בסיכום). גבי לא אישר מועד, והתזכורות מושהות עד שתחליטו: לטפל בתנאי ולעדכן את הלקוח, או לענות שאין שינוי.' },
+  { tag: PROMISE_OVER_TAG, label: '⚠️ הבטחה מעל היתרה', tone: 'warn',
+    title: 'הלקוח הבטיח לשלם סכום גבוה מהיתרה הפתוחה. ייתכן טעות בסכום או חוב נוסף שלא רשום כאן — לבדוק לפני שמאשרים את המענה.' },
+  { tag: PROMISE_FOREIGN_TAG, label: '💱 הבטחה במטבע זר', tone: 'warn',
+    title: 'הלקוח הבטיח לשלם במטבע שאינו מטבע החוב. גבי לא ממיר, ולא ברור אם זה כל החוב — לבדוק כמה ייכנס בפועל לפני שמאשרים.' },
   { tag: STATED_REMAINDER_TAG, label: '🧾 נקב/ה כמה נשאר', tone: 'info',
     title: 'הלקוח כתב ששילם חלק ונקב כמה נשאר לשלם. הסכום לא אומת ולא אושר ללקוח — לבדוק מול התנועות ולעדכן את היתרה.' },
   { tag: AFTER_DATE_TAG, label: '⏭ אחרי מועד — עוד בלי תאריך', tone: 'info',
