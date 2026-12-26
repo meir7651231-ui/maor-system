@@ -2505,13 +2505,20 @@ class CollectService:
         """H10 · R4 (מחקר אונבורדינג 17.12, G6): כיסוי פרטי הקשר של החשבוניות הפתוחות — לפני שבעל העסק עובר על
         הרשימה: «מתוך N חשבוניות פתוחות: X עם נייד, Y עם מייל בלבד, Z בלי פרטי קשר». בלי זה הוא רואה «פחות תזכורות»
         ולא יודע למה. ספירה לפי חשבונית; אותם כללים כמו בבניית התזכורת: SMS רק לנייד ישראלי תקין (קווי ⇒ לא),
-        מייל רק לכתובת תקינה. לא תלוי בערוצים שנבחרו — זה מצב הנתונים במקור, לא מה שייצא. בלי PII: רק מספרים."""
-        out = {"invoices": 0, "sms": 0, "email_only": 0, "none": 0}
+        מייל רק לכתובת תקינה. לא תלוי בערוצים שנבחרו — זה מצב הנתונים במקור, לא מה שייצא. בלי PII: רק מספרים.
+        R5/H3 (תוספת): `sms_waiting` — מתוך `sms`, חשבוניות שלא יקבלו כלום עד אימות שם השולח: SMS בערוצים, השם לא
+        אומת, ואין מסלול מייל (אותו `email_on` כמו בבניית התזכורת). מאומת / SMS לא בערוצים ⇒ 0. בלי זה בעל העסק קורא
+        «X עם נייד» ולא יודע שהן ממתינות."""
+        out = {"invoices": 0, "sms": 0, "email_only": 0, "none": 0, "sms_waiting": 0}
+        gated = "sms" in self.s.channels and not self.sender_verified()
+        mail_ok = "email" in self.s.channels and valid_email(self.s.email_reply_to or "")
         for r in self.db.q("SELECT c.phone, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id "
                            "WHERE i.status='open'"):
             out["invoices"] += 1
             if is_il_mobile(normalize_il_phone(r["phone"])):
                 out["sms"] += 1
+                if gated and not (mail_ok and valid_email(r["email"])):
+                    out["sms_waiting"] += 1
             elif valid_email(r["email"]):
                 out["email_only"] += 1
             else:
