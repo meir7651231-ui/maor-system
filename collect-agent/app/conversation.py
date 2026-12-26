@@ -6900,6 +6900,7 @@ def _extract_offset_he_811(t: str, today: date) -> tuple[date | None, bool] | No
 # של 3 ימים. בעברית «אשלם עכשיו» / «אשלם מיד» כבר נתנו היום. עכשיו: פועל תשלום + (מושא סגור) + «עכשיו / מיד / בעוד דקות /
 # שעה» **צמוד** ⇒ היום. צמוד לפועל בכוונה: «I'm at work now, will pay» = למה לא עכשיו (כמו מנהל 260), «pay half now and
 # half later» = פריסה, «if I pay now…» = תנאי, שאלה («should I pay now?») ⇒ ללא שינוי. שלילה כבר נוקתה (_strip_neg_now).
+_EN_HOURS_OVER_DAY_852 = re.compile(r"\b(?:in|within)\s+(?:the\s+next\s+|about\s+|around\s+)?(\d{2,3})\s*(?:hours|hrs)\b", re.I)
 _EN_PAY_NOW_766 = re.compile(
     r"(?<!\bif\si\s)(?<!\bif\swe\s)(?<!\bif\si\scan\s)(?<!\bto\s)"
     r"\b(?:pay(?:ing)?|send(?:ing)?|transfer(?:ring)?|wir(?:e|ing)|settl(?:e|ing)|sort(?:ing)?|do(?:ing)?)\s+"
@@ -6981,6 +6982,10 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
         return today + timedelta(days=1), False
     if re.search(r"\b(?:today|tonight|this\s+(?:evening|afternoon)|later\s+today|right\s+now|by\s+end\s+of\s+day)\b", t):
         return today, False
+    # מנהל 1040 (מבקר 852): «within 48 hours» / «in 72 hrs» ⇒ מעל יממה = היום + שעות // 24 (היה: היום)
+    m = _EN_HOURS_OVER_DAY_852.search(t)
+    if m and int(m.group(1)) > 24 and "?" not in t:
+        return today + timedelta(days=int(m.group(1)) // 24), False
     if _EN_PAY_NOW_766.search(t) and "?" not in t:
         return today, False
     m = re.search(r"\b(?:in|within)\s+(\d{1,2}|a couple of|couple of|a couple|a|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?)\b", t)
@@ -7571,6 +7576,11 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
         return today, False
     if _s(r"(?<![\w])(?:עוד |עד |כבר )?היום(?![\w])|(?<![\w])עוד מעט|בשעות הקרובות|הערב(?![\w])", t):
         return today, False
+    # מנהל 1040 (מבקר 852): «תוך 48 שעות» / «בעוד 30 שעות» ⇒ משך מעל יממה נחתך ל«היום» (הכלל של 944 התעלם מהמספר) ⇒
+    # התזכורת יצאה לפני שהזמן שהובטח עבר. עכשיו: מעל 24 שעות ⇒ היום + שעות // 24 (48 ⇒ יומיים, 30 ⇒ מחר). עד 24 ⇒ היום.
+    m = _s(r"(?<![\w])(?:בעוד|תוך|עוד)\s+(?:כ-?)?(\d{2,3})\s+שעות(?![\w])", t)
+    if m and int(m.group(1)) > 24:
+        return today + timedelta(days=int(m.group(1)) // 24), False
     # מנהל 944 (מבקר 766): «אשלם עוד שעה» / «בעוד כמה דקות» / «תוך חצי שעה» ⇒ היום (היה: בלי תאריך ⇒ «עד מתי?»)
     if _s(r"(?<![\w])(?:בעוד|תוך|עוד)\s+(?:כ)?(?:(?:חצי|רבע)\s+שעה|שעה|שעתיים|דקה|(?:כמה|מספר|\d{1,2}|" + _NUMW
           + r")\s+(?:דקות|שעות))(?![\w])", t):

@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="PPPPPPPPPPPPPPPPPPPPPPP: «אשלם תוך 48 שעות» ⇒ 8.11")
 @pytest.mark.parametrize(("text", "want"), CASES)
 def test_hours_over_a_day(text, want):
     d = _d(text)
