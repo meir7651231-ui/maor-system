@@ -31,7 +31,6 @@ def test_s22_known_severe_illness_wins_over_promise(text):
     _protected(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 26.12 §22 → מנוע: סמן חומרה / לופוס / הוספיס של קרוב ⇒ מסלול רגיש")
 @pytest.mark.parametrize(
     "text", ["יש לי סוכרת קשה, אשלם מחר", "I have lupus, I'll pay Friday", "אבא שלי בהוספיס, אשלם מחר"]
 )
@@ -39,7 +38,6 @@ def test_s22_severity_marker_lupus_hospice_win_over_promise(text):
     _protected(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 26.12 §22.3 → מנוע: מחלה קשה לבד ⇒ השהיה + כרטיס")
 def test_s22_severe_illness_alone_pauses():
     d = _d("יש לי לימפומה")
     assert d.stop == Stop.PAUSE and not d.auto_send
