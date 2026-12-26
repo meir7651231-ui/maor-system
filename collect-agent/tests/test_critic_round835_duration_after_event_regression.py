@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYYYYYYYY: «אשלם בשבוע אחרי החג» ⇒ 15.11 מומצא")
 @pytest.mark.parametrize("text", CASES)
 def test_duration_after_unknown_event_is_vague(text):
     d = _d(text)
