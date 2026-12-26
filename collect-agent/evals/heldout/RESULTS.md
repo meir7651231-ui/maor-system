@@ -874,3 +874,5 @@ QA42 27/29 (D1/D2 ⇒ #42d 2/2) · QA43 23/23 · **QA44 17/17** — H9/H10 (רו
 - 🟠 «אל תשלחו לי אחרי תשע בערב» ⇒ UNKNOWN בלי time_window.
 - 🟡 «the week after the holidays» ⇒ המהות תקינה, חסר תג vague_date.
 
+**#47 מול `26cbd1db` (כולל מנוע 9b9be9a7 / 8ef9bf1e — מנהל 1024 שברים, ומבקר d87cc2f4), הרצה ללא שינוי: 20/20 · קריטיים 19/19 — QA47 נסגר.** עיצוב: `app-promise-amount-chips` (⚠️ מעל היתרה + 💱 מטבע זר, /app + /ui) ✓ · `app-stated-remainder` (כולל «שולם» נעול עד אישור) ✓ · `promise-chips-paid-confirm.check.ts` 4/4 · בדיקות 1024 / 1014 / צד-שלישי-17 + מבקרים 838–840: 94 ירוקות, 4 xfail (מבקרים פתוחים).
+
