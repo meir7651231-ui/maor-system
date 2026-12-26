@@ -20,7 +20,7 @@ def _sample() -> str:
 def test_sample_imports_as_promised(svc):
     r = svc.import_csv(_sample().encode("utf-8"))
     assert r["errors"] == [] and r["imported"] == 3, r
-    assert r["contacts"] == {"invoices": 3, "sms": 1, "email_only": 2, "none": 0}, r["contacts"]
+    assert r["contacts"] == {"invoices": 3, "sms": 1, "email_only": 2, "none": 0, "sms_waiting": 0}, r["contacts"]
     due = {x["number"]: x["due"] for x in svc.db.q("SELECT number, due FROM invoices")}
     assert due["1003"].startswith("2026-12-10")                  # 10/11 + 30 יום, כמו שכתוב
     assert due["1001"].startswith("2026-12-01")

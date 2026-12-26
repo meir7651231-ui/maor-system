@@ -19,6 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
+# נסגר במנהל 1036 (`_day_number_1036`) — היה xfail
 @pytest.mark.parametrize(("text", "day"), CASES)
 def test_second_partial_on_month_day(text, day):
     d = _d(text)
