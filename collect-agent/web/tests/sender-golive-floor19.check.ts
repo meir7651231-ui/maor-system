@@ -28,3 +28,16 @@ test('(2) §19: כרטיס /app ו-/ui מציגים owner_summary מהשרת; «
   assert.deepEqual(hits, []);
   assert.match(src('../src/pages/Dashboard.tsx'), /r\.owner_summary \?\? INTENT_LABEL\[r\.intent\]/);
 });
+
+// גבי עיצוב 26.12 (⚖️ §15): כותרת כרטיס ספק-בתשלום
+import { intentLabelOf, PAYMENT_DOUBT_LABEL } from '../src/lib/cardTags.ts';
+test('§15: unknown + payment_doubt ⇒ «שאל/ה אם כבר שילם/ה (לא בטוח/ה)»; אחרת התווית הרגילה', () => {
+  const base = { unknown: 'לא ברור', paid_claim: 'טוען/ת ששילם/ה' };
+  assert.equal(intentLabelOf('unknown', ['payment_doubt'], base), PAYMENT_DOUBT_LABEL);
+  assert.equal(intentLabelOf('unknown', [], base), 'לא ברור');
+  assert.equal(intentLabelOf('paid_claim', ['payment_doubt'], base), 'טוען/ת ששילם/ה');
+  assert.equal(intentLabelOf('x', null, base), 'x');
+  assert.equal(noticesData().doubtLabel, PAYMENT_DOUBT_LABEL);
+  assert.match(src('../../app/ui.html'), /d\.intent==="unknown"&&\(d\.tags\|\|\[\]\)\.includes\("payment_doubt"\)\?NT\.doubtLabel:INTENT\[d\.intent\]/);
+  assert.match(src('../src/pages/Inbox.tsx'), /\{intentLabelOf\(d\.intent, d\.tags, INTENT\)\}/);
+});

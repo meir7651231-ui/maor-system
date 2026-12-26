@@ -75,6 +75,13 @@ export const STATED_REMAINDER_LABEL = '🧾 לדבריו/ה נשארו {amt}';
  *  ⚠️ / 💱 בתחילת שורת הסיכום; כותרת הכרטיס אומרת «הבטיח/ה לשלם» ⇒ אישור מהיר עלול לפספס שהסכום לא מתאים לחוב. */
 export const PROMISE_OVER_TAG = 'promise_over_balance';
 export const PROMISE_FOREIGN_TAG = 'promise_foreign_currency';
+/** גבי עיצוב 26.12 (⚖️ משפט 25.12 §15, שארית מנהל 1006): «העברתי לך את הכסף? לא זוכרת» — המנוע נותן UNKNOWN + payment_doubt
+ *  (בלי טענה מוחלטת), אבל כותרת הכרטיס אמרה «· לא ברור». נוסח משפט לכרטיס: «שאל/ה אם כבר שילם/ה (לא בטוח/ה)». */
+export const PAYMENT_DOUBT_TAG = 'payment_doubt';
+export const PAYMENT_DOUBT_LABEL = 'שאל/ה אם כבר שילם/ה (לא בטוח/ה)';
+/** כותרת הכוונה בכרטיס: ספק בתשלום גובר על «לא ברור»; אחרת התווית הרגילה (ביט-זהה). */
+export const intentLabelOf = (intent: string, tags: readonly string[] | null | undefined, base: Record<string, string>): string =>
+  intent === 'unknown' && Array.isArray(tags) && tags.includes(PAYMENT_DOUBT_TAG) ? PAYMENT_DOUBT_LABEL : (base[intent] ?? intent);
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 

@@ -305,7 +305,8 @@ _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "remainder_mismatch", "installments_left_claim", "balance_ambiguous", "offline_method_question",
               "paid_part_repaid", "partial_promise", "paid_wrong_account", "standing_order_claim",
               "opt_out_on_behalf", "link_declined", "lawyer_mentioned", "promise_after_date",
-              "conditional_promise", "stated_remainder", "promise_over_balance", "promise_foreign_currency")
+              "conditional_promise", "stated_remainder", "promise_over_balance", "promise_foreign_currency",
+              "payment_doubt")
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,

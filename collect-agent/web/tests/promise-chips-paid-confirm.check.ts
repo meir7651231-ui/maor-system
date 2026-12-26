@@ -15,7 +15,8 @@ test('(2) צ׳יפים: ⚠️ הבטחה מעל היתרה · 💱 הבטחה �
   assert.match(BADGES.find(b => b.tag === PROMISE_FOREIGN_TAG)!.title, /לא ממיר/);
   const tags = noticesData().badges.map(b => b.tag);
   assert.ok(tags.includes(PROMISE_OVER_TAG) && tags.includes(PROMISE_FOREIGN_TAG));
-  assert.match(src('../../app/inbox.py'), /"promise_over_balance", "promise_foreign_currency"\)/);
+  const ct = src('../../app/inbox.py').split('_CARD_TAGS = (')[1].split(')')[0];
+  assert.ok(ct.includes('"promise_over_balance"') && ct.includes('"promise_foreign_currency"'));
 });
 
 test('(1) api: תמיד confirm_full; 409 + X-Gabi-Needs-Confirm ⇒ ApiError.needsConfirm', () => {
