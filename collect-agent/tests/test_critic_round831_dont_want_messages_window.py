@@ -5,6 +5,7 @@ messages on Saturday» / «תפסיקו לשלוח לי הודעות בשבת» 
 בלילה, ונחסם/ה לגמרי (ובעלים לא רואה שזו הייתה העדפת-זמן). המקבילות «אל תשלחו לי הודעות בשבת» / «אל תכתבו לי בשבת» /
 «stop texting me on Saturdays» ⇒ time_window (תקין). קיים מזמן (HEAD~60). הבדיקה דורשת רק שחלון-הזמן יישמר בתגיות
 (הכרעת opt-out מלא או השהיה — של המנוע).
+נסגר במנהל 1018 (ה-xfail הוסר).
 בקרות: «אל תשלחו לי הודעות בשבת» ⇒ time_window; «אני לא רוצה לקבל הודעות» ⇒ OPT_OUT.
 """
 import pytest
@@ -20,7 +21,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUUUUUU: «אני לא רוצה לקבל הודעות בשבת» ⇒ חלון אבד")
 @pytest.mark.parametrize("text", CASES)
 def test_time_window_kept(text):
     d = _d(text)

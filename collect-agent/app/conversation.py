@@ -3429,6 +3429,8 @@ _EN_WINDOW = (r"(?:(?:before|until|till?|'?til)\s+(?:(?:at\s+least|after)\s+)?" 
               r"|during\s+(?:the\s+)?(?:" + _EN_DAYNAME + r"|week|day|work(?:ing)?\s+hours)"
               # גבי מנוע 24.12 (פסיקת משפט 21.12 §23): «do not text me at night» — חלון חוזר ⇒ השהיה + כרטיס (היה הסרה, 797)
               r"|(?:late\s+)?at\s+night(?:s|time)?|in\s+the\s+(?:evenings?|night)|(?:during\s+the\s+)?night\s*time|after\s+dark)")
+_EN_RECUR_WINDOW_1018 = (r"(?:(?:on|during)\s+(?:the\s+)?" + _EN_DAYNAME
+                         + r"|(?:late\s+)?at\s+night(?:s|time)?|in\s+the\s+(?:evenings?|night)|(?:during\s+the\s+)?night\s*time|after\s+dark)")
 _EN_NIGHT_798_RX = _c(r"\b(?:at\s+night|in\s+the\s+(?:evenings?|night)|night\s*time|after\s+dark)\b")
 # מנהל 800 · FFFFFFFFFFF: היתר לפנות שוב בהמשך המשפט («you can», «is fine / ok», «works», «again», «feel free»); שלילה
 # («you can't», «is not ok», «not fine») אינה היתר.
@@ -3502,7 +3504,14 @@ _EN_WINDOW_CLAUSE = _c(
     r"|\b(?:please\s+|pls\s+|just\s+)?stop\s+(?:(?:messaging|texting|txting|contacting|writing(?:\s+to)?|e-?mailing|bothering"
     r"|spamming)\s+" + _EN_ME
     # «stop texting me right now» = «מיד», לא חלון ⇒ נשאר הסרה.
-    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+(?!right\s+now\b)" + _EN_WINDOW + r"\b")
+    + r")(?:\s+(?:again|any\s*more|please|pls))?\s+(?!right\s+now\b)" + _EN_WINDOW + r"\b"
+    # מנהל 1018 (מבקר 831 · UUUUUUUUUUUUUUUUUUUUUU): «I don't want (to get) messages on Saturday / at night» / «stop sending me
+    # messages on Saturday» — אותה העדפת-זמן, רק חלון **חוזר** (יום בשבוע / לילה / ערב / סופ״ש). חלון חד-פעמי («until
+    # Friday», נעול ב-299) ו«… anymore on Saturday» ⇒ הסרה כמו קודם.
+    r"|(?:\b(?:i|we)\s+(?:do\s*n[o'’]?t|do\s+not)\s+(?:want|wish)\s+(?:to\s+(?:receive|get)\s+)?"
+    r"|\b(?:please\s+|pls\s+|just\s+)?stop\s+sending\s+(?:(?:me|us)\s+)?)"
+    r"(?:(?:any|more|another|further|these|those|your|ur|such)\s+){0,3}" + _EN_MSGS
+    + r"(?:\s+from\s+(?:you|u))?(?:\s+(?:please|pls))?\s+" + _EN_RECUR_WINDOW_1018 + r"\b(?!\s+(?:any\s*more|again|ever)\b)")
 
 # ═══ מנהל 804 (תצפיות 797א / 797ב / 799 / 798 שנשארו פתוחות ב-BACKLOG) ═══
 # (א) «please don't stop texting me» / «feel free to never stop texting me» ⇒ היה הסרה לצמיתות של מי שביקש **להמשיך**.
@@ -3612,7 +3621,23 @@ _HE_WINDOW_CLAUSE = _c(_HE_NO_CONTACT)
 _HE_RECUR_WINDOW_798 = (r"ב(?:יומ\s+|ימי\s+)?(?:" + _HE_DAY + r"|שבתות|חג|חגימ|סופש|סופ\s+ה?שבוע)(?![\w])"
                         r"|בסופ[\"״”]ש(?![\w])|ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
 _HE_NIGHT_798_RX = _c(r"ב(?:לילה|לילות|ערב|ערבימ|שעות\s+ה?(?:לילה|ערב))(?![\w])")
-_HE_RECUR_CLAUSE_798 = _c(_HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r")")
+# מנהל 1018 (מבקר 831 · UUUUUUUUUUUUUUUUUUUUUU 🟡): אותה העדפת-זמן בניסוח «לא רוצה» / «תפסיקו» — «אני לא רוצה לקבל
+# הודעות בשבת», «אני לא רוצה הודעות בלילה», «תפסיקו לשלוח לי הודעות בשבת», «לא רוצה לקבל הודעות אחרי 10 בלילה» — הייתה
+# הסרה לצמיתות (רק «אל תשלחו…» הוכר כפתח של חלון), והחלון אבד. עכשיו אותו דין של 798: השהיה + כרטיס `time_window`,
+# בלי מענה. «לא רוצה יותר הודעות בשבת» («יותר» בפתח), «… בשבת ובכלל», ו«אני לא רוצה לקבל הודעות» ⇒ הסרה כמו קודם.
+_HE_MSG_NOUN_1018 = r"(?:הודעות|תזכורות|מסרונימ|סמסימ|מיילימ|הודעה|תזכורת)"
+_HE_TO_ME_1018 = r"(?:\s+(?:אליי|אלי|אלינו|לי|לנו|אותי|אותנו))?"
+_HE_WANT_NO_MSG_HEAD_1018 = (
+    r"(?:(?<![\w])(?:(?:אני|אנחנו|אנו)\s+)?לא\s+(?:רוצה|רוצימ|רוצות|מעוניינ|מעוניינת|מעוניינימ|מעוניינות)\s+"
+    r"(?:(?:לקבל\s+)?(?:ב)?" + _HE_MSG_NOUN_1018 + r"(?:\s+(?:מכמ|ממכ))?"
+    r"|ש(?:תשלחו|תשלח|תשלחי|תכתבו|תכתוב|תכתבי|תפנו|תפנה|תפני|תסמסו)" + _HE_TO_ME_1018 + r"(?:\s+" + _HE_MSG_NOUN_1018 + r")?)"
+    r"|(?<![\w])(?:תפסיקו|תפסיק|תפסיקי|הפסיקו|די|מספיק|(?:נא\s+)?להפסיק)\s+(?:בבקשה\s+)?ל(?:שלוח|כתוב|סמס|הטריד|הציק|פנות)"
+    + _HE_TO_ME_1018 + r"(?:\s+" + _HE_MSG_NOUN_1018 + r")?)(?:\s+בבקשה)?\s+")
+# שעה מפורשת — «אחרי 10 בלילה», «לפני 8 בבוקר», «אחרי השעה 21:00» (רק בפתח של 1018; «אל תשלחו… אחרי 10 בלילה» לא השתנה)
+_HE_HOUR_WINDOW_1018 = (r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?(?:\s+ב(?:לילה|ערב|בוקר|צהריימ))?(?![\w:])")
+_HE_NIGHT_HOUR_1018_RX = _c(r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?\s+ב(?:לילה|ערב)(?![\w])")
+_HE_RECUR_CLAUSE_798 = _c(r"(?:" + _HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r")"
+                          r"|" + _HE_WANT_NO_MSG_HEAD_1018 + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WINDOW_1018 + r"))")
 _HE_RECUR_FOREVER_798 = _c(r"(?<![\w])(?:ו|או\s+)?(?:בכלל|אפ\s+פעמ|אי\s+פעמ|לעולמ|לתמיד|בשומ|יותר|שוב|גמ\s+לא|תסירו|הסירו|להסיר)(?![\w])"
                            r"|(?<![\w])(?:ו|או\s+)?ב?כל\s+(?:יומ|זמנ|שעה)\s+אחר")
 # מבקר 739 🔴 (הכרעת 798 — חלון-זמן לעולם לא ממשיך לשלוח): הצורה **החיובית** — «תשלחו רק אחרי 18:00», «תשלחו לי רק
@@ -11576,7 +11601,7 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             and (_HE_RECUR_CLAUSE_798.search(t) or _EN_WINDOW_CLAUSE.search(t)):
         # גבי מנוע 24.12 (משפט 21.12 §8 חובה 4 + §22–23): השהיית חלון — בלי מועד שחרור, בלי מענה, וכרטיס `time_window`
         # אחיד (גם כשההשהיה באה מרצפת-ההגנה). לילה/ערב: אצל הלקוח «לילה» אולי מתחיל לפני 20:00 — הכרטיס אומר זאת.
-        night = bool((_HE_RECUR_CLAUSE_798.search(t) and _HE_NIGHT_798_RX.search(t))
+        night = bool((_HE_RECUR_CLAUSE_798.search(t) and (_HE_NIGHT_798_RX.search(t) or _HE_NIGHT_HOUR_1018_RX.search(t)))
                      or (_EN_WINDOW_CLAUSE.search(t) and _EN_NIGHT_798_RX.search(t)))
         acts = () if "time_window" in d.tags else ("הלקוח/ה ביקש/ה שלא לפנות בזמן מסוים — התזכורות הושהו; להחליט מתי לחדש",)
         if night and "time_window_night" not in d.tags:
