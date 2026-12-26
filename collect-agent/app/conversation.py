@@ -16012,10 +16012,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     # מנהל 1017 (שארית 1012 (ב)): «אשלם חצי מחר» לבד — חצי מהיתרה הוא סכום חלקי, גם בלי מספר
     if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
             and not {"partial_promise", "promise_over_balance", "promise_foreign_currency", "rest_promised",
-                     "rest_promise_over_limit"} & set(tags) and _promised_half_1017(t)):
-        promised_amt = ctx.total_agorot // 2
+                     "rest_promise_over_limit"} & set(tags)
+            and (_fr := ((1, 2, "חצי") if _promised_half_1017(t) else _promised_fraction_1024(t)))
+            and 0 < ctx.total_agorot * _fr[0] // _fr[1] < ctx.total_agorot):
+        # מנהל 1024 (מבקר 838): גם רבע / שליש / שני שלישים / שלושה רבעים, וגם «אשלם עכשיו חצי» / «pay tomorrow half»
+        promised_amt = ctx.total_agorot * _fr[0] // _fr[1]
         tags.append("partial_promise")
-        _pf = (f"{fmt_amount(promised_amt, ctx.currency)} (חצי מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}; "
+        _pf = (f"{fmt_amount(promised_amt, ctx.currency)} ({_fr[2]} מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}; "
                f"היתרה {fmt_amount(ctx.total_agorot - promised_amt, ctx.currency)} נשארת פתוחה)")
         if "התחייב/ה לשלם" in summary:
             summary = summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_pf}", 1)
@@ -16300,6 +16303,48 @@ def _promised_half_1017(t: str) -> bool:
     return bool(_HALF_VERB_HE_1017_RX.search(t) or _HALF_VERB_EN_1017_RX.search(t))
 
 
+# מנהל 1024 (מבקר 838 · BBBBBBBBBBBBBBBBBBBBBBB): שבר שאינו «חצי» בהבטחה — «אשלם רבע / שליש / שני שלישים / שלושה רבעים
+# מחר», «אשלם רבע מהסכום מחר», «I'll pay a quarter / a third / two thirds tomorrow» — וסדר הפוך שלא היה ברשימת המועדים
+# של 1017: «אשלם עכשיו חצי», «I'll pay tomorrow half». היה: PROMISE בלי partial_promise ⇒ בעל העסק קרא «התחייב/ה לשלם
+# עד…» כאילו כל היתרה. אותה מסגרת צרה של 1017: שבר **אחד** בהודעה, צמוד לפועל ההבטחה (אחרי נמען / מועד מרשימה
+# סגורה / «רק» / «את»), לא חלק ממספר, משעה או ממשך זמן («רבע אלף», «רבע שעה», «רבע לשש», «a quarter of an hour»), ובלי
+# היסוס / שלילה / «השאר» (אותה רשימת דילוג). באנגלית quarter / third רק עם a / one / two / three — «the third» ו-«this
+# quarter» הם מועדים. הסכום מעוגל למטה לאגורה. הסיווג, המועד, ההשהיה והטיוטה ללקוח לא משתנים.
+_FRAC_HE_1024 = (r"(?:(?P<f34>שלושה\s+רבעימ|שלושת\s+רבעי)|(?P<f23>שני\s+שליש(?:ימ)?|שני\s+שלישי)"
+                 r"|(?P<f12>ה?חצי|ה?מחצית)|(?P<f14>ה?רבע)|(?P<f13>ה?שליש))")
+_FRAC_EN_1024 = (r"(?:(?P<e34>three[\s-]+quarters?)|(?P<e23>two[\s-]+thirds?)|(?P<e12>(?:the\s+|a\s+)?half)"
+                 r"|(?P<e14>(?:a|one)\s+quarter)|(?P<e13>(?:a|one)\s+third))")
+_FRAC_VAL_1024 = {"12": (1, 2, "חצי"), "14": (1, 4, "רבע"), "13": (1, 3, "שליש"),
+                  "23": (2, 3, "שני שלישים"), "34": (3, 4, "שלושה רבעים")}
+_FRAC_VERB_HE_1024_RX = _c(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:עכשיו|מיד|מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:רק\s+)?(?:את\s+)?" + _FRAC_HE_1024 + r"(?![\w])"
+    r"(?!\s+(?:ה?אלפ|שעה|שנה|יומ|חודש|שבוע|דקה|מיליונ|אחוז|מה?(?:שעה|יומ|זמנ|אלפ|מיליונ)|ל-?\d"
+    r"|ל(?:אחת|שתיימ|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)(?![\w])))")
+_FRAC_VERB_EN_1024_RX = re.compile(
+    r"(?i)\b(?:pay|send|transfer|wire)\s+(?:you\s+)?"
+    r"(?:(?:right\s+now|now|today|tonight|tomorrow|this\s+week|next\s+week"
+    r"|on\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day)\s+)?"
+    r"(?:only\s+|just\s+)?" + _FRAC_EN_1024 + r"\b"
+    r"(?!\s+(?:of\s+)?(?:an?\s+)?(?:thousand|k\b|grand|hour|day|year|month|week|minute|million|percent|price|to\b|past\b))")
+_FRAC_ANY_1024_RX = re.compile(
+    (r"(?<![\w])ו?" + _FRAC_HE_1024.replace("?P<f", "?P<g") + r"(?![\w])").translate(_FINALS)
+    + r"|\b(?:three[\s-]+quarters?|two[\s-]+thirds?|half|halves|(?:a|one)\s+quarter|(?:a|one)\s+third)\b", re.I)
+
+
+def _promised_fraction_1024(t: str) -> tuple[int, int, str] | None:
+    """(מונה, מכנה, שם השבר) כשההודעה מבטיחה שבר אחד מהיתרה, צמוד לפועל ההבטחה; אחרת None."""
+    t = t or ""
+    if len(_FRAC_ANY_1024_RX.findall(t)) != 1 or _HALF_SKIP_1017_RX.search(t):
+        return None
+    m = _FRAC_VERB_HE_1024_RX.search(t) or _FRAC_VERB_EN_1024_RX.search(t)
+    if not m:
+        return None
+    return next(_FRAC_VAL_1024[k[1:]] for k, v in m.groupdict().items() if v)
+
+
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,
 # «I'll pay 300 tomorrow and 900 on Friday», «אשלם חצי מחר וחצי ביום שישי». הכרטיס אמר «היתרה 900 ₪ נשארת פתוחה»
 # (או לא סימן חלקי בכלל) אף שהלקוח/ה נקב/ה מועד ליתרה. כאן: פסוקית **מאוחרת** (אחרי מפריד של 847) שיש בה מועד
@@ -16330,9 +16375,16 @@ def _split_promise_rest_1012(t: str, ctx: Context, first_amt: int | None,
         return None
     total = ctx.total_agorot
     if first_amt is None:
-        if total % 2 or not _s(_HALF_1012, clauses[0]):
-            return None
-        first_amt, half = total // 2, True
+        if not total % 2 and _s(_HALF_1012, clauses[0]):
+            first_amt, half = total // 2, True
+        else:
+            # מנהל 1024 (מבקר 838): «אשלם רבע עכשיו והשאר ביום שישי» — שבר אחר בפסוקית הראשונה; היתרה רק במפורש
+            _m = (None if len(_FRAC_ANY_1024_RX.findall(t)) != 1 or _s(_SPLIT_HEDGE_1012, clauses[0])
+                  else _FRAC_VERB_HE_1024_RX.search(clauses[0]) or _FRAC_VERB_EN_1024_RX.search(clauses[0]))
+            if not _m or _m.group("f12" if "f12" in _m.groupdict() else "e12"):
+                return None
+            _n, _dn, _ = next(_FRAC_VAL_1024[k[1:]] for k, v in _m.groupdict().items() if v)
+            first_amt, half = total * _n // _dn, False
     else:
         half = False
     if not 0 < first_amt < total:
