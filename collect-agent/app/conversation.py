@@ -16978,6 +16978,22 @@ _NOT_MONEY_AFTER_1030_RX = _c(
 _NOT_MONEY_BEFORE_1030_RX = _c(r"(?:(?<![\w])ב-?|(?<![\w])בשעה\s*|(?<![\w])עד\s+ה?-?|(?<![\w])ו?פי\s*-?\s*|\bat\s+|\bby\s+)$")
 
 
+# מנהל 1036 (מבקר 848 · LLLLLLLLLLLLLLLLLLLLLLL): בפסוקית השנייה של פיצול («ו-300 ב-20 לחודש», «ו-300 ב-20.11», «and 300
+# on the 20th») יש שני מספרים — הסכום והיום בחודש — ו-843 דרש מספר אחד ⇒ החלק השני אבד («היתרה 900 ₪ נשארת פתוחה»).
+# מספר נחשב «יום בחודש» רק כשהוא 1–31, אחרי מילת מועד (ב- / עד ה- / on the / by the), ואחריו «לחודש» / סיומת סודרת /
+# חודש במספר (20.11). כל דבר אחר («ו-300 ב-2 תשלומים», «ו-300 ב-20 שקל») נשאר שני מספרים ⇒ בלי שינוי.
+_DAY_BEFORE_1036_RX = _c(r"(?:(?<![\w])(?:ב|ל)-?\s?ה?-?|(?<![\w])עד\s+ה?-?\s?|\b(?:on|by)\s+(?:the\s+)?)$")
+_DAY_AFTER_1036_RX = _c(r"\s*(?:(?:לחודש|בחודש)(?![\w])|(?:st|nd|rd|th)\b)")
+
+
+def _day_number_1036(c: str, m: re.Match[str]) -> bool:
+    if "," in m.group(1) or not 1 <= int(m.group(1)) <= 31 or not _DAY_BEFORE_1036_RX.search(c[:m.start(1)]):
+        return False
+    if m.group(2):   # «20.11» — יום.חודש
+        return 1 <= int(m.group(2)) <= 12 and not _DAY_AFTER_1036_RX.match(c, m.end())
+    return bool(_DAY_AFTER_1036_RX.match(c, m.end()))
+
+
 def _second_partial_843(t: str, ctx: Context, first_amt: int | None,
                         first_date: date | None) -> tuple[date, int, int] | None:
     """גבי מנוע (מבקר 843): (מועד שני, סכום ראשון, סכום שני) כשהפסוקית השנייה נוקבת בסכום / שבר / אחוז **אחד** שאינו
@@ -17008,6 +17024,8 @@ def _second_partial_843(t: str, ctx: Context, first_amt: int | None,
         second = int(total * part)
     else:
         nums = list(_REM_NUM_708.finditer(c2))
+        if len(nums) == 2 and _day_number_1036(c2, nums[1]) and not _day_number_1036(c2, nums[0]):
+            nums = nums[:1]   # מנהל 1036 (מבקר 848): «ו-300 ב-20 לחודש» / «…ב-20.11» / «…on the 20th» — ה-20 הוא המועד
         if len(nums) != 1 or _FRAC_ANY_1024_RX.search(c2) or _PCT_ANY_1026_RX.search(c2):
             return None
         m = nums[0]
