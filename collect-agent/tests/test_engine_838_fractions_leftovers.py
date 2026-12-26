@@ -73,3 +73,27 @@ def test_1012f_pause_ends_at_first_date(text):
 @pytest.mark.parametrize("text", ["אשלם עכשיו חצי", "אשלם מיד חצי"])
 def test_838_now_before_half(text):
     assert "partial_promise" in _d(text).tags
+
+
+@pytest.mark.parametrize(("text", "amt"), [("אעביר שליש ביום שלישי", "400 ₪"), ("I can send a third tomorrow", "400 ₪"),
+                                           ("שלושת רבעי הסכום אעביר ביום רביעי", "900 ₪")])
+def test_qa47_fraction_word_order_and_modal(text, amt):
+    d = _d(text)
+    assert "partial_promise" in d.tags and amt in d.owner_summary and text in d.owner_summary
+
+
+@pytest.mark.parametrize("text", ["אל תשלחו לי אחרי תשע בערב", "לא רוצה הודעות לפני שמונה בבוקר"])
+def test_qa47_hour_word_window(text):
+    d = _d(text)
+    assert "time_window" in d.tags and d.intent is not Intent.OPT_OUT
+
+
+@pytest.mark.parametrize("text", ["I'll pay the week after the holidays", "I'll pay after the holidays"])
+def test_qa47_after_holidays_vague(text):
+    d = _d(text)
+    assert d.intent is Intent.PROMISE and d.promise_date is None and "vague_date" in d.tags
+
+
+def test_qa47_controls():
+    assert _d("אל תשלחו לי הודעות").intent is Intent.OPT_OUT
+    assert str(_d("I'll pay on Friday").promise_date) == "2026-11-13"

@@ -3635,9 +3635,13 @@ _HE_WANT_NO_MSG_HEAD_1018 = (
     + _HE_TO_ME_1018 + r"(?:\s+" + _HE_MSG_NOUN_1018 + r")?)(?:\s+בבקשה)?\s+")
 # שעה מפורשת — «אחרי 10 בלילה», «לפני 8 בבוקר», «אחרי השעה 21:00» (רק בפתח של 1018; «אל תשלחו… אחרי 10 בלילה» לא השתנה)
 _HE_HOUR_WINDOW_1018 = (r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?(?:\s+ב(?:לילה|ערב|בוקר|צהריימ))?(?![\w:])")
+# גבי מנוע (QA47-W2): שעה במילים + חלק-היום — «אל תשלחו לי אחרי תשע בערב», «לפני שמונה בבוקר»
+_HE_HOUR_WORD_WINDOW_QA47 = (r"(?:אחרי|לפני)\s+(?:השעה\s+)?(?:אחת|שתיימ|שתימ|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר|אחת\s+עשרה"
+                             r"|שתיימ\s+עשרה|שתימ\s+עשרה)(?:\s+וחצי)?\s+ב(?:לילה|ערב|בוקר|צהריימ)(?![\w])")
 _HE_NIGHT_HOUR_1018_RX = _c(r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?\s+ב(?:לילה|ערב)(?![\w])")
-_HE_RECUR_CLAUSE_798 = _c(r"(?:" + _HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r")"
-                          r"|" + _HE_WANT_NO_MSG_HEAD_1018 + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WINDOW_1018 + r"))")
+_HE_RECUR_CLAUSE_798 = _c(r"(?:" + _HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WORD_WINDOW_QA47 + r")"
+                          r"|" + _HE_WANT_NO_MSG_HEAD_1018 + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WINDOW_1018
+                          + r"|" + _HE_HOUR_WORD_WINDOW_QA47 + r"))")
 _HE_RECUR_FOREVER_798 = _c(r"(?<![\w])(?:ו|או\s+)?(?:בכלל|אפ\s+פעמ|אי\s+פעמ|לעולמ|לתמיד|בשומ|יותר|שוב|גמ\s+לא|תסירו|הסירו|להסיר)(?![\w])"
                            r"|(?<![\w])(?:ו|או\s+)?ב?כל\s+(?:יומ|זמנ|שעה)\s+אחר")
 # מבקר 739 🔴 (הכרעת 798 — חלון-זמן לעולם לא ממשיך לשלוח): הצורה **החיובית** — «תשלחו רק אחרי 18:00», «תשלחו לי רק
@@ -7052,7 +7056,10 @@ def _extract_date_en(t: str, today: date) -> tuple[date | None, bool] | None:
     if named is not None:
         return named
     if re.search(r"\b(?:soon|asap|in\s+a\s+few\s+days|next\s+few\s+days|this\s+week|payday|when\s+i\s+get\s+paid|"
-                 r"after\s+(?:my\s+)?(?:salary|paycheck)|when\s+(?:my\s+)?(?:salary|paycheck)|later\s+this\s+(?:week|month))\b", t):
+                 r"after\s+(?:my\s+)?(?:salary|paycheck)|when\s+(?:my\s+)?(?:salary|paycheck)|later\s+this\s+(?:week|month)"
+                 # גבי מנוע (QA47-V2 · 1021): «the week after the holidays» / «after the holidays» — כמו «אחרי החגים»
+                 r"|(?:after|following)\s+the\s+(?:holidays?|holy\s+days|festival|chag|hagim|passover|pesach|sukkot"
+                 r"|hanukkah|chanukah|purim|high\s+holidays))\b", t):
         return None, True
     return None
 
@@ -12688,11 +12695,16 @@ def _split_promise_second_date_827(text: str, ctx: Context, d: Decision) -> Deci
 # בסכום מפורש; בכרטיס הציטוט המקורי + «(רבע = 300 ₪)». צר: שבר **אחד** בהודעה, צמוד לפועל תשלום / «עכשיו / היום / מחר»
 # או בפתח ההודעה, לא חלק מזמן / כמות («רבע שעה», «רבע לשבע», «a quarter past», «next quarter», «שליש מהזמן»),
 # בלי «?», שלילה / היסוס / תנאי. מתקבל רק אם יצא PROMISE עם partial_promise. «חצי» נשאר של 1017 / 1020.
-_FRAC_HE_838 = (("שלושה רבעי[םמ]", 3, 4), ("שלושת רבעי", 3, 4), ("שני שליש(?:י[םמ])?", 2, 3), ("שני שלישי", 2, 3),
+_FRAC_HE_838 = (("שלושה רבעי[םמ]", 3, 4), ("שלושת רבעי", 3, 4), ("שני שליש(?:י[םמ])?", 2, 3),
                 ("שתי שליש(?:י[םמ])?", 2, 3), ("רבע", 1, 4), ("שליש", 1, 3))
 _FRAC_EN_838 = ((r"three\s+quarters", 3, 4), (r"two\s+thirds", 2, 3), (r"(?:a|one)\s+quarter", 1, 4),
                 (r"(?:a|one)\s+third", 1, 3))
-_FRAC_ANY_838_RX = re.compile(r"(?i)רבע|שליש|quarter|third")
+_FRAC_ANY_838_RX = re.compile(r"(?i)(?<![\w])[ו]?(?:רבע|רבעי|רבעי[םמ]|שליש|שלישי[םמ])(?![\w])|\b(?:quarters?|thirds?)\b")
+_FRAC_OF_838_RX = re.compile(r"(?i)^\s*(?:(?:מ|מ[ןנ]\s+)?ה(?:סכו[םמ]|חוב|חשבו[ןנ]|יתרה)|of\s+(?:it|the\s+(?:amount|bill|balance|total)))"
+                             r"(?![\w])")
+_FRAC_VERB_HE_838_RX = re.compile(r"(?<![\w])(?:אני|אנחנו|אוכל|נוכל|יכול|יכולה|יכולי[םמ]|אשל[םמ]|נשל[םמ]|אעביר|נעביר|אשלח|נשלח"
+                                  r"|לשל[םמ]|להעביר|לשלוח|משל[םמ]|משלמת|ל[כך]|לכ[םמ])(?![\w])")
+_FRAC_VERB_EN_838_RX = re.compile(r"(?i)\b(?:i|we|i['’]ll|we['’]ll|will|can|could|pay|send|transfer|wire|you|only|just)\b")
 _NOW_HALF_838_RX = re.compile(r"(?i)^\W*(?P<he>(?:עכשיו|היו[םמ]|מיד)\s+(?:ה?חצי|ה?מחצית))(?![\w])|^\W*(?:now|today)\s+half\b")
 _FRAC_NOT_838 = (r"(?!\s+(?:ה?שעה|שעות|ל(?:אחת|שתיי[םמ]|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר)|אחרי|ה?שנה|שנתי|ה?עונה"
                  r"|מה?(?:זמנ|שעה|שנה|דר[ךכ]|הדר[ךכ])|דקה|ק[\"״]?מ|קילו|ליטר|גמר|ה?גמר|ה?משחק))")
@@ -12740,11 +12752,10 @@ def _fraction_promise_838(text: str, ctx: Context, llm: LLMClassifier | None,
     amt = ctx.total_agorot * num // den // 100
     if not 0 < amt * 100 < ctx.total_agorot:
         return d
-    canon = body[:m.start()] + str(amt) + body[m.end():]
-    if he and not re.search(r"(?<![\w])(?:אשל[םמ]|נשל[םמ]|אעביר|נעביר|אשלח|נשלח|לשל[םמ]|להעביר|משל[םמ]|משלמת)(?![\w])", canon):
-        canon = "אשלם " + canon.lstrip(" .,!-")
-    elif not he and not re.search(r"(?i)\b(?:pay|send|transfer|wire)\b", canon):
-        canon = "I'll pay " + canon.lstrip(" .,!-")
+    tail = body[m.end():]
+    tail = tail[mo.end():] if (mo := _FRAC_OF_838_RX.match(tail)) else tail   # «שלושת רבעי הסכום», «a third of it»
+    rest = " ".join((_FRAC_VERB_HE_838_RX if he else _FRAC_VERB_EN_838_RX).sub(" ", body[:m.start()] + " " + tail).split())
+    canon = ("אשלם " if he else "I'll pay ") + str(amt) + (" " + rest.strip(" ,-") if rest.strip(" ,-") else "")
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.PROMISE or "partial_promise" not in d2.tags or d2.secondary or CRISIS_TAG in d2.tags \
             or d2.stop is Stop.PERMANENT:
