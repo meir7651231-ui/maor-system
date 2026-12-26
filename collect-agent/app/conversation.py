@@ -10986,6 +10986,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
         d = _promise_double_payment_1035(text, ctx, llm, drafter, d)   # מנהל 1035 (מבקר 847)
+        d = _clock_time_today_1037(text, ctx, llm, drafter, d)   # מנהל 1037 (מבקר 849)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
@@ -13518,6 +13519,62 @@ def _promise_double_payment_1035(text: str, ctx: Context, llm: LLMClassifier | N
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (PROMISE_DOUBLE_PAYMENT_TAG_1035,))),
                    owner_summary=(summary or "") + " (נאמר «" + m.group(0) + "» — לא ברור אם הכוונה לסכום כפול או לשני "
                                  "תשלומים; זו לא טענה לחיוב כפול. כדאי לברר.)")
+
+
+# מנהל 1037 (מבקר 849 🟠): שעה ביום נקראה כיום-בחודש — «אשלם בשמונה בערב» / «אשלם ב-8 בערב» ⇒ «עד 8.12 (30 ימים)»,
+# מעל-14-ימים ושאלה לבעלים; «אשלם עד 12 בלילה» ⇒ 12.11; «אשלם בעשר בבוקר» ⇒ 10.11. וגם «עד חצות» / «עד הצהריים» /
+# «עד 18:00» / «by midnight» / «by 6pm» ⇒ הבטחה בלי מועד. כאן, שער מאוחר על הבטחה בלבד: ביטוי שעה **אחד** מרשימה
+# סגורה (מספר 1–12 או מילת מספר + חלק-יום; חצות / הצהריים; HH:MM; am / pm) מוסר, והשאר נקרא לבדו. אם בשאר יש מועד
+# («מחר ב-8 בערב», «ביום שישי בעשר בבוקר») — הוא המועד. אחרת הביטוי מוחלף ב«היום» ומתקבל **רק** אם יצאה הבטחה
+# להיום. «ב-8 לחודש בערב» לא נתפס (אחרי המספר בא «לחודש»). אין שעון בהקשר — «בעשר בבוקר» שנאמר בערב נקרא כהיום;
+# ההערה בכרטיס אומרת זאת.
+_CLOCK_NUM_HE_1037 = (r"(?:1[0-2]|0?[1-9]|אחת[\s-]עשרה|שתי[םמ][\s-]עשרה|אחת|שתיי[םמ]|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע"
+                      r"|עשר)")
+_CLOCK_PART_HE_1037 = (r"(?:בערב|בבוקר|בלילה|בצהריי[םמ]|אחר\s+הצהריי[םמ]|אחרי\s+הצהריי[םמ]|אחה[\"״]צ|לפנות\s+בוקר"
+                       r"|לפנות\s+ערב)")
+_CLOCK_PHRASE_1037_RX = re.compile(
+    r"(?i)(?<![\w\d])(?:"
+    r"(?:עד\s+השעה\s+|עד\s+שעה\s+|בשעה\s+|עד\s+ה-?\s?|עד\s+|לפני\s+|ב-?\s?)" + _CLOCK_NUM_HE_1037
+    + r"(?::[0-5]\d)?\s+" + _CLOCK_PART_HE_1037
+    + r"|(?:עד\s+השעה\s+|עד\s+שעה\s+|בשעה\s+|עד\s+ה-?\s?|עד\s+|לפני\s+|ב-?\s?)(?:[01]?\d|2[0-3]):[0-5]\d"
+    r"|(?:עד|לפני)\s+ה?חצות(?:\s+הלילה)?|(?:עד|לפני)\s+הצהריי[םמ]"
+    r"|(?:by|at|before|until|till)\s+(?:midnight|noon|(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s?[ap]\.?m\.?"
+    r"|(?:[01]?\d|2[0-3]):[0-5]\d)"
+    r")(?![\w\d])(?!\s+(?:לחודש|בחודש))")
+CLOCK_TIME_TAG_1037 = "clock_time_today"
+
+
+def _clock_time_today_1037(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or "؟" in body:
+        return d
+    found = list(_CLOCK_PHRASE_1037_RX.finditer(body))
+    if len(found) != 1:
+        return d
+    m = found[0]
+    note = " (נאמר «" + m.group(0) + "» — נקרא כשעה ביום, לא כתאריך.)"
+
+    def _ok(x: Decision) -> bool:
+        return x.intent is Intent.PROMISE and x.promise_date is not None and CRISIS_TAG not in x.tags \
+            and x.stop is not Stop.PERMANENT
+
+    rest = " ".join((body[:m.start()] + " " + body[m.end():]).split())
+    d2, canon = respond(rest, ctx, llm=llm, drafter=drafter), rest
+    if _ok(d2):
+        if d2.promise_date == d.promise_date and d2.tags == d.tags:
+            return d   # המועד כבר נקרא נכון מהשאר («מחר ב-8 בערב»)
+    else:
+        canon = " ".join((body[:m.start()] + " היום " + body[m.end():]).split())
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if not _ok(d2) or d2.promise_date != ctx.today:
+            return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (CLOCK_TIME_TAG_1037,))),
+                   owner_summary=(summary or "") + note)
 
 
 # מנהל 1013 (QA46 T2 🟠 · שארית 1012 א): הבטחה בשני מועדים **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר
