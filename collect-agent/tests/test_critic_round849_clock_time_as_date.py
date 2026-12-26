@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="MMMMMMMMMMMMMMMMMMMMMMM: «אשלם בשמונה בערב» ⇒ 8.12")
 @pytest.mark.parametrize("text", CASES)
 def test_clock_time_is_today(text):
     d = _d(text)
