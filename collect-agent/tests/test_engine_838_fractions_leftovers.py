@@ -68,3 +68,8 @@ def test_1012f_pause_ends_at_first_date(text):
     # הכרעת ראש-הצוות 26.12: השהיית הבטחה בשני מועדים מסתיימת במועד **הראשון** (בעל העסק יודע מיד אם לא שולם)
     d = _d(text)
     assert "rest_promised" in d.tags and (d.pause_until - d.promise_date).days == 1
+
+
+@pytest.mark.parametrize("text", ["אשלם עכשיו חצי", "אשלם מיד חצי"])
+def test_838_now_before_half(text):
+    assert "partial_promise" in _d(text).tags
