@@ -15828,6 +15828,22 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             _act = f"היתרה הובטחה עד {_rd} — לוודא שהתקבלה" if _ok else f"להחליט אם לאשר את {_rd} ליתרה"
             actions[:] = [a for a in actions if a != "לברר מתי תשולם היתרה"] + [_act]
 
+    # מנהל 1017 (שארית 1012 (ב)): «אשלם חצי מחר» לבד — חצי מהיתרה הוא סכום חלקי, גם בלי מספר
+    if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
+            and not {"partial_promise", "promise_over_balance", "promise_foreign_currency", "rest_promised",
+                     "rest_promise_over_limit"} & set(tags) and _promised_half_1017(t)):
+        promised_amt = ctx.total_agorot // 2
+        tags.append("partial_promise")
+        _pf = (f"{fmt_amount(promised_amt, ctx.currency)} (חצי מתוך {fmt_amount(ctx.total_agorot, ctx.currency)}; "
+               f"היתרה {fmt_amount(ctx.total_agorot - promised_amt, ctx.currency)} נשארת פתוחה)")
+        if "התחייב/ה לשלם" in summary:
+            summary = summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_pf}", 1)
+        elif "אמר/ה שישלם/תשלם" in summary:
+            summary = summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_pf}", 1)
+        else:
+            summary = f"{name} מתחייב/ת לסכום חלקי: {_pf}. " + summary
+        actions.append("לברר מתי תשולם היתרה")
+
     # כשהלקוח כבר ביקש הסרה — עונים רק על בקשה מפורשת, ורק באישור
     if ctx.state == State.OPTED_OUT and primary not in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST,
                                                          Intent.CALLBACK, Intent.DISPUTE,
@@ -16071,6 +16087,36 @@ def _promised_mixed_currency_1016(t: str, currency: str = "ILS") -> str | None:
     if len(found) != 2 or sum(1 for _, c in found if c == debt) != 1:
         return None   # בדיוק סכום אחד במטבע החוב וסכום אחד במטבע אחר — כל צירוף אחר נשאר כמו שהיה
     return " + ".join(fmt_amount(a, c) for a, c in found)
+
+
+# מנהל 1017 (שארית 1012 (ב)): «אשלם חצי מחר» / «אעביר לך מחר את החצי» / «I'll pay half tomorrow» — הבטחה ל**חצי** בלי
+# מספר ובלי פסוקית שנייה. היה: PROMISE בלי partial_promise — בעל העסק קרא «התחייב/ה לשלם עד…» וציפה לכל היתרה.
+# עכשיו: partial_promise עם חצי מהיתרה (אגורה בודדת מעוגלת למטה). צר: «חצי / מחצית / half» **אחד** בהודעה, צמוד
+# לפועל ההבטחה (אחרי נמען / מועד מהרשימה הסגורה של 1011 / «רק» / «את»), ולא חלק ממספר או ממשך זמן («חצי אלף»,
+# «חצי שעה», «חצי שנה», «half an hour»). «חצי … וחצי …» נשאר של 1012; היסוס / שלילה / «השאר» בהודעה ⇒ לא נוגעים.
+# הסיווג, המועד, ההשהיה והטיוטה ללקוח לא משתנים.
+_HALF_VERB_HE_1017_RX = _c(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח|לשלמ|להעביר)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:רק\s+)?(?:את\s+)?(?:ה?חצי|ה?מחצית)(?![\w])"
+    r"(?!\s+(?:ה?אלפ|שעה|שנה|יומ|חודש|שבוע|דקה|מיליונ|אחוז|מה?(?:שעה|יומ|זמנ)))")
+_HALF_VERB_EN_1017_RX = re.compile(
+    r"(?i)\b(?:pay|send|transfer|wire)\s+(?:you\s+)?(?:only\s+|just\s+)?(?:the\s+)?half\b"
+    r"(?!\s+(?:an?\s+)?(?:thousand|k\b|grand|hour|day|year|month|week|minute|million|percent|price))")
+_HALF_ANY_1017_RX = _c(r"(?<![\w])ו?(?:ה?חצי|ה?מחצית)(?![\w])|\b(?:half|halves)\b")
+_HALF_SKIP_1017_RX = re.compile(
+    (r"(?<![\w])(?:אמ|בתנאי|אולי|לא|אינ\w*|בלי|כנראה|מקווה|אנסה|ננסה|אשתדל|נשתדל|לפחות|בערכ|כמעט|או"
+     r"|ו?(?:את\s+)?ה(?:שאר|יתרה|יתר)|ו?עוד)(?![\w])"
+     r"|\b(?:if|unless|maybe|perhaps|probably|hopefully|not|never|no|try|or|about|almost|at\s+least"
+     r"|the\s+rest|the\s+remainder|the\s+balance|another)\b|n['’]t\b|\?").translate(_FINALS), re.I)
+
+
+def _promised_half_1017(t: str) -> bool:
+    t = t or ""
+    if len(_HALF_ANY_1017_RX.findall(t)) != 1 or _HALF_SKIP_1017_RX.search(t):
+        return False
+    return bool(_HALF_VERB_HE_1017_RX.search(t) or _HALF_VERB_EN_1017_RX.search(t))
 
 
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,

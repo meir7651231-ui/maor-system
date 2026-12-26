@@ -63,7 +63,8 @@ def test_not_rest_promised_stays_open(text):
     assert "לברר מתי תשולם היתרה" in d.owner_actions
 
 
-@pytest.mark.parametrize("text", ["אשלם חצי מחר", "אשלם מחר", "אשלם ביום שישי", "אשלם 1200 מחר"])
+# «אשלם חצי מחר» יצא מכאן במנהל 1017 (שארית 1012 (ב)) — עכשיו partial_promise; ראו test_mgr1017_promise_half.py
+@pytest.mark.parametrize("text", ["אשלם מחר", "אשלם ביום שישי", "אשלם 1200 מחר"])
 def test_no_split_no_change(text):
     d = _d(text)
     assert d.intent == Intent.PROMISE

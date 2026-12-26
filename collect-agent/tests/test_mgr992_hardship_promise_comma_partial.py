@@ -31,8 +31,9 @@ def test_comma_form_records_promise(text, when):
     ("אין לי כסף אבל אשלם 200 מחר", "2026-11-09", 20000),
     ("I'm broke but I'll pay 200 on Friday", "2026-11-13", 20000),
     ("I'm broke, I'll pay 200 on Friday", "2026-11-13", 20000),
-    ("I lost my job but I'll pay half on Friday", "2026-11-13", None),
-    ("אין לי כסף, אשלם חצי מחר", "2026-11-09", None),
+    # מנהל 1017: «חצי» לבד ⇒ חצי מהיתרה (1,200 ₪) נרשם כסכום שהובטח (היה None)
+    ("I lost my job but I'll pay half on Friday", "2026-11-13", 60000),
+    ("אין לי כסף, אשלם חצי מחר", "2026-11-09", 60000),
 ])
 def test_partial_dated_promise_is_tracked(text, when, agorot):
     d = _d(text)
