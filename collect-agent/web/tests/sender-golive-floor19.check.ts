@@ -1,0 +1,30 @@
+// גבי עיצוב 26.12 (Grok): (1) R5/H3 — «🚫 העלייה לאוויר חסומה עד האימות» בהגדרות וב-/ui · (2) §19 — אין מחרוזת UI מקומית
+// שאומרת «נשלח קישור» בכרטיס רצפת-מגן (הנוסח מגיע מהשרת: owner_summary).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { SENDER_GOLIVE_BLOCK, senderGoliveBlocked } from '../src/lib/settings.ts';
+import { noticesData } from '../scripts/sync-ui-notices.ts';
+
+const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+
+test('(1) חסימת העלייה לאוויר: ממתין / שם חדש ⇒ כן; אומת / אין שדה ⇒ לא', () => {
+  assert.equal(senderGoliveBlocked('pending'), true);
+  assert.equal(senderGoliveBlocked('changed'), true);
+  assert.equal(senderGoliveBlocked('verified'), false);
+  assert.equal(senderGoliveBlocked(null), false);
+  assert.match(SENDER_GOLIVE_BLOCK, /^🚫 העלייה לאוויר חסומה עד האימות/);
+  assert.doesNotMatch(SENDER_GOLIVE_BLOCK, /019|InforU/);
+});
+
+test('(1) מחווט ב-/app (Settings) וב-/ui (NT.senderGolive, רק כשלא אומת)', () => {
+  assert.match(src('../src/pages/Settings.tsx'), /\{senderGoliveBlocked\(st\) && <div className="mt-1\.5 font-bold" data-testid="sender-golive-block">\{SENDER_GOLIVE_BLOCK\}<\/div>\}/);
+  assert.equal(noticesData().senderGolive, SENDER_GOLIVE_BLOCK);
+  assert.match(src('../../app/ui.html'), /\$\{v\?"":` — \$\{esc\(T\.note\)\}[^`]*data-testid="ui-sender-golive">\$\{esc\(NT\.senderGolive\)\}/);
+});
+
+test('(2) §19: כרטיס /app ו-/ui מציגים owner_summary מהשרת; «נשלח קישור» מקומי רק כ-fallback בסימולטור', () => {
+  const hits = ['../src/pages/Inbox.tsx', '../src/lib/cardTags.ts', '../../app/ui.html'].filter(p => /נשלח קישור/.test(src(p)));
+  assert.deepEqual(hits, []);
+  assert.match(src('../src/pages/Dashboard.tsx'), /r\.owner_summary \?\? INTENT_LABEL\[r\.intent\]/);
+});

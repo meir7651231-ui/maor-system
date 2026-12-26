@@ -11648,6 +11648,9 @@ def _respond_core(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
             # גבי עיצוב 24.12 (משפט 23.12 §8, מומלץ): «התייעצתי עם עו״ד, מה הסכום?» — התייעצות ≠ ייצוג, המענה מותר
             # כטיוטה; הצ׳יפ «⚖️ הזכיר/ה עו״ד» כדי שבעל העסק ישקול לפני האישור
             tags=d.tags + ("protective_floor",) + ((LAWYER_MENTIONED_TAG,) if Intent.LEGAL in dropped else ()),
+            # גבי עיצוב 26.12 (⚖️ משפט 26.12 §19, שארית 812 (א)): כאן auto_send נכפה ל-False — שום דבר לא יוצא לפני
+            # אישור, אבל הכרטיס אמר «— נשלח קישור תשלום». נוסח משפט: «הוכנה טיוטה עם קישור — ממתינה לאישורך».
+            owner_summary=floor_draft_wording_19(d.owner_summary),
             # מנהל 688: בכרטיס ✏️ «זו לא מחלוקת» — בלי שורת «סימן למחלוקת» שסותרת אותו
             owner_actions=d.owner_actions + (() if detail_only else
                                              (f"לבדוק: בהודעה יש סימן ל{names} שהמנוע לא אישר — להחליט אם לעצור",)))
@@ -14739,6 +14742,14 @@ def _strip_resend_doc_878(t: str) -> str:
 
 # גבי עיצוב 25.12 (שארית 905 (ג)): «שילמתי, חסר 300» — היתרה שהלקוח/ה נקב/ה מגיעה לכרטיס כצ׳יפ עם הסכום
 STATED_REMAINDER_TAG = "stated_remainder"
+
+
+def floor_draft_wording_19(summary: str | None) -> str | None:
+    """גבי עיצוב 26.12 (משפט §19): בכרטיס של רצפת-מגן (auto_send=False) «נשלח קישור» לא נכון — הקישור בטיוטה בלבד."""
+    if not summary:
+        return summary
+    return (summary.replace(" — נשלח קישור תשלום.", " — הוכנה טיוטה עם קישור — ממתינה לאישורך.")
+            .replace(" — נשלח קישור ל-", " — הוכנה טיוטה עם קישור (ממתינה לאישורך) ל-"))
 _FLOOR_INTENTS = (Intent.OPT_OUT, Intent.DISPUTE, Intent.LEGAL, Intent.DISTRESS, Intent.MINOR, Intent.WRONG_PERSON)
 # גבי עיצוב 24.12 (QA43-עיצוב): שורת «לבדוק: בהודעה יש סימן ל-…» מוצגת לבעל העסק ⇒ בעברית, לא שם ה-intent הפנימי.
 FLOOR_INTENT_HE = {Intent.OPT_OUT: "בקשת הסרה", Intent.DISPUTE: "מחלוקת", Intent.LEGAL: "עו״ד / משפטי",
