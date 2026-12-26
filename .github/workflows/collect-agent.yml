@@ -29,7 +29,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # מנהל 715: pytest סדרתי מלא = 10–13.5 דק׳ (20.7K בדיקות) ⇒ 15 דק׳ היו על הקצה. 25 דק׳ = מרווח, עדיין נכשל על תקיעה.
-    timeout-minutes: 25
+    # מנהל 1022: 37.4K בדיקות ⇒ הג'וב כולו 14.5–24.5 דק׳; `test (3.13)` בוטל פעמיים ב-26.12 על תקרת 25 הדק׳
+    # (52c484a6, b89ee6dd — «cancelled» אחרי 25:16) ⇒ 40 דק׳.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:

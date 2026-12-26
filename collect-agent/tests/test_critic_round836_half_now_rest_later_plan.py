@@ -4,6 +4,7 @@
 חצי עכשיו וחצי בחודש הבא» / «אשלם חצי עכשיו וחצי אחרי המשכורת» / «אשלם חצי עכשיו והשאר בעוד חודשיים» ⇒ PLAN_REQUEST
 עם טיוטה «600 ₪ ב-15.11, 600 ₪ ב-15.12» — ה-«עכשיו» אבד (תשלום ראשון בעוד שבוע), ו«בעוד חודשיים» נהיה 15.12. הבדיקה:
 התשלום הראשון היום (8.11) — בהבטחה או בטיוטה.
+נסגר במנהל 1022: כרטיס 🗓 לבעל העסק («חצי היום (8.11)»), בלי טיוטה אוטומטית.
 בקרה: «אשלם חצי עכשיו וחצי ביום שישי» ⇒ promise_date 8.11 + rest_promised.
 """
 import pytest
@@ -19,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ZZZZZZZZZZZZZZZZZZZZZZ: «חצי עכשיו וחצי בחודש הבא» ⇒ תשלום ראשון 15.11")
 @pytest.mark.parametrize("text", CASES)
 def test_half_now_first_payment_today(text):
     d = _d(text)

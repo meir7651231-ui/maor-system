@@ -10917,6 +10917,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
+        d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
         return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -13158,6 +13159,64 @@ def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NOW_SPLIT_TAG_1020,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1022 (מבקר 836 · ZZZZZZZZZZZZZZZZZZZZZZ 🟡 · שארית 1020 ב): «אשלם חצי עכשיו וחצי בחודש הבא», «…וחצי אחרי המשכורת»,
+# «…והשאר בעוד חודשיים», «I'll pay half now and the rest next month» ⇒ היה PLAN_REQUEST עם טיוטה אוטומטית שהתשלום הראשון
+# בה בעוד שבוע (600 ב-15.11 + 600 ב-15.12 / 3×400 מ-15.11): ה«עכשיו» אבד, ו«בעוד חודשיים» נהיה 15.12. אין במערכת הסדר
+# שהתשלום הראשון בו היום, ולכן לא ממציאים לוח: כמו כרטיס מועד-ההתחלה של 548 — כרטיס 🗓 לבעל העסק עם מה שהוצע (חצי היום
+# + היתרה מאוחר יותר), בלי טיוטה ובלי «מאשר» ללקוח/ה. מסגרת סגורה שהיא **כל ההודעה**: המסגרת של 1020 עד החלק השני,
+# ואחריו מועד מאוחר / לא ידוע מרשימה סגורה. מועד קרוב ומדויק («ביום שישי») כבר הוכרע ב-1020 כהבטחה ולא מגיע לכאן.
+_HN_LATER_HE_1022 = (r"(?:בחודש\s+הבא|ב?תחילת\s+החודש(?:\s+הבא)?|ב?סו[ףפ]\s+החודש(?:\s+הבא)?"
+                     r"|(?:בעוד|עוד|תוך)\s+(?:חודש|חודשיי[םמ]|שבועיי[םמ]|שבוע|(?:\d{1,2}|שלושה|ארבעה)\s+(?:חודשי[םמ]|שבועות))"
+                     r"|(?:אחרי|לאחר)\s+ה(?:משכורת|חג|חגי[םמ])|כשאקבל\s+(?:את\s+ה)?משכורת"
+                     r"|אחר\s+כך|אח[\"״]כ|בהמשך|מאוחר\s+יותר)")
+_HALF_NOW_LATER_HE_1022_RX = re.compile(
+    r"^\W*" + _NS_PAY_HE_1020 + r"?(?P<a>" + _VS_AMT_1013 + r"|חצי|מחצית)\s+" + _NS_NOW_HE_1020
+    + r"\s*(?:,\s*ו?-?\s?|\s+ו-?\s?)(?:" + _VS_AMT_1013 + r"|חצי|מחצית|(?:את\s+)?ה(?:שאר|יתרה|יתר))\s+"
+    + _HN_LATER_HE_1022 + r"[\s.!]*$")
+_HN_LATER_EN_1022 = (r"(?:next\s+month|later(?:\s+on)?|in\s+(?:a|one|two|three|\d{1,2})\s+(?:weeks?|months?)"
+                     r"|(?:at\s+)?(?:the\s+)?end\s+of\s+(?:the|this|next)\s+month"
+                     r"|after\s+(?:payday|i\s+get\s+paid|the\s+holidays?|my\s+(?:salary|paycheck)))")
+_HALF_NOW_LATER_EN_1022_RX = re.compile(
+    r"(?i)^\W*(?:(?:i|we)(?:['’]ll|\s+will|\s+can|\s+could)\s+pay\s+)?(?P<a>" + _VS_AMT_1013 + r"|half)\s+"
+    r"(?:right\s+now|now|today|immediately)\s*(?:,\s*(?:and\s+)?|\s+and\s+)"
+    r"(?:" + _VS_AMT_1013 + r"|(?:the\s+other\s+)?half|the\s+rest|the\s+remainder)\s+" + _HN_LATER_EN_1022
+    + r"[\s.!]*$")
+_PLAN_OFFER_TEXT_1022_RX = re.compile(
+    r"(?s)(?:בשמחה\. הצעה לפריסת|אפשר לפרוס את).*(?:כתבו מה מתאי[םמ] לכ[םמ]\.|השיבו \"מאשר\"\.)")
+HALF_NOW_LATER_TAG_1022 = "half_now_rest_later"
+
+
+def _half_now_rest_later_card_1022(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PLAN_REQUEST or d.next_state != State.AWAITING_PLAN_REPLY or not d.plan \
+            or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.mixed_currency or not ctx.total_agorot:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _HALF_NOW_LATER_HE_1022_RX.match(body) or _HALF_NOW_LATER_EN_1022_RX.match(body)
+    if m is None or d.plan[0].due <= ctx.today:
+        return d
+    summary, reply = d.owner_summary or "", d.reply or ""
+    cut = summary.find(" ביקש/ה פריסה")
+    if cut <= 0 or not _PLAN_OFFER_TEXT_1022_RX.search(reply):
+        return d
+    a = m.group("a")
+    if _s(_HALF_1012, a):
+        first = "חצי" + (f" ({fmt_amount(ctx.total_agorot // 2, ctx.currency)})" if ctx.total_agorot % 2 == 0 else "")
+    else:
+        first = a
+    due = d.plan[0].due
+    return replace(
+        d, plan=(), next_state=State.AWAITING_OWNER,
+        reply=_PLAN_OFFER_TEXT_1022_RX.sub("קיבלנו את הבקשה לפריסה. בעל העסק יבדוק את מה שביקשתם ויחזור אליכם.", reply),
+        owner_summary=(f"🗓 {summary[:cut]} הציע/ה לשלם {first} היום ({ctx.today.day}.{ctx.today.month}) ואת היתרה במועד "
+                       f"מאוחר יותר: \"{_clip(text)}\". לא נשלחה הצעה — טיוטה אוטומטית מתחילה רק ב-{due.day}.{due.month} "
+                       f"ולא משקפת תשלום היום."),
+        owner_actions=tuple(a_ for a_ in d.owner_actions if a_ != "לאשר את טיוטת ההצעה לפני שליחה")
+        + ("לקבוע מועדים ולשלוח הצעה (ב«הסדרים») או לענות אישית",),
+        tags=tuple(dict.fromkeys(d.tags + ("plan_start_requested", HALF_NOW_LATER_TAG_1022))))
 
 
 # מנהל 999 (שארית 998 א): בקשת זמן באנגלית שהיא **כל ההודעה** — «give me a week», «give me until Friday», «I need two more
