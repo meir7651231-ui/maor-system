@@ -13298,6 +13298,22 @@ _NOW_SPLIT_EN_1020_RX = re.compile(
     r"(?P<b>" + _VS_AMT_1013 + r"|(?:the\s+other\s+)?half|the\s+rest|the\s+remainder)\s+(?P<when>" + _NS_WHEN_EN_1020
     + r")[\s.!]*$")
 NOW_SPLIT_TAG_1020 = "now_split_promise"
+# מנהל 1028 (שארית 1027 (ו) · תיעוד מבקר 841): אותה מסגרת כשהחלק הראשון **אחוז** — «אשלם 50 אחוז היום והשאר מחר»,
+# «אשלם 50% עכשיו והשאר מחר», «אשלם 30% היום ו-70% מחר», «I'll pay 50% today and the rest tomorrow». היה: PROMISE
+# ל-9.11 בלי תגים — «התחייב/ה לשלם עד 9.11» כאילו הכול מחר, והתשלום של היום אבד (המחלץ בוחר את «מחר» כמועד הראשון,
+# בדיוק כמו ב-1020 א). האחוז **לא** מוחלף במספר: הקנון שומר אותו («אשלם 50% היום והשאר ביום שני») ו-1026 / 1027
+# מחשבים את הסכום ובודקים שחלק שני באחוזים משלים בדיוק ל-100%. כל ההודעה, בלי «?»; אחוז של הנחה / ריבית לא נכנס
+# (אחרי האחוז חייב לבוא «היום / עכשיו» מיד).
+_NS_PCT_1028 = (r"(?:\d{1,3}(?:[.,]\d{1,2})?\s*(?:%|אחוזי[םמ]|אחוז|percent|per\s+cent|pct)"
+                r"|(?:עשרה|עשרי[םמ]|שלושי[םמ]|ארבעי[םמ]|חמישי[םמ]|שישי[םמ]|שבעי[םמ]|שמוני[םמ]|תשעי[םמ])\s+אחוזי?[םמ]?)")
+_NOW_SPLIT_PCT_HE_1028_RX = re.compile(
+    r"^\W*" + _NS_PAY_HE_1020 + r"(?P<a>" + _NS_PCT_1028 + r")\s+" + _NS_NOW_HE_1020
+    + r"\s*(?:,\s*ו?-?\s?|\s+ו-?\s?)(?P<b>" + _NS_PCT_1028 + r"|(?:את\s+)?ה(?:שאר|יתרה|יתר))\s+(?P<when>"
+    + _VS_WHEN_HE_1013 + r")[\s.!]*$")
+_NOW_SPLIT_PCT_EN_1028_RX = re.compile(
+    r"(?i)^\W*(?:i|we)(?:['’]ll|\s+will|\s+can|\s+could)\s+pay\s+(?P<a>" + _NS_PCT_1028 + r")\s+"
+    r"(?:right\s+now|now|today|immediately)\s*(?:,\s*(?:and\s+)?|\s+and\s+)"
+    r"(?P<b>" + _NS_PCT_1028 + r"|the\s+rest|the\s+remainder)\s+(?P<when>" + _NS_WHEN_EN_1020 + r")[\s.!]*$")
 
 
 def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
@@ -13310,6 +13326,10 @@ def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     he, en = _NOW_SPLIT_HE_1020_RX.match(body), _NOW_SPLIT_EN_1020_RX.match(body)
     m = he or en
+    if m is None:
+        # מנהל 1028: החלק הראשון אחוז — האחוז נשאר בקנון, רק «עכשיו» ⇒ «היום» ו«מחר» ⇒ יום-השבוע של מחר
+        he, en = _NOW_SPLIT_PCT_HE_1028_RX.match(body), _NOW_SPLIT_PCT_EN_1028_RX.match(body)
+        m = he or en
     if m is None:
         return d
     a, b, when = m.group("a"), m.group("b"), m.group("when")
