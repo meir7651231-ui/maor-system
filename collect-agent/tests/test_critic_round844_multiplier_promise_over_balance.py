@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="HHHHHHHHHHHHHHHHHHHHHHH: «אשלם כפול מחר» בלי promise_over_balance")
+# נסגר — מנהל 1032 (היה xfail strict)
 @pytest.mark.parametrize("text", CASES)
 def test_multiplier_promise_warns(text):
     d = _d(text)

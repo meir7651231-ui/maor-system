@@ -4686,7 +4686,8 @@ _PAID_TWICE_PRE_842_RX = _ci(r"(?<![\w])(?:פעמיים|twice)\s+(?:₪\s*)?" + 
 _PAID_DOUBLE_842_RX = _ci(
     # QA40-B5: גם «את כל הסכום / החוב» (כל) בין הפועל ל«פעמיים»
     r"(?<![\w])(?:שילמ\w*|שלמתי|העבר\w*|שולמ\w*|שולם)\s+(?:(?:לכם|לך|כבר|בטעות|בלי\s+כוונה|זה|את|כל|החשבונית|החוב|הכל|הכול|הסכום)\s+){0,4}"
-    r"(?:פעמיים|כפול|שתי\s+פעמים|פעמים)(?![\w])"
+    # מנהל 1032 (מבקר 844): גם «שילמתי פי 2 / פי שניים» — כמו «שילמתי כפול»
+    r"(?:פעמיים|כפול|שתי\s+פעמים|פעמים|פי\s*-?\s*(?:[2-9]|שניים|שתיים|שלוש|שלושה)(?![\d.,%])(?!\s+(?:יותר\s+)?מהר))(?![\w])"
     # QA40-B5: «I accidentally paid the whole thing / the full amount / everything twice»
     r"|\b(?:paid|payed|sent|transferred)\s+(?:(?:it|this|that|you|already|by|mistake|accidentally|mistakenly|the|bill|invoice|amount"
     r"|whole|entire|full|thing|everything|all|of|balance|total)\s+){0,5}"
@@ -16369,6 +16370,23 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             summary = f"⚠️ {name} נקב/ה בסכום {_ovs} לבדוק. " + summary
         actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — האחוז שננקב גבוה מיתרת החוב")
 
+    # מנהל 1032 (מבקר 844): מכפיל מעל 1 («אשלם כפול מחר», «אשלם פי 2 מחר», «I'll pay double tomorrow») ⇒ אותה ⚠️
+    # מעל-היתרה של 1015 / 1029. לא קובעים סכום: promised_agorot נשאר None. הסיווג, המועד, ההשהיה והטיוטה לא משתנים.
+    if (primary == Intent.PROMISE and promised_amt is None and not ctx.mixed_currency and ctx.total_agorot
+            and not {"partial_promise", "promise_over_balance", "promise_foreign_currency", "rest_promised",
+                     "rest_promise_over_limit", SECOND_PARTIAL_TAG_843} & set(tags)
+            and (_mu := _promised_multiplier_over_1032(t))):
+        tags.append("promise_over_balance")
+        _mus = (f"{_mu[2]} מהחוב ({fmt_amount(ctx.total_agorot * _mu[0] // _mu[1], ctx.currency)}) — יותר מיתרת החוב "
+                f"({fmt_amount(ctx.total_agorot, ctx.currency)}); ייתכן טעות בסכום או חוב נוסף שלא רשום כאן —")
+        if "התחייב/ה לשלם" in summary:
+            summary = "⚠️ " + summary.replace("התחייב/ה לשלם", f"התחייב/ה לשלם {_mus}", 1)
+        elif "אמר/ה שישלם/תשלם" in summary:
+            summary = "⚠️ " + summary.replace("אמר/ה שישלם/תשלם", f"אמר/ה שישלם/תשלם {_mus}", 1)
+        else:
+            summary = f"⚠️ {name} נקב/ה בסכום {_mus} לבדוק. " + summary
+        actions.append("לברר מול הלקוח/ה לאיזה סכום התכוון/ה — המכפיל שננקב גבוה מיתרת החוב")
+
     # כשהלקוח כבר ביקש הסרה — עונים רק על בקשה מפורשת, ורק באישור
     if ctx.state == State.OPTED_OUT and primary not in (Intent.HOW_TO_PAY, Intent.COPY_REQUEST,
                                                          Intent.CALLBACK, Intent.DISPUTE,
@@ -16758,6 +16776,58 @@ def _promised_percent_over_1029(t: str) -> tuple[int, int, str] | None:
     return fr.numerator, fr.denominator, label
 
 
+# מנהל 1032 (מבקר 844 · HHHHHHHHHHHHHHHHHHHHHHH): הבטחה ב**מכפיל** — «אשלם כפול מחר», «אשלם פי 2 / פי שניים מחר»,
+# «אשלם כפול מהחוב ביום שישי», «I'll pay double tomorrow», «I'll pay twice the amount tomorrow». היה: PROMISE בלי תגים
+# (2,400 ₪ על חוב של 1,200 נבלע), בזמן ש«אשלם 150% מחר» ו«אשלם 2400 מחר» מקבלים ⚠️. מסגרת צרה כמו 1026 / 1029: מכפיל
+# אחד, צמוד לפועל ההבטחה (מילת מועד אחת מותרת ביניהם), בלי היסוס / שלילה / תנאי / «השאר» / «?», בלי אחוז ובלי שבר.
+# לא נקרא כמכפיל של החוב: «twice a month» (תדירות), «double check», «N times» בלי «the amount»,
+# «כפול 3» / «פי 2 תשלומים» (כמות תשלומים), ומכפיל של דבר אחר («כפול מהריבית»).
+_MULT_WORDS_1032 = {"שניימ": 2, "שתיימ": 2, "שלוש": 3, "שלושה": 3, "ארבע": 4, "ארבעה": 4, "חמש": 5, "חמישה": 5,
+                    "עשר": 10, "עשרה": 10}
+_MULT_OBJ_HE_1032 = (r"(?:\s+(?:מ|את\s+)?ה?(?:חוב|סכומ|יתרה|חשבונית|חשבונ)|\s+ממה\s+ש(?:אני\s+)?(?:חייב|חייבת))?"
+                     r"(?![\w])(?!\s*(?:[\d%x×*]|מ?ה?(?:ריבית|מע\"מ|מע״מ|מעמ|הנחה|קנס|עמלה|מחיר|תשלומימ|פעמימ|מינימומ)|(?:יותר\s+)?מהר|ממה\s+ש))")
+_MULT_VERB_HE_1032_RX = _c(
+    r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
+    r"(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:עכשיו|מיד|מחר|מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:(?P<dbl>כפול)|פי\s*-?\s*(?:(?P<n>\d{1,2}(?:[.,]\d{1,2})?)(?![\d.,]*\d)|(?P<w>"
+    + "|".join(sorted(_MULT_WORDS_1032, key=len, reverse=True)) + r")))"
+    + _MULT_OBJ_HE_1032)
+_MULT_OBJ_EN_1032 = r"(?:the\s+(?:amount|bill|balance|invoice|debt|total)|what\s+i\s+owe|as\s+much)"
+_MULT_VERB_EN_1032_RX = re.compile(
+    r"(?i)\b(?:i['’]?ll|i\s+will|we['’]?ll|we\s+will|i['’]?m\s+going\s+to|i\s+am\s+going\s+to|gonna)\s+"
+    r"(?:pay|send|transfer|wire)\s+(?:you\s+)?"
+    r"(?:(?:right\s+now|now|today|tonight|tomorrow|this\s+week|next\s+week"
+    r"|on\s+(?:sun|mon|tues|wednes|thurs|fri|satur)day)\s+)?"
+    r"(?:(?P<dbl>double(?!\s*-?\s*check)(?:\s+" + _MULT_OBJ_EN_1032 + r")?"
+    r"|twice\s+" + _MULT_OBJ_EN_1032 + r")"
+    r"|(?P<tri>triple(?:\s+" + _MULT_OBJ_EN_1032 + r")?)"
+    r"|(?P<n>\d{1,2}(?:\.\d{1,2})?)\s*(?:x|times)\s+" + _MULT_OBJ_EN_1032 + r")\b"
+    r"(?!\s+(?:a|per|each|every)\s+(?:month|week|day|year))"
+    r"(?!\s+(?:of\s+)?(?:the\s+|my\s+|your\s+)?(?:minimum|interest|fee|fees|late\s+fee|vat|tax|discount|price|rate|usual|last)\b)")
+_MULT_ANY_1032_RX = _c(r"(?<![\w])(?:כפול|פי)(?![\w])|\b(?:double|twice|triple)\b|\b\d+\s*(?:x|times)\b")
+
+
+def _promised_multiplier_over_1032(t: str) -> tuple[int, int, str] | None:
+    """(מונה, מכנה, תווית) כשההודעה מבטיחה מכפיל אחד **גדול מ-1** של החוב, צמוד לפועל ההבטחה; אחרת None."""
+    t = t or ""
+    if (len(_MULT_ANY_1032_RX.findall(t)) != 1 or _HALF_SKIP_1017_RX.search(t) or _FRAC_ANY_1024_RX.search(t)
+            or _PCT_ANY_1026_RX.search(t)):
+        return None
+    m = _MULT_VERB_HE_1032_RX.search(t) or _MULT_VERB_EN_1032_RX.search(t)
+    if not m:
+        return None
+    g = m.groupdict()
+    if g.get("dbl"):
+        return 2, 1, "כפול"
+    if g.get("tri"):
+        return 3, 1, "פי 3"
+    fr = Fraction(_MULT_WORDS_1032[g["w"]]) if g.get("w") else Fraction(g["n"].replace(",", "."))
+    if fr <= 1 or fr > 20:
+        return None
+    return fr.numerator, fr.denominator, f"פי {_pct_num_852(str(fr.numerator / fr.denominator))}"
+
+
 # מנהל 1012 (מבקר 827 · PPPPPPPPPPPPPPPPPPPPPP): הבטחה בשני תשלומים עם שני מועדים — «אשלם 300 מחר והשאר ביום שישי»,
 # «I'll pay 300 tomorrow and 900 on Friday», «אשלם חצי מחר וחצי ביום שישי». הכרטיס אמר «היתרה 900 ₪ נשארת פתוחה»
 # (או לא סימן חלקי בכלל) אף שהלקוח/ה נקב/ה מועד ליתרה. כאן: פסוקית **מאוחרת** (אחרי מפריד של 847) שיש בה מועד
@@ -16817,7 +16887,8 @@ _NOT_MONEY_AFTER_1030_RX = _c(
     r"\s*(?:דקות|דקה|שעות|שעה|ימימ|שבועות|חודשימ|פעמימ|תשלומימ|חשבוניות|חשבונות|הודעות|לחודש|בחודש"
     r"|payments?\b|installments?\b|minutes?\b|mins?\b|hours?\b|days?\b|weeks?\b|months?\b|times\b|invoices?\b"
     r"|(?:st|nd|rd|th)\b|[ap]\.?m\b|o['’]?clock)")
-_NOT_MONEY_BEFORE_1030_RX = _c(r"(?:(?<![\w])ב-?|(?<![\w])בשעה\s*|(?<![\w])עד\s+ה?-?|\bat\s+|\bby\s+)$")
+# מנהל 1032: גם «פי 2» — מכפיל, לא סכום («אשלם 300 מחר ופי 2 ביום שישי» ⇒ היה «ועוד 2 ₪ עד יום שישי»)
+_NOT_MONEY_BEFORE_1030_RX = _c(r"(?:(?<![\w])ב-?|(?<![\w])בשעה\s*|(?<![\w])עד\s+ה?-?|(?<![\w])ו?פי\s*-?\s*|\bat\s+|\bby\s+)$")
 
 
 def _second_partial_843(t: str, ctx: Context, first_amt: int | None,
