@@ -26,7 +26,6 @@ def _honours_friday(d):
     return "13.11" in d.owner_summary and "15.12" not in d.owner_summary and "400 ₪" not in d.owner_summary
 
 
-@pytest.mark.xfail(strict=True, reason="XXXXXXXXXXXXXXXXXXXXXX: «half now and half Friday» ⇒ טיוטה סותרת")
 @pytest.mark.parametrize("text", CASES)
 def test_half_now_half_friday_kept(text):
     d = _d(text)

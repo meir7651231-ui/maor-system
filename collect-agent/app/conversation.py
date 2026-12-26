@@ -10913,6 +10913,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_person_refusal_1008(text, ctx, llm, drafter, d)   # מנהל 1008 (מבקר 823)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
+        d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -13092,6 +13093,67 @@ def _verbless_split_promise_1013(text: str, ctx: Context, llm: LLMClassifier | N
             or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (VERBLESS_SPLIT_TAG_1013,))),
+                   owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1020 (מבקר 834 · XXXXXXXXXXXXXXXXXXXXXX 🟠): «אשלם חצי עכשיו וחצי ביום שישי», «חצי עכשיו וחצי ביום שישי», «I'll pay
+# half now and half Friday», «I can pay half now and the rest Friday» ⇒ היה PLAN_REQUEST עם טיוטה שסותרת את ההצעה (3×400
+# מ-13.11 / 600 ב-15.11 + 600 ב-15.12) — הלקוח/ה הציע/ה חצי היום והיתרה ביום שישי. וגם «I'll pay 600 now and 600 on
+# Friday» ⇒ הבטחה ל-13.11 «היתרה נשארת פתוחה». המקבילה המספרית עם «היום» («אשלם 600 היום ו-600 ביום שישי») כבר נקראת
+# נכון (1012). כאן: מסגרת סגורה שהיא **כל ההודעה** — (פועל תשלום)? + (סכום | חצי) + עכשיו / מיד / היום / now / today +
+# (ו / , / and) + (סכום | חצי | השאר / the rest) + מועד מרשימה סגורה — מנורמלת לצורה המספרית עם «היום» ומסווגת שוב.
+# מתקבלת **רק** אם יצאה הבטחה עם מועד ועם `rest_promised` (1012 אישר: שני החלקים משלימים את היתרה, המועד השני מדויק,
+# מאוחר מהיום ובתוך התקרה). כל דבר אחר («חצי עכשיו וחצי בחודש הבא», «…אחר כך», «?», סכום שלא משלים) ⇒ לא נוגעים.
+_NS_PAY_HE_1020 = (r"(?:(?:אני|אנחנו)\s+)?(?:(?:אשלם|נשלם|אעביר|נעביר|משל[םמ]|משלמת|משלמי[םמ]|אוכל\s+לשלם|נוכל\s+לשלם"
+                   r"|(?:יכול|יכולה|יכולי[םמ])\s+לשלם)\s+)")
+_NS_NOW_HE_1020 = r"(?:(?:כבר\s+)?(?:עכשיו|היו[םמ])|מיי?ד)"
+_NOW_SPLIT_HE_1020_RX = re.compile(
+    r"^\W*" + _NS_PAY_HE_1020 + r"?(?P<a>" + _VS_AMT_1013 + r"|חצי|מחצית)\s+" + _NS_NOW_HE_1020
+    + r"\s*(?:,\s*ו?-?\s?|\s+ו-?\s?)(?P<b>" + _VS_AMT_1013 + r"|חצי|מחצית|(?:את\s+)?ה(?:שאר|יתרה|יתר))\s+(?P<when>"
+    + _VS_WHEN_HE_1013 + r")[\s.!]*$")
+_NS_WHEN_EN_1020 = (r"(?:tomorrow|(?:(?:on|by)\s+)?(?:next\s+|this\s+)?" + _VS_DAY_EN_1013 + r"|next\s+week"
+                    r"|(?:on|by)\s+the\s+\d{1,2}(?:st|nd|rd|th)?)")
+_NOW_SPLIT_EN_1020_RX = re.compile(
+    r"(?i)^\W*(?:(?:i|we)(?:['’]ll|\s+will|\s+can|\s+could)\s+pay\s+)?(?P<a>" + _VS_AMT_1013 + r"|half)\s+"
+    r"(?:right\s+now|now|today|immediately)\s*(?:,\s*(?:and\s+)?|\s+and\s+)"
+    r"(?P<b>" + _VS_AMT_1013 + r"|(?:the\s+other\s+)?half|the\s+rest|the\s+remainder)\s+(?P<when>" + _NS_WHEN_EN_1020
+    + r")[\s.!]*$")
+NOW_SPLIT_TAG_1020 = "now_split_promise"
+
+
+def _now_split_promise_1020(text: str, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.PLAN_REQUEST, Intent.PROMISE) or "rest_promised" in d.tags or CRISIS_TAG in d.tags \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or ctx.mixed_currency or not ctx.total_agorot:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    he, en = _NOW_SPLIT_HE_1020_RX.match(body), _NOW_SPLIT_EN_1020_RX.match(body)
+    m = he or en
+    if m is None:
+        return d
+    a, b, when = m.group("a"), m.group("b"), m.group("when")
+    a_half = bool(_s(_HALF_1012, a))
+    if a_half:
+        if ctx.total_agorot % 200:   # חצי שאינו בשקלים שלמים — לא מנרמלים למספר
+            return d
+        a = str(ctx.total_agorot // 200)
+    if _s(_HALF_1012, b):
+        if not a_half:   # «600 עכשיו וחצי ביום שישי» — לא ברור ממה החצי
+            return d
+        b = "את השאר" if he else "the rest"
+    if he:
+        canon = f"אשלם {a} היום ו{'-' if b[0].isdigit() else ''}{b} {when}"
+    else:
+        canon = f"I'll pay {a} today and {b} {when}"
+    if canon == body.strip(" .,!-"):   # כבר בצורה הקנונית — 1012 הכריע; בלי רקורסיה
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.promise_date is None or "rest_promised" not in d2.tags or d2.secondary \
+            or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (NOW_SPLIT_TAG_1020,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
