@@ -4224,7 +4224,9 @@ _MONTHLY_AFTER_859_RX = _c(
     r"(?:(?<![\w])(?:ב)?כל\s+חודש|(?<![\w])מדי\s+חודש|(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר)\s+חודשי(?:ת)?|(?<![\w])(?:ב)?תשלומי[םמ](?:\s+חודשיי?[םמ])?\s+של"
     r"|\b(?:every|each|per)\s+month|\b(?:monthly\s+)?(?:payments|installments|instalments)\s+of)\s+(?:₪|\$)?\s*"
     + _MON_NUM + r"(?!\d)\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)?(?!\s*(?:לחודש|בחודש|תשלומ\w*|פעמ\w*|חודש\w*|payments?"
-    r"|installments?|times|months?)(?![\w]))")
+    r"|installments?|times|months?)(?![\w]))"
+    # מנהל 1049: «כל חודש 100 אחוז» / «every month 100%» = לא ₪100 לחודש (היה: «ביקש/ה 12 תשלומים»)
+    r"(?!\s*(?:%|אחוז|percent))")
 
 
 def extract_monthly_amount(t: str) -> int | None:
@@ -4239,6 +4241,10 @@ def extract_monthly_amount(t: str) -> int | None:
         m = e
     if not m:
         m = _MONTHLY_AFTER_859_RX.search(t)   # מבקר 859
+        # מנהל 1049: «אשלם כל חודש 12.11» = תאריך (יום.חודש), לא ₪12.11 לחודש (היה: «ביקש/ה 100 תשלומים»). רק בלי מטבע.
+        if m and m.group(2) and int(re.sub(r"[,. ]", "", m.group(1))) <= 31 and 1 <= int(m.group(2)) <= 12 \
+                and not _s(r"₪|\$|ש\"ח|שח|שקל|nis|ils|shekel", m.group(0)):
+            m = None
     if not m:
         return None
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
