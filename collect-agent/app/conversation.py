@@ -637,6 +637,51 @@ _ODD_CADENCE_PLAN_1054 = (
     r"(?:you\s+)?(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s*" + _ODD_CADENCE_EN_1054 + r")")
 
 
+# מנהל 1057 (מבקר 865): קצב שבועי שנכתב כיום-בשבוע — «כל יום ראשון», «בכל יום שישי», «every Monday». הסכום חובה (לפני
+# הקצב או אחריו). «ביום ראשון» / «כל יום ראשון הבא» / «on Monday» אינם קצב — נשארים הבטחה למועד אחד.
+_WEEKDAY_CADENCE_HE_1057 = (r"(?:ב)?כל\s+יומ\s+(?:ה-?\s*)?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?![\w])"
+                            r"(?!\s+ה?(?:הבא|הזה|הקרוב))")
+_WEEKDAY_CADENCE_EN_1057 = (r"(?:every|each)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b"
+                            r"|on\s+(?:sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays)\b")
+_HE_PAY_1057 = r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אתנ|אפקיד|(?:אוכל|נוכל|יכול|יכולה|אפשר)\s+לשלמ)\s+(?:לכמ\s+)?"
+_HE_AMT_1057 = r"(?:כ-?|בערכ\s+|רק\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?"
+_EN_PAY_1057 = (r"\b(?:i|we)(?:'ll|\s+will|\s+can|\s+could|'d|\s+would)\s+(?:be\s+able\s+to\s+)?"
+                r"(?:pay|send|transfer|give\s+you|do)\s+(?:you\s+)?")
+_EN_AMT_1057 = r"(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?"
+_WEEKDAY_CADENCE_PLAN_1057 = (
+    r"(?:" + _HE_PAY_1057 + _HE_AMT_1057 + r"\s+" + _WEEKDAY_CADENCE_HE_1057 +
+    r"|" + _HE_PAY_1057 + _WEEKDAY_CADENCE_HE_1057 + r"\s+" + _HE_AMT_1057 + r"(?![\d:./])"
+    r"|" + _EN_PAY_1057 + _EN_AMT_1057 + r"\s*(?:" + _WEEKDAY_CADENCE_EN_1057 + r")"
+    r"|" + _EN_PAY_1057 + r"(?:" + _WEEKDAY_CADENCE_EN_1057 + r")\s+" + _EN_AMT_1057 + r"(?![\d:./]))")
+
+# מנהל 1058 (מבקר 866): קצב חודשי מעוגן לנקודה בחודש — «כל ראש חודש», «בסוף כל חודש», «בכל 10 לחודש», «at the start of
+# every month», «on the 10th of every month». הסכום חובה (לפני הקצב או אחריו). «בראש חודש» / «בסוף החודש» / «ב-10 לחודש»
+# (בלי «כל») אינם קצב — נשארים הבטחה למועד אחד.
+_MONTH_ANCHOR_HE_1058 = (r"(?:(?:ב)?כל\s+(?:ראש|תחילת|סופ|אמצע)\s+(?:ה)?חודש(?![\w])(?!\s+ה?(?:הבא|הזה|הקרוב))"
+                         r"|ב(?:ראש|תחילת|סופ|אמצע)\s+(?:של\s+)?כל\s+חודש(?![\w])"
+                         r"|(?:ב)?כל\s+(?:ה-?\s*)?(?:[1-9]|[12]\d|3[01])\s*(?:ל|ב)חודש(?![\w]))")
+_MONTH_ANCHOR_EN_1058 = (r"(?:at|by|on|in)\s+the\s+(?:start|beginning|end|middle|first|last|\d{1,2}(?:st|nd|rd|th)?)"
+                         r"(?:\s+day)?\s+of\s+(?:every|each|the)\s+month\b(?!\s+(?:only|once))"
+                         r"|(?:every|each)\s+(?:month[\s-]?end|\d{1,2}(?:st|nd|rd|th)\s+of\s+the\s+month)\b")
+_MONTH_ANCHOR_EN_STRICT_1058 = _MONTH_ANCHOR_EN_1058.replace("(?:every|each|the)", "(?:every|each)")
+_MONTH_ANCHOR_PLAN_1058 = (
+    r"(?:" + _HE_PAY_1057 + r"(?P<a1>" + _HE_AMT_1057 + r")\s+" + _MONTH_ANCHOR_HE_1058 +
+    r"|" + _HE_PAY_1057 + _MONTH_ANCHOR_HE_1058 + r"\s+(?P<a2>" + _HE_AMT_1057 + r")(?![\d:./])"
+    r"|" + _EN_PAY_1057 + r"(?P<a3>" + _EN_AMT_1057 + r")\s*(?:" + _MONTH_ANCHOR_EN_STRICT_1058 + r")"
+    r"|" + _EN_PAY_1057 + r"(?:" + _MONTH_ANCHOR_EN_STRICT_1058 + r")\s+(?P<a4>" + _EN_AMT_1057 + r")(?![\d:./]))")
+
+
+def _month_anchor_amount_1058(t: str) -> int | None:
+    """«אשלם 300 כל ראש חודש» ⇒ 30000 אגורות (הסכום החודשי שהלקוח/ה נקב/ה); None אם אין קצב חודשי מעוגן."""
+    m = _c(_MONTH_ANCHOR_PLAN_1058).search(t or "")
+    if not m:
+        return None
+    d = re.search(r"\d[\d,]*", next(g for g in m.group("a1", "a2", "a3", "a4") if g))
+    v = int(d.group(0).replace(",", "")) if d else 0
+    return v * 100 if 10 <= v <= 1_000_000 else None
+
+
+
 def _odd_cadence_1054(t: str) -> str | None:
     """הקצב החריג כפי שנכתב («כל 10 ימים») — לכרטיס בעל העסק; None אם אין."""
     m = _c(_ODD_CADENCE_PLAN_1054).search(t or "")
@@ -1996,6 +2041,12 @@ RX: dict[Intent, re.Pattern[str]] = {
         # יום», «אשלם 400 כל 10 ימים», «אשלם 100 כל יומיים», «אשלם 300 כל 3 שבועות», «אשלם 50 ליום», «I'll pay 50 a day /
         # every 10 days» ⇒ היו הבטחה חלקית חד-פעמית בלי תאריך («עד מתי?» + השהיה 3 ימים). זו בקשת פריסה חוזרת.
         _ODD_CADENCE_PLAN_1054,
+        # מנהל 1057 (מבקר 865 · ccccccccccccccccccccccc 🟠): «אשלם 100 כל יום ראשון» / «אשלם כל יום שני 100» / «I'll pay 100
+        # every Monday» ⇒ היו הבטחה חד-פעמית ליום הקרוב; זו בקשה לתשלום שבועי חוזר — כמו «אשלם 100 כל שבוע ביום ראשון».
+        _WEEKDAY_CADENCE_PLAN_1057,
+        # מנהל 1058 (מבקר 866 · ddddddddddddddddddddddd 🟠): «אשלם 300 כל ראש חודש» / «בסוף כל חודש» / «בכל 10 לחודש» /
+        # «at the start of every month» ⇒ היו הבטחה חלקית חד-פעמית בלי תאריך; זו בקשה לתשלום חודשי חוזר — כמו «300 כל חודש».
+        _MONTH_ANCHOR_PLAN_1058,
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -4266,7 +4317,8 @@ def extract_monthly_amount(t: str) -> int | None:
     # «אפשר ב-20 לחודש?» / «עד ה-15 בחודש» = יום בחודש, לא ₪20 לחודש (היה: «ביקש/ה 60 תשלומים»)
     m = next((x for x in _MONTHLY_RX.finditer(t)
               if not (int(re.sub(r"[,. ]", "", x.group(1))) <= 31 and _s(
-                  r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?|(?<![\w])ב?כל\s+חודש\s+)$", t[:x.start()]))),   # «כל חודש 15 לחודש» = יום
+                  r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?|(?<![\w])ב?כל\s+חודש\s+"
+                  r"|(?<![\w])ב?כל\s+(?:ה-?\s*)?)$", t[:x.start()]))),   # «כל חודש 15 לחודש» / «בכל 10 לחודש» (1058) = יום
              None)
     e = _MONTHLY_EN_RX.search(t)
     if e and (not m or e.start() < m.start()):
@@ -4278,7 +4330,7 @@ def extract_monthly_amount(t: str) -> int | None:
                 and not _s(r"₪|\$|ש\"ח|שח|שקל|nis|ils|shekel", m.group(0)):
             m = None
     if not m:
-        return None
+        return _month_anchor_amount_1058(t)   # מנהל 1058 (מבקר 866): «300 כל ראש חודש»
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
     cents = int(m.group(2) or 0)
     lo = _RANGE_LOW_RX.search(t[max(0, m.start() - 30):m.start()])
@@ -4569,6 +4621,59 @@ def _from_start(t: str, today: date) -> tuple[bool, date | None]:
 
 
 _EN_WD_1052 = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+# גבי מנוע (מבקר 863 · aaaaaaaaaaaaaaaaaaaaaaa 🟡): מועד-התחלה = היום — «החל מהיום», «מהיום», «החל מעכשיו», «החל מ-8.11»
+# (כשהתאריך הוא היום), «starting today / from today / starting now». רשימה סגורה; «מהיום» כאן רק כביטוי עצמאי.
+_START_TODAY_863_RX = re.compile(
+    r"(?i)(?:(?<![\w])(?:החל\s+)?מ(?:היומ|עכשיו)(?![\w])(?!\s+(?:ו?עד|ל|הבא|ה?ראשונ))"
+    r"|\b(?:starting|from|beginning)\s+(?:today|now)\b)")
+_START_DATE_863_RX = re.compile(r"(?<![\w])(?:החל\s+)?מ(?:ה)?[-־]?\s*(\d{1,2})[./](\d{1,2})(?:[./]\d{2,4})?(?![\d])")
+
+
+def _starts_today_863(t: str, today: date) -> bool:
+    t = normalize(t or "")
+    if _START_TODAY_863_RX.search(t):
+        return True
+    m = _START_DATE_863_RX.search(t)
+    return bool(m and (int(m.group(1)), int(m.group(2))) == (today.day, today.month))
+
+
+# מנהל 1060 (מבקר 869 · ggggggggggggggggggggggg 🟠): קצב חודשי מעוגן («בכל 20 לחודש», «כל ראש חודש», «בסוף כל חודש»,
+# «on the 10th of every month») — יום-העיגון הוא גם מועד התשלום הראשון. היה: הטיוטה התחילה בברירת המחדל (15.11) והיום
+# שהלקוח/ה נקב/ה נזרק. המועד = ההופעה הקרובה של היום הזה אחרי היום (ראש = 1, אמצע = 15, סוף = היום האחרון בחודש).
+_ANCHOR_DAY_869_RX = re.compile(
+    r"(?i)(?:(?P<hw>ראש|תחילת|סופ|אמצע)\s+(?:של\s+)?(?:כל\s+)?(?:ה)?חודש"
+    r"|כל\s+(?:ה-?\s*)?(?P<hd>\d{1,2})\s*(?:ל|ב)חודש"
+    r"|the\s+(?P<ew>start|beginning|end|middle|first|last)(?:\s+day)?\s+of"
+    r"|(?P<me>month[\s-]?end)"
+    r"|(?P<ed>\d{1,2})(?:st|nd|rd|th)?(?:\s+day)?\s+of)")
+_ANCHOR_WORD_DAY_869 = {"ראש": 1, "תחילת": 1, "אמצע": 15, "סופ": 0, "start": 1, "beginning": 1, "first": 1, "middle": 15,
+                        "end": 0, "last": 0}
+
+
+def _month_anchor_start_869(t: str, today: date) -> tuple[bool, date | None]:
+    """(ההודעה היא פריסה בקצב חודשי מעוגן, מועד התשלום הראשון או None כשהיום לא קיים — «בכל 32 לחודש»)."""
+    m = _c(_MONTH_ANCHOR_PLAN_1058).search(t or "")
+    a = _ANCHOR_DAY_869_RX.search(m.group(0)) if m else None
+    if not a:
+        return False, None
+    if a.group("hd") or a.group("ed"):
+        day = int(a.group("hd") or a.group("ed"))
+    elif a.group("me"):
+        day = 0
+    else:
+        day = _ANCHOR_WORD_DAY_869[(a.group("hw") or a.group("ew")).lower()]
+    if not 0 <= day <= 31:
+        return True, None
+    y, mo = today.year, today.month
+    for _ in range(3):
+        last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
+        if day <= last:
+            cand = date(y, mo, day or last)
+            if cand > today:
+                return True, cand
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return True, None
 
 
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
@@ -11209,7 +11314,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
-        return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
+        d = _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
+        return _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12928,6 +13034,52 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
     return d
 
 
+# מנהל 1060 (מבקר 868 · fffffffffffffffffffffff 🟠): הבטחה **מסויגת** בגוף ראשון — «אולי אשלם מחר», «ייתכן שאשלם מחר»,
+# «אשלם מחר אם אקבל משכורת», «אשלם מחר, אם יהיה לי», «maybe I'll pay tomorrow», «I'll pay Friday if I get paid» ⇒ נרשמה
+# «התחייב/ה לשלם עד 9.11» + «רשמנו שהתשלום צפוי…» + השהיה, והתזכורת שאחרי המועד הייתה «הבטחת ולא שילמת» — על התחייבות
+# שלא ניתנה. עכשיו כמו «אנסה לשלם מחר» ומנהל 985: לא הבטחה — כרטיס ⏳ לבעל העסק עם המועד שנאמר, בלי מענה אוטומטי,
+# התזכורות ממשיכות כרגיל. צר: מילת ספק צמודה לפועל התשלום בפתח ההודעה / בסופה, או תנאי שתלוי באמצעים של הלקוח/ה עצמו/ה
+# («אם אקבל / אם יהיה לי / אם אוכל»). תנאי שתלוי בעסק (976), הנחה (593), «כנראה», «בעזרת השם» ושאלות — לא נוגעים.
+HEDGED_PROMISE_TAG_1060 = "hedged_promise"
+_HP_VERB_1060 = (r"(?:[אנ](?:שלמ|עביר|סדיר|פקיד|שלח|סגור)(?![א-ת])"
+                 r"|(?:(?:i|we)(?:\s+will|['’]ll|\s+can|\s+could)|ill)\s+(?:pay|transfer|wire|send|settle|deposit)\b)")
+_HP_LEAD_1060_RX = re.compile(
+    r"(?i)^\W*(?:(?:אני|אנחנו|אנו)\s+)?(?:אולי|י?יתכנ\s+ש|יכול\s+להיות\s+ש|maybe|perhaps|possibly)\s*"
+    r"(?:(?:אני|אנחנו|אנו)\s+)?" + _HP_VERB_1060)
+_HP_TAIL_1060_RX = re.compile(r"(?i)[\s,]+(?:אולי|maybe|perhaps|possibly)[\s.!…]*$")
+_HP_OWN_COND_1060_RX = re.compile(
+    r"(?i)(?<![\w])(?<!גמ\s)(?<!אפילו\s)(?<!even\s)(?:רק\s+)?(?:אמ|בתנאי\s+ש)\s*(?:אני\s+)?(?:אקבל|נקבל|תי?כנס|יי?כנס|תגיע|יגיע|יהיה\s+לי|יהיו\s+לי|תהיה\s+לי"
+    r"|יי?שאר\s+לי|אוכל|נוכל|אצליח|נצליח|יסתדר|ישלמו\s+לי|אמצא|נמצא)(?![א-ת])"
+    r"|\b(?:only\s+)?if\s+(?:(?:i|we)\s+(?:get\s+paid|get\s+my|receive|have|can|manage)|my\s+(?:salary|paycheck|pay|wages)|there['’]?s\s+enough)\b")
+_HP_SKIP_TAGS_1060 = {"conditional_promise", "conditional_discount", "sensitive", "kin_answering", "third_person_promise"}
+
+
+def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.secondary or d.plan or "?" in (text or "") or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT or d.stop not in (Stop.NONE, Stop.PAUSE) \
+            or _HP_SKIP_TAGS_1060 & set(d.tags):
+        return d
+    nt = normalize(" ".join((text or "").split()))
+    if _HP_LEAD_1060_RX.search(nt) or _HP_TAIL_1060_RX.search(nt):
+        why = "ניסוח מסויג («אולי»)"
+    elif _HP_OWN_COND_1060_RX.search(nt) and _s(_HP_VERB_1060, nt) and not _SECOND_PART_827_RX.search(text or ""):
+        # חלוקה («300 מחר והשאר ביום שישי אם אקבל משכורת») — התנאי על החלק השני בלבד; נשאר אצל מנהל 1012
+        why = "מותנה באמצעים של הלקוח/ה («אם…»)"
+    else:
+        return d
+    who = summary_name(ctx.customer_name)
+    said = d.promise_date or d.requested_date
+    when = f" עד {said.day}.{said.month}" if said else ""
+    return replace(
+        d, intent=Intent.UNKNOWN, reply=None, auto_send=False, stop=Stop.NONE, pause_until=None,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), next_state=State.AWAITING_OWNER,
+        promise_date=None, requested_date=None, promised_agorot=None,
+        tags=tuple(dict.fromkeys(tuple(x for x in d.tags if x != "partial_promise") + (HEDGED_PROMISE_TAG_1060,))),
+        owner_summary=(f"⏳ {who} כתב/ה שאולי ישלם/תשלם{when} — {why}, לא הבטחה מוצקה. לא נרשמה הבטחה ולא נשלח מענה "
+                       f"אוטומטי; התזכורות ממשיכות כרגיל. ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לחזור ללקוח/ה ולקבוע מועד תשלום מוסכם",))
+
+
 # גבי מנוע (QA46-T2 · שארית 1012 א): חלוקה חשופה **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר ו-600 ביום
 # שישי» ⇒ UNKNOWN. כאן נקראת כמו «אשלם <אותו טקסט>» ומתקבלת רק אם מנהל 1012 זיהה בה הבטחה בשני מועדים (`rest_promised`);
 # הסיווג/ההשהיה/הכרטיס — של 1012. צר: נפתחת ב-«חצי» / סכום ואחריו מועד, חיבור יחיד לחלק השני, בלי «?».
@@ -13950,10 +14102,14 @@ def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | Non
 # «ברגע שהתשלום יאומת»; «they won't pay until you send a detailed invoice» ⇒ «חולק/ת על החוב». הסיווג וההשהיה נשארים,
 # הכרטיס הופך ל«צד שלישי כתב/ה ש… לא ישלם/תשלם…», והמענה לבקשת הקבלה — המענה הניטרלי של סירוב (בלי הבטחת מסמך).
 THIRD_PROMISE_TAG_1050 = "third_person_promise"
+# מנהל 1059 (🔴 QA53 A8): תואר בין הנושא לפועל — «היא פשוט תשלם ביום שלישי» / «she will just pay on Friday» ⇒ היו UNKNOWN
+# בלי השהיה. רשימה סגורה של תארי הדגשה (בלי תארי ספק — «אולי» / «maybe» / «probably» נשארים מחוץ למסגרת).
+_ADV_HE_1059 = r"(?:(?:פשוט|רק|כ[ןנ]|בטוח|בוודאות|בודאות)\s+)?"
+_ADV_EN_1059 = r"(?:\s+(?:just|simply|definitely|certainly))?"
 _THIRD_WILL_PAY_CORE_1050 = (
     r"(?:(?P<en>(?:she|he|they)(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
-    r"\s+pay)"
-    r"|(?P<he>(?:היא|הוא|ה[םמ]|ה[ןנ])\s+(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)))(?=\s)")
+    + _ADV_EN_1059 + r"\s+pay)"
+    r"|(?P<he>(?:היא|הוא|ה[םמ]|ה[ןנ])\s+" + _ADV_HE_1059 + r"(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)))(?=\s)")
 _THIRD_WILL_PAY_1050_RX = re.compile(
     r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
     + _THIRD_WILL_PAY_CORE_1050)
@@ -13973,6 +14129,9 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
     """§26: מועד מפי צד שלישי ⇒ השהיה עד הכרעת בעל העסק, בלי מענה ובלי הבטחה רשומה; המועד בכרטיס בלבד.
     מנהל 1055: `when=None` ⇒ «…ישלם/תשלם (בלי מועד)» — אותה השהיה, בלי שאלת «עד מתי?» לכותב/ת."""
     who = _third_name_1050(ctx.customer_name)
+    body = " ".join((text or "").split())
+    if _kin_subject_end_1059(body[_LEAD_1053_RX.match(body).end():], " ".join((ctx.customer_name or "").split())):   # מנהל 1056 / 1059: המשלם/ת הנטען/ת — קרוב/ה, לא החייב/ת
+        who = "קרוב/ה של " + (ctx.customer_name or "הלקוח/ה")
     if when is None:
         head, tail, act = "(בלי מועד)", "לא נרשמה הבטחה של החייב/ת ולא נשאל מועד.", "לברר מועד, לרשום אותו ידנית"
     else:
@@ -13995,24 +14154,93 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
 # הרשום/ה** (מלא או פרטי; §24) במקום כינוי. השער לא השתנה: אותה הודעה בגוף ראשון («אעביר…» / «I'll transfer…») חייבת
 # להיות לבדה הבטחה נקייה **עם מועד**. שם אחר («דנה תשלם מחר» אצל חייבת «רונית») ⇒ לא נוגעים.
 _THIRD_FUT_VERB_1053_RX = re.compile(
-    r"(?i)(?:\s+(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה))"
+    r"(?i)(?:\s+" + _ADV_HE_1059 + r"(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה)"
+    r"|(?P<hsend>תשלח|ישלח|ישלחו)|(?P<hset>תסדר|יסדר|יסדרו))"
     r"|(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
-    r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)))(?=\s)")
+    + _ADV_EN_1059 + r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)|(?P<eset>settle)|(?P<esend>send)))(?=\s)")
 _XFER_DOC_1053_RX = re.compile(
     r"(?i)(?<![א-ת])[הלבו]{0,2}(?:מסמ[כך]|טופס|טפסי|אישור|קבלה|חשבונית|פרטי|קוב[ץצ]|חוזה|הסכ[םמ]|תיק|מייל)"
     r"|\b(?:documents?|forms?|receipts?|invoices?|details|files?|paperwork|contracts?|emails?)\b")
-_XFER_VERB_1053_RX = re.compile(r"(?:אעביר|I'll transfer)(?=\s)")
+_XFER_VERB_1053_RX = re.compile(r"(?:אעביר|אשלח|אסדר|I'll transfer|I'll send)(?=\s)")   # מנהל 1059: + שליחה / סידור
 _LEAD_1053_RX = re.compile(r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?")
 _PRONOUN_1053_RX = re.compile(r"(?i)(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])(?![\w])")
+# מנהל 1056 (🔴 QA52 K1–K5, סט עיוור #52 · §26 + §24 + §21): §26 זוהה רק ב«היא / הוא + פועל». «הבעל שלה ישלם לכם מחר» /
+# «Ronit's going to pay you tomorrow» ⇒ היו UNKNOWN **בלי השהיה**; «her brother will pay on Friday» / «אמא שלה תעביר את
+# הכסף ביום שלישי» / «they will settle it next week» ⇒ «התחייב/ה» + «תודה רונית!» + קישור תשלום לכותב/ת. עכשיו אותו דין
+# (השהיה עד הכרעת בעל העסק, בלי מענה, כרטיס «צד שלישי כתב/ה») גם ל: (א) נושא שהוא **קרוב/ה של החייב/ת בכינוי שייכות של
+# גוף שלישי** — רשימה סגורה: «הבעל שלה / אמא שלו / ההורים שלהם», «בעלה / אשתו / אחיה», «her brother / his wife / their
+# parents»; (ב) «<שם החייב/ת>'s going to / gonna» (הגרש נבלע בשם); (ג) הפועל «settle». קרוב/ה בגוף **ראשון** («אחי ישלם»,
+# «my wife will pay») ⇒ לא נוגעים — הבטחה כמו קודם (§21 (ב)); השער לא השתנה (אותה הודעה בגוף ראשון לבדה הבטחה נקייה).
+_KIN_HE_1056 = (r"בעל|איש|אי?שה|אמא|אימא|אבא|א[םמ]|אב|אח|אחות|ב[ןנ]|בת|ב[ןנ]\s+זוג|בת\s+זוג|הורי[םמ]|דוד|דודה|סבא|סבתא|חמ|חמות|"
+                r"גיס|גיסה|חבר|חברה|שות[ףפ]|שותפה|בוס|מעסיק|מעסיקה|משפחה")
+_KIN_SUBJECT_1056_RX = re.compile(
+    r"(?i)(?:ה?(?:" + _KIN_HE_1056 + r")\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:בעלה|אשתו|אביה|אביו|אחיה|אחיו|אחותה|אחותו|אמו|הוריה|הוריו)"
+    r"|(?:her|his|their)\s+(?:husband|wife|spouse|partner|mother|father|mom|mum|mam|dad|brother|sister|son|daughter|"
+    r"parents|uncle|aunt|grandfather|grandmother|grandpa|grandma|boyfriend|girlfriend|fianc[ée]e?|friend|family|boss|employer)"
+    r")(?![\wא-ת])")
+# מנהל 1059 (🔴 QA53, סט עיוור #53 · §26 + §24): הנושא של 1056 היה קרוב/ה **בודד/ת** בכינוי שייכות. «הילדים שלה יסדרו
+# את זה ביום ראשון» ⇒ UNKNOWN בלי השהיה; «someone from her family will pay on her behalf tomorrow» / «הבת של רונית תעביר
+# מחר» / «her husband will send 300 tomorrow» ⇒ «התחייב/ה» + «תודה רונית!» + קישור תשלום לכותב/ת. עכשיו אותו דין גם ל:
+# (א) קרובים ב**רבים** («הילדים / האחים / החברים שלה», «her kids / relatives»); (ב) «מישהו מהמשפחה שלה» / «someone from
+# her family» / «a relative of hers»; (ג) קרוב/ה ב**סמיכות לשם החייב/ת** («הבת של רונית», «Ronit's husband» — כל צורת שם
+# לפי §24); (ד) הפעלים «ישלח / תשלח / send» ו«יסדר / תסדר / יסדרו»; (ה) תואר הדגשה לפני הפועל. השער לא השתנה: אותה הודעה
+# בגוף ראשון לבדה הבטחה נקייה. שם שאינו שם החייב/ת («הבת של דנה תעביר מחר» אצל «רונית») ⇒ לא נוגעים.
+_KIN_PL_HE_1059 = (r"ילדי[םמ]|בני[םמ]|בנות|אחי[םמ]|אחיות|קרובי[םמ]|קרובי\s+ה?משפחה|בני\s+ה?משפחה|חברי[םמ]|חברות|שותפי[םמ]|נכדי[םמ]|"
+                   r"ילד|ילדה|נכד|נכדה|חת[ןנ]|כלה|ב[ןנ]\s+דוד|בת\s+דוד|ב[ןנ]\s+דודה|בת\s+דודה")
+_KIN_EN_1059 = (r"husband|wife|spouse|partner|mother|father|mom|mum|mam|dad|brother|sister|son|daughter|parents|uncle|aunt|"
+                r"grandfather|grandmother|grandpa|grandma|boyfriend|girlfriend|fianc[ée]e?|friend|family|boss|employer|"
+                r"kids?|child(?:ren)?|sons|daughters|brothers|sisters|relatives?|cousins?|friends|in-?laws|nephew|niece|"
+                r"grand(?:son|daughter|kids|children)|company|office")
+_KIN_MORE_1059_RX = re.compile(
+    r"(?i)(?:ה?(?:" + _KIN_PL_HE_1059 + r")\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:מישהו|מישהי|אחד|אחת)\s+(?:מה?(?:משפחה|ילדי[םמ]|אחי[םמ]|חברי[םמ]|קרובי[םמ]|הורי[םמ]|בני[םמ]|בנות)|מבני\s+ה?משפחה)"
+    r"\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|קרובת?\s+משפחה\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:her|his|their)\s+(?:kids?|child(?:ren)?|sons|daughters|brothers|sisters|relatives?|cousins?|friends|in-?laws|nephew"
+    r"|niece|grand(?:son|daughter|kids|children)|company|office)"
+    r"|(?:someone|somebody|one|a\s+(?:member|relative|friend))\s+(?:from|in|of)\s+(?:her|his|their)\s+"
+    r"(?:family|kids|children|relatives|friends|parents|siblings|household)"
+    r"|(?:a|one)\s+(?:relative|friend|cousin|member)\s+of\s+(?:hers|his|theirs)"
+    r")(?![\wא-ת])")
+_KIN_OF_NAME_HE_1059_RX = re.compile(r"(?:ה?(?:" + _KIN_HE_1056 + r"|" + _KIN_PL_HE_1059 + r")|מישהו\s+מהמשפחה)\s+של\s+")
+_NAME_S_KIN_EN_1059_RX = re.compile(r"(?i)(?P<n>[A-Za-z][A-Za-z-]+)['’]s\s+(?:" + _KIN_EN_1059 + r")(?![\w])")
+
+
+def _kin_subject_end_1059(rest: str, name: str) -> int:
+    """סוף הנושא כשההודעה נפתחת בקרוב/ה של החייב/ת בגוף שלישי (1056 + ההרחבות של 1059); 0 אם לא."""
+    m = _KIN_SUBJECT_1056_RX.match(rest) or _KIN_MORE_1059_RX.match(rest)
+    if m is not None:
+        return m.end()
+    if not name:
+        return 0
+    mo = _KIN_OF_NAME_HE_1059_RX.match(rest)
+    if mo is not None:   # «הבת של רונית (לוי)» — עד שתי מילות שם, כל צורה לפי §24
+        cut = mo.end()
+        for _ in range(2):
+            if not _debtor_name_form_s24(rest[cut:], name):
+                break
+            cut += _TITLE_S24_RX.match(rest[cut:]).end()
+        return cut if cut > mo.end() else 0
+    me = _NAME_S_KIN_EN_1059_RX.match(rest)
+    if me is not None and _debtor_name_form_s24(me.group("n"), name):
+        return me.end()
+    return 0
+
+
+_NAME_GOING_1056_RX = re.compile(r"(?i)^(?P<n>[A-Za-z][A-Za-z-]+)['’]s(?=\s+(?:going\s+to|gonna)\s)")
 
 
 def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str] | None = None) -> str | None:
     """ההודעה נפתחת בכינוי גוף שלישי / בשם החייב/ת + פועל תשלום או העברה בעתיד ⇒ אותה הודעה בגוף ראשון; אחרת None."""
     verb_rx = verb_rx or _THIRD_FUT_VERB_1053_RX
     rest = body[_LEAD_1053_RX.match(body).end():]
-    mp = _PRONOUN_1053_RX.match(rest)
-    cut = mp.end() if mp else 0
     name = " ".join((ctx.customer_name or "").split())
+    mg = _NAME_GOING_1056_RX.match(rest)   # מנהל 1056 (QA52 K3): «Ronit's going to pay» ⇒ «Ronit is going to pay»
+    if mg is not None and name and _debtor_name_form_s24(mg.group("n"), name):
+        rest = mg.group("n") + " is" + rest[mg.end():]
+    mp = _PRONOUN_1053_RX.match(rest)
+    cut = mp.end() if mp else _kin_subject_end_1059(rest, name)   # מנהל 1056 (QA52 K1 / K2 / K4) + 1059 (QA53): קרוב/ה בגוף שלישי
     if not cut and name:
         for cand in (name, name.split(" ")[0]):
             if len(cand) >= 2 and rest.lower().startswith(cand.lower()) and not re.match(r"[\w]", rest[len(cand):len(cand) + 1]):
@@ -14031,7 +14259,9 @@ def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str]
     mv = verb_rx.match(rest[cut:])
     if mv is None:
         return None
-    verb = "אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "I'll pay" if mv.group("epay") else "I'll transfer"
+    verb = ("אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "אשלח" if mv.group("hsend")
+            else "אסדר" if mv.group("hset") else "I'll pay" if mv.group("epay")
+            else "I'll settle" if mv.group("eset") else "I'll send" if mv.group("esend") else "I'll transfer")
     return verb + rest[cut + mv.end():]
 
 
@@ -14068,6 +14298,11 @@ def _third_will_pay_nodate_1055(text: str, body: str, ctx: Context, llm: LLMClas
     return None
 
 
+# מנהל 1059: התגים שמותרים בהבטחה-עם-מועד בגוף שלישי — + «אשלח 300 מחר» (will_send_amount, QA53 A2) + מועד מעל תקרת
+# האישור העצמי (promise_over_limit, QA53 A5 «הם ישלמו לכם בסוף החודש»).
+_DATED_TAGS_1059 = {"en_free_text", "partial_promise", "will_send_amount", "promise_over_limit"}
+
+
 def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.secondary or CRISIS_TAG in d.tags or "sensitive" in d.tags or d.stop is Stop.PERMANENT \
@@ -14086,16 +14321,22 @@ def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | Non
         if own is not None and d.intent is Intent.UNKNOWN and _XFER_VERB_1053_RX.match(own) \
                 and _XFER_DOC_1053_RX.search(own):
             own = None   # «היא תעביר לכם את המסמך מחר» — העברת מסמך, לא תשלום ⇒ נשאר «לא זיהיתי» (בלי כרטיס «ישלם/תשלם»)
+    if own is None and d.intent is Intent.UNKNOWN and d.stop is Stop.NONE and not set(d.tags) - {"en_free_text"} \
+            and _third_person_subject_1031(body, ctx) \
+            and (mc := _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body)) is not None:
+        # מנהל 1059 (QA53 A8): «רונית לא סירבה, היא פשוט תשלם ביום שלישי» — נפתח בגוף שלישי, והפסוקית המאוחרת היא המועד
+        own = ("אשלם" if mc.group("he") else "I'll pay") + body[mc.end():]
     if own is not None and ((d.intent is Intent.UNKNOWN and d.stop is Stop.NONE)
                             or (d.intent is Intent.PROMISE and d.promise_date is not None)) \
-            and not set(d.tags) - {"en_free_text", "partial_promise"}:
+            and not set(d.tags) - _DATED_TAGS_1059:
         p = respond(own, ctx, llm=llm, drafter=drafter)
         if p.intent is Intent.PROMISE and p.promise_date is not None and not p.secondary and p.stop is Stop.PAUSE \
-                and not set(p.tags) - {"en_free_text", "partial_promise"}:
-            return _third_promise_card_1050(text, ctx, d, p.promise_date)
+                and not set(p.tags) - _DATED_TAGS_1059:
+            # מנהל 1059 (QA53 A5): מעל תקרת האישור ⇒ המועד שנמסר (requested_date), לא המועד המקוצר
+            return _third_promise_card_1050(text, ctx, d, p.requested_date or p.promise_date)
     if m is None and d.intent is Intent.PROMISE and d.promise_date is not None and d.stop is Stop.PAUSE \
-            and not set(d.tags) - {"en_free_text", "partial_promise"} and _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body):
-        return _third_promise_card_1050(text, ctx, d, d.promise_date)
+            and not set(d.tags) - _DATED_TAGS_1059 and _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body):
+        return _third_promise_card_1050(text, ctx, d, d.requested_date or d.promise_date)
     if (nd := _third_will_pay_nodate_1055(text, body, ctx, llm, drafter, d)) is not None:
         return nd
     # ── §25.3: דיוק הכרטיס בסירוב מותנה בגוף שלישי
@@ -15048,7 +15289,8 @@ def _missent_query_gate_983(text: str, ctx: Context, d: Decision) -> Decision:
 # מבקר 796: הלקוח/ה ביקש/ה קצב שבועי / דו-שבועי, והטיוטה האוטומטית מציעה פריסה חודשית ⇒ הערה בכרטיס, שבעל העסק ידע.
 _WEEKLY_PACE_796_RX = _ci(r"(?<![\w])(?:(?:ב)?כל\s+שבוע(?:יימ)?|שבועי|שבועית|דו[\s-]?שבועי\w*|פעמיימ\s+בחודש|\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?"
                           r"\s+(?:בשבוע|לשבוע))(?![\w])|\b(?:a|per|each|every)\s+week\b|\bevery\s+(?:two|2|other)\s+weeks?\b"
-                          r"|\b(?:bi-?weekly|weekly|fortnightly)\b", re.I)
+                          r"|\b(?:bi-?weekly|weekly|fortnightly)\b"
+                          r"|(?<![\w])" + _WEEKDAY_CADENCE_HE_1057 + r"|\b(?:" + _WEEKDAY_CADENCE_EN_1057 + r")", re.I)
 WEEKLY_PACE_NOTE_796 = "(ביקש/ה לשלם בקצב שבועי / דו-שבועי — הטיוטה מציעה פריסה חודשית; אפשר להתאים לפני שליחה.)"
 
 
@@ -16689,6 +16931,20 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                     ok = from_dd is not None and ctx.today < from_dd and (from_dd - ctx.today).days <= p.max_defer_days
                     start, start_card = (from_dd, False) if ok else (None, True)
                     asked_dd = None if ok else from_dd
+                else:
+                    # מנהל 1060 (מבקר 869): «בכל 20 לחודש» / «כל ראש חודש» — יום-העיגון הוא מועד התשלום הראשון
+                    anc_hit, anc_dd = _month_anchor_start_869(t, ctx.today)
+                    if anc_hit:
+                        # ההופעה הקרובה של יום-העיגון רחוקה לכל היותר חודש; הטיוטה ממילא באישור בעל העסק ⇒ נכנסת
+                        # לטיוטה גם מעבר ל-max_defer_days (אחרת 1058 היה מאבד את הטיוטה). יום שלא קיים בחודש הקרוב
+                        # («בכל 31 לחודש» בנובמבר) ⇒ כרטיס 🗓.
+                        ok = anc_dd is not None and (anc_dd - ctx.today).days <= 31
+                        start, start_card = (anc_dd, False) if ok else (None, True)
+                        asked_dd = None if ok else anc_dd
+        if start is None and not chg_card and _starts_today_863(t, ctx.today):
+            # גבי מנוע (מבקר 863 · QA52 P1/P2): «החל מהיום / מעכשיו / מ-8.11», «starting today» — היום בתוך הדחייה
+            # המותרת; היה 🗓 «לא מזוהה» או ברירת המחדל 15.11.
+            start, start_card, asked_dd = ctx.today, False, None
         card_why = f"עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה)"
         if start_card and asked_dd is not None and asked_dd > ctx.today:
             # מנהל 1053 (QA51 P2): המועד שהלקוח/ה נקב/ה פוענח אבל רחוק מדי ⇒ בעל העסק רואה אותו בכרטיס
@@ -17553,10 +17809,12 @@ _PROMISED_CUR_942 = (
 _PROMISED_AMT_1011_RX = _c(
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
     # מנהל 1054 (QA51 T1 · שארית 860): גם «(החל) מהיום / מעכשיו» ו«החל ממחר» לפני הסכום — «אשלם החל מהיום 200»
-    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל)(?![\w]))"
+    # גבי מנוע (מבקר 867): גם צירוף-יום רב-מילי — «במוצאי שבת», «בסוף השבוע», «אחרי שבת / החג», «מחר בערב»
+    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי)(?![\w]))"
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?P<when>(?:החל\s+)?(?:מ?מחר|מ?מחרתיימ|מהיומ|מעכשיו)|היומ|הערב|השבוע|בשבוע\s+הבא"
-    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש|בסופ\s+ה?שבוע(?:\s+הבא)?"
+    r"|אחרי\s+(?:ה?שבת|ה?חג(?:ימ)?))(?:\s+ב(?:ערב|בוקר|צהריימ|לילה))?\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ)(?![\w]))")

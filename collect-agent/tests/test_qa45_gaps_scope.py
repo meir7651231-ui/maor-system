@@ -34,8 +34,7 @@ def test_firm_payment_is_claim(t):
 
 @pytest.mark.parametrize("t", [
     "היא לא אמרה שהיא לא תשלם, היא תעביר מחר",
-    pytest.param("הוא לא סירב, הוא ישלם ביום שלישי", marks=pytest.mark.xfail(
-        strict=True, reason="QA45 (2): «לא סירב» בלי «לשלם» + הבטחה בגוף שלישי ⇒ UNKNOWN (פתוח)")),
+    "הוא לא סירב, הוא ישלם ביום שלישי",   # QA45 (2) — נסגר במנהל 1059 (פסוקית מאוחרת בגוף שלישי); ה-xfail הוסר
 ])
 def test_he_third_person_negated_refusal_promise(t):
     # מנהל 1050 (⚖️ משפט 27.12 §26): כל ההודעה בגוף שלישי ⇒ השהיה + כרטיס עם המועד, לא הבטחה של החייב/ת
