@@ -13910,6 +13910,52 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date, e
                        "אם זה החייב/ת: לרשום את המועד ידנית ולחדש את התזכורות"))
 
 
+# מנהל 1053 (🔴 QA51 K1–K3, סט עיוור #51 · §26 + §24): «היא תעביר לכם ביום רביעי» / «רונית תשלם בסוף השבוע» היו UNKNOWN
+# **בלי השהיה**; «she will transfer it on Thursday» / «Ronit will pay Friday» נרשמו «התחייב/ה» + «תודה רונית!» + קישור
+# תשלום. 1050 הכיר רק כינוי גוף + «תשלם / pay». עכשיו אותו דין (השהיה עד הכרעת בעל העסק, בלי מענה, כרטיס «צד שלישי
+# כתב/ה») גם ל: (א) פועל העברה בעתיד — «תעביר / יעביר / יעבירו», «will transfer / wire»; (ב) נושא שהוא **שם החייב/ת
+# הרשום/ה** (מלא או פרטי; §24) במקום כינוי. השער לא השתנה: אותה הודעה בגוף ראשון («אעביר…» / «I'll transfer…») חייבת
+# להיות לבדה הבטחה נקייה **עם מועד**. שם אחר («דנה תשלם מחר» אצל חייבת «רונית») ⇒ לא נוגעים.
+_THIRD_FUT_VERB_1053_RX = re.compile(
+    r"(?i)(?:\s+(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה))"
+    r"|(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
+    r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)))(?=\s)")
+_XFER_DOC_1053_RX = re.compile(
+    r"(?i)(?<![א-ת])[הלבו]{0,2}(?:מסמ[כך]|טופס|טפסי|אישור|קבלה|חשבונית|פרטי|קוב[ץצ]|חוזה|הסכ[םמ]|תיק|מייל)"
+    r"|\b(?:documents?|forms?|receipts?|invoices?|details|files?|paperwork|contracts?|emails?)\b")
+_XFER_VERB_1053_RX = re.compile(r"(?:אעביר|I'll transfer)(?=\s)")
+_LEAD_1053_RX = re.compile(r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?")
+_PRONOUN_1053_RX = re.compile(r"(?i)(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])(?![\w])")
+
+
+def _third_will_pay_canon_1053(body: str, ctx: Context) -> str | None:
+    """ההודעה נפתחת בכינוי גוף שלישי / בשם החייב/ת + פועל תשלום או העברה בעתיד ⇒ אותה הודעה בגוף ראשון; אחרת None."""
+    rest = body[_LEAD_1053_RX.match(body).end():]
+    mp = _PRONOUN_1053_RX.match(rest)
+    cut = mp.end() if mp else 0
+    name = " ".join((ctx.customer_name or "").split())
+    if not cut and name:
+        for cand in (name, name.split(" ")[0]):
+            if len(cand) >= 2 and rest.lower().startswith(cand.lower()) and not re.match(r"[\w]", rest[len(cand):len(cand) + 1]):
+                cut = len(cand)
+                break
+    if not cut and name:
+        # §24: כל צורה של שם החייב/ת (תעתיק / שם חיבה / שם משפחה עם תואר) — עד שתי מילים («Ronit Levi will pay…»)
+        for _ in range(2):
+            if not _debtor_name_form_s24(rest[cut:], name):
+                break
+            cut += _TITLE_S24_RX.match(rest[cut:]).end()
+            if _THIRD_FUT_VERB_1053_RX.match(rest[cut:]):
+                break
+    if not cut:
+        return None
+    mv = _THIRD_FUT_VERB_1053_RX.match(rest[cut:])
+    if mv is None:
+        return None
+    verb = "אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "I'll pay" if mv.group("epay") else "I'll transfer"
+    return verb + rest[cut + mv.end():]
+
+
 def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.secondary or CRISIS_TAG in d.tags or "sensitive" in d.tags or d.stop is Stop.PERMANENT \
@@ -13920,10 +13966,17 @@ def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | Non
         return d
     # ── §26: מועד מפי צד שלישי
     m = _THIRD_WILL_PAY_1050_RX.match(body)
-    if m is not None and ((d.intent is Intent.UNKNOWN and d.stop is Stop.NONE)
-                          or (d.intent is Intent.PROMISE and d.promise_date is not None)) \
-            and not set(d.tags) - {"en_free_text", "partial_promise"}:
+    own = None
+    if m is not None:
         own = ("אשלם" if m.group("he") else "I'll pay") + body[m.end():]
+    elif _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body) is None:
+        own = _third_will_pay_canon_1053(body, ctx)   # מנהל 1053 (QA51 K1–K3): פועל העברה / שם החייב/ת כנושא
+        if own is not None and d.intent is Intent.UNKNOWN and _XFER_VERB_1053_RX.match(own) \
+                and _XFER_DOC_1053_RX.search(own):
+            own = None   # «היא תעביר לכם את המסמך מחר» — העברת מסמך, לא תשלום ⇒ נשאר «לא זיהיתי» (בלי כרטיס «ישלם/תשלם»)
+    if own is not None and ((d.intent is Intent.UNKNOWN and d.stop is Stop.NONE)
+                            or (d.intent is Intent.PROMISE and d.promise_date is not None)) \
+            and not set(d.tags) - {"en_free_text", "partial_promise"}:
         p = respond(own, ctx, llm=llm, drafter=drafter)
         if p.intent is Intent.PROMISE and p.promise_date is not None and not p.secondary and p.stop is Stop.PAUSE \
                 and not set(p.tags) - {"en_free_text", "partial_promise"}:
@@ -16478,6 +16531,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             requested = -(-ctx.total_agorot // monthly)  # עיגול למעלה
         start = None
         start_card = False
+        asked_dd = None
         if chg is not None and chg[1] == "date" and not chg_card:
             dd = change_date(t, ctx.today)
             # גבול: המועד הרגיל של התשלום הראשון + הדחייה המותרת (מדיניות בעל העסק). מעבר ⇒ בעל העסק מחליט
@@ -16496,6 +16550,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 # מבקר 548 (XXXXXXXXXXX): הלקוחה ביקשה מועד התחלה שאי אפשר לכבד לבד (מעבר לגבול / לא מזוהה) ⇒
                 # לא טיוטה עם ברירת מחדל בשקט — כרטיס לבעל העסק עם הבקשה.
                 start_card = True
+                asked_dd = dd
             if not _s(_START_HINT, t):
                 # מנהל 1052 (מבקר 861 + 862): «מה-20» / «מהחודש הבא» בלי «החל» — המועד מהביטוי עצמו גובר על הקריאה
                 # הכללית (שנתנה ברירת מחדל 15.11 או חודש אחד קדימה אחרי «כל חודש»).
@@ -16503,7 +16558,11 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 if from_hit:
                     ok = from_dd is not None and ctx.today < from_dd and (from_dd - ctx.today).days <= p.max_defer_days
                     start, start_card = (from_dd, False) if ok else (None, True)
+                    asked_dd = None if ok else from_dd
         card_why = f"עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה)"
+        if start_card and asked_dd is not None and asked_dd > ctx.today:
+            # מנהל 1053 (QA51 P2): המועד שהלקוח/ה נקב/ה פוענח אבל רחוק מדי ⇒ בעל העסק רואה אותו בכרטיס
+            card_why += f" — המועד שהתבקש: {asked_dd.day}.{asked_dd.month}"
         if not monthly and _s(_BIMONTHLY_RX, t):
             # מבקר 547 (WWWWWWWWWWW): «300 לחודשיים» / «כל חודשיים» ⇒ לא מנחשים לוח חודשי (היה: ברירת מחדל 400/חודש)
             start_card = True
