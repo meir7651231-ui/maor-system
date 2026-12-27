@@ -27,7 +27,7 @@ def test_allowlist_exact():
         "conditional_promise", "stated_remainder",
         "promise_over_balance", "promise_foreign_currency",
         "payment_doubt", "promise_double_payment",
-        "paid_hedged",
+        "paid_hedged", "partial_promise_unquantified",
         "postdated_check", "check_voided", "standing_order_cancelled"}
 
 
