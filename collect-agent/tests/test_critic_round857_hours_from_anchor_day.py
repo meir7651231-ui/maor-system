@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="UUUUUUUUUUUUUUUUUUUUUUU: «48 שעות ממחר» בלי תאריך")
+# מנהל 1046: נסגר — N שעות (24 ומעלה) + עוגן-יום ⇒ עוגן + N // 24 ימים
 @pytest.mark.parametrize(("text", "want"), CASES)
 def test_hours_from_anchor(text, want):
     d = _d(text)

@@ -7560,6 +7560,29 @@ def _bet_offset_1023(t: str, today: date) -> str:
     return cand if got is not None and got[0] is not None else t
 
 
+# מנהל 1046 (מבקר 857 · UUUUUUUUUUUUUUUUUUUUUUU 🟡): «אשלם 48 שעות ממחר» / «72 שעות ממחרתיים» ⇒ בלי תאריך («עד מתי?»);
+# «48 שעות מיום שישי» ⇒ יום שישי עצמו (ההיסט נשמט); «48 hours from tomorrow» ⇒ מחר. מנגד «3 ימים ממחר» / «2 days from
+# tomorrow» כבר נותנים עוגן + N (811). כאן: N שעות (24 ומעלה) + עוגן-יום מרשימה סגורה ⇒ נכתב מחדש כ«N // 24 ימים
+# מ<עוגן>» לפני כללי 811 — אותו עיגול כלפי מטה של 1040 / 1042. «מהיום / מעכשיו» נשארים של 1042; פחות מ-24 שעות
+# ועוגן שאינו ברשימה («48 שעות מהמשכורת») — לא נוגעים.
+_HE_HOURS_FROM_ANCHOR_857_RX = _c(
+    r"(?<![\w.,])(\d{2,3})\s+שעות\s+(?=(?:מ|אחרי\s+)(?:מחר|מחרתיימ|יומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת)|ה-?\d{1,2})(?![\w]))")
+_EN_HOURS_FROM_ANCHOR_857_RX = re.compile(
+    r"(?<![\w.,])(\d{2,3})\s*(?:hours|hrs)\s+(?=(?:from|after)\s+(?:tomorrow|tmrw|tmr|2morrow"
+    r"|(?:(?:this|next)\s+)?(?:coming\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|the\s+\d{1,2}(?:st|nd|rd|th))\b)",
+    re.I)
+
+
+def _hours_from_anchor_857(t: str) -> str:
+    def he(m: re.Match[str]) -> str:
+        n = int(m.group(1)) // 24
+        return m.group(0) if n < 1 else f"{n} ימימ "
+    def en(m: re.Match[str]) -> str:
+        n = int(m.group(1)) // 24
+        return m.group(0) if n < 1 else f"{n} days "
+    return _EN_HOURS_FROM_ANCHOR_857_RX.sub(en, _HE_HOURS_FROM_ANCHOR_857_RX.sub(he, t))
+
+
 def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # qa21 (q21-30 🔴): «I'm out of office today but I'll pay on November 18» / «אני לא במשרד היום אבל אשלם ב-18»
     # ⇒ ההבטחה נקבעה ל**היום** (ההשהיה נגמרת היום ⇒ תזכורת לפני המועד שהובטח). «היום» של היעדרות = למה לא עכשיו,
@@ -7575,6 +7598,7 @@ def _extract_date_core(t: str, today: date) -> tuple[date | None, bool]:
     # מהיום ⇒ היה 15.11 / 10.11 מומצא. מסירים את המשך ⇒ «אשלם אחרי החג» ⇒ vague_date (כמו «אשלם בשבוע אחרי החג», 1021).
     t = _WITHIN_AFTER_EVENT_1021_RX.sub(r"\1", t)
     t = _BET_DURATION_1019_RX.sub(r"\1תוכ \2", t)   # מנהל 1019 (מבקר 833)
+    t = _hours_from_anchor_857(t)   # מנהל 1046 (מבקר 857) — לפני 811
     he_off = _extract_offset_he_811(t, today)   # מנהל 811 (SSSSSSSSSSS): היסט מעוגן בעברית — לפני כללי העוגן עצמם
     if he_off is not None:
         return he_off
@@ -17028,7 +17052,7 @@ _PROMISED_AMT_856_RX = _c(
     r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?:בעוד|בתוכ|תוכ)\s+(?:כ-?\s*)?(?:\d{1,3}\s*" + _DUR_UNIT_HE_856 + r"|" + _DUR_WORD_HE_856 + r")"
     r"(?:\s+(?:מהיומ|מעכשיו))?"
-    r"|(?:\d{1,3}\s*" + _DUR_UNIT_HE_856 + r"|" + _DUR_WORD_HE_856 + r")\s+(?:מהיומ|מעכשיו))(?![\w])"
+    r"|(?:\d{1,3}\s*" + _DUR_UNIT_HE_856 + r"|" + _DUR_WORD_HE_856 + r")\s+(?:מהיומ|מעכשיו|ממחר|ממחרתיימ))(?![\w])"
     r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+|it\s+)?"
     r"(?:(?:in|within)\s+(?:the\s+next\s+|about\s+|around\s+)?(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|ten)\s+"
     + _DUR_UNIT_EN_856 + r"(?:\s+from\s+(?:now|today))?"
