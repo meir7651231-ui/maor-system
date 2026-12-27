@@ -1,4 +1,4 @@
-"""גבי מנוע 27.12 · מבקר 863 (פריסה שמתחילה היום) · 866 (קצב חודשי מעוגן ⇒ פריסה) · 867 (סכום אחרי צירוף-יום)."""
+"""גבי מנוע 27.12 · מבקר 863 (פריסה שמתחילה היום) · 866 (חד-פעמי בלבד; נסגר במנהל 1058) · 867 (סכום אחרי צירוף-יום)."""
 import pytest
 
 from app.conversation import Intent, respond
@@ -20,20 +20,9 @@ def test_863_tomorrow_unchanged():
     assert "החל מ-9.11" in _d("אשלם 300 כל חודש החל ממחר").owner_summary
 
 
-@pytest.mark.parametrize(("text", "asked"), [("אשלם 300 כל ראש חודש", "1.12"), ("אשלם 300 כל תחילת חודש", "1.12"),
-                                             ("I'll pay 300 at the start of every month", "1.12")])
-def test_866_far_anchor_is_plan_card_with_date(text, asked):
-    d = _d(text)
-    assert d.intent is Intent.PLAN_REQUEST and f"המועד שהתבקש: {asked}" in d.owner_summary
-
-
-def test_866_near_anchor_is_plan_draft():
-    s = _d("אשלם 300 בכל 10 לחודש").owner_summary
-    assert "טיוטת הצעה" in s and "החל מ-10.11" in s
-
-
 @pytest.mark.parametrize("text", ["אשלם 300 בראש חודש", "אשלם 300 בסוף החודש"])
 def test_866_one_off_anchor_stays_promise(text):
+    # 866 עצמו נסגר ע״י מנהל 1058; כאן רק נעילת החד-פעמי
     assert _d(text).intent is Intent.PROMISE
 
 
