@@ -27,7 +27,8 @@ def test_allowlist_exact():
         "conditional_promise", "stated_remainder",
         "promise_over_balance", "promise_foreign_currency",
         "payment_doubt", "promise_double_payment",
-        "paid_hedged", "partial_promise_unquantified"}
+        "paid_hedged", "partial_promise_unquantified",
+        "postdated_check", "check_voided", "standing_order_cancelled"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):
