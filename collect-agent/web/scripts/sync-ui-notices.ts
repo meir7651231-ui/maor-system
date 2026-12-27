@@ -7,7 +7,7 @@ import { ACT_CARDS, CUT_NOT_SENT_TITLE, INBOUND_ORPHANS, KIND, SOFT_NO_CONTACT_K
 import { OWNER_ONLY_NOTICES } from '../src/lib/roles.ts';
 import { BADGES, PAID_HEDGED_LABEL, PAYMENT_DOUBT_LABEL, STATED_REMAINDER_LABEL } from '../src/lib/cardTags.ts';
 import { SENDER_GOLIVE_BLOCK, SENDER_STATE_TEXT } from '../src/lib/settings.ts';
-import { NEED_FULL_HINT } from '../src/lib/paidClaim.ts';
+import { NEED_FULL_HINT, closedFullToast, confirmFullLabel, UNDO_PAID_LABEL, undonePaidToast } from '../src/lib/paidClaim.ts';
 import { INVALID_INPUT, VALIDATION_FIELD_HE } from '../src/lib/failure.ts';
 import { LAPSED_TPL, LAPSED_AMT } from '../src/lib/promiseLapsed.ts';
 import { FOOTER_HINT } from '../src/lib/footerHint.ts';
@@ -22,7 +22,10 @@ export function noticesData() {
     decide: [...UI_DECIDE_IN_APP], softNoContact: { ...SOFT_NO_CONTACT_KIND, staffHint: SOFT_NO_CONTACT_STAFF_HINT }, ownerOnly: [...OWNER_ONLY_NOTICES], unverified: UNVERIFIED_EMAIL_LINE, cutNotSent: CUT_NOT_SENT_TITLE,
     badges: BADGES.map(({ tag, label, title, tone }) => ({ tag, label, title, tone })),
     remLabel: STATED_REMAINDER_LABEL,
-    hedgedLabel: PAID_HEDGED_LABEL,   // גבי עיצוב 27.12: כותרת טענה רכה «אני חושבת ששילמתי»
+    hedgedLabel: PAID_HEDGED_LABEL,
+    // גבי עיצוב 27.12 (905 ג): אותו נוסח כמו /app — אישור עם הסכום, הודעת סגירה, «ביטול» (ממלאים {num} / {amt})
+    paidConfirm: confirmFullLabel('{num}', '{amt}'), paidConfirmBare: confirmFullLabel('{num}'),
+    paidClosed: closedFullToast('{num}', '{amt}'), paidUndone: undonePaidToast('{num}'), undoLabel: UNDO_PAID_LABEL,   // גבי עיצוב 27.12: כותרת טענה רכה «אני חושבת ששילמתי»
     doubtLabel: PAYMENT_DOUBT_LABEL,   // גבי עיצוב 26.12 (§15): כותרת כרטיס ספק-בתשלום — אותו נוסח כמו /app
     sender: SENDER_STATE_TEXT,
     senderGolive: SENDER_GOLIVE_BLOCK,   // גבי עיצוב 26.12 (R5/H3): «העלייה לאוויר חסומה עד האימות» — אותו נוסח כמו /app
