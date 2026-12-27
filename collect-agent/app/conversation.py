@@ -17842,10 +17842,10 @@ _PROMISED_AMT_1011_RX = _c(
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
     # מנהל 1054 (QA51 T1 · שארית 860): גם «(החל) מהיום / מעכשיו» ו«החל ממחר» לפני הסכום — «אשלם החל מהיום 200»
     # גבי מנוע (מבקר 867): גם צירוף-יום רב-מילי — «במוצאי שבת», «בסוף השבוע», «אחרי שבת / החג», «מחר בערב»
-    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי)(?![\w]))"
+    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי|בתחילת|באמצע)(?![\w]))"
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?P<when>(?:החל\s+)?(?:מ?מחר|מ?מחרתיימ|מהיומ|מעכשיו)|היומ|הערב|השבוע|בשבוע\s+הבא"
-    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש|בסופ\s+ה?שבוע(?:\s+הבא)?"
+    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש|ב(?:סופ|תחילת|אמצע)\s+ה?שבוע(?:\s+הבא)?"
     r"|אחרי\s+(?:ה?שבת|ה?חג(?:ימ)?))(?:\s+ב(?:ערב|בוקר|צהריימ|לילה))?\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
@@ -17911,6 +17911,17 @@ _PROMISED_AMT_856_RX = _c(
     r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
 
 
+# גבי מנוע (QA54 D2): סכום אחרי מועד באנגלית — «I'll pay tomorrow evening 400», «I'll pay Friday 400», «pay you next
+# week 500 shekels». פועל + (נמען) + מועד מרשימה סגורה + (חלק-יום) + סכום; מתחת ל-3 ספרות רק עם מטבע מפורש.
+_PROMISED_AMT_EN_WHEN_QA54_RX = _c(
+    r"\b(?:pay|send|transfer|wire)\s+(?:you\s+|it\s+)?(?:(?:on|by|this|next)\s+)?"
+    r"(?:tomorrow|tonight|today|(?:mon|tues|wednes|thurs|fri|sun)day|week(?:end)?"
+    r"|(?:at\s+)?the\s+(?:start|beginning|end)\s+of\s+(?:next|this|the)\s+week)"
+    r"(?:\s+(?:morning|afternoon|evening|night))?\s*,?\s+(?:only\s+|just\s+)?(?:₪\s?|nis\s*|ils\s*)?"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|nis|ils|shekels?|sheqels?)\b)?(?![\d/:%]|\.\d)"
+    r"(?!\s*(?:a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|installments?|am|pm|o'?clock)\b)")
+
+
 def _promised_amount_760(t: str, currency: str = "ILS", raw: str | None = None) -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
     if not m:
@@ -17919,6 +17930,11 @@ def _promised_amount_760(t: str, currency: str = "ILS", raw: str | None = None) 
             m = None
     if not m:
         m = _PROMISED_AMT_1038_RX.search(t or "")
+    if not m:
+        # גבי מנוע (QA54 D2 · מבקר 867 באנגלית): «I'll pay tomorrow evening 400» / «pay Friday 400»
+        m = _PROMISED_AMT_EN_WHEN_QA54_RX.search(t or "")
+        if m and not m.group("cur") and len(m.group("n").replace(",", "")) < 3:
+            m = None   # «tomorrow evening 8» — שעה; בלי מטבע מפורש לא נוגעים
     if not m and raw:
         # מנהל 1045 (מבקר 856): סכום אחרי משך — על הטקסט שלפני מיסוך המשכים
         m = _PROMISED_AMT_856_RX.search(raw)
