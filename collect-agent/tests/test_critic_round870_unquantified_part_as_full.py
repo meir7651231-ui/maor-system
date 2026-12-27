@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="hhhhhhhhhhhhhhhhhhhhhhh: «אשלם חלק מחר» ⇒ התחייבות מלאה")
 @pytest.mark.parametrize("text", CASES)
 def test_unquantified_part_flagged(text):
     d = _d(text)
