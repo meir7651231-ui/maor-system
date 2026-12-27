@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="VVVVVVVVVVVVVVVVVVVVVVV: «אשלם ממחר» בלי תאריך")
+# נסגר במנהל 1048 — היו xfail
 @pytest.mark.parametrize("text", CASES)
 def test_mimachar_is_tomorrow(text):
     d = _d(text)

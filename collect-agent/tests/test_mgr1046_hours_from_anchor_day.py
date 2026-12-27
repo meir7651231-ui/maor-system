@@ -34,9 +34,15 @@ def test_same_as_days_and_unchanged(text, day):
     assert str(_d(text).promise_date) == day
 
 
-@pytest.mark.parametrize("text", ["אשלם 8 שעות ממחר", "אשלם 48 שעות מהמשכורת"])
+@pytest.mark.parametrize("text", ["אשלם 48 שעות מהמשכורת"])
 def test_not_touched(text):
-    assert _d(text).promise_date is None      # פחות מיממה מעוגן / עוגן שאינו יום — שארית
+    assert _d(text).promise_date is None      # עוגן שאינו יום — שארית
+
+
+def test_under_24_hours_from_tomorrow_is_tomorrow():
+    # מנהל 1048 (מבקר 858): «ממחר» הוא עוגן ⇒ פחות מיממה ממחר = מחר (שארית 1046 א נסגרה לעוגן «מחר»)
+    d = _d("אשלם 8 שעות ממחר")
+    assert str(d.promise_date) == "2026-11-09" and "partial_promise" not in d.tags
 
 
 def test_amount_after_hours_from_tomorrow_is_partial():
