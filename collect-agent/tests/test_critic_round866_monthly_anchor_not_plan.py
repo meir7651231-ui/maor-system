@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ddddddddddddddddddddddd: «300 כל ראש חודש» ⇒ PROMISE חלקי")
 @pytest.mark.parametrize("text", CASES)
 def test_monthly_anchor_is_plan(text):
     d = _d(text)

@@ -654,6 +654,33 @@ _WEEKDAY_CADENCE_PLAN_1057 = (
     r"|" + _EN_PAY_1057 + _EN_AMT_1057 + r"\s*(?:" + _WEEKDAY_CADENCE_EN_1057 + r")"
     r"|" + _EN_PAY_1057 + r"(?:" + _WEEKDAY_CADENCE_EN_1057 + r")\s+" + _EN_AMT_1057 + r"(?![\d:./]))")
 
+# מנהל 1058 (מבקר 866): קצב חודשי מעוגן לנקודה בחודש — «כל ראש חודש», «בסוף כל חודש», «בכל 10 לחודש», «at the start of
+# every month», «on the 10th of every month». הסכום חובה (לפני הקצב או אחריו). «בראש חודש» / «בסוף החודש» / «ב-10 לחודש»
+# (בלי «כל») אינם קצב — נשארים הבטחה למועד אחד.
+_MONTH_ANCHOR_HE_1058 = (r"(?:(?:ב)?כל\s+(?:ראש|תחילת|סופ|אמצע)\s+(?:ה)?חודש(?![\w])(?!\s+ה?(?:הבא|הזה|הקרוב))"
+                         r"|ב(?:ראש|תחילת|סופ|אמצע)\s+(?:של\s+)?כל\s+חודש(?![\w])"
+                         r"|(?:ב)?כל\s+(?:ה-?\s*)?(?:[1-9]|[12]\d|3[01])\s*(?:ל|ב)חודש(?![\w]))")
+_MONTH_ANCHOR_EN_1058 = (r"(?:at|by|on|in)\s+the\s+(?:start|beginning|end|middle|first|last|\d{1,2}(?:st|nd|rd|th)?)"
+                         r"(?:\s+day)?\s+of\s+(?:every|each|the)\s+month\b(?!\s+(?:only|once))"
+                         r"|(?:every|each)\s+(?:month[\s-]?end|\d{1,2}(?:st|nd|rd|th)\s+of\s+the\s+month)\b")
+_MONTH_ANCHOR_EN_STRICT_1058 = _MONTH_ANCHOR_EN_1058.replace("(?:every|each|the)", "(?:every|each)")
+_MONTH_ANCHOR_PLAN_1058 = (
+    r"(?:" + _HE_PAY_1057 + r"(?P<a1>" + _HE_AMT_1057 + r")\s+" + _MONTH_ANCHOR_HE_1058 +
+    r"|" + _HE_PAY_1057 + _MONTH_ANCHOR_HE_1058 + r"\s+(?P<a2>" + _HE_AMT_1057 + r")(?![\d:./])"
+    r"|" + _EN_PAY_1057 + r"(?P<a3>" + _EN_AMT_1057 + r")\s*(?:" + _MONTH_ANCHOR_EN_STRICT_1058 + r")"
+    r"|" + _EN_PAY_1057 + r"(?:" + _MONTH_ANCHOR_EN_STRICT_1058 + r")\s+(?P<a4>" + _EN_AMT_1057 + r")(?![\d:./]))")
+
+
+def _month_anchor_amount_1058(t: str) -> int | None:
+    """«אשלם 300 כל ראש חודש» ⇒ 30000 אגורות (הסכום החודשי שהלקוח/ה נקב/ה); None אם אין קצב חודשי מעוגן."""
+    m = _c(_MONTH_ANCHOR_PLAN_1058).search(t or "")
+    if not m:
+        return None
+    d = re.search(r"\d[\d,]*", next(g for g in m.group("a1", "a2", "a3", "a4") if g))
+    v = int(d.group(0).replace(",", "")) if d else 0
+    return v * 100 if 10 <= v <= 1_000_000 else None
+
+
 
 def _odd_cadence_1054(t: str) -> str | None:
     """הקצב החריג כפי שנכתב («כל 10 ימים») — לכרטיס בעל העסק; None אם אין."""
@@ -2017,6 +2044,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 1057 (מבקר 865 · ccccccccccccccccccccccc 🟠): «אשלם 100 כל יום ראשון» / «אשלם כל יום שני 100» / «I'll pay 100
         # every Monday» ⇒ היו הבטחה חד-פעמית ליום הקרוב; זו בקשה לתשלום שבועי חוזר — כמו «אשלם 100 כל שבוע ביום ראשון».
         _WEEKDAY_CADENCE_PLAN_1057,
+        # מנהל 1058 (מבקר 866 · ddddddddddddddddddddddd 🟠): «אשלם 300 כל ראש חודש» / «בסוף כל חודש» / «בכל 10 לחודש» /
+        # «at the start of every month» ⇒ היו הבטחה חלקית חד-פעמית בלי תאריך; זו בקשה לתשלום חודשי חוזר — כמו «300 כל חודש».
+        _MONTH_ANCHOR_PLAN_1058,
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -4287,7 +4317,8 @@ def extract_monthly_amount(t: str) -> int | None:
     # «אפשר ב-20 לחודש?» / «עד ה-15 בחודש» = יום בחודש, לא ₪20 לחודש (היה: «ביקש/ה 60 תשלומים»)
     m = next((x for x in _MONTHLY_RX.finditer(t)
               if not (int(re.sub(r"[,. ]", "", x.group(1))) <= 31 and _s(
-                  r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?|(?<![\w])ב?כל\s+חודש\s+)$", t[:x.start()]))),   # «כל חודש 15 לחודש» = יום
+                  r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?|(?<![\w])ב?כל\s+חודש\s+"
+                  r"|(?<![\w])ב?כל\s+(?:ה-?\s*)?)$", t[:x.start()]))),   # «כל חודש 15 לחודש» / «בכל 10 לחודש» (1058) = יום
              None)
     e = _MONTHLY_EN_RX.search(t)
     if e and (not m or e.start() < m.start()):
@@ -4299,7 +4330,7 @@ def extract_monthly_amount(t: str) -> int | None:
                 and not _s(r"₪|\$|ש\"ח|שח|שקל|nis|ils|shekel", m.group(0)):
             m = None
     if not m:
-        return None
+        return _month_anchor_amount_1058(t)   # מנהל 1058 (מבקר 866): «300 כל ראש חודש»
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
     cents = int(m.group(2) or 0)
     lo = _RANGE_LOW_RX.search(t[max(0, m.start() - 30):m.start()])
