@@ -1,4 +1,5 @@
-"""גבי מנוע 27.12 · מבקר 870 — הבטחה לחלק לא מכומת ⇒ הכרטיס אומר «חלק (הסכום לא צוין…)», לא התחייבות לכל החוב."""
+"""גבי מנוע 27.12 · מבקר 870 — הבטחה לחלק לא מכומת ⇒ הכרטיס אומר «הסכום לא צוין», לא התחייבות לכל החוב.
+המימוש: מנהל 1061 (`_unquantified_part_870`) — הגרסה שלי הוסרה במיזוג; כאן בקרות-קצה נוספות."""
 import pytest
 
 from app.conversation import respond
@@ -15,7 +16,7 @@ def _d(text):
                                   "I'll pay some of it Friday", "אשלם חלק"])
 def test_part_flagged_on_card(text):
     d = _d(text)
-    assert TAG in d.tags and "חלק (הסכום לא צוין; היתרה נשארת פתוחה)" in d.owner_summary
+    assert TAG in d.tags and "הסכום לא צוין" in d.owner_summary
 
 
 @pytest.mark.parametrize("text", ["אשלם מחר", "אשלם מחר את החלק שלי", "I'll pay my part tomorrow",

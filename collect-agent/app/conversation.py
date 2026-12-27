@@ -11291,7 +11291,6 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _kin_wont_pay_no_money_qa48(text, ctx, d)   # גבי מנוע (QA48b T2 · משפט §17)
         d = _second_half_qa49(text, ctx, llm, drafter, d)   # גבי מנוע (QA49 A1)
-        d = _unquantified_part_870(text, d)   # גבי מנוע (מבקר 870)
         d = _kin_never_pay_en_s23(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §23, מומלץ)
         d = _other_name_cant_pay_s24(text, ctx, d)   # גבי מנוע (משפט §24, מומלץ)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
@@ -11316,6 +11315,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
         d = _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
+        d = _unquantified_part_870(text, ctx, d)   # מנהל 1061 (מבקר 870)
         return _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -13035,6 +13035,51 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
     return d
 
 
+# מנהל 1061 (מבקר 870 · hhhhhhhhhhhhhhhhhhhhhhh 🟠): הבטחה ל**חלק לא-מכומת** — «אשלם חלק מחר», «אשלם חלק מהסכום מחר»,
+# «אשלם מקדמה מחר», «אשלם את רוב הסכום מחר», «אשלם קצת / משהו מחר», «I will pay part of it tomorrow», «I'll pay some of
+# it Friday» ⇒ נרשמה «התחייב/ה לשלם עד 9.11» כאילו כל החוב, ובעל העסק ציפה ל-1,200 ₪. עכשיו: נשארת הבטחה עם אותו מועד
+# ואותה השהיה (הלקוח/ה כן התחייב/ה לשלם משהו עד אז), אבל עם `partial_promise` + `partial_promise_unquantified`, והכרטיס
+# אומר «חלק מהחוב — הסכום לא צוין». אין `promised_agorot` ⇒ ביום ההבטחה הבדיקה מול כל היתרה (כמו קודם).
+# צר: מילת החלק במקום המושא של פועל תשלום בגוף ראשון; «קצת / משהו» רק צמודים לפועל ולא לפני תואר זמן («קצת מאוחר»,
+# «משהו כמו בצהריים»); בלי «הכול / במלואו»; הבטחה שכבר סומנה חלקית / עם סכום / תוכנית / משנית — לא נוגעים.
+UNQUANTIFIED_PART_TAG_870 = "partial_promise_unquantified"
+_UP_VERB_870 = r"(?<![\w])[אנ](?:שלמ|עביר|סדיר|פקיד|שלח)(?![א-ת])"
+_UP_HE_870_RX = re.compile(
+    _UP_VERB_870 + r"(?:\s+(?:לכמ|לכ|לכנ|כבר|רק|בינתיימ|בנתיימ|היומ|מחר|מחרתיימ|עכשיו|בשלב\s+ראשונ))*\s+(?:"
+    r"(?:את\s+)?(?:חלק(?:\s+(?:קטנ|גדול|ניכר|נכבד|ראשונ))?(?![א-ת])"
+    r"|ה?מקדמה(?![א-ת])|תשלומ\s+(?:חלקי|ראשונ)(?![א-ת])|ה?רוב(?:\s+ה?(?:סכומ|חוב|חשבונ|חשבונית|יתרה))?(?![א-ת])"
+    r"|רוב[וה](?![א-ת]))"
+    r"|באופנ\s+חלקי(?![א-ת])|חלקית(?![א-ת])"
+    r"|(?:קצת|משהו)(?![א-ת])(?!\s+(?:מאוחר|יותר|אחרי|לפני|כמו|באיחור|בסביבות|בערכ)))")
+_UP_EN_870_RX = re.compile(
+    r"(?i)\b(?:(?:i|we)(?:\s+will|['’]ll|\s+can|\s+could)|ill)\s+(?:only\s+|just\s+)?(?:pay|transfer|wire|send|settle|deposit)\s+"
+    r"(?:you\s+)?(?:(?:a\s+)?(?:part|portion|chunk)\b(?!\s*-?\s*time)|(?:some|most|a\s+bit|a\s+little)\s+of\b|part\s+of\b"
+    r"|partially\b|a\s+partial\s+payment\b|(?:a\s+|an\s+)(?:deposit|advance|down\s*payment)\b|something\b(?!\s+like))")
+_UP_ALL_870_RX = re.compile(r"(?i)(?<![\w])(?:ה?כול|ה?כל|במלוא[וה]|מלא|everything|in\s+full|all\s+of\s+it|the\s+full)(?![\w])")
+_UP_SKIP_TAGS_870 = {"partial_promise", "rest_promised", "sensitive", "kin_answering", "third_person_promise",
+                     "promise_over_balance", "promise_foreign_currency", "conditional_discount"}
+
+
+def _unquantified_part_870(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.secondary or d.plan or d.promised_agorot or "?" in (text or "") \
+            or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT \
+            or _UP_SKIP_TAGS_870 & set(d.tags) or re.search(r"\d", text or ""):
+        return d
+    nt = normalize(" ".join((text or "").split()))
+    if not (_UP_HE_870_RX.search(nt) or _UP_EN_870_RX.search(nt)) or _UP_ALL_870_RX.search(nt):
+        return d
+    total = fmt_amount(ctx.total_agorot, ctx.currency) if ctx.total_agorot else ""
+    note = "חלק מהחוב — הסכום לא צוין" + (f" (מתוך {total})" if total else "")
+    if _SECOND_PART_827_RX.search(text or ""):
+        note += "; היתרה הובטחה למועד נוסף שלא נרשם"
+    head = "התחייב/ה לשלם"
+    summ = d.owner_summary or ""
+    summ = summ.replace(head, f"{head} {note},", 1) if head in summ else f"🧩 {note}. {summ}"
+    return replace(d, owner_summary=summ,
+                   tags=tuple(dict.fromkeys(d.tags + ("partial_promise", UNQUANTIFIED_PART_TAG_870))),
+                   owner_actions=tuple(dict.fromkeys(tuple(d.owner_actions or ()) + ("לברר עם הלקוח/ה כמה ישולם ומתי היתרה",))))
+
+
 # מנהל 1060 (מבקר 868 · fffffffffffffffffffffff 🟠): הבטחה **מסויגת** בגוף ראשון — «אולי אשלם מחר», «ייתכן שאשלם מחר»,
 # «אשלם מחר אם אקבל משכורת», «אשלם מחר, אם יהיה לי», «maybe I'll pay tomorrow», «I'll pay Friday if I get paid» ⇒ נרשמה
 # «התחייב/ה לשלם עד 9.11» + «רשמנו שהתשלום צפוי…» + השהיה, והתזכורת שאחרי המועד הייתה «הבטחת ולא שילמת» — על התחייבות
@@ -13075,7 +13120,7 @@ def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
         d, intent=Intent.UNKNOWN, reply=None, auto_send=False, stop=Stop.NONE, pause_until=None,
         escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), next_state=State.AWAITING_OWNER,
         promise_date=None, requested_date=None, promised_agorot=None,
-        tags=tuple(dict.fromkeys(tuple(x for x in d.tags if x != "partial_promise") + (HEDGED_PROMISE_TAG_1060,))),
+        tags=tuple(dict.fromkeys(tuple(x for x in d.tags if x not in ("partial_promise", UNQUANTIFIED_PART_TAG_870)) + (HEDGED_PROMISE_TAG_1060,))),
         owner_summary=(f"⏳ {who} כתב/ה שאולי ישלם/תשלם{when} — {why}, לא הבטחה מוצקה. לא נרשמה הבטחה ולא נשלח מענה "
                        f"אוטומטי; התזכורות ממשיכות כרגיל. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לחזור ללקוח/ה ולקבוע מועד תשלום מוסכם",))
@@ -13158,37 +13203,6 @@ _HALF_CAN_QA48_RX = re.compile(
 # גבי מנוע (QA49 A1): «חצי מהסכום היום והחצי השני מחר» / «אשלם חצי מהסכום היום והחצי השני מחר» — «החצי השני» ו-«חצי
 # מהסכום» לא נקראו כחלקים ⇒ UNKNOWN / הבטחה על הכול. כאן: מנורמלים ל«חצי» וההודעה נקראת שוב; מתקבל רק אם יצאה הבטחה
 # עם מועד ליתרה (rest_promised) — אחרת ללא שינוי.
-# גבי מנוע (מבקר 870 · hhhhhhhhhhhhhhhhhhhhhhh 🟠): הבטחה לחלק **לא מכומת** — «אשלם חלק מחר», «חלק מהסכום», «מקדמה»,
-# «קצת», «I will pay part / some of it tomorrow», «a deposit» — נרשמה «התחייב/ה לשלם עד 9.11» כאילו כל 1,200 ₪. כאן:
-# הבטחה בלי partial ובלי סכום + מילת-חלק מרשימה סגורה ⇒ הכרטיס אומר «חלק (הסכום לא צוין; היתרה נשארת פתוחה)», תג
-# `partial_promise_unquantified`. «את החלק שלי / שלנו» (חלקו בחוב משותף — אולי הכול) לא נוגעים.
-PARTIAL_UNQUANTIFIED_TAG_870 = "partial_promise_unquantified"
-_PART_WORD_870_RX = re.compile(
-    r"(?i)(?:(?<![\w])(?:ב?חלק(?:\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ]|כס[ףפ]))?(?!\s+(?:שלי|שלנו|ממנו|ממני))"
-    r"|מקדמה|קצת(?!\s+(?:מאוחר|יותר|אחרי|לפני|אחר[ךכ]|בעוד|זמ[ןנ]|ב?איחור|פחות))|סכו[םמ]\s+חלקי|תשלו[םמ]\s+חלקי)(?![\w])"
-    r"|\b(?:(?:part|some|a\s+(?:part|portion|bit))\s+of\s+(?:it|this|that|the\s+(?:bill|debt|balance|amount))"
-    r"|part|a\s+portion|a\s+deposit|a\s+down\s*payment|a\s+partial\s+payment)\b(?!\s+(?:of\s+(?:my|our)|time)\b))")
-_PART_EXCLUDE_870_RX = re.compile(r"(?i)(?<![\w])ה(?:חלק|מקדמה)(?![\w])|\bmy\s+(?:part|share)\b|\d")
-
-
-def _unquantified_part_870(text: str, d: Decision) -> Decision:
-    if d.intent is not Intent.PROMISE or "partial_promise" in d.tags or PARTIAL_UNQUANTIFIED_TAG_870 in d.tags \
-            or CRISIS_TAG in d.tags or d.secondary:
-        return d
-    body = " ".join((text or "").split())
-    if "?" in body or _PART_EXCLUDE_870_RX.search(body) or not _PART_WORD_870_RX.search(body):
-        return d
-    s = d.owner_summary or ""
-    note = "חלק (הסכום לא צוין; היתרה נשארת פתוחה)"
-    for old, new in (("התחייב/ה לשלם ", f"התחייב/ה לשלם {note} "), ("שישלם/תשלם ", f"שישלם/תשלם {note} ")):
-        if old in s:
-            s = s.replace(old, new, 1)
-            break
-    else:
-        s += f" (הובטח רק {note}.)"
-    return replace(d, owner_summary=s, tags=tuple(dict.fromkeys(d.tags + (PARTIAL_UNQUANTIFIED_TAG_870,))))
-
-
 _SECOND_HALF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי\s+ה?שני|ה?מחצית\s+ה?שנייה?)(?![\w])")
 _HALF_OF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי|ה?מחצית)\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ])(?![\w])")
 
