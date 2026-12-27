@@ -11181,6 +11181,37 @@ def _hedged_deferral_985(text: str, rest: str, ctx: Context, llm: LLMClassifier 
         owner_actions=("לחזור ללקוח/ה ולקבוע מועד תשלום מוסכם",))
 
 
+# מנהל 1064 (מבקר 873 · kkkkkkkkkkkkkkkkkkkkkkk 🔴): דחייה שמוגבלת ל«עכשיו» או שההמשך שלה הבטחה **מסויגת** נקראה
+# «🔴 חולק/ת על החוב» + עצירת תזכורות:
+#   (א) «לא אשלם עכשיו / כרגע, אשלם בשבוע הבא», «לא אשלם עכשיו, אולי מחר», «I won't pay right now, …» — «עכשיו» לא
+#       היה ברשימת מילות המועד של 972, ולכן 973 / 974 / 985 לא חלו. הפסוקית שנשללה מתקבלת גם כשכולה «עכשיו».
+#   (ב) «לא אשלם היום, אשלם מחר אם אוכל», «לא אשלם היום, אם אקבל משכורת אשלם מחר» — ההמשך לבדו נקרא hedged_promise
+#       (מנהל 1060), אבל אחרי «לא אשלם היום» נשאר מחלוקת. עכשיו ההמשך נקרא כמו שהוא, ומתקבל רק אם יש בו פועל תשלום
+#       בגוף ראשון, אין בו שלילה / שאלה, והוא יוצא hedged_promise נקי (בלי עצירה, בלי השהיה, בלי כוונה משנית).
+#       תנאי שתלוי בעסק («…, אם תבטלו את הריבית אשלם מחר») אינו hedged_promise ⇒ נשאר כמו שהיה.
+_NOW_CLAUSE_873 = re.compile(_either_FINALS_970(
+    r"(?:עכשיו|כרגע|כעת|בינתיים|לעת\s+עתה|בשלב\s+זה|בשלב\s+הזה"
+    r"|(?:right\s+|just\s+)?now|for\s+now|at\s+the\s+moment|at\s+this\s+(?:time|point|stage)|currently|(?:just\s+)?yet)"),
+    re.I)
+_HEDGE_NEG_873 = re.compile(_either_FINALS_970(
+    r"(?<![א-ת])(?:ו?גם\s+)?(?:לא|אין|בלי|אף|שום)(?![א-ת])|\b(?:not|no|never|neither|nor|unless)\b|n['’]t\b|[?]"), re.I)
+
+
+def _time_refusal_hedged_promise_873(text: str, rest: str, ctx: Context, llm: LLMClassifier | None,
+                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
+    """«לא אשלם היום / עכשיו» + הבטחה מסויגת עם פועל תשלום ⇒ hedged_promise במקום מחלוקת. אחרת — d."""
+    tail = _ELLIPSIS_LEAD_972.sub("", rest or "").strip()
+    if not tail or len(tail.split()) > 10 or _HEDGE_NEG_873.search(tail) or not _DEFER_PAY_985.search(tail):
+        return d
+    full = _ILL_PAY_971.sub("I'll ", tail)
+    base = respond(full, ctx, llm=llm, drafter=drafter)   # הקריאה המלאה: hedged_promise נקבע בשער מאוחר (מנהל 1060)
+    if (base.intent is not Intent.UNKNOWN or "hedged_promise" not in base.tags or base.secondary
+            or base.stop is not Stop.NONE or base.pause_until):
+        return d
+    return replace(base, tags=tuple(dict.fromkeys(d.tags + base.tags)),
+                   owner_summary=(base.owner_summary or "").replace(_clip(full), _clip(text)) or base.owner_summary)
+
+
 def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier | None,
                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.DISPUTE:
@@ -11200,10 +11231,12 @@ def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier 
             return d
         clause = fronted
     cwords = [w.strip(".,;:!\"'’׳״()-") for w in clause.split()]
-    if not clause or not all(_ELLIPSIS_WORD_972.fullmatch(w) for w in cwords if w):
+    if not clause or not (_NOW_CLAUSE_873.fullmatch(clause.strip(".,;:!\"'’׳״()- "))   # מנהל 1064 (מבקר 873)
+                          or all(_ELLIPSIS_WORD_972.fullmatch(w) for w in cwords if w)):
         return d
     if _ELLIPSIS_BLOCK_972.search(rest):
-        return _hedged_deferral_985(text, rest, ctx, llm, drafter, d)
+        d985 = _hedged_deferral_985(text, rest, ctx, llm, drafter, d)
+        return d985 if d985 is not d else _time_refusal_hedged_promise_873(text, rest, ctx, llm, drafter, d)
     tail = _ELLIPSIS_LEAD_972.sub("", rest).strip()
     words = [w.strip(".,;:!\"'’׳״()-") for w in tail.split()]
     verb = "אשלם " if _HE_LETTER_972.search(tail) else "I'll pay "

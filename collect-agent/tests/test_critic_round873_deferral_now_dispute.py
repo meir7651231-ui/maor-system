@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="kkkkkkkkkkkkkkkkkkkkkkk: «לא אשלם עכשיו, אשלם בשבוע הבא» ⇒ DISPUTE")
+# נסגר במנהל 1064 — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_deferral_not_dispute(text):
     d = _d(text)
