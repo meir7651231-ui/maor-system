@@ -13973,6 +13973,9 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
     """§26: מועד מפי צד שלישי ⇒ השהיה עד הכרעת בעל העסק, בלי מענה ובלי הבטחה רשומה; המועד בכרטיס בלבד.
     מנהל 1055: `when=None` ⇒ «…ישלם/תשלם (בלי מועד)» — אותה השהיה, בלי שאלת «עד מתי?» לכותב/ת."""
     who = _third_name_1050(ctx.customer_name)
+    body = " ".join((text or "").split())
+    if _KIN_SUBJECT_1056_RX.match(body[_LEAD_1053_RX.match(body).end():]):   # מנהל 1056: המשלם/ת הנטען/ת — קרוב/ה, לא החייב/ת
+        who = "קרוב/ה של " + (ctx.customer_name or "הלקוח/ה")
     if when is None:
         head, tail, act = "(בלי מועד)", "לא נרשמה הבטחה של החייב/ת ולא נשאל מועד.", "לברר מועד, לרשום אותו ידנית"
     else:
@@ -13997,22 +14000,41 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
 _THIRD_FUT_VERB_1053_RX = re.compile(
     r"(?i)(?:\s+(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה))"
     r"|(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
-    r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)))(?=\s)")
+    r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)|(?P<eset>settle)))(?=\s)")
 _XFER_DOC_1053_RX = re.compile(
     r"(?i)(?<![א-ת])[הלבו]{0,2}(?:מסמ[כך]|טופס|טפסי|אישור|קבלה|חשבונית|פרטי|קוב[ץצ]|חוזה|הסכ[םמ]|תיק|מייל)"
     r"|\b(?:documents?|forms?|receipts?|invoices?|details|files?|paperwork|contracts?|emails?)\b")
 _XFER_VERB_1053_RX = re.compile(r"(?:אעביר|I'll transfer)(?=\s)")
 _LEAD_1053_RX = re.compile(r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?")
 _PRONOUN_1053_RX = re.compile(r"(?i)(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])(?![\w])")
+# מנהל 1056 (🔴 QA52 K1–K5, סט עיוור #52 · §26 + §24 + §21): §26 זוהה רק ב«היא / הוא + פועל». «הבעל שלה ישלם לכם מחר» /
+# «Ronit's going to pay you tomorrow» ⇒ היו UNKNOWN **בלי השהיה**; «her brother will pay on Friday» / «אמא שלה תעביר את
+# הכסף ביום שלישי» / «they will settle it next week» ⇒ «התחייב/ה» + «תודה רונית!» + קישור תשלום לכותב/ת. עכשיו אותו דין
+# (השהיה עד הכרעת בעל העסק, בלי מענה, כרטיס «צד שלישי כתב/ה») גם ל: (א) נושא שהוא **קרוב/ה של החייב/ת בכינוי שייכות של
+# גוף שלישי** — רשימה סגורה: «הבעל שלה / אמא שלו / ההורים שלהם», «בעלה / אשתו / אחיה», «her brother / his wife / their
+# parents»; (ב) «<שם החייב/ת>'s going to / gonna» (הגרש נבלע בשם); (ג) הפועל «settle». קרוב/ה בגוף **ראשון** («אחי ישלם»,
+# «my wife will pay») ⇒ לא נוגעים — הבטחה כמו קודם (§21 (ב)); השער לא השתנה (אותה הודעה בגוף ראשון לבדה הבטחה נקייה).
+_KIN_HE_1056 = (r"בעל|איש|אי?שה|אמא|אימא|אבא|א[םמ]|אב|אח|אחות|ב[ןנ]|בת|ב[ןנ]\s+זוג|בת\s+זוג|הורי[םמ]|דוד|דודה|סבא|סבתא|חמ|חמות|"
+                r"גיס|גיסה|חבר|חברה|שות[ףפ]|שותפה|בוס|מעסיק|מעסיקה|משפחה")
+_KIN_SUBJECT_1056_RX = re.compile(
+    r"(?i)(?:ה?(?:" + _KIN_HE_1056 + r")\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:בעלה|אשתו|אביה|אביו|אחיה|אחיו|אחותה|אחותו|אמו|הוריה|הוריו)"
+    r"|(?:her|his|their)\s+(?:husband|wife|spouse|partner|mother|father|mom|mum|mam|dad|brother|sister|son|daughter|"
+    r"parents|uncle|aunt|grandfather|grandmother|grandpa|grandma|boyfriend|girlfriend|fianc[ée]e?|friend|family|boss|employer)"
+    r")(?![\wא-ת])")
+_NAME_GOING_1056_RX = re.compile(r"(?i)^(?P<n>[A-Za-z][A-Za-z-]+)['’]s(?=\s+(?:going\s+to|gonna)\s)")
 
 
 def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str] | None = None) -> str | None:
     """ההודעה נפתחת בכינוי גוף שלישי / בשם החייב/ת + פועל תשלום או העברה בעתיד ⇒ אותה הודעה בגוף ראשון; אחרת None."""
     verb_rx = verb_rx or _THIRD_FUT_VERB_1053_RX
     rest = body[_LEAD_1053_RX.match(body).end():]
-    mp = _PRONOUN_1053_RX.match(rest)
-    cut = mp.end() if mp else 0
     name = " ".join((ctx.customer_name or "").split())
+    mg = _NAME_GOING_1056_RX.match(rest)   # מנהל 1056 (QA52 K3): «Ronit's going to pay» ⇒ «Ronit is going to pay»
+    if mg is not None and name and _debtor_name_form_s24(mg.group("n"), name):
+        rest = mg.group("n") + " is" + rest[mg.end():]
+    mp = _PRONOUN_1053_RX.match(rest) or _KIN_SUBJECT_1056_RX.match(rest)   # מנהל 1056 (QA52 K1 / K2 / K4): קרוב/ה בגוף שלישי
+    cut = mp.end() if mp else 0
     if not cut and name:
         for cand in (name, name.split(" ")[0]):
             if len(cand) >= 2 and rest.lower().startswith(cand.lower()) and not re.match(r"[\w]", rest[len(cand):len(cand) + 1]):
@@ -14031,7 +14053,8 @@ def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str]
     mv = verb_rx.match(rest[cut:])
     if mv is None:
         return None
-    verb = "אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "I'll pay" if mv.group("epay") else "I'll transfer"
+    verb = ("אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "I'll pay" if mv.group("epay")
+            else "I'll settle" if mv.groupdict().get("eset") else "I'll transfer")
     return verb + rest[cut + mv.end():]
 
 
