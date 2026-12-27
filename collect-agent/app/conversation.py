@@ -618,6 +618,34 @@ def _s(pat: str, t: str) -> re.Match[str] | None:
     return _c(pat).search(t)
 
 
+# מנהל 1054 (מבקר 864): קצב תשלום חוזר שאינו שבועי / חודשי — יומי, כל N ימים, כל N שבועות (N≥2 בספרות / במילים), כל N
+# חודשים (N≥3; «חודשיים» = 547). הסכום חובה לפני הקצב. «ביום ראשון», «ליום שישי», «כל יום שישי» אינם קצב יומי.
+_ODD_N_1054 = r"(?:\d{1,2}|שני|שתי|שלושה|שלוש|ארבעה|ארבע|חמישה|חמש|שישה|שש|שבעה|שבע|שמונה|תשעה|תשע|עשרה|עשר)"
+_NOT_DAYNAME_1054 = r"(?!\s+(?:ה-?\s*)?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי|שבת|\d))"
+_ODD_CADENCE_HE_1054 = (
+    r"(?:(?:ב)?כל\s+(?:יומ(?![\w])" + _NOT_DAYNAME_1054 + r"|יומיימ|" + _ODD_N_1054 + r"\s+(?:ימימ|יומ|שבועות|חודשימ))"
+    r"|מדי\s+יומ(?![\w])" + _NOT_DAYNAME_1054 + r"|ליומ(?![\w])" + _NOT_DAYNAME_1054 + r"|פעמ\s+ביומ(?:יימ)?"
+    r"|פעמ\s+ב-?\s*" + _ODD_N_1054 + r"\s+(?:ימימ|שבועות|חודשימ))(?![\w])")
+_ODD_CADENCE_EN_1054 = (
+    r"(?:(?:a|per|each|every)\s+day\b|daily\b|/\s*day\b|every\s+other\s+day\b"
+    r"|every\s+(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+days\b"
+    r"|every\s+(?:[3-9]|\d{2}|three|four|five|six)\s+(?:weeks|months)\b|quarterly\b)")
+_ODD_CADENCE_PLAN_1054 = (
+    r"(?:(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אתנ|אפקיד|(?:אוכל|נוכל|יכול|יכולה|אפשר)\s+לשלמ)\s+(?:לכמ\s+)?(?:כ-?|בערכ\s+|רק\s+)?"
+    r"\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+" + _ODD_CADENCE_HE_1054 +
+    r"|\b(?:i|we)(?:'ll|\s+will|\s+can|\s+could|'d|\s+would)\s+(?:be\s+able\s+to\s+)?(?:pay|send|transfer|give\s+you|do)\s+"
+    r"(?:you\s+)?(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s*" + _ODD_CADENCE_EN_1054 + r")")
+
+
+def _odd_cadence_1054(t: str) -> str | None:
+    """הקצב החריג כפי שנכתב («כל 10 ימים») — לכרטיס בעל העסק; None אם אין."""
+    m = _c(_ODD_CADENCE_PLAN_1054).search(t or "")
+    if not m:
+        return None
+    c = _c(_ODD_CADENCE_HE_1054).search(m.group(0)) or re.search(_ODD_CADENCE_EN_1054, m.group(0))
+    return c.group(0).strip() if c else None
+
+
 def _fm(pat: str, t: str) -> re.Match[str] | None:
     return _c(pat).fullmatch(t)
 
@@ -1964,6 +1992,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"|every\s+(?:two|2|other)\s+weeks?\b|weekly\b|bi-?weekly\b|fortnightly\b)(?!\s+(?:from\s+)?(?:now|today)\s+on\s+(?:my|the))",
         r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אתנ|אפקיד)\s+(?:לכמ\s+)?(?:כ-?|בערכ\s+|רק\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+"
         r"(?:(?:ב)?כל\s+שבוע(?:יימ)?|בשבוע|לשבוע|שבועי|פעמ\s+בשבוע(?:יימ)?)(?![\w])(?!\s+ה?(?:הבא|הזה))",
+        # מנהל 1054 (מבקר 864 · bbbbbbbbbbbbbbbbbbbbbbb 🟠): קצב יומי / כל N ימים / כל N שבועות / כל N חודשים — «אשלם 50 כל
+        # יום», «אשלם 400 כל 10 ימים», «אשלם 100 כל יומיים», «אשלם 300 כל 3 שבועות», «אשלם 50 ליום», «I'll pay 50 a day /
+        # every 10 days» ⇒ היו הבטחה חלקית חד-פעמית בלי תאריך («עד מתי?» + השהיה 3 ימים). זו בקשת פריסה חוזרת.
+        _ODD_CADENCE_PLAN_1054,
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -11173,6 +11205,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
         d = _promise_double_payment_1035(text, ctx, llm, drafter, d)   # מנהל 1035 (מבקר 847)
         d = _clock_time_today_1037(text, ctx, llm, drafter, d)   # מנהל 1037 (מבקר 849)
+        d = _start_paying_1054(text, ctx, llm, drafter, d)   # מנהל 1054 (QA51 T2)
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
@@ -13058,6 +13091,44 @@ def _kin_wont_pay_no_money_qa48(text: str, ctx: Context, d: Decision) -> Decisio
                        f"התזכורות הושהו, לא נשלח מענה. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לברר מי החייב/ת לפני כל פנייה — בלי פרטי חוב עד שיתברר",
                        "אם זה החייב/ת: לשקול הצעת פריסה"))
+
+
+# מנהל 1054 (QA51 T2 🟠): «I'll start paying from today» / «I will begin paying from tomorrow» / «אתחיל לשלם מהיום» /
+# «אתחיל לשלם מחר» ⇒ היו UNKNOWN («לא זיהיתי» + כרטיס), אף ש«I'll pay from today» / «אשלם מהיום» ⇒ הבטחה להיום (1051)
+# ו«I'll start paying today» ⇒ הבטחה. כאן, רק כשיצא UNKNOWN ורק כשכל ההודעה היא «אתחיל לשלם <המשך>» בגוף ראשון, בלי
+# «?»: מריצים שוב כ«אשלם <המשך>» / «I'll pay <המשך>» ומקבלים את התוצאה רק אם היא הבטחה או בקשת פריסה נקייה. בהבטחה
+# מוסיפים לכרטיס הערה ש«אתחיל לשלם» יכול להעיד על תשלום בהדרגה — בעל העסק לא יקרא «התחייב/ה לשלם» כסגירה מלאה בוודאות.
+_START_PAYING_EN_1054_RX = re.compile(
+    r"(?i)^\W*(?:(?:ok|okay|yes|sure|fine|hi|hello)\W+)*(?:i|we)(?:\s*['’]ll|\s+will|\s*['’]m\s+going\s+to|\s+am\s+going\s+to"
+    r"|\s*['’]re\s+going\s+to|\s+are\s+going\s+to|\s+can|\s+shall)\s+(?:start|begin)\s+(?:paying|to\s+pay|making\s+payments?)"
+    r"(?:\s+(?:it|this|you|it\s+off))?\s+(?P<rest>\S.*)$")
+_START_PAYING_HE_1054_RX = _c(   # רץ על טקסט מנורמל (אותיות סופיות ⇒ רגילות)
+    r"^\W*(?:(?:אוקיי|אוקי|בסדר|טוב|כן|שלום|היי)\W+)*(?:(?:אני|אנחנו)\s+)?(?:אתחיל|נתחיל|מתחיל|מתחילה|מתחילים)\s+"
+    r"(?:לשלם|להעביר)(?:\s+(?:לכם|לכן|לך|את\s+זה|את\s+החוב|את\s+התשלום))?\s+(?P<rest>\S.*)$")
+START_PAYING_NOTE_1054 = "(כתב/ה «אתחיל לשלם» — ייתכן שהכוונה לתשלום בהדרגה, לא לכל הסכום בבת אחת.)"
+
+
+def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,
+                       drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    he = _START_PAYING_HE_1054_RX.match(normalize(body))
+    m = he or _START_PAYING_EN_1054_RX.match(body)
+    if not m:
+        return d
+    canon = ("אשלם " if he else "I'll pay ") + m.group("rest")
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent not in (Intent.PROMISE, Intent.PLAN_REQUEST) or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text))
+    if d2.intent is Intent.PROMISE and summary and START_PAYING_NOTE_1054 not in summary:
+        summary = _note_before_quote_848(summary, START_PAYING_NOTE_1054)
+    return replace(d2, owner_summary=summary)
 
 
 def _fraction_promise_838(text: str, ctx: Context, llm: LLMClassifier | None,
@@ -16567,6 +16638,12 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
             # מבקר 547 (WWWWWWWWWWW): «300 לחודשיים» / «כל חודשיים» ⇒ לא מנחשים לוח חודשי (היה: ברירת מחדל 400/חודש)
             start_card = True
             card_why = "בקצב שאינו חודשי (כל חודשיים)"
+        elif not monthly and (odd_1054 := _odd_cadence_1054(t)):
+            # מנהל 1054 (מבקר 864): קצב יומי / כל N ימים / כל N שבועות ⇒ לא מנחשים לוח חודשי — כרטיס עם הקצב שנכתב
+            start_card = True
+            card_why = f"בקצב שאינו חודשי ({_refinal_979(odd_1054)})"
+            if requested is not None and _s(r"כל\s+\d{1,2}\s+חודשימ|every\s+\d{1,2}\s+months", t):
+                requested = None   # «כל 3 חודשים» — ה-3 הוא הקצב, לא מספר התשלומים
         if requested is None and start is not None and not monthly and _plan_ctx(ctx) and ctx.offered_plan:
             # מנהל 268: «אפשר ב-20 לחודש?» באמצע הצעה = רק המועד זז; מספר התשלומים נשאר (היה: ברירת המחדל, 3 במקום 4)
             requested = len(ctx.offered_plan)
@@ -17416,9 +17493,11 @@ _PROMISED_CUR_942 = (
 # נוגעים (זה המסלול של 760). אחרי מועד הסכום הוא 3 ספרות ומעלה — «ביום שישי 13» הוא תאריך, לא 13 ₪.
 _PROMISED_AMT_1011_RX = _c(
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
-    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ)(?![\w]))"
+    # מנהל 1054 (QA51 T1 · שארית 860): גם «(החל) מהיום / מעכשיו» ו«החל ממחר» לפני הסכום — «אשלם החל מהיום 200»
+    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל)(?![\w]))"
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
-    r"(?:(?P<when>מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע\s+הבא|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"(?:(?P<when>(?:החל\s+)?(?:מ?מחר|מ?מחרתיימ|מהיומ|מעכשיו)|היומ|הערב|השבוע|בשבוע\s+הבא"
+    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ)(?![\w]))")

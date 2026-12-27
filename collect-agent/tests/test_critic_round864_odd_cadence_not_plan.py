@@ -18,7 +18,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="bbbbbbbbbbbbbbbbbbbbbbb: «50 כל יום» ⇒ PROMISE חלקי, לא פריסה")
+# נסגר במנהל 1054 (היה xfail strict)
 @pytest.mark.parametrize("text", CASES)
 def test_odd_cadence_is_plan(text):
     d = _d(text)
