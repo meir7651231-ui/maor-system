@@ -5,7 +5,7 @@
 """
 import pytest
 
-from app.conversation import THIRD_NEGATED_REFUSAL_TAG_1005, Intent, respond
+from app.conversation import THIRD_NEGATED_REFUSAL_TAG_1005, THIRD_PROMISE_TAG_1050, Intent, Stop, respond
 from evals.harness import build_ctx
 
 
@@ -13,16 +13,28 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
+# מנהל 1050 (⚖️ משפט 27.12 §26): קרוב/ה בגוף ראשון ⇒ הבטחה (כמו קודם); כל ההודעה בגוף שלישי ⇒ לא הבטחה של
+# החייב/ת — השהיה + כרטיס «צד שלישי כתב/ה ש… ישלם/תשלם עד <מועד>» (THIRD_ONLY למטה).
 FIXED = [
-    ("She didn't refuse to pay, she'll pay Friday", "2026-11-13"),
     ("My wife didn't refuse to pay, she'll pay Friday", "2026-11-13"),
-    ("he never said he won't pay, he'll pay Friday", "2026-11-13"),
-    ("היא לא סירבה לשלם, היא תשלם ביום שישי", "2026-11-13"),
     ("אשתי לא אמרה שלא תשלם, היא תשלם ביום שישי", "2026-11-13"),
-    ("הוא לא סירב לשלם, הוא ישלם מחר", "2026-11-09"),
     ("בעלי לא מסרב לשלם, הוא ישלם ביום שישי", "2026-11-13"),
-    ("היא לא סירבה לשלם אבל היא תשלם ביום שישי", "2026-11-13"),
 ]
+THIRD_ONLY = [
+    ("She didn't refuse to pay, she'll pay Friday", "13.11"),
+    ("he never said he won't pay, he'll pay Friday", "13.11"),
+    ("היא לא סירבה לשלם, היא תשלם ביום שישי", "13.11"),
+    ("הוא לא סירב לשלם, הוא ישלם מחר", "9.11"),
+    ("היא לא סירבה לשלם אבל היא תשלם ביום שישי", "13.11"),
+]
+
+
+@pytest.mark.parametrize("text,when", THIRD_ONLY)
+def test_all_third_person_is_card_not_promise(text, when):
+    d = _d(text)
+    assert d.intent is Intent.UNKNOWN and d.stop is Stop.PAUSE and d.promise_date is None and d.reply is None
+    assert THIRD_NEGATED_REFUSAL_TAG_1005 in d.tags and THIRD_PROMISE_TAG_1050 in d.tags
+    assert when in d.owner_summary and "התחייב" not in d.owner_summary
 
 
 @pytest.mark.parametrize("text,date", FIXED)
@@ -65,8 +77,7 @@ def test_lawyer_subject_stays_legal():
     assert d.intent is Intent.LEGAL
 
 
-@pytest.mark.parametrize("text", ["she'll pay Friday", "she never refused to pay, she'll pay Friday",
-                                  "I didn't refuse to pay, I'll pay Friday", "לא סירבתי לשלם, אשלם ביום שישי"])
+@pytest.mark.parametrize("text", ["I didn't refuse to pay, I'll pay Friday", "לא סירבתי לשלם, אשלם ביום שישי"])
 def test_controls_untouched_by_new_gate(text):
     d = _d(text)
     assert d.intent is Intent.PROMISE and str(d.promise_date) == "2026-11-13"

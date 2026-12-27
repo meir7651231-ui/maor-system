@@ -38,13 +38,15 @@ def test_firm_payment_is_claim(t):
         strict=True, reason="QA45 (2): «לא סירב» בלי «לשלם» + הבטחה בגוף שלישי ⇒ UNKNOWN (פתוח)")),
 ])
 def test_he_third_person_negated_refusal_promise(t):
+    # מנהל 1050 (⚖️ משפט 27.12 §26): כל ההודעה בגוף שלישי ⇒ השהיה + כרטיס עם המועד, לא הבטחה של החייב/ת
     d = _r(t)
-    assert d.intent == Intent.PROMISE and d.promise_date is not None
+    assert d.stop.value == "pause" and d.promise_date is None and "צד שלישי כתב/ה" in d.owner_summary
 
 
-@pytest.mark.parametrize("t", ["she never refused, she will pay tomorrow", "אמא שלי תעביר מחר"])
-def test_third_person_promise_controls(t):
-    assert _r(t).intent == Intent.PROMISE
+def test_third_person_promise_controls():
+    assert _r("אמא שלי תעביר מחר").intent == Intent.PROMISE          # קרוב/ה בגוף ראשון ⇒ הבטחה
+    d = _r("she never refused, she will pay tomorrow")              # גוף שלישי בלבד ⇒ §26
+    assert d.promise_date is None and "צד שלישי כתב/ה" in d.owner_summary
 
 
 @pytest.mark.parametrize("t", ["my husband is in intensive care, I'll pay next week",

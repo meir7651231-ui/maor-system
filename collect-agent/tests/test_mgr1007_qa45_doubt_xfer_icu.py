@@ -40,9 +40,10 @@ def test_claim_unchanged(text):
                                       ("הוא לא אמר שהוא לא ישלם, הוא יעביר ביום שישי", 13),
                                       ("היא לא סירבה לשלם, היא תעביר ביום שישי", 13)])
 def test_third_person_denied_refusal_transfer_is_promise(text, day):
+    # מנהל 1050 (⚖️ משפט 27.12 §26): כל ההודעה בגוף שלישי ⇒ לא הבטחה של החייב/ת — השהיה, והמועד בכרטיס בלבד
     d = _d(text)
-    assert d.intent is Intent.PROMISE and d.stop is Stop.PAUSE, (d.intent, d.stop)
-    assert d.promise_date is not None and d.promise_date.day == day
+    assert d.intent is Intent.UNKNOWN and d.stop is Stop.PAUSE and d.promise_date is None, (d.intent, d.stop)
+    assert f"{day}.11" in d.owner_summary and "צד שלישי כתב/ה" in d.owner_summary
 
 
 def test_third_person_transfer_without_date_untouched():

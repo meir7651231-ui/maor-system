@@ -89,10 +89,16 @@ def test_s23_not_touched(text):
     assert THIRD_REFUSAL_TAG_1008 not in d.tags, (d.intent, d.tags)
 
 
-@pytest.mark.parametrize("text", ["I will never pay", "אני לא אשלם", "בעלי לא ישלם את זה", "she will pay tomorrow"])
+@pytest.mark.parametrize("text", ["I will never pay", "אני לא אשלם", "בעלי לא ישלם את זה"])
 def test_s23_first_person_and_promise_unchanged(text):
     d = _d(text)
     assert THIRD_REFUSAL_TAG_1008 not in d.tags and "צד שלישי" not in d.owner_summary
+
+
+def test_s23_third_person_promise_is_not_a_refusal():
+    # מנהל 1050 (משפט 27.12 §26): «she will pay tomorrow» = מועד מפי צד שלישי — כרטיס צד שלישי, אבל לא סירוב
+    d = _d("she will pay tomorrow")
+    assert THIRD_REFUSAL_TAG_1008 not in d.tags and "לא ישלם/תשלם" not in d.owner_summary
 
 
 def test_s23_opted_out_untouched():

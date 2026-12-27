@@ -11098,6 +11098,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _third_party_cant_afford_1025(text, ctx, llm, drafter, d)   # מנהל 1025 (משפט §17 תנאי 2)
         d = _third_person_inability_1031(text, ctx, llm, drafter, d)   # מנהל 1031 (משפט §21 א+ד)
         d = _third_person_wont_pay_s23(text, ctx, llm, drafter, d)   # מנהל 1038 (משפט 26.12 §23)
+        d = _third_person_s25_s26_1050(text, ctx, llm, drafter, d)   # מנהל 1050 (משפט 27.12 §25.3 + §26)
         d = _will_send_amount_1009(text, ctx, llm, drafter, d)   # מנהל 1009 (מבקר 824)
         d = _promise_like_before_1034(text, ctx, llm, drafter, d)   # מנהל 1034 (מבקר 846)
         d = _promise_double_payment_1035(text, ctx, llm, drafter, d)   # מנהל 1035 (מבקר 847)
@@ -13378,10 +13379,14 @@ def _third_person_negated_refusal_1005(text: str, ctx: Context, llm: LLMClassifi
     if not rest or _REST_COND_998_RX.match(rest):
         return d
     canon = _REST_HE_THIRD_XFER_1007_RX.sub("אעביר", _REST_HE_THIRD_1005_RX.sub("אשלם", rest))
+    if (m3 := _THIRD_WILL_PAY_1050_RX.match(canon)) is not None and m3.group("en"):   # מנהל 1050: כמו «אשלם» בעברית
+        canon = "I'll pay" + canon[m3.end():]
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.PROMISE or d2.promise_date is None or d2.secondary or CRISIS_TAG in d2.tags \
             or d2.stop is Stop.PERMANENT:
         return d
+    if _FIRST_PERSON_1031_RX.search(body) is None:   # מנהל 1050 (משפט §26): כולו בגוף שלישי ⇒ לא הבטחה של החייב/ת
+        return _third_promise_card_1050(text, ctx, d2, d2.promise_date, (THIRD_NEGATED_REFUSAL_TAG_1005,))
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (THIRD_NEGATED_REFUSAL_TAG_1005,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
@@ -13675,8 +13680,10 @@ def _third_person_inability_1031(text: str, ctx: Context, llm: LLMClassifier | N
 # ⇒ אותה החלטה כמו 1008: DISPUTE + השהיה + מענה ניטרלי בלי סכום / קישור, תג third_person_refusal. הכרטיס: בלי מילת גוף
 # ראשון בהודעה ⇒ «🔴 צד שלישי כתב/ה ש{שם} לא ישלם/תשלם:»; עם («אשתי… היא לא תשלם») ⇒ נוסח המחלוקת הרגיל (הכותב/ת כנראה
 # החייב/ת — §21 (ב); DISPUTE מותר). ביטויים על הטקסט הגולמי ⇒ אותיות סופיות כמחלקה (שומר 280).
-_UNTIL_S23 = (r"\s*,?\s+(?:until|unless|till)\s+(?:you|u|they|it|the|this|that|someone|somebody)\b[^?\n]{2,80}")
-_UNTIL_HE_S23 = r"\s*,?\s+(?:עד\s+ש|אלא\s+א[םמ]\s|כל\s+עוד\s)[^?\n]{2,80}"
+# מנהל 1050 (⚖️ משפט 27.12 §25.1): גם «אם לא ת… / if you don't…» הוא תנאי — לא מבטל את חזקת הצד השלישי
+_UNTIL_S23 = (r"\s*,?\s+(?:(?:until|unless|till)\s+(?:you|u|they|it|the|this|that|someone|somebody)"
+              r"|if\s+(?:you|u)\s+(?:don['’]?t|do\s+not|won['’]?t|will\s+not))\b[^?\n]{2,80}")
+_UNTIL_HE_S23 = r"\s*,?\s+(?:עד\s+ש|אלא\s+א[םמ]\s|כל\s+עוד\s|א[םמ]\s+לא\s)[^?\n]{2,80}"
 _THIRD_WONT_PAY_S23_RX = re.compile(
     r"(?i)(?:^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
     r"|[,.;!\n-]\s*(?:(?:but|and|so|אבל|א[ךכ]|אז|ו)\s*)?|\s(?:but|אבל|א[ךכ])\s+)"
@@ -13785,6 +13792,90 @@ def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | Non
             summary = f"🔴 צד שלישי כתב/ה ש{sep}{n} {_THIRD_WONT_PAY_HEAD_S23}:" + summary[m.end():]
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + tuple(x for x in d.tags if x == "invoice_fix")
                                                 + (THIRD_REFUSAL_TAG_1008,))), owner_summary=summary)
+
+
+# מנהל 1050 (⚖️ משפט 27.12 §25.3 + §26, `team/legal-rulings-2026-12-27.md`).
+# §26 — מועד מפי צד שלישי: «היא תשלם ביום שישי» / «הוא ישלם מחר» היו UNKNOWN **בלי השהיה**; «she'll pay Friday» /
+# «he will pay tomorrow» נרשמו «דנה התחייב/ה לשלם», עם «תודה דנה!» וקישור תשלום לכותב/ת, והתזכורת שאחרי המועד הייתה
+# «ציינת שתוכל/י לשלם עד…». החייב/ת לא הבטיח/ה דבר. עכשיו: השהיה עד הכרעת בעל העסק (בלי מועד אוטומטי ⇒ אין תזכורת
+# «הבטחה שפגה»), בלי מענה, וכרטיס «צד שלישי כתב/ה ש… ישלם/תשלם עד <מועד>». מסגרת סגורה: ההודעה נפתחת בכינוי גוף שלישי
+# (היא / הוא / הם / הן / she / he / they) + פועל תשלום בעתיד, בלי «?», בלי מילת גוף ראשון («אשתי תשלם» / «הוא ישלם לי»
+# ⇒ לא נוגעים — §21 (ב)), ואותה הודעה בגוף ראשון («אשלם…» / «I'll pay…») לבדה הבטחה נקייה עם מועד.
+# §25.3 — דיוק הכרטיס: «הם לא ישלמו עד שתשלחו קבלה» ⇒ הכרטיס אמר «ייתכן שכבר שילם/ה» (הפוך מהנאמר) והמענה הבטיח קבלה
+# «ברגע שהתשלום יאומת»; «they won't pay until you send a detailed invoice» ⇒ «חולק/ת על החוב». הסיווג וההשהיה נשארים,
+# הכרטיס הופך ל«צד שלישי כתב/ה ש… לא ישלם/תשלם…», והמענה לבקשת הקבלה — המענה הניטרלי של סירוב (בלי הבטחת מסמך).
+THIRD_PROMISE_TAG_1050 = "third_person_promise"
+_THIRD_WILL_PAY_CORE_1050 = (
+    r"(?:(?P<en>(?:she|he|they)(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
+    r"\s+pay)"
+    r"|(?P<he>(?:היא|הוא|ה[םמ]|ה[ןנ])\s+(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)))(?=\s)")
+_THIRD_WILL_PAY_1050_RX = re.compile(
+    r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
+    + _THIRD_WILL_PAY_CORE_1050)
+# פסוקית מאוחרת («she never refused to pay, she'll pay Friday») — רק כשההחלטה כבר הבטחה עם מועד
+_THIRD_WILL_PAY_CLAUSE_1050_RX = re.compile(
+    r"(?i)(?:[,.;!\n-]\s*(?:(?:but|and|so|אבל|א[ךכ]|אז|ו)\s*)?|\s(?:but|and|so|אבל|א[ךכ]|אז)\s+)" + _THIRD_WILL_PAY_CORE_1050)
+_RECEIPT_MAYBE_PAID_1050_RX = re.compile(r"^(?P<n>.+?) ביקש/ה קבלה — ייתכ[ןנ] שכבר שיל[םמ]/ה\.")
+_COND_1050_RX = re.compile(r"(?i)(?:" + _UNTIL_S23 + r"|" + _UNTIL_HE_S23 + r")")
+
+
+def _third_name_1050(name: str) -> str:
+    return ("" if re.match(r"[\u0590-\u05ff]", name or "") else "-") + (name or "הלקוח/ה")
+
+
+def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date, extra: tuple[str, ...] = ()) -> Decision:
+    """§26: מועד מפי צד שלישי ⇒ השהיה עד הכרעת בעל העסק, בלי מענה ובלי הבטחה רשומה; המועד בכרטיס בלבד."""
+    who = _third_name_1050(ctx.customer_name)
+    return replace(
+        d, intent=Intent.UNKNOWN, secondary=(), stop=Stop.PAUSE, pause_until=None, reply=None, auto_send=False,
+        plan=(), promise_date=None, requested_date=None, promised_agorot=None,
+        next_state=State.AWAITING_OWNER, escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank),
+        tags=tuple(dict.fromkeys(tuple(x for x in d.tags if x == "en_free_text") + extra + (THIRD_PROMISE_TAG_1050,))),
+        owner_summary=(f"צד שלישי כתב/ה ש{who} ישלם/תשלם עד {_he_date(when, ctx.today)}: "
+                       f"\"{_clip(text)}\". לא נרשמה הבטחה של החייב/ת. התזכורות הושהו עד שתחליטו, ולא נשלח מענה."),
+        owner_actions=("לברר מי כתב/ה לפני כל פנייה — בלי פרטי חוב עד שיתברר",
+                       "אם זה החייב/ת: לרשום את המועד ידנית ולחדש את התזכורות"))
+
+
+def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.secondary or CRISIS_TAG in d.tags or "sensitive" in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if not body or "?" in body or _FIRST_PERSON_1031_RX.search(body):
+        return d
+    # ── §26: מועד מפי צד שלישי
+    m = _THIRD_WILL_PAY_1050_RX.match(body)
+    if m is not None and ((d.intent is Intent.UNKNOWN and d.stop is Stop.NONE)
+                          or (d.intent is Intent.PROMISE and d.promise_date is not None)) \
+            and not set(d.tags) - {"en_free_text", "partial_promise"}:
+        own = ("אשלם" if m.group("he") else "I'll pay") + body[m.end():]
+        p = respond(own, ctx, llm=llm, drafter=drafter)
+        if p.intent is Intent.PROMISE and p.promise_date is not None and not p.secondary and p.stop is Stop.PAUSE \
+                and not set(p.tags) - {"en_free_text", "partial_promise"}:
+            return _third_promise_card_1050(text, ctx, d, p.promise_date)
+    if m is None and d.intent is Intent.PROMISE and d.promise_date is not None and d.stop is Stop.PAUSE \
+            and not set(d.tags) - {"en_free_text", "partial_promise"} and _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body):
+        return _third_promise_card_1050(text, ctx, d, d.promise_date)
+    # ── §25.3: דיוק הכרטיס בסירוב מותנה בגוף שלישי
+    if d.stop is not Stop.PAUSE or _THIRD_WONT_PAY_S23_RX.search(body) is None:
+        return d
+    if d.intent is Intent.COPY_REQUEST and "receipt_request" in d.tags \
+            and (mr := _RECEIPT_MAYBE_PAID_1050_RX.match(d.owner_summary or "")) is not None:
+        canon = "לא אשלם" if re.search(r"[א-ת]", body) else "she won't pay"
+        r = respond(canon, ctx, llm=llm, drafter=drafter)
+        reply = r.reply if r.intent is Intent.DISPUTE and r.stop is Stop.PAUSE else None
+        head = (f"צד שלישי כתב/ה ש{_third_name_1050(mr.group('n'))} {_THIRD_WONT_PAY_HEAD_S23} עד שתישלח קבלה — "
+                "לא נכתב שכבר שולם.")
+        return replace(d, reply=reply, auto_send=False, owner_summary=head + d.owner_summary[mr.end():],
+                       tags=tuple(dict.fromkeys(d.tags + (THIRD_REFUSAL_TAG_1008,))))
+    if d.intent is Intent.DISPUTE and not set(d.tags) - {"en_free_text", "invoice_fix"} \
+            and _COND_1050_RX.search(body) and (md := _DISPUTE_HEAD_17_RX.match(d.owner_summary or "")) is not None:
+        head = f"🔴 צד שלישי כתב/ה ש{_third_name_1050(md.group('n'))} {_THIRD_WONT_PAY_HEAD_S23}:"
+        return replace(d, owner_summary=head + d.owner_summary[md.end():],
+                       tags=tuple(dict.fromkeys(d.tags + (THIRD_REFUSAL_TAG_1008,))))
+    return d
 
 
 # מנהל 1009 (מבקר 824 · MMMMMMMMMMMMMMMMMMMMMM 🟠): «אשלח לך מחר 1200», «אשלח 300 בביט מחר», «אשלח לך בביט ביום שישי»,

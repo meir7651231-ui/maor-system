@@ -41,12 +41,10 @@ def test_s25_first_person_copy_request_still_ok():
     assert _d("תשלחו לי שוב את החשבונית").intent == Intent.COPY_REQUEST
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 27.12 §25.1–2 → מנוע: «אם לא תשלחו» לא מבטל חזקת צד שלישי")
 def test_s25_conditional_refusal_pauses_no_invoice_promise():
     _paused_no_details(_d("היא לא תשלם אם לא תשלחו חשבונית"))
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 27.12 §25.3 → מנוע: הכרטיס לא «ייתכן שכבר שילם/ה» על סירוב")
 def test_s25_card_does_not_say_maybe_paid_on_refusal():
     assert "ייתכן שכבר שילם" not in (_d("הם לא ישלמו עד שתשלחו קבלה").owner_summary or "")
 
@@ -57,12 +55,10 @@ def test_s26_kin_first_person_promise_ok(text):
     assert d.stop == Stop.PAUSE and not d.auto_send
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 27.12 §26 → מנוע: מועד בגוף שלישי ⇒ השהיה + כרטיס צד שלישי")
 @pytest.mark.parametrize("text", ["היא תשלם ביום שישי", "הוא ישלם מחר"])
 def test_s26_third_person_date_pauses(text):
     _paused_no_details(_d(text))
 
 
-@pytest.mark.xfail(strict=True, reason="משפט 27.12 §26 → מנוע: הכרטיס לא «התחייב/ה» על מועד מפי צד שלישי")
 def test_s26_third_person_date_card_not_commitment():
     assert "התחייב" not in (_d("she'll pay Friday").owner_summary or "")
