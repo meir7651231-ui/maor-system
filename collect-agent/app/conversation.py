@@ -13533,6 +13533,28 @@ _THIRD_WONT_PAY_HEAD_S23 = "לא ישלם/תשלם"
 COPY_IN_REFUSAL_TAG_1043 = "copy_request_in_refusal"
 
 
+_CLAUSE_SPLIT_1044_RX = re.compile(r"\s*[,.;!\n]+\s*")
+_SELF_SUBJECT_1044_RX = re.compile(r"(?i)(?<![\w])(?:אני|אנחנו|אנו|i|we|i['’]m|we['’]re)(?![\w])")
+
+
+def _two_clause_refusal_copy_1044(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None) -> str | None:
+    parts = [p for p in _CLAUSE_SPLIT_1044_RX.split((text or "").strip()) if p.strip()]
+    if len(parts) != 2:
+        return None
+    for refusal, ask in (parts, parts[::-1]):
+        if _SELF_SUBJECT_1044_RX.search(refusal):      # «אני מסרב לשלם, תשלחו חשבונית» — גוף ראשון, לא §23
+            continue
+        r = respond(refusal, ctx, llm=llm, drafter=drafter)
+        if r.intent is not Intent.DISPUTE or r.stop is not Stop.PAUSE or r.secondary or CRISIS_TAG in r.tags \
+                or THIRD_REFUSAL_TAG_1008 not in r.tags:
+            continue
+        a = respond(ask, ctx, llm=llm, drafter=drafter)
+        if a.intent is Intent.COPY_REQUEST and a.stop is Stop.NONE and not a.secondary:
+            return refusal
+    return None
+
+
 def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
     # מנהל 1043 (שארית 1038 א): «he refuses to pay unless you send a new invoice» / «היא לא תשלם עד שתשלחו חשבונית» ⇒ היו
@@ -13543,8 +13565,15 @@ def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | Non
             or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or set(d.tags) - {"en_free_text", "invoice_fix"}:
         return d
     body = " ".join((text or "").split())
-    if "?" in body or _THIRD_WONT_PAY_S23_RX.search(body) is None:
+    if "?" in body:
         return d
+    if _THIRD_WONT_PAY_S23_RX.search(body) is None:
+        # מנהל 1044 (שארית 1043 ג): «הוא מסרב לשלם, תשלחו חשבונית חדשה» / «היא לא תשלם. שלחו פירוט» / «he refuses to pay,
+        # send a new invoice» — בלי «עד ש» ⇒ נשארו COPY_REQUEST בלי השהיה, עם מספר החשבונית בטיוטה. מסגרת סגורה: בדיוק שתי
+        # פסוקיות (מפריד , . ; ! או שורה), אחת מהן **לבדה** כבר נקראת סירוב בגוף שלישי (DISPUTE + השהיה + third_person_refusal)
+        # והשנייה **לבדה** בקשת העתק בלי עצירה. «…לשלם לי», גוף ראשון, בלי מפריד ובקשת קבלה ⇒ לא נוגעים.
+        if d.intent is not Intent.COPY_REQUEST or _two_clause_refusal_copy_1044(text, ctx, llm, drafter) is None:
+            return d
     canon = "לא אשלם" if re.search(r"[א-ת]", body) else "she won't pay"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is not Stop.PAUSE:
