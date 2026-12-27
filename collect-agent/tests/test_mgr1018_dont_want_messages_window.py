@@ -70,6 +70,7 @@ def test_window_with_promise_keeps_promise_and_pauses():
 
 
 def test_existing_el_tishlechu_hour_form_unchanged():
-    # «אל תשלחו… אחרי 10 בלילה» — הפתח הוותיק לא קיבל את חלון-השעה (שארית 1018)
+    # «אל תשלחו… אחרי 10 בלילה» — הפתח הוותיק לא קיבל את חלון-השעה (שארית 1018). נסגר ע״י גבי מנוע 27.12 (הכרעת
+    # ראש-הצוות «בשמונה בערב» = חלון): גם שעה בספרות בפתח «אל תשלחו» ⇒ time_window, עדיין השהיה ולא הסרה.
     d = _d("אל תשלחו לי הודעות אחרי 10 בלילה")
-    assert d.stop is Stop.PAUSE and "time_window" not in d.tags
+    assert d.stop is Stop.PAUSE and "time_window" in d.tags and d.intent is not Intent.OPT_OUT
