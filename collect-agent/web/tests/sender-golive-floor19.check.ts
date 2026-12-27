@@ -38,7 +38,7 @@ test('§15: unknown + payment_doubt ⇒ «שאל/ה אם כבר שילם/ה (ל�
   assert.equal(intentLabelOf('paid_claim', ['payment_doubt'], base), 'טוען/ת ששילם/ה');
   assert.equal(intentLabelOf('x', null, base), 'x');
   assert.equal(noticesData().doubtLabel, PAYMENT_DOUBT_LABEL);
-  assert.match(src('../../app/ui.html'), /d\.intent==="unknown"&&\(d\.tags\|\|\[\]\)\.includes\("payment_doubt"\)\?NT\.doubtLabel:INTENT\[d\.intent\]/);
+  assert.match(src('../../app/ui.html'), /d\.intent==="unknown"&&\(d\.tags\|\|\[\]\)\.includes\("payment_doubt"\)\?NT\.doubtLabel:/);
   assert.match(src('../src/pages/Inbox.tsx'), /\{intentLabelOf\(d\.intent, d\.tags, INTENT\)\}/);
 });
 
@@ -51,4 +51,15 @@ test('1035 (ה): promise_double_payment ⇒ צ׳יפ warn עם הסבר; ב-/ui 
   assert.match(b.title, /סכום כפול או לשני תשלומים/);
   assert.ok(noticesData().badges.some(x => x.tag === DOUBLE_PAYMENT_TAG));
   assert.ok(src('../../app/inbox.py').split('_CARD_TAGS = (')[1].split(')')[0].includes('"promise_double_payment"'));
+});
+
+// גבי עיצוב 27.12 (§15 מומלץ): כותרת טענה רכה
+import { PAID_HEDGED_LABEL } from '../src/lib/cardTags.ts';
+test('§15 רך: paid_claim + paid_hedged ⇒ «כתב/ה שאולי שילם/ה (לא בטוח/ה)»; paid_claim רגיל ללא שינוי', () => {
+  const base = { unknown: 'לא ברור', paid_claim: 'טוען/ת ששילם/ה' };
+  assert.equal(intentLabelOf('paid_claim', ['paid_hedged'], base), PAID_HEDGED_LABEL);
+  assert.equal(intentLabelOf('paid_claim', ['partial'], base), 'טוען/ת ששילם/ה');
+  assert.equal(intentLabelOf('unknown', ['paid_hedged'], base), 'לא ברור');
+  assert.equal(noticesData().hedgedLabel, PAID_HEDGED_LABEL);
+  assert.match(src('../../app/ui.html'), /d\.intent==="paid_claim"&&\(d\.tags\|\|\[\]\)\.includes\("paid_hedged"\)\?NT\.hedgedLabel:INTENT\[d\.intent\]/);
 });

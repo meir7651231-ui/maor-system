@@ -12836,6 +12836,7 @@ _HEDGE_PAY_822_RX = re.compile(
 
 
 PAYMENT_DOUBT_TAG_15 = "payment_doubt"
+PAID_HEDGED_TAG_15 = "paid_hedged"   # גבי עיצוב 27.12: «אני חושבת ששילמתי» — טענה רכה (PAID_CLAIM)
 PAYMENT_DOUBT_REPLY_15 = "תודה על השאלה, נבדוק ברישומים ונעדכן אתכם."
 PAYMENT_DOUBT_REPLY_EN_15 = "Thanks for asking — we'll check our records and get back to you."
 _PAY_PAST_15_RX = re.compile(
@@ -12888,7 +12889,9 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
             return replace(d2, owner_summary=d2.owner_summary.replace(_clip(nt[: m_chk.start()].strip()), _clip(text)))
     claim = "טוען/ת ששילם/ה"   # משפט 25.12 §15 (מומלץ): טענה רכה («אני חושבת ששילמתי») נשארת PAID_CLAIM, הכרטיס «לא בטוח/ה»
     if _HEDGE_PAY_822_RX.search(nt) and claim in (d.owner_summary or "") and "(לא בטוח/ה)" not in d.owner_summary:
-        return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1))
+        # גבי עיצוב 27.12: התג מגיע לכרטיס ⇒ גם כותרת הכוונה «כתב/ה שאולי שילם/ה (לא בטוח/ה)» (לא «טוען/ת ששילם/ה»)
+        return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1),
+                       tags=tuple(dict.fromkeys(d.tags + (PAID_HEDGED_TAG_15,))))
     return d
 
 
