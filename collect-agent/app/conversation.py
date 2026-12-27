@@ -4478,6 +4478,67 @@ def _start_day_of_month(t: str, today: date) -> date | None:
     return None
 
 
+# מנהל 1052 (מבקר 861 · YYYYYYYYYYYYYYYYYYYYYYY + מבקר 862 · ZZZZZZZZZZZZZZZZZZZZZZZ 🟠): מועד-התחלה של פריסה בלי «החל» —
+# «אשלם 300 כל חודש מה-20 / מ-18.11 / מיום רביעי / מהחודש הבא / מדצמבר», «300 a month from the 20th» ⇒ היה «החל מ-15.11»
+# (ברירת המחדל), והמועד שהלקוח נקב נזרק. עכשיו אותו דין של «החל מ…»: מועד בתוך הדחייה המותרת ⇒ נכנס לטיוטה; רחוק / לא
+# מפוענח ⇒ כרטיס 🗓 לבעל העסק. רשימה סגורה של ביטויי-מועד אחרי «מ» — «מהמשכורת», «מהחשבון של אשתי», «מ-1200» (סכום),
+# «מ-2 החשבוניות», «מ-8 בבוקר» אינם מועד-התחלה. המועד מחושב מהביטוי עצמו («ב…»), לא מההודעה כולה.
+_FROM_NUM_RX = re.compile(
+    r"(?<![\w])מה?[-־]?\s*(\d{1,2}(?:[./]\d{1,2}(?:[./]\d{2,4})?)?)(?![\d.,/:])"
+    r"(?!\s*ה?(?:₪|ש\"ח|שח\b|שקל|אחוז|%|חשבונ|תשלומ|פעמ|בבוקר|בערב|בצהריי?מ|בלילה|דולר|יורו|אל[פף]|מתוכ))"
+    r"(?P<tail>\s+ל?חודש(?:\s+הבא)?(?![\w]))?")
+_FROM_WORD_RX = re.compile(
+    r"(?<![\w])מ(ה?יומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|ה?שבוע\s+הבא|ה?חודש\s+הבא|סופ\s+ה(?:חודש|שבוע)"
+    r"|תחילת\s+ה(?:חודש|שבוע)(?:\s+הבא)?|אמצע\s+החודש|ה?ראשונ\s+לחודש)(?![\w])")
+_FROM_MONTH_RX = re.compile(r"(?<![\w])מ(?:חודש\s+)?(" + "|".join(
+    ("ינואר", "פברואר", "מרצ", "מרס", "מארס", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר",
+     "דצמבר")) + r")(?![\w])")
+_EN_MONTH_NUM = {m: i for i, m in enumerate(
+    ("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+     "december"), 1)}
+_FROM_EN_RX = re.compile(
+    r"\bfrom\s+(?:(?:the\s+)?(?P<day>\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:invoice|payment|installment|time))"
+    r"|(?P<mon>" + "|".join(_EN_MONTH_NUM) + r")\b"
+    r"|(?P<wd>(?:mon|tues|wednes|thurs|fri|sun)day)\b|(?P<rel>the\s+end\s+of\s+(?:the|this)\s+(?:month|week)))", re.I)
+_HE_MONTH_NUM_1052 = {"ינואר": 1, "פברואר": 2, "מרצ": 3, "מרס": 3, "מארס": 3, "אפריל": 4, "מאי": 5, "יוני": 6, "יולי": 7,
+                      "אוגוסט": 8, "ספטמבר": 9, "אוקטובר": 10, "נובמבר": 11, "דצמבר": 12}
+
+
+def _next_month_first(today: date, month: int) -> date:
+    return date(today.year + (month <= today.month), month, 1)
+
+
+def _from_start(t: str, today: date) -> tuple[bool, date | None]:
+    """(נמצא ביטוי «מ-<מועד>» בלי «החל», המועד או None כשלא פוענח). ראו ההערה למעלה (מנהל 1052)."""
+    m = _FROM_NUM_RX.search(t)
+    if m:
+        g = m.group(1)
+        if m.group("tail"):
+            return True, extract_date(f"אשלמ ב-{g} {m.group('tail').strip()}", today)[0]
+        if not re.search(r"[./]", g):
+            return True, _start_day_of_month(f"החל מה-{g}", today)
+        return True, extract_date(f"אשלמ ב-{g}", today)[0]
+    m = _FROM_WORD_RX.search(t)
+    if m:
+        return True, extract_date("אשלמ ב" + m.group(1), today)[0]
+    m = _FROM_MONTH_RX.search(t)
+    if m:
+        return True, _next_month_first(today, _HE_MONTH_NUM_1052[m.group(1)])
+    m = _FROM_EN_RX.search(t)
+    if m:
+        if m.group("day"):
+            return True, _start_day_of_month(f"החל מה-{m.group('day')}", today)
+        if m.group("mon"):
+            return True, _next_month_first(today, _EN_MONTH_NUM[m.group("mon").lower()])
+        if m.group("wd"):
+            return True, today + timedelta(days=(_EN_WD_1052.index(m.group("wd").lower()[:3]) - today.weekday() - 1) % 7 + 1)
+        return True, extract_date("i'll pay at " + m.group("rel"), today)[0]
+    return False, None
+
+
+_EN_WD_1052 = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
     """מבקר 550 (ZZZZZZZZZZZ): מספרים בהודעה שהם מספרי חשבוניות פתוחות ⇒ מוסרים לפני קריאת הסכום.
     מספר עם מטבע צמוד («1002 ₪») נשאר סכום; מספר קצר (<4 ספרות) נחשב חשבונית רק עם «חשבונית/invoice/#» לפניו."""
@@ -16432,6 +16493,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                 # מבקר 548 (XXXXXXXXXXX): הלקוחה ביקשה מועד התחלה שאי אפשר לכבד לבד (מעבר לגבול / לא מזוהה) ⇒
                 # לא טיוטה עם ברירת מחדל בשקט — כרטיס לבעל העסק עם הבקשה.
                 start_card = True
+            if not _s(_START_HINT, t):
+                # מנהל 1052 (מבקר 861 + 862): «מה-20» / «מהחודש הבא» בלי «החל» — המועד מהביטוי עצמו גובר על הקריאה
+                # הכללית (שנתנה ברירת מחדל 15.11 או חודש אחד קדימה אחרי «כל חודש»).
+                from_hit, from_dd = _from_start(t, ctx.today)
+                if from_hit:
+                    ok = from_dd is not None and ctx.today < from_dd and (from_dd - ctx.today).days <= p.max_defer_days
+                    start, start_card = (from_dd, False) if ok else (None, True)
         card_why = f"עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה)"
         if not monthly and _s(_BIMONTHLY_RX, t):
             # מבקר 547 (WWWWWWWWWWW): «300 לחודשיים» / «כל חודשיים» ⇒ לא מנחשים לוח חודשי (היה: ברירת מחדל 400/חודש)

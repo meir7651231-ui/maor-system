@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="YYYYYYYYYYYYYYYYYYYYYYY: «כל חודש 300 מהחודש הבא» ⇒ החל מ-15.11")
 @pytest.mark.parametrize("text", CASES)
 def test_far_start_not_default(text):
     d = _d(text)
