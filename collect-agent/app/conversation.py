@@ -1935,6 +1935,14 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?:אפשר|ניתנ|אפשרי|אוכל|נוכל|יכול|יכולה)\s+(?:ל)?שלמ\s+(?:את\s+זה\s+|את\s+ה?(?:חוב|סכומ)\s+)?(?:רק\s+)?"
         r"(?:(?:\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+)?(?:(?:ב)?כל\s+שבוע(?:יימ)?|כל\s+שבועיימ|שבועי|שבועית"
         r"|דו[\s-]?שבועי\w*|פעמיימ\s+בחודש)|\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:בשבוע|לשבוע))(?![\w])(?!\s+ה?(?:הבא|הזה))",
+        # גבי מנוע (מבקר 859, «לא נרשם»): הבטחה עם קצב וסכום **אחריו** — «אשלם חודשי 300», «אשלם כל שבוע 100», «I'll pay every
+        # month 300» — הייתה הבטחה בלי תאריך; זו בקשת פריסה
+        r"(?:אשלמ|נשלמ|אעביר|נעביר)\s+(?:חודשי|חודשית|(?:ב)?כל\s+(?:שבוע|חודש)|מדי\s+(?:שבוע|חודש))\s+\d{2,}(?![\d:./])"
+        r"(?!\s*(?:לחודש|בחודש)(?![\w]))",
+        r"\b(?:i'?ll|i\s+will|we'?ll|we\s+will|i\s+can|i\s+could)\s+pay\s+(?:every|each)\s+(?:month|week)\s+(?:[$₪]\s*)?\d{2,}\b",
+        # גבי מנוע (QA49 R4): בלי «לשלם» — «אפשר 60 בכל שבוע?», «אפשר 300 לחודש?»
+        r"(?:אפשר|ניתנ|אפשרי)\s+(?:רק\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?\s+(?:(?:ב)?כל\s+(?:שבוע(?:יימ)?|חודש)|בשבוע"
+        r"|לשבוע|לחודש|שבועי|חודשי)(?![\w])(?!\s+ה?(?:הבא|הזה))",
         r"\b(?:can|could|may)\s+(?:i|we)\s+pay\s+(?:it\s+|this\s+|that\s+|the\s+(?:bill|debt|balance)\s+)?(?:off\s+)?(?:just\s+)?"
         r"(?:[$₪]\s*)?(?:\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s+)?(?:a\s+week|per\s+week|each\s+week|every\s+week"
         r"|every\s+(?:two|2|other)\s+weeks?|weekly|bi-?weekly|fortnightly|twice\s+a\s+month)\b",
@@ -3636,8 +3644,11 @@ _HE_WANT_NO_MSG_HEAD_1018 = (
 # שעה מפורשת — «אחרי 10 בלילה», «לפני 8 בבוקר», «אחרי השעה 21:00» (רק בפתח של 1018; «אל תשלחו… אחרי 10 בלילה» לא השתנה)
 _HE_HOUR_WINDOW_1018 = (r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?(?:\s+ב(?:לילה|ערב|בוקר|צהריימ))?(?![\w:])")
 # גבי מנוע (QA47-W2): שעה במילים + חלק-היום — «אל תשלחו לי אחרי תשע בערב», «לפני שמונה בבוקר»
-_HE_HOUR_WORD_WINDOW_QA47 = (r"(?:אחרי|לפני)\s+(?:השעה\s+)?(?:אחת|שתיימ|שתימ|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר|אחת\s+עשרה"
-                             r"|שתיימ\s+עשרה|שתימ\s+עשרה)(?:\s+וחצי)?\s+ב(?:לילה|ערב|בוקר|צהריימ)(?![\w])")
+# גבי מנוע (הכרעת ראש-הצוות 27.12): גם «ב<שעה> בערב» — «אל תשלחו לי הודעות בשמונה בערב» / «…ב-8 בערב» — חלון זמן, לא
+# הסרה לצמיתות (כמו W1); «… ובכלל» אחרי החלון ⇒ הסרה (§20)
+_HE_HOUR_WORD_WINDOW_QA47 = (r"(?:(?:אחרי|לפני|בשעה)\s+(?:השעה\s+)?|ב-?\s?)(?:אחת\s+עשרה|שתיימ\s+עשרה|שתימ\s+עשרה|אחת|שתיימ"
+                             r"|שתימ|שלוש|ארבע|חמש|שש|שבע|שמונה|תשע|עשר|\d{1,2}(?::\d{2})?)(?:\s+וחצי)?"
+                             r"\s+ב(?:לילה|ערב|בוקר|צהריימ)(?![\w])")
 _HE_NIGHT_HOUR_1018_RX = _c(r"(?:אחרי|לפני)\s+(?:השעה\s+)?\d{1,2}(?::\d{2})?\s+ב(?:לילה|ערב)(?![\w])")
 _HE_RECUR_CLAUSE_798 = _c(r"(?:" + _HE_NO_CONTACT_HEAD + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WORD_WINDOW_QA47 + r")"
                           r"|" + _HE_WANT_NO_MSG_HEAD_1018 + r"(?:" + _HE_RECUR_WINDOW_798 + r"|" + _HE_HOUR_WINDOW_1018
@@ -4206,15 +4217,28 @@ _MONTHLY_EN_RX = _c(r"(?:₪|\$|nis\s*|ils\s*)?" + _MON_NUM + r"\s*(?:₪|nis|il
                     r"(?:(?:a|per|each|every)\s+month\b|/\s*(?:month|mo)\b|monthly\b)")
 
 
+# גבי מנוע (מבקר 859 · WWWWWWWWWWWWWWWWWWWWWWW 🟠): הסכום **אחרי** הקצב — «אשלם כל חודש 300», «בתשלומים חודשיים של 300»,
+# «בתשלומים של 200», «I'll pay every month 300», «monthly payments of 300» — נבלע וטיוטת הפריסה הציעה 400 גנרי (הבעלים
+# מציע ללקוח סכום שלא ביקש). יום בחודש («כל חודש 10 לחודש») לא נתפס.
+_MONTHLY_AFTER_859_RX = _c(
+    r"(?:(?<![\w])(?:ב)?כל\s+חודש|(?<![\w])מדי\s+חודש|(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר)\s+חודשי(?:ת)?|(?<![\w])(?:ב)?תשלומי[םמ](?:\s+חודשיי?[םמ])?\s+של"
+    r"|\b(?:every|each|per)\s+month|\b(?:monthly\s+)?(?:payments|installments|instalments)\s+of)\s+(?:₪|\$)?\s*"
+    + _MON_NUM + r"(?!\d)\s*(?:₪|ש\"ח|שח|שקל\w*|nis|ils|shekels?)?(?!\s*(?:לחודש|בחודש|תשלומ\w*|פעמ\w*|חודש\w*|payments?"
+    r"|installments?|times|months?)(?![\w]))")
+
+
 def extract_monthly_amount(t: str) -> int | None:
-    """"300 כל חודש" ⇒ 30000 אגורות. גם באנגלית: «200 a month» (מנהל 268)."""
+    """"300 כל חודש" ⇒ 30000 אגורות. גם באנגלית: «200 a month» (מנהל 268). גם «כל חודש 300» (מבקר 859)."""
     # «אפשר ב-20 לחודש?» / «עד ה-15 בחודש» = יום בחודש, לא ₪20 לחודש (היה: «ביקש/ה 60 תשלומים»)
     m = next((x for x in _MONTHLY_RX.finditer(t)
-              if not (int(re.sub(r"[,. ]", "", x.group(1))) <= 31 and _s(r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?)$", t[:x.start()]))),
+              if not (int(re.sub(r"[,. ]", "", x.group(1))) <= 31 and _s(
+                  r"(?:(?<![\w])(?:ב|עד|ל)\s*-?\s*(?:ה-?)?|(?<![\w])ב?כל\s+חודש\s+)$", t[:x.start()]))),   # «כל חודש 15 לחודש» = יום
              None)
     e = _MONTHLY_EN_RX.search(t)
     if e and (not m or e.start() < m.start()):
         m = e
+    if not m:
+        m = _MONTHLY_AFTER_859_RX.search(t)   # מבקר 859
     if not m:
         return None
     v = int(re.sub(r"[,. ]", "", m.group(1)))   # critic סבב 132: «1.000 לחודש» / «1 000 בחודש»
@@ -11017,6 +11041,9 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _split_promise_second_date_827(text, ctx, d)   # גבי מנוע (מבקר 827)
         d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _kin_wont_pay_no_money_qa48(text, ctx, d)   # גבי מנוע (QA48b T2 · משפט §17)
+        d = _second_half_qa49(text, ctx, llm, drafter, d)   # גבי מנוע (QA49 A1)
+        d = _kin_never_pay_en_s23(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §23, מומלץ)
+        d = _other_name_cant_pay_s24(text, ctx, d)   # גבי מנוע (משפט §24, מומלץ)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
         d = _severe_illness_s22(text, ctx, llm, drafter, d)   # גבי מנוע (משפט 26.12 §22)
         d = _hardship_wont_pay_period_994(text, ctx, llm, drafter, d)   # מנהל 994 (מבקר 812)
@@ -12826,6 +12853,72 @@ _HALF_CAN_QA48_RX = re.compile(
 # כסף ⇒ היה UNKNOWN בלי השהיה, והתזכורות המשיכו לרוץ. כאן: קושי (CANT_PAY) עם השהיה וכרטיס לבעל העסק — **בלי מענה
 # אוטומטי ובלי פרטי חוב בטיוטה** (אולי הכותב/ת אינו/ה החייב/ת; §17 אפס-גילוי). צר: ההודעה כולה = קרוב + «לא ישלם /
 # לא מוכן לשלם» + «אין לו/לה כסף / מאיפה»; בלי «?».
+# גבי מנוע (QA49 A1): «חצי מהסכום היום והחצי השני מחר» / «אשלם חצי מהסכום היום והחצי השני מחר» — «החצי השני» ו-«חצי
+# מהסכום» לא נקראו כחלקים ⇒ UNKNOWN / הבטחה על הכול. כאן: מנורמלים ל«חצי» וההודעה נקראת שוב; מתקבל רק אם יצאה הבטחה
+# עם מועד ליתרה (rest_promised) — אחרת ללא שינוי.
+_SECOND_HALF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי\s+ה?שני|ה?מחצית\s+ה?שנייה?)(?![\w])")
+_HALF_OF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי|ה?מחצית)\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ])(?![\w])")
+
+
+def _second_half_qa49(text: str, ctx: Context, llm: LLMClassifier | None,
+                      drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.UNKNOWN, Intent.PROMISE) or "rest_promised" in d.tags or d.secondary \
+            or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or not (_SECOND_HALF_QA49_RX.search(body) or _HALF_OF_QA49_RX.search(body)):
+        return d
+    canon = _HALF_OF_QA49_RX.sub(r"\g<w>חצי", _SECOND_HALF_QA49_RX.sub(r"\g<w>חצי", body)).replace("ו-חצי", "וחצי")
+    if re.match(r"^\W*חצי(?![\w])", canon):
+        canon = "אשלם " + canon.lstrip(" .,!-")
+    if canon == body:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or "rest_promised" not in d2.tags or d2.secondary or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# גבי מנוע (⚖️ משפט 26.12 §23, מומלץ): «my husband will never pay this» — גוף ראשון עם קרוב (§21 ב) — היה UNKNOWN בלי
+# השהיה, בעוד «בעלי לא ישלם את זה» / «my wife won't pay» ⇒ מחלוקת + השהיה. מאוחד: כמו «I will never pay this».
+_KIN_NEVER_PAY_EN_S23_RX = re.compile(
+    r"(?i)^\W*my\s+(?:husband|wife|partner|spouse|son|daughter|mother|mom|mum|father|dad)\s+(?:will\s+never|won['’]?t\s+ever"
+    r"|is\s+never\s+going\s+to|will\s+not\s+ever)\s+pay(?:\s+(?:this|it|that|the\s+bill|you))?[\s.!]*$")
+
+
+def _kin_never_pay_en_s23(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or not _KIN_NEVER_PAY_EN_S23_RX.match(" ".join((text or "").split())):
+        return d
+    canon = "I will never pay this"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.stop is not Stop.PAUSE:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# גבי מנוע (⚖️ משפט 26.12 §24, מומלץ): שם **אחר** משם החייב/ת («יוסי לא יכול לשלם» אצל «דנה כהן») = §21(ב), הפריסה
+# לאישור מותרת — אבל הכרטיס אומר: «הזכיר/ה את "יוסי" — לוודא מי משלם לפני אישור».
+_OTHER_NAME_CANT_S24_RX = re.compile(
+    r"^\W*(?P<n>[א-ת]{2,12}|[A-Z][a-z]{1,11})\s+(?:לא\s+(?:יכול|יכולה|מסוגל|מסוגלת)\s+לשל[םמ]|(?:can['’]?t|cannot)\s+(?:pay|afford))")
+_NOT_NAME_S24 = {"אני", "אנחנו", "הוא", "היא", "הם", "הן", "בעלי", "אשתי", "אבא", "אמא", "בני", "בתי", "זה", "כרגע", "עכשיו",
+                 "I", "We", "He", "She", "They", "It", "My", "Sorry", "Hi"}
+
+
+def _other_name_cant_pay_s24(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.CANT_PAY or not d.plan or "?" in (text or ""):
+        return d
+    m = _OTHER_NAME_CANT_S24_RX.match(" ".join((text or "").split()))
+    if m is None or m.group("n") in _NOT_NAME_S24 or m.group("n") in (ctx.customer_name or "").split():
+        return d
+    note = f" (הזכיר/ה את \"{m.group('n')}\" — לוודא מי משלם לפני אישור.)"
+    if note in (d.owner_summary or ""):
+        return d
+    return replace(d, owner_summary=(d.owner_summary or "") + note,
+                   owner_actions=d.owner_actions + (f"לוודא מי משלם (הוזכר/ה «{m.group('n')}») לפני אישור הטיוטה",))
+
+
 _KIN_WONT_PAY_QA48_RX = re.compile(
     r"^\W*(?:ה)?(?:בעלי|אשתי|בנ\s+ה?זוג\s+שלי|בת\s+ה?זוג\s+שלי|ה?בעל\s+שלי|ה?אישה\s+שלי|אבא\s+שלי|אמא\s+שלי"
     r"|ה?בנ\s+שלי|ה?בת\s+שלי|אבי|אמי|בני|בתי)\s+(?:לא\s+(?:ישל[םמ]|תשל[םמ]|מוכנ\w*\s+לשל[םמ]|רוצה\s+לשל[םמ]"
@@ -13726,7 +13819,7 @@ _LIKE_BEFORE_1034_RX = re.compile(
     r"(?i)\s*,?\s*(?:"
     r"(?:בדיוק\s+)?(?:(?:כמו|כפי)\s+ש|(?:(?:כפול|יותר|פחות|פי\s+\S{1,8})\s+מ|את\s+|כמו\s+)?מה\s+ש)"
     r"(?:שילמתי|שילמנו|שול[םמ])(?:\s+(?:לכ[םמ]|ל[ךכ]))?(?:\s+" + _PAST_REF_HE_1034 + r")?"
-    r"|(?:just\s+|exactly\s+)?(?:like|as|(?:the\s+)?same\s+(?:as|amount\s+(?:as\s+)?)"
+    r"|(?:just\s+|exactly\s+)?(?:like|as|(?:the\s+)?same\s+(?:as|amount\s+(?:as\s+)?|way\s+(?:as\s+|that\s+)?)"   # QA49 B2
     r"|(?:(?:double|twice|more\s+than|less\s+than|the\s+same\s+as)\s+)?what)\s*(?:i|we)\s+(?:paid|did)"
     r"(?:\s+(?:you|u))?(?:\s+" + _PAST_REF_EN_1034 + r")?"
     r")[\s.!]*$")

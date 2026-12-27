@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="WWWWWWWWWWWWWWWWWWWWWWW: «כל חודש 300» ⇒ טיוטה של 400")
 @pytest.mark.parametrize(("text", "amt"), CASES)
 def test_plan_uses_stated_amount(text, amt):
     d = _d(text)
