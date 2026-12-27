@@ -11235,6 +11235,12 @@ def _time_refusal_hedged_promise_873(text: str, rest: str, ctx: Context, llm: LL
                    owner_summary=(base.owner_summary or "").replace(_clip(full), _clip(text)) or base.owner_summary)
 
 
+# מנהל 1066 (מבקר 874 · lllllllllllllllllllllll 🔴): מושא-נמען לפני המועד בפסוקית שנשללה — «לא אשלם לך היום, אשלם מחר»,
+# «לא אשלם לכם עכשיו, אשלם בשבוע הבא», «I won't pay you today, I'll pay tomorrow». עם מילת מועד אחריו הנמען הוא רק
+# מושא עקיף («לא אשלם לך היום» = «לא אשלם היום»), לא סירוב כלפי העסק. «לא אשלם לכם, אשלם מחר» (בלי מועד) — נשאר מחלוקת.
+_RECIPIENT_LEAD_874 = re.compile(_either_FINALS_970(r"^(?:לכם|לכן|לך|לו|לה|להם)\s+|^you\s+"), re.I)
+
+
 def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier | None,
                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.DISPUTE:
@@ -11253,6 +11259,8 @@ def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier 
         if clause:   # «היום לא אשלם לכם, מחר כן» — הפסוקית שנשללה אינה מועד בלבד
             return d
         clause = fronted
+    elif (mr := _RECIPIENT_LEAD_874.match(clause)) and clause[mr.end():].strip():
+        clause = clause[mr.end():].strip()   # מנהל 1066 (מבקר 874): «לא אשלם לך היום, …» — הנמען אינו חלק מהמועד
     cwords = [w.strip(".,;:!\"'’׳״()-") for w in clause.split()]
     if not clause or not (_NOW_CLAUSE_873.fullmatch(clause.strip(".,;:!\"'’׳״()- "))   # מנהל 1064 (מבקר 873)
                           or all(_ELLIPSIS_WORD_972.fullmatch(w) for w in cwords if w)):
@@ -11265,16 +11273,24 @@ def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier 
     verb = "אשלם " if _HE_LETTER_972.search(tail) else "I'll pay "
     if not tail:
         return d
+    own_verb = False
     if len(words) <= 5 and all(_ELLIPSIS_WORD_972.fullmatch(w) for w in words if w):
         full = verb + tail
     elif len(words) <= 8 and _OWN_VERB_REST_974.match(tail):   # מנהל 974 (א)
         full = _ILL_PAY_971.sub("I'll ", tail)
+        own_verb = True
     else:
         return _hedged_deferral_985(text, rest, ctx, llm, drafter, d)   # «…, מחר נדבר»
     d3 = _unread_sentence_gate_605(full, ctx, _respond_gated_824(full, ctx, llm=llm, drafter=drafter))
     dn = _unread_sentence_gate_605(verb + clause, ctx, _respond_gated_824(verb + clause, ctx, llm=llm, drafter=drafter))
     if (d3.intent is Intent.PROMISE and d3.promise_date is not None
             and not (dn.intent is Intent.PROMISE and dn.promise_date == d3.promise_date)):
+        return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(full), _clip(text))
+                       or d3.owner_summary)
+    if (own_verb and d3.intent is Intent.PROMISE and d3.promise_date is None and "vague_date" in d3.tags
+            and d3.stop in (Stop.NONE, Stop.PAUSE) and not d3.secondary):
+        # מנהל 1066 (מבקר 874): «לא אשלם עכשיו, אשלם אחרי המשכורת / אחרי החגים / כשאחזור לארץ» — ההמשך לבדו הוא
+        # הבטחה עם מועד עמום («עד איזה תאריך?»); אחרי «לא אשלם עכשיו» נשאר מחלוקת. עכשיו אותה קריאה של ההמשך.
         return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(full), _clip(text))
                        or d3.owner_summary)
     return d
