@@ -201,7 +201,8 @@ try {
       await check(p, `/ui ${k.key} ${scheme}`);
       if (out && k.key === 'A') await li.screenshot({ path: `${out}/design-stated-remainder-${k.key}-ui-390-${scheme}.png` });
     }
-    // (1) אותה הגנה מטבלת החובות ב-/ui (כהה): «✓ שולם» ×2 ⇒ 409 ⇒ הודעה + «✓ סגירה מלאה למרות היתרה» ×2 ⇒ true ⇒ נסגר
+    // (1) אותה הגנה מטבלת החובות ב-/ui (כהה): «✓ שולם» ×2 ⇒ 409 ⇒ הודעה + «לאשר: #N שולם במלואו? (לדבריו/ה נשארו 300 ₪)»
+    //     (חמוש) ⇒ לחיצה אחת ⇒ true ⇒ נסגר ⇒ «✓ #N נסגר במלואו — …» + «ביטול» ⇒ unmark-paid ⇒ חזרה לגבייה (גבי עיצוב 27.12)
     if (scheme === 'dark') {
       const k = CASES[0];
       const inv = (await api('/dashboard?view=list')).invoices.find(i => i.customer_id === k.c.id && i.status === 'open');
@@ -216,7 +217,7 @@ try {
       ok(x1.status() === 409 && JSON.parse(x1.request().postData()).confirm_full === false, `/ui (1) ציפיתי 409: ${x1.status()}`);
       const note = p.locator('[data-testid="ui-paid-needs-confirm"]');
       await note.waitFor();
-      ok(/נשארו 300/.test(await note.innerText()) && (await btn.innerText()).trim() === '✓ סגירה מלאה למרות היתרה', `/ui (1) «${await note.innerText()}» / «${await btn.innerText()}»`);
+      ok(/נשארו 300/.test(await note.innerText()) && (await btn.innerText()).trim() === `לאשר: \u2068#${inv.number}\u2069 שולם במלואו? (לדבריו/ה נשארו 300\u00a0₪)`, `/ui (1) «${await note.innerText()}» / «${await btn.innerText()}»`);
       ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '/ui (1) נסגר בלי אישור');
       const m = await p.evaluate(measure390);
       ok(m.pageScroll <= 0 && !m.overflow.length, `/ui (1) גלישה ${JSON.stringify(m.overflow.slice(0, 3))}`);
@@ -224,13 +225,31 @@ try {
       ok(!fails.length, '/ui (1) ניגודיות < AA: ' + JSON.stringify(fails.slice(0, 3)));
       await note.scrollIntoViewIfNeeded();
       if (out) await p.screenshot({ path: `${out}/design-paid-needs-confirm-ui-390-dark.png` });
-      await btn.click();
       const r2 = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/mark-paid`));
-      await btn.click();
+      await btn.click();   // האישור כבר חמוש ⇒ לחיצה אחת
       const x2 = await r2;
       ok(x2.ok() && JSON.parse(x2.request().postData()).confirm_full === true, `/ui (1) סגירה מאושרת: ${x2.status()}`);
       await p.waitForLoadState('networkidle');
       ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status !== 'open', '/ui (1) לא נסגר אחרי אישור');
+      const done = p.getByTestId('ui-paid-closed'), undo = p.getByTestId('ui-paid-undo');
+      await done.waitFor();
+      ok((await p.locator('#pdMsg').innerText()).trim() === `✓ \u2068#${inv.number}\u2069 נסגר במלואו — לדבריו/ה נשארו 300\u00a0₪`, `/ui (1) הודעה «${await done.innerText()}»`);
+      ok(await undo.isVisible() && (await undo.innerText()).trim() === 'ביטול', '/ui (1) אין «ביטול»');
+      const bx = await undo.boundingBox();
+      ok(bx && bx.height >= 44, `/ui (1) «ביטול» קטן מ-44px (${bx?.height})`);
+      await done.scrollIntoViewIfNeeded();
+      const m2 = await p.evaluate(measure390);
+      ok(m2.pageScroll <= 0 && !m2.overflow.length, `/ui (1) גלישה אחרי סגירה ${JSON.stringify(m2.overflow.slice(0, 3))}`);
+      const { fails: f2 } = await scan(p);
+      ok(!f2.length, '/ui (1) ניגודיות אחרי סגירה < AA: ' + JSON.stringify(f2.slice(0, 3)));
+      if (out) await p.screenshot({ path: `${out}/design-confirm-full-closed-ui-390-dark.png` });
+      const un = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/unmark-paid`));
+      await undo.click();
+      ok((await un).ok(), '/ui (1) unmark-paid נכשל');
+      await p.waitForFunction(() => /^↩ בוטל/.test(document.querySelector('#pdMsg')?.textContent?.trim() ?? ''));
+      ok(!(await undo.isVisible()), '/ui (1) «ביטול» נשאר אחרי ביטול');
+      ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '/ui (1) לא חזרה לגבייה אחרי «ביטול»');
+      if (out) await p.screenshot({ path: `${out}/design-confirm-full-undone-ui-390-dark.png` });
     }
     await ctx.close();
   }

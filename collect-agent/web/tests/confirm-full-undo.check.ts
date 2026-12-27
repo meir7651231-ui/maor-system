@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { noticesData } from '../scripts/sync-ui-notices.ts';
 import { canUndoPaid, closedFullToast, confirmFullLabel, statedFromNeed, UNDO_PAID_LABEL, undonePaidToast } from '../src/lib/paidClaim.ts';
 
 const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -36,4 +37,20 @@ test('חיווט: api.unmarkPaid · store מציע ביטול רק מעל יתר
   assert.match(src('../src/App.tsx'), /data-testid="toast-action"[^>]*\n?[^>]*min-h-11/);
   assert.match(src('../src/pages/Invoices.tsx'), /confirmFullLabel\(i\.number, statedFromNeed\(needFull\.msg\)\)/);
   assert.match(src('../src/pages/Inbox.tsx'), /confirmFullLabel\(i\.number, statedFromNeed\(srvMsg\) \?\? remainder\)/);
+});
+
+test('/ui: אותו נוסח (NT), 409 ⇒ אישור חמוש, הודעת סגירה עם «ביטול» לבעלים בלבד, הסתרה ביציאה', () => {
+  const nt = noticesData();
+  assert.equal(nt.paidConfirm, confirmFullLabel('{num}', '{amt}'));
+  assert.equal(nt.paidConfirmBare, confirmFullLabel('{num}'));
+  assert.equal(nt.paidClosed, closedFullToast('{num}', '{amt}'));
+  assert.equal(nt.paidUndone, undonePaidToast('{num}'));
+  assert.equal(nt.undoLabel, UNDO_PAID_LABEL);
+  const ui = src('../../app/ui.html');
+  assert.match(ui, /const NT=\{[^\n]*"paidConfirm":/);
+  assert.match(ui, /b\.dataset\.armed="1";b\.disabled=busy;b\.dataset\.full="1";b\.dataset\.amt=pdAmt\(err\.message\)/);
+  assert.match(ui, /u\.hidden=isStaff\(\)/);
+  assert.match(ui, /`\/invoices\/\$\{u\.dataset\.iid\}\/unmark-paid`/);
+  assert.match(ui, /\$\("#pdDone"\)\.hidden=true;olItems=\[\]/);
+  assert.match(ui, /function pdAmt\(m\)\{const x=\/שנשארו\\s\+\(\.\+\?\)\\\.\\s\*«\/\.exec/);
 });
