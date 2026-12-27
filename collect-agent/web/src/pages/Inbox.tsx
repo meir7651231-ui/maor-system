@@ -11,7 +11,7 @@ import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpd
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
 import { intentLabelOf, BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
 import { footerHint } from '../lib/footerHint.ts';
-import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
+import { armLabel, confirmFullLabel, statedFromNeed, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
 const INTENT: Record<string, string> = {
@@ -209,6 +209,7 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
   const [checked, setChecked] = useState(false);   // גבי עיצוב 25.12: יתרה מוצהרת ⇒ אישור מפורש לפני «שולם»
   // גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת החזיר 409 needsConfirm (יתרה מוצהרת שהכרטיס לא ידע) ⇒ אותה אזהרה
   const [srvMsg, setSrvMsg] = useState<string | null>(null);
+  const [needFor, setNeedFor] = useState<string | null>(null);   // החשבונית שהשרת עצר (409) — הלחיצה הבאה עליה = true
   const rem = remainder !== null || srvMsg !== null;
   // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
   const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
@@ -218,9 +219,12 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
     if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
-    // אישור «בדקתי» ⇒ confirm_full:true (השרת סוגר במלואו ורושם confirmed_full); אחרת בקשת בדיקה
-    try { const need = await markPaid(id, rem && checked); if (typeof need === 'string') { setSrvMsg(need); setChecked(false); } }
-    finally { setPaying(null); setArm(null); }
+    // גבי עיצוב 27.12 (הנחיית ראש-הצוות): שליחה ראשונה תמיד confirm_full:false (גם אחרי «בדקתי»); 409 ⇒ הכפתור נשאר
+    // חמוש עם «לאשר: #N שולם במלואו? (לדבריו/ה נשארו X ₪)» ⇒ הלחיצה הבאה שולחת true (השרת רושם confirmed_full)
+    const full = needFor === id;
+    let need: void | string = undefined;
+    try { need = await markPaid(id, full); if (typeof need === 'string') { setSrvMsg(need); setNeedFor(id); } }
+    finally { setPaying(null); if (typeof need === 'string') { setArm(id); setArmedAt(Date.now()); } else setArm(null); }
   };
   return (
     <div className={`mt-3 rounded-xl border p-3 ${rem ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-200'}`} data-testid="paid-claim-actions"
@@ -235,7 +239,7 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
         {open.map(i => (
           <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
             disabled={paying === i.id || (rem && !checked)} onClick={() => void click(i.id)}>
-            {paying === i.id ? 'מסמן…' : arm === i.id ? (rem ? remainderArmLabel(i.number) : armLabel(i.number, foreign, over, repaid)) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+            {paying === i.id ? 'מסמן…' : arm === i.id ? (needFor === i.id ? confirmFullLabel(i.number, statedFromNeed(srvMsg) ?? remainder) : rem ? remainderArmLabel(i.number) : armLabel(i.number, foreign, over, repaid)) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
           </Button>
         ))}
       </div>

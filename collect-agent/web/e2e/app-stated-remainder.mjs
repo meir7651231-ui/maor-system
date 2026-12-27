@@ -105,7 +105,9 @@ try {
         await check(p, `/app ${k.key}`);
         if (out && k.key === 'A') await card.screenshot({ path: `${out}/design-stated-remainder-${k.key}-app-390-light.png` });
       }
-      // (2) המשך: «בדקתי» ⇒ הכפתור נפתח ⇒ חימוש «לסגור את כל #… למרות היתרה» ⇒ לחיצה שנייה סוגרת באמת (שרת)
+      // (2) המשך: «בדקתי» ⇒ הכפתור נפתח ⇒ חימוש «לסגור את כל #… למרות היתרה» ⇒ לחיצה שנייה שולחת confirm_full:false
+      //     (גבי עיצוב 27.12, הנחיית ראש-הצוות) ⇒ 409 ⇒ «לאשר: #N שולם במלואו? (לדבריו/ה נשארו 300 ₪)» ⇒ true ⇒ נסגר + הודעה
+      //     «✓ #N נסגר במלואו — …» עם «ביטול»
       { const k = CASES[0], card = p.getByTestId(`draft-${k.r.draft_id}`), box = card.getByTestId('paid-claim-actions');
         await box.getByTestId('paid-claim-confirm').locator('input').check();
         const btn = box.getByTestId('claim-mark-paid').first();
@@ -115,14 +117,34 @@ try {
         await box.scrollIntoViewIfNeeded();
         await check(p, '/app (2) חימוש');
         if (out) await box.screenshot({ path: `${out}/design-stated-remainder-paid-armed-app-390-light.png` });
-        const open0 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
+        const openA = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open');
+        for (const i of openA) expected409.add(`/invoices/${i.invoice_id}/mark-paid`);
+        const open0 = openA.length;
+        await p.waitForTimeout(450);
+        const m1 = p.waitForResponse(x => /\/mark-paid$/.test(x.url()));
+        await btn.click();
+        const y1 = await m1;
+        ok(y1.status() === 409 && JSON.parse(y1.request().postData()).confirm_full === false, `(2) שליחה ראשונה: ציפיתי 409 + false (${y1.status()})`);
+        await p.waitForFunction(() => /^לאשר: /.test(document.querySelector('[data-testid="claim-mark-paid"]')?.textContent?.trim() ?? ''));
+        ok(/^לאשר: \u2068#\S+\u2069 שולם במלואו\? \(לדבריו\/ה נשארו 300\u00a0₪\)$/.test((await btn.innerText()).trim()), `(2) אישור «${await btn.innerText()}»`);
+        ok((await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length === open0, '(2) נסגר בלי אישור');
+        await box.scrollIntoViewIfNeeded();
+        await check(p, '/app (2) אישור');
+        if (out) await box.screenshot({ path: `${out}/design-confirm-full-card-app-390-light.png` });
         await p.waitForTimeout(450);
         const mp = p.waitForResponse(x => /\/mark-paid$/.test(x.url()));
         await btn.click();
-        ok((await mp).ok(), '(2) mark-paid נכשל');
+        const y2 = await mp;
+        ok(y2.ok() && JSON.parse(y2.request().postData()).confirm_full === true, `(2) mark-paid מאושר נכשל (${y2.status()})`);
+        const toastA = p.getByTestId('toast');
+        await toastA.waitFor();
+        ok(/^✓ \u2068#\S+\u2069 נסגר במלואו — לדבריו\/ה נשארו 300\u00a0₪$/.test((await toastA.locator('span').first().innerText()).trim()), `(2) הודעה «${await toastA.innerText()}»`);
+        ok((await toastA.getByTestId('toast-action').innerText()).trim() === 'ביטול', '(2) אין «ביטול» בהודעה');
+        await check(p, '/app (2) הודעת סגירה');
+        if (out) await p.screenshot({ path: `${out}/design-confirm-full-toast-app-390-light.png` });
         const open1 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
         ok(open1 === open0 - 1, `(2) החשבונית לא נסגרה (${open0}⇒${open1})`);
-        // הכרטיס שולח confirm_full:true אחרי «בדקתי» ⇒ השרת רושם confirmed_full ב-audit
+        // האישור השני שולח confirm_full:true ⇒ השרת רושם confirmed_full ב-audit
         const au = (await api('/audit')).find(a => a.action === 'invoice_marked_paid');
         ok(au && /"stated_remainder": ?true/.test(au.detail) && /"confirmed_full": ?true/.test(au.detail), `(2) audit ${JSON.stringify(au)}`); }
       // (1) הגנת השרת ממסך החשבוניות: «שולם» ⇒ confirm_full:false ⇒ 409 ⇒ אזהרה בשורה ⇒ חימוש «לסגור את כל…» ⇒ true ⇒ נסגר
@@ -145,8 +167,7 @@ try {
         const wt = await warn.innerText();
         ok(/נשארו 300/.test(wt) && /לחצו שוב «שולם» ואשרו סגירה מלאה/.test(wt), `(1) «${wt}»`);
         ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '(1) נסגר בלי אישור');
-        await btn.click();
-        ok(/^לסגור את כל #\S+ למרות היתרה שנכתבה\?$/.test((await btn.innerText()).trim()), `(1) חימוש «${await btn.innerText()}»`);
+        ok(/^לאשר: \u2068#\S+\u2069 שולם במלואו\? \(לדבריו\/ה נשארו 300\u00a0₪\)$/.test((await btn.innerText()).trim()), `(1) אישור «${await btn.innerText()}»`);
         await warn.scrollIntoViewIfNeeded();
         await check(p, '/app (1) חשבוניות 409');
         if (out) await p.screenshot({ path: `${out}/design-paid-needs-confirm-app-390-light.png` });
@@ -156,7 +177,18 @@ try {
         const x2 = await r2;
         ok(x2.ok() && JSON.parse(x2.request().postData()).confirm_full === true, `(1) סגירה מאושרת: ${x2.status()}`);
         await warn.waitFor({ state: 'detached' });
-        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status !== 'open', '(1) לא נסגר אחרי אישור'); }
+        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status !== 'open', '(1) לא נסגר אחרי אישור');
+        // «ביטול» בהודעה ⇒ unmark-paid ⇒ החשבונית חוזרת לגבייה + הודעה «↩ בוטל»
+        const t1 = p.getByTestId('toast');
+        await t1.waitFor();
+        ok(new RegExp(`^✓ \u2068#${inv.number}\u2069 נסגר במלואו`).test((await t1.innerText()).trim()), `(1) הודעה «${await t1.innerText()}»`);
+        const un = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/unmark-paid`));
+        await t1.getByTestId('toast-action').click();
+        ok((await un).ok(), '(1) unmark-paid נכשל');
+        await p.waitForFunction(() => /^↩ בוטל/.test(document.querySelector('[data-testid="toast"]')?.textContent?.trim() ?? ''));
+        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '(1) לא חזרה לגבייה אחרי «ביטול»');
+        await check(p, '/app (1) אחרי ביטול');
+        if (out) await p.screenshot({ path: `${out}/design-confirm-full-undone-app-390-light.png` }); }
     }
     await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
     for (const k of CASES) {

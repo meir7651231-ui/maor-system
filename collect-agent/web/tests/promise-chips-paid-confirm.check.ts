@@ -31,7 +31,8 @@ test('(1) store/מסכים: needsConfirm ⇒ ההודעה חוזרת למסך (�
   assert.match(store, /if \(e instanceof ApiError && e\.needsConfirm && !confirmFull\) return e\.message;/);
   assert.match(inv, /const full = needFull\?\.id === id;/);
   assert.match(inv, /data-testid="paid-needs-confirm"/);
-  assert.match(inbox, /await markPaid\(id, rem && checked\)/);
+  assert.match(inbox, /const full = needFor === id;/);   // גבי עיצוב 27.12: שליחה ראשונה false גם אחרי «בדקתי»
+  assert.match(inbox, /await markPaid\(id, full\)/);
   assert.match(inbox, /setSrvMsg\(need\)/);
 });
 
