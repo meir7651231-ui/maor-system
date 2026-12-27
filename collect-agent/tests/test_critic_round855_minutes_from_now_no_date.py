@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="SSSSSSSSSSSSSSSSSSSSSSS: «30 דקות מעכשיו» בלי תאריך")
+# מנהל 1043: נסגר — משך קצר מיממה + «מעכשיו / from now» ⇒ היום
 @pytest.mark.parametrize("text", CASES)
 def test_minutes_from_now(text):
     d = _d(text)
