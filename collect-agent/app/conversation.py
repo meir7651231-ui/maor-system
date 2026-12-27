@@ -4225,6 +4225,26 @@ def extract_monthly_amount(t: str) -> int | None:
     return v * 100 + cents if 10 <= v <= 1_000_000 else None
 
 
+# מנהל 1049 (מבקר 859 · WWWWWWWWWWWWWWWWWWWWWWW 🟠): הסכום **אחרי** הקצב — «אשלם כל חודש 300» / «בתשלומים חודשיים של
+# 300» / «בתשלומים של 200» ⇒ הסכום נבלע והטיוטה יצאה בברירת המחדל («3 תשלומים חודשיים של 400 ₪») — בעל העסק מציע 400
+# ללקוח/ה שביקש/ה 200–300. רק 3 ספרות ומעלה או מטבע מפורש (כמו בסכום שלפני הקצב); לא אחרי «ב-» («כל חודש ב-10» = יום),
+# ולא כשאחרי המספר באה יחידה שאינה כסף («כל חודש 3 תשלומים»). נקרא רק במסלול בקשת הפריסה, אחרי המחלץ הרגיל.
+_MONTHLY_AFTER_1049_RX = _c(
+    r"(?<![\w])(?:ב?כל חודש(?!יי?ם)|ב?תשלומים(?: חודשיים)? (?:של|בסך|על סך))\s+(?:סכום של\s+|סך של\s+)?(?P<pre>₪\s*)?"
+    + _MON_NUM + r"(?![\d/:])\s*(?P<cur>₪|ש\"ח|שח|שקל\w*)?"
+    r"(?!\s*(?:תשלומ|פעמים|פעימות|ימים|יום|שבוע|חודש|שנה|שנים|%|אחוז))")
+
+
+def _monthly_after_cadence_1049(t: str) -> int | None:
+    m = _MONTHLY_AFTER_1049_RX.search(t)
+    if not m:
+        return None
+    v = int(re.sub(r"[,. ]", "", m.group(2)))   # קבוצה 1 = «₪» שלפני המספר
+    if v < 100 and not (m.group("pre") or m.group("cur")):
+        return None
+    return v * 100 + int(m.group(3) or 0) if 10 <= v <= 1_000_000 else None
+
+
 _AMOUNT_RX = _c(r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:₪|ש\"ח|שח|שקלים|שקל|nis|ils)?")
 # critic סבב 131: מפריד אלפים ישראלי — «שילמתי 1.200» ⇒ היה 1.20 ₪ («שילם/ה חלק (1.20 ₪)» גם בטיוטה ללקוח),
 # «1 200» ⇒ 1 ₪. נקודה = אלפים רק בקבוצות של 3 ספרות בדיוק ובלי ספרה אחריהן; רווח רק לפני מטבע / סוף משפט.
@@ -16129,7 +16149,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         counter_pending = (cnt is not None or camt is not None) and ctx.state == State.PLAN_PENDING_OWNER
         if counter_pending:
             tags.append("plan_change")
-        monthly = camt or extract_monthly_amount(t)
+        monthly = camt or extract_monthly_amount(t) or _monthly_after_cadence_1049(t)
         if not counter_pending and ctx.state == State.PLAN_PENDING_OWNER and ctx.offered_plan and chg is None \
                 and primary == Intent.PLAN_REQUEST and monthly and monthly != _plan_monthly(ctx):
             # «אשלם 200 לחודש» / «I can pay 200 a month» אחרי שהלקוח אישר הסדר אחר — גם זה שינוי בהסדר
