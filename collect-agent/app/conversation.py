@@ -13095,8 +13095,13 @@ _HP_LEAD_1060_RX = re.compile(
 _HP_TAIL_1060_RX = re.compile(r"(?i)[\s,]+(?:אולי|maybe|perhaps|possibly)[\s.!…]*$")
 _HP_OWN_COND_1060_RX = re.compile(
     r"(?i)(?<![\w])(?<!גמ\s)(?<!אפילו\s)(?<!even\s)(?:רק\s+)?(?:אמ|בתנאי\s+ש)\s*(?:אני\s+)?(?:אקבל|נקבל|תי?כנס|יי?כנס|תגיע|יגיע|יהיה\s+לי|יהיו\s+לי|תהיה\s+לי"
-    r"|יי?שאר\s+לי|אוכל|נוכל|אצליח|נצליח|יסתדר|ישלמו\s+לי|אמצא|נמצא)(?![א-ת])"
-    r"|\b(?:only\s+)?if\s+(?:(?:i|we)\s+(?:get\s+paid|get\s+my|receive|have|can|manage)|my\s+(?:salary|paycheck|pay|wages)|there['’]?s\s+enough)\b")
+    # מנהל 1062 (מבקר 871 · iiiiiiiiiiiiiiiiiiiiiii): גם תנאי זיכרון / זמן / הגעה — «אם אזכור», «אם לא אשכח», «אם אספיק»,
+    # «אם אגיע לבנק», «אם יהיה לי זמן», «if I remember», «if I have time», «if I make it to the bank». «אם אפשר» (נימוס) — לא.
+    r"|יי?שאר\s+לי|אוכל|נוכל|אצליח|נצליח|יסתדר|ישלמו\s+לי|אמצא|נמצא"
+    r"|אזכור|נזכור|לא\s+אשכח|לא\s+נשכח|אספיק|נספיק|אגיע|נגיע|אתפנה|נתפנה)(?![א-ת])"
+    r"|\b(?:only\s+)?if\s+(?:(?:i|we)\s+(?:get\s+paid|get\s+my|receive|have|can|manage|remember|(?:don['’]?t|do\s+not)\s+forget"
+    r"|make\s+it|get\s+(?:to|a\s+chance|the\s+chance|time|around)|find\s+(?:the\s+)?time)"
+    r"|my\s+(?:salary|paycheck|pay|wages)|there['’]?s\s+enough)\b")
 _HP_SKIP_TAGS_1060 = {"conditional_promise", "conditional_discount", "sensitive", "kin_answering", "third_person_promise"}
 
 
@@ -17856,10 +17861,12 @@ _PROMISED_AMT_1011_RX = _c(
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
     # מנהל 1054 (QA51 T1 · שארית 860): גם «(החל) מהיום / מעכשיו» ו«החל ממחר» לפני הסכום — «אשלם החל מהיום 200»
     # גבי מנוע (מבקר 867): גם צירוף-יום רב-מילי — «במוצאי שבת», «בסוף השבוע», «אחרי שבת / החג», «מחר בערב»
-    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי)(?![\w]))"
+    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי|בתחילת|באמצע)(?![\w]))"
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?P<when>(?:החל\s+)?(?:מ?מחר|מ?מחרתיימ|מהיומ|מעכשיו)|היומ|הערב|השבוע|בשבוע\s+הבא"
-    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש|בסופ\s+ה?שבוע(?:\s+הבא)?"
+    # מנהל 1062 (QA54 D1 · שארית 867): «בתחילת / באמצע / בסוף (ה)שבוע / (ה)חודש (הבא / הקרוב / הזה)», «ביום ראשון הבא»
+    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?:\s+(?:הבא|הקרוב|הזה))?|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש"
+    r"|(?:בתחילת|באמצע|בסופ)\s+ה?(?:שבוע|חודש)(?:\s+(?:הבא|הקרוב|הזה))?"
     r"|אחרי\s+(?:ה?שבת|ה?חג(?:ימ)?))(?:\s+ב(?:ערב|בוקר|צהריימ|לילה))?\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
@@ -17925,12 +17932,40 @@ _PROMISED_AMT_856_RX = _c(
     r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
 
 
+# מנהל 1062 (QA54 D2 · שארית 867): אותו דבר באנגלית — «I'll pay tomorrow evening 400» / «I'll pay next week 400» /
+# «I'll pay on Friday 400» / «I'll pay early next week 300» ⇒ PROMISE בלי partial_promise (760 דורש שהסכום יבוא מיד אחרי
+# הפועל). כאן, רק כש-760 / 1011 לא מצאו: פועל תשלום + (you / it) + מועד מרשימה סגורה + (חלק-יום) + סכום. הסכום: 3 ספרות
+# ומעלה, או מטבע מפורש צמוד (לפני או אחרי) — «on Friday 13» / «tomorrow 5» יכולים להיות תאריך / שעה, לא נוגעים.
+# «tomorrow at 4» לא מתאים בכלל («at» אינו ברשימה). פריסה («400 a month»), אחוז ומטבע זר נפסלים כמו בשאר המסלולים.
+_EN_DAY_1062 = r"(?:sun|mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?)(?:day)?"
+_PROMISED_AMT_EN_1062_RX = _c(
+    r"\b(?:pay|send|transfer|wire)\s+(?:(?:you|it)\s+)?"
+    r"(?P<when>(?:by\s+|on\s+|until\s+)?(?:the\s+day\s+after\s+tomorrow|tomorrow|today|tonight)"
+    r"|(?:by\s+)?this\s+(?:evening|afternoon|morning|week|weekend|month)"
+    r"|(?:(?:by|on|this|next)\s+){0,2}" + _EN_DAY_1062 + r"\b"
+    r"|(?:(?:by|at|in|on)\s+)?(?:(?:early|late|mid|sometime)\s+|(?:the\s+)?(?:beginning|start|end|middle)\s+of\s+(?:the\s+)?)?"
+    r"(?:next|this)\s+(?:week|month)"
+    r"|(?:(?:by|at|in|on)\s+)?(?:the\s+)?(?:beginning|start|end|middle)\s+of\s+(?:the\s+)?(?:week|month)"
+    r"|(?:by|at|on|over)\s+the\s+weekend)"
+    r"(?:\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night))?\s*,?\s+(?:only\s+|just\s+)?"
+    r"(?P<pre>₪\s?|nis\s*|ils\s*)?(?P<n>\d{1,3}(?:,\d{3})+|\d{1,7})"
+    r"(?P<cur>\s*(?:₪|ש\"ח|(?:nis|ils|shekels?|sheqels?)\b|\$|(?:dollars?|bucks|usd)\b|€|(?:euros?|eur)\b|£|(?:pounds?|quid|gbp)\b))?"
+    r"(?![\d/:%]|\.\d|,\d|\s*(?:am|pm|a\.m|p\.m|o'?clock|st|nd|rd|th)\b)"
+    r"(?!\s*(?:\S+\s+)?(?:a\s+month|per\s+month|monthly|each|every|a\s+week|weekly|a\s+day|per\s+day|installments?|payments?)\b)")
+
+
 def _promised_amount_760(t: str, currency: str = "ILS", raw: str | None = None) -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
     if not m:
         m = _PROMISED_AMT_1011_RX.search(t or "")
         if m and m.group("when") and len(m.group("n").replace(",", "")) < 3 and not _small_after_when_ok_1013(m):
             m = None
+    if not m:
+        m = _PROMISED_AMT_EN_1062_RX.search(t or "")
+        if m and not (m.group("cur") or m.group("pre")) and len(m.group("n").replace(",", "")) < 3:
+            m = None   # «on Friday 13» / «tomorrow 5» — אולי תאריך / שעה; בלי מטבע מפורש לא נוגעים
+        if m and not (m.group("cur") or m.group("pre")) and re.fullmatch(r"20[2-4]\d", m.group("n")):
+            m = None   # «on Friday 2026» — שנה, לא סכום
     if not m:
         m = _PROMISED_AMT_1038_RX.search(t or "")
     if not m and raw:

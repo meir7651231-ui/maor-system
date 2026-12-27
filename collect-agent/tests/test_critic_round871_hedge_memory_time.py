@@ -17,7 +17,7 @@ def _head(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"})).owner_summary.split("ההודעה")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="iiiiiiiiiiiiiiiiiiiiiii: «אשלם מחר אם אזכור» ⇒ «התחייב/ה»")
+# נסגר במנהל 1062 (`_HP_OWN_COND_1060_RX` הורחב) — ה-xfail הוסר
 @pytest.mark.parametrize("text", CASES)
 def test_memory_time_hedge(text):
     head = _head(text)
