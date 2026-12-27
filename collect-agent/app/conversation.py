@@ -4663,17 +4663,40 @@ def _month_anchor_start_869(t: str, today: date) -> tuple[bool, date | None]:
         day = 0
     else:
         day = _ANCHOR_WORD_DAY_869[(a.group("hw") or a.group("ew")).lower()]
+    return True, _next_day_in_month(day, today)
+
+
+def _next_day_in_month(day: int, today: date) -> date | None:
+    """ההופעה הקרובה (אחרי היום) של יום-בחודש; 0 = היום האחרון בחודש. None כשהיום לא קיים (32) ."""
     if not 0 <= day <= 31:
-        return True, None
+        return None
     y, mo = today.year, today.month
     for _ in range(3):
         last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
         if day <= last:
             cand = date(y, mo, day or last)
             if cand > today:
-                return True, cand
+                return cand
         y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
-    return True, None
+    return None
+
+
+# מנהל 1065 (וריאנט מבקר 869 / 870 🟡): היום-בחודש אחרי הקצב, בלי «לחודש» — «אשלם 300 כל חודש ב-20» / «בכל חודש ב-20» /
+# «300 לחודש ב-20» / «כל חודש ביום ה-20» / «כל חודש בתאריך 20» ⇒ היה «החל מ-15.11» (ברירת המחדל) והיום שנאמר נזרק.
+# אותו דין של 869: יום-העיגון = מועד התשלום הראשון. רשימה סגורה: המספר חייב לבוא מיד אחרי ביטוי הקצב החודשי, 1–31,
+# ולא להיות שעה / תאריך מלא / סכום / מספר תשלומים / משך («ב-20:00», «ב-20.11», «ב-20 ₪», «ב-2 תשלומים», «ב-10 בבוקר»,
+# «ב-3 חודשים»). «מדי חודש» לא נכלל (אינו פריסה היום).
+_CADENCE_THEN_DAY_1065_RX = re.compile(
+    r"(?<![\w])(?:ב?כל\s+חודש|(?:ל|ב)חודש)\s+ב(?:יומ\s+ה?|תאריכ\s+ה?)?[-־]?\s*(?P<d>[1-9]|[12]\d|3[01])(?![\d.,/:])"
+    r"(?!\s*ה?(?:₪|ש\"ח|שח\b|שקל|אחוז|%|חשבונ|תשלומ|פעמ|בבוקר|בערב|בצהריי?מ|בלילה|דולר|יורו|אל[פף]|מתוכ|ימימ|ימי\b|יומ"
+    r"|חודשימ|חודשי\b|שבועות|שעות|דקות|שנימ|לחודש|בחודש|(?:ב|ל)?(?:ינואר|פברואר|מר[צץ]|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר"
+    r"|אוקטובר|נובמבר|דצמבר)))")
+
+
+def _cadence_then_day_1065(t: str, today: date) -> tuple[bool, date | None]:
+    """(נאמר יום-בחודש אחרי קצב חודשי, ההופעה הקרובה שלו או None כשאינו קיים בחודשים הקרובים)."""
+    m = _CADENCE_THEN_DAY_1065_RX.search(normalize(t or ""))
+    return (True, _next_day_in_month(int(m.group("d")), today)) if m else (False, None)
 
 
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
@@ -17069,6 +17092,13 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                         ok = anc_dd is not None and (anc_dd - ctx.today).days <= 31
                         start, start_card = (anc_dd, False) if ok else (None, True)
                         asked_dd = None if ok else anc_dd
+                    elif dd is None:
+                        # מנהל 1065 (וריאנט 869): «כל חודש ב-20» (בלי «לחודש») — אותו דין של יום-עיגון
+                        cad_hit, cad_dd = _cadence_then_day_1065(t, ctx.today)
+                        if cad_hit:
+                            ok = cad_dd is not None and (cad_dd - ctx.today).days <= 31
+                            start, start_card = (cad_dd, False) if ok else (None, True)
+                            asked_dd = None if ok else cad_dd
         if start is None and not chg_card and _starts_today_863(t, ctx.today):
             # גבי מנוע (מבקר 863 · QA52 P1/P2): «החל מהיום / מעכשיו / מ-8.11», «starting today» — היום בתוך הדחייה
             # המותרת; היה 🗓 «לא מזוהה» או ברירת המחדל 15.11.
