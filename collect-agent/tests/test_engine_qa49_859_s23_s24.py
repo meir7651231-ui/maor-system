@@ -86,3 +86,14 @@ def test_s24_debtor_name_still_third_party():
 
 def test_s24_first_person_no_note():
     assert "לוודא מי משלם" not in _d("אני לא יכולה לשלם").owner_summary
+
+
+def test_qa50_a1_number_word_duration_amount():
+    d = _d("אשלם בעוד ארבעה ימים 250 שקל")
+    assert d.intent is Intent.PROMISE and "partial_promise" in d.tags and "250" in d.owner_summary
+
+
+@pytest.mark.parametrize("text", ["גילו לי גידול בשבוע שעבר", "מצאו לי גידול"])
+def test_qa50_s5_found_tumor_alone_pauses(text):
+    d = _d(text)
+    assert "sensitive" in d.tags and d.stop is Stop.PAUSE and not d.auto_send
