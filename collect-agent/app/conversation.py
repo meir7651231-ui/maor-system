@@ -5989,6 +5989,42 @@ def shortfall_fraction_919(t: str) -> bool:
     return bool(_PCT_FRAC_MISSING_919_RX.search(_declared_only_911(t.translate(_FINALS))))
 
 
+# גבי עיצוב 27.12 (שארית 919 (א)): הכרטיס אמר רק «חלק» — האחוז / השבר שהלקוח ציין לא הוצג. מחלצים את החלק מאותה התאמה
+# של 919 ⇒ (תווית לכרטיס, יחס החוסר). אחוז במילים / יחס שאינו בין 0 ל-1 («חסר עוד 100%») ⇒ None (כמו היום, בלי צ׳יפ).
+_SHARE_HE_919 = {"רבע": (1, 4, "רבע"), "שליש": (1, 3, "שליש"), "מחצית": (1, 2, "מחצית"), "חמישית": (1, 5, "חמישית"),
+                 "עשירית": (1, 10, "עשירית"), "שני שליש": (2, 3, "שני שליש"), "שני שלישימ": (2, 3, "שני שלישים"),
+                 "שלושה רבעימ": (3, 4, "שלושה רבעים")}
+_SHARE_EN_919 = {"quarter": (4, "רבע"), "third": (3, "שליש"), "fifth": (5, "חמישית"), "tenth": (10, "עשירית")}
+_SHARE_EN_NUM_919 = {"a": 1, "one": 1, "two": 2, "three": 3}
+_SHARE_HE_PLURAL_919 = {(2, 3): "שני שלישים", (3, 4): "שלושה רבעים", (2, 5): "שתי חמישיות", (3, 5): "שלוש חמישיות",
+                        (3, 10): "שלוש עשיריות", (2, 4): "שני רבעים"}
+
+
+def shortfall_share_919(t: str) -> tuple[str, float] | None:
+    """«חסר עוד 50%» ⇒ ("50%", 0.5) · «חסר עוד רבע» ⇒ ("רבע", 0.25) · «two thirds still missing» ⇒ ("שני שלישים", 0.667)."""
+    m = _PCT_FRAC_MISSING_919_RX.search(_declared_only_911(t.translate(_FINALS)))
+    if not m:
+        return None
+    g = m.group(0)
+    pm = re.search(r"(\d{1,3}(?:[.,]\d+)?)\s*(?:%|אחוז|percent|per\s*cent)", g)
+    if pm:
+        v = float(pm.group(1).replace(",", "."))
+        lab = (pm.group(1).replace(",", ".")) + "%"
+        r = v / 100
+    else:
+        hm = re.search(r"שלושה\s+רבעימ|שני\s+שליש(?:ימ)?|רבע|שליש|מחצית|חמישית|עשירית", g)
+        em = re.search(r"\b(a|one|two|three)\s+(quarter|third|fifth|tenth)s?\b", g)
+        if hm:
+            n, d, lab = _SHARE_HE_919[" ".join(hm.group(0).split())]
+        elif em:
+            n, (d, lab) = _SHARE_EN_NUM_919[em.group(1)], _SHARE_EN_919[em.group(2)]
+            lab = _SHARE_HE_PLURAL_919.get((n, d), lab) if n > 1 else lab
+        else:
+            return None   # אחוז במילים — לא מחלצים
+        r = n / d
+    return (lab, r) if 0 < r < 1 else None
+
+
 # מנהל 912 (מבקר 688 · GGGGGGGGGGGGGGGGG 🔴): החוסר זוהה רק כשהסכום בספרות. «שילמתי, חסר עוד שלוש מאות» / «נשארו עוד
 # שלוש מאות» / «I paid, three hundred still missing» / «1k still missing» ⇒ נרשם 1,200 מלא + השהיה. ההמרה ממילים
 # לספרות (273) רצה רק צמוד לפועל-תשלום או לעוגן חודשי. כאן: רצף מילות-מספר **צמוד לפועל-שארית** (אחריו בעברית /
@@ -15433,6 +15469,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     actions: list[str] = []
     tags: list[str] = [ZERO_PERCENT_TAG] if _zero_851 else [ZERO_AMOUNT_TAG] if _zero_854 else []
     stated_rem_905: int | None = None   # גבי עיצוב 25.12 (שארית 905 (ג)): לצ׳יפ בכרטיס
+    share_text_919: str | None = None   # גבי עיצוב 27.12 (שארית 919 (א)): «50% (כ-600 ₪)» לצ׳יפ
 
     def bump(e: Escalation = Escalation.NONE, s: Stop = Stop.NONE) -> None:
         nonlocal esc, stop
@@ -15827,6 +15864,17 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                          f"הרישומים שלנו ונחזור אליכם. אם יש אסמכתא — אפשר לשלוח כאן.{sig}")
                 summary = (f"{name} טוען/ת ששילם/ה — לא ברור אם חלק או את כל היתרה (החוב הפתוח {total}). "
                            f"לבדוק ולעדכן יתרה.")
+            # גבי עיצוב 27.12 (שארית 919 (א)): חוסר באחוז / שבר ⇒ הערכת סכום לכרטיס בלבד (לא נרשם, לא נשלח ללקוח)
+            _share_919 = (shortfall_share_919(t) if _rem_amt_905 is None and paid is None and _amb_926 is None
+                          and ctx.total_agorot and not ctx.mixed_currency else None)
+            if _share_919 is not None:
+                _est = int(round(ctx.total_agorot * _share_919[1] / 100)) * 100   # הערכה ⇒ שקלים שלמים
+                if 0 < _est < ctx.total_agorot:
+                    stated_rem_905 = _est
+                    share_text_919 = f"{_share_919[0]} (כ-{fmt_amount(_est, ctx.currency)})"
+                    tags.append(STATED_REMAINDER_TAG)
+                    summary += (f" (לדבריו/ה חסרים {_share_919[0]} — כ-{fmt_amount(_est, ctx.currency)}; הערכה בלבד, "
+                                f"לא אושרה ללקוח.)")
             if _rem_amt_905 is not None and paid is None:
                 stated_rem_905 = _rem_amt_905
                 tags.append(STATED_REMAINDER_TAG)
@@ -16962,7 +17010,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         pause_until=pause_until if stop == Stop.PAUSE else None, next_state=state, plan=plan,
         promise_date=promise_date, requested_date=requested_date, paid_agorot=paid, promised_agorot=promised_amt,
         stated_remainder_agorot=stated_rem_905 if STATED_REMAINDER_TAG in tags else None,
-        stated_remainder_text=(fmt_amount(stated_rem_905, ctx.currency)
+        stated_remainder_text=((share_text_919 or fmt_amount(stated_rem_905, ctx.currency))
                                if stated_rem_905 and STATED_REMAINDER_TAG in tags else None),
         owner_summary=summary,
         owner_actions=tuple(actions), tags=tuple(dict.fromkeys(tags)))
