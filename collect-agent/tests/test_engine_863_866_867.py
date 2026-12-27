@@ -34,3 +34,18 @@ def test_867_more_day_phrases(text):
 @pytest.mark.parametrize("text", ["אשלם מחר בערב 8", "אשלם ביום שישי בבוקר 10", "אשלם אחרי 300"])
 def test_867_clock_or_bare_not_amount(text):
     assert "partial_promise" not in _d(text).tags
+
+
+@pytest.mark.parametrize("text", ['אשלם בתחילת השבוע הבא 300 ש"ח', "I'll pay tomorrow evening 400",
+                                  "I'll pay Friday 400", "I'll pay tomorrow 50 shekels", "I'll pay next week 500"])
+def test_qa54_amount_after_when_he_en(text):
+    assert "partial_promise" in _d(text).tags
+
+
+@pytest.mark.parametrize("text", ["I'll pay tomorrow evening 8", "I'll pay tomorrow at 8"])
+def test_qa54_en_clock_not_amount(text):
+    assert "partial_promise" not in _d(text).tags
+
+
+def test_qa54_en_monthly_still_plan():
+    assert _d("I'll pay tomorrow 300 a month").intent is Intent.PLAN_REQUEST

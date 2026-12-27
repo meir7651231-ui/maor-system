@@ -17932,7 +17932,7 @@ _PROMISED_AMT_856_RX = _c(
     r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
 
 
-# מנהל 1062 (QA54 D2 · שארית 867): אותו דבר באנגלית — «I'll pay tomorrow evening 400» / «I'll pay next week 400» /
+# מנהל 1062 + גבי מנוע (QA54 D2 · שארית 867; שני תיקונים מקבילים אוחדו במיזוג): אותו דבר באנגלית — «I'll pay tomorrow evening 400» / «I'll pay next week 400» /
 # «I'll pay on Friday 400» / «I'll pay early next week 300» ⇒ PROMISE בלי partial_promise (760 דורש שהסכום יבוא מיד אחרי
 # הפועל). כאן, רק כש-760 / 1011 לא מצאו: פועל תשלום + (you / it) + מועד מרשימה סגורה + (חלק-יום) + סכום. הסכום: 3 ספרות
 # ומעלה, או מטבע מפורש צמוד (לפני או אחרי) — «on Friday 13» / «tomorrow 5» יכולים להיות תאריך / שעה, לא נוגעים.
