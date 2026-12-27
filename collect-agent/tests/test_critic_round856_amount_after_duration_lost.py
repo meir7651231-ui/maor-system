@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason='TTTTTTTTTTTTTTTTTTTTTTT: «בעוד 3 ימים 300 ש"ח» בלי partial')
+# מנהל 1045: נסגר — סכום אחרי משך («בעוד / תוך N ימים», «N שעות מהיום») ⇒ partial_promise
 @pytest.mark.parametrize("text", CASES)
 def test_amount_after_duration(text):
     d = _d(text)

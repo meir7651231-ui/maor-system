@@ -1050,7 +1050,9 @@ print(json.dumps([landing_page(b), landing_page(dict(b, pay_shared=True)), landi
   ok((await api('/settings')).owner_name === 'אחרי שפג', 'השמירה אחרי השחזור לא נרשמה בשרת');
   // מעבר מסך רגיל (בלי סשן שפג) לא משחזר עריכה שננטשה
   await h.getByLabel('שם לחתימה').fill('ננטש');
-  await h.goto(base + '/app/#/dashboard'); await h.goto(base + '/app/#/settings');
+  // מנהל 1045: מחכים שמסך ההגדרות ירד לפני החזרה — שני מעברי hash רצופים נבלעו לפעמים ב-render אחד
+  await h.goto(base + '/app/#/dashboard'); await h.getByTestId('settings-save').waitFor({ state: 'detached' });
+  await h.goto(base + '/app/#/settings');
   await h.getByTestId('settings-save').waitFor();
   for (let i = 0; i < 50 && await h.getByLabel('שם לחתימה').inputValue() !== 'אחרי שפג'; i++) await h.waitForTimeout(100);
   ok(await h.getByLabel('שם לחתימה').inputValue() === 'אחרי שפג' && await h.getByTestId('settings-dirty').count() === 0, 'עריכה שננטשה במעבר מסך שוחזרה');

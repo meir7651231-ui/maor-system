@@ -16705,8 +16705,9 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     promised_amt = None
     if primary == Intent.PROMISE and not ctx.mixed_currency and ctx.total_agorot:
         # מנהל 1016: סכום במילים אחרי פועל ההבטחה («אשלם אלפיים מחר») נקרא כמו בספרות — רק לצורך הבלוק הזה
-        _tw = _DURATION_NOT_AMOUNT_853_RX.sub(" ", _promise_words_to_digits_1016(t))   # מנהל 1041 (מבקר 853): משך אינו סכום
-        _pa = _promised_amount_760(_tw, ctx.currency)
+        _tr = _promise_words_to_digits_1016(t)
+        _tw = _DURATION_NOT_AMOUNT_853_RX.sub(" ", _tr)   # מנהל 1041 (מבקר 853): משך אינו סכום
+        _pa = _promised_amount_760(_tw, ctx.currency, raw=_tr)   # מנהל 1045 (מבקר 856): סכום אחרי משך — מהטקסט שלפני המיסוך
         # מנהל 1016 (שארית 1014 (א)): מטבע החוב + מטבע זר באותה הבטחה («300 דולר ו-500 שקל») ⇒ 💱, לא partial
         _mix = _promised_mixed_currency_1016(_tw, ctx.currency)
         if _mix:
@@ -17013,7 +17014,35 @@ _PROMISED_AMT_1038_RX = _c(
     r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
 
 
-def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
+# מנהל 1045 (מבקר 856 · TTTTTTTTTTTTTTTTTTTTTTT 🟠): «אשלם בעוד 3 ימים 300 ש"ח» / «בעוד יומיים 300 ש"ח» / «תוך 48 שעות
+# 300 שקל» / «48 שעות מהיום 300» / «I'll pay in 3 days 300» ⇒ PROMISE בלי partial_promise — בעל העסק קרא «התחייב/ה
+# לשלם עד 11.11» כאילו כל היתרה. 760 / 1011 דורשים שהסכום יבוא מיד אחרי הפועל או אחרי מועד מרשימה סגורה; משך
+# («בעוד / תוך N ימים», «N שעות מהיום») לא היה ברשימה, ומאז 1041 המשך גם ממוסך לפני קורא-הסכום. כאן, רק כששלושת
+# הקודמים לא מצאו, ועל הטקסט **לפני המיסוך** (raw): פועל הבטחה + (נמען) + משך מרשימה סגורה + סכום. הסכום: 3 ספרות
+# ומעלה, או מטבע מפורש צמוד (כמו 1013 — «בעוד 3 ימים 15» יכול להיות תאריך / שעה, לא נוגעים). פריסה חודשית, אחוז
+# ומטבע זר נפסלים כמו בשאר המסלולים.
+_DUR_UNIT_HE_856 = r"(?:דקות|שעות|ימימ|יומ|שבועות|חודשימ)"
+_DUR_WORD_HE_856 = r"(?:יומיימ|שבועיימ|חודשיימ|שעתיימ|שבוע|חודש|שעה|חצי\s+שעה)"
+_DUR_UNIT_EN_856 = r"(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)"
+_PROMISED_AMT_856_RX = _c(
+    r"(?:(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+(?:(?:לכ|לכמ|לכנ)\s+)?"
+    r"(?:(?:בעוד|בתוכ|תוכ)\s+(?:כ-?\s*)?(?:\d{1,3}\s*" + _DUR_UNIT_HE_856 + r"|" + _DUR_WORD_HE_856 + r")"
+    r"(?:\s+(?:מהיומ|מעכשיו))?"
+    r"|(?:\d{1,3}\s*" + _DUR_UNIT_HE_856 + r"|" + _DUR_WORD_HE_856 + r")\s+(?:מהיומ|מעכשיו))(?![\w])"
+    r"|\b(?:pay|send|transfer|wire)\s+(?:you\s+|it\s+)?"
+    r"(?:(?:in|within)\s+(?:the\s+next\s+|about\s+|around\s+)?(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|ten)\s+"
+    + _DUR_UNIT_EN_856 + r"(?:\s+from\s+(?:now|today))?"
+    r"|(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|ten)\s+" + _DUR_UNIT_EN_856 + r"\s+from\s+(?:now|today))\b)"
+    r"\s*,?\s+(?:רק\s+|עוד\s+|only\s+|just\s+)?(?:את\s+)?(?:ה-?)?(?P<pre>₪\s?|nis\s*|ils\s*)?"
+    r"(?P<n>\d{1,3}(?:,\d{3})+|\d{1,7})"
+    r"(?P<cur>\s*(?:₪|ש\"ח|שח(?![\w])|שקל(?:ימ)?(?![\w])|(?:nis|ils|shekels?|sheqels?)\b|\$|דולר(?:ימ)?(?![\w])"
+    r"|(?:dollars?|bucks|usd)\b|€|יורו(?![\w])|אירו(?![\w])|(?:euros?|eur)\b|£|(?:pounds?|gbp)\b))?"
+    r"(?![\d/:%]|\.\d|,\d)"
+    r"(?!\s*(?:\S+\s+)?(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ|ליומ|בשבוע|לשבוע|a\s+month|per\s+month|monthly|each|every"
+    r"|a\s+week|weekly|a\s+day|per\s+day|installments?)(?![\w]))")
+
+
+def _promised_amount_760(t: str, currency: str = "ILS", raw: str | None = None) -> int | None:
     m = _PROMISED_AMT_760_RX.search(t or "")
     if not m:
         m = _PROMISED_AMT_1011_RX.search(t or "")
@@ -17021,6 +17050,13 @@ def _promised_amount_760(t: str, currency: str = "ILS") -> int | None:
             m = None
     if not m:
         m = _PROMISED_AMT_1038_RX.search(t or "")
+    if not m and raw:
+        # מנהל 1045 (מבקר 856): סכום אחרי משך — על הטקסט שלפני מיסוך המשכים
+        m = _PROMISED_AMT_856_RX.search(raw)
+        if m and not (m.group("cur") or m.group("pre")) and len(m.group("n").replace(",", "")) < 3:
+            m = None   # «בעוד 3 ימים 15» — אולי תאריך / שעה; בלי מטבע מפורש לא נוגעים
+        if m:
+            t = raw
     if not m:
         return None
     tail = t[m.end("n"):m.end("n") + 24]

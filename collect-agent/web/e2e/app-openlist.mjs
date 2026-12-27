@@ -91,9 +91,12 @@ try {
 
   // 5) מובייל 390px: הכרטיס עם החדשה, אישור מהמובייל
   await p.setViewportSize({ width: 390, height: 844 });
+  // מנהל 1045: שני מעברי hash רצופים בלי המתנה נבלעו לפעמים ב-render אחד של React (המסך «חזר» לאותו route ⇒
+  //   בלי רענון ⇒ הכשל החולף של מבקר 287 — שוחזר דטרמיניסטית). מחכים שמסך הביניים יוצג לפני החזרה.
   await p.goto(base + '/app/#/settings');
+  await p.getByRole('heading', { name: 'הגדרות עסק', level: 1 }).waitFor();
   await p.goto(base + '/app/#/dashboard');
-  // מבקר 287ℹ️: נכשל פעם אחת תחת עומס (לא שוחזר: 6/6 גם עם 6 ליבות עמוסות). בלי retry — בכישלון אומרים למה:
+  // מבקר 287ℹ️: נכשל תחת עומס — הסיבה נמצאה במנהל 1045 (למעלה). האבחון נשאר — בכישלון אומרים למה:
   //   מה השרת חושב (open_unreviewed / pending), האם הכרטיס בכלל ב-DOM, ובאיזה מסך הדף.
   try { await item('9203').waitFor(); } catch (e) {
     const d = await api('/dashboard').catch(x => ({ err: String(x) })), o = await api('/open-list').catch(x => ({ err: String(x) }));
