@@ -26,7 +26,8 @@ def test_allowlist_exact():
         "link_declined", "lawyer_mentioned", "promise_after_date",
         "conditional_promise", "stated_remainder",
         "promise_over_balance", "promise_foreign_currency",
-        "payment_doubt", "promise_double_payment"}
+        "payment_doubt", "promise_double_payment",
+        "paid_hedged"}
 
 
 def test_english_message_card_carries_tag(svc, fake_gi):

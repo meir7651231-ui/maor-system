@@ -82,9 +82,16 @@ export const PAYMENT_DOUBT_TAG = 'payment_doubt';
  *  רק בסוגריים בסוף הסיכום, והכותרת «הבטיח/ה לשלם» רגילה. ההכרעה מה זה אומר — מוצר (1035 (ו)); הצ׳יפ רק מסמן לברר. */
 export const DOUBLE_PAYMENT_TAG = 'promise_double_payment';
 export const PAYMENT_DOUBT_LABEL = 'שאל/ה אם כבר שילם/ה (לא בטוח/ה)';
-/** כותרת הכוונה בכרטיס: ספק בתשלום גובר על «לא ברור»; אחרת התווית הרגילה (ביט-זהה). */
-export const intentLabelOf = (intent: string, tags: readonly string[] | null | undefined, base: Record<string, string>): string =>
-  intent === 'unknown' && Array.isArray(tags) && tags.includes(PAYMENT_DOUBT_TAG) ? PAYMENT_DOUBT_LABEL : (base[intent] ?? intent);
+/** גבי עיצוב 27.12 (§15 מומלץ): «אני חושבת ששילמתי, לא בטוחה» נשאר PAID_CLAIM (השהיה), אבל בלי טענה מוחלטת בכותרת. */
+export const PAID_HEDGED_TAG = 'paid_hedged';
+export const PAID_HEDGED_LABEL = 'כתב/ה שאולי שילם/ה (לא בטוח/ה)';
+/** כותרת הכוונה בכרטיס: ספק בתשלום גובר על «לא ברור», טענה רכה על «טוען/ת ששילם/ה»; אחרת התווית הרגילה (ביט-זהה). */
+export const intentLabelOf = (intent: string, tags: readonly string[] | null | undefined, base: Record<string, string>): string => {
+  const has = (t: string) => Array.isArray(tags) && tags.includes(t);
+  if (intent === 'unknown' && has(PAYMENT_DOUBT_TAG)) return PAYMENT_DOUBT_LABEL;
+  if (intent === 'paid_claim' && has(PAID_HEDGED_TAG)) return PAID_HEDGED_LABEL;
+  return base[intent] ?? intent;
+};
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
