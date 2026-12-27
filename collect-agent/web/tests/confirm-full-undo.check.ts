@@ -54,3 +54,17 @@ test('/ui: אותו נוסח (NT), 409 ⇒ אישור חמוש, הודעת סג�
   assert.match(ui, /\$\("#pdDone"\)\.hidden=true;olItems=\[\]/);
   assert.match(ui, /function pdAmt\(m\)\{const x=\/שנשארו\\s\+\(\.\+\?\)\\\.\\s\*«\/\.exec/);
 });
+
+// גבי עיצוב 27.12 (שאריות 866/867/864): שלושה צ׳יפים — צ׳ק דחוי · צ׳ק שבוטל · הוראת קבע שבוטלה
+import { cardBadges, CHECK_VOIDED_TAG, POSTDATED_CHECK_TAG, STANDING_ORDER_CANCELLED_TAG } from '../src/lib/cardTags.ts';
+test('צ׳יפים: 📅 צ׳ק דחוי · 🚫 צ׳ק שבוטל · 🔁 הוראת קבע בוטלה — warn, עם הסבר, ב-NT וב-_CARD_TAGS', () => {
+  const want: [string, string][] = [[POSTDATED_CHECK_TAG, '📅 צ׳ק דחוי — עוד לא נפרע'], [CHECK_VOIDED_TAG, '🚫 צ׳ק שבוטל / חזר'],
+    [STANDING_ORDER_CANCELLED_TAG, '🔁 הוראת קבע בוטלה']];
+  const ct = src('../../app/inbox.py').split('_CARD_TAGS = (')[1].split(')')[0];
+  for (const [tag, label] of want) {
+    const [b] = cardBadges({ tags: [tag] });
+    assert.equal(b.label, label); assert.equal(b.tone, 'warn'); assert.ok(b.title.length > 20);
+    assert.ok(noticesData().badges.some(x => x.tag === tag), tag);
+    assert.ok(ct.includes(`"${tag}"`), tag);
+  }
+});
