@@ -13521,12 +13521,17 @@ _THIRD_WONT_PAY_S23_RX = re.compile(
     r"|(?:מסרבת|מסרב|מסרבי[םמ]|מסרבות)\s+לשל[םמ]" + _HE_OBJ_998 + _TAIL_HE_1010 + _UNTIL_HE_S23 + r"))"
     r"[\s.!]*$")
 _THIRD_WONT_PAY_HEAD_S23 = "לא ישלם/תשלם"
+COPY_IN_REFUSAL_TAG_1043 = "copy_request_in_refusal"
 
 
 def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE or d.secondary or CRISIS_TAG in d.tags \
-            or ctx.state == State.OPTED_OUT or set(d.tags) - {"en_free_text", "invoice_fix"}:
+    # מנהל 1043 (שארית 1038 א): «he refuses to pay unless you send a new invoice» / «היא לא תשלם עד שתשלחו חשבונית» ⇒ היו
+    # COPY_REQUEST + Stop.NONE, והטיוטה «נשלח לכם שוב את חשבונית 1001» — מספר חשבונית והעתק לכתובת שחזקת הצד השלישי חלה
+    # עליה. אותה מסגרת סגורה של §23 (אותו ביטוי, בלי «?»), ולכן גם COPY_REQUEST בלי עצירה נכנס — בקשת ההעתק נשארת בציטוט
+    # שבכרטיס ובתג copy_request_in_refusal. COPY_REQUEST שכבר מושהה (בקשת קבלה) ⇒ לא נוגעים.
+    if d.intent not in (Intent.UNKNOWN, Intent.COPY_REQUEST) or d.stop is not Stop.NONE or d.secondary \
+            or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or set(d.tags) - {"en_free_text", "invoice_fix"}:
         return d
     body = " ".join((text or "").split())
     if "?" in body or _THIRD_WONT_PAY_S23_RX.search(body) is None:
@@ -13535,6 +13540,8 @@ def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | Non
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is not Stop.PAUSE:
         return d
+    if d.intent is Intent.COPY_REQUEST:
+        d2 = replace(d2, tags=tuple(dict.fromkeys(d2.tags + (COPY_IN_REFUSAL_TAG_1043,))))
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary
     if _FIRST_PERSON_1031_RX.search(body) is None:
         m = _DISPUTE_HEAD_17_RX.match(summary or "")

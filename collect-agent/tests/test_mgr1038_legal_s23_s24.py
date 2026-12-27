@@ -51,7 +51,7 @@ def test_s23_plain_wont_pay_already_dispute_stays_protected(text):
     _protected(_d(text))   # היה DISPUTE + השהיה גם לפני 1038 (נוסח «חולק/ת על החוב», בלי התג) — לא משתנה
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1038 (א): «…unless you send a new invoice» נקרא COPY_REQUEST בלי השהיה")
+# מנהל 1043: שארית 1038 (א) נסגרה — בקשת העתק בתוך סירוב בגוף שלישי ⇒ השהיה, לא «נשלח שוב את חשבונית…»
 @pytest.mark.parametrize("text", [
     "he refuses to pay unless you send a new invoice", "הוא מסרב לשלם עד שתשלחו חשבונית חדשה"])
 def test_s23_residual_copy_request_wins(text):
