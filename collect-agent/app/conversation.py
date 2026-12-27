@@ -6900,6 +6900,12 @@ def _extract_offset_he_811(t: str, today: date) -> tuple[date | None, bool] | No
 # של 3 ימים. בעברית «אשלם עכשיו» / «אשלם מיד» כבר נתנו היום. עכשיו: פועל תשלום + (מושא סגור) + «עכשיו / מיד / בעוד דקות /
 # שעה» **צמוד** ⇒ היום. צמוד לפועל בכוונה: «I'm at work now, will pay» = למה לא עכשיו (כמו מנהל 260), «pay half now and
 # half later» = פריסה, «if I pay now…» = תנאי, שאלה («should I pay now?») ⇒ ללא שינוי. שלילה כבר נוקתה (_strip_neg_now).
+# מנהל 1041 (מבקר 853): משך בלי «בעוד / תוך» («אשלם 48 שעות אחרי המשכורת», «10 ימים אחרי», «48 hours after payday»)
+# נקרא כסכום ב-₪ ⇒ partial_promise על 48 ₪ שלא נאמרו. מספר שצמוד ליחידת זמן הוא משך, לא סכום — ממסכים אותו לפני
+# קורא-הסכום של ההבטחה. סכום אמיתי באותה הודעה («אשלם 500 תוך 48 שעות») נשאר.
+_DURATION_NOT_AMOUNT_853_RX = re.compile(
+    r"(?<![\w.,])\d{1,3}\s*(?:דקות|שעות|ימי[םמ]|יו[םמ](?!\s+(?:ראשו[ןנ]|שני|שלישי|רביעי|חמישי|שישי|שבת|[א-ו]['׳]?(?![\u0590-\u05ff])))|שבועות|חו?דשי[םמ]|(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b)(?![\u0590-\u05ff])",
+    re.I)
 _EN_HOURS_OVER_DAY_852 = re.compile(r"\b(?:in|within)\s+(?:the\s+next\s+|about\s+|around\s+)?(\d{2,3})\s*(?:hours|hrs)\b", re.I)
 _EN_PAY_NOW_766 = re.compile(
     r"(?<!\bif\si\s)(?<!\bif\swe\s)(?<!\bif\si\scan\s)(?<!\bto\s)"
@@ -16644,7 +16650,7 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
     promised_amt = None
     if primary == Intent.PROMISE and not ctx.mixed_currency and ctx.total_agorot:
         # מנהל 1016: סכום במילים אחרי פועל ההבטחה («אשלם אלפיים מחר») נקרא כמו בספרות — רק לצורך הבלוק הזה
-        _tw = _promise_words_to_digits_1016(t)
+        _tw = _DURATION_NOT_AMOUNT_853_RX.sub(" ", _promise_words_to_digits_1016(t))   # מנהל 1041 (מבקר 853): משך אינו סכום
         _pa = _promised_amount_760(_tw, ctx.currency)
         # מנהל 1016 (שארית 1014 (א)): מטבע החוב + מטבע זר באותה הבטחה («300 דולר ו-500 שקל») ⇒ 💱, לא partial
         _mix = _promised_mixed_currency_1016(_tw, ctx.currency)
