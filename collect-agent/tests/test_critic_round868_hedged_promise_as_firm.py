@@ -4,6 +4,7 @@
 אשלם 300 מחר» / «אשלם מחר אם אקבל משכורת» / «אשלם מחר, אם יהיה לי» ⇒ PROMISE «דנה כהן התחייב/ה לשלם עד 9.11» — הבעלים
 רואה התחייבות מוצקה, התזכורות מושהות, ובפועל הלקוח לא התחייב. (§15 טיפל בטענת-תשלום רכה — paid_hedged; הבטחה רכה נשארה
 מחוץ.)
+נסגר במנהל 1060 (`_hedged_promise_1060`, תג hedged_promise) — ה-xfail הוסרו.
 בקרות: «אשלם מחר» / «אשלם מחר בעזרת השם» ⇒ «התחייב/ה».
 """
 import pytest
@@ -18,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="fffffffffffffffffffffff: «אולי אשלם מחר» ⇒ «התחייב/ה»")
 @pytest.mark.parametrize("text", CASES)
 def test_hedged_not_firm(text):
     head = _d(text).owner_summary.split("ההודעה")[0]

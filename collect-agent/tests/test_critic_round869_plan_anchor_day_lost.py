@@ -10,6 +10,7 @@ import pytest
 from app.conversation import respond
 from evals.harness import build_ctx
 
+# נסגר במנהל 1060 (`_month_anchor_start_869`): יום-העיגון הוא מועד התשלום הראשון — ה-xfail הוסרו.
 CASES = [("אשלם 300 בכל 20 לחודש", "20.11"), ("אשלם 300 כל 1 לחודש", "1.12"),
          ("אשלם 300 כל ראש חודש", "1.12"), ("אשלם 300 בסוף כל חודש", "30.11")]
 
@@ -19,7 +20,6 @@ def _head(text):
     return d.owner_summary.split("ההודעה")[0]
 
 
-@pytest.mark.xfail(strict=True, reason="ggggggggggggggggggggggg: «בכל 20 לחודש» ⇒ החל מ-15.11")
 @pytest.mark.parametrize(("text", "start"), CASES)
 def test_anchor_day_kept(text, start):
     head = _head(text)

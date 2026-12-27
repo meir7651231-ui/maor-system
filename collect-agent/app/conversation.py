@@ -4638,6 +4638,44 @@ def _starts_today_863(t: str, today: date) -> bool:
     return bool(m and (int(m.group(1)), int(m.group(2))) == (today.day, today.month))
 
 
+# מנהל 1060 (מבקר 869 · ggggggggggggggggggggggg 🟠): קצב חודשי מעוגן («בכל 20 לחודש», «כל ראש חודש», «בסוף כל חודש»,
+# «on the 10th of every month») — יום-העיגון הוא גם מועד התשלום הראשון. היה: הטיוטה התחילה בברירת המחדל (15.11) והיום
+# שהלקוח/ה נקב/ה נזרק. המועד = ההופעה הקרובה של היום הזה אחרי היום (ראש = 1, אמצע = 15, סוף = היום האחרון בחודש).
+_ANCHOR_DAY_869_RX = re.compile(
+    r"(?i)(?:(?P<hw>ראש|תחילת|סופ|אמצע)\s+(?:של\s+)?(?:כל\s+)?(?:ה)?חודש"
+    r"|כל\s+(?:ה-?\s*)?(?P<hd>\d{1,2})\s*(?:ל|ב)חודש"
+    r"|the\s+(?P<ew>start|beginning|end|middle|first|last)(?:\s+day)?\s+of"
+    r"|(?P<me>month[\s-]?end)"
+    r"|(?P<ed>\d{1,2})(?:st|nd|rd|th)?(?:\s+day)?\s+of)")
+_ANCHOR_WORD_DAY_869 = {"ראש": 1, "תחילת": 1, "אמצע": 15, "סופ": 0, "start": 1, "beginning": 1, "first": 1, "middle": 15,
+                        "end": 0, "last": 0}
+
+
+def _month_anchor_start_869(t: str, today: date) -> tuple[bool, date | None]:
+    """(ההודעה היא פריסה בקצב חודשי מעוגן, מועד התשלום הראשון או None כשהיום לא קיים — «בכל 32 לחודש»)."""
+    m = _c(_MONTH_ANCHOR_PLAN_1058).search(t or "")
+    a = _ANCHOR_DAY_869_RX.search(m.group(0)) if m else None
+    if not a:
+        return False, None
+    if a.group("hd") or a.group("ed"):
+        day = int(a.group("hd") or a.group("ed"))
+    elif a.group("me"):
+        day = 0
+    else:
+        day = _ANCHOR_WORD_DAY_869[(a.group("hw") or a.group("ew")).lower()]
+    if not 0 <= day <= 31:
+        return True, None
+    y, mo = today.year, today.month
+    for _ in range(3):
+        last = (date(y + (mo == 12), mo % 12 + 1, 1) - timedelta(days=1)).day
+        if day <= last:
+            cand = date(y, mo, day or last)
+            if cand > today:
+                return True, cand
+        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+    return True, None
+
+
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
     """מבקר 550 (ZZZZZZZZZZZ): מספרים בהודעה שהם מספרי חשבוניות פתוחות ⇒ מוסרים לפני קריאת הסכום.
     מספר עם מטבע צמוד («1002 ₪») נשאר סכום; מספר קצר (<4 ספרות) נחשב חשבונית רק עם «חשבונית/invoice/#» לפניו."""
@@ -11276,7 +11314,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _verbless_split_promise_1013(text, ctx, llm, drafter, d)   # מנהל 1013 (QA46 T2 · שארית 1012 א)
         d = _now_split_promise_1020(text, ctx, llm, drafter, d)   # מנהל 1020 (מבקר 834)
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
-        return _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
+        d = _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
+        return _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -12993,6 +13032,52 @@ def _unsure_payment_question_822(text: str, ctx: Context, llm: LLMClassifier | N
         return replace(d, owner_summary=d.owner_summary.replace(claim, "כתב/ה שאולי שילם/ה (לא בטוח/ה) —", 1),
                        tags=tuple(dict.fromkeys(d.tags + (PAID_HEDGED_TAG_15,))))
     return d
+
+
+# מנהל 1060 (מבקר 868 · fffffffffffffffffffffff 🟠): הבטחה **מסויגת** בגוף ראשון — «אולי אשלם מחר», «ייתכן שאשלם מחר»,
+# «אשלם מחר אם אקבל משכורת», «אשלם מחר, אם יהיה לי», «maybe I'll pay tomorrow», «I'll pay Friday if I get paid» ⇒ נרשמה
+# «התחייב/ה לשלם עד 9.11» + «רשמנו שהתשלום צפוי…» + השהיה, והתזכורת שאחרי המועד הייתה «הבטחת ולא שילמת» — על התחייבות
+# שלא ניתנה. עכשיו כמו «אנסה לשלם מחר» ומנהל 985: לא הבטחה — כרטיס ⏳ לבעל העסק עם המועד שנאמר, בלי מענה אוטומטי,
+# התזכורות ממשיכות כרגיל. צר: מילת ספק צמודה לפועל התשלום בפתח ההודעה / בסופה, או תנאי שתלוי באמצעים של הלקוח/ה עצמו/ה
+# («אם אקבל / אם יהיה לי / אם אוכל»). תנאי שתלוי בעסק (976), הנחה (593), «כנראה», «בעזרת השם» ושאלות — לא נוגעים.
+HEDGED_PROMISE_TAG_1060 = "hedged_promise"
+_HP_VERB_1060 = (r"(?:[אנ](?:שלמ|עביר|סדיר|פקיד|שלח|סגור)(?![א-ת])"
+                 r"|(?:(?:i|we)(?:\s+will|['’]ll|\s+can|\s+could)|ill)\s+(?:pay|transfer|wire|send|settle|deposit)\b)")
+_HP_LEAD_1060_RX = re.compile(
+    r"(?i)^\W*(?:(?:אני|אנחנו|אנו)\s+)?(?:אולי|י?יתכנ\s+ש|יכול\s+להיות\s+ש|maybe|perhaps|possibly)\s*"
+    r"(?:(?:אני|אנחנו|אנו)\s+)?" + _HP_VERB_1060)
+_HP_TAIL_1060_RX = re.compile(r"(?i)[\s,]+(?:אולי|maybe|perhaps|possibly)[\s.!…]*$")
+_HP_OWN_COND_1060_RX = re.compile(
+    r"(?i)(?<![\w])(?<!גמ\s)(?<!אפילו\s)(?<!even\s)(?:רק\s+)?(?:אמ|בתנאי\s+ש)\s*(?:אני\s+)?(?:אקבל|נקבל|תי?כנס|יי?כנס|תגיע|יגיע|יהיה\s+לי|יהיו\s+לי|תהיה\s+לי"
+    r"|יי?שאר\s+לי|אוכל|נוכל|אצליח|נצליח|יסתדר|ישלמו\s+לי|אמצא|נמצא)(?![א-ת])"
+    r"|\b(?:only\s+)?if\s+(?:(?:i|we)\s+(?:get\s+paid|get\s+my|receive|have|can|manage)|my\s+(?:salary|paycheck|pay|wages)|there['’]?s\s+enough)\b")
+_HP_SKIP_TAGS_1060 = {"conditional_promise", "conditional_discount", "sensitive", "kin_answering", "third_person_promise"}
+
+
+def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.secondary or d.plan or "?" in (text or "") or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT or d.stop not in (Stop.NONE, Stop.PAUSE) \
+            or _HP_SKIP_TAGS_1060 & set(d.tags):
+        return d
+    nt = normalize(" ".join((text or "").split()))
+    if _HP_LEAD_1060_RX.search(nt) or _HP_TAIL_1060_RX.search(nt):
+        why = "ניסוח מסויג («אולי»)"
+    elif _HP_OWN_COND_1060_RX.search(nt) and _s(_HP_VERB_1060, nt) and not _SECOND_PART_827_RX.search(text or ""):
+        # חלוקה («300 מחר והשאר ביום שישי אם אקבל משכורת») — התנאי על החלק השני בלבד; נשאר אצל מנהל 1012
+        why = "מותנה באמצעים של הלקוח/ה («אם…»)"
+    else:
+        return d
+    who = summary_name(ctx.customer_name)
+    said = d.promise_date or d.requested_date
+    when = f" עד {said.day}.{said.month}" if said else ""
+    return replace(
+        d, intent=Intent.UNKNOWN, reply=None, auto_send=False, stop=Stop.NONE, pause_until=None,
+        escalate=max(d.escalate, Escalation.NORMAL, key=_esc_rank), next_state=State.AWAITING_OWNER,
+        promise_date=None, requested_date=None, promised_agorot=None,
+        tags=tuple(dict.fromkeys(tuple(x for x in d.tags if x != "partial_promise") + (HEDGED_PROMISE_TAG_1060,))),
+        owner_summary=(f"⏳ {who} כתב/ה שאולי ישלם/תשלם{when} — {why}, לא הבטחה מוצקה. לא נרשמה הבטחה ולא נשלח מענה "
+                       f"אוטומטי; התזכורות ממשיכות כרגיל. ההודעה: \"{_clip(text)}\""),
+        owner_actions=("לחזור ללקוח/ה ולקבוע מועד תשלום מוסכם",))
 
 
 # גבי מנוע (QA46-T2 · שארית 1012 א): חלוקה חשופה **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר ו-600 ביום
@@ -16846,6 +16931,16 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                     ok = from_dd is not None and ctx.today < from_dd and (from_dd - ctx.today).days <= p.max_defer_days
                     start, start_card = (from_dd, False) if ok else (None, True)
                     asked_dd = None if ok else from_dd
+                else:
+                    # מנהל 1060 (מבקר 869): «בכל 20 לחודש» / «כל ראש חודש» — יום-העיגון הוא מועד התשלום הראשון
+                    anc_hit, anc_dd = _month_anchor_start_869(t, ctx.today)
+                    if anc_hit:
+                        # ההופעה הקרובה של יום-העיגון רחוקה לכל היותר חודש; הטיוטה ממילא באישור בעל העסק ⇒ נכנסת
+                        # לטיוטה גם מעבר ל-max_defer_days (אחרת 1058 היה מאבד את הטיוטה). יום שלא קיים בחודש הקרוב
+                        # («בכל 31 לחודש» בנובמבר) ⇒ כרטיס 🗓.
+                        ok = anc_dd is not None and (anc_dd - ctx.today).days <= 31
+                        start, start_card = (anc_dd, False) if ok else (None, True)
+                        asked_dd = None if ok else anc_dd
         if start is None and not chg_card and _starts_today_863(t, ctx.today):
             # גבי מנוע (מבקר 863 · QA52 P1/P2): «החל מהיום / מעכשיו / מ-8.11», «starting today» — היום בתוך הדחייה
             # המותרת; היה 🗓 «לא מזוהה» או ברירת המחדל 15.11.
