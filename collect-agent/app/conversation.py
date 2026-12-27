@@ -11223,6 +11223,49 @@ def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier 
                        or d3.owner_summary)
     return d
 
+# מנהל 1063 (מבקר 872 · jjjjjjjjjjjjjjjjjjjjjjj 🔴): שלילת **אופן** ואחריה הבטחה — «לא אשלם באשראי, אשלם מחר בהעברה»,
+# «לא אשלם בצ'ק, אשלם מחר במזומן», «לא אשלם רק חלק / רק 300 / בתשלומים, אשלם הכל מחר», «I won't pay by card, I'll pay
+# tomorrow by transfer» ⇒ נקראו «🔴 חולק/ת על החוב» + עצירת תזכורות, אף שהלקוח מבטיח לשלם. 973 / 974 קיבלו רק פסוקית
+# שנשללה שכולה **מועד**. כאן: הפסוקית שנשללה כולה אמצעי תשלום / חלקיות (רשימה סגורה), ההמשך נפתח בפועל תשלום בגוף
+# ראשון, אין בו שלילה / ספק / תנאי / שאלה, והוא נקרא כמו שהוא — מתקבל רק אם יוצאת ממנו הבטחה **עם מועד**.
+# «לא אשלם באשראי» לבדו, «לא אשלם לכם / כלום / את זה, אשלם מחר», «…, אשלם מחר אם יהיה לי» — נשארים כמו שהיו.
+_MANNER_CLAUSE_872 = re.compile(_either_FINALS_970(
+    r"^(?:(?:לכם|לך)\s+)?(?:"
+    r"(?:ב-?|דרך\s+ה?|עם\s+ה?)(?:כרטיס(?:\s+ה?אשראי)?|אשראי|צ['׳’]ק(?:ים)?|שיק(?:ים)?|מזומן|העברה(?:\s+בנקאית)?|ביט|פייבוקס"
+    r"|פייפאל|הוראת\s+קבע|קישור|לינק|טלפון|אפליקציה|תשלומים|חלקים|פריסה|תשלום\s+אחד)"
+    r"|(?:רק\s+)?(?:חלק(?:י|ית)?|חצי|מחצית|קצת|מקדמה)(?:\s+מ(?:זה|הסכום|החוב))?"
+    r"|רק\s+\d[\d,.]*(?:\s*(?:₪|ש\"ח|ש״ח|שח|שקל(?:ים)?))?"
+    r"|(?:את\s+)?(?:הכל|הכול)\s+(?:בבת\s+אחת|בפעם\s+אחת|במכה(?:\s+אחת)?)"
+    r"|(?:(?:by|with|via|in|through)\s+(?:a\s+|the\s+)?(?:credit\s+card|card|check|cheque|cash|bank\s+transfer|wire|transfer"
+    r"|bit|paypal|installments|instalments|parts|one\s+payment)"
+    r"|(?:just|only)\s+(?:a\s+)?(?:part|half)(?:\s+of\s+it)?|(?:just|only)\s+[₪$]?\d[\d,.]*(?:\s*(?:nis|ils|shekels?))?"
+    r"|(?:it\s+)?all\s+at\s+once)"
+    r")$"), re.I)
+
+
+def _manner_refusal_then_promise_872(text: str, ctx: Context, llm: LLMClassifier | None,
+                                     drafter: LLMDrafter | None, d: Decision) -> Decision:
+    """«לא אשלם <אמצעי / חלקיות>, אשלם … <מועד>» ⇒ ההבטחה שבהמשך במקום מחלוקת. אחרת — d."""
+    if d.intent is not Intent.DISPUTE:
+        return d
+    t = text or ""
+    m = _PLAIN_REFUSAL_973.match(t)
+    end = _CLAUSE_END_970.search(t, m.end()) if m else None
+    if m is None or end is None:
+        return d
+    clause = t[m.end(): end.start()].strip().strip(".,;:!\"()-").strip()
+    rest = t[end.end():].strip()
+    if not clause or not _MANNER_CLAUSE_872.match(clause) or not rest or _ELLIPSIS_BLOCK_972.search(rest):
+        return d
+    tail = _ELLIPSIS_LEAD_972.sub("", rest).strip()
+    if len(tail.split()) > 10 or not _OWN_VERB_REST_974.match(tail):
+        return d
+    full = _ILL_PAY_971.sub("I'll ", tail)
+    d3 = _unread_sentence_gate_605(full, ctx, _respond_gated_824(full, ctx, llm=llm, drafter=drafter))
+    if d3.intent is not Intent.PROMISE or d3.promise_date is None:
+        return d
+    return replace(d3, owner_summary=(d3.owner_summary or "").replace(_clip(full), _clip(text)) or d3.owner_summary)
+
 
 def _agreed_would_968(text: str) -> str:
     m = _AGREED_WOULD_968.match(text or "")
@@ -11281,6 +11324,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unread_sentence_gate_605(text, ctx, _respond_gated_824(text, ctx, llm=llm, drafter=drafter))
         d = _denied_agreed_try_969(text, ctx, llm, drafter, d)   # מנהל 969 (שארית 968 ה)
         d = _plain_refusal_ellipsis_try_973(text, ctx, llm, drafter, d)   # מנהל 973 (שארית 972 ג)
+        d = _manner_refusal_then_promise_872(text, ctx, llm, drafter, d)   # מנהל 1063 (מבקר 872)
         d = _refusal_frame_try_970(text, ctx, llm, drafter, d)   # מנהל 970 (מבקר 789 + שארית 969 ב) · מנהל 971 (שארית 970 ח)
         d = _kin_payer_gate_986(text, ctx, d)   # מנהל 986 (מבקר 805)
         d = _kin_refuses_gate_989(text, ctx, d)   # מנהל 989 (מבקר 807)

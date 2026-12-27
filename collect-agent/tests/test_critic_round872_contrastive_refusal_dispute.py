@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="jjjjjjjjjjjjjjjjjjjjjjj: «לא אשלם באשראי, אשלם מחר בהעברה» ⇒ DISPUTE")
+# נסגר במנהל 1063 (`_manner_refusal_then_promise_872`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_contrastive_refusal_is_promise(text):
     d = _d(text)
