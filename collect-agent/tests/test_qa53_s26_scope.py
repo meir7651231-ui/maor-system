@@ -1,4 +1,4 @@
-"""גבי בדיקות · QA53 (27.12) — §26 «הבטחה מפי אחר» מול 9c8d36a8: xfail(strict) = פער פתוח; שומרי-שווא ירוקים.
+"""גבי בדיקות · QA53 (27.12) — §26 «הבטחה מפי אחר» מול 9c8d36a8: הפער נסגר במנהל 1059 (ה-xfail הוסר); שומרי-שווא ירוקים.
 
 §26 (team/legal-rulings-2026-12-27.md): דיבור על החייבת בגוף שלישי ⇒ השהיה + כרטיס; לא «התחייב/ה», בלי סכום/קישור.
 פתוח: קרוב בכינוי + סכום באנגלית, «הילדים שלה», «on her behalf», «הבת של רונית», שלילה+הבטחה עם שם החייבת,
@@ -19,8 +19,7 @@ OPEN = ["her husband will send 300 tomorrow", "הילדים שלה יסדרו א
         "הבת של רונית תעביר מחר", "הם ישלמו לכם בסוף החודש"]
 
 
-@pytest.mark.parametrize("t", OPEN)
-@pytest.mark.xfail(strict=True, reason="QA53 §26: צד שלישי על החייבת ⇒ «התחייב/ה» / בלי השהיה")
+@pytest.mark.parametrize("t", OPEN)   # נסגר — מנהל 1059 (tests/test_mgr1059_qa53_third_party.py); ה-xfail הוסר
 def test_third_party_promise_is_not_debtor_commitment(t):
     d = _r(t)
     assert d.stop != Stop.NONE and "התחייב/ה" not in (d.owner_summary or "")

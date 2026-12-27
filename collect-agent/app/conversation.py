@@ -14017,10 +14017,14 @@ def _third_person_wont_pay_s23(text: str, ctx: Context, llm: LLMClassifier | Non
 # «ברגע שהתשלום יאומת»; «they won't pay until you send a detailed invoice» ⇒ «חולק/ת על החוב». הסיווג וההשהיה נשארים,
 # הכרטיס הופך ל«צד שלישי כתב/ה ש… לא ישלם/תשלם…», והמענה לבקשת הקבלה — המענה הניטרלי של סירוב (בלי הבטחת מסמך).
 THIRD_PROMISE_TAG_1050 = "third_person_promise"
+# מנהל 1059 (🔴 QA53 A8): תואר בין הנושא לפועל — «היא פשוט תשלם ביום שלישי» / «she will just pay on Friday» ⇒ היו UNKNOWN
+# בלי השהיה. רשימה סגורה של תארי הדגשה (בלי תארי ספק — «אולי» / «maybe» / «probably» נשארים מחוץ למסגרת).
+_ADV_HE_1059 = r"(?:(?:פשוט|רק|כ[ןנ]|בטוח|בוודאות|בודאות)\s+)?"
+_ADV_EN_1059 = r"(?:\s+(?:just|simply|definitely|certainly))?"
 _THIRD_WILL_PAY_CORE_1050 = (
     r"(?:(?P<en>(?:she|he|they)(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
-    r"\s+pay)"
-    r"|(?P<he>(?:היא|הוא|ה[םמ]|ה[ןנ])\s+(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)))(?=\s)")
+    + _ADV_EN_1059 + r"\s+pay)"
+    r"|(?P<he>(?:היא|הוא|ה[םמ]|ה[ןנ])\s+" + _ADV_HE_1059 + r"(?:תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)))(?=\s)")
 _THIRD_WILL_PAY_1050_RX = re.compile(
     r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?"
     + _THIRD_WILL_PAY_CORE_1050)
@@ -14041,7 +14045,7 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
     מנהל 1055: `when=None` ⇒ «…ישלם/תשלם (בלי מועד)» — אותה השהיה, בלי שאלת «עד מתי?» לכותב/ת."""
     who = _third_name_1050(ctx.customer_name)
     body = " ".join((text or "").split())
-    if _KIN_SUBJECT_1056_RX.match(body[_LEAD_1053_RX.match(body).end():]):   # מנהל 1056: המשלם/ת הנטען/ת — קרוב/ה, לא החייב/ת
+    if _kin_subject_end_1059(body[_LEAD_1053_RX.match(body).end():], " ".join((ctx.customer_name or "").split())):   # מנהל 1056 / 1059: המשלם/ת הנטען/ת — קרוב/ה, לא החייב/ת
         who = "קרוב/ה של " + (ctx.customer_name or "הלקוח/ה")
     if when is None:
         head, tail, act = "(בלי מועד)", "לא נרשמה הבטחה של החייב/ת ולא נשאל מועד.", "לברר מועד, לרשום אותו ידנית"
@@ -14065,13 +14069,14 @@ def _third_promise_card_1050(text: str, ctx: Context, d: Decision, when: date | 
 # הרשום/ה** (מלא או פרטי; §24) במקום כינוי. השער לא השתנה: אותה הודעה בגוף ראשון («אעביר…» / «I'll transfer…») חייבת
 # להיות לבדה הבטחה נקייה **עם מועד**. שם אחר («דנה תשלם מחר» אצל חייבת «רונית») ⇒ לא נוגעים.
 _THIRD_FUT_VERB_1053_RX = re.compile(
-    r"(?i)(?:\s+(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה))"
+    r"(?i)(?:\s+" + _ADV_HE_1059 + r"(?:(?P<hpay>תשל[םמ]|ישל[םמ]|ישלמו|תשלמנה)|(?P<hx>תעביר|יעביר|יעבירו|תעברנה)"
+    r"|(?P<hsend>תשלח|ישלח|ישלחו)|(?P<hset>תסדר|יסדר|יסדרו))"
     r"|(?:\s*['’]ll|\s+will|\s+(?:is|are)\s+(?:going\s+to|gonna)|\s*['’](?:s|re)\s+(?:going\s+to|gonna))"
-    r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)|(?P<eset>settle)))(?=\s)")
+    + _ADV_EN_1059 + r"\s+(?:(?P<epay>pay)|(?P<ex>transfer|wire)|(?P<eset>settle)|(?P<esend>send)))(?=\s)")
 _XFER_DOC_1053_RX = re.compile(
     r"(?i)(?<![א-ת])[הלבו]{0,2}(?:מסמ[כך]|טופס|טפסי|אישור|קבלה|חשבונית|פרטי|קוב[ץצ]|חוזה|הסכ[םמ]|תיק|מייל)"
     r"|\b(?:documents?|forms?|receipts?|invoices?|details|files?|paperwork|contracts?|emails?)\b")
-_XFER_VERB_1053_RX = re.compile(r"(?:אעביר|I'll transfer)(?=\s)")
+_XFER_VERB_1053_RX = re.compile(r"(?:אעביר|אשלח|אסדר|I'll transfer|I'll send)(?=\s)")   # מנהל 1059: + שליחה / סידור
 _LEAD_1053_RX = re.compile(r"(?i)^\W*(?:(?:hey|hi|hello|listen|look|שמע|שמעי|תקשיב|תקשיבי|תראה|תראי|היי|שלו[םמ])\s*[,.!:-]*\s+)?")
 _PRONOUN_1053_RX = re.compile(r"(?i)(?:she|he|they|היא|הוא|ה[םמ]|ה[ןנ])(?![\w])")
 # מנהל 1056 (🔴 QA52 K1–K5, סט עיוור #52 · §26 + §24 + §21): §26 זוהה רק ב«היא / הוא + פועל». «הבעל שלה ישלם לכם מחר» /
@@ -14089,6 +14094,55 @@ _KIN_SUBJECT_1056_RX = re.compile(
     r"|(?:her|his|their)\s+(?:husband|wife|spouse|partner|mother|father|mom|mum|mam|dad|brother|sister|son|daughter|"
     r"parents|uncle|aunt|grandfather|grandmother|grandpa|grandma|boyfriend|girlfriend|fianc[ée]e?|friend|family|boss|employer)"
     r")(?![\wא-ת])")
+# מנהל 1059 (🔴 QA53, סט עיוור #53 · §26 + §24): הנושא של 1056 היה קרוב/ה **בודד/ת** בכינוי שייכות. «הילדים שלה יסדרו
+# את זה ביום ראשון» ⇒ UNKNOWN בלי השהיה; «someone from her family will pay on her behalf tomorrow» / «הבת של רונית תעביר
+# מחר» / «her husband will send 300 tomorrow» ⇒ «התחייב/ה» + «תודה רונית!» + קישור תשלום לכותב/ת. עכשיו אותו דין גם ל:
+# (א) קרובים ב**רבים** («הילדים / האחים / החברים שלה», «her kids / relatives»); (ב) «מישהו מהמשפחה שלה» / «someone from
+# her family» / «a relative of hers»; (ג) קרוב/ה ב**סמיכות לשם החייב/ת** («הבת של רונית», «Ronit's husband» — כל צורת שם
+# לפי §24); (ד) הפעלים «ישלח / תשלח / send» ו«יסדר / תסדר / יסדרו»; (ה) תואר הדגשה לפני הפועל. השער לא השתנה: אותה הודעה
+# בגוף ראשון לבדה הבטחה נקייה. שם שאינו שם החייב/ת («הבת של דנה תעביר מחר» אצל «רונית») ⇒ לא נוגעים.
+_KIN_PL_HE_1059 = (r"ילדי[םמ]|בני[םמ]|בנות|אחי[םמ]|אחיות|קרובי[םמ]|קרובי\s+ה?משפחה|בני\s+ה?משפחה|חברי[םמ]|חברות|שותפי[םמ]|נכדי[םמ]|"
+                   r"ילד|ילדה|נכד|נכדה|חת[ןנ]|כלה|ב[ןנ]\s+דוד|בת\s+דוד|ב[ןנ]\s+דודה|בת\s+דודה")
+_KIN_EN_1059 = (r"husband|wife|spouse|partner|mother|father|mom|mum|mam|dad|brother|sister|son|daughter|parents|uncle|aunt|"
+                r"grandfather|grandmother|grandpa|grandma|boyfriend|girlfriend|fianc[ée]e?|friend|family|boss|employer|"
+                r"kids?|child(?:ren)?|sons|daughters|brothers|sisters|relatives?|cousins?|friends|in-?laws|nephew|niece|"
+                r"grand(?:son|daughter|kids|children)|company|office")
+_KIN_MORE_1059_RX = re.compile(
+    r"(?i)(?:ה?(?:" + _KIN_PL_HE_1059 + r")\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:מישהו|מישהי|אחד|אחת)\s+(?:מה?(?:משפחה|ילדי[םמ]|אחי[םמ]|חברי[םמ]|קרובי[םמ]|הורי[םמ]|בני[םמ]|בנות)|מבני\s+ה?משפחה)"
+    r"\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|קרובת?\s+משפחה\s+של(?:ה|ו|ה[םמ]|ה[ןנ])"
+    r"|(?:her|his|their)\s+(?:kids?|child(?:ren)?|sons|daughters|brothers|sisters|relatives?|cousins?|friends|in-?laws|nephew"
+    r"|niece|grand(?:son|daughter|kids|children)|company|office)"
+    r"|(?:someone|somebody|one|a\s+(?:member|relative|friend))\s+(?:from|in|of)\s+(?:her|his|their)\s+"
+    r"(?:family|kids|children|relatives|friends|parents|siblings|household)"
+    r"|(?:a|one)\s+(?:relative|friend|cousin|member)\s+of\s+(?:hers|his|theirs)"
+    r")(?![\wא-ת])")
+_KIN_OF_NAME_HE_1059_RX = re.compile(r"(?:ה?(?:" + _KIN_HE_1056 + r"|" + _KIN_PL_HE_1059 + r")|מישהו\s+מהמשפחה)\s+של\s+")
+_NAME_S_KIN_EN_1059_RX = re.compile(r"(?i)(?P<n>[A-Za-z][A-Za-z-]+)['’]s\s+(?:" + _KIN_EN_1059 + r")(?![\w])")
+
+
+def _kin_subject_end_1059(rest: str, name: str) -> int:
+    """סוף הנושא כשההודעה נפתחת בקרוב/ה של החייב/ת בגוף שלישי (1056 + ההרחבות של 1059); 0 אם לא."""
+    m = _KIN_SUBJECT_1056_RX.match(rest) or _KIN_MORE_1059_RX.match(rest)
+    if m is not None:
+        return m.end()
+    if not name:
+        return 0
+    mo = _KIN_OF_NAME_HE_1059_RX.match(rest)
+    if mo is not None:   # «הבת של רונית (לוי)» — עד שתי מילות שם, כל צורה לפי §24
+        cut = mo.end()
+        for _ in range(2):
+            if not _debtor_name_form_s24(rest[cut:], name):
+                break
+            cut += _TITLE_S24_RX.match(rest[cut:]).end()
+        return cut if cut > mo.end() else 0
+    me = _NAME_S_KIN_EN_1059_RX.match(rest)
+    if me is not None and _debtor_name_form_s24(me.group("n"), name):
+        return me.end()
+    return 0
+
+
 _NAME_GOING_1056_RX = re.compile(r"(?i)^(?P<n>[A-Za-z][A-Za-z-]+)['’]s(?=\s+(?:going\s+to|gonna)\s)")
 
 
@@ -14100,8 +14154,8 @@ def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str]
     mg = _NAME_GOING_1056_RX.match(rest)   # מנהל 1056 (QA52 K3): «Ronit's going to pay» ⇒ «Ronit is going to pay»
     if mg is not None and name and _debtor_name_form_s24(mg.group("n"), name):
         rest = mg.group("n") + " is" + rest[mg.end():]
-    mp = _PRONOUN_1053_RX.match(rest) or _KIN_SUBJECT_1056_RX.match(rest)   # מנהל 1056 (QA52 K1 / K2 / K4): קרוב/ה בגוף שלישי
-    cut = mp.end() if mp else 0
+    mp = _PRONOUN_1053_RX.match(rest)
+    cut = mp.end() if mp else _kin_subject_end_1059(rest, name)   # מנהל 1056 (QA52 K1 / K2 / K4) + 1059 (QA53): קרוב/ה בגוף שלישי
     if not cut and name:
         for cand in (name, name.split(" ")[0]):
             if len(cand) >= 2 and rest.lower().startswith(cand.lower()) and not re.match(r"[\w]", rest[len(cand):len(cand) + 1]):
@@ -14120,8 +14174,9 @@ def _third_will_pay_canon_1053(body: str, ctx: Context, verb_rx: re.Pattern[str]
     mv = verb_rx.match(rest[cut:])
     if mv is None:
         return None
-    verb = ("אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "I'll pay" if mv.group("epay")
-            else "I'll settle" if mv.groupdict().get("eset") else "I'll transfer")
+    verb = ("אשלם" if mv.group("hpay") else "אעביר" if mv.group("hx") else "אשלח" if mv.group("hsend")
+            else "אסדר" if mv.group("hset") else "I'll pay" if mv.group("epay")
+            else "I'll settle" if mv.group("eset") else "I'll send" if mv.group("esend") else "I'll transfer")
     return verb + rest[cut + mv.end():]
 
 
@@ -14158,6 +14213,11 @@ def _third_will_pay_nodate_1055(text: str, body: str, ctx: Context, llm: LLMClas
     return None
 
 
+# מנהל 1059: התגים שמותרים בהבטחה-עם-מועד בגוף שלישי — + «אשלח 300 מחר» (will_send_amount, QA53 A2) + מועד מעל תקרת
+# האישור העצמי (promise_over_limit, QA53 A5 «הם ישלמו לכם בסוף החודש»).
+_DATED_TAGS_1059 = {"en_free_text", "partial_promise", "will_send_amount", "promise_over_limit"}
+
+
 def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.secondary or CRISIS_TAG in d.tags or "sensitive" in d.tags or d.stop is Stop.PERMANENT \
@@ -14176,16 +14236,22 @@ def _third_person_s25_s26_1050(text: str, ctx: Context, llm: LLMClassifier | Non
         if own is not None and d.intent is Intent.UNKNOWN and _XFER_VERB_1053_RX.match(own) \
                 and _XFER_DOC_1053_RX.search(own):
             own = None   # «היא תעביר לכם את המסמך מחר» — העברת מסמך, לא תשלום ⇒ נשאר «לא זיהיתי» (בלי כרטיס «ישלם/תשלם»)
+    if own is None and d.intent is Intent.UNKNOWN and d.stop is Stop.NONE and not set(d.tags) - {"en_free_text"} \
+            and _third_person_subject_1031(body, ctx) \
+            and (mc := _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body)) is not None:
+        # מנהל 1059 (QA53 A8): «רונית לא סירבה, היא פשוט תשלם ביום שלישי» — נפתח בגוף שלישי, והפסוקית המאוחרת היא המועד
+        own = ("אשלם" if mc.group("he") else "I'll pay") + body[mc.end():]
     if own is not None and ((d.intent is Intent.UNKNOWN and d.stop is Stop.NONE)
                             or (d.intent is Intent.PROMISE and d.promise_date is not None)) \
-            and not set(d.tags) - {"en_free_text", "partial_promise"}:
+            and not set(d.tags) - _DATED_TAGS_1059:
         p = respond(own, ctx, llm=llm, drafter=drafter)
         if p.intent is Intent.PROMISE and p.promise_date is not None and not p.secondary and p.stop is Stop.PAUSE \
-                and not set(p.tags) - {"en_free_text", "partial_promise"}:
-            return _third_promise_card_1050(text, ctx, d, p.promise_date)
+                and not set(p.tags) - _DATED_TAGS_1059:
+            # מנהל 1059 (QA53 A5): מעל תקרת האישור ⇒ המועד שנמסר (requested_date), לא המועד המקוצר
+            return _third_promise_card_1050(text, ctx, d, p.requested_date or p.promise_date)
     if m is None and d.intent is Intent.PROMISE and d.promise_date is not None and d.stop is Stop.PAUSE \
-            and not set(d.tags) - {"en_free_text", "partial_promise"} and _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body):
-        return _third_promise_card_1050(text, ctx, d, d.promise_date)
+            and not set(d.tags) - _DATED_TAGS_1059 and _THIRD_WILL_PAY_CLAUSE_1050_RX.search(body):
+        return _third_promise_card_1050(text, ctx, d, d.requested_date or d.promise_date)
     if (nd := _third_will_pay_nodate_1055(text, body, ctx, llm, drafter, d)) is not None:
         return nd
     # ── §25.3: דיוק הכרטיס בסירוב מותנה בגוף שלישי
