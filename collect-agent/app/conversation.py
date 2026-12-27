@@ -4591,6 +4591,21 @@ def _from_start(t: str, today: date) -> tuple[bool, date | None]:
 
 _EN_WD_1052 = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
+# גבי מנוע (מבקר 863 · aaaaaaaaaaaaaaaaaaaaaaa 🟡): מועד-התחלה = היום — «החל מהיום», «מהיום», «החל מעכשיו», «החל מ-8.11»
+# (כשהתאריך הוא היום), «starting today / from today / starting now». רשימה סגורה; «מהיום» כאן רק כביטוי עצמאי.
+_START_TODAY_863_RX = re.compile(
+    r"(?i)(?:(?<![\w])(?:החל\s+)?מ(?:היומ|עכשיו)(?![\w])(?!\s+(?:ו?עד|ל|הבא|ה?ראשונ))"
+    r"|\b(?:starting|from|beginning)\s+(?:today|now)\b)")
+_START_DATE_863_RX = re.compile(r"(?<![\w])(?:החל\s+)?מ(?:ה)?[-־]?\s*(\d{1,2})[./](\d{1,2})(?:[./]\d{2,4})?(?![\d])")
+
+
+def _starts_today_863(t: str, today: date) -> bool:
+    t = normalize(t or "")
+    if _START_TODAY_863_RX.search(t):
+        return True
+    m = _START_DATE_863_RX.search(t)
+    return bool(m and (int(m.group(1)), int(m.group(2))) == (today.day, today.month))
+
 
 def _mask_invoice_numbers(t: str, invoices) -> tuple[str, list]:
     """מבקר 550 (ZZZZZZZZZZZ): מספרים בהודעה שהם מספרי חשבוניות פתוחות ⇒ מוסרים לפני קריאת הסכום.
@@ -11207,6 +11222,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _kin_wont_pay_no_money_qa48(text, ctx, d)   # גבי מנוע (QA48b T2 · משפט §17)
         d = _second_half_qa49(text, ctx, llm, drafter, d)   # גבי מנוע (QA49 A1)
+        d = _monthly_anchor_866(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 866)
         d = _kin_never_pay_en_s23(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §23, מומלץ)
         d = _other_name_cant_pay_s24(text, ctx, d)   # גבי מנוע (משפט §24, מומלץ)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
@@ -13026,6 +13042,41 @@ _HALF_CAN_QA48_RX = re.compile(
 # גבי מנוע (QA49 A1): «חצי מהסכום היום והחצי השני מחר» / «אשלם חצי מהסכום היום והחצי השני מחר» — «החצי השני» ו-«חצי
 # מהסכום» לא נקראו כחלקים ⇒ UNKNOWN / הבטחה על הכול. כאן: מנורמלים ל«חצי» וההודעה נקראת שוב; מתקבל רק אם יצאה הבטחה
 # עם מועד ליתרה (rest_promised) — אחרת ללא שינוי.
+# גבי מנוע (מבקר 866 · ddddddddddddddddddddddd 🟠): קצב חודשי **מעוגן** — «אשלם 300 כל ראש חודש», «בכל 10 לחודש», «בסוף
+# כל חודש», «כל תחילת חודש», «at the start / end of every month» — נקרא כהבטחה חלקית חד-פעמית בלי תאריך; הבעלים לא ראה
+# שהתבקשו תשלומים חודשיים. כאן: העוגן מוחלף ב«כל חודש» + ביטוי-התחלה שמסלול 1052 כבר מפענח («מתחילת החודש הבא» /
+# «מסוף החודש» / «מה-N»), וההודעה נקראת שוב; מתקבל רק אם יצאה בקשת פריסה.
+_ANCHOR_866_RX = re.compile(
+    r"(?<![\w])(?:ב)?(?:כל\s+(?P<a>ראש|תחילת|סופ|אמצע)\s+חודש|(?P<b>ב?ראש|ב?תחילת|ב?סופ|ב?אמצע)\s+כל\s+חודש"
+    r"|כל\s+(?:ה-?)?(?P<n>\d{1,2})\s+(?:ל|ב)חודש)(?![\w])")
+_ANCHOR_EN_866_RX = re.compile(r"(?i)\b(?:at|on|by)\s+the\s+(?P<w>start|beginning|end|first)\s+of\s+(?:every|each)\s+month\b")
+_ANCHOR_FROM_866 = {"ראש": "מתחילת החודש הבא", "תחילת": "מתחילת החודש הבא", "סופ": "מסופ החודש", "אמצע": "מאמצע החודש"}
+
+
+def _monthly_anchor_866(text: str, ctx: Context, llm: LLMClassifier | None,
+                        drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.secondary or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    nb = normalize(body)
+    m = _ANCHOR_866_RX.search(nb)
+    if m:
+        key = (m.group("a") or (m.group("b") or "").lstrip("ב") or "")
+        start = f"מה-{m.group('n')}" if m.group("n") else _ANCHOR_FROM_866.get(key, "")
+        canon = (nb[:m.start()] + "כל חודש " + start + nb[m.end():]).strip()
+    else:
+        e = _ANCHOR_EN_866_RX.search(body)
+        if not e:
+            return d
+        frm = "from the end of the month" if e.group("w").lower() == "end" else "from the 1st"
+        canon = (body[:e.start()] + "a month " + frm + body[e.end():]).strip()
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PLAN_REQUEST or any(x is not Intent.PROMISE for x in d2.secondary) or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
 _SECOND_HALF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי\s+ה?שני|ה?מחצית\s+ה?שנייה?)(?![\w])")
 _HALF_OF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי|ה?מחצית)\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ])(?![\w])")
 
@@ -16734,6 +16785,10 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
                     ok = from_dd is not None and ctx.today < from_dd and (from_dd - ctx.today).days <= p.max_defer_days
                     start, start_card = (from_dd, False) if ok else (None, True)
                     asked_dd = None if ok else from_dd
+        if start is None and not chg_card and _starts_today_863(t, ctx.today):
+            # גבי מנוע (מבקר 863 · QA52 P1/P2): «החל מהיום / מעכשיו / מ-8.11», «starting today» — היום בתוך הדחייה
+            # המותרת; היה 🗓 «לא מזוהה» או ברירת המחדל 15.11.
+            start, start_card, asked_dd = ctx.today, False, None
         card_why = f"עם מועד התחלה שלא ניתן לאשר אוטומטית (מעבר ל-{p.max_defer_days} ימים או לא מזוהה)"
         if start_card and asked_dd is not None and asked_dd > ctx.today:
             # מנהל 1053 (QA51 P2): המועד שהלקוח/ה נקב/ה פוענח אבל רחוק מדי ⇒ בעל העסק רואה אותו בכרטיס
@@ -17598,10 +17653,12 @@ _PROMISED_CUR_942 = (
 _PROMISED_AMT_1011_RX = _c(
     r"(?<![\w])(?:אשלמ|נשלמ|אעביר|נעביר|אשלח|נשלח)\s+"
     # מנהל 1054 (QA51 T1 · שארית 860): גם «(החל) מהיום / מעכשיו» ו«החל ממחר» לפני הסכום — «אשלם החל מהיום 200»
-    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל)(?![\w]))"
+    # גבי מנוע (מבקר 867): גם צירוף-יום רב-מילי — «במוצאי שבת», «בסוף השבוע», «אחרי שבת / החג», «מחר בערב»
+    r"(?=(?:לכ|לכמ|לכנ|מ?מחר|מ?מחרתיימ|היומ|הערב|השבוע|בשבוע|ביומ|מהיומ|מעכשיו|החל|במוצאי|במוצ\"ש|בסופ|אחרי)(?![\w]))"
     r"(?:(?:לכ|לכמ|לכנ)\s+)?"
     r"(?:(?P<when>(?:החל\s+)?(?:מ?מחר|מ?מחרתיימ|מהיומ|מעכשיו)|היומ|הערב|השבוע|בשבוע\s+הבא"
-    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי))\s+)?"
+    r"|ביומ\s+(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)|במוצאי\s+(?:שבת|ה?חג)|במוצ\"ש|בסופ\s+ה?שבוע(?:\s+הבא)?"
+    r"|אחרי\s+(?:ה?שבת|ה?חג(?:ימ)?))(?:\s+ב(?:ערב|בוקר|צהריימ|לילה))?\s+)?"
     r"(?:רק\s+|עוד\s+)?(?:את\s+)?(?:ה-?)?"
     r"(?P<n>\d{1,3}(?:,\d{3})+|\d{2,7})(?P<cur>\s*(?:₪|ש\"ח|שח|שקלימ|שקל|nis|ils))?(?![\d/:%]|\.\d)"
     r"(?!\s*(?:בחודש|לחודש|כל\s+חודש|בתשלומ|תשלומימ)(?![\w]))")

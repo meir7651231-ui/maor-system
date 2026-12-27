@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason='eeeeeeeeeeeeeeeeeeeeeee: «במוצאי שבת 300 ש"ח» בלי partial')
 @pytest.mark.parametrize("text", CASES)
 def test_amount_after_day_phrase(text):
     d = _d(text)

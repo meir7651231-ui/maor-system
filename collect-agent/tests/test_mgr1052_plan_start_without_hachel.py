@@ -41,7 +41,7 @@ def test_near_start_in_draft(text, start):
     "אשלם 300 כל חודש מה-10 לחודש הבא",
     "אשלם 300 כל חודש מסוף החודש",
     "אשלם 300 כל חודש מ-5",          # 5.12 — מעבר ל-14 יום
-    "אשלם 300 כל חודש מ-8.11",       # היום — לא מועד עתידי
+    # «אשלם 300 כל חודש מ-8.11» (היום) הוצא: מבקר 863 — היום בתוך הדחייה המותרת ⇒ «החל מ-8.11» (גבי מנוע 27.12)
     "I'll pay 300 a month from December",
 ])
 def test_far_or_unresolved_start_is_card(text):
@@ -73,3 +73,8 @@ def test_not_a_start_date_keeps_default(text):
 ])
 def test_existing_hachel_paths_unchanged(text, expect):
     assert expect in _d(text).owner_summary
+
+
+def test_start_today_is_draft_863():
+    # מבקר 863 (גבי מנוע 27.12): היום = מועד-התחלה תקין, לא כרטיס
+    assert "החל מ-8.11" in _d("אשלם 300 כל חודש מ-8.11").owner_summary
