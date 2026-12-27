@@ -50,7 +50,7 @@ def test_plain_unknown_route_has_no_copy_tag():
     "היא מבקשת שתשלחו חשבונית חדשה", "she asked you to send a new invoice",   # גוף שלישי בלי סירוב
     "he refuses to pay unless you send a new invoice?",          # שאלה
     "הוא לא ישלם לי עד שתשלחו חשבונית",                         # הלקוח של הכותב/ת
-    "הוא מסרב לשלם תשלחו חשבונית חדשה",                         # בלי תנאי «עד ש» ובלי מפריד (עם מפריד ⇒ מנהל 1044)
+    "הוא ביקש שתשלחו חשבונית חדשה",                            # בלי סירוב (סירוב + בקשה ⇒ מנהל 1044 / 1047)
 ])
 def test_controls_stay_copy_request(text):
     d = _d(text)

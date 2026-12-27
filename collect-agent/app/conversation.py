@@ -13564,9 +13564,44 @@ _SELF_SUBJECT_1044_RX = re.compile(r"(?i)(?<![\w])(?:אני|אנחנו|אנו|i|
 def _two_clause_refusal_copy_1044(text: str, ctx: Context, llm: LLMClassifier | None,
                                   drafter: LLMDrafter | None) -> str | None:
     parts = [p for p in _CLAUSE_SPLIT_1044_RX.split((text or "").strip()) if p.strip()]
+    if len(parts) == 1:
+        return _unseparated_refusal_copy_1047(parts[0], ctx, llm, drafter)
     if len(parts) != 2:
         return None
-    for refusal, ask in (parts, parts[::-1]):
+    return _refusal_copy_pair_1044(((parts[0], parts[1]), (parts[1], parts[0])), ctx, llm, drafter)
+
+
+# מנהל 1047 (שארית 1044 א, 🟠): «הוא מסרב לשלם תשלחו חשבונית חדשה», «היא לא תשלם ותשלחו חשבונית», «הוא מסרב לשלם - שלחו
+# פירוט», «he refuses to pay send a new invoice», «תשלחו חשבונית חדשה הוא מסרב לשלם» — אותה הודעה בלי פסיק ⇒ נשארה
+# COPY_REQUEST בלי השהיה, עם מספר החשבונית בטיוטה. מסגרת סגורה: פסוקית אחת (בלי , . ; ! / שורה), ובה **נקודת חיתוך אחת
+# לפחות** מרשימה סגורה — לפני פועל בקשה בציווי (תשלח/ו/י, שלח/ו/י, תעביר/ו/י, העבירו, send, resend, forward, email, ואחרי
+# «נא / אנא / בבקשה / please / pls» אופציונלי), עם «ו / and / so / אז» או מקף / נקודתיים אופציונליים לפניו; או (סדר הפוך)
+# לפני כינוי גוף שלישי (הוא / היא / הם / הן / he / she / they). כל חיתוך נבדק באותו מבחן של 1044: צד אחד **לבדו** סירוב
+# בגוף שלישי (DISPUTE + השהיה + third_person_refusal) והשני **לבדו** בקשת העתק בלי עצירה. גוף ראשון בצד הסירוב, «…לשלם
+# לי», «?» ובקשת קבלה ⇒ לא נוגעים.
+_ASK_VERB_1047 = (r"(?:(?:נא|אנא|בבקשה|please|pls)\s+)?(?:תשלח[וי]?|שלח[וי]?|תעביר[וי]?|העביר[וי]|send|resend|re-send|forward"
+                  r"|email|e-mail)(?![\w])")
+_SPLIT_BEFORE_ASK_1047_RX = re.compile(
+    r"(?i)\s+(?:[-–—:]+\s+)?(?:(?:and|so|then|אז)\s+|ו(?=[א-ת]))?(?=" + _ASK_VERB_1047 + r")")
+_SPLIT_BEFORE_THIRD_1047_RX = re.compile(
+    r"(?i)\s+(?:[-–—:]+\s+)?(?:(?:and|but|because|כי|אבל)\s+)?(?=(?:הוא|היא|ה[םמ]|ה[ןנ]|he|she|they)(?![\w]))")
+
+
+def _unseparated_refusal_copy_1047(body: str, ctx: Context, llm: LLMClassifier | None,
+                                   drafter: LLMDrafter | None) -> str | None:
+    pairs = []
+    for m in _SPLIT_BEFORE_ASK_1047_RX.finditer(body):
+        pairs.append((body[:m.start()], body[m.end():]))
+    for m in _SPLIT_BEFORE_THIRD_1047_RX.finditer(body):
+        pairs.append((body[m.end():], body[:m.start()]))
+    return _refusal_copy_pair_1044(pairs[:6], ctx, llm, drafter)
+
+
+def _refusal_copy_pair_1044(pairs, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None) -> str | None:
+    for refusal, ask in pairs:
+        if not refusal.strip() or not ask.strip():
+            continue
         if _SELF_SUBJECT_1044_RX.search(refusal):      # «אני מסרב לשלם, תשלחו חשבונית» — גוף ראשון, לא §23
             continue
         r = respond(refusal, ctx, llm=llm, drafter=drafter)
