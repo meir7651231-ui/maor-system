@@ -237,8 +237,10 @@ export const api = {
   resume: (cid: number) => j<unknown>(`/customers/${cid}/resume`, { method: 'POST' }),
   // מנהל 490 (מבקר 307🟡 M): «שולם מחוץ למערכת» ב-/app/ החי — אותו מסלול של /ui (סוגר + מבטל תזכורות + audit)
   // גבי עיצוב 26.12 (905 ג): הממשק תמיד מבקש בדיקה (confirm_full:false) ⇒ יתרה מוצהרת = 409 needsConfirm; אחרי אישור — true
-  markPaid: (iid: number, confirmFull = false) => j<unknown>(`/invoices/${iid}/mark-paid`,
+  markPaid: (iid: number, confirmFull = false) => j<{ number?: string; stated_remainder_text?: string | null }>(`/invoices/${iid}/mark-paid`,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm_full: confirmFull }) }),
+  /** גבי עיצוב 27.12: «ביטול» בהודעה שאחרי «שולם» — מנהל 570 (בעל העסק בלבד; החשבונית חוזרת לגבייה) */
+  unmarkPaid: (iid: number) => j<unknown>(`/invoices/${iid}/unmark-paid`, { method: 'POST' }),
   /** מנהל 310: בקשת עיון — כל המידע על לקוח אחד (קריאה בלבד; נרשם ב-access_log וב-audit בשרת) */
   customerData: (cid: number) => j<Record<string, unknown>>(`/customers/${cid}/data`),
   /** מנהל 429 (מבקר 259🟡): ייצוא כל נתוני העסק + יומן הביקורת המלא — בעל העסק בלבד (403 לעובד/ת), נרשם ב-audit */

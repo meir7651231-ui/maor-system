@@ -1,4 +1,4 @@
-import { NEED_FULL_HINT, remainderArmLabel } from '../lib/paidClaim.ts';
+import { confirmFullLabel, NEED_FULL_HINT, statedFromNeed } from '../lib/paidClaim.ts';
 import { EmailStateNote } from '../components/EmailStateNote.tsx';
 import { DueEstimatedBadge } from '../components/DueEstimatedBadge.tsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -59,8 +59,10 @@ export function Invoices() {
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
     const full = needFull?.id === id;
-    try { const need = await markPaid(id, full); setNeedFull(typeof need === 'string' ? { id, msg: need } : null); }
-    finally { setPaying(null); setArmPaid(null); }
+    // גבי עיצוב 27.12: שליחה ראשונה confirm_full:false; 409 ⇒ הכפתור נשאר חמוש עם «לאשר: #N שולם במלואו? (…)» ⇒ true
+    let need: void | string = undefined;
+    try { need = await markPaid(id, full); setNeedFull(typeof need === 'string' ? { id, msg: need } : null); }
+    finally { setPaying(null); if (typeof need === 'string') { setArmPaid(id); setArmedAt(Date.now()); } else setArmPaid(null); }
   };
   const [q, setQ] = useState('');
   // הפעלה 164: «ועוד N» ממסך הסקירה מגיע עם #/invoices?f=drift ⇒ מסונן לתזכורות שהסכום שלהן השתנה (חי בלבד)
@@ -195,7 +197,7 @@ export function Invoices() {
                         {i.status !== 'paid' && <Button size="sm" variant={live && armPaid === i.id ? 'primary' : 'outline'} data-testid="mark-paid"
                           disabled={paying === i.id}
                           title={live ? 'שולם מחוץ למערכת (העברה בנקאית, ביט, מזומן). סוגר את החשבונית בגבי ומבטל את התזכורות שלה' : undefined}
-                          onClick={() => live ? armOrPay(i.id) : markPaid(i.id)}>{paying === i.id ? 'מסמן…' : live && armPaid === i.id ? (needFull?.id === i.id ? remainderArmLabel(i.number) : 'לאשר: שולם?') : 'שולם'}</Button>}
+                          onClick={() => live ? armOrPay(i.id) : markPaid(i.id)}>{paying === i.id ? 'מסמן…' : live && armPaid === i.id ? (needFull?.id === i.id ? confirmFullLabel(i.number, statedFromNeed(needFull.msg)) : 'לאשר: שולם?') : 'שולם'}</Button>}
                         {/* גבי עיצוב 26.12 (905 ג): השרת עצר (409) ⇒ האזהרה צמודה לכפתור, באותו תא — בשורה נפרדת היא נפלה מחוץ
                             למסך במובייל (הטבלה נגללת לרוחב ועמודת הפעולות גלויה) */}
                         {live && needFull?.id === i.id && <p data-testid="paid-needs-confirm" role="alert"

@@ -50,3 +50,21 @@ export const REMAINDER_CONFIRM = 'בדקתי: נכנס הסכום המלא של 
 export const remainderArmLabel = (number: string): string => `לסגור את כל #${number} למרות היתרה שנכתבה?`;
 /** גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת עצר «שולם» (409 needsConfirm) ⇒ מה עושים עכשיו. */
 export const NEED_FULL_HINT = 'נכנס הסכום המלא? לחצו שוב «שולם» ואשרו סגירה מלאה. נכנס רק חלק — עדכנו את היתרה במקור החשבוניות.';
+
+/* גבי עיצוב 27.12 (905 ג, backend confirm_full · הנחיית ראש-הצוות): הזרימה בשני המסכים — שליחה ראשונה תמיד
+ * {confirm_full:false}; 409 + X-Gabi-Needs-Confirm: stated_remainder ⇒ הכפתור «לאשר: #N שולם במלואו? (לדבריו/ה נשארו X ₪)»
+ * ⇒ true; אחרי הסגירה הודעה עם «ביטול» (POST /invoices/{iid}/unmark-paid — בעל העסק בלבד). */
+/** הסכום מתוך הודעת השרת (service.mark_paid_outside: «הלקוח/ה כתב/ה שנשארו 300 ₪. «שולם» סוגר…») — המקור היחיד שלו ב-409. */
+export const statedFromNeed = (msg?: string | null): string | null => {
+  const m = /שנשארו\s+(.+?)\.\s*«/.exec(msg ?? '');
+  return m && m[1].trim() ? m[1].trim() : null;
+};
+/** «#2007» בתוך משפט עברי מתהפך ל-«2007#» — בידוד כיווני (FSI…PDI) שומר אותו כמו שהוא. */
+const numIso = (n: string) => `\u2068#${n}\u2069`;
+export const confirmFullLabel = (number: string, amt?: string | null): string =>
+  `לאשר: ${numIso(number)} שולם במלואו?${amt && amt.trim() ? ` (לדבריו/ה נשארו ${nb(amt)})` : ''}`;
+export const closedFullToast = (number: string, amt: string): string => `✓ ${numIso(number)} נסגר במלואו — לדבריו/ה נשארו ${nb(amt)}`;
+export const UNDO_PAID_LABEL = 'ביטול';
+export const undonePaidToast = (number: string): string => `↩ בוטל: ${numIso(number)} חזרה לגבייה. התזכורות שבוטלו לא חוזרות לבד — הבאה תוכן לאישורך.`;
+/** ביטול «שולם» = בעל העסק בלבד בשרת (owner_only) ⇒ לעובד/ת לא מציעים כפתור שייכשל. */
+export const canUndoPaid = (me?: { kind?: string; owner?: boolean } | null): boolean => !!me && (me.kind === 'owner' || me.owner === true);
