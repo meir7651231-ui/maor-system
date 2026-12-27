@@ -637,6 +637,24 @@ _ODD_CADENCE_PLAN_1054 = (
     r"(?:you\s+)?(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?\s*" + _ODD_CADENCE_EN_1054 + r")")
 
 
+# מנהל 1057 (מבקר 865): קצב שבועי שנכתב כיום-בשבוע — «כל יום ראשון», «בכל יום שישי», «every Monday». הסכום חובה (לפני
+# הקצב או אחריו). «ביום ראשון» / «כל יום ראשון הבא» / «on Monday» אינם קצב — נשארים הבטחה למועד אחד.
+_WEEKDAY_CADENCE_HE_1057 = (r"(?:ב)?כל\s+יומ\s+(?:ה-?\s*)?(?:ראשונ|שני|שלישי|רביעי|חמישי|שישי)(?![\w])"
+                            r"(?!\s+ה?(?:הבא|הזה|הקרוב))")
+_WEEKDAY_CADENCE_EN_1057 = (r"(?:every|each)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b"
+                            r"|on\s+(?:sundays|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays)\b")
+_HE_PAY_1057 = r"(?<![\w])(?:אשלמ|אעביר|נשלמ|נעביר|אתנ|אפקיד|(?:אוכל|נוכל|יכול|יכולה|אפשר)\s+לשלמ)\s+(?:לכמ\s+)?"
+_HE_AMT_1057 = r"(?:כ-?|בערכ\s+|רק\s+)?\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?"
+_EN_PAY_1057 = (r"\b(?:i|we)(?:'ll|\s+will|\s+can|\s+could|'d|\s+would)\s+(?:be\s+able\s+to\s+)?"
+                r"(?:pay|send|transfer|give\s+you|do)\s+(?:you\s+)?")
+_EN_AMT_1057 = r"(?:about\s+|around\s+)?(?:[$₪]\s*)?\d[\d,]*\s*(?:nis|ils|shekels?|dollars?|bucks)?"
+_WEEKDAY_CADENCE_PLAN_1057 = (
+    r"(?:" + _HE_PAY_1057 + _HE_AMT_1057 + r"\s+" + _WEEKDAY_CADENCE_HE_1057 +
+    r"|" + _HE_PAY_1057 + _WEEKDAY_CADENCE_HE_1057 + r"\s+" + _HE_AMT_1057 + r"(?![\d:./])"
+    r"|" + _EN_PAY_1057 + _EN_AMT_1057 + r"\s*(?:" + _WEEKDAY_CADENCE_EN_1057 + r")"
+    r"|" + _EN_PAY_1057 + r"(?:" + _WEEKDAY_CADENCE_EN_1057 + r")\s+" + _EN_AMT_1057 + r"(?![\d:./]))")
+
+
 def _odd_cadence_1054(t: str) -> str | None:
     """הקצב החריג כפי שנכתב («כל 10 ימים») — לכרטיס בעל העסק; None אם אין."""
     m = _c(_ODD_CADENCE_PLAN_1054).search(t or "")
@@ -1996,6 +2014,9 @@ RX: dict[Intent, re.Pattern[str]] = {
         # יום», «אשלם 400 כל 10 ימים», «אשלם 100 כל יומיים», «אשלם 300 כל 3 שבועות», «אשלם 50 ליום», «I'll pay 50 a day /
         # every 10 days» ⇒ היו הבטחה חלקית חד-פעמית בלי תאריך («עד מתי?» + השהיה 3 ימים). זו בקשת פריסה חוזרת.
         _ODD_CADENCE_PLAN_1054,
+        # מנהל 1057 (מבקר 865 · ccccccccccccccccccccccc 🟠): «אשלם 100 כל יום ראשון» / «אשלם כל יום שני 100» / «I'll pay 100
+        # every Monday» ⇒ היו הבטחה חד-פעמית ליום הקרוב; זו בקשה לתשלום שבועי חוזר — כמו «אשלם 100 כל שבוע ביום ראשון».
+        _WEEKDAY_CADENCE_PLAN_1057,
         r"\binstal{1,2}me?nts?\b", r"payment plan", _EN_INST_RX.pattern, _EN_SPLIT_RX.pattern,
         # מנהל 248 (qa6 x6-26): «split this into a few monthly payments», «pay it in parts»
         r"\bsplit\b(?:\s+\S+){0,6}?\s+(?:monthly\s+)?(?:payments?|parts|chunks)\b",
@@ -15071,7 +15092,8 @@ def _missent_query_gate_983(text: str, ctx: Context, d: Decision) -> Decision:
 # מבקר 796: הלקוח/ה ביקש/ה קצב שבועי / דו-שבועי, והטיוטה האוטומטית מציעה פריסה חודשית ⇒ הערה בכרטיס, שבעל העסק ידע.
 _WEEKLY_PACE_796_RX = _ci(r"(?<![\w])(?:(?:ב)?כל\s+שבוע(?:יימ)?|שבועי|שבועית|דו[\s-]?שבועי\w*|פעמיימ\s+בחודש|\d[\d,]*\s*(?:₪|ש\"ח|שח|שקל\w*)?"
                           r"\s+(?:בשבוע|לשבוע))(?![\w])|\b(?:a|per|each|every)\s+week\b|\bevery\s+(?:two|2|other)\s+weeks?\b"
-                          r"|\b(?:bi-?weekly|weekly|fortnightly)\b", re.I)
+                          r"|\b(?:bi-?weekly|weekly|fortnightly)\b"
+                          r"|(?<![\w])" + _WEEKDAY_CADENCE_HE_1057 + r"|\b(?:" + _WEEKDAY_CADENCE_EN_1057 + r")", re.I)
 WEEKLY_PACE_NOTE_796 = "(ביקש/ה לשלם בקצב שבועי / דו-שבועי — הטיוטה מציעה פריסה חודשית; אפשר להתאים לפני שליחה.)"
 
 

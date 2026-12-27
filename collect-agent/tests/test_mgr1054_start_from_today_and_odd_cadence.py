@@ -93,7 +93,7 @@ def test_864_odd_cadence_is_plan_card_without_guessed_draft(text, pace):
 
 
 @pytest.mark.parametrize(("text", "intent"), [
-    ("אשלם 300 כל יום שישי", Intent.PROMISE), ("אשלם 300 ביום ראשון", Intent.PROMISE),
+    ("אשלם 300 כל יום שישי", Intent.PLAN_REQUEST), ("אשלם 300 ביום ראשון", Intent.PROMISE),   # 1057: שבועי ⇒ פריסה
     ("אשלם 300 ליום ראשון", Intent.PROMISE), ("I'll pay 300 on the day I get paid", None),
 ])
 def test_864_day_names_are_not_daily_cadence(text, intent):
