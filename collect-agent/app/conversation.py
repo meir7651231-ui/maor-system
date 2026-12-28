@@ -11576,7 +11576,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
         d = _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
         d = _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
-        return _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
+        d = _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
+        return _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14028,6 +14029,31 @@ def _invoice_then_pay_1081(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(canon.lower(), _clip(text))
     return replace(d2, owner_summary=summary)
+
+
+# מנהל 1082 (מבקר 888): מילת-חיזוק אחת — «בדיוק» / «exactly» / «precisely» — ביטלה את זיהוי שאלת-החיוב:
+# «מה החיוב הזה בדיוק?» / «על מה הכסף בדיוק?» / «what exactly is this charge?» יצאו «❓ לא זיהיתי», בזמן שאותה
+# שאלה בלי המילה היא בקשת פירוט / העתק. צר: רק UNKNOWN נקי, המילה מופיעה פעם אחת, וההודעה בלעדיה חייבת
+# להיקרא COPY_REQUEST נקי — כל קריאה אחרת («כמה בדיוק אני חייב?», «מה בדיוק אתם רוצים?») נשארת ללא שינוי.
+_EXACTLY_1082_RX = re.compile(r"(?i)(?<![\w\u0590-\u05ff])(?:בדיוק|exactly|precisely)(?![\w\u0590-\u05ff])")
+
+
+def _exactly_charge_question_1082(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE \
+            or d.pause_until or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if len(_EXACTLY_1082_RX.findall(body)) != 1:
+        return d
+    canon = re.sub(r"\s+([?.!,])", r"\1", " ".join(_EXACTLY_1082_RX.sub(" ", body).split()))
+    if not canon or canon == body:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.COPY_REQUEST or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,
