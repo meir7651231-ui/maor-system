@@ -519,3 +519,13 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
   זיהוי הדחייה: `integrations/sms.py` `sms_sender_error` (תת-קבוצה של `_ACCOUNT_ERR`, רק שם שולח, לא יתרה/הרשאה). `note_sms_failure` רושם `sender: true` ב-audit.
   ההתנהגות לא השתנתה: `failed` מוצג בלבד. האם לחסום בו SMS = שאלת מוצר פתוחה (מפרט §5).
 - **הוכחה:** `tests/test_r5_sender_status.py` (15). 5/5 מוטציות.
+
+## 37ה. `failed` חוסם SMS כמו `pending` (הכרעת Grok + הבעלים 28.12) — `5e918ec6`
+- **מקור יחיד לחסימה:** `CollectService.sms_sender_ok()` ⇔ `sender_status() == "verified"`. מחליף את `sender_verified()` בשער (`gate`),
+  בבנייה (`sms_on`), ב-`_sync_sender_holds`, ב-`sms_waiting` וב-`mark_sender_verified`. ⇒ failed: אין ניסיונות SMS, מייל במקום / המתנה + כרטיס.
+- **הדגל:** `business_settings.sms_sender_rejected = {name, at}` (O(1) בשער, במקום סריקת audit). נכתב ב-`note_sms_failure` כש-`sms_sender_error`.
+  שייך **לשם**: שם אחר ⇒ לא failed. נמחק בסימון אימות מחדש (`reverified`) ובכל SMS שיוצא בהצלחה (`_log_out`, `sms_sent`). audit `sms_sender_rejection_cleared`.
+  JSON פגום ⇒ שמרני: failed.
+- **כרטיס:** מפתח `sender_unverified:<hash>:failed`, נוסח «נדחה אצל ספק ה-SMS. בדקו שהשם רשום אצל הספק בדיוק כך, או החליפו שם». בלי שמות ספקים.
+- **golive:** `real_send_blockers(..., sender_rejected=)` + `sender_rejected_in_db(s)` (קריאה בלבד, `mode=ro`) ⇒ חוסם 019 «ספק ה-SMS דחה את שם השולח».
+- **הוכחה:** `tests/test_r5_sender_status.py` (22). 8/8 מוטציות חדשות (שער, בנייה, sms_waiting, holds, ניקוי בסימון, ניקוי ב-SMS, שייכות לשם, רישום הדגל).
