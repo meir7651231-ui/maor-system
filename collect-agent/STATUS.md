@@ -1,4 +1,32 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1071, 28.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1072, 28.12)
+
+## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1072) — 🟡 מבקר 879 נסגר: «go to hell» / «screw you» / «piss off» / «damn you» ⇒ «השיב/ה בגסות», לא «❓ לא זיהיתי»
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת כל ענפי `origin/*` (478) מול `collect-agent` (ראש `c1025ca0`). **אין ענף צוות חדש למיזוג.** שלושת הענפים הישנים (`claude/gabi-019-inbound`, `claude/vigilant-brown-lpaigo`, `claude/stoic-mccarthy-23f03p`) — ללא שינוי מ-1071, לא מוזגו. אין סבב מבקר חדש.
+- **צעד 0 (CI):** על `c1025ca0` בזמן הבדיקה — security + demo-clean ×2 success; test ×2, sqlcipher ×2, web עדיין בריצה (לא אומת עד הסוף).
+- **🟡 מבקר 879 (qqqqqqqqqqqqqqqqqqqqqqq) — נסגר.** ברשימת הגסות באנגלית היו רק «fuck…», «idiot» ו«scammers». נוספו, צר: «go to hell», «screw you / u / off», «piss off», «(god)damn you», «you are / you're / u r (all) scum / scumbags», «asshole(s)». גסות + תוכן שומרת על הכוונה עם תג `abusive`: «go to hell, I already paid» ⇒ טענת תשלום; «screw you, I'm not paying» ⇒ מחלוקת; «piss off and stop texting me» ⇒ הסרה.
+- **לא חל (נעול בבדיקות):** «what the hell is this charge», «what the hell», «hell no», «damn, I forgot. I'll pay tomorrow» (⇒ הבטחה), «damn it, my card was declined», «I'm pissed off, I was charged twice» (⇒ מחלוקת), «you screwed up the invoice», «screw it, I'll pay tomorrow» (⇒ הבטחה), «damn you guys are fast, paying now» — בלי תג גסות.
+- **נמצא ולא תוקן — שארית 1072 (א):** «how the hell do I pay» ⇒ «❓ לא זיהיתי» (המקבילה האנגלית של 1071). xfail ב-`tests/test_mgr1072_english_abuse.py`.
+- **בדיקות:** `tests/test_critic_round879_english_abuse_unknown.py` (xfail הוסר); חדש — `tests/test_mgr1072_english_abuse.py` (31 + 1 xfail). הרצה מלאה מקומית (Python 3.13, `-n 4`, venv מ-`requirements-dev.lock`): **39,528 עברו, 0 נכשלו, 22 דולגו, 18 xfail**. `ruff check .` נקי. `evals.harness` + `evals.sequences`: יציאה 0. `./demo.sh --check` (`DEMO_NO_VENV=1`): יציאה 0.
+- **לא אומת:** הסטים העיוורים פר-סט; Python 3.11, sqlcipher, `smoke_server.sh`, `contract_checks_http.sh`, ווב (לא נגעתי); תוצאת ה-CI על ה-commit של ההפעלה הזו.
+- **לא בוצע:** שארית 1072 (א); 1071 (א); 1070 (ב)–(ד); 1069 (א)–(ה); 1068 (א)–(ד) + «זונה» בתוך ציטוט; 1067 (ב)–(ה); שאריות 1050–1066, 1026 (א), 1038–1049, 876–912, QA42, #48r; הכשל הבודד ב-#34. שאר מילות רשימת הקללות («דביל», «טמבל», «חלאה», «תסתום», «תמותו») לא נסרקו. גסות באנגלית מעבר לרשימה («bastard», «shut up», «moron», «thieves») לא נבדקה.
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה, מסמך 019 — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1072)
+- **מנוע שיחה:** אין סבב מבקר פתוח. 🟢 שארית 1072 (א), 1071 (א), 1070 (ב)–(ד), 1069, 1068, 1067 (ב)–(ה), שאריות 1050–1066.
+- **QA:** סט #54 לא הורץ מחדש; סט #55 טרם נכתב — להוסיף לו גסות באנגלית מול קללה אגבית («what the hell», «damn»).
+- **משפט:** ללא חדש מעבר ל-1069 (שני הסעיפים שם עדיין לאישור).
+- **מוצר:** פתוחים מ-1071: «מה לעזאזל הסכום הזה?»; «המצב שלי חרא כרגע»; «אני מפגר בתשלום, סליחה»; «לא אוכל לשלם הכול, רק חצי».
+- **ווב / עיצוב / חיבורים / Backend / אבטחה / שיווק / מכירות:** ללא שינוי מ-1064.
+- **CI:** `.github/workflows/collect-agent.yml` קיים ורץ רק על `collect-agent/**` (לא נדרש שינוי).
+- **הדגמה:** `./demo.sh` — סקריפט אחד, מקצה לקצה עם נתוני דמו.
+
+### הצעד הבא לכל תפקיד (1072)
+- **מנהל (ההפעלה הבאה):** CI ירוק על ראש הענף; `git fetch`; סבב מבקר חדש אם יש; אחרת שארית 1069 (א) (אנגלית «won't be able to pay»), ואז שארית 1072 (א) + 1071 (א), ואז סריקת שאר מילות הרשימה («דביל», «טמבל», «חלאה», «תסתום», «תמותו»).
+- **מנוע:** שארית 1070 (ג)+(ד); שארית 1069 (ב)+(ג); שארית 1068 (א)+(ב)+(ד).
+- **מבקר:** לתקוף את 1072 — «go to hell with your invoice», «the hell with it, I'll pay», «screw you guys, I'm paying elsewhere», «damn you autocorrect, I meant I'll pay tomorrow», «not an asshole, just broke», «bastards», «shut up», «you thieves»; וגם 1071 (הרשימה שם).
+- **QA:** סט עיוור #55 + הרצה חוזרת של #54.
+- **משפט / מוצר / ווב / עיצוב:** ראו «מצב התחומים».
 
 ## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1071) — 🟠 מבקר 878 נסגר: «לא אצליח לשלם השבוע, אשלם בשבוע הבא» ⇒ הבטחה עם מועד, לא כרטיס קושי · שארית 1070 (א) נסגרה: «איך לעזאזל משלמים פה?» ⇒ קישור
 

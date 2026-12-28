@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="qqqqqqqqqqqqqqqqqqqqqqq: «go to hell» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_english_abuse(text):
     d = _d(text)

@@ -2290,6 +2290,12 @@ RX: dict[Intent, re.Pattern[str]] = {
            "מטומטם", "מטומטמים", "טמבל", "טמבלים", "דביל", "דבילים", "נוכלים", "נוכלת", "נוכלות", "גנבים", "רמאים", "חלאות", "חלאה", "תסתום"),
         _CROOK_NOUN_1067, _AMBIG_INSULT_1068, _AMBIG_CURSE_1070,
         r"\bf+u+c+k", r"\bidiot",
+        # מנהל 1072 (מבקר 879): גסות באנגלית שמופנית לנמען — «go to hell», «screw you», «piss off», «damn you»,
+        # «you are scum», «asshole». צר בכוונה (כמו 1070 בעברית): «what the hell is this charge», «damn, I forgot»,
+        # «I'm pissed off», «you screwed up the invoice» אינם גסות.
+        r"\bgo\s+to\s+hell\b", r"\bscrew\s+(?:you|u|off)\b", r"\bpiss\s+off\b", r"\b(?:god\s*)?damn\s+(?:you|u)\b(?!\s+(?:guys|people|folks|all)?\s*(?:are|r|were)\b)",
+        r"\b(?:you|u)(?:\s+are|\s*'?re|\s+r)?\s+(?:all\s+|a\s+bunch\s+of\s+|such\s+|just\s+|total\s+|complete\s+)?scum(?:bags?)?\b",
+        r"\bassholes?\b",
         # מבקר 755: «are you scammers?» / «this is a scam» = חשש-הונאה (_PHISH), לא גסות. נשאר: «ur scamming me», «you scammers!»
         r"\bscam(?:ming|med)\b", r"\b(?:you|u|ya)\s+(?:\w+\s+)?scammers?\b(?![\s\w]*\?)", r"\bscammers?\s*!"),
     Intent.MINOR: _rx(
