@@ -11575,7 +11575,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
         d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
         d = _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
-        return _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
+        d = _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
+        return _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13984,6 +13985,49 @@ def _leftovers_1080(text: str, ctx: Context, llm: LLMClassifier | None,
     if d2.intent is not want or (d2.secondary and not allow_secondary) or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1081 (מבקר 887): «קודם תשלחו חשבונית ואז אשלם» / «תשלחו לי פירוט ואז אשלם» / «אחרי שאקבל חשבונית אשלם» /
+# «send me the invoice and then I will pay» נרשמו כהבטחה בלי תאריך («שאלתי עד מתי») — התנאי (החשבונית) נבלע.
+# נקרא כמו «כשתשלחו חשבונית אשלם» (הבטחה מותנית, לבעל העסק). רק כשכל ההודעה היא הביטוי, בלי מועד ובלי סכום.
+_DOC_HE_1081 = r"(?:(?:את\s+)?ה?(?:חשבונית|חשבו[ןנ]|פירוט|קבלה|העתק)(?:\s+(?:של\s+)?ה?(?:חשבונית|חשבו[ןנ]|חוב))?)"
+_PAY_HE_1081 = (r"(?:(?:אני|אנחנו|אנו)\s+)?(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ]|אעביר|נעביר|אסדיר|נסדיר)"
+                r"(?:\s+(?:את\s+זה|את\s+החוב|את\s+החשבו[ןנ]|את\s+הכל|הכל))?")
+_INVOICE_THEN_PAY_HE_1081_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?:קוד[םמ]\s+(?:כל\s+)?)?(?:ת?שלח[וי]?|תעביר[וי]?|תביא[וי]?|תראו|תראה|תראי)\s+(?:(?:לי|לנו)\s+)?(?:קוד[םמ]\s+)?"
+    + _DOC_HE_1081 + r"(?:\s+קוד[םמ])?\W+ו?(?:רק\s+)?(?:אז|אחר\s+כ[ךכ]|אחרי\s+זה|אחרי\s+כ[ןנ])\s+" + _PAY_HE_1081 +
+    r"|(?:רק\s+)?(?:אחרי|לאחר)\s+ש(?:אקבל|נקבל|אראה|נראה|תשלח[וי]?|תעביר[וי]?)\s+(?:(?:לי|לנו)\s+)?" + _DOC_HE_1081 +
+    r"\W+(?:אז\s+)?" + _PAY_HE_1081 + r")" + _TAIL_1075)
+_DOC_EN_1081 = r"(?:(?:the|my|an?|that|this)\s+)?(?:invoice|bill|breakdown|receipt|details|statement)"
+_PAY_EN_1081 = r"(?:i|we)(?:\s*['’]ll|\s+will|\s+shall)\s+pay(?:\s+(?:it|this|that|you|the\s+(?:bill|invoice|debt)))?"
+_INVOICE_THEN_PAY_EN_1081_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:(?:first\W+)?(?:please\s+)?(?:send|e-?mail|show|give|forward|text)\s+(?:(?:me|us)\s+)?(?:over\s+)?"
+    + _DOC_EN_1081 + r"(?:\s+first)?\W+(?:and\s+)?(?:only\s+)?then\s+" + _PAY_EN_1081 +
+    r"|(?:only\s+)?(?:after|once)\s+(?:i|we|you)\s+(?:get|receive|see|have|send(?:\s+(?:me|us))?)\s+" + _DOC_EN_1081 +
+    r"\W+(?:then\s+)?" + _PAY_EN_1081 + r")" + _TAIL_1075)
+
+
+def _invoice_then_pay_1081(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or set(d.tags) - {EN_FREE_TEXT_TAG, "vague_date"} or set(d.secondary) - {Intent.COPY_REQUEST} \
+            or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    if _INVOICE_THEN_PAY_HE_1081_RX.match(body):
+        canon = "כשתשלחו חשבונית אשלם"
+    elif _INVOICE_THEN_PAY_EN_1081_RX.match(body):
+        canon = "when you send the invoice I will pay"
+    else:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or "conditional_promise" not in d2.tags or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(canon.lower(), _clip(text))
+    return replace(d2, owner_summary=summary)
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,

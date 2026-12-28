@@ -23,7 +23,7 @@ def _ok(d):
     return d.intent == Intent.COPY_REQUEST or "conditional_promise" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="zzzzzzzzzzzzzzzzzzzzzzz: «קודם תשלחו חשבונית ואז אשלם» ⇒ PROMISE בלי חשבונית")
+# נסגר במנהל 1081 (`_invoice_then_pay_1081`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_invoice_then_pay(text):
     d = _d(text)
