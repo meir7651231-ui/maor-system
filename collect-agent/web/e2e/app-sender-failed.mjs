@@ -5,9 +5,8 @@
 // «🚫 העלייה לאוויר חסומה», 390 בהיר+כהה, AA, ≥44px, בלי גלישה, 0 שגיאות. הרצה: node e2e/app-sender-failed.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { assertPortFree, tempDir, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, runPy, tempDir, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
 import { scan } from './contrast-lib.mjs';
 import { measure390 } from './mobile390-lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -26,7 +25,7 @@ const sms = async () => (await (await fetch(base + '/settings', { headers: H }))
 const s0 = await sms();
 ok(s0.sender_status === 'verified' && s0.sender_verified === true, 'בקרה: השרת לא מתחיל מ-verified: ' + JSON.stringify(s0));
 /** אותה שורה ש-`CollectService.note_sms_failure` כותב כשהספק דוחה את שם השולח — אחרי ה-SMS האחרון שיצא ואחרי הסימון. */
-const rejectSender = () => execFileSync('python3', ['-c', `
+const rejectSender = () => runPy(`
 import json, sqlite3, sys
 from datetime import datetime, timedelta
 c = sqlite3.connect(sys.argv[1])
@@ -36,7 +35,7 @@ xs = [datetime.fromisoformat(x) for x in xs if x] or [datetime.now().astimezone(
 at = (max(xs) + timedelta(seconds=1)).isoformat(timespec="seconds")
 c.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)", (at, "system", "sms_providers_failed",
           json.dumps({"error": "Sender not approved", "account": True, "sender": True}, ensure_ascii=False)))
-c.commit()`, DB]);
+c.commit()`, [DB]);
 const errors = [];
 const b = await launchChromium(chromium);
 const LABEL = '❌ אימות שם השולח נכשל';
@@ -52,7 +51,7 @@ try {
     // /app — בקרה (אמיתי) ואז נכשל
     for (const m of scheme === 'light' ? ['real', 'failed'] : ['failed']) {
       if (m === 'failed' && (await sms()).sender_status !== 'failed') {
-        rejectSender();
+        await rejectSender();
         const s1 = await sms();
         ok(s1.sender_status === 'failed' && s1.sender_verified === true, 'השרת לא חישב failed: ' + JSON.stringify(s1));
       }
