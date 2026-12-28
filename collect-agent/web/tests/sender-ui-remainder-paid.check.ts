@@ -16,7 +16,7 @@ test('(1) /ui: אותו נוסח כמו /app (NT.sender), שורה מעל הלו
   assert.match(ui, /if\(locked\)return;const t=d\.totals;\n(?:  \/\/[^\n]*\n)*  loadSender\(\);/);
   assert.doesNotMatch(ui, /async function loadDash\(ask\)\{\n  loadSender\(\);/);
   assert.match(ui, /if\(typeof v!=="boolean"\)\{el\.hidden=true;return\}/);
-  assert.match(ui, /NT\.sender\[v\?"verified":"pending"\]/);
+  assert.match(ui, /const k=v\?"verified":ss==="failed"\?"failed":"pending";\n  const T=NT\.sender\[k\]/);   // גבי עיצוב 28.12: + «נכשל»
 });
 
 test('(2) אזהרה עם הסכום שנכתב (רווח קשיח), אישור מפורש, חימוש «את כל החשבונית»', () => {
