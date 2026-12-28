@@ -74,7 +74,7 @@ def test_unverified_reply_without_email_is_dropped_with_clear_card(svc, fake_gi,
     assert net.to_customer(0) == []
     assert _draft(svc)["status"] == "rejected"
     card = svc.db.one("SELECT body FROM messages WHERE intent='draft_not_sent' AND needs_owner=1")
-    assert card and "שם השולח ב-SMS עוד לא אומת" in card["body"]
+    assert card and "שם השולח ב-SMS עוד לא אומת (או שנדחה)" in card["body"]
     assert "בשער השליחה" not in card["body"]               # לא הנוסח הכללי
     assert not any(p in card["body"] for p in ("019", "InforU", "inforu"))
 
