@@ -11545,7 +11545,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
         d = _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
         d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
-        return _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד)
+        return _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13850,6 +13850,15 @@ _CANT_MAKE_PAYMENT_EN_1079_RX = re.compile(
     r"|(?:i|we)\s+can\s+not\s+pay(?:\s+(?:it|this|that))?)" + _TIME_EN_1079 + r"(?:\W+sorry)?\W*$")
 
 
+# מבקר 886: «אני רוצה / צריך חשבונית» · «אני רוצה לראות את החשבונית» · «לפני שאני משלם אני רוצה חשבונית» ⇒ כמו
+# «תשלחו לי את החשבונית (לפני שאני משלם)» (בקשת העתק). היה UNKNOWN.
+_BEFORE_PAY_HE_886 = r"(?:לפני\s+ש(?:(?:אני|אנחנו)\s+)?(?:משל[םמ]|משלמת|משלמי[םמ]|אשל[םמ]|נשל[םמ])|לפני\s+התשלו[םמ]|לפני\s+שמשלמי[םמ])"
+_WANT_INVOICE_HE_886_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?P<b1>" + _BEFORE_PAY_HE_886 + r")\W+)?(?:(?:אני|אנחנו|אנו)\s+)?"
+    r"(?:רוצה|רוצי[םמ]|רוצות|צריך|צריכה|צריכי[םמ]|מבקש|מבקשת|מבקשי[םמ])\s+(?:(?:קוד[םמ]\s+)?(?:לראות|לקבל|לבדוק)\s+)?"
+    r"(?:את\s+)?ה?חשבונית(?:\s+מס)?(?:\s+(?:קוד[םמ]|הזאת|הזו))?(?:\W+(?P<b2>" + _BEFORE_PAY_HE_886 + r"))?" + _TAIL_1075)
+
+
 def _leftovers_1079(text: str, ctx: Context, llm: LLMClassifier | None,
                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or CRISIS_TAG in d.tags:
@@ -13870,6 +13879,9 @@ def _leftovers_1079(text: str, ctx: Context, llm: LLMClassifier | None,
         canon, want = "the link won't open", Intent.HOW_TO_PAY
     elif clean_unknown and (m := _CANT_MAKE_PAYMENT_EN_1079_RX.match(body)):
         canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
+    elif clean_unknown and (m := _WANT_INVOICE_HE_886_RX.match(body)) and not (m.group("b1") and m.group("b2")):
+        canon = "תשלחו לי את החשבונית" + (" לפני שאני משלם" if m.group("b1") or m.group("b2") else "")
+        want = Intent.COPY_REQUEST
     if not canon:
         return d
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)

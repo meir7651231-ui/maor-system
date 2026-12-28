@@ -1,4 +1,4 @@
-"""מנהל 1079 · שאריות 1078 (ה) + (א) + (ד): שלושה ניסוחים באנגלית שנקראו לא נכון.
+"""מנהל 1079 · שאריות 1078 (ה) + (א) + (ד): שלושה ניסוחים באנגלית שנקראו לא נכון + מבקר 886.
 
 (ה) «I can't pay this, it's not mine» נקרא כקושי (טיוטת פריסה על חוב שהלקוח מכחיש); «it's not mine» לבד ⇒ «❓».
 (א) «the link? it is broken» (בלי «where is») נקרא כמחלוקת דחופה.
@@ -99,6 +99,28 @@ def test_unchanged(text, intent):
 def test_not_mine_dispute_never_auto_sends_and_no_plan_offer():
     d = _d("I can't pay this, it's not mine")
     assert not d.auto_send and d.intent is not Intent.CANT_PAY and d.intent is not Intent.PLAN_REQUEST
+
+
+@pytest.mark.parametrize("text,canon", [
+    ("אני רוצה חשבונית", "תשלחו לי את החשבונית"),
+    ("אני צריכה את החשבונית", "תשלחו לי את החשבונית"),
+    ("היי, אנחנו רוצים לראות את החשבונית.", "תשלחו לי את החשבונית"),
+    ("רוצה לקבל חשבונית מס בבקשה", "תשלחו לי את החשבונית"),
+    ("לפני שאני משלם אני רוצה חשבונית", "תשלחו לי את החשבונית לפני שאני משלם"),
+    ("אני צריך חשבונית לפני שאני משלם", "תשלחו לי את החשבונית לפני שאני משלם"),
+    ("אני רוצה לראות את החשבונית לפני התשלום", "תשלחו לי את החשבונית לפני שאני משלם"),
+])
+def test_he_want_invoice_is_copy_request_886(text, canon):
+    assert not _same(text, canon, Intent.COPY_REQUEST).secondary
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("אני רוצה חשבונית, לא קיבלתי כלום", Intent.DISPUTE),
+    ("אני רוצה חשבונית, שילמתי כבר", Intent.PAID_CLAIM),
+    ("אני רוצה", Intent.UNKNOWN),
+])
+def test_he_want_invoice_unchanged_886(text, intent):
+    assert _d(text).intent is intent
 
 
 @pytest.mark.xfail(strict=True, reason="שארית 1079 (א): «not mine to pay» אחרי «I can't pay this» עדיין נקרא כקושי")
