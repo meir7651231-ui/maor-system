@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDb, type Db, type Enrollment, type Supporter } from '../../types/domain';
 import type { DbDiff } from '../../lib/cloud-diff';
 import type { RemotePartial } from '../../lib/cloud';
-import { attachChargeTo, chargeDate, chargeToHist, type SyncCharge } from '../../lib/nedarimSync';
-import { chargesOnCards, findLostCharges, pendingForCard } from '../../lib/liveCharges';
+import { attachChargeTo, chargeDate, chargeToHist, histDedupKey, planNedarimSync, type SyncCharge } from '../../lib/nedarimSync';
+import { chargesOnCards, findLostCharges, pendingForCard, pickLiveCharges } from '../../lib/liveCharges';
 import appSrc from '../../App.tsx?raw';
 
 const store = new Map<string, string>();
@@ -23,10 +23,12 @@ let cloudReturn: Db | null = null;
 let duringPull: (() => void) | null = null;
 let duringPush: (() => void) | null = null;
 let remote: ((p: RemotePartial) => void) | null = null;
+let dropped: ((e?: unknown) => void) | null = null;
+let pushGate: (() => Promise<void>) | null = null;
 vi.mock('../../lib/cloud', () => ({
   pullAll: async () => { duringPull?.(); return cloudReturn; },
-  pushDiff: async (d: DbDiff) => { pushed.push(d); duringPush?.(); },
-  subscribeAll: (cb: (p: RemotePartial) => void) => { remote = cb; return () => {}; },
+  pushDiff: async (d: DbDiff) => { pushed.push(d); duringPush?.(); await pushGate?.(); },
+  subscribeAll: (cb: (p: RemotePartial) => void, onErr: (e?: unknown) => void) => { remote = cb; dropped = onErr; return () => {}; },
   donationSplitActive: () => false,
   supEnforceActive: () => false,
   pushDonations: () => Promise.resolve(),
@@ -53,7 +55,7 @@ beforeEach(async () => {
   store.clear();
   pushed.length = 0;
   statuses = [];
-  cloudReturn = duringPull = duringPush = remote = null;
+  cloudReturn = duringPull = duringPush = remote = dropped = pushGate = null;
   vi.resetModules();
   sync = await import('../cloudSync');
 });
@@ -164,5 +166,90 @@ describe('🔎 איתור חיובים שנעלמו', () => {
     const { supporters } = attachChargeTo([s], 's1', ch('1', { kevaId: 'K', amount: 100, d: '2026-10-23' }));
     expect(supporters[0].hist).toHaveLength(2);
     expect(supporters[0].hok?.amount).toBe(200);
+  });
+});
+
+/** ממצאי הביקורת לפני ההעלאה: שום תרומה לא נספרת פעמיים, והחיבור לא נעצר בשקט. */
+describe('🧮 תרומה לא נספרת פעמיים', () => {
+  const manual = { rid: 'D-1', amount: 180, date: '2026-12-26' };
+  const keyless = { d: '2026-12-27', a: 180, c: '₪' as const };
+
+  it('חיבור-חי: תרומה שנרשמה ביד / שורת-ייבוא בלי מספר ⇒ החיוב מחכה בכרטיס ולא מתווסף לבד', () => {
+    for (const sp of [sup({ donations: [manual] }), sup({ hist: [keyless] }), sup({ hist: [{ ...keyless, d: '2026-01-01', ref: '1' }] })]) {
+      expect(pickLiveCharges([ch('1')], [sp], '2026-12-28', 400)).toEqual({ attach: [], rest: [] });
+      expect(pendingForCard(sp, [ch('1')]).map((x) => x.maybe)).toEqual([true]);
+    }
+    // רישום ידני אחד מכסה חיוב אחד; סכום אחר, מטבע אחר או תאריך רחוק — חיוב רגיל
+    const sp = sup({ donations: [manual] });
+    const others = [ch('2'), ch('3', { amount: 90 }), ch('4', { currency: '$' }), ch('5', { d: '2026-11-28' })];
+    expect(pickLiveCharges([ch('1'), ...others], [sp], '2026-12-28', 400).attach.map((x) => x.txnId)).toEqual(['2', '3', '4', '5']);
+  });
+
+  it('חיפוש חיובים חסרים: מה שכבר רשום בכל צורה לא מוצע', () => {
+    const s1 = sup({ hist: [keyless, { ...keyless }, { d: '2026-03-01', a: 50, c: '₪', ref: '77' }], donations: [{ rid: 'D-2', amount: 70, date: '2026-12-28' }] });
+    const res = findLostCharges(
+      [ch('1'), ch('2'), ch('77', { amount: 50 }), ch('5', { amount: 70 }), ch('6', { amount: -70, kind: 'refund' }), ch('8', { amount: 33 })],
+      { supporters: [s1], enrollments: [] },
+    );
+    expect(res.items.map((x) => x.charge.txnId)).toEqual(['8']);
+    expect(res.manual).toBe(5);
+  });
+
+  it('תשלום חוג או חנות באותו סכום ובאותם ימים ⇒ מוצג עם אזהרה', () => {
+    const enrollments = [{ id: 'e1', payments: [{ rid: 'R-1', amount: 180, method: 'אשראי', date: '2026-12-28' }] }] as unknown as Enrollment[];
+    const shopAssignments = [{ id: 'a1', redemptions: [{ id: 'r1', paid: 90, date: '2026-12-28' }, { id: 'r2', paid: 60, date: '2026-12-28', voidedAt: '2026-12-28' }] }] as unknown as Db['shopAssignments'];
+    const res = findLostCharges([ch('1'), ch('2', { amount: 90 }), ch('3', { amount: 60 })], { supporters: [sup()], enrollments, shopAssignments });
+    expect(res.items.map((x) => [x.charge.txnId, x.maybe])).toEqual([['1', true], ['2', true], ['3', false]]);
+  });
+
+  it('חיוב בלי מספר-עסקה לא מוצע לרישום בכרטיס (כל לחיצה הייתה מוסיפה אותו שוב)', () => {
+    expect(pendingForCard(sup(), [ch('', { reference: '' })])).toEqual([]);
+  });
+
+  it('שורה עם מספר-עסקה שנשמר כמספר לא מפילה את התוכנה', () => {
+    expect(histDedupKey({ d: '', a: 1, txn: 9 } as never)).toBe('txn:9');
+    expect(histDedupKey({ d: '', a: 1, ref: 9 } as never)).toBe('ref:9');
+  });
+
+  it('חיבור חיוב לא מסמן כרטיסים אחרים כערוכים', () => {
+    const [a, b] = [sup(), sup({ id: 's2', phone: '0500000002' })];
+    const out = planNedarimSync([a, b], [], [ch('1')], { attachOnly: true }).supporters;
+    expect(out[0].hist).toHaveLength(1);
+    expect(out[1]).toBe(b);
+  });
+});
+
+describe('🛜 "מסונכרן" אמיתי', () => {
+  it('ניתוק שהתאושש חוזר ל"מסונכרן" בעדכון הראשון', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    dropped!(new Error('net'));
+    expect(statuses.at(-1)).toBe('error');
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(statuses.at(-1)).toBe('connecting');
+    remote!(doc(sup()));
+    expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('שתי שליחות חופפות ⇒ "מסונכרן" רק כששתיהן אושרו', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    const release: Array<() => void> = [];
+    pushGate = () => new Promise((r) => release.push(r));
+    attach(ch('1'));
+    await vi.advanceTimersByTimeAsync(850);
+    attach(ch('2'));
+    await vi.advanceTimersByTimeAsync(850);
+    expect(release).toHaveLength(2);
+    release[0]();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(statuses.at(-1)).toBe('pending');
+    release[1]();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(statuses.at(-1)).toBe('synced');
   });
 });

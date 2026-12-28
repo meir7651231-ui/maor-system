@@ -59,7 +59,7 @@ export function getCloudDek(): CryptoKey | null {
 }
 
 // יצוא-מחדש של שכבת ה-auth — ל-useApp יש import דינמי אחד בלבד (המודול הזה)
-export { changePassword, encryptExistingCloud, fetchHandledPayments, fetchIncomingPayments, fetchOutboxIssues, retryOutboxItem, fetchNedarimDonors, fetchProviderRows, initCloud, markIncomingPayment, pullNedarim, pullSola, migrateDonationsToCollection, migrateSupportersToKeyed, readCloudEnvelope, resetPassword, setAllowedPurposes, setAuditContext, setCloudScope, setDonationSplit, setSupEnforce, signIn, signOutCloud, signUp, supEnforceActive, watchAuth, watchIncomingPayments, writeCloudEnvelope, writeMailOutbox, writeSmsOutbox } from '../lib/cloud';
+export { changePassword, encryptExistingCloud, fetchHandledPayments, fetchIncomingPayments, fetchOutboxIssues, retryOutboxItem, fetchNedarimDonors, fetchProviderRows, initCloud, markIncomingPayment, markIncomingPayments, pullNedarim, pullSola, migrateDonationsToCollection, migrateSupportersToKeyed, readCloudEnvelope, resetPassword, setAllowedPurposes, setAuditContext, setCloudScope, setDonationSplit, setSupEnforce, signIn, signOutCloud, signUp, supEnforceActive, watchAuth, watchIncomingPayments, writeCloudEnvelope, writeMailOutbox, writeSmsOutbox } from '../lib/cloud';
 export type { CloudUser, IncomingPayment, NedarimDonor, OutboxIssue } from '../lib/cloud';
 // קונפיג-בענן (CLOUD2 ענן 2) — נטען עם מודול הענן, לא עם ה-bundle הראשי
 export { deleteOrgCompletely, deleteOrgRequest, deleteOrgJoinRequest, deleteOrgMemberConfig, fetchAllOrgs, fetchOrgCloudConfig, fetchOrgJoinRequests, fetchOrgLeads, fetchOrgRequests, findMemberOrgSlugs, patchOrgCloudConfig, watchOrgCloudConfig, watchPlatformInbox, writeOrgCloudConfig, writeOrgCloudDoc, writeOrgJoinRequest, writeOrgLead, writeOrgRequest } from '../lib/cloudConfig';
@@ -282,9 +282,17 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     // ומחזיר אותו — טוקן-blip/רשת-חלשה מתאוששים בשקט. attemptResubscribe מגודר
     // ב-active/hooks כדי לא להריץ אחרי stopCloudSync (יציאה מהחשבון).
     let recoverTimer: ReturnType<typeof setTimeout> | null = null;
+    // אחרי ניתוק שהתאושש חוזרים ל"מסונכרן" — אחרת חיובי-אשראי לא מתחברים לכרטיסים עד רענון (28.12.2026)
+    let recovering = false;
     const subscribe = () => {
       unsubAll = subscribeAll(
-        onRemote,
+        (p) => {
+          onRemote(p);
+          if (!recovering || !active || hooks !== h) return;
+          recovering = false;
+          lastError = null; hooks?.setLastError?.(null);
+          setStat(hooks, settledStatus());
+        },
         (err?: unknown) => {
           const info = describeErr(err);
           lastError = info.msg; hooks?.setLastError?.(info.msg);
@@ -301,6 +309,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
             }
             unsubAll = null;
             setStat(hooks, 'connecting');
+            recovering = true;
             subscribe();
           }, 3000);
         },
@@ -341,6 +350,10 @@ export function stopCloudSync(): void {
   hooks = null;
 }
 
+let pushesInFlight = 0;
+/** "מסונכרן" רק כשאין עריכה שממתינה לשליחה ואין דחיפה שעוד לא אושרה (סימון חיוב כטופל נשען על זה). */
+const settledStatus = (): CloudStatus => (pushBase || pushesInFlight > 0 ? 'pending' : 'synced');
+
 async function flushPush(): Promise<void> {
   if (!active || !pushBase || !pushLatest) return;
   const base = pushBase;
@@ -355,18 +368,19 @@ async function flushPush(): Promise<void> {
   if (emptyDiff(diff)) {
     // נחיל ב׳ (3.9): עריכה+ביטול בתוך ה-debounce ⇒ diff ריק, אבל cloudOnDbChange כבר סימן
     // 'pending' — הנקודה הכחולה נתקעה עד הדחיפה הלא-ריקה הבאה. אין מה לדחוף = מסונכרן.
-    if (active && statusCache === 'pending') setStat(hooks, 'synced');
+    if (active && statusCache === 'pending') setStat(hooks, settledStatus());
     return; // כל שינוי-תרומה משנה גם את מסמך-התומך ⇒ diff לא-ריק (גם בפיצול)
   }
   try {
     markSent(diff.sets);
-    await pushSplitAware(base.supporters, latest.supporters, diff);
+    pushesInFlight++;
+    try { await pushSplitAware(base.supporters, latest.supporters, diff); } finally { pushesInFlight--; }
     if (hooks) confirmSent(diff.sets, hooks.getDb());
     pushFails = 0;
     if (active) {
       lastError = null; hooks?.setLastError?.(null);
       // עריכה שנכנסה תוך-כדי הדחיפה עוד לא בענן ⇒ עדיין "ממתין" (28.12: סימון חיוב כטופל נשען על זה)
-      setStat(hooks, (pushBase as Db | null) ? 'pending' : 'synced');
+      setStat(hooks, settledStatus());
     }
   } catch (e) {
     // כשל שאינו-offline: משחזרים את הדלתא הממתינה כדי שתידחף בעריכה הבאה.

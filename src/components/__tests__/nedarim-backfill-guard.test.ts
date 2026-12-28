@@ -11,7 +11,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import appSrc from '../../App.tsx?raw';
-import { pickLiveCharges } from '../../lib/liveCharges';
+import { LIVE_ROUND, pickLiveCharges } from '../../lib/liveCharges';
+import type { Supporter } from '../../types/domain';
 import modalSrc from '../supporters/NedarimSyncModal.tsx?raw';
 
 describe('🛡 ratchet — חיבור-חי מנדרים לא מקפיא על באלק היסטורי', () => {
@@ -21,16 +22,21 @@ describe('🛡 ratchet — חיבור-חי מנדרים לא מקפיא על ב�
     // הממתינה (אישור-ידני במכוון) לא משתיקה את החיבור-החי.
     expect(appSrc).toContain("rows.filter((r) => r.provider !== 'sola')");
     // הצמצום חייב להיות **לפני** applyNedarimAuto (אחרת כבר עיבדנו את כל ה-12K)
-    const guard = appSrc.indexOf('const nedRows = pickLiveCharges(live, isoToday(), NED_LIVE_MAX);');
+    const guard = appSrc.indexOf('const { attach: nedRows, rest } = pickLiveCharges(live, useApp.getState().db.supporters, isoToday(), NED_LIVE_MAX);');
     const apply = appSrc.indexOf('applyNedarimAuto(nedRows)');
     expect(guard).toBeGreaterThan(0);
     expect(guard).toBeLessThan(apply);
-    // 12,125 ממתינים ישנים ⇒ אף אחד לא מעובד; ערימה + חיובים של היום ⇒ רק של היום, ולעולם לא מעל התקרה
-    const old = Array.from({ length: 12_125 }, (_, i) => ({ amount: 1, txnId: 'o' + i, d: '2024-01-01' }));
-    const now = Array.from({ length: 900 }, (_, i) => ({ amount: 1, txnId: 'n' + i, d: '2026-08-19' }));
-    expect(pickLiveCharges(old, '2026-08-19', 400)).toHaveLength(0);
-    expect(pickLiveCharges([...old, now[0]], '2026-08-19', 400)).toEqual([now[0]]);
-    expect(pickLiveCharges([...old, ...now], '2026-08-19', 400)).toHaveLength(400);
+    // 12,125 ממתינים ישנים ⇒ אף אחד לא מעובד; ערימה + חיובים של היום ⇒ רק של היום, במנות של LIVE_ROUND
+    const old = Array.from({ length: 12_125 }, (_, i) => ({ amount: 1, txnId: 'o' + i, d: '2024-01-01', phone: '0500000001' }));
+    const now = Array.from({ length: 900 }, (_, i) => ({ amount: 1, txnId: 'n' + i, d: '2026-08-19', phone: '0500000001' }));
+    const cards = [{ id: 's1', name: 'תורם אלף', phone: '0500000001', donations: [] }] as unknown as Supporter[];
+    const pick = (rows: typeof old) => pickLiveCharges(rows, cards, '2026-08-19', 400);
+    expect(pick(old)).toEqual({ attach: [], rest: [] });
+    expect(pick([...old, now[0]])).toEqual({ attach: [now[0]], rest: [] });
+    expect(pick([...old, ...now]).attach).toHaveLength(LIVE_ROUND);
+    // חיובים בלי כרטיס לא תופסים את המנה; ושיוך לחיובים-מתוכננים (מנפיק מסמכים) מושהה בערימה גדולה
+    const noCard = Array.from({ length: 500 }, (_, i) => ({ amount: 1, txnId: 'x' + i, d: '2026-08-19', phone: '0599999999' }));
+    expect(pick([...noCard, now[0]])).toEqual({ attach: [now[0]], rest: [] });
   });
 
   it('NedarimSyncModal: סימון handled במנות (300), לא אלפי כתיבות בו-זמנית', () => {

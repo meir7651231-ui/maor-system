@@ -181,7 +181,8 @@ try {
   check(await until(async () => /חיוב אחד חסר/.test(await lost.innerText())), 'נמצא בדיוק החיוב החסר');
   await shot('d-lost');
   check(!(await histOf('sA')).includes('9002'), 'בלי אישור לא נכתב כלום');
-  await lost.getByRole('button', { name: /להחזיר לכרטיסים/ }).click();
+  await lost.getByRole('button', { name: /לסמן הכול/ }).click();
+  await lost.getByRole('button', { name: /להחזיר את המסומנים/ }).click();
   await lost.getByRole('button', { name: /לאשר החזרה/ }).click();
   check(await until(async () => (await histOf('sA')).includes('9002')), 'אחרי אישור החיוב בכרטיס ובענן');
 

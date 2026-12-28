@@ -234,7 +234,7 @@ describe('🛡 הגנות-מקור — נחיל ב׳ (A2/A4/A7/A8/P3)', () => {
     expect(cloudSyncSrc).toContain("'invalid-argument': ");
     expect(cloudSyncSrc).toContain("const fatal = info.perm || code === 'invalid-argument';");
     expect(cloudSyncSrc).toContain('Math.min(5000 * 2 ** (pushFails - 1), 300_000)');
-    expect(cloudSyncSrc).toContain("if (active && statusCache === 'pending') setStat(hooks, 'synced');");
+    expect(cloudSyncSrc).toContain("if (active && statusCache === 'pending') setStat(hooks, settledStatus());");
     expect(cloudSyncSrc).toMatch(/pushLatest = null;\s*\n\s*pushFails = 0;\s*\n\s*setStat\(hooks, 'idle'\);/); // איפוס ב-stopCloudSync
     expect(cloudSyncSrc).toMatch(/function describeErr/);
   });

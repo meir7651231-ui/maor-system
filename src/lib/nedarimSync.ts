@@ -124,7 +124,7 @@ function supMatchKeys(sp: Supporter): string[] {
 }
 
 /** מטבע מנורמל מעסקה (תומך '₪'/'$' וגם קידוד-נדרים '1'/'2'). */
-function curOf(charge: SyncCharge): '₪' | '$' {
+export function curOf(charge: SyncCharge): '₪' | '$' {
   const raw = String(charge.currency || '').trim();
   return raw === '$' || raw === '2' || /usd|\$|דולר/i.test(raw) ? '$' : '₪';
 }
@@ -178,16 +178,16 @@ export function chargeToHist(charge: SyncCharge): HistEntry {
 /** מפתח-דדופ לעסקה: txn ראשון, נפילה ל-**אסמכתא** (reference) — כך CallBack-כפול
  *  בלי TransactionId (ספק-אחר/CallBack-חלקי) לא משכפל שורת-hist. ריק ⇒ אין דדופ. */
 export function chargeDedupKey(charge: SyncCharge): string {
-  const txn = (charge.txnId || '').trim();
+  const txn = String(charge.txnId ?? '').trim(); // ייבוא ישן עלול להחזיק מספר ולא מחרוזת
   if (txn) return 'txn:' + txn;
-  const ref = (charge.reference || '').trim();
+  const ref = String(charge.reference ?? '').trim();
   return ref ? 'ref:' + ref : '';
 }
 /** מפתח-דדופ מרשומת-hist קיימת (מקביל ל-chargeDedupKey). */
 export function histDedupKey(h: HistEntry): string {
-  const txn = (h.txn || '').trim();
+  const txn = String(h.txn ?? '').trim();
   if (txn) return 'txn:' + txn;
-  const ref = (h.ref || '').trim();
+  const ref = String(h.ref ?? '').trim();
   return ref ? 'ref:' + ref : '';
 }
 
@@ -210,7 +210,7 @@ export function withNedarimHok(sp: Supporter, charge: SyncCharge): Supporter {
   if (sp.hok && !sp.hok.kevaId) return sp; // הו"ק ידני — לא דורסים
   const cd = chargeDate(charge);
   // (28.12.2026) חיוב ישן שמוחזר לכרטיס לא מחזיר את הוראת-הקבע לסכום/ליום הישנים
-  const newer = !!sp.hok && (sp.hist ?? []).some((h) => h.kevaId && h.a > 0 && h.d > cd);
+  const newer = !!sp.hok && (sp.hist ?? []).some((h) => h.a > 0 && h.d > cd);
   if (newer) return sp;
   const prevStart = sp.hok?.startedAt || '';
   return {
@@ -595,6 +595,8 @@ export function planNedarimSync(
   opts: { attachOnly?: boolean } = {},
 ): SyncPlan {
   const out: Supporter[] = existing.map((s) => ({ ...s, hist: s.hist ? [...s.hist] : undefined }));
+  // כרטיס שלא נגענו בו חוזר כאותו אובייקט — אחרת הסנכרון חושב שכל הכרטיסים נערכו כאן (28.12.2026)
+  const touched = new Set<number>();
   const keyIndex = new Map<string, number>(); // key → index ב-out
   // אינדקס-שם (שם מנורמל → idx) — לקישור-עסקה-לפי-שם: היסטוריית-נדרים מגיעה בלי
   // ToremId/ת"ז/טלפון (רק ClientName), לכן זו הדרך היחידה לחבר עסקה לכרטיס-תורם.
@@ -672,6 +674,7 @@ export function planNedarimSync(
       fill('address', (d.address || '').trim());
       fill('idNum', normId(d.zeout) ? String(d.zeout).replace(/\D/g, '') : '');
       if (changed) {
+        touched.add(idx);
         register(idx); // מפתחות-חדשים (טלפון/מייל/ext) ⇒ עסקאות עתידיות יתאימו
         summary.updatedSupporters++;
         if (updatedNames.length < 40) updatedNames.push(sp.name);
@@ -732,6 +735,7 @@ export function planNedarimSync(
     else summary.chargesNoTxn++;
     // זיכוי (refund) = שורת-hist שלילית שמקזזת את הצבירה — **בלי** withNedarimHok
     // (לא ממלא הו"ק מזיכוי) ובלי מונה-recurring. חיוב-רגיל = כרגיל (+ מילוי-הו"ק).
+    touched.add(idx);
     const nextHist = [...(out[idx].hist || []), chargeToHist(c)];
     out[idx] = refund ? { ...out[idx], hist: nextHist } : withNedarimHok({ ...out[idx], hist: nextHist }, c);
     if (refund) summary.refundsApplied++;
@@ -745,5 +749,6 @@ export function planNedarimSync(
     else summary.ilsAdded += c.amount;
   }
 
-  return { supporters: out, summary, newNames, updatedNames, handledChargeIds };
+  const supporters = out.map((s, i) => (i < existing.length && !touched.has(i) ? existing[i] : s));
+  return { supporters, summary, newNames, updatedNames, handledChargeIds };
 }

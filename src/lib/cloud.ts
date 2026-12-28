@@ -799,6 +799,25 @@ export async function markIncomingPayment(id: string): Promise<void> {
   });
 }
 
+/** סימון "נרשם" להרבה תשלומים בכתיבה אחת (לא כתיבה לכל חיוב). מחזיר את מה שנכשל.
+ *  מסמך שנמחק מפיל את כל המנה ⇒ נפילה לסימון אחד-אחד. */
+export async function markIncomingPayments(ids: string[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (let i = 0; i < ids.length; i += 400) {
+    const part = ids.slice(i, i + 400);
+    try {
+      const db = requireDb();
+      const batch = writeBatch(db);
+      const handledAt = new Date().toISOString();
+      for (const id of part) batch.update(doc(db, scopedCol('incomingPayments'), id), { status: 'handled', handledAt });
+      await batch.commit();
+    } catch {
+      for (const id of part) await markIncomingPayment(id).catch(() => failed.push(id));
+    }
+  }
+  return failed;
+}
+
 /**
  * 🔴 האזנה-חיה לתשלומים-הנכנסים הממתינים — לחיבור-אוטומטי-לייב לכרטיס. כל חיוב
  * חדש שה-webhook כותב מפעיל את ה-callback מיד (event-driven, בלי polling). כשל-רך
