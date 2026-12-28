@@ -11589,7 +11589,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
         d = _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
         d = _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
-        return _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
+        d = _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
+        return _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14428,6 +14429,71 @@ def _wont_pay_until_1092(text: str, ctx: Context, llm: LLMClassifier | None,
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     cond = d2.intent is Intent.PROMISE and "conditional_promise" in d2.tags and d2.promise_date is None \
         and not set(d2.secondary) - _WONT_PAY_UNTIL_SEC_1092
+    link = d2.intent is Intent.HOW_TO_PAY and not d2.secondary
+    if not (cond or link) or d2.escalate is Escalation.URGENT or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG, "conditional_promise"}:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
+    return replace(d2, owner_summary=summary, tags=tags)
+
+
+# מנהל 1093 (שארית 1092 א + ב): אותו תנאי בשתי צורות שנשארו «🔴 חולק/ת על החוב» —
+# (א) שלילה כפולה: «אם לא תתקשרו אליי לא אשלם» / «לא אשלם אם לא תשלחו חשבונית» / «if you don't send the invoice I won't
+#     pay» / «I won't pay if you don't call me»;
+# (ב) בלי פועל-דרישה: «לא אשלם בלי חשבונית» / «לא אשלם לפני / עד שאקבל חשבונית» / «לא אשלם לפני שתשלחו חשבונית» /
+#     «I won't pay without an invoice» / «I won't pay until I get the invoice».
+# כולן ⇒ אותה קריאה כמו «אם <דרישה> אשלם» (1085). צר כמו 1092: כל ההודעה היא הביטוי, והקריאה הקנונית חייבת לצאת
+# מותנית נקייה **עם** בקשה מוכרת (שיחה / חשבונית) או בקשת קישור — «אם לא תחזירו לי את הכסף לא אשלם», «לא אשלם בלי
+# הנחה / קבלה / חשבונית מתוקנת» ⇒ ללא שינוי.
+_REFUSE_HE_1093 = r"(?:(?:אני|אנחנו)\s+)?לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ])"
+_REFUSE_EN_1093 = (r"(?:i|we)(?:\s+will\s+not|\s+won['’]?t|\s+am\s+not|['’]m\s+not|\s+are\s+not|['’]re\s+not)"
+                   r"\s+(?:pay|paying)")
+_NOT_YOU_EN_1093 = r"you\s+(?:don['’]?t|do\s+not|won['’]?t|will\s+not)\s+"
+_INVOICE_HE_1093 = r"(?:את\s+)?ה?חשבונית(?:\s+מס)?(?:\s+(?:שלי|שלנו))?"
+_INVOICE_EN_1093 = r"(?:an?|the|my|our)\s+(?:tax\s+)?invoice"
+_GET_HE_1093 = r"(?:אקבל|נקבל|אראה|נראה|תהיה\s+לי|תהיה\s+לנו)"
+_GET_EN_1093 = r"(?:i|we)\s+(?:get|receive|have|see)"
+# (דפוס, עברית?, קנוני-קבוע או None ⇒ נבנה מ-group('v'))
+_WONT_PAY_UNLESS_1093 = (
+    (re.compile(_LEAD_HE_1075 + r"א[םמ]\s+לא\s+" + _IF_DEMAND_HE_1085 + r"\W+(?:אז\s+)?" + _REFUSE_HE_1093 + _TAIL_1075),
+     True, None),
+    (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\W+(?:א[םמ]\s+לא|לפני\s+ש)\s*" + _IF_DEMAND_HE_1085 + _TAIL_1075),
+     True, None),
+    (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\s+(?:בלי|ללא|(?:לפני|עד)\s+ש" + _GET_HE_1093 + r")\s+" + _INVOICE_HE_1093
+                + _TAIL_1075), True, "אם תשלחו חשבונית אשלם"),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"if\s+" + _NOT_YOU_EN_1093 + _IF_DEMAND_EN_1085 + r"\W+(?:then\s+)?"
+                + _REFUSE_EN_1093 + _TAIL_1075), False, None),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\W+(?:if\s+" + _NOT_YOU_EN_1093 + r"|before\s+you\s+)"
+                + _IF_DEMAND_EN_1085 + _TAIL_1075), False, None),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\s+(?:without|(?:until|till|before|unless)\s+" + _GET_EN_1093
+                + r")\s+" + _INVOICE_EN_1093 + _TAIL_1075), False, "if you send the invoice I will pay"),
+)
+# רק מחלוקת / «לא זיהיתי»: קריאה שכבר יצאה בקשת העתק («אם לא תשלחו לי חשבונית אני לא משלם», נעול ב-877) נשארת
+_WONT_PAY_UNLESS_FROM_1093 = frozenset({Intent.DISPUTE, Intent.UNKNOWN})
+_WONT_PAY_UNLESS_SEC_1093 = frozenset({Intent.CALLBACK, Intent.COPY_REQUEST})
+
+
+def _wont_pay_unless_1093(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in _WONT_PAY_UNLESS_FROM_1093 or set(d.secondary) - _WONT_PAY_UNTIL_SEC_1092 \
+            or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.plan:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, he, c) for rx, he, c in _WONT_PAY_UNLESS_1093 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    m, he, canon = hit
+    if canon is None:
+        demand = m.group("v").strip()
+        if _IF_NEG_1085_RX.search(demand) or _FEE_DEMAND_1083_RX.match(demand) or _DISCOUNT_DEMAND_1085_RX.match(demand):
+            return d
+        canon = f"אם {demand} אשלם" if he else f"if you {demand} I will pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    cond = d2.intent is Intent.PROMISE and "conditional_promise" in d2.tags and d2.promise_date is None \
+        and d2.secondary and not set(d2.secondary) - _WONT_PAY_UNLESS_SEC_1093
     link = d2.intent is Intent.HOW_TO_PAY and not d2.secondary
     if not (cond or link) or d2.escalate is Escalation.URGENT or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags \
             or set(d2.tags) - {EN_FREE_TEXT_TAG, "conditional_promise"}:
