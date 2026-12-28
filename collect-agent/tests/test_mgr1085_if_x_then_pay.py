@@ -93,7 +93,6 @@ def test_other_readings_win(text, intent):
 
 
 @pytest.mark.parametrize("text", [
-    "אם תתקשרו אליי אשלם מחר",                    # מועד מפורש ⇒ הבטחה עם מועד, כמו קודם
     "I will pay when you call me tomorrow",
     "אם תתקשרו אליי אשלם חצי",                    # סכום — הכלל לא נוגע
     "if you call me will I pay?",                  # שאלה
@@ -109,9 +108,10 @@ def test_rule_does_not_fire(text):
     assert not _cond(_d(text))
 
 
-def test_dated_promise_keeps_its_date():
+def test_dated_promise_is_conditional_since_1086():
+    # מנהל 1086 (מבקר 892): עם מועד — התנאי כבר לא נעלם; המועד בכרטיס («עד …»), לא כהתחייבות שנרשמה.
     d = _d("אם תתקשרו אליי אשלם מחר")
-    assert d.intent is Intent.PROMISE and d.promise_date is not None
+    assert d.intent is Intent.PROMISE and _cond(d) and d.promise_date is None and "עד " in d.owner_summary
 
 
 def test_opted_out_customer_untouched():

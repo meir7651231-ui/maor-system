@@ -11580,7 +11580,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
         d = _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
         d = _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
-        return _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
+        d = _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
+        return _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14162,6 +14163,62 @@ def _if_x_then_pay_1085(text: str, ctx: Context, llm: LLMClassifier | None,
     summary = summary.replace(_clip(canon), _clip(text))
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     return replace(d2, owner_summary=summary, secondary=d.secondary, tags=tags)
+
+
+# מנהל 1086 (מבקר 892): תנאי-לעסק + מועד — «אם תתקשרו אליי אשלם מחר» / «קודם תשלחו חשבונית ואז אשלם מחר» /
+# «I will pay tomorrow if you call me» — נרשם «התחייב/ה לשלם עד …» והתזכורות הושהו, בלי התנאי: הבעלים ראה התחייבות
+# מלאה שהלקוח לא נתן. «אשלם מחר בתנאי שתשלחו חשבונית» כבר הייתה הבטחה מותנית עם המועד בכרטיס — עכשיו כל התבניות
+# של 1081 / 1083 / 1085 מתנהגות כמוה. צר: רק הבטחה נקייה עם מועד; המועד צמוד לפועל התשלום («אשלם <מועד>»); ההודעה
+# בלי המועד חייבת להיקרא הבטחה מותנית, ו-«אשלם <מועד>» לבדו חייב לתת בדיוק את אותו תאריך. כל קריאה אחרת — ללא שינוי.
+_COND_HINT_1086_RX = re.compile(
+    r"(?i)(?<![\w\u0590-\u05ff])(?:קוד[םמ]|א[םמ]|כאשר|בתנאי|אחרי|לאחר|ברגע|כש[\u05d0-\u05ea]+|תשלח[וי]?|תעביר[וי]?|תביא[וי]?"
+    r"|first|if|once|when|after|as\s+soon\s+as|provided|then)(?![\w\u0590-\u05ff])")
+# בקשת קישור / פרטי תשלום איננה תנאי-לעסק — היא נענית אוטומטית (ננעל ב-976: «אשלם מחר אם תשלחו לי את הקישור»).
+_LINK_ASK_1086_RX = re.compile(r"(?i)קישור|לינק|פרטי[םמ]|פרטי\s+ה?(?:תשלו[םמ]|חשבו[ןנ]|בנק|העברה)|\blink\b|\b(?:payment|bank|account)\s+details\b")
+_PAY_WHEN_1086 = (
+    (re.compile(r"(?<![\u05d0-\u05ea])" + _PAY_HE_1081 + r"(?P<w>(?:\s+[^\s.,;!?]+){1,4})"), "אשלם "),
+    (re.compile(r"(?i)(?<![a-z])" + _PAY_EN_1081 + r"(?P<w>(?:\s+[^\s.,;!?]+){1,4})"), "I will pay "),
+)
+
+
+def _cond_with_date_1086(text: str, ctx: Context, llm: LLMClassifier | None,
+                         drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or not d.promise_date or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT or set(d.tags) - {EN_FREE_TEXT_TAG} or d.promised_agorot or d.plan \
+            or set(d.secondary) - {Intent.CALLBACK, Intent.COPY_REQUEST} or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or not _COND_HINT_1086_RX.search(body) or _LINK_ASK_1086_RX.search(body):
+        return d
+    for rx, lead in _PAY_WHEN_1086:
+        for m in rx.finditer(body):
+            words = m.group("w").split()
+            for n in range(1, len(words) + 1):
+                when = " ".join(words[:n])
+                if _COND_HINT_1086_RX.search(when):   # המועד עצמו בלי מילת-תנאי (וגם: בלי רקורסיה על אותה הודעה)
+                    break
+                start = m.start("w")
+                end = start + len(m.group("w")) - len(" ".join(words[n:])) - (1 if n < len(words) else 0)
+                rest = " ".join((body[:start] + " " + body[end:]).split())
+                rest = re.sub(r"\s+([.,;!?])", r"\1", rest)
+                dw = respond(lead + when, ctx, llm=llm, drafter=drafter)
+                if dw.intent is not Intent.PROMISE or dw.promise_date != d.promise_date or dw.secondary \
+                        or set(dw.tags) - {EN_FREE_TEXT_TAG}:
+                    continue
+                dr = respond(rest, ctx, llm=llm, drafter=drafter)
+                if dr.intent is not Intent.PROMISE or dr.promise_date or dr.stop is Stop.PERMANENT or CRISIS_TAG in dr.tags \
+                        or not ({"conditional_promise", "conditional_discount"} & set(dr.tags)):
+                    continue
+                summary = dr.owner_summary or ""
+                dated = summary.replace("לשלם — ", f"לשלם עד {d.promise_date.strftime('%d/%m/%Y')} — ", 1)
+                if "conditional_discount" in dr.tags:   # כרטיס תנאי-ההנחה מצטט את ההודעה (עם המועד) — בלי שורת «עד»
+                    dated = summary
+                elif dated == summary:
+                    continue
+                if _clip(rest) not in dated:
+                    continue
+                return replace(dr, owner_summary=dated.replace(_clip(rest), _clip(text)))
+    return d
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —

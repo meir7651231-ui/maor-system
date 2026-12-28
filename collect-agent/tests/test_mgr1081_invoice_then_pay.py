@@ -47,8 +47,6 @@ def test_other_readings_win(text, intent):
 
 
 @pytest.mark.parametrize("text", [
-    "קודם תשלחו חשבונית ואז אשלם ביום שישי",          # מועד מפורש ⇒ הבטחה עם מועד, כמו קודם
-    "send me the invoice and then I will pay on Friday",
     "תשלחו חשבונית ואז אשלם חצי",                      # סכום ⇒ הבטחה חלקית, כמו קודם
     "אחרי שאקבל משכורת אשלם",                          # לא מסמך
     "send me the invoice and then I will pay?",        # שאלה
@@ -64,3 +62,11 @@ def test_opted_out_customer_untouched():
     from app.conversation import State
     ctx = _r(build_ctx({"total": 120000, "name": "דנה כהן"}), state=State.OPTED_OUT)
     assert "conditional_promise" not in respond("קודם תשלחו חשבונית ואז אשלם", ctx).tags
+
+
+@pytest.mark.parametrize("text", ["קודם תשלחו חשבונית ואז אשלם ביום שישי",
+                                  "send me the invoice and then I will pay on Friday"])
+def test_dated_is_conditional_since_1086(text):
+    # מנהל 1086 (מבקר 892): עם מועד — התנאי (החשבונית) כבר לא נעלם; המועד בכרטיס, לא כהתחייבות שנרשמה.
+    d = _d(text)
+    assert "conditional_promise" in d.tags and d.promise_date is None and "עד 13/11/2026" in d.owner_summary
