@@ -88,7 +88,8 @@ HARD_BLOCKS = {"no_contact", "no_payment_link", "compliance", "no_reply_to", "bu
 SENDER_UNVERIFIED = "sms_sender_unverified"
 SENDER_FALLBACK = "sms_sender_unverified_email"
 SENDER_CARD = "sms_sender_unverified"
-SENDER_UNVERIFIED_HE = ("שם השולח ב-SMS עוד לא אומת אצל ספק ה-SMS, ואין ללקוח מייל תקין — התזכורת ממתינה. "
+SENDER_REJECTED_KEY = "sms_sender_rejected"   # business_settings: {name, at} — הספק דחה את השם הזה ⇒ failed
+SENDER_UNVERIFIED_HE = ("שם השולח ב-SMS עוד לא אומת (או שנדחה) אצל ספק ה-SMS, ואין ללקוח מייל תקין — התזכורת ממתינה. "
                         "הוסיפו ללקוח מייל, או המתינו לאימות השם; אחרי האימות התזכורת תיבנה מחדש עם SMS")
 # מנהל 565 (הכרעת Grok על XXX): שם העסק סומן כפרסומי ועוד לא אושר במפורש ⇒ הטיוטה ממתינה לאישור השם (לא שולחת,
 # לא נעלמת). משתחרר ברגע שבעל העסק מאשר את השם פעם אחת בהגדרות (או מחליף לשם שלא מסומן).
@@ -1064,16 +1065,34 @@ class CollectService:
     def sender_status(self) -> str:
         """R5/H3 · מקור יחיד לסטטוס שם השולח במסך (team/spec-sms-sender-status.md):
         pending — השם לא אומת (או ריק): אין SMS, מייל במקום / המתנה + כרטיס.
-        failed — השם סומן מאומת, אבל ספק ה-SMS דחה את **שם השולח** אחרי הסימון ואחרי ה-SMS האחרון שיצא.
-        verified — מאומת, בלי דחייה כזו. SMS שיצא בהצלחה / סימון מחדש ⇒ חוזר ל-verified."""
+        failed — השם סומן מאומת, אבל ספק ה-SMS דחה את **השם הזה** (דגל SENDER_REJECTED_KEY). **חוסם כמו pending**
+                 (הכרעת Grok/בעלים 28.12): אין SMS, מייל במקום / המתנה + כרטיס.
+        verified — מאומת ולא נדחה. failed ⇒ verified: סימון אימות מחדש (אחרי תיקון השם אצל הספק), או SMS שיצא.
+        זול (O(1), מפתח אחד ב-business_settings) — נקרא בשער של כל הודעה."""
         if not self.sender_verified():
             return "pending"
-        last_ok = self.db.one("SELECT MAX(created_at) m FROM messages WHERE direction='out' AND channel='sms'")["m"]
-        marked = self.db.one("SELECT MAX(id) i FROM audit WHERE action='sms_sender_verified_set'")["i"] or 0
-        # סדר הסימון מול הדחייה לפי id (אותה שנייה אפשרית); מול ה-SMS שיצא — לפי זמן, כמו sms_outage
-        hit = self.db.one("SELECT 1 FROM audit WHERE action='sms_providers_failed' AND id>? AND at>? "
-                          "AND detail LIKE '%\"sender\": true%'", (marked, last_ok or ""))
-        return "failed" if hit else "verified"
+        row = self.db.one("SELECT value FROM business_settings WHERE key=?", (SENDER_REJECTED_KEY,))
+        try:
+            rej = jsonsafe.loads(row["value"]) if row else None
+        except (ValueError, TypeError, RecursionError):
+            rej = {"name": self.s.sms_sender_id}   # דגל פגום ⇒ שמרני: נדחה (לא שולחים SMS בשם שאולי נדחה)
+        if isinstance(rej, dict) and str(rej.get("name") or "").strip() == (self.s.sms_sender_id or "").strip():
+            return "failed"
+        return "verified"
+
+    def sms_sender_ok(self) -> bool:
+        """R5/H3: מותר לשלוח SMS בשם הנוכחי ⇔ sender_status == verified (pending וגם failed חוסמים)."""
+        return self.sender_status() == "verified"
+
+    def _note_sender_rejected(self) -> None:
+        sid = (self.s.sms_sender_id or "").strip()
+        self.db.x("INSERT INTO business_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE "
+                  "SET value=excluded.value, updated_at=excluded.updated_at",
+                  (SENDER_REJECTED_KEY, json.dumps({"name": sid, "at": _iso(self.clock())}), _iso(self.clock())))
+
+    def _clear_sender_rejected(self, why: str) -> None:
+        if self.db.update("DELETE FROM business_settings WHERE key=?", (SENDER_REJECTED_KEY,)):
+            self.audit("system", "sms_sender_rejection_cleared", {"why": why})
 
     def mark_sender_verified(self, name: str | None, actor: str = "system") -> bool:
         """רישום השם שאומת אצל ספק ה-SMS (None/"" ⇒ אף שם). מוק עד שיש לספק API אימות (מסמך 019 — ממתין למאיר).
@@ -1083,16 +1102,18 @@ class CollectService:
         self.s = replace(self.s, sms_sender_verified=v)
         settings_api.save_overrides(self.db, self.s, ["sms_sender_verified"], _iso(self.clock()))
         self.audit(actor, "sms_sender_verified_set", {"name": v})
+        self._clear_sender_rejected("reverified")   # סימון מחדש = השם תוקן/אושר אצל הספק
         self._sync_sender_holds()
-        return self.sender_verified()
+        return self.sms_sender_ok()
 
     def _sender_card_key(self) -> str:
-        return "sender_unverified:" + hashlib.sha256(str(self.s.sms_sender_id).encode()).hexdigest()[:16]
+        k = "sender_unverified:" + hashlib.sha256(str(self.s.sms_sender_id).encode()).hexdigest()[:16]
+        return k + (":failed" if self.sender_status() == "failed" else "")
 
     def _sync_sender_holds(self) -> int:
         """אומת (או שאין ערוץ SMS) ⇒ טיוטות שהמתינו בגלל השם / שהועברו למייל בגללו מבוטלות — התכנון בונה אותן מחדש
         באותה רשומה, עם SMS — והכרטיס יורד. לא אומת ⇒ יש טיוטות ממתינות ⇒ כרטיס אחד לבעלים (פעם אחת לכל שם)."""
-        if self.sender_verified() or "sms" not in self.s.channels:
+        if self.sms_sender_ok() or "sms" not in self.s.channels:
             n = self.db.update("UPDATE reminders SET status='cancelled' WHERE status='pending_approval' "
                                "AND block_reason IN (?,?)", (SENDER_UNVERIFIED, SENDER_FALLBACK))
             if n:
@@ -1110,7 +1131,9 @@ class CollectService:
                            (SENDER_UNVERIFIED,))["n"]
         if not held or self.db.one("SELECT 1 FROM messages WHERE intent=? AND message_id=?", (SENDER_CARD, key)):
             return 0
-        body = (f"שם השולח ב-SMS ({self.s.sms_sender_id}) עוד לא אומת אצל ספק ה-SMS, ולכן גבי לא שולחת SMS ללקוחות. "
+        what = ("נדחה אצל ספק ה-SMS. בדקו שהשם רשום אצל הספק בדיוק כך, או החליפו שם" if key.endswith(":failed")
+                else "עוד לא אומת אצל ספק ה-SMS")
+        body = (f"שם השולח ב-SMS ({self.s.sms_sender_id}) {what}, ולכן גבי לא שולחת SMS ללקוחות. "
                 "לקוחות עם מייל תקין מקבלים את התזכורת במייל. "
                 f"ללקוחות בלי מייל תקין התזכורות ממתינות (כרגע {held}). הוסיפו להם מייל, או המתינו לאימות השם — "
                 "אחרי האימות התזכורות ייבנו מחדש עם SMS.")
@@ -2526,7 +2549,7 @@ class CollectService:
         אומת, ואין מסלול מייל (אותו `email_on` כמו בבניית התזכורת). מאומת / SMS לא בערוצים ⇒ 0. בלי זה בעל העסק קורא
         «X עם נייד» ולא יודע שהן ממתינות."""
         out = {"invoices": 0, "sms": 0, "email_only": 0, "none": 0, "sms_waiting": 0}
-        gated = "sms" in self.s.channels and not self.sender_verified()
+        gated = "sms" in self.s.channels and not self.sms_sender_ok()
         mail_ok = "email" in self.s.channels and valid_email(self.s.email_reply_to or "")
         for r in self.db.q("SELECT c.phone, c.email FROM invoices i JOIN customers c ON c.id=i.customer_id "
                            "WHERE i.status='open'"):
@@ -3232,7 +3255,7 @@ class CollectService:
 
         phone = normalize_il_phone(cust["phone"])
         sms_ok = "sms" in self.s.channels and is_il_mobile(phone)
-        sms_on = sms_ok and self.sender_verified()   # R5/H3: שם שולח שלא אומת ⇒ אין SMS (מייל במקום, או המתנה)
+        sms_on = sms_ok and self.sms_sender_ok()   # R5/H3: שם שולח שלא אומת ⇒ אין SMS (מייל במקום, או המתנה)
         email_ok = "email" in self.s.channels and valid_email(cust["email"])
         # review חור 6: המייל אומר «השיבו למייל הזה». בלי Reply-To לתיבה של העסק (או ל-inbound שלנו)
         # «שילמתי» הולך לכתובת מתה והתזכורות ממשיכות ⇒ ערוץ המייל חסום עד שמוגדר Reply-To.
@@ -3430,7 +3453,7 @@ class CollectService:
             return "email_bounced"
         if self.business_name_blocked():
             return "business_name"   # מנהל 734: השם פותח את ה-SMS / שם השולח במייל — פסול ⇒ שום הודעה לא יוצאת
-        if channel == "sms" and not self.sender_verified():
+        if channel == "sms" and not self.sms_sender_ok():
             return SENDER_UNVERIFIED   # R5/H3: גם טיוטה/תשובה שנבנו כשהשם עוד היה מאומת
         if self.policy.reason_closed(self.clock()):
             return "outside_window"
@@ -5460,7 +5483,8 @@ class CollectService:
                 d["account"] = True   # מבקר 424 HHHHHHH ⇒ התראה מהכשל הראשון (sms_outage)
                 from .integrations.sms import sms_sender_error
                 if sms_sender_error(internal_error(e)):
-                    d["sender"] = True   # R5/H3: הספק דחה את שם השולח ⇒ sender_status «נכשל»
+                    d["sender"] = True   # R5/H3: הספק דחה את שם השולח ⇒ sender_status «נכשל» (חוסם כמו pending)
+                    self._note_sender_rejected()
             self.audit("system", "sms_providers_failed", d)
 
     def sms_outage(self) -> dict | None:
@@ -7897,6 +7921,8 @@ class CollectService:
 
     def _log_out(self, cid: int, msg: Message, mid: str, now: datetime, pending: int | None = None) -> None:
         provider, pid = getattr(self.sender, "provider_ids", {}).get(mid, (None, None))
+        if msg.channel == "sms":
+            self._clear_sender_rejected("sms_sent")   # R5/H3: הספק קיבל SMS בשם הזה ⇒ כבר לא «נדחה»
         # מנהל 764 (מבקר 506 · KKKKKKKKKK): `now` הוא תחילת ריצת ה-dispatch. ריצה שנמשכת (רענון מהמקור לפני כל
         # שליחה): כשל ספק ב-10:00:20 נרשם ב-audit בשעון האמיתי, ו-SMS שיצא ב-10:00:40 נרשם 10:00:00 — «לפני» הכשל
         # ⇒ `sms_outage` לא נסגרה והריצה הבאה התריעה «ה-SMS לא יוצאים». ההודעה נרשמת ברגע שיצאה (לא לפני `now`).

@@ -2,9 +2,9 @@
 
 verified / pending / failed, נגזר בשרת בלבד (העיצוב לא מחשב):
   pending  — השם לא אומת (או ריק) ⇒ אין SMS.
-  failed   — השם סומן מאומת, אבל ספק ה-SMS דחה את **שם השולח** אחרי הסימון ואחרי ה-SMS האחרון שיצא.
+  failed   — השם סומן מאומת, אבל ספק ה-SMS דחה את **השם הזה**. חוסם SMS כמו pending (הכרעת Grok 28.12).
              דחייה מסוג אחר (יתרה/הרשאה) ⇒ לא «נכשל» של השם (זה כרטיס השבתת ה-SMS הקיים).
-  verified — מאומת בלי דחייה כזו; SMS שיצא / סימון מחדש ⇒ חוזר ל-verified.
+  verified — מאומת ולא נדחה; סימון מחדש (או SMS שיצא) ⇒ חוזר ל-verified, וה-SMS חוזרים.
 MockTransport ל-019 ול-InforU (פורמט התשובה של המתאמים); שום רשת, שום הרשמה."""
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ class Prov:
     def __init__(self):
         self.err = None          # None ⇒ הצלחה; אחרת הודעת השגיאה ששני הספקים מחזירים
         self.hits = 0
+        self.net = Net()         # המייל: SMTP מוק של סוויטת legal-stop
+        self.net.ok()
 
     def _h(self, name):
         def h(req):
@@ -42,7 +44,7 @@ class Prov:
     def sender(self):
         return DryRunSender(sms=[Sms019("u", "t", "StudioMeir", transport=self._h("019")),
                                  InforUSms("u", "t", "StudioMeir", transport=self._h("inforu"))],
-                            email=Net().sender().email, allow_mock_transport=True)
+                            email=self.net.sender().email, allow_mock_transport=True)
 
 
 @pytest.fixture
@@ -111,15 +113,81 @@ def test_other_account_error_is_not_sender_failure(env):
     assert svc.sender_status() == "verified"            # שם השולח — לא «נכשל»
 
 
-def test_successful_sms_clears_failed(env, clock):
+def test_failed_blocks_sms_like_pending(env, clock):
+    """הכרעת Grok/בעלים 28.12: failed חוסם SMS כמו pending — בשער, בבנייה, ובכרטיס לבעלים."""
+    svc, api, p = env
+    p.err = "Sender not approved"
+    _send_one(svc, api)
+    assert svc.sender_status() == "failed" and not svc.sms_sender_ok()
+    hits = p.hits
+    cust = svc.db.one("SELECT * FROM customers LIMIT 1")
+    assert svc.gate(cust, "sms", "0521234567") == "sms_sender_unverified"
+    clock.now = clock.now.replace(hour=clock.now.hour + 1)
+    api.post("/dispatch")
+    api.post("/plan")
+    assert p.hits == hits                               # אין עוד ניסיון SMS בשם שנדחה
+    held = svc.db.q("SELECT block_reason FROM reminders WHERE status='pending_approval'")
+    assert held and all(r["block_reason"] == "sms_sender_unverified" for r in held)   # בלי מייל ⇒ ממתין
+    card = svc.db.one("SELECT body, message_id FROM messages WHERE intent='sms_sender_unverified' AND needs_owner=1")
+    assert card and card["message_id"].endswith(":failed") and "נדחה" in card["body"]
+    assert "019" not in card["body"] and "inforu" not in card["body"].lower()
+
+
+def test_failed_falls_back_to_email(env, fake_gi, clock):
+    """failed + ללקוח מייל תקין ⇒ התזכורת נבנית מחדש לאישור כמייל (כמו pending), ואחרי אישור יוצאת במייל בלבד."""
     svc, api, p = env
     p.err = "Sender not approved"
     rid = _send_one(svc, api)
-    assert svc.sender_status() == "failed"
-    p.err = None
+    fake_gi.docs[0]["client"]["emails"] = ["dana@example.com"]
+    api.post("/sync")
     clock.now = clock.now.replace(hour=clock.now.hour + 1)
-    api.post("/dispatch")                               # אותה תזכורת (approved) נשלחת שוב בהצלחה
-    assert svc._reminder(rid)["status"] == "sent_dry_run"
+    hits = p.hits
+    api.post("/dispatch")
+    r = svc._reminder(rid)
+    assert (r["status"], r["block_reason"]) == ("pending_approval", "sms_sender_unverified_email")
+    assert api.post(f"/reminders/{rid}/approve").status_code == 200
+    api.post("/dispatch")
+    out = [m["channel"] for m in svc.db.q("SELECT channel FROM messages WHERE direction='out'")]
+    assert out == ["email"] and p.hits == hits          # מייל יצא, אפס ניסיונות SMS בשם שנדחה
+
+
+def test_failed_to_verified_restores_sms(env, clock):
+    """failed ⇒ סימון אימות מחדש (השם תוקן אצל הספק) ⇒ verified, ההמתנות נבנות מחדש עם SMS, ה-SMS יוצא."""
+    svc, api, p = env
+    p.err = "Sender not approved"
+    _send_one(svc, api)
+    clock.now = clock.now.replace(hour=clock.now.hour + 1)
+    api.post("/plan")
+    p.err = None
+    svc.mark_sender_verified("StudioMeir")
+    assert svc.sender_status() == "verified"
+    assert not svc.db.one("SELECT 1 FROM messages WHERE intent='sms_sender_unverified' AND needs_owner=1")
+    clock.now = clock.now.replace(hour=clock.now.hour + 1)
+    created = api.post("/plan").json()["created"]
+    rid = created[0] if created else svc.db.one(
+        "SELECT id FROM reminders WHERE status IN ('pending_approval','approved') ORDER BY id DESC")["id"]
+    if svc._reminder(rid)["status"] == "pending_approval":
+        assert api.post(f"/reminders/{rid}/approve").status_code == 200
+    hits = p.hits
+    api.post("/dispatch")
+    assert p.hits > hits and svc._reminder(rid)["status"] == "sent_dry_run"
+    assert svc.sender_status() == "verified"
+
+
+def test_successful_sms_clears_rejection_flag(env):
+    """SMS שהספק קיבל בשם הנוכחי מנקה את דגל הדחייה (נתיב שאינו עובר בשער — למשל השם אומת בינתיים)."""
+    svc, api, p = env
+    svc._note_sender_rejected()
+    assert svc.sender_status() == "failed"
+    from app.channels import Message
+    svc._log_out(None, Message(channel="sms", to="0521234567", body="x"), "m-1", svc.clock())
+    assert svc.sender_status() == "verified"
+
+
+def test_rejection_of_old_name_does_not_fail_new_name(env):
+    svc, api, p = env
+    svc._note_sender_rejected()
+    svc.s = svc.s.__class__(**{**svc.s.__dict__, "sms_sender_id": "OtherName", "sms_sender_verified": "OtherName"})
     assert svc.sender_status() == "verified"
 
 
@@ -137,3 +205,32 @@ def test_status_has_no_provider_names(env):
     p.err = "Sender not approved"
     _send_one(svc, api)
     assert svc.sender_status() in ("verified", "pending", "failed")   # ערך סגור — אין טקסט ספק בשדה
+
+
+def test_failed_counts_in_sms_waiting(env):
+    """failed חוסם כמו pending ⇒ גם `sms_waiting` (§37ג) סופר את החשבוניות שאין להן מייל."""
+    svc, api, p = env
+    assert svc.contact_coverage()["sms_waiting"] == 0
+    svc._note_sender_rejected()
+    assert svc.contact_coverage()["sms_waiting"] == 1
+
+
+def test_golive_blocks_failed(env, tmp_path):
+    """שער המעבר: failed חוסם כמו pending (חוסם מקטגוריית 019, בלי שם ספק במסך — זה כלי תפעול פנימי)."""
+    from app import golive
+    svc, api, p = env
+    base = [b for b in golive.real_send_blockers(svc.s) if "שם השולח" in b]
+    assert base == []
+    rej = [b for b in golive.real_send_blockers(svc.s, sender_rejected=True) if "שם השולח" in b]
+    assert len(rej) == 1 and "דחה" in rej[0] and golive.blocker_owner(rej[0])[0] != "לא מסווג"
+    db = tmp_path / "g.sqlite3"
+    import sqlite3
+    with sqlite3.connect(db) as c:
+        c.execute("CREATE TABLE business_settings(key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)")
+        c.execute("INSERT INTO business_settings VALUES('sms_sender_rejected', ?, '')",
+                  ('{"name": "%s"}' % svc.s.sms_sender_id,))
+    s2 = svc.s.__class__(**{**svc.s.__dict__, "db_path": str(db)})
+    assert golive.sender_rejected_in_db(s2) is True
+    s3 = s2.__class__(**{**s2.__dict__, "sms_sender_id": "Other", "sms_sender_verified": "Other"})
+    assert golive.sender_rejected_in_db(s3) is False
+    assert golive.sender_rejected_in_db(svc.s.__class__(**{**svc.s.__dict__, "db_path": str(tmp_path / "x")})) is False

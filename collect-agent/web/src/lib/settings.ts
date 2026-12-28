@@ -59,8 +59,9 @@ export interface DesignSettings {
   /** גבי עיצוב 25.12 (Grok · H10 R5; שרת: חיבורים §37 `33af809a`): `sender_verified` — האם השם הנוכחי הוא השם שספק
    *  ה-SMS אישר. לא מאומת ⇒ מייל במקום SMS, ובלי מייל התזכורת ממתינה. החלפת שם מבטלת את האימות. שרת ישן ⇒ חסר ⇒ בלי תגית. */
   sms: { primary: string; backup: string; sender: string; sender_verified?: boolean;
-    /** גבי עיצוב 28.12 (הכרעת Grok: מאומת / ממתין / נכשל): חוזה מוצע לחיבורים — `"failed"` כשספק ה-SMS דחה את השם.
-     *  היום השרת לא מחזיר אותו ⇒ חסר = ביט-זהה (מאומת / ממתין בלבד). */
+    /** גבי עיצוב 28.12 (הכרעת Grok: מאומת / ממתין / נכשל; שרת: `fd6a9ee3`, team/spec-sms-sender-status.md): מקור הסטטוס.
+     *  `"failed"` מגיע **יחד עם** `sender_verified:true` (השם סומן מאומת והספק דחה אותו) ⇒ הסטטוס גובר על הבוליאני.
+     *  חסר (שרת ישן) ⇒ נופלים ל-`sender_verified` כמו קודם. */
     sender_status?: string };
   pay: { provider: PayProvider; page_url: string; is_mock?: boolean };
   source: {
@@ -228,19 +229,21 @@ export function explainImportError(status: number | undefined, detail: string): 
 /** גבי עיצוב 25.12 (Grok · H10 R5): מצב אימות שם השולח ב-SMS, לתגית מתחת לשדה בהגדרות.
  *  שרת בלי השדה ⇒ null (לא מנחשים). השם נערך ועוד לא נשמר ⇒ 'changed' (המצב שהשרת החזיר שייך לשם הקודם). */
 export type SenderState = 'verified' | 'pending' | 'failed' | 'changed' | null;
-/** סדר עדיפויות: שם ששונה ולא נשמר ⇒ «חדש»; מאומת ⇒ «אומת» (גובר על «נכשל» סותר); `sender_status:"failed"` ⇒ «נכשל»; אחרת «ממתין». */
+/** סדר עדיפויות: שם ששונה ולא נשמר ⇒ «חדש» (מצב מקומי של הטופס); `sender_status` מהשרת (verified/pending/failed) ⇒ הוא;
+ *  אחרת (שרת ישן) ⇒ `sender_verified`; שניהם חסרים ⇒ אין תגית (המפרט §4). */
+const SERVER_STATES = ['verified', 'pending', 'failed'] as const;
 export function senderState(verified: boolean | undefined | null, current: string, saved: string, status?: string | null): SenderState {
-  if (typeof verified !== 'boolean') return null;
+  const st = (SERVER_STATES as readonly string[]).includes(status ?? '') ? status as 'verified' | 'pending' | 'failed' : null;
+  if (!st && typeof verified !== 'boolean') return null;
   if (current.trim() !== saved.trim()) return 'changed';
-  if (verified) return 'verified';
-  return status === 'failed' ? 'failed' : 'pending';
+  return st ?? (verified ? 'verified' : 'pending');
 }
 export const SENDER_STATE_TEXT: Record<Exclude<SenderState, null>, { label: string; note: string; tone: 'ok' | 'warn' | 'info' | 'bad' }> = {
   verified: { label: '✅ שם השולח אומת', note: 'ספק ה-SMS אישר את השם. תזכורות ה-SMS יוצאות בשם הזה.', tone: 'ok' },
   pending: { label: '⏳ שם השולח ממתין לאימות',
     note: 'ספק ה-SMS עוד לא אישר את השם. עד שיאשר, התזכורות יוצאות במייל במקום ב-SMS. ללקוחות בלי כתובת מייל הן ממתינות עד האימות.', tone: 'warn' },
   failed: { label: '❌ אימות שם השולח נכשל',
-    note: 'ספק ה-SMS לא אישר את השם. התזכורות ממשיכות לצאת במייל במקום ב-SMS, וללקוחות בלי כתובת מייל הן ממתינות. בחרו שם אחר ושמרו — האימות יתחיל מחדש.', tone: 'bad' },
+    note: 'ספק ה-SMS דחה את שם השולח. עד שהשם יאושר, התזכורות יוצאות במייל במקום ב-SMS. ללקוחות בלי כתובת מייל הן ממתינות עד האישור. אפשר לבחור שם אחר ולשמור — האימות יתחיל מחדש.', tone: 'bad' },
   changed: { label: '✏️ שם שולח חדש', note: 'אחרי השמירה ספק ה-SMS יצטרך לאשר את השם החדש. מצב האימות יתעדכן כאן.', tone: 'info' },
 };
 /** גבי עיצוב 26.12 (Grok · R5/H3, חיבורים §37 «שער המעבר»: `golive.real_send_blockers` חוסם שם שלא אומת): בכל מצב שאינו

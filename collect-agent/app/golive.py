@@ -158,6 +158,7 @@ def real_send_blockers(settings: config.Settings, *, now: datetime | None = None
                        verified_019: bool | None = None,
                        allowed_send_modes: set[str] | None = None,
                        master_keys: str | None = None,
+                       sender_rejected: bool = False,
                        code_marks: Mapping[str, str] | None = None) -> list[str]:
     """רשימת החוסמים. ריקה ⇒ אפשר להתחיל את שינוי הקוד המכוון למעבר (באישור מאיר)."""
     out: list[str] = []
@@ -181,6 +182,10 @@ def real_send_blockers(settings: config.Settings, *, now: datetime | None = None
         if not settings_api.sender_verified(settings):
             # R5/H3: בלי אימות אצל הספק ה-SMS חסום בשער השליחה (מייל במקום) — לפני מעבר, לאמת את השם
             out.append(f"019: שם השולח ב-SMS ({sid}) לא אומת אצל הספק (SMS_SENDER_VERIFIED). עד האימות לא יוצא SMS")
+        elif sender_rejected:
+            # R5/H3 (הכרעת Grok 28.12): failed חוסם כמו pending — הספק דחה את השם בשליחה (sender_status=failed)
+            out.append(f"019: ספק ה-SMS דחה את שם השולח ({sid}) בשליחה (sender_status=failed). "
+                       "לבדוק את הרישום אצל הספק ולסמן אימות מחדש. עד אז לא יוצא SMS")
     op = legal.OPERATOR if operator is None else operator
     ph = [k for k, v in op.items() if "placeholder" in v.lower() or not v.strip()]
     if ph:
@@ -251,6 +256,22 @@ BLOCKER_OWNERS: dict[str, tuple[str, str]] = {
 }
 
 
+def sender_rejected_in_db(s: config.Settings) -> bool:
+    """R5/H3: דגל הדחייה (`sms_sender_rejected` ב-business_settings) לשם הנוכחי. אין DB / אין טבלה ⇒ False."""
+    import json
+    import os
+    import sqlite3
+    if not s.db_path or s.db_path == ":memory:" or not os.path.exists(s.db_path):
+        return False
+    try:
+        with sqlite3.connect(f"file:{s.db_path}?mode=ro", uri=True) as c:
+            row = c.execute("SELECT value FROM business_settings WHERE key='sms_sender_rejected'").fetchone()
+        rej = json.loads(row[0]) if row else None
+    except (sqlite3.Error, ValueError, TypeError):
+        return False
+    return isinstance(rej, dict) and str(rej.get("name") or "").strip() == (s.sms_sender_id or "").strip()
+
+
 def blocker_owner(blocker: str) -> tuple[str, str]:
     """(מי, מה צריך ממנו). קטגוריה לא ידועה ⇒ ('לא מסווג', ...) — נתפס בבדיקה."""
     cat = blocker.split(":", 1)[0].strip()
@@ -262,8 +283,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gi-report", default="")
     ap.add_argument("--sms-report", default="")
     a = ap.parse_args(argv)
-    blockers = real_send_blockers(config.load_settings(), gi_report=a.gi_report or None,
-                                  sms_report=a.sms_report or None)
+    s = config.load_settings()
+    blockers = real_send_blockers(s, gi_report=a.gi_report or None, sms_report=a.sms_report or None,
+                                  sender_rejected=sender_rejected_in_db(s))
     if not blockers:
         print("✅ אין חוסמים. המעבר עצמו = שינוי קוד מכוון באישור מאיר.")
         return 0
