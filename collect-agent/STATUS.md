@@ -4,6 +4,7 @@
 
 - **צעד 0 (מיזוג):** `git fetch` + סריקת ענפי ה-remote מול `collect-agent` (ראש `6e97c8fb` — מנהל 1079). **אין ענף צוות חדש למיזוג, אין סבב מבקר חדש.** בזמן שער הדחיפה נחת על הענף commit של **עיצוב** (`57214907`, «❌ שם השולח נכשל» מחובר ל-`sms.sender_status`; נוגע ב-`app/ui.html`, ווב, workflow) — הדחיפה הראשונה נדחתה, ה-commit מוזג בלי קונפליקט, וההרצה המלאה חזרה על המצב הממוזג (39,975 עברו, 0 נכשלו). בדיקות הווב של אותו commit לא הורצו כאן. `claude/vigilant-brown-lpaigo` ו-`claude/gabi-019-inbound` — `git merge-tree` נותן עץ זהה לראש הענף (כבר בפנים). `claude/stoic-mccarthy-23f03p` (6.11) — קוד ישן, קונפליקטים, לא מוזג (כמו בהפעלות קודמות).
 - **צעד 0 (CI):** `.github/workflows/collect-agent.yml` קיים ורץ רק על `collect-agent/**`. הריצה האחרונה שהסתיימה — ירוקה על `0fe1f495`; הריצה על `6e97c8fb` (ה-commit של 1079) הייתה עדיין `in_progress` בזמן הבדיקה — **לא אומתה**.
+- **CI אדום שנמצא ותוקן (ווב):** ה-CI על commit העיצוב `57214907` נכשל בג'וב `web` — מגן-המקור של מנהל 693 (`tests/e2e-procs.check.ts`): `e2e/app-sender-failed.mjs` קרא ל-`execFileSync` (קריאה חוסמת). הוחלף ב-`runPy` (לא חוסם). בנוסף, אחרי ש-commit **חיבורים** `85a99a62` («failed חוסם כמו pending») נחת ומוזג גם הוא, אותו e2e נשבר בפועל: «failed» נגזר עכשיו מהדגל `sms_sender_rejected` ב-`business_settings` ולא משורת ה-audit ⇒ הסקריפט כותב גם את הדגל (כמו `_note_sender_rejected`). אומת מקומית: `npm test` בווב 357/357; `node e2e/app-sender-failed.mjs` — עובר (שרת אמיתי, 390 בהיר + כהה). שאר סקריפטי ה-e2e של הווב לא הורצו כאן.
 - **מה תוקן (כלל מאוחר אחד, `_leftovers_1080`):** כל ניסוח מוחלף בניסוח קנוני שכבר נקרא נכון, ורק כשכל ההודעה היא הביטוי (מותר: ברכה / קריאת ביניים בפתח, פיסוק בסוף):
   - **1079 (א) — החמור:** «it's / this is / that's not mine to pay» — לבד ⇒ כמו «this is not my debt»; אחרי «I can't / cannot / won't be able to / unable to pay (this)» ⇒ כמו «I can't pay this, this is not my debt»: **מחלוקת + השהיה, דחוף, לבעל העסק**. היה: «❓» לבד, ו**קושי + טיוטת פריסה** אחרי «I can't pay this» — הצעת פריסה על חוב שהלקוח מכחיש. ה-xfail של 1079 הוסר.
   - **1079 (ג):** «can not pay (it / this) (now / today / this month …)» בלי «I / we» ⇒ כמו «I can't pay …»: קושי, השהיה, טיוטת פריסה לאישור. היה «❓».
@@ -23,11 +24,11 @@
 - **QA:** סט #54 14/14 (`b32ebf29`); סט #55 טרם נכתב — להוסיף לו גם «it's not mine to pay», «can not pay this month», «the link it is broken», «לא יכול לבצע את התשלום החודש», «let me see the invoice first».
 - **מוצר:** פתוחים — כל מה שב-1079, ועוד: «לא מצליח לבצע את התשלום» — תקלה בתשלום או קושי?
 - **חיבורים / עיצוב / משפט / ווב / Backend / אבטחה / שיווק / מכירות:** ללא שינוי מ-1075.
-- **CI:** קיים, רק `collect-agent/**`. ירוק על `0fe1f495`; על `6e97c8fb` — רץ בזמן הבדיקה, לא אומת.
+- **CI:** קיים, רק `collect-agent/**`. ירוק על `6e97c8fb` (1079); **אדום על `57214907`** (ג'וב `web`, מגן-מקור) — תוקן בהפעלה הזו, התוצאה על ה-commit המתקן טרם אומתה.
 - **הדגמה:** `./demo.sh` — סקריפט אחד, מקצה לקצה עם נתוני דמו. `./demo.sh --check`: יציאה 0 בהפעלה הזו.
 
 ### הצעד הבא לכל תפקיד (1080)
-- **מנהל (ההפעלה הבאה):** לוודא CI ירוק על ה-commits של 1079 ו-1080; `git fetch`; סבב מבקר חדש אם יש; אחרת שארית 1080 (א), 1077 (ה), 1073 (א).
+- **מנהל (ההפעלה הבאה):** לוודא CI ירוק (כולל ג'וב `web`) על ה-commit של 1080; `git fetch`; סבב מבקר חדש אם יש; אחרת שארית 1080 (א), 1077 (ה), 1073 (א).
 - **מנוע:** שארית 1070 (ג)+(ד); 1069 (ב)+(ג); 1068 (א)+(ב)+(ד).
 - **מבקר:** לתקוף את 1080 — «it's not mine to pay anymore», «this is not mine to pay, it's my husband's», «it's not mine to pay?», «can not pay more than 100», «can not pay by card», «the link it is broken like you», «the link it doesn't work, I paid by transfer», «לא יכול לבצע את התשלום בכרטיס», «לא יכול לבצע את התשלום דרך הקישור», «אין באפשרותי לשלם את כל הסכום», «let me see the invoice first, thief», «can I see the invoice first? I think I paid»; וגם הרשימה של 1079.
 - **QA:** סט #55.
