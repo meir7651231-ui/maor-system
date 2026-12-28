@@ -13366,14 +13366,18 @@ def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
 # בפתח ההודעה, רק כשיצא PROMISE, ורק כשהקריאה המקבילה יוצאת אחד משני התגים. «לא אוכל לשלם היום, מחר» / «…, אשלם מחר»
 # / «…, מחר בטוח» נשארים הבטחה (נעול מ-793).
 _CANT_TODAY_1067_RX = re.compile(
-    r"^(?P<lead>\W*(?:(?:אני|אנחנו|אנו)\s+)?)לא\s+(?:אוכל|נוכל|אצליח|נצליח|אספיק|נספיק)\s+"
+    r"^(?P<lead>\W*(?:(?:אני|אנחנו|אנו)\s+)?)לא\s+(?:אוכל|נוכל|אצליח|נצליח|אספיק|נספיק|מצליח(?:ה|י[םמ])?)\s+"
     r"(?:לשל[םמ]|להעביר|להסדיר|להפקיד)(?P<rest>\s+(?:היו[םמ]|עכשיו|כרגע|הערב|הבוקר|השבוע|החודש)(?![א-ת]).*)$", re.S)
 
 
 def _cant_today_soft_rest_1067(text: str, ctx: Context, llm: LLMClassifier | None,
                                drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.PROMISE or d.secondary or d.plan or "?" in (text or "") or CRISIS_TAG in d.tags \
-            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+    # מנהל 1073 (מבקר 880 · rrrrrrrrrrrrrrrrrrrrrrr 🟠): «לא אצליח / נצליח / נוכל / מצליח לשלם השבוע, אולי בשבוע הבא» יצאו
+    # «❓ לא זיהיתי» נקי (לא PROMISE) ⇒ הכלל לא רץ, והקושי וגם הדחייה נעלמו. עכשיו גם UNKNOWN נקי (בלי תגים / עצירה /
+    # השהיה) נכנס; שאר התנאים זהים — הקריאה המקבילה «לא אשלם <המשך>» חייבת לצאת אחד משני התגים.
+    plain_unknown = (d.intent is Intent.UNKNOWN and not d.tags and d.stop is Stop.NONE and not d.pause_until)
+    if not (d.intent is Intent.PROMISE or plain_unknown) or d.secondary or d.plan or "?" in (text or "") \
+            or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
         return d
     flat = " ".join((text or "").split())
     m = _CANT_TODAY_1067_RX.match(flat)

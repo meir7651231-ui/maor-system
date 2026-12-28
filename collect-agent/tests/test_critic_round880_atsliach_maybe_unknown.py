@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="rrrrrrrrrrrrrrrrrrrrrrr: «לא אצליח לשלם השבוע, אולי בשבוע הבא» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_atsliach_maybe_recognized(text):
     d = _d(text)
