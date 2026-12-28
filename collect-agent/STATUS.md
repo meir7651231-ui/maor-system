@@ -1,4 +1,32 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1073, 28.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1074, 28.12)
+
+## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1074) — 🟡 מבקר 881 נסגר: «damn, the link is not working» / «ugh, the link does not work» / «hi, the link is not working» ⇒ כרטיס 💳 «ניסה/תה לשלם ונכשל», לא «❓ לא זיהיתי»
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת כל ענפי `origin/*` מול `collect-agent` (ראש `3f19755d` — מבקר 881). **אין ענף צוות חדש למיזוג.** שלושת הענפים הישנים (`claude/gabi-019-inbound`, `claude/vigilant-brown-lpaigo`, `claude/stoic-mccarthy-23f03p`) — ללא שינוי, לא מוזגו.
+- **צעד 0 (CI):** `08799c63` (מנהל 1073) — כל 8 הג'ובים success, **כולל `demo-clean (debian:bookworm)`** שנכשל בסבב הקודם (המתנת 60 שניות ב-`demo.sh`). `3f19755d` (מבקר 881) — 7 success; `web` היה עדיין בריצה בזמן הבדיקה.
+- **🟡 מבקר 881 (sssssssssssssssssssssss) — נסגר.** הסיבה: `_cant_pay_is_technical_886` דרש שמלבד תיאור התקלה לא תישאר אף מילה. עכשיו, רק כשהתקלה היא קישור שבור באנגלית, לא נספרות: קריאת ביניים / ברכה בתחילת ההודעה («damn (it)», «dammit», «darn», «ugh», «argh», «oh no / man / god», «omg», «oops», «shoot», «crap», «shit», «hi», «hello», «hey», «sorry») ו«today / again / still / right now / at the moment» בסופה. נוסף גם «the link is still not working». התוצאה: HOW_TO_PAY + `payment_failed`, טיוטת הקישור **מחכה לאישור בעל העסק** (לא נשלחת לבד), הכרטיס מצטט את ההודעה המקורית.
+- **לא חל (נעול בבדיקות):** «damn, the link is not working and I lost my job» / «sorry, …, I have no money» ⇒ קושי; «…, I'm not paying» ⇒ מחלוקת; «hey, …, stop texting me» ⇒ הסרה; «the link is not working, I'll pay tomorrow» ⇒ הבטחה; «damn you, the link is not working» ⇒ גסות; «damn» / «sorry» לבד ⇒ «❓ לא זיהיתי».
+- **נמצא ולא תוקן — שארית 1074:** (א) «where is the link» / «damn, where is the link» ⇒ «❓ לא זיהיתי»; (ב) «I forgot to pay» / «damn, I forgot to pay» ⇒ «❓ לא זיהיתי» (מהערת המבקר); (ג) «damn, the link is not working, never ordered this» ⇒ «❓ לא זיהיתי» ולא מחלוקת (עולה לבעל העסק; בלי בדיקת xfail — נעול כמצב קיים). 3 xfail ב-`tests/test_mgr1074_link_broken_filler.py`.
+- **בדיקות:** `tests/test_critic_round881_interjection_link_broken.py` (xfail הוסר); חדש — `tests/test_mgr1074_link_broken_filler.py` (25 + 3 xfail). הרצה מלאה מקומית (Python 3.13, `-n 4`, venv מ-`requirements-dev.lock`): **39,579 עברו, 1 נכשל, 23 דולגו, 24 xfail** — הכשל היחיד היה `test_ruff_clean_on_base` על שורה ארוכה אחת בבדיקה החדשה; תוקנה, `ruff check .` נקי והבדיקה עוברת. **הסוויטה המלאה לא הורצה שוב אחרי תיקון השורה** (שינוי בטקסט `reason` בלבד). `evals.harness` + `evals.sequences`: יציאה 0. `./demo.sh --check` (`DEMO_NO_VENV=1`): יציאה 0.
+- **לא אומת:** הסטים העיוורים פר-סט; Python 3.11, sqlcipher, `smoke_server.sh`, `contract_checks_http.sh`, ווב (לא נגעתי); תוצאת ה-CI על ה-commit של ההפעלה הזו.
+- **לא בוצע:** שארית 1074 (א)–(ג); 1073 (א)–(ג); 1072 (א); 1071 (א); 1070 (ב)–(ד); 1069 (א)–(ה); 1068 (א)–(ד); 1067 (ב)–(ה); שאריות 1050–1066, 1026 (א), 1038–1049, 876–912, QA42, #48r; הכשל הבודד ב-#34; סריקת שאר מילות הקללות. המקבילה העברית עם ברכה («שלום, הקישור לא עובד היום») לא נבדקה מעבר ל-4 הדוגמאות שעברו גם קודם («אוף / אוי / נו באמת / לעזאזל, הקישור לא עובד»).
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה, מסמך 019 — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1074)
+- **מנוע שיחה:** אין סבב מבקר פתוח. 🟢 שארית 1074 (א)–(ג), 1073 (א)–(ג), 1072 (א), 1071 (א), 1070 (ב)–(ד), 1069, 1068, 1067 (ב)–(ה), שאריות 1050–1066.
+- **QA:** סט #54 לא הורץ מחדש; סט #55 טרם נכתב — להוסיף לו «<קריאת ביניים / ברכה>, <תקלת תשלום>» בעברית ובאנגלית.
+- **משפט:** ללא חדש מעבר ל-1069.
+- **מוצר:** פתוחים מ-1071 / 1073, ועוד: «I forgot to pay» לבד — קישור תשלום או כרטיס לבעל העסק?
+- **ווב / עיצוב / חיבורים / Backend / אבטחה / שיווק / מכירות:** ללא שינוי מ-1064.
+- **CI:** `.github/workflows/collect-agent.yml` קיים ורץ רק על `collect-agent/**`. demo-clean (debian) חזר לירוק על `08799c63`.
+- **הדגמה:** `./demo.sh` — סקריפט אחד, מקצה לקצה עם נתוני דמו. `./demo.sh --check`: יציאה 0 בהפעלה הזו.
+
+### הצעד הבא לכל תפקיד (1074)
+- **מנהל (ההפעלה הבאה):** CI ירוק על ראש הענף; `git fetch`; סבב מבקר חדש אם יש; אחרת שארית 1073 (ב) («לא מצליח לשלם היום» לבד), 1069 (א), 1072 (א) + 1071 (א), 1074 (א).
+- **מנוע:** שארית 1073 (א); 1070 (ג)+(ד); 1069 (ב)+(ג); 1068 (א)+(ב)+(ד).
+- **מבקר:** לתקוף את 1074 — «sorry the link is not working, sorry» , «hi, the link is not working for my wife», «shit link not working shit service», «hey the link is down again, third time, I'm done», «oh god the link is dead and so is my business», «today the link is not working», «the link is not working right now but I paid already»; וגם 1073 (הרשימה שם).
+- **QA:** סט עיוור #55 + הרצה חוזרת של #54.
+- **משפט / מוצר / ווב / עיצוב:** ראו «מצב התחומים».
 
 ## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1073) — 🟠 מבקר 880 נסגר: «לא אצליח / נצליח / נוכל / מצליח לשלם השבוע, אולי בשבוע הבא» ⇒ כרטיס ⏳ «דחייה בלי התחייבות», לא «❓ לא זיהיתי» · CI: המתנת עליית השרת ב-`demo.sh` 15 ⇒ 60 שניות
 
