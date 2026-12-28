@@ -11578,7 +11578,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
         d = _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
         d = _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
-        return _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
+        d = _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
+        return _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14102,6 +14103,37 @@ def _first_x_then_pay_1083(text: str, ctx: Context, llm: LLMClassifier | None,
     summary = summary.replace(_clip(canon), _clip(text))
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     return replace(d2, owner_summary=summary, secondary=d.secondary, tags=tags)
+
+
+# מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
+# «show / tell me what I owe» / «אני רוצה לראות את החשבון» — יצאו «❓ לא זיהיתי», בזמן ש«מה החיוב הזה?» היא בקשת
+# פירוט ו-«what do I owe?» מקבלת את הסכום והקישור. צר: רק UNKNOWN נקי, כל ההודעה היא הביטוי, והקריאה הקנונית
+# חייבת לצאת נקייה. «מה החשבון?» לבד לא נכלל (חשבון בנק?).
+_SHORT_CHARGE_1084 = (
+    (re.compile(_LEAD_HE_1075 + r"מה\s+ה(?:חיוב|חוב)(?:\s+(?:שלי|שלנו))?" + _TAIL_1075), "מה החיוב הזה?", "COPY_REQUEST"),
+    (re.compile(_LEAD_HE_1075 + r"(?:(?:אני\s+)?(?:רוצה|מבקש|מבקשת)|אפשר|נית[ןנ])\s+לראות\s+את\s+החשבו[ןנ]" + _TAIL_1075),
+     "אני רוצה לראות את החשבונית", "COPY_REQUEST"),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"what(?:'s|\u2019s|\s+is)\s+(?:the|my|our)\s+(?:charge|debt)" + _TAIL_1075),
+     "what is this charge?", "COPY_REQUEST"),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?:(?:can|could)\s+you\s+)?(?:show|tell)\s+me\s+(?:what|how\s+much)\s+(?:i|we)\s+owe"
+                r"(?:\s+you)?" + _TAIL_1075), "what do I owe?", "HOW_TO_PAY"),
+)
+
+
+def _short_charge_question_1084(text: str, ctx: Context, llm: LLMClassifier | None,
+                                drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE \
+            or d.pause_until or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    hit = next(((c, w) for rx, c, w in _SHORT_CHARGE_1084 if rx.match(body)), None)
+    if hit is None:
+        return d
+    canon, want = hit
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent[want] or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,

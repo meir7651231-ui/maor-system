@@ -46,7 +46,8 @@ def test_he_what_is_this_charge_reads_like_copy_request(text):
     ("never heard of you", Intent.UNKNOWN), ("I recognize this charge", Intent.UNKNOWN),
     ("I don't recognize this charge, I paid already", Intent.PAID_CLAIM),
     ("I don't recognize this charge but I'll pay tomorrow", Intent.PROMISE),
-    ("מה החיוב", Intent.UNKNOWN), ("מה החשבון", Intent.UNKNOWN),
+    # מנהל 1084 (מבקר 890): «מה החיוב» בלי «הזה» נקראת עכשיו בקשת פירוט — הנעילה מ-1076 התהפכה במכוון.
+    ("מה החיוב", Intent.COPY_REQUEST), ("מה החשבון", Intent.UNKNOWN),
     ("מה החיוב הזה ולמה כל כך הרבה", Intent.UNKNOWN),
     ("מה החיוב הזה? לא הזמנתי כלום", Intent.DISPUTE), ("מה החיוב הזה?? תפסיקו", Intent.OPT_OUT),
     ("על מה הכסף ששילמתי?", Intent.PAID_CLAIM),
