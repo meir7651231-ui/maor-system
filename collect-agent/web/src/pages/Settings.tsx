@@ -279,11 +279,12 @@ export function Settings() {
         </Field>
         {(() => {
           // גבי עיצוב 25.12 (Grok · R5): תגית מצב אימות שם השולח — רק כשהשרת מחזיר sender_verified
-          const st = live ? senderState(server?.sms.sender_verified, f.sender, orig.sender) : null;
+          const st = live ? senderState(server?.sms.sender_verified, f.sender, orig.sender, server?.sms.sender_status) : null;
           if (!st) return null;
           const t = SENDER_STATE_TEXT[st];
           const cls = t.tone === 'ok' ? 'bg-brand-50 text-brand-800 ring-brand-100'
-            : t.tone === 'warn' ? 'bg-amber-50 text-amber-900 ring-amber-200' : 'bg-sky-50 text-sky-900 ring-sky-100';
+            : t.tone === 'warn' ? 'bg-amber-50 text-amber-900 ring-amber-200'
+            : t.tone === 'bad' ? 'bg-red-50 text-red-900 ring-red-200' : 'bg-sky-50 text-sky-900 ring-sky-100';
           return (
             <div className={`rounded-xl ring-1 ring-inset p-3 text-sm ${cls}`} data-testid="sender-status" data-state={st} role="status">
               <b data-testid="sender-status-label">{t.label}</b>
