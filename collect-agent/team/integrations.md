@@ -512,7 +512,7 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
   חוזי ה-`contacts` המדויקים (settings_api, guide, h10_r4) עודכנו עם `"sms_waiting": 0`.
 - **לעיצוב (יחד עם סטטוס §37):** *«Z מתוך X עם נייד ממתינות לאימות שם השולח (אין להן מייל)»*.
 
-## 37ד. `sender_status` (verified/pending/failed) + מפרט לעיצוב (הכרעת Grok 28.12) — `8791d560`
+## 37ד. `sender_status` (verified/pending/failed) + מפרט לעיצוב (הכרעת Grok 28.12) — `fd6a9ee3`
 - **מפרט:** `team/spec-sms-sender-status.md`: המקור, שלושת הערכים ומה מציגים בכל אחד, המעברים וכללי הנוסח.
 - **שרת:** `CollectService.sender_status()`. `pending` = לא מאומת. `failed` = מאומת, אבל ספק ה-SMS דחה את **שם השולח** אחרי הסימון ואחרי ה-SMS האחרון שיצא.
   `verified` = אחרת. מוצג ב-`/settings` `sms.sender_status` וב-`settings_view` `business.sms_sender_status`.
