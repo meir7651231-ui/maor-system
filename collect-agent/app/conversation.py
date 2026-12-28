@@ -11513,6 +11513,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _kin_wont_pay_no_money_qa48(text, ctx, d)   # גבי מנוע (QA48b T2 · משפט §17)
         d = _second_half_qa49(text, ctx, llm, drafter, d)   # גבי מנוע (QA49 A1)
+        d = _interjection_link_broken_881(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 881)
         d = _kin_never_pay_en_s23(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §23, מומלץ)
         d = _other_name_cant_pay_s24(text, ctx, d)   # גבי מנוע (משפט §24, מומלץ)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
@@ -11660,6 +11661,15 @@ _LINK_DECLINED_HE_900 = _c(
     r"(?:\s+(?:לי|לנו|אליי|אלי|אלינו|שוב\s+פעמ|שוב|עוד\s+פעמ|מחדש|בבקשה|עכשיו|עדיינ|כרגע)(?![\w]))*\s+(?:את\s+)?" + _LINK_HE_900
     + r"|(?<![\w])(?:אינ\s+(?:לי\s+|לנו\s+)?(?:צורכ|טעמ)|(?:אני\s+|אנחנו\s+)?לא\s+(?:צריכ|צריכה|צריכימ|רוצה|רוצימ))(?![\w])"
     r"(?:\s+(?:לשלוח|שתשלחו|לקבל)(?![\w]))?(?:\s+(?:לי|לנו)(?![\w]))?\s+(?:את\s+|ב)?" + _LINK_HE_900)
+# גבי מנוע (עיצוב 28.12): «אשלם מחר, בלי קישור בבקשה» / «בלי הלינק» / «I'll pay tomorrow, no link please» / «without the
+# link, thanks» — סירוב לקישור בלי פועל-שלילה. רק בסוף פסוקית (אחריו פסיק / נקודה / סוף), ולא אחרי פועל קבלה («הגיעה
+# הודעה בלי קישור», «I got the SMS, no link» = תלונה שהקישור חסר). באנגלית נדרש please / thanks.
+_LINK_DECLINED_BARE_DESIGN = _c(
+    r"(?<![\w])ו?בלי\s+(?:את\s+)?" + _LINK_HE_900 + r"(?:\s+(?:בבקשה|תודה|הפעמ|הפעמ\s+הזאת))*\s*(?=[.,!;]|$)"
+    r"|\b(?:no|without\s+(?:the|a|any))\s+(?:payment\s+)?link(?:\s+(?:this\s+time))?\s*,?\s*(?:please|pls|thanks|thank\s+you)\b")
+_LINK_RECEIPT_BEFORE_DESIGN = _c(
+    r"(?:(?<![\w])(?:שלחת\w*|שלחו|נשלח\w*|הגיע\w*|קיבלתי|קיבלנו|יש|היה|הייתה|אינ|ריק\w*)|\b(?:sent|got|received|came|there'?s"
+    r"|there\s+(?:is|was)|arrived|empty))(?:\s+\S+){0,3}\s*[,]?\s*$")
 _LINK_DECLINED_COND_900 = _c(r"(?:\b(?:if|unless|until|why)\s+(?:you\s+)?|(?<![\w])(?:אמ|עד\s+ש|עד|כל\s+עוד|למה|מדוע)\s+(?:ש)?)$")
 
 
@@ -11673,6 +11683,11 @@ def link_declined_900(t: str) -> bool:
                 hit = True
                 t = t[:m.start()] + " · " + t[m.end():]
                 break
+    if not hit:
+        m = _LINK_DECLINED_BARE_DESIGN.search(t)   # גבי מנוע (עיצוב 28.12)
+        if m and not _LINK_DECLINED_COND_900.search(t[:m.start()]) and not _LINK_RECEIPT_BEFORE_DESIGN.search(t[:m.start()]):
+            hit = True
+            t = t[:m.start()] + " · " + t[m.end():]
     return hit and not _link_request_880(t) and not RX[Intent.HOW_TO_PAY].search(t)
 
 
@@ -13468,6 +13483,30 @@ _HALF_CAN_QA48_RX = re.compile(
 # גבי מנוע (QA49 A1): «חצי מהסכום היום והחצי השני מחר» / «אשלם חצי מהסכום היום והחצי השני מחר» — «החצי השני» ו-«חצי
 # מהסכום» לא נקראו כחלקים ⇒ UNKNOWN / הבטחה על הכול. כאן: מנורמלים ל«חצי» וההודעה נקראת שוב; מתקבל רק אם יצאה הבטחה
 # עם מועד ליתרה (rest_promised) — אחרת ללא שינוי.
+# גבי מנוע (מבקר 881 · sssssssssssssssssssssss 🟡): קריאת-ביניים לפני תלונה על קישור תקול — «damn, the link is not
+# working», «ugh, the link does not work», «oh no, the link is not working» ⇒ UNKNOWN ❓ (הלקוח שנתקע לא מקבל קישור
+# חלופי). בעברית («אוף הקישור לא עובד») כבר תקין. כאן: רק כשיצא UNKNOWN, קריאת-הביניים מרשימה סגורה מוסרת וההודעה נקראת
+# שוב; מתקבל רק אם יצא payment_failed. גסות מכוונת («damn you», «go to hell» — 879) לא ברשימה.
+_INTERJ_881_RX = re.compile(
+    r"(?i)^\W*(?:(?:damn(?:\s+it)?|dammit|ugh+|argh+|oh\s+(?:no|man|god|dear)|oh+|oops|ouch|jeez|geez|gosh|man|sigh|hmm+"
+    r"|well|wow|ffs|omg|ahh+|meh)\s*[,.!…-]*\s+)+")
+
+
+def _interjection_link_broken_881(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    m = _INTERJ_881_RX.match(body)
+    if m is None or not body[m.end():].strip():
+        return d
+    canon = body[m.end():]
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if "payment_failed" not in d2.tags or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
 _SECOND_HALF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי\s+ה?שני|ה?מחצית\s+ה?שנייה?)(?![\w])")
 _HALF_OF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי|ה?מחצית)\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ])(?![\w])")
 
