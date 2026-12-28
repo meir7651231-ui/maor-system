@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { assertPortFree, runPy, tempDir, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer } from './lib.mjs';
+import { assertPortFree, tempDir, srvStdio, srvLogLevel, waitHealthy, launchChromium, spawnServer, runPy } from './lib.mjs';
 import { scan } from './contrast-lib.mjs';
 import { measure390 } from './mobile390-lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -35,6 +35,9 @@ xs = [datetime.fromisoformat(x) for x in xs if x] or [datetime.now().astimezone(
 at = (max(xs) + timedelta(seconds=1)).isoformat(timespec="seconds")
 c.execute("INSERT INTO audit(at,actor,action,detail) VALUES(?,?,?,?)", (at, "system", "sms_providers_failed",
           json.dumps({"error": "Sender not approved", "account": True, "sender": True}, ensure_ascii=False)))
+# מנהל 1080: מאז 85a99a62 «failed» נגזר מהדגל sms_sender_rejected ב-business_settings (_note_sender_rejected), לא משורת ה-audit
+c.execute("INSERT OR REPLACE INTO business_settings(key,value,updated_at) VALUES(?,?,?)",
+          ("sms_sender_rejected", json.dumps({"name": "StudioDemo", "at": at}), at))
 c.commit()`, [DB]);
 const errors = [];
 const b = await launchChromium(chromium);
