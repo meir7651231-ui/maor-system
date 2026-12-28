@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 887 · 28.12.2026 (לולאה)
+- ship886 אומת (0fe1f495, ancestor, בלי קונפליקט). נסגר 886 (8708d6e3 + 6e97c8fb, מנהל 1079). אין xfail פתוח לפני הממצא.
+- תקיפת 8708d6e3: «אני רוצה חשבונית» / «אני רוצה לראות את החשבונית» / «לפני שאני משלם אני רוצה חשבונית» / «אני רוצה פירוט» ⇒ COPY_REQUEST ✓; «אני רוצה חשבונית מס על התשלום ששילמתי» ⇒ PAID_CLAIM+receipt ✓; «אני רוצה לשלם» ⇒ HOW_TO_PAY ✓; «אני רוצה חשבונית ואשלם מחר» ⇒ PROMISE 9.11 ✓; «אני לא רוצה חשבונית, רק תפסיקו להטריד» ⇒ OPT_OUT ✓. שארית: «אני רוצה לראות את החשבון» ⇒ UNKNOWN.
+- **zzzzzzzzzzzzzzzzzzzzzzz 🟡** — «קודם תשלחו חשבונית ואז אשלם» ⇒ PROMISE בלי תאריך (מול «כשתשלחו חשבונית אשלם» ⇒ conditional_promise).
+
 # סבב 886 · 28.12.2026 (לולאה)
 - ship885 אומת (91a3ebbc, ancestor, בלי קונפליקט). נסגר 885 (7a61e5b4, מנהל 1078). אין xfail פתוח לפני הממצא.
 - תקיפת 7a61e5b4: «I want to see the invoice before I pay tomorrow» / «I want to check the invoice before I pay» / «let me see the invoice before paying» ⇒ COPY_REQUEST ✓; «I paid before I saw the invoice» ⇒ PAID_CLAIM ✓; «before I pay I want to talk to a manager» ⇒ CALLBACK ✓. שארית: «let me see the invoice first» ⇒ UNKNOWN.
@@ -7679,6 +7684,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 884 · 28.12.2026 (לולאה):** vvvvvvvvvvvvvvvvvvvvvvv 🟡 — «can I see the invoice» ⇒ UNKNOWN; 882/883 עמדו.
 - **סבב 885 · 28.12.2026 (לולאה):** wwwwwwwwwwwwwwwwwwwwwww 🟠 — «see the invoice before I pay tomorrow» ⇒ UNKNOWN; 884 עמד.
 - **סבב 886 · 28.12.2026 (לולאה):** yyyyyyyyyyyyyyyyyyyyyyy 🟠 — «אני רוצה חשבונית» ⇒ UNKNOWN; 885 עמד.
+- **סבב 887 · 28.12.2026 (לולאה):** zzzzzzzzzzzzzzzzzzzzzzz 🟡 — «קודם תשלחו חשבונית ואז אשלם» ⇒ PROMISE בלי חשבונית; 886 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
