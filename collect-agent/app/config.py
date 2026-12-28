@@ -61,6 +61,9 @@ class Settings:
     # מנהל 794: ה-authserv-id של שרת קליטת המייל (המילה הראשונה ב-Authentication-Results שהוא כותב). מוגדר ⇒
     # נספרות רק כותרות האימות שלו; ריק ⇒ כותרות מכמה שרתים = «לא מאומת» (אי אפשר לדעת איזו השולח צירף בעצמו)
     inbound_authserv_id: str = ""
+    # BACKLOG 1268: כמה כותרות Authentication-Results באותו authserv-id ⇒ מאומת רק אם כל אחת מאמתת לבד. כבוי עד
+    # שייבחר ספק המייל הנכנס ויתברר שכך הוא כותב (היום: יותר מכותרת אחת ⇒ ambiguous, לא מאומת).
+    inbound_auth_multi_each: bool = False
     # ערוצים — אין וואטסאפ (מדיניות Meta אוסרת debt collection)
     channels: tuple[str, ...] = ("sms", "email")
     sms_provider: str = "019"             # ראשי: 019 (ברירת מחדל) | inforu. השני = גיבוי אוטומטי
@@ -77,6 +80,12 @@ class Settings:
     public_base_url: str = "https://gabi.example"   # לקישורי הסרה
     trial_start: str = ""        # ISO; ריק ⇒ אין מגבלת ניסיון (מנוי פעיל / הדגמה)
     trial_days: int = 14
+    # BACKLOG מבקר 269ℹ️ (1034): ניסיון אורביט נספר מהקישור הראשון אם הוא מוקדם (קישור-מחדש לארגון חדש לא מאפס
+    # 14 יום). החלטת מדיניות של מאיר/אורביט ⇒ כבוי כברירת מחדל (התנהגות היום: trial_start של אורביט קובע).
+    orbit_trial_from_first_link: bool = False
+    # BACKLOG מנהל 712 (1334): DLR «Blocked» של InforU = «נחסם לפי בקשה» (כמו 019 קוד 201) ⇒ הסרת המספר. החוזה של
+    # InforU לא מאומת ⇒ כבוי כברירת מחדל (היום: כישלון מסירה + כרטיס בלבד). להדליק אחרי מסמך רשמי.
+    inforu_blocked_suppress: bool = False
     # critic 175: יומן הסרות מחוץ ל-DB (גיבובים בלבד) — מוחל מחדש אחרי שחזור גיבוי. ריק ⇒ אין יומן
     optout_ledger: str = ""
     price_ils_month: int = 119    # הכרעת מאיר 6.11: ₪119/חודש או ₪1,190/שנה, כולל מע״מ ככל שחל
@@ -194,6 +203,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         owner_api_token=e.get("OWNER_API_TOKEN", ""),
         inbound_webhook_secret=e.get("INBOUND_WEBHOOK_SECRET", ""),
         inbound_authserv_id=e.get("INBOUND_AUTHSERV_ID", "").strip().lower(),
+        inbound_auth_multi_each=e.get("INBOUND_AUTH_MULTI_EACH", "0").strip().lower() in ("1", "true", "yes"),
         channels=_csv(e.get("CHANNELS", "sms,email")),
         sms_provider=e.get("SMS_PROVIDER", "019"),
         sms_sender_id=e.get("SMS_SENDER_ID", ""),
@@ -206,6 +216,8 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         email_webhook_key=e.get("EMAIL_WEBHOOK_KEY", ""),
         trial_start=e.get("TRIAL_START", ""),
         trial_days=int(e.get("TRIAL_DAYS", "14")),
+        orbit_trial_from_first_link=e.get("ORBIT_TRIAL_FROM_FIRST_LINK", "0").strip().lower() in ("1", "true", "yes"),
+        inforu_blocked_suppress=e.get("INFORU_BLOCKED_SUPPRESS", "0").strip().lower() in ("1", "true", "yes"),
         optout_ledger=e.get("OPTOUT_LEDGER", "").strip(),
         real_data_allowed=e.get("REAL_DATA_ALLOWED", "0").strip().lower() in ("1", "true", "yes"),
         sms_two_way=e.get("SMS_TWO_WAY", "0").strip().lower() in ("1", "true", "yes"),

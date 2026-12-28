@@ -3429,8 +3429,15 @@ class CollectService:
         paid_until · חסד 7 ימים · cancelled ⇒ עצירה). עסק לא-מקושר / בלי זכאות ⇒ כמו היום."""
         ent = orbit_entitlement.current(self.db)
         if ent is not None:
+            first = None
+            if self.s.orbit_trial_from_first_link:   # BACKLOG 1034 — מאחורי דגל עד החלטת מדיניות
+                row = self.db.one("SELECT value FROM business_settings WHERE key=?", (ORBIT_FIRST_LINK,))
+                try:
+                    first = jsonsafe.loads(row["value"]) if row else None
+                except (TypeError, ValueError, RecursionError):
+                    first = None
             return orbit_entitlement.evaluate(ent, self.clock().date(), trial_days=self.s.trial_days,
-                                              price_ils_month=self.s.price_ils_month)
+                                              price_ils_month=self.s.price_ils_month, first_linked=first)
         info = {"price_ils_month": self.s.price_ils_month, "trial_days": self.s.trial_days}
         trial_start = self.s.trial_start
         if not trial_start:
@@ -6764,7 +6771,8 @@ class CollectService:
             return {"ok": True, **self._email_complaint(complaint)}
         bounce = parse_bounce(sender, text, subject)
         if bounce is not None:
-            bounce["auth"] = email_auth_verdict(auth_results, authserv_id=self.s.inbound_authserv_id)
+            bounce["auth"] = email_auth_verdict(auth_results, authserv_id=self.s.inbound_authserv_id,
+                                                multi_each=self.s.inbound_auth_multi_each)
             # מייל שחזר: לא תשובת לקוח (לא «שולח לא מוכר»). מסמנים את המייל המקורי ומתריעים לבעל העסק
             self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,created_at)"
                       " VALUES(NULL,'webhook','email','bounce',?,?)", (key, _iso(self.clock())))
@@ -6782,7 +6790,7 @@ class CollectService:
                 self._email_no_text_notice(addr, key)
             return {"ok": True, "ignored": True}
         auth = email_auth_verdict(auth_results, addr.rsplit("@", 1)[-1],   # מבקר 528: התאמה לדומיין השולח
-                                  self.s.inbound_authserv_id)
+                                  self.s.inbound_authserv_id, multi_each=self.s.inbound_auth_multi_each)
         if auth["verified"] and self._table_exists("email_bounces"):
             # critic 188: מייל מאומת מהכתובת = היא חיה ⇒ מסירים את סימון ה-bounce (לא על מייל שאולי מזויף)
             self.db.x("DELETE FROM email_bounces WHERE hash=?", (self.addr_hash("email", addr),))
@@ -7008,13 +7016,13 @@ class CollectService:
                   " VALUES(NULL,'webhook','sms',?,?,?)", (kind, key, _iso(self.clock())))
         return res
 
-    def _dlr_019_blacklist(self, pid: str) -> None:
+    def _dlr_019_blacklist(self, pid: str, provider: str = "019") -> None:
         """DLR 201 «נחסם לפי בקשה». מבקר 265🟠: החסימה חלה על המספר **שאליו נשלחה ההודעה** (`to` ברשומת השליחה),
         לא על הטלפון הנוכחי של הלקוח — DLR מאוחר אחרי שהמקור עדכן טלפון חסם את המספר החדש והסיר את הלקוח, והמספר
         שבאמת חסם נשאר פתוח. מסירים רק לקוחות שזה עדיין הטלפון שלהם; לקוח שהטלפון שלו כבר אחר ⇒ כרטיס לבעל העסק."""
         row = self.db.one("SELECT m.customer_id, m.payload, c.phone FROM messages m LEFT JOIN customers c "
-                          "ON c.id=m.customer_id WHERE m.direction='out' AND m.provider='019' AND m.provider_id=?",
-                          (pid,))
+                          "ON c.id=m.customer_id WHERE m.direction='out' AND m.provider=? AND m.provider_id=?",
+                          (provider, pid))
         if not row:
             return
         try:
@@ -7067,14 +7075,20 @@ class CollectService:
             row = self.db.one("SELECT provider_id FROM messages WHERE direction='out' AND "
                               "provider='inforu' AND message_id=?", (ours,))
             pid = (row["provider_id"] or "") if row else ""
-        res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", pid, st, category=icat)} if pid \
+        # BACKLOG 1334: מאחורי דגל (חוזה לא מאומת) — «Blocked» ⇒ כמו 019 קוד 201: עצירת SMS למספר שאליו נשלח
+        bl = self.s.inforu_blocked_suppress and icat == "blocked" and st == "failed"
+        res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", pid, st, category=icat,
+                                                                  blacklist=bl)} if pid \
             else {"ok": True, "kind": "dlr", "ignored": True}
         if res.get("matched") is False and ours:
             row = self.db.one("SELECT provider_id FROM messages WHERE direction='out' AND "
                               "provider='inforu' AND message_id=?", (ours,))
             if row and row["provider_id"]:
-                res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", row["provider_id"], st,
-                                                                          category=icat)}
+                pid = row["provider_id"]
+                res = {"ok": True, "kind": "dlr", **self.delivery_report("inforu", pid, st, category=icat,
+                                                                          blacklist=bl)}
+        if bl and res.get("matched"):
+            self._dlr_019_blacklist(pid, "inforu")
         self.db.x("INSERT INTO messages(customer_id,direction,channel,body,message_id,created_at)"
                   " VALUES(NULL,'webhook','sms','dlr',?,?)", (key, _iso(self.clock())))
         return res
@@ -7979,8 +7993,8 @@ class CollectService:
         if p["at"] < _iso(self.clock() - timedelta(hours=self.DLR_PENDING_HOURS)):
             return
         res = self.delivery_report(provider, provider_id, p["status"], category=p["category"])
-        if p["blacklist"] and provider == "019" and res.get("matched"):
-            self._dlr_019_blacklist(provider_id)
+        if p["blacklist"] and provider in ("019", "inforu") and res.get("matched"):
+            self._dlr_019_blacklist(provider_id, provider)   # inforu נשמר עם blacklist רק כשהדגל דלוק (1334)
         self.audit("system", "dlr_pending_applied", {"provider": self._sms_role(provider), "status": p["status"]})
 
     def _sms_role(self, provider: str) -> str:
@@ -8934,7 +8948,7 @@ def _auth_pass_counts(results: list, kind: str, from_domain: str) -> bool:
     return any(result == "pass" and relevant(domain) for result, domain, _ in mine)
 
 
-def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = "") -> dict:
+def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = "", *, multi_each: bool = False) -> dict:
     """טהור. Authentication-Results ⇒ {spf, dkim, dmarc, verified}. verified רק כש-DMARC עבר, או
     (בלי DMARC) SPF או DKIM עברו **על דומיין שתואם לדומיין השולח** (מבקר 528: DMARC הוא בדיקת ההתאמה —
     כשהוא חסר, pass של `smtp.mailfrom=attacker.example` אינו אימות של `From: c1@example.com`).
@@ -8972,14 +8986,29 @@ def email_auth_verdict(header: str, from_domain: str = "", authserv_id: str = ""
     bad = next((r for r, _ in dmarc if r != "pass"), None)
     res["dmarc"] = bad or ("pass" if dmarc else "none")
     if len(distinct) > 1:
+        # BACKLOG 1268 (מנהל 796, ממתין לבחירת ספק): שרת אמיתי שכותב כמה כותרות באותו authserv-id. מאחורי דגל
+        # (`INBOUND_AUTH_MULTI_EACH`, רק עם INBOUND_AUTHSERV_ID): מאומת רק אם **כל** כותרת מאמתת בעצמה — כותרת מזויפת
+        # שמשלימה שיטה לא משדרגת כותרת אמיתית שנכשלה / חסרה (היא עצמה לא עוברת ⇒ הכול לא מאומת). שמרני: שרת שמפצל
+        # שיטות (SPF בכותרת אחת, DKIM בשנייה) ונכשל באחת ⇒ עדיין לא מאומת.
+        if multi_each and want:
+            each = all(_auth_verified(rs, fd) for _, rs in distinct)
+            return {**res, "verified": each, "ambiguous": not each, **({"multi_each": True} if each else {})}
         return {**res, "verified": False, "ambiguous": True}
+    return {**res, "verified": _auth_verified(results, fd)}
+
+
+def _auth_verified(results: list, fd: str) -> bool:
+    """אותו כלל אימות כמו בסוף `email_auth_verdict`, על רשימת תוצאות אחת (כותרת אחת / איחוד)."""
+    every = [(r, props) for m, r, props in results if m == "dmarc"]
+    dmarc = [(r, props) for r, props in every if r != "none"]
+    bad = next((r for r, _ in dmarc if r != "pass"), None)
     if dmarc:
         ok = bad is None and len(dmarc) == len(every) and all(
             not fd or "header.from" not in props or _auth_aligned(props["header.from"].rsplit("@", 1)[-1], fd)
             for _, props in dmarc)
     else:
         ok = _auth_pass_counts(results, "spf", fd) or _auth_pass_counts(results, "dkim", fd)
-    return {**res, "verified": ok}
+    return ok
 
 
 class _CreditHeld(Exception):  # noqa: N818
