@@ -11588,7 +11588,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
         d = _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
         d = _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
-        return _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
+        d = _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
+        return _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14392,6 +14393,48 @@ def _owe_leftovers_1091(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
+
+
+# מנהל 1092 (מבקר 895 🟠): אותו תנאי בשלילה — «לא אשלם עד שתשלחו חשבונית» / «לא אשלם עד שתתקשרו אליי» / «I won't pay
+# until you send the invoice» ⇒ «🔴 חולק/ת על החוב», אף ש«אם תשלחו חשבונית אשלם» היא הבטחה מותנית (1085). הלקוח לא חולק
+# על החוב — הוא מתנה את התשלום בפעולה של העסק. צר: כל ההודעה היא «סירוב + עד ש + דרישה בגוף שני», הקריאה הקודמת כבר
+# זיהתה בדרישה בקשה מוכרת (שיחה / חשבונית / קישור — כוונה משנית), והקריאה של «אם <דרישה> אשלם» יוצאת מותנית נקייה
+# (או קישור תשלום). «עד שתחזירו לי את הכסף» / «עד שתתקנו את העבודה» / «עד מחר» / «עד שאקבל משכורת» ⇒ ללא שינוי.
+_WONT_PAY_UNTIL_1092 = (
+    (re.compile(_LEAD_HE_1075 + r"(?:(?:אני|אנחנו)\s+)?לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ])\s+עד\s+ש"
+                + _IF_DEMAND_HE_1085 + _TAIL_1075), True),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?:i|we)(?:\s+will\s+not|\s+won['’]?t|\s+am\s+not|['’]m\s+not|\s+are\s+not|['’]re\s+not)"
+                r"\s+(?:pay|paying)\s+(?:until|till|unless)\s+you\s+" + _IF_DEMAND_EN_1085 + _TAIL_1075), False),
+)
+_WONT_PAY_UNTIL_SEC_1092 = frozenset({Intent.CALLBACK, Intent.COPY_REQUEST, Intent.HOW_TO_PAY})
+
+
+def _wont_pay_until_1092(text: str, ctx: Context, llm: LLMClassifier | None,
+                         drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or not d.secondary or set(d.secondary) - _WONT_PAY_UNTIL_SEC_1092 \
+            or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.plan:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, he) for rx, he in _WONT_PAY_UNTIL_1092 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    m, he = hit
+    demand = m.group("v").strip()
+    if _IF_NEG_1085_RX.search(demand) or _FEE_DEMAND_1083_RX.match(demand) or _DISCOUNT_DEMAND_1085_RX.match(demand):
+        return d
+    canon = f"אם {demand} אשלם" if he else f"if you {demand} I will pay"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    cond = d2.intent is Intent.PROMISE and "conditional_promise" in d2.tags and d2.promise_date is None \
+        and not set(d2.secondary) - _WONT_PAY_UNTIL_SEC_1092
+    link = d2.intent is Intent.HOW_TO_PAY and not d2.secondary
+    if not (cond or link) or d2.escalate is Escalation.URGENT or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG, "conditional_promise"}:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
+    return replace(d2, owner_summary=summary, tags=tags)
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
