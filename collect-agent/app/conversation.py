@@ -2010,7 +2010,11 @@ RX: dict[Intent, re.Pattern[str]] = {
         # הנושא ל«(ו)לא», «שילמה» (חברה/עבודה), ופשיטת רגל של הלקוח/המעסיק (צד שלישי — לא חדלות של החייב).
         r"(?:לקוח|לקוחות|מעסיק|הבוס|העבודה|החברה)\w* (?:שלי )?(?:[^\s,.]+ ){0,3}ו?לא (?:שילם|שילמה|שילמו|העביר|העבירה|העבירו) לי",
         r"(?:לקוח|לקוחות|מעסיק|הבוס|החברה)\w* (?:שלי |שלנו )?(?:פשט|פשטה|פשטו) (?:את )?(?:ה)?רגל",
-        r"(?:חייבים|חייב) לי כסף", r"(?:בעיה|בעיות) (?:כלכלית|כלכליות|תזרים|בתזרים)", r"\bbroke\b",
+        # מנהל 1089 (שארית 1088 ה — השורש): «חייבים לי כסף» = קושי רק כשהחייב צד שלישי / סתמי («הבוס חייב לי כסף»).
+        # כשהנושא הוא העסק («אתם / החברה חייבים לי כסף») זו טענת-חוב-הפוכה ⇒ `_you_owe_me_1088` (מחלוקת), לא טיוטת פריסה.
+        r"(?<!(?<![א-ת])את )(?<!את[הםן] )(?<!(?<![א-ת])העסק )(?<!(?<![א-ת])(?:החברה|המשרד) )"
+        r"(?<!(?<![א-ת])הסטודיו )(?<!את[הםן] (?:בכלל|בעצם) )(?<!את[הםן] עדיין )(?<!את[הםן] ש)"
+        r"(?:חייבים|חייב|חייבת|חייבות) לי כסף", r"(?:בעיה|בעיות) (?:כלכלית|כלכליות|תזרים|בתזרים)", r"\bbroke\b",
         r"אין (?:לי |לנו )?(?:עבודה|הכנסה|הכנסות|פרנסה|משכורת)", r"בלי (?:משכורת|הכנסה|עבודה|פרנסה)",
         r"(?:סגרתי|סגרנו) את העסק", r"העסק (?:נסגר|קרס)", r"(?:אחרי|בחופשת) לידה",
         r"(?:ה)?מצב (?:קשה|לא טוב|על הפנים|גרוע|בכי רע)", r"אין (?:לי|לנו) את (?:כל )?(?:ה)?(?:סכום|כסף)",
@@ -14129,6 +14133,7 @@ _IF_X_THEN_PAY_1085 = (
                 + _TAIL_1075), False),
 )
 _IF_NEG_1085_RX = re.compile(r"(?i)(?<![\w\u0590-\u05ff])(?:לא|אל|בלי|not|never|no|without)(?![\w\u0590-\u05ff])|n['’]t\b")
+_UNTIL_IN_DEMAND_1090_RX = re.compile(r"(?i)(?<![\w\u0590-\u05ff])(?:עד|until|till|by)(?![\w\u0590-\u05ff])")
 _DISCOUNT_DEMAND_1085_RX = re.compile(
     r"(?i)^(?:(?:תתנו|תעשו|תביאו)\s+(?:לי|לנו)\s+(?:איזו\s+|איזה\s+)?הנחה|(?:give|offer)\s+(?:me|us)\s+(?:an?\s+|some\s+)?discount)\s*$")
 
@@ -14137,7 +14142,7 @@ def _if_x_then_pay_1085(text: str, ctx: Context, llm: LLMClassifier | None,
                         drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.intent is not Intent.PROMISE or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
             or set(d.tags) - {EN_FREE_TEXT_TAG} or set(d.secondary) - {Intent.CALLBACK, Intent.COPY_REQUEST} \
-            or d.escalate is Escalation.URGENT or d.promise_date or d.requested_date or d.promised_agorot or d.plan:
+            or d.escalate is Escalation.URGENT or d.requested_date or d.promised_agorot or d.plan:
         return d
     body = " ".join((text or "").split())
     if "?" in body:
@@ -14148,6 +14153,11 @@ def _if_x_then_pay_1085(text: str, ctx: Context, llm: LLMClassifier | None,
     m, he = hit
     demand, shown = m.group("v").strip(), m.group("x").strip()
     if _IF_NEG_1085_RX.search(demand):
+        return d
+    # מנהל 1090 (מבקר 894): מועד בהודעה שכולה «תנאי + פועל-תשלום» (בלי מועד צמוד לפועל) שייך לתנאי — «אם תתקשרו אליי
+    # מחר אשלם» / «if you call me tomorrow I will pay» — ולכן זו הבטחה מותנית, לא «התחייב/ה לשלם עד מחר». «עד» / «until»
+    # בתוך הדרישה («אם תתנו לי עד יום ראשון אשלם») = בקשת ארכה עם מועד — לא נוגעים.
+    if d.promise_date and _UNTIL_IN_DEMAND_1090_RX.search(demand):
         return d
     if _FEE_DEMAND_1083_RX.match(demand) or _DISCOUNT_DEMAND_1085_RX.match(demand):
         canon, tag, cond = ("קודם תורידו את הקנס ואז אשלם" if he else "first waive the late fee, then I will pay"), \
@@ -14204,7 +14214,9 @@ def _cond_with_date_1086(text: str, ctx: Context, llm: LLMClassifier | None,
                 rest = " ".join((body[:start] + " " + body[end:]).split())
                 rest = re.sub(r"\s+([.,;!?])", r"\1", rest)
                 dw = respond(lead + when, ctx, llm=llm, drafter=drafter)
-                if dw.intent is not Intent.PROMISE or dw.promise_date != d.promise_date or dw.secondary \
+                # מנהל 1090 (מבקר 894): «if you call me today I will pay tomorrow» — מועד גם בתנאי; מועד התשלום הוא זה
+                # שצמוד לפועל (dw), גם כשהקריאה המקורית לקחה את המועד של התנאי. השארית חייבת עדיין לצאת מותנית בלי מועד.
+                if dw.intent is not Intent.PROMISE or not dw.promise_date or dw.secondary \
                         or set(dw.tags) - {EN_FREE_TEXT_TAG}:
                     continue
                 dr = respond(rest, ctx, llm=llm, drafter=drafter)
@@ -14212,7 +14224,7 @@ def _cond_with_date_1086(text: str, ctx: Context, llm: LLMClassifier | None,
                         or not ({"conditional_promise", "conditional_discount"} & set(dr.tags)):
                     continue
                 summary = dr.owner_summary or ""
-                dated = summary.replace("לשלם — ", f"לשלם עד {d.promise_date.strftime('%d/%m/%Y')} — ", 1)
+                dated = summary.replace("לשלם — ", f"לשלם עד {dw.promise_date.strftime('%d/%m/%Y')} — ", 1)
                 if "conditional_discount" in dr.tags:   # כרטיס תנאי-ההנחה מצטט את ההודעה (עם המועד) — בלי שורת «עד»
                     dated = summary
                 elif dated == summary:
@@ -14295,19 +14307,19 @@ _OWE_OBJ_HE_1088 = r"(?:(?:הרבה\s+)?כס[ףפ]|כספי[םמ]|" + _OWE_AMT_1
 _OWE_SUBJ_EN_1088 = r"(?:you(?:\s+guys|\s+people)?|the\s+(?:company|business|studio|office))"
 _OWE_OBJ_EN_1088 = r"(?:(?:a\s+lot\s+of\s+|some\s+)?money|" + _OWE_AMT_1088 + r")"
 _YOU_OWE_ME_1088 = (
-    re.compile(_LEAD_HE_1075 + _OWE_SUBJ_HE_1088 + r"\s+(?:עדיי[ןנ]\s+)?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)\s+(?:עדיי[ןנ]\s+)?"
-               + _OWE_OBJ_HE_1088 + _TAIL_1075),
+    re.compile(_LEAD_HE_1075 + _OWE_SUBJ_HE_1088 + r"\s+(?:עדיי[ןנ]\s+)?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)(?:\s+(?:עדיי[ןנ]\s+)?"
+               + _OWE_OBJ_HE_1088 + r")?" + _TAIL_1075),   # מנהל 1089 (שארית 1088 א): גם בלי מושא — «אתם חייבים לי»
     # הדגשת ההיפוך — «אתם בכלל חייבים לי» / «זה אתם שחייבים לי (כסף)» / «actually you owe me» — גם בלי מושא
     re.compile(_LEAD_HE_1075 + r"(?:זה\s+" + _OWE_SUBJ_HE_1088 + r"\s+ש|" + _OWE_SUBJ_HE_1088 + r"\s+(?:בכלל|בעצ[םמ])\s+)"
                r"חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)(?:\s+" + _OWE_OBJ_HE_1088 + r")?" + _TAIL_1075),
-    re.compile(r"(?i)" + _LEAD_EN_1075 + _OWE_SUBJ_EN_1088 + r"\s+(?:still\s+)?owes?\s+(?:me|us)\s+" + _OWE_OBJ_EN_1088
-               + _TAIL_1075),
+    re.compile(r"(?i)" + _LEAD_EN_1075 + _OWE_SUBJ_EN_1088 + r"\s+(?:still\s+)?owes?\s+(?:me|us)(?:\s+" + _OWE_OBJ_EN_1088
+               + r")?" + _TAIL_1075),
     re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?:actually\W+|in\s+fact\W+|it(?:['’]s|\s+is)\s+)" + _OWE_SUBJ_EN_1088
                + r"\s+(?:who\s+|that\s+)?owes?\s+(?:me|us)(?:\s+" + _OWE_OBJ_EN_1088 + r")?" + _TAIL_1075),
 )
 # קושי-שגוי: «… חייבים לי כסף» בתוך משפט ארוך יותר נקרא «אין לי כסף» ⇒ טיוטת פריסה. כשהנושא הוא העסק — מחלוקת.
 _YOU_OWE_ME_LOOSE_1088_RX = re.compile(
-    r"(?<![\u05d0-\u05ea])" + _OWE_SUBJ_HE_1088 + r"\s+(?:(?:עדיי[ןנ]|בכלל|בעצ[םמ])\s+)?ש?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)\s+"
+    r"(?<![\u05d0-\u05ea])(?:ש|ו|כש|כי\s+)?" + _OWE_SUBJ_HE_1088 + r"\s+(?:(?:עדיי[ןנ]|בכלל|בעצ[םמ])\s+)?ש?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)\s+"
     + _OWE_OBJ_HE_1088 + r"(?![\u05d0-\u05ea])")
 
 
@@ -14319,7 +14331,7 @@ def _you_owe_me_1088(text: str, ctx: Context, llm: LLMClassifier | None,
     body = " ".join((text or "").split())
     # גם עם «?» — שאלה רטורית; העיקר: בלי הצעת פריסה
     if not any(rx.match(body) for rx in _YOU_OWE_ME_1088) \
-            and not (d.intent is Intent.CANT_PAY and _YOU_OWE_ME_LOOSE_1088_RX.search(body)):
+            and not _YOU_OWE_ME_LOOSE_1088_RX.search(body):   # מנהל 1089: גם UNKNOWN — השורש כבר לא מחזיר קושי
         return d
     canon = "מגיע לי החזר"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)

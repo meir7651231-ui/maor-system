@@ -93,7 +93,7 @@ def test_other_readings_win(text, intent):
 
 
 @pytest.mark.parametrize("text", [
-    "I will pay when you call me tomorrow",
+    # «I will pay when you call me tomorrow» ⇒ test_mgr1090_time_inside_condition.py (מבקר 894: המועד בתנאי)
     "אם תתקשרו אליי אשלם חצי",                    # סכום — הכלל לא נוגע
     "if you call me will I pay?",                  # שאלה
     "אשלם אחרי שאקבל משכורת",                     # תלוי בלקוח, לא בעסק
