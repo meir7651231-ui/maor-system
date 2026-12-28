@@ -107,8 +107,10 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
   }
 
   // אחרי שיוך-לכרטיס: מסמנים את התשלום כטופל (יוצא מהרשימה) ומרעננים.
-  async function afterMerge(p: IncomingPayment) {
+  // תשלום-חוג יושב בשיבוץ ולא בכרטיס תורם ⇒ מסומן מיד, כמו תמיד (אחרת היה נשאר ברשימה ומזמין קבלה שנייה).
+  async function afterMerge(p: IncomingPayment, onCard: boolean) {
     setMergeFor(null);
+    if (!onCard) return markDone(p.id);
     await markAttached([p]);
     if (mod) await refresh(mod);
   }
@@ -221,7 +223,7 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
   }
 
   if (mergeFor) {
-    return <MergeView pay={mergeFor} onBack={() => setMergeFor(null)} onMerged={() => void afterMerge(mergeFor)} onClose={props.onClose} />;
+    return <MergeView pay={mergeFor} onBack={() => setMergeFor(null)} onMerged={(onCard) => void afterMerge(mergeFor, onCard)} onClose={props.onClose} />;
   }
 
   return (
@@ -316,7 +318,7 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
 }
 
 /** מסך שיוך-ידני של תשלום לכרטיס — מועמדים לפי מפתחות + השוואת-שדות תשלום↔כרטיס. */
-function MergeView(props: { pay: IncomingPayment; onBack: () => void; onMerged: () => void; onClose: () => void }) {
+function MergeView(props: { pay: IncomingPayment; onBack: () => void; onMerged: (onCard: boolean) => void; onClose: () => void }) {
   const { pay } = props;
   const supporters = useApp((s) => s.db.supporters);
   const config = useApp((s) => s.config);
@@ -368,7 +370,7 @@ function MergeView(props: { pay: IncomingPayment; onBack: () => void; onMerged: 
       method: 'אשראי · ' + (pay.provider === 'sola' ? 'סולה' : 'נדרים') + (pay.reference ? ' · ' + pay.reference : ''),
     });
     toast(res.ok ? '👪 נרשם תשלום-' + termOf(config, 'entity.course', 'חוג') + ' ל' + label + ' — קבלה ' + (res.rid || '') : 'הרישום נכשל');
-    if (res.ok) props.onMerged();
+    if (res.ok) props.onMerged(false);
   }
 
   const candidates = useMemo(() => candidateSupportersForCharge(pay, supporters), [pay, supporters]);
@@ -386,7 +388,7 @@ function MergeView(props: { pay: IncomingPayment; onBack: () => void; onMerged: 
     if (armed !== sp.id) { setArmed(sp.id); return; }
     const ok = attach(sp.id, pay);
     toast(ok ? '🔗 העסקה חוברה לכרטיס ' + sp.name : 'העסקה כבר קיימת בכרטיס זה');
-    props.onMerged();
+    props.onMerged(true);
   }
 
   const nav = termOf(config, 'nav.supporters', 'תורם');

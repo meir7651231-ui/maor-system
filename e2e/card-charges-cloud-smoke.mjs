@@ -89,6 +89,9 @@ await commit([
   [`orgs/${ORG}/meta/org`, { v: 6, seq: 1, receiptSeq: 0, donationSeq: 0, orgName: 'בדיקה' }],
   sup('sA', A.name, '0500000001'), sup('sB', B.name, '0500000002'),
   ...Array.from({ length: 3000 }, (_, i) => sup('x' + i, 'תורם מספר ' + i, '0521' + String(i).padStart(6, '0'))),
+  [`orgs/${ORG}/families/f1`, { id: 'f1', name: 'משפחת בדיקה', father: 'אב', mother: 'אם', fatherId: '', motherId: '', phone: '0500000009', phone2: '', email: '', city: '', address: '', community: '', maritalStatus: '', language: '', tzedaka: '', fullSefach: false, discount: '', status: 'active', notes: '', members: [{ id: 'm1', first: 'ילד', gender: 'm', birth: '2015-01-01', idNum: '', phone: '', phone2: '', school: '', grade: '', health: '', mSefach: false }] }],
+  [`orgs/${ORG}/courses/c1`, { id: 'c1', name: 'חוג בדיקה', teacherId: '', roomId: '', description: '', price: 100, price1: 0, price2: 0, price1Name: '', price2Name: '', model: 'monthly', size: 0, start: '2026-09-01', end: '2027-06-30', weekday: 1, time: '16:00', maxStudents: 20, gender: 'all', ageMin: 0, ageMax: 99, sessions: [], groups: [] }],
+  [`orgs/${ORG}/enrollments/e1`, { id: 'e1', memberId: 'm1', courseId: 'c1', plan: 'monthly', purchased: 0, used: 0, group: '', absences: [], payments: [], totalDue: 500, dueDate: '', status: 'active', note: '', enrolledAt: '2026-09-01' }],
   charge('9001', 180, A),
   charge('9002', 90, A, { status: 'handled', handledAt: new Date().toISOString() }, 40),
 ]);
@@ -98,6 +101,8 @@ const b = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox',
 const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ignoreHTTPSErrors: true, serviceWorkers: 'block' });
 const page = await ctx.newPage();
 page.setDefaultTimeout(8000);
+// חלון «פתיחת יום עבודה» קופץ כשיש משפחות
+await page.addLocatorHandler(page.getByRole('button', { name: /פתיחת יום/ }), (b) => b.click());
 const errs = [];
 page.on('pageerror', (e) => errs.push(String(e)));
 if (process.env.DEBUG) { page.on('response', async (r) => { if (r.status() >= 400) console.log('  !!', r.status(), r.url().slice(0, 150), (await r.text().catch(() => '')).slice(0, 300)); }); page.on('console', (m) => console.log('  ·', m.text().slice(0, 300))); page.on('requestfailed', (r) => console.log('  ✗', r.url().slice(0, 160), r.failure()?.errorText)); }
@@ -196,6 +201,19 @@ try {
   check(['180', '65', '75', '90'].every((x) => all.includes(x)), 'ארבע התרומות בכרטיס');
   const ids = await histOf('sA');
   check(ids.length === 4 && new Set(ids).size === 4, 'אף חיוב לא נרשם פעמיים');
+
+  console.log('— ו. חיוב שנרשם כתשלום חוג, לא כתרומה');
+  await commit([charge('9010', 100, { name: 'משפחת בדיקה', phone: '050-0000009' })]);
+  await page.waitForTimeout(1500);
+  await gotoDonors();
+  await page.getByRole('button', { name: /תשלומים נכנסים/ }).first().click();
+  await page.getByRole('button', { name: /מזג לכרטיס/ }).first().click();
+  await page.getByRole('button', { name: /תשלום.*משפחה/ }).first().click();
+  await page.getByRole('button', { name: /רשום תשלום/ }).first().click();
+  await page.getByRole('button', { name: /לאשר רישום/ }).first().click();
+  check(await until(async () => (await status('9010')) === 'handled'), 'החיוב ירד מהרשימה');
+  check(await until(async () => ((await read(`orgs/${ORG}/enrollments/e1`))?.payments ?? []).length === 1), 'ונרשם תשלום אחד בלבד בחוג');
+  await shot('f-course');
   check(errs.length === 0, 'אפס שגיאות: ' + errs.join(' | ').slice(0, 300));
 } catch (e) {
   if (String(e).includes('Error: stop')) { /* ONLY_A */ } else { bad++; console.log('❌ ' + String(e).slice(0, 600)); await shot('error'); }

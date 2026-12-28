@@ -229,7 +229,7 @@ export function forgetAttachedElsewhere(cloudSupporters: Supporter[]): void {
   const mine = [...map.values()].filter((p) => p.attached?.length);
   if (!mine.length) return;
   const there = new Set<string>();
-  for (const s of cloudSupporters) for (const h of s.hist ?? []) there.add(histKey(h));
+  for (const s of cloudSupporters) for (const h of s.hist ?? []) if (hasTxn(h)) there.add(histKey(h)); // אסמכתא לבדה אינה ייחודית
   for (const p of mine) p.attached = p.attached!.filter((k) => !there.has(k));
 }
 

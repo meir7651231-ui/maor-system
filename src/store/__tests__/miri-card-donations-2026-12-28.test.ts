@@ -145,6 +145,9 @@ describe('💳 חיוב-אשראי שנרשם בכרטיס לא נמחק בסנ�
 
   it('מסך תשלומים נכנסים: "טופל" רק אחרי שהחיוב בכרטיס ובענן', () => {
     expect(incomingSrc.match(/await markAttached\(/g)).toHaveLength(3);
+    // תשלום-חוג אינו בכרטיס תורם: מסומן מיד, אחרת הוא נשאר ברשימה ולחיצה נוספת מנפיקה קבלה שנייה
+    expect(incomingSrc).toMatch(/if \(res\.ok\) props\.onMerged\(false\)/);
+    expect(incomingSrc).toContain('if (!onCard) return markDone(p.id);');
     expect(incomingSrc).toContain("useApp.getState().cloud.status !== 'synced'");
     expect(incomingSrc).toContain('markMany(chargesOnCards(useApp.getState().db.supporters, rest)');
   });
@@ -316,6 +319,13 @@ describe('🧮 תרומה לא נספרת פעמיים', () => {
     const sp = sup({ donations: [manual], hist: [h('7')] });
     const items = ['7', '1', '2'].map((t) => ({ supId: 's1', charge: ch(t) }));
     expect(withoutTwins(items, [sp]).map((x) => x.charge.txnId)).toEqual(['7', '2']);
+  });
+
+  it('אסמכתא משותפת בלי מספר-עסקה: חיוב של חודש אחר לא נחשב רשום', () => {
+    const other = sup({ id: 's2', hist: [{ d: '2026-11-05', a: 180, ref: '55' }] });
+    const c = ch('', { reference: '55', d: '2026-12-05' });
+    expect(chargesOnCards([other], [c])).toEqual([]);
+    expect(chargesOnCards([other], [{ ...c, d: '2026-11-05' }])).toHaveLength(1);
   });
 
   it('חיוב בלי מספר-עסקה לא מוצע לרישום בכרטיס (כל לחיצה הייתה מוסיפה אותו שוב)', () => {

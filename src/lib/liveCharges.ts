@@ -83,13 +83,18 @@ export function pickLiveCharges<T extends SyncCharge>(rows: T[], supporters: Sup
   return rows.length > max ? { attach: attach.slice(0, LIVE_ROUND), rest: [] } : { attach, rest };
 }
 
-/** החיובים שכבר רשומים בכרטיס כלשהו (לפי מספר-עסקה/אסמכתא). */
+/** החיובים שכבר רשומים בכרטיס כלשהו — לפי מספר-עסקה; כשיש רק אסמכתא (לא ייחודית, למשל
+ *  בהוראת-קבע) — גם אותו סכום בערך באותם ימים. */
 export function chargesOnCards<T extends SyncCharge>(supporters: Supporter[], charges: T[]): T[] {
   const wanted = new Set(charges.map(chargeDedupKey).filter(Boolean));
   if (!wanted.size) return [];
-  const found = new Set<string>();
-  for (const s of supporters) for (const h of s.hist ?? []) { const k = histDedupKey(h); if (wanted.has(k)) found.add(k); }
-  return charges.filter((c) => found.has(chargeDedupKey(c)));
+  const found = new Map<string, { a: number; d: string }[]>();
+  for (const s of supporters) for (const h of s.hist ?? []) { const k = histDedupKey(h); if (wanted.has(k)) found.set(k, [...(found.get(k) ?? []), h]); }
+  return charges.filter((c) => {
+    const k = chargeDedupKey(c);
+    const rows = found.get(k);
+    return !!rows && (k.startsWith('txn:') || rows.some((h) => h.a === c.amount && (!h.d || near(h.d, chargeDate(c)))));
+  });
 }
 
 /** חיובים ממתינים ששייכים כנראה לכרטיס הזה — להצגה בכרטיס עצמו, עם שיוך בלחיצה.
