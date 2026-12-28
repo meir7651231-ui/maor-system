@@ -11577,7 +11577,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
         d = _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
         d = _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
-        return _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
+        d = _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
+        return _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14054,6 +14055,53 @@ def _exactly_charge_question_1082(text: str, ctx: Context, llm: LLMClassifier | 
             or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1083 (מבקר 889): «קודם תתקשרו אליי ואז אשלם» / «קודם תסבירו לי על מה החיוב ואז אשלם» / «first call me, then
+# I will pay» נרשמו כהבטחה בלי תאריך («שאלתי עד מתי») — הדרישה מהעסק נבלעה. עכשיו: הבטחה מותנית, לבעל העסק, עם
+# הדרישה בכרטיס. דרישה להסרת קנס / ריבית ⇒ כמו «קודם תורידו את הקנס ואז אשלם» (תנאי הנחה). צר: רק הבטחה נקייה
+# (בלי מועד, סכום, תגית או «?»), הדרישה בגוף שני רבים («ת…ו») / ציווי באנגלית, וכל ההודעה היא הביטוי.
+_FIRST_X_THEN_PAY_HE_1083_RX = re.compile(
+    _LEAD_HE_1075 + r"קוד[םמ]\s+(?:כל\s+)?(?P<x>ת[\u05d0-\u05ea]{2,7}ו(?![\u05d0-\u05ea])[^.,;!?\n]{0,60}?)\W+ו?(?:רק\s+)?"
+    r"(?:אז|אחר\s+כ[ךכ]|אחרי\s+זה|אחרי\s+כ[ןנ])\s+" + _PAY_HE_1081 + _TAIL_1075)
+_FIRST_X_THEN_PAY_EN_1083_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"first\W+(?:please\s+)?(?P<x>(?!(?:i|we|let|my|our|the|an?|when|after|once|if|it|he|she|they)\b)"
+    r"[a-z]{3,}\s[^.,;!?\n]{1,60}?)\W+(?:and\s+)?(?:only\s+)?then\s+" + _PAY_EN_1081 + _TAIL_1075)
+_FEE_DEMAND_1083_RX = re.compile(
+    r"(?i)^(?:(?:תבטלו|תסירו|תמחקו)\s+(?:לי\s+)?(?:את\s+)?ה?(?:ריבית|קנס|קנסות|עמלה|עמלות|פיגורי[םמ])"
+    r"|(?:remove|cancel|drop|take\s+off|scrap)\s+(?:the\s+|that\s+|your\s+)?(?:late\s+fees?|fees?|interest|fine|penalty|penalties))\s*$")
+
+
+def _first_x_then_pay_1083(text: str, ctx: Context, llm: LLMClassifier | None,
+                           drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or set(d.tags) - {EN_FREE_TEXT_TAG} or set(d.secondary) - {Intent.CALLBACK, Intent.COPY_REQUEST} \
+            or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    he = _FIRST_X_THEN_PAY_HE_1083_RX.match(body)
+    m = he or _FIRST_X_THEN_PAY_EN_1083_RX.match(body)
+    if not m:
+        return d
+    demand = m.group("x").strip()
+    if _FEE_DEMAND_1083_RX.match(demand):
+        canon, tag, cond = ("קודם תורידו את הקנס ואז אשלם" if he else "first waive the late fee, then I will pay"), \
+            "conditional_discount", None
+    else:
+        cond = "בתנאי שתחזירו לי את העודף"
+        canon, tag = "אשלם " + cond, "conditional_promise"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or tag not in d2.tags or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    summary = d2.owner_summary or ""
+    if cond:
+        summary = summary.replace(f"«{cond}»", f"«{_clip(demand, 80)}»")
+    summary = summary.replace(_clip(canon), _clip(text))
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=summary, secondary=d.secondary, tags=tags)
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,
