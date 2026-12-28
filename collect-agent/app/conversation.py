@@ -11533,7 +11533,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
         d = _unquantified_part_870(text, ctx, d)   # מנהל 1061 (מבקר 870)
         d = _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
-        return _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
+        d = _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
+        return _question_interjection_1071(text, ctx, llm, drafter, d)   # מנהל 1071 (שארית 1070 א)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13558,6 +13559,30 @@ _START_PAYING_HE_1054_RX = _c(   # רץ על טקסט מנורמל (אותיות
     r"^\W*(?:(?:אוקיי|אוקי|בסדר|טוב|כן|שלום|היי)\W+)*(?:(?:אני|אנחנו)\s+)?(?:אתחיל|נתחיל|מתחיל|מתחילה|מתחילים)\s+"
     r"(?:לשלם|להעביר)(?:\s+(?:לכם|לכן|לך|את\s+זה|את\s+החוב|את\s+התשלום))?\s+(?P<rest>\S.*)$")
 START_PAYING_NOTE_1054 = "(כתב/ה «אתחיל לשלם» — ייתכן שהכוונה לתשלום בהדרגה, לא לכל הסכום בבת אחת.)"
+
+
+# מנהל 1071 (שארית 1070 א): «איך לעזאזל משלמים פה?» / «כמה לעזאזל אני חייב?» ⇒ מילת הקריאה שברה את תבנית השאלה ⇒
+# «❓ לא זיהיתי» בלי קישור. צר: רק «מילת שאלה + לעזאזל» שאינה קללה (1070), רק כשהתוצאה UNKNOWN, ורק אם אותה הודעה בלי
+# המילה היא שאלת «איך משלמים / כמה» (HOW_TO_PAY). כל השאר («למה לעזאזל קיבלתי את זה שוב») ⇒ ללא שינוי.
+# «מה לעזאזל הסכום הזה?» נשאר UNKNOWN בכוונה (נשמע כתלונה על הסכום, לא בקשת קישור) — עולה לבעל העסק.
+_Q_INTERJECTION_1071_RX = re.compile(
+    r"(?<![\w])(?P<q>אי[ךכ]|איפה|כמה|לא[ןנ]|למי)\s+לעזאזל(?![\w])"
+    r"(?!\s+(?:איתכ[םמןנ]|אית[ךכ]|אתכ[םמ]|עמכ[םמ]|את[םמןנ]|אתה|ע[םמ])(?![\w]))")
+
+
+def _question_interjection_1071(text: str, ctx: Context, llm: LLMClassifier | None,
+                                drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT:
+        return d
+    body = " ".join((text or "").split())
+    if len(_Q_INTERJECTION_1071_RX.findall(body)) != 1 or body.count("לעזאזל") != 1:
+        return d
+    canon = _Q_INTERJECTION_1071_RX.sub(lambda m: m.group("q"), body)
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.HOW_TO_PAY or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,

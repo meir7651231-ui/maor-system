@@ -61,6 +61,6 @@ def test_curse_next_to_everyday_use_still_tagged():
 
 
 # שארית 1070 (BACKLOG): מילת הקריאה שוברת את תבנית «איך משלמים» ⇒ «לא זיהיתי» במקום קישור.
-@pytest.mark.xfail(reason="שארית 1070 (א): «איך לעזאזל משלמים פה?» ⇒ UNKNOWN, לא HOW_TO_PAY", strict=True)
+# מנהל 1071: נסגר (`_question_interjection_1071`).
 def test_interjection_inside_how_to_pay():
     assert _d("איך לעזאזל משלמים פה?").intent is Intent.HOW_TO_PAY
