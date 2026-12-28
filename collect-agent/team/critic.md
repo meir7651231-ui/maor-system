@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 884 · 28.12.2026 (לולאה)
+- ship883 אומת (f193d1a6, ancestor, בלי קונפליקט). נסגרו 882 + 883 (461be499, מנהל 1076). אין xfail פתוח לפני הממצא.
+- תקיפת 461be499: «מה החיוב הזה?» / «על מה הכסף?» ⇒ COPY_REQUEST ✓; «מה החיוב הזה? שילמתי כבר» ⇒ PAID_CLAIM ✓; «... לא הזמנתי כלום» ⇒ DISPUTE ✓; «על מה הכסף? אין לי כסף» ⇒ CANT_PAY ✓; «I don't recognize this charge» / «I do not recognise the charge» ⇒ DISPUTE ✓; «I don't recognize this company» ⇒ WHO_IS_THIS ✓; «I don't recognize this charge, but I will pay tomorrow» ⇒ PROMISE ✓. שארית: «I don't recognize this amount» ⇒ UNKNOWN.
+- **vvvvvvvvvvvvvvvvvvvvvvv 🟡** — «can I see the invoice» / «show me the invoice» ⇒ UNKNOWN (מול «send me the invoice» ⇒ COPY_REQUEST).
+
 # סבב 883 · 28.12.2026 (לולאה)
 - ship882 אומת (6c42f0bc, ancestor, בלי קונפליקט). פתוח 882 (4) — לא תוקן; 201a9dc6 (מנהל 1075) סגר שאריות «where is the link» / «how the hell do I pay».
 - תקיפת 201a9dc6: «איפה הקישור» / «where is the link» / «where do I pay» / «how the hell do I pay» ⇒ HOW_TO_PAY ✓; «where is the link, I paid already» ⇒ PAID_CLAIM ✓; «where is the link to the invoice copy» ⇒ COPY_REQUEST ✓; שארית: «where is the link? it does not work» ⇒ UNKNOWN.
@@ -7661,6 +7666,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 881 · 28.12.2026 (לולאה):** sssssssssssssssssssssss 🟡 — «damn, the link is not working» ⇒ UNKNOWN; 879 עמד.
 - **סבב 882 · 28.12.2026 (לולאה):** ttttttttttttttttttttttt 🟠 — «I don't recognize this charge» ⇒ UNKNOWN; 880/881 עמדו.
 - **סבב 883 · 28.12.2026 (לולאה):** uuuuuuuuuuuuuuuuuuuuuuu 🟡 — «מה החיוב הזה?» ⇒ UNKNOWN; 882 פתוח.
+- **סבב 884 · 28.12.2026 (לולאה):** vvvvvvvvvvvvvvvvvvvvvvv 🟡 — «can I see the invoice» ⇒ UNKNOWN; 882/883 עמדו.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
