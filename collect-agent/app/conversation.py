@@ -11513,7 +11513,6 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _fraction_promise_838(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 838 · שארית 1022 ב)
         d = _kin_wont_pay_no_money_qa48(text, ctx, d)   # גבי מנוע (QA48b T2 · משפט §17)
         d = _second_half_qa49(text, ctx, llm, drafter, d)   # גבי מנוע (QA49 A1)
-        d = _interjection_link_broken_881(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 881)
         d = _kin_never_pay_en_s23(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §23, מומלץ)
         d = _other_name_cant_pay_s24(text, ctx, d)   # גבי מנוע (משפט §24, מומלץ)
         d = _severe_own_illness_promise_132(text, ctx, llm, drafter, d)   # גבי מנוע (משפט §13.2, שער צר)
@@ -13483,30 +13482,6 @@ _HALF_CAN_QA48_RX = re.compile(
 # גבי מנוע (QA49 A1): «חצי מהסכום היום והחצי השני מחר» / «אשלם חצי מהסכום היום והחצי השני מחר» — «החצי השני» ו-«חצי
 # מהסכום» לא נקראו כחלקים ⇒ UNKNOWN / הבטחה על הכול. כאן: מנורמלים ל«חצי» וההודעה נקראת שוב; מתקבל רק אם יצאה הבטחה
 # עם מועד ליתרה (rest_promised) — אחרת ללא שינוי.
-# גבי מנוע (מבקר 881 · sssssssssssssssssssssss 🟡): קריאת-ביניים לפני תלונה על קישור תקול — «damn, the link is not
-# working», «ugh, the link does not work», «oh no, the link is not working» ⇒ UNKNOWN ❓ (הלקוח שנתקע לא מקבל קישור
-# חלופי). בעברית («אוף הקישור לא עובד») כבר תקין. כאן: רק כשיצא UNKNOWN, קריאת-הביניים מרשימה סגורה מוסרת וההודעה נקראת
-# שוב; מתקבל רק אם יצא payment_failed. גסות מכוונת («damn you», «go to hell» — 879) לא ברשימה.
-_INTERJ_881_RX = re.compile(
-    r"(?i)^\W*(?:(?:damn(?:\s+it)?|dammit|ugh+|argh+|oh\s+(?:no|man|god|dear)|oh+|oops|ouch|jeez|geez|gosh|man|sigh|hmm+"
-    r"|well|wow|ffs|omg|ahh+|meh)\s*[,.!…-]*\s+)+")
-
-
-def _interjection_link_broken_881(text: str, ctx: Context, llm: LLMClassifier | None,
-                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.UNKNOWN or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT:
-        return d
-    body = " ".join((text or "").split())
-    m = _INTERJ_881_RX.match(body)
-    if m is None or not body[m.end():].strip():
-        return d
-    canon = body[m.end():]
-    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
-    if "payment_failed" not in d2.tags or CRISIS_TAG in d2.tags:
-        return d
-    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
-
-
 _SECOND_HALF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי\s+ה?שני|ה?מחצית\s+ה?שנייה?)(?![\w])")
 _HALF_OF_QA49_RX = re.compile(r"(?<![\w])(?P<w>ו-?)?(?:ה?חצי|ה?מחצית)\s+מ(?:ה|מ)?(?:סכו[םמ]|חוב|יתרה|חשבו[ןנ])(?![\w])")
 
@@ -15976,13 +15951,17 @@ def _note_before_quote_848(summary: str, note: str) -> str:
 # «על זה») ⇒ ללא שינוי: קושי אמיתי / מחלוקת אמיתית נשארים.
 _PF_LINK_EN_886 = _ci(
     r"\b(?:the\s+|your\s+|this\s+|that\s+)?(?:payment\s+|pay\s+)?link\s+(?:you\s+sent\s+(?:me\s+)?)?"
-    r"(?:is\s+|was\s+|'s\s+)?(?:not\s+working|broken|dead|down|expired|invalid"
+    r"(?:is\s+|was\s+|'s\s+)?(?:still\s+)?(?:not\s+working|broken|dead|down|expired|invalid"
     r"|(?:does\s*n'?t|does\s+not|wo\s*n'?t|will\s+not|did\s*n'?t|did\s+not|is\s*n'?t|is\s+not)\s+(?:work|open|load)(?:ing)?)\b")
 _PF_BARE_CANT_886 = _ci(
     r"(?:(?:i|we)\s+)?(?:can\s*n?o?'?t|cannot|can\s+not|am\s+unable\s+to|are\s+unable\s+to|unable\s+to|could\s*n'?t|could\s+not)"
     r"\s+pay(?:\s+(?:it|this|the\s+(?:invoice|bill)))?(?:\s*,?\s*(?:because|since|as|cause|coz|cuz|-))?"
     r"|(?:(?:אני|אנחנו)\s+)?לא\s+(?:יכול|יכולה|יכולים|יכולות|מצליח|מצליחה|מצליחים|הצלחתי|הצלחנו)\s+לשלם"
     r"(?:\s+(?:את\s+זה|את\s+החשבונית|את\s+החוב))?(?:\s*,?\s*(?:כי|בגלל\s+ש|מכיוון\s+ש|-))?")
+_PF_LINK_FILLER_1074 = _ci(
+    r"^(?:(?:damn(?:\s+it)?|dammit|darn(?:\s+it)?|ugh+|argh+|oh\s+no|oh\s+man|oh\s+god|omg|oops|shoot|crap|shit"
+    r"|hi|hello|hey|sorry)\b[\s,.;:!-]*)+"
+    r"|[\s,.;:!-]*\b(?:today|again|still|right\s+now|at\s+the\s+moment)$")
 
 
 def _cant_pay_is_technical_886(t: str, d: Decision, m: re.Match[str] | None) -> bool:
@@ -15998,6 +15977,10 @@ def _cant_pay_is_technical_886(t: str, d: Decision, m: re.Match[str] | None) -> 
     rest = (t[:f.start()] + " " + t[f.end():]).strip(trim)
     rest = re.sub(r"\s+(?:לי|לנו|אצלי|אצלנו|for\s+me|for\s+us|at\s+all)$", "", rest).strip(trim)
     rest = re.sub(r"(?:^|\s+)(?:my|our|the|your)$", "", rest).strip(trim)   # «…, my | card was declined»
+    if link is not None and rest:
+        # מנהל 1074 (מבקר 881): «damn, the link is not working» / «hi, the link does not work» / «the link is not working
+        # again» — קריאת ביניים / ברכה / «sorry» לפני התקלה, או «today / again / still» אחריה, אינן תוכן נוסף.
+        rest = _PF_LINK_FILLER_1074.sub(" ", rest).strip(trim)
     if not rest:
         # התקלה לבדה: רק הניסוח האנגלי החדש (היתר כבר מטופל למטה, עם בדיקות המחלוקת שלו)
         return link is not None and d.intent is not Intent.CANT_PAY
