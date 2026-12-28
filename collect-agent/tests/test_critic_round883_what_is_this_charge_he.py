@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="uuuuuuuuuuuuuuuuuuuuuuu: «מה החיוב הזה?» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_what_is_this_charge(text):
     d = _d(text)

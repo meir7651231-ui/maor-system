@@ -11541,7 +11541,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
         d = _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
         d = _question_interjection_1071(text, ctx, llm, drafter, d)   # מנהל 1071 (שארית 1070 א)
-        return _bare_link_ask_1075(text, ctx, llm, drafter, d)   # מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א)
+        d = _bare_link_ask_1075(text, ctx, llm, drafter, d)   # מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א)
+        return _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13653,6 +13654,43 @@ def _bare_link_ask_1075(text: str, ctx: Context, llm: LLMClassifier | None,
     canon = f"{m.group('lead')}לא אצליח לשלם {m.group('when')}"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.CANT_PAY or d2.secondary or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1076 (מבקר 882 + 883): שתי הודעות קצרות על «מה החיוב הזה» יצאו «❓ לא זיהיתי»:
+#   (1) «I don't recognize this charge / debt / invoice / bill» / «never heard of this charge» ⇒ נקראות כמו
+#       «this is not my debt» (מחלוקת + השהיית התזכורות) — המקבילה העברית «לא מכיר את החיוב הזה» כבר מחלוקת.
+#   (2) «מה החיוב הזה?» / «מה החשבונית הזאת?» / «על מה הכסף?» / «על מה החשבון הזה?» ⇒ נקראות כמו
+#       «מה זה החיוב הזה?» (בקשת פירוט / העתק).
+# צר: רק כשיצא UNKNOWN נקי, ורק כשכל ההודעה היא הביטוי (מותר: ברכה / קריאת ביניים בפתח, פיסוק בסוף).
+# «מה החיוב» בלי «הזה» נשאר ללא שינוי (יכול להיות «כמה החיוב»); «I don't recognize this number / you» ⇒ ללא שינוי.
+_CHARGE_NOUN_EN_1076 = r"(?:charge|debt|invoice|bill|payment|payment\s+request)"
+_UNRECOGNIZED_EN_1076_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 +
+    r"(?:(?:(?:i|we)\s+)?(?:do\s+not|don['’]?t|did\s+not|didn['’]?t)\s+recogni[sz]e"
+    r"|(?:(?:i|we)(?:['’]ve|\s+have)?\s+)?never\s+heard\s+(?:of|about))"
+    r"\s+(?:this|that|the|such\s+an?|any\s+such)\s+" + _CHARGE_NOUN_EN_1076 + r"(?:\s+at\s+all)?\W*$")
+_WHAT_CHARGE_HE_1076_RX = re.compile(
+    _LEAD_HE_1075 +
+    r"(?:מה\s+ה(?:חיוב|חוב|תשלו[םמ]|חשבו[ןנ])\s+הזה|מה\s+החשבונית\s+(?:הזאת|הזו|הזה)"
+    r"|(?:על|בשביל)\s+מה\s+ה(?:כס[ףפ]|חשבו[ןנ])(?:\s+הזה)?)\W*$")
+
+
+def _unrecognized_charge_1076(text: str, ctx: Context, llm: LLMClassifier | None,
+                              drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE \
+            or d.pause_until or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if _UNRECOGNIZED_EN_1076_RX.match(body):
+        canon, want = "this is not my debt", Intent.DISPUTE
+    elif _WHAT_CHARGE_HE_1076_RX.match(body):
+        canon, want = "מה זה החיוב הזה?", Intent.COPY_REQUEST
+    else:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not want or d2.secondary or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 

@@ -15,6 +15,8 @@
 - **מ355ה 🟡:** סביל «תשולם/יועבר/ישולם ב-15» ⇒ PROMISE בלי מועד.
 - כולם תוקנו באותה הפעלה (מנהל 355). **למבקר 203:** שמות שעדיין לא ברשימה (גישה כללית: «ה<שם> מ-D.M» בעבר?), «מחודש 10», הפניה עם שנה מלאה בעתיד הקרוב.
 
+- **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
+
 # סבב 883 · 28.12.2026 (לולאה)
 - ship882 אומת (6c42f0bc, ancestor, בלי קונפליקט). פתוח 882 (4) — לא תוקן; 201a9dc6 (מנהל 1075) סגר שאריות «where is the link» / «how the hell do I pay».
 - תקיפת 201a9dc6: «איפה הקישור» / «where is the link» / «where do I pay» / «how the hell do I pay» ⇒ HOW_TO_PAY ✓; «where is the link, I paid already» ⇒ PAID_CLAIM ✓; «where is the link to the invoice copy» ⇒ COPY_REQUEST ✓; שארית: «where is the link? it does not work» ⇒ UNKNOWN.

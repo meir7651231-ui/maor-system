@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="ttttttttttttttttttttttt: «I don't recognize this charge» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_en_dont_recognize_is_dispute(text):
     d = _d(text)
