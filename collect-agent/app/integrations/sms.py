@@ -205,6 +205,17 @@ def sms_account_error(message: str) -> bool:
     return bool(_ACCOUNT_ERR.search(message or ""))
 
 
+# R5/H3 (מפרט team/spec-sms-sender-status.md): מתוך _ACCOUNT_ERR — רק הדחיות שמעידות על **שם השולח** (לא יתרה/הרשאה).
+# מקור «נכשל» בסטטוס שם השולח. מילות מפתח, כמו _ACCOUNT_ERR: הקודים של 019/InforU לא אומתו (ממתין למסמך 019 — מאיר).
+_SENDER_ERR = re.compile(r"(bad|invalid|wrong|unapproved|not approved)\s+(sender|source|originator)|"
+                         r"(sender|source|originator)\s+(not\s+)?(approved|allowed|invalid|blocked)|"
+                         r"שם\s*(ה)?שולח", re.I)
+
+
+def sms_sender_error(message: str) -> bool:
+    return bool(_SENDER_ERR.search(message or ""))
+
+
 SMS_PROVIDERS = {"019": Sms019, "inforu": InforUSms}
 
 # מצבי DLR של SMPP 3.4 (תקן; DELIVRD/EXPIRED/DELETED/UNDELIV/ACCEPTD/UNKNOWN/REJECTD/ENROUTE) +
