@@ -8,7 +8,7 @@ import { emptyDb, type Db, type Enrollment, type Supporter } from '../../types/d
 import type { DbDiff } from '../../lib/cloud-diff';
 import type { RemotePartial } from '../../lib/cloud';
 import { attachChargeTo, chargeDate, chargeToHist, histDedupKey, planNedarimSync, type SyncCharge } from '../../lib/nedarimSync';
-import { chargesOnCards, findLostCharges, pendingForCard, pickLiveCharges } from '../../lib/liveCharges';
+import { chargesOnCards, findLostCharges, pendingForCard, pickLiveCharges, withoutTwins } from '../../lib/liveCharges';
 import appSrc from '../../App.tsx?raw';
 
 const store = new Map<string, string>();
@@ -202,6 +202,21 @@ describe('🧮 תרומה לא נספרת פעמיים', () => {
     expect(res.items.map((x) => [x.charge.txnId, x.maybe])).toEqual([['1', true], ['2', true], ['3', false]]);
   });
 
+  it('ייבוא חוזר שהשלים מספר-עסקה לפני סוף הסנכרון לא מכפיל את השורות הישנות', async () => {
+    live = dbOf(sup({ hist: [keyless, { ...keyless, a: 20 }] }));
+    cloudReturn = JSON.parse(JSON.stringify(live)) as Db;
+    duringPull = () => setSups([sup({ hist: [{ ...keyless, txn: '1' }, { ...keyless, a: 20, txn: '2' }] })]);
+    await sync.startCloudSync(hooks());
+    expect(live.supporters[0].hist).toEqual([{ ...keyless, txn: '1' }, { ...keyless, a: 20, txn: '2' }]);
+    expect((pushed.at(-1)!.sets[0].data as Supporter).hist).toHaveLength(2);
+  });
+
+  it('"מזג הכול" מדלג על מה שכנראה כבר נרשם ביד', () => {
+    const sp = sup({ donations: [manual], hist: [h('7')] });
+    const items = ['7', '1', '2'].map((t) => ({ supId: 's1', charge: ch(t) }));
+    expect(withoutTwins(items, [sp]).map((x) => x.charge.txnId)).toEqual(['7', '2']);
+  });
+
   it('חיוב בלי מספר-עסקה לא מוצע לרישום בכרטיס (כל לחיצה הייתה מוסיפה אותו שוב)', () => {
     expect(pendingForCard(sup(), [ch('', { reference: '' })])).toEqual([]);
   });
@@ -230,6 +245,46 @@ describe('🛜 "מסונכרן" אמיתי', () => {
     await vi.advanceTimersByTimeAsync(3100);
     expect(statuses.at(-1)).toBe('connecting');
     remote!(doc(sup()));
+    expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('אחרי ניתוק: סימן-חיים בלי הכרטיסים עצמם עוד לא "מסונכרן"', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    dropped!(new Error('net'));
+    await vi.advanceTimersByTimeAsync(3100);
+    remote!({ meta: {} } as RemotePartial);
+    expect(statuses.at(-1)).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(4100); // ארגון בלי כרטיסים לא נתקע
+    expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('חיוב שנרשם תוך-כדי סוף ההתחברות ⇒ "ממתין" עד שנשלח', async () => {
+    live = dbOf(sup());
+    cloudReturn = dbOf(sup());
+    // דחיפת-ההשלמה היא זו שרצה אחרי שהמנוי החי כבר פעיל
+    duringPush = () => attach(ch(remote ? '9' : '8'));
+    await sync.startCloudSync(hooks());
+    expect(txns(live)).toEqual(['8', '9']);
+    expect(statuses.at(-1)).toBe('pending');
+  });
+
+  it('שליחה שנתקעה לפני יציאה לא משאירה את הכניסה הבאה ב"ממתין"', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    pushGate = () => new Promise(() => {});
+    attach(ch('1'));
+    await vi.advanceTimersByTimeAsync(850);
+    sync.stopCloudSync();
+    pushGate = null;
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    attach(ch('2'));
+    await vi.advanceTimersByTimeAsync(850);
     expect(statuses.at(-1)).toBe('synced');
   });
 

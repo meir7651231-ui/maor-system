@@ -172,7 +172,11 @@ const histKey = (h: unknown): string => {
 
 /** חיובים בכרטיס: גרסת-הענן + השורות שנוספו **כאן** וטרם אושרו. שורה שהייתה בבסיס ואינה בענן
  *  הוסרה במקום אחר (מיזוג-כרטיסים/איפוס-ייבוא) ⇒ לא קמה לתחייה. */
-function keepNewHist(base: unknown, local: unknown, cloud: unknown): unknown {
+function keepNewHist(bases: unknown[], local: unknown, cloud: unknown): unknown {
+  // הענן עוד במצב שממנו יצאנו (או ששלחנו) ⇒ מה שכאן פשוט חדש יותר. בלי זה, ייבוא-חוזר שהשלים מספר-עסקה
+  // לשורה ישנה שינה לה את הזהות — והשורה הישנה מהענן נוספה לצידה (תרומה כפולה).
+  if (bases.some((b) => sameValue(b ?? [], cloud ?? []))) return local;
+  const base = bases[0];
   if (!Array.isArray(local) || !local.length) return cloud;
   const known = new Set([...(Array.isArray(base) ? base : []), ...(Array.isArray(cloud) ? cloud : [])].map(histKey));
   const added = local.filter((h) => !known.has(histKey(h)));
@@ -189,7 +193,7 @@ export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
   if (merged === cloud) return cloud;
   const out: Rec = { ...merged };
   for (const f of MONEY[col] ?? []) {
-    const v = f === 'hist' ? keepNewHist(p.base.hist, local.hist, cloud.hist) : cloud[f];
+    const v = f === 'hist' ? keepNewHist(bases.map((b) => b.hist), local.hist, cloud.hist) : cloud[f];
     if (v === undefined) delete out[f];
     else out[f] = v;
   }

@@ -77,6 +77,7 @@ export type CloudStatus = 'idle' | 'connecting' | 'pending' | 'synced' | 'error'
 // 'synced' — למשתמש לא היה שום סימן שיש שינויים שטרם הגיעו לענן. המטמון
 // מאפשר לעבור ל-'pending' פעם-אחת-לצבר בלי הצפת-רינדורים.
 let statusCache: CloudStatus = 'idle';
+export const cloudStatusNow = (): CloudStatus => statusCache;
 function setStat(h: CloudSyncHooks | null, s: CloudStatus): void {
   statusCache = s;
   h?.setStatus(s);
@@ -284,14 +285,22 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     let recoverTimer: ReturnType<typeof setTimeout> | null = null;
     // אחרי ניתוק שהתאושש חוזרים ל"מסונכרן" — אחרת חיובי-אשראי לא מתחברים לכרטיסים עד רענון (28.12.2026)
     let recovering = false;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
     const subscribe = () => {
       unsubAll = subscribeAll(
         (p) => {
           onRemote(p);
-          if (!recovering || !active || hooks !== h) return;
-          recovering = false;
-          lastError = null; hooks?.setLastError?.(null);
-          setStat(hooks, settledStatus());
+          if (!recovering) return;
+          clearTimeout(settleTimer);
+          const settle = () => {
+            if (!recovering || !active || hooks !== h) return;
+            recovering = false;
+            lastError = null; hooks?.setLastError?.(null);
+            setStat(hooks, settledStatus());
+          };
+          // עד שהכרטיסים עצמם התעדכנו; ארגון בלי כרטיסים ⇒ כמה שניות אחרי הסימן-חיים האחרון
+          if ('col' in p && p.col === 'supporters') settle();
+          else settleTimer = setTimeout(settle, 4000);
         },
         (err?: unknown) => {
           const info = describeErr(err);
@@ -310,6 +319,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
             unsubAll = null;
             setStat(hooks, 'connecting');
             recovering = true;
+            clearTimeout(settleTimer);
             subscribe();
           }, 3000);
         },
@@ -326,7 +336,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
     await pushSplitAware(syncedBaseline.supporters, liveDb.supporters, catchUp);
     if (hooks === h) confirmSent(catchUp.sets, h.getDb());
     lastError = null; hooks?.setLastError?.(null);
-    setStat(h, 'synced');
+    setStat(h, settledStatus());
   } catch (e) {
     compatWatch();
     active = false;
@@ -340,6 +350,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
 export function stopCloudSync(): void {
   cancelCompatWatch(); // יציאה באמצע-משיכה ⇒ לא מרעננים אחריה
   active = false;
+  inFlight = { n: 0 };
   unsubAll?.();
   unsubAll = null;
   clearTimeout(pushTimer);
@@ -350,9 +361,9 @@ export function stopCloudSync(): void {
   hooks = null;
 }
 
-let pushesInFlight = 0;
+let inFlight = { n: 0 }; // אובייקט פר-חיבור: דחיפה שנתקעה לפני יציאה לא משאירה את החיבור הבא ב"ממתין"
 /** "מסונכרן" רק כשאין עריכה שממתינה לשליחה ואין דחיפה שעוד לא אושרה (סימון חיוב כטופל נשען על זה). */
-const settledStatus = (): CloudStatus => (pushBase || pushesInFlight > 0 ? 'pending' : 'synced');
+const settledStatus = (): CloudStatus => (pushBase || inFlight.n > 0 ? 'pending' : 'synced');
 
 async function flushPush(): Promise<void> {
   if (!active || !pushBase || !pushLatest) return;
@@ -373,8 +384,9 @@ async function flushPush(): Promise<void> {
   }
   try {
     markSent(diff.sets);
-    pushesInFlight++;
-    try { await pushSplitAware(base.supporters, latest.supporters, diff); } finally { pushesInFlight--; }
+    const flight = inFlight;
+    flight.n++;
+    try { await pushSplitAware(base.supporters, latest.supporters, diff); } finally { flight.n--; }
     if (hooks) confirmSent(diff.sets, hooks.getDb());
     pushFails = 0;
     if (active) {

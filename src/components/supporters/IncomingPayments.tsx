@@ -17,9 +17,12 @@ import { normSearch } from '../../lib/validate';
 import { integrationSetting, isSuperAdmin, termOf } from '../../lib/config';
 import { fmtDate, supCount, totalLabel } from './lib';
 import { LostChargesPanel } from './LostCharges';
+import { withoutTwins } from '../../lib/liveCharges';
 import { payBal } from '../courses/lib';
 import { enrollPhoneDigits, supPhoneContains, supPhoneVsPay } from './incomingMatch';
 import type { Supporter } from '../../types/domain';
+
+const twinsNote = (n: number): string => (n ? ' · ' + n.toLocaleString('he-IL') + ' כנראה כבר נרשמו ביד, ומחכים לאישור בכרטיס' : '');
 
 type CloudMod = typeof import('../../store/cloudSync');
 
@@ -155,18 +158,20 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
     const chosen = shown.filter((p) => sel.has(p.id));
     if (!chosen.length) return;
     setBusy(true);
-    const items: { supId: string; charge: IncomingPayment }[] = [];
+    const matched: { supId: string; charge: IncomingPayment }[] = [];
     for (const p of chosen) {
       const m = strongMatchForCharge(p, supporters);
-      if (m) items.push({ supId: m.id, charge: p });
+      if (m) matched.push({ supId: m.id, charge: p });
     }
+    const items = withoutTwins(matched, supporters);
+    const twins = matched.length - items.length;
     const added = items.length ? attachBulk(items) : 0;
     await markMany(items.map((it) => it.charge.id)); // רק המחוברים מסומנים handled
     setSel(new Set());
     await refresh(mod);
     setBusy(false);
-    const skipped = chosen.length - items.length;
-    toast('🔗 ' + added + ' חוברו אוטומטית' + (skipped ? ' · ' + skipped + ' ללא-התאמה-ודאית (לשיוך ידני)' : ''));
+    const skipped = chosen.length - matched.length;
+    toast('🔗 ' + added + ' חוברו אוטומטית' + (skipped ? ' · ' + skipped + ' ללא-התאמה-ודאית (לשיוך ידני)' : '') + twinsNote(twins));
   }
 
   // 🔗 מיזוג-כל-הממתינים: עובד על **כל** ה-rows (הערימה המלאה, לא רק 300 המוצגים).
@@ -175,14 +180,16 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
   async function autoMergeAllPending() {
     if (!mod) return;
     setBusy(true);
-    const items = autoMatchCharges(rows, supporters);
+    const matched = autoMatchCharges(rows, supporters);
+    const items = withoutTwins(matched, supporters);
+    const twins = matched.length - items.length;
     const added = items.length ? attachBulk(items) : 0;
     await markMany(items.map((it) => it.charge.id).filter((x): x is string => !!x));
     setSel(new Set());
     await refresh(mod);
     setBusy(false);
     const remaining = rows.length - items.length;
-    toast('🔗 ' + added + ' חוברו · ' + (remaining ? remaining.toLocaleString('he-IL') + ' נותרו לשיוך ידני' : 'הרשימה רוקנה'));
+    toast('🔗 ' + added + ' חוברו · ' + (remaining ? remaining.toLocaleString('he-IL') + ' נותרו לשיוך ידני' : 'הרשימה רוקנה') + twinsNote(twins));
   }
 
   // ✓ סימון **כל** הנותרים כטופל (בלי שיוך) — עובד על כל rows (לא רק 300 המוצגים),

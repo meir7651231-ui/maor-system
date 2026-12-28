@@ -227,24 +227,28 @@ export default function App() {
       if (ids.length) void import('./store/cloudSync').then((m) => m.markIncomingPayments(ids)).then((failed) => failed.forEach((id) => done.delete(id)), () => ids.forEach((id) => done.delete(id)));
     };
     const rows = incomingRows.filter((r) => !done.has(r.id));
-    // מסונכרנים + החיוב בכרטיס ⇒ הוא גם בענן ⇒ בטוח להוריד מרשימת-הממתינים
-    markHandled(chargesOnCards(useApp.getState().db.supporters, rows).map((r) => r.id));
-    if (chargesSeen.current === incomingRows) return; // אותם ממתינים כמו קודם — אין מה לחבר מחדש
-    chargesSeen.current = incomingRows;
-    // 🐛 נחיל-סולה C3: סולה (אישור-ידני במכוון) מסוננת מהחיבור-החי. בלי מספר-עסקה/אסמכתא ⇒ שיוך-ידני.
-    const live = rows.filter((r) => r.provider !== 'sola').filter((r) => !done.has(r.id) && !!chargeDedupKey(r));
-    // ⚠️ ערימת-באלק (משיכת-עבר, אלפי ממתינים) לא מעובדת כאן — תקרית 19.8 (הקפאת-דפדפן). מעל
-    // NED_LIVE_MAX נכנסים רק החיובים החדשים, במנות קטנות; השאר במסך 🔄 הידני. ratchet: nedarim-backfill-guard.
-    // חיוב שכנראה כבר נרשם ביד לא מחובר לבד — מחכה לאישור בכרטיס (אחרת התרומה נספרת פעמיים).
-    const { attach: nedRows, rest } = pickLiveCharges(live, useApp.getState().db.supporters, isoToday(), NED_LIVE_MAX);
-    // attachOnly ⇒ רק לכרטיס-קיים תואם; מה שלא-תואם נשאר ממתין ומוצג בכרטיס/ברשימה.
-    const handled = nedRows.length ? applyNedarimAuto(nedRows) : [];
-    // ביטול (סכום 0) לא נרשם בכרטיס ⇒ מסומן מיד; חיוב/זיכוי יסומנו בסיבוב הבא, אחרי שעלו לענן
-    markHandled(nedRows.filter((r) => !r.amount && handled.includes(r.id)).map((r) => r.id));
-    // 🔍 שיוך-אוטומטי לחיובים-מתוכננים (בקשת-בעלים 25.8): מה שלא-חובר לכרטיס
-    // נבדק גם מול הפלנים הפתוחים (D-/R-/S-). התאמה חד-משמעית ⇒ chargeXxx רץ,
-    // המסמך הרשמי נופק, וה-incoming מסומן handled בענן.
-    if (rest.length) markHandled(autoMatchPlanned(rest).matched);
+    try {
+      // מסונכרנים + החיוב בכרטיס ⇒ הוא גם בענן ⇒ בטוח להוריד מרשימת-הממתינים
+      markHandled(chargesOnCards(useApp.getState().db.supporters, rows).map((r) => r.id));
+      if (chargesSeen.current === incomingRows) return; // אותם ממתינים כמו קודם — אין מה לחבר מחדש
+      chargesSeen.current = incomingRows;
+      // 🐛 נחיל-סולה C3: סולה (אישור-ידני במכוון) מסוננת מהחיבור-החי. בלי מספר-עסקה/אסמכתא ⇒ שיוך-ידני.
+      const live = rows.filter((r) => r.provider !== 'sola').filter((r) => !done.has(r.id) && !!chargeDedupKey(r));
+      // ⚠️ ערימת-באלק (משיכת-עבר, אלפי ממתינים) לא מעובדת כאן — תקרית 19.8 (הקפאת-דפדפן). מעל
+      // NED_LIVE_MAX נכנסים רק החיובים החדשים, במנות קטנות; השאר במסך 🔄 הידני. ratchet: nedarim-backfill-guard.
+      // חיוב שכנראה כבר נרשם ביד לא מחובר לבד — מחכה לאישור בכרטיס (אחרת התרומה נספרת פעמיים).
+      const { attach: nedRows, rest } = pickLiveCharges(live, useApp.getState().db.supporters, isoToday(), NED_LIVE_MAX);
+      // attachOnly ⇒ רק לכרטיס-קיים תואם; מה שלא-תואם נשאר ממתין ומוצג בכרטיס/ברשימה.
+      const handled = nedRows.length ? applyNedarimAuto(nedRows) : [];
+      // ביטול (סכום 0) לא נרשם בכרטיס ⇒ מסומן מיד; חיוב/זיכוי יסומנו בסיבוב הבא, אחרי שעלו לענן
+      markHandled(nedRows.filter((r) => !r.amount && handled.includes(r.id)).map((r) => r.id));
+      // 🔍 שיוך-אוטומטי לחיובים-מתוכננים (בקשת-בעלים 25.8): מה שלא-חובר לכרטיס
+      // נבדק גם מול הפלנים הפתוחים (D-/R-/S-). התאמה חד-משמעית ⇒ chargeXxx רץ,
+      // המסמך הרשמי נופק, וה-incoming מסומן handled בענן.
+      if (rest.length) markHandled(autoMatchPlanned(rest).matched);
+    } catch (e) {
+      console.error('חיבור חיובי-אשראי', e); // רשומה פגומה לא מפילה את התוכנה — החיובים נשארים ממתינים
+    }
   }, [nedAutoOn, cloudSynced, incomingRows, applyNedarimAuto, autoMatchPlanned]);
 
   // 📞 תזכורות-שלא-נכנס (בקשת-בעלים 25.8): פעם-ביום בסטארט-אפ, זורע אירוע-שיחה

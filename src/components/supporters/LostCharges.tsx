@@ -74,7 +74,7 @@ export function LostChargesPanel() {
               <div style={{ maxHeight: 220, overflowY: 'auto', margin: '6px 0' }}>
                 {shown.map((x) => (
                   <label key={x.charge.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '3px 0', borderBottom: '1px solid var(--line)', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={picked.has(x)} onChange={() => toggle(x)} />
+                    <input type="checkbox" checked={picked.has(x)} onChange={() => toggle(x)} style={{ width: 18, height: 18, flex: 'none' }} />
                     <span>{fmtDate(chargeDate(x.charge)) + ' · ' + (x.charge.currency === '$' ? '$' : '₪') + x.charge.amount.toLocaleString('he-IL') + ' · ' + x.name + (x.maybe ? ' · ייתכן שכבר נרשם כתשלום חוג או חנות' : '')}</span>
                   </label>
                 ))}

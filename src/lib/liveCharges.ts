@@ -39,6 +39,20 @@ export function recordedTwin(sp: Supporter, charge: SyncCharge, used?: Set<objec
   return (sp.donations ?? []).find((x) => free(x) && x.amount === charge.amount && isUsd(x.cur) === usd && near(x.date, d)) ?? null;
 }
 
+/** שיוך-אצווה בלחיצה: מה שכנראה כבר רשום בכרטיס לא מחובר יחד עם השאר — רק אחד-אחד, במכוון. */
+export function withoutTwins<T extends { supId: string; charge: SyncCharge }>(items: T[], supporters: Supporter[]): T[] {
+  const byId = new Map(supporters.map((s) => [s.id, s]));
+  const used = new Set<object>();
+  return items.filter(({ supId, charge }) => {
+    const sp = byId.get(supId);
+    // אותה עסקה בדיוק כבר בכרטיס ⇒ הדדופ מדלג עליה והיא רק מסומנת טופל
+    if (!sp || (sp.hist ?? []).some((h) => !!chargeDedupKey(charge) && histDedupKey(h) === chargeDedupKey(charge))) return true;
+    const twin = recordedTwin(sp, charge, used);
+    if (twin) used.add(twin);
+    return !twin;
+  });
+}
+
 /** מה נכנס לסבב-חיבור אחד. מעל `max` ממתינים — קודם **הכול הושהה**, וכך ערימה ישנה שלא שויכה
  *  חסמה גם את התרומות של היום; עכשיו נכנסים החדשים (45 יום, החדש קודם), במנות קטנות.
  *  חיוב שהמשרד כנראה כבר רשם ביד לא מחובר לבד — הוא מחכה בכרטיס לאישור (לא נספר פעמיים). */

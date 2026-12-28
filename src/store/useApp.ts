@@ -1095,7 +1095,8 @@ export const useApp = create<AppState>()((set, get) => {
       let authGrace: ReturnType<typeof setTimeout> | null = null;
       mod.watchAuth((user) => {
         // אירוע-user תקין (כולל התאוששות מ-null) — מבטלים חלון-חסד תלוי.
-        if (user && authGrace) { clearTimeout(authGrace); authGrace = null; }
+        // והסטטוס חוזר למה שהיה — אחרת נשאר "מתחבר" וחיובי-אשראי לא מתחברים לכרטיסים (28.12.2026)
+        if (user && authGrace) { clearTimeout(authGrace); authGrace = null; setCloud({ status: mod.cloudStatusNow() }); }
         // אירוע null במהלך חלון-חסד קיים ⇒ מדלגים; הטיפול יבוצע בפקיעת-החלון.
         if (!user && authGrace) return;
         // אירוע null ראשון כשיש משתמש נוכחי ⇒ נכנס לחסד, לא נוגעים בסטטוס עדיין.

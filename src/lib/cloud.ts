@@ -824,16 +824,23 @@ export async function markIncomingPayments(ids: string[]): Promise<string[]> {
  * ⇒ מחזיר no-op-unsub (בלי Firestore/הרשאות). ה-caller מסמן handled אחרי חיבור.
  */
 export function watchIncomingPayments(cb: (rows: IncomingPayment[]) => void): () => void {
-  try {
-    const q = query(collection(requireDb(), scopedCol('incomingPayments')), where('status', '==', 'pending'));
-    return onSnapshot(
-      q,
-      (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<IncomingPayment, 'id'>) }))),
-      () => {}, // שגיאת-האזנה (אין Rules/הרשאה) ⇒ שקט
-    );
-  } catch {
-    return () => {};
-  }
+  let unsub: () => void = () => {};
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const listen = () => {
+    if (stopped) return;
+    try {
+      const q = query(collection(requireDb(), scopedCol('incomingPayments')), where('status', '==', 'pending'));
+      unsub = onSnapshot(
+        q,
+        (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<IncomingPayment, 'id'>) }))),
+        // אין הרשאה ⇒ שקט. ניתוק ⇒ מאזינים שוב, אחרת חיובים חדשים לא מגיעים עד רענון
+        (e) => { if (e.code !== 'permission-denied') retry = setTimeout(listen, 10_000); },
+      );
+    } catch { /* בלי Firestore — אין למה להאזין */ }
+  };
+  listen();
+  return () => { stopped = true; clearTimeout(retry); unsub(); };
 }
 
 /** הכנסת SMS לתור-השליחה (הרחבת sms — נשלח ע"י ה-Function כל דקה). */
