@@ -64,7 +64,21 @@ def test_en_link_ask_with_fault_is_payment_failed(text):
     assert "payment_failed" in _same(text, "the link won't open", Intent.HOW_TO_PAY).tags
 
 
+@pytest.mark.parametrize("text,canon", [
+    ("I want to see the invoice before I pay tomorrow", "send me the invoice before I pay tomorrow"),
+    ("I want to check the invoice before I pay", "send me the invoice before I pay"),
+    ("let me see the invoice before paying", "send me the invoice before I pay"),
+    ("I need to see the invoice before I pay it", "send me the invoice before I pay"),
+    ("hi, can I review the bill first before payment?", "send me the invoice before I pay"),
+])
+def test_en_see_invoice_before_pay_is_copy_request(text, canon):   # מבקר 885
+    _same(text, canon, Intent.COPY_REQUEST)
+
+
 @pytest.mark.parametrize("text,intent", [
+    ("I want to see the invoice before I pay, this is not my debt", Intent.DISPUTE),
+    ("I want to see the invoice before I pay, I already paid half", Intent.PAID_CLAIM),
+    ("I want to see the refund before I pay", Intent.UNKNOWN),
     ("I won't be able to pay until Friday", Intent.PROMISE),
     ("I won't be able to pay but I'll pay tomorrow", Intent.PROMISE),
     ("I won't be able to pay, I already paid", Intent.PAID_CLAIM),

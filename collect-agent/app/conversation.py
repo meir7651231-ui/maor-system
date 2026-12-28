@@ -13785,6 +13785,15 @@ _LINK_ASK_FAULT_EN_1078_RX = re.compile(
     r"|(?:is\s+not|isn['’]?t)\s+(?:working|opening|loading)|is\s+broken)\W*$")
 
 
+# מבקר 885: «I want to see / check the invoice before I pay (tomorrow)» / «let me see the invoice before paying» ⇒ כמו
+# «send me the invoice before I pay (tomorrow)» (בקשת העתק). היה UNKNOWN.
+_SEE_BEFORE_PAY_EN_885_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:(?:i|we)(?:\s+(?:want|need|wish|would\s+like)|['’]d\s+like)\s+to|let\s+(?:me|us)"
+    r"|(?:can|could|may)\s+(?:i|we))\s+(?:first\s+)?(?:see|check|view|review|look\s+at)\s+(?:the|my|this|that)\s+(?:invoice|bill)"
+    r"(?:\s+first)?\s+before\s+(?:(?:i|we)\s+pay|paying|payment)(?:\s+(?:it|this))?"
+    r"(?P<when>\s+(?:today|tonight|tomorrow|this\s+week|next\s+week))?" + _TAIL_1075)
+
+
 def _leftovers_1078(text: str, ctx: Context, llm: LLMClassifier | None,
                     drafter: LLMDrafter | None, d: Decision) -> Decision:
     if d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or CRISIS_TAG in d.tags:
@@ -13798,6 +13807,8 @@ def _leftovers_1078(text: str, ctx: Context, llm: LLMClassifier | None,
     canon = want = None
     if clean_unknown and (m := _WONT_ABLE_EN_1078_RX.match(body) or _NOT_ABLE_EN_1078_RX.match(body)):
         canon, want = "I can't pay" + m.group("rest"), Intent.CANT_PAY
+    elif clean_unknown and (m := _SEE_BEFORE_PAY_EN_885_RX.match(body)):
+        canon, want = "send me the invoice before I pay" + (m.group("when") or ""), Intent.COPY_REQUEST
     elif clean_unknown and (m := _TRY_FAIL_DUR_HE_1078_RX.match(body)) and bool(m.group("d1")) != bool(m.group("d2")):
         canon, want = "לא יכול לשלם " + (m.group("d1") or m.group("d2")), Intent.CANT_PAY
     elif d.intent is Intent.ABUSIVE and tags == {"abusive"} and (m := _HELL_LINK_HE_1078_RX.match(body)):

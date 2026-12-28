@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="wwwwwwwwwwwwwwwwwwwwwww: «see the invoice before I pay» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_see_invoice_before_pay(text):
     d = _d(text)
