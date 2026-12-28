@@ -19,7 +19,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="mmmmmmmmmmmmmmmmmmmmmmm: «לא אשלם עכשיו, אשלם אחרי הלידה» ⇒ DISPUTE")
+# נסגר במנהל 1068 (ראו test_mgr1068_life_event_deferral.py)
 @pytest.mark.parametrize("text", CASES)
 def test_life_event_deferral_not_dispute(text):
     d = _d(text)
