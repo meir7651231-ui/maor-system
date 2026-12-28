@@ -55,7 +55,6 @@ def test_try_fail_with_period_is_hardship(text, same_as):
     ("לא מצליח לשלם היום, הקישור לא עובד", Intent.HOW_TO_PAY),
     ("לא אצליח לשלם היום", Intent.CANT_PAY),
     ("איפה הקישור שהבטחתם", Intent.UNKNOWN),
-    ("לא מצליח לשלם כבר חודשיים", Intent.UNKNOWN),
     ("לא מצליח לשלם", Intent.UNKNOWN), ("לא מצליחה לשלם היום", Intent.UNKNOWN), ("לא הצלחתי לשלם", Intent.UNKNOWN),
     ("where is the refund", Intent.UNKNOWN),
     ("where is the link you promised", Intent.UNKNOWN),
@@ -65,6 +64,5 @@ def test_unchanged(text, intent):
     assert _d(text).intent is intent
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1075 (א): «לא מצליח לשלם כבר חודשיים» ⇒ UNKNOWN (קושי מתמשך, לא תקלה)")
 def test_try_fail_for_months():
     assert _d("לא מצליח לשלם כבר חודשיים").intent is Intent.CANT_PAY

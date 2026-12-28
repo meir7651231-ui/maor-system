@@ -35,6 +35,5 @@ def test_unchanged(text, intent):
     assert _d(text).intent is intent
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1071 (א): «מה לעזאזל עם הקישור?» ⇒ ABUSIVE («לעזאזל עם» נקרא כקללה)")
 def test_what_about_the_link():
     assert _d("מה לעזאזל עם הקישור?").intent is not Intent.ABUSIVE
