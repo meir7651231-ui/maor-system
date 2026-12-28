@@ -17,7 +17,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="vvvvvvvvvvvvvvvvvvvvvvv: «can I see the invoice» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_en_see_invoice(text):
     d = _d(text)

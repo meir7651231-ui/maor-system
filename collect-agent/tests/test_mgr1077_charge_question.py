@@ -50,6 +50,8 @@ def test_he_what_charge_is_copy_request(text):
 @pytest.mark.parametrize("text", [
     "where can I see the invoice", "where can I find the invoice?", "where is the invoice?", "where's my bill",
     "can I see the invoice?", "could we get the invoice please",
+    "show me the invoice", "please show me the bill", "I want to see the invoice",
+    "we'd like to view the invoice please",
 ])
 def test_en_where_is_invoice_is_copy_request(text):
     _same(text, "send me the invoice", Intent.COPY_REQUEST)
@@ -87,6 +89,7 @@ def test_en_where_link_plus_broken_is_payment_failed(text):
     ("where is the invoice I paid", Intent.PAID_CLAIM), ("איפה החשבונית ששילמתי", Intent.PAID_CLAIM),
     ("I don't recognize this number, please send details", Intent.UNKNOWN),
     ("where is the link? I lost my job", Intent.CANT_PAY),
+    ("show me the invoice I paid", Intent.PAID_CLAIM), ("I want to see you", Intent.UNKNOWN),
     ("I don't know this bill, please send a breakdown", Intent.COPY_REQUEST),
 ])
 def test_not_widened(text, intent):

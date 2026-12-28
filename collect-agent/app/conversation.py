@@ -13724,6 +13724,10 @@ _RULES_1077 = tuple((re.compile(rx), canon, want) for rx, canon, want in (
     (r"(?i)" + _LEAD_EN_1075 + r"(?:where\s+(?:can|do|could)\s+(?:i|we)\s+(?:see|find|view|get)|where(?:\s*['’]s|\s+is)"
      r"|(?:can|could|may)\s+(?:i|we)\s+(?:see|view|get))\s+(?:the|my|this|that)\s+(?:invoice|bill)" + _TAIL_1075,
      "send me the invoice", Intent.COPY_REQUEST),
+    # מבקר 884: «show me the invoice» / «I want to see the invoice» ⇒ בקשת העתק
+    (r"(?i)" + _LEAD_EN_1075 + r"(?:(?:please\s+|pls\s+)?show\s+(?:me|us)"
+     r"|(?:i|we)(?:\s+(?:want|need|wish|would\s+like)|['’]d\s+like)\s+to\s+(?:see|view))"
+     r"\s+(?:the|my|this|that)\s+(?:invoice|bill)" + _TAIL_1075, "send me the invoice", Intent.COPY_REQUEST),
     (_LEAD_HE_1075 + r"(?:(?:איפה|היכ[ןנ])(?:\s+(?:אפשר|נית[ןנ])\s+לראות\s+את|\s+רואי[םמ]\s+את)?|(?:אפשר|נית[ןנ])\s+לראות\s+את)"
      r"\s+החשבונית" + _TAIL_1075, "תשלחו לי את החשבונית", Intent.COPY_REQUEST),
     # 1075 (ג): «מה הקישור» / «יש קישור» בלי «?» ⇒ כמו עם «?»
