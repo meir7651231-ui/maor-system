@@ -11544,7 +11544,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _bare_link_ask_1075(text, ctx, llm, drafter, d)   # מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א)
         d = _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
         d = _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
-        return _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
+        d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
+        return _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13820,6 +13821,59 @@ def _leftovers_1078(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not want or d2.secondary or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1079 (שאריות 1078 ה · א · ד): שלושה ניסוחים באנגלית. כמו 1075–1078 — ניסוח קנוני שכבר נקרא נכון, רק כשכל
+# ההודעה היא הביטוי, והתוצאה מתקבלת רק אם יצאה הכוונה הצפויה.
+#   (1) «it's / this is / that's not mine» — לבד, או אחרי «I can't / won't be able to / am not able to pay (this)» ⇒ כמו
+#       «this is not my debt» (מחלוקת + השהיה; בעברית «זה לא שלי» כבר נקרא כך). היה: «❓» לבד, ו**קושי + טיוטת פריסה**
+#       אחרי «I can't pay this» — הצעת פריסה על חוב שהלקוח מכחיש. «not mine to pay / decide» לא נכלל.
+#   (2) «the link? it is broken / it won't open» (בלי «where is») ⇒ כמו «the link won't open» (תקלה בתשלום). היה מחלוקת
+#       דחופה («it is broken») או קישור בלי סימון התקלה.
+#   (3) «(I) can't / won't be able to / am unable to make the payment (this month)» · «I can not pay (this month)» ⇒ כמו
+#       «I can't pay (this month)» (קושי). היה «❓». «… until Friday» לא נכלל (כבר נקרא כהבטחה).
+_TIME_EN_1079 = (r"(?P<when>\s+(?:right\s+now|now|today|tonight|this\s+(?:week|month|year)|at\s+the\s+moment|yet|anytime\s+soon"
+                 r"|for\s+now|anymore|any\s+more))?")
+_CANT_EN_1079 = (r"(?:(?:(?:i|we)\s+)?(?:can['’]?t|cannot|can\s+not|(?:won['’]?t|will\s+not)\s+be\s+able\s+to|unable\s+to)"
+                 r"|(?:i|we)(?:\s*['’]?m|\s+am|\s*['’]?re|\s+are)\s+(?:not\s+able|unable)\s+to)")
+_NOT_MINE_EN_1079_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?P<cant>" + _CANT_EN_1079 + r"\s+pay(?:\s+(?:it|this|that))?\W+(?:(?:because|cause|cuz|as|since)\s+)?)?"
+    r"(?:it|this|that)(?:\s*['’]?s\s+not|\s+is\s+not|\s+isn['’]?t|\s+ain['’]?t)\s+mine\W*$")
+_LINK_FAULT_EN_1079_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:where(?:\s*['’]s|\s+is)\s+)?(?:the|my|that|your|this)\s+(?:payment\s+)?link\s*[?!.,:;-]+\s*"
+    r"(?:it|the\s+link)\s*(?:\s(?:does\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:work|open|load)"
+    r"|(?:\s+is\s+not|\s+isn['’]?t|['’]s\s+not)\s+(?:working|opening|loading)|(?:\s+is|['’]s)\s+broken)\W*$")
+_CANT_MAKE_PAYMENT_EN_1079_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:" + _CANT_EN_1079 + r"\s+make\s+(?:(?:the|a|this|that|my|any)\s+)?payments?"
+    r"|(?:i|we)\s+can\s+not\s+pay(?:\s+(?:it|this|that))?)" + _TIME_EN_1079 + r"(?:\W+sorry)?\W*$")
+
+
+def _leftovers_1079(text: str, ctx: Context, llm: LLMClassifier | None,
+                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or CRISIS_TAG in d.tags:
+        return d
+    body = " ".join((text or "").split())
+    tags = set(d.tags)
+    plain = not tags - {EN_FREE_TEXT_TAG}
+    clean_unknown = d.intent is Intent.UNKNOWN and plain and d.stop is Stop.NONE and not d.pause_until \
+        and d.escalate is not Escalation.URGENT
+    canon = want = None
+    allow_secondary = False
+    if (m := _NOT_MINE_EN_1079_RX.match(body)) and plain and d.escalate is not Escalation.URGENT and (
+            clean_unknown if not m.group("cant") else d.intent in (Intent.CANT_PAY, Intent.UNKNOWN)):
+        canon, want = ("I can't pay this, " if m.group("cant") else "") + "this is not my debt", Intent.DISPUTE
+        allow_secondary = bool(m.group("cant"))
+    elif "payment_failed" not in tags and not tags - {EN_FREE_TEXT_TAG, "unread_sentence"} \
+            and d.intent in (Intent.UNKNOWN, Intent.HOW_TO_PAY, Intent.DISPUTE) and _LINK_FAULT_EN_1079_RX.match(body):
+        canon, want = "the link won't open", Intent.HOW_TO_PAY
+    elif clean_unknown and (m := _CANT_MAKE_PAYMENT_EN_1079_RX.match(body)):
+        canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
+    if not canon:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not want or (d2.secondary and not allow_secondary) or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
