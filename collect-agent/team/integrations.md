@@ -520,7 +520,7 @@ GREENINVOICE_API_ID=… GREENINVOICE_API_SECRET=… python3 -I scripts/gi_contra
   ההתנהגות לא השתנתה: `failed` מוצג בלבד. האם לחסום בו SMS = שאלת מוצר פתוחה (מפרט §5).
 - **הוכחה:** `tests/test_r5_sender_status.py` (15). 5/5 מוטציות.
 
-## 37ה. `failed` חוסם SMS כמו `pending` (הכרעת Grok + הבעלים 28.12) — `5e918ec6`
+## 37ה. `failed` חוסם SMS כמו `pending` (הכרעת Grok + הבעלים 28.12) — `85a99a62`
 - **מקור יחיד לחסימה:** `CollectService.sms_sender_ok()` ⇔ `sender_status() == "verified"`. מחליף את `sender_verified()` בשער (`gate`),
   בבנייה (`sms_on`), ב-`_sync_sender_holds`, ב-`sms_waiting` וב-`mark_sender_verified`. ⇒ failed: אין ניסיונות SMS, מייל במקום / המתנה + כרטיס.
 - **הדגל:** `business_settings.sms_sender_rejected = {name, at}` (O(1) בשער, במקום סריקת audit). נכתב ב-`note_sms_failure` כש-`sms_sender_error`.
