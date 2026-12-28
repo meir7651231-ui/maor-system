@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 894 · 28.12.2026 (לולאה)
+- ship893 אומת אחרי REBASE_CONFLICT (893b ⇒ a9664365, ancestor). נסגר 892 (f2bbab56, מנהל 1086). פתוח 893 (4) — לא תוקן.
+- תקיפת f2bbab56: «אם תתקשרו אליי אשלם מחר / ביום חמישי» / «I will pay on Thursday if you call me» ⇒ conditional עם המועד בסיכום ✓; «אשלם מחר, אם יש שאלות תתקשרו אליי» ⇒ בלי conditional ✓. aa6c6e42: «אשלם אם תשלחו לי את הקישור» ⇒ HOW_TO_PAY ✓.
+- **gggggggggggggggggggggggg 🟠** — «אם תתקשרו אליי מחר אשלם» / «if you call me tomorrow I will pay» ⇒ «התחייב/ה» בלי תנאי (מול «אם תתקשרו אליי אשלם מחר» ⇒ conditional).
+
 # סבב 893 · 28.12.2026 (לולאה)
 - ship892 אומת (55dcdd69, ancestor, בלי קונפליקט). פתוח 892 (4) — לא תוקן.
 - תקיפה: «אשלם מחר, אם יש שאלות תתקשרו אליי» / «I will pay tomorrow, call me if needed» ⇒ PROMISE 9.11 בלי conditional ✓ (לא תנאי); «אם אקבל משכורת אשלם מחר» ⇒ hedged_promise ✓; «I paid twice» ⇒ overpaid_claim ✓.
@@ -7721,6 +7726,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 891 · 28.12.2026 (לולאה):** dddddddddddddddddddddddd 🟠 — «אם תתקשרו אליי אשלם» ⇒ התנאי נבלע; 889/890 עמדו.
 - **סבב 892 · 28.12.2026 (לולאה):** eeeeeeeeeeeeeeeeeeeeeeee 🟠 — «אם תתקשרו אליי אשלם מחר» ⇒ התנאי נעלם; 891 עמד.
 - **סבב 893 · 28.12.2026 (לולאה):** ffffffffffffffffffffffff 🔴 — «אתם חייבים לי כסף» ⇒ טיוטת פריסה; 892 פתוח.
+- **סבב 894 · 28.12.2026 (לולאה):** gggggggggggggggggggggggg 🟠 — «אם תתקשרו אליי מחר אשלם» ⇒ התנאי נעלם; 892 עמד, 893 פתוח.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
