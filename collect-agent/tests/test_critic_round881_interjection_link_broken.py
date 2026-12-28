@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="sssssssssssssssssssssss: «damn, the link is not working» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_interjection_link_broken(text):
     d = _d(text)
