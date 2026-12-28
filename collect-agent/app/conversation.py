@@ -11579,7 +11579,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _invoice_then_pay_1081(text, ctx, llm, drafter, d)   # מנהל 1081 (מבקר 887)
         d = _exactly_charge_question_1082(text, ctx, llm, drafter, d)   # מנהל 1082 (מבקר 888)
         d = _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
-        return _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
+        d = _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
+        return _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14100,6 +14101,64 @@ def _first_x_then_pay_1083(text: str, ctx: Context, llm: LLMClassifier | None,
     summary = d2.owner_summary or ""
     if cond:
         summary = summary.replace(f"«{cond}»", f"«{_clip(demand, 80)}»")
+    summary = summary.replace(_clip(canon), _clip(text))
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=summary, secondary=d.secondary, tags=tags)
+
+
+# מנהל 1085 (מבקר 891): אותו תנאי-לעסק כמו ב-1083, בתבנית «אם / בתנאי ש / אחרי ש / כש / ברגע ש» — «אם תתקשרו אליי
+# אשלם» / «אשלם אחרי שתסבירו לי את החיוב» / «I will pay only if you call me» / «once you call me I will pay» — נרשם
+# כהבטחה בלי תאריך («שאלתי עד מתי»), והדרישה מהעסק נבלעה. עכשיו: הבטחה מותנית, לבעל העסק, עם התנאי בכרטיס. דרישת
+# הנחה / הסרת קנס ⇒ תנאי הנחה. צר: רק הבטחה נקייה בלי מועד (promise_date), בלי סכום, תגית או «?»; הדרישה בגוף שני
+# רבים («ת…ו») / «you <פועל>»; וכל ההודעה היא הביטוי. «אם תרצו אשלם» / «if you want I will pay» — לא תנאי.
+_IF_CONN_HE_1085 = r"(?:רק\s+)?(?:(?:א[םמ]|כאשר)\s+|(?:(?:בתנאי|אחרי|לאחר|ברגע)\s+ש|כש))"
+_IF_DEMAND_HE_1085 = r"(?P<v>(?!תרצו|תתעקשו)ת[\u05d0-\u05ea]{2,7}ו(?![\u05d0-\u05ea])[^.,;!?\n]{0,60}?)"
+_IF_CONN_EN_1085 = r"(?:but\s+)?(?:only\s+)?(?:if|once|when|after|as\s+soon\s+as|provided(?:\s+that)?)\s+you\s+"
+_IF_DEMAND_EN_1085 = (r"(?P<v>(?!(?:don|do|did|want|like|wish|need|prefer|can|could|will|would|are|were|have|had|insist|must"
+                      r"|think|say|said|know|guys|people|all|ever|still|really)\b)[a-z]{3,}\b[^.,;!?\n]{0,60}?)")
+_IF_X_THEN_PAY_1085 = (
+    (re.compile(_LEAD_HE_1075 + r"(?P<x>" + _IF_CONN_HE_1085 + _IF_DEMAND_HE_1085 + r")\W+(?:אז\s+)?" + _PAY_HE_1081
+                + _TAIL_1075), True),
+    (re.compile(_LEAD_HE_1075 + _PAY_HE_1081 + r"\W+(?P<x>" + _IF_CONN_HE_1085 + _IF_DEMAND_HE_1085 + r")" + _TAIL_1075), True),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?P<x>" + _IF_CONN_EN_1085 + _IF_DEMAND_EN_1085 + r")\W+(?:then\s+)?"
+                + _PAY_EN_1081 + _TAIL_1075), False),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _PAY_EN_1081 + r"\W+(?P<x>" + _IF_CONN_EN_1085 + _IF_DEMAND_EN_1085 + r")"
+                + _TAIL_1075), False),
+)
+_IF_NEG_1085_RX = re.compile(r"(?i)(?<![\w\u0590-\u05ff])(?:לא|אל|בלי|not|never|no|without)(?![\w\u0590-\u05ff])|n['’]t\b")
+_DISCOUNT_DEMAND_1085_RX = re.compile(
+    r"(?i)^(?:(?:תתנו|תעשו|תביאו)\s+(?:לי|לנו)\s+(?:איזו\s+|איזה\s+)?הנחה|(?:give|offer)\s+(?:me|us)\s+(?:an?\s+|some\s+)?discount)\s*$")
+
+
+def _if_x_then_pay_1085(text: str, ctx: Context, llm: LLMClassifier | None,
+                        drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT \
+            or set(d.tags) - {EN_FREE_TEXT_TAG} or set(d.secondary) - {Intent.CALLBACK, Intent.COPY_REQUEST} \
+            or d.escalate is Escalation.URGENT or d.promise_date or d.requested_date or d.promised_agorot or d.plan:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, he) for rx, he in _IF_X_THEN_PAY_1085 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    m, he = hit
+    demand, shown = m.group("v").strip(), m.group("x").strip()
+    if _IF_NEG_1085_RX.search(demand):
+        return d
+    if _FEE_DEMAND_1083_RX.match(demand) or _DISCOUNT_DEMAND_1085_RX.match(demand):
+        canon, tag, cond = ("קודם תורידו את הקנס ואז אשלם" if he else "first waive the late fee, then I will pay"), \
+            "conditional_discount", None
+    else:
+        cond = "בתנאי שתחזירו לי את העודף"
+        canon, tag = "אשלם " + cond, "conditional_promise"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or tag not in d2.tags or d2.secondary or CRISIS_TAG in d2.tags \
+            or d2.stop is Stop.PERMANENT:
+        return d
+    summary = d2.owner_summary or ""
+    if cond:
+        summary = summary.replace(f"«{cond}»", f"«{_clip(shown, 80)}»")
     summary = summary.replace(_clip(canon), _clip(text))
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     return replace(d2, owner_summary=summary, secondary=d.secondary, tags=tags)
