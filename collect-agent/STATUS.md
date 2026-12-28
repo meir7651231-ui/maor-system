@@ -1,4 +1,38 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1079, 28.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1080, 28.12)
+
+## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1080) — 🟠 שארית 1079 (א) + 🟢 (ג) + (ד) + (ה) + (ז) נסגרו: «it's not mine to pay» ⇒ מחלוקת, לא טיוטת פריסה · «can not pay» ⇒ קושי · «the link it is broken» ⇒ תקלה בתשלום · «לא יכול לבצע את התשלום» ⇒ קושי · «let me see the invoice first» ⇒ בקשת העתק
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת ענפי ה-remote מול `collect-agent` (ראש `6e97c8fb` — מנהל 1079). **אין ענף צוות חדש למיזוג, אין סבב מבקר חדש.** `claude/vigilant-brown-lpaigo` ו-`claude/gabi-019-inbound` — `git merge-tree` נותן עץ זהה לראש הענף (כבר בפנים). `claude/stoic-mccarthy-23f03p` (6.11) — קוד ישן, קונפליקטים, לא מוזג (כמו בהפעלות קודמות).
+- **צעד 0 (CI):** `.github/workflows/collect-agent.yml` קיים ורץ רק על `collect-agent/**`. הריצה האחרונה שהסתיימה — ירוקה על `0fe1f495`; הריצה על `6e97c8fb` (ה-commit של 1079) הייתה עדיין `in_progress` בזמן הבדיקה — **לא אומתה**.
+- **מה תוקן (כלל מאוחר אחד, `_leftovers_1080`):** כל ניסוח מוחלף בניסוח קנוני שכבר נקרא נכון, ורק כשכל ההודעה היא הביטוי (מותר: ברכה / קריאת ביניים בפתח, פיסוק בסוף):
+  - **1079 (א) — החמור:** «it's / this is / that's not mine to pay» — לבד ⇒ כמו «this is not my debt»; אחרי «I can't / cannot / won't be able to / unable to pay (this)» ⇒ כמו «I can't pay this, this is not my debt»: **מחלוקת + השהיה, דחוף, לבעל העסק**. היה: «❓» לבד, ו**קושי + טיוטת פריסה** אחרי «I can't pay this» — הצעת פריסה על חוב שהלקוח מכחיש. ה-xfail של 1079 הוסר.
+  - **1079 (ג):** «can not pay (it / this) (now / today / this month …)» בלי «I / we» ⇒ כמו «I can't pay …»: קושי, השהיה, טיוטת פריסה לאישור. היה «❓».
+  - **1079 (ד):** «the / your (payment) link it is broken / it's broken / it won't open / it doesn't work / it's not loading» בלי פיסוק ⇒ כמו «the link won't open» (קישור תשלום + `payment_failed`). היה: מחלוקת דחופה («it is broken») או «❓».
+  - **1079 (ה):** «(אני / אנחנו) לא יכול/ה/ים · לא אוכל / נוכל · לא מסוגל/ת לבצע (את ה)תשלום» + «כרגע / עכשיו / היום / השבוע / החודש / השנה / בינתיים / בזמן הקרוב» · «אין באפשרותי / באפשרותנו / ביכולתי לשלם / לבצע את התשלום» ⇒ כמו «לא יכול לשלם …»: קושי. היה «❓ לא זיהיתי».
+  - **1079 (ז):** «let me / us see / check / review the invoice (first)» · «can / could I see the invoice first» · «I want / I'd like to see the invoice first» · «show me the invoice first» ⇒ כמו «send me the invoice (first)» (בקשת העתק). היה «❓» (בלי «first», פרט ל-«let me…», כבר נקרא נכון).
+  - התשובה, כלל השליחה והתגים זהים לקריאה הקנונית; הכרטיס מצטט את ההודעה המקורית. שום דבר לא נשלח אוטומטית.
+- **לא חל (נעול בבדיקות):** «it's not mine to decide» ⇒ «❓»; «it's not mine to pay, I already paid» ⇒ טענת תשלום; «…, I'm her sister» ⇒ לא האדם הנכון; «… but I'll pay Friday» ⇒ הבטחה; «can not pay you ever» / «can not pay, not mine» ⇒ «❓»; «can not pay until Friday» ⇒ הבטחה; «the product it is broken» / «the link it is broken and I never ordered this» ⇒ מחלוקת; «let me see the invoice, I never got it» ⇒ «❓»; «let me see the invoice first, I already paid» ⇒ טענת תשלום; «…, stop texting me» ⇒ הסרה; «לא מצליח לבצע את התשלום» ⇒ «❓» (תקלה או קושי? לא הוכרע); «לא יכול לבצע את התשלום, הקישור לא עובד» ⇒ תקלה בתשלום; «…, שילמתי כבר» ⇒ טענת תשלום; «…, זה לא החוב שלי» ⇒ מחלוקת; «…, תפסיקו לשלוח לי הודעות» ⇒ הסרה; לקוח שהוסר — הכלל לא רץ.
+- **נמצא ולא תוקן — שארית 1080:** (א) «לא יכול לבצע את התשלום עד יום שישי» ⇒ «❓» (באנגלית «can not pay until Friday» ⇒ הבטחה) — xfail אחד ב-`tests/test_mgr1080_leftovers.py`; (ב) «לא מצליח לבצע את התשלום» ⇒ «❓» (מוצר: תקלה בתשלום או קושי?); (ג) «let me see the invoice, I never got it» ⇒ «❓»; (ד) «can not pay, not mine» ⇒ «❓»; (ה) «אין באפשרותי לשלם לכם אף פעם» ⇒ «❓». (ב)–(ה) בלי בדיקת xfail (נעולים כ«לא חל»). נשארו מ-1079: (ב) «not mine» לבד, (ו) «אני רוצה חשבונית על התשלום».
+- **בדיקות:** חדש — `tests/test_mgr1080_leftovers.py` (56 + 1 xfail); ה-xfail של `test_mgr1079_leftovers.py` הוסר. הרצה מלאה מקומית (Python 3.13, `-n 4`, venv מ-`requirements-dev.lock`): **39,975 עברו, 0 נכשלו, 22 דולגו, 22 xfail**. `ruff check .` נקי. `evals.harness` + `evals.sequences`: יציאה 0. `./demo.sh --check` (`DEMO_NO_VENV=1`): יציאה 0.
+- **לא אומת:** הסטים העיוורים פר-סט; Python 3.11, sqlcipher, `smoke_server.sh`, `contract_checks_http.sh`, ווב (לא נגעתי); תוצאת ה-CI על ה-commit של 1079 ועל ה-commit של ההפעלה הזו.
+- **לא בוצע:** שארית 1080 (א)–(ה); 1079 (ב)+(ו); 1078 (ב)+(ג); 1077 (ב)–(ה); 1075 (ב); 1074 (ב)+(ג); 1073 (א)–(ג); 1070 (ב)–(ד); 1069 (ב)–(ה); 1068 (א)–(ד); 1067 (ב)–(ה); שאריות 1050–1066, 1026 (א), 1038–1049, 876–912, QA42, #48r; הכשל הבודד ב-#34.
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה, מסמך 019 — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1080)
+- **מנוע שיחה:** אין סבב מבקר פתוח. 🟢 שארית 1080 (א)–(ה), 1079 (ב)+(ו), 1078 (ב)+(ג), 1077 (ב)–(ה), 1075 (ב), 1074 (ב)+(ג), 1073 (א)–(ג), 1070 (ב)–(ד), 1069 (ב)–(ה), 1068, 1067 (ב)–(ה), שאריות 1050–1066.
+- **QA:** סט #54 14/14 (`b32ebf29`); סט #55 טרם נכתב — להוסיף לו גם «it's not mine to pay», «can not pay this month», «the link it is broken», «לא יכול לבצע את התשלום החודש», «let me see the invoice first».
+- **מוצר:** פתוחים — כל מה שב-1079, ועוד: «לא מצליח לבצע את התשלום» — תקלה בתשלום או קושי?
+- **חיבורים / עיצוב / משפט / ווב / Backend / אבטחה / שיווק / מכירות:** ללא שינוי מ-1075.
+- **CI:** קיים, רק `collect-agent/**`. ירוק על `0fe1f495`; על `6e97c8fb` — רץ בזמן הבדיקה, לא אומת.
+- **הדגמה:** `./demo.sh` — סקריפט אחד, מקצה לקצה עם נתוני דמו. `./demo.sh --check`: יציאה 0 בהפעלה הזו.
+
+### הצעד הבא לכל תפקיד (1080)
+- **מנהל (ההפעלה הבאה):** לוודא CI ירוק על ה-commits של 1079 ו-1080; `git fetch`; סבב מבקר חדש אם יש; אחרת שארית 1080 (א), 1077 (ה), 1073 (א).
+- **מנוע:** שארית 1070 (ג)+(ד); 1069 (ב)+(ג); 1068 (א)+(ב)+(ד).
+- **מבקר:** לתקוף את 1080 — «it's not mine to pay anymore», «this is not mine to pay, it's my husband's», «it's not mine to pay?», «can not pay more than 100», «can not pay by card», «the link it is broken like you», «the link it doesn't work, I paid by transfer», «לא יכול לבצע את התשלום בכרטיס», «לא יכול לבצע את התשלום דרך הקישור», «אין באפשרותי לשלם את כל הסכום», «let me see the invoice first, thief», «can I see the invoice first? I think I paid»; וגם הרשימה של 1079.
+- **QA:** סט #55.
+- **מוצר:** להכריע «לא מצליח לבצע את התשלום» ו-«not mine» לבד.
+- **שאר התפקידים:** ללא שינוי מ-1079.
 
 ## 🧭 הפעלת מנהל · 28.12.2026 (הפעלה 1079) — 🟠 שארית 1078 (ה) + 🟠 מבקר 886 + 🟢 (א) + (ד) נסגרו: «אני רוצה חשבונית» ⇒ בקשת העתק · «I can't pay this, it's not mine» ⇒ מחלוקת, לא טיוטת פריסה · «the link? it is broken» ⇒ תקלה בתשלום · «I can't make the payment» ⇒ קושי
 

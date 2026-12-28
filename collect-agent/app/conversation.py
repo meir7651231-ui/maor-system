@@ -11545,7 +11545,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
         d = _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
         d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
-        return _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
+        d = _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
+        return _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13881,6 +13882,72 @@ def _leftovers_1079(text: str, ctx: Context, llm: LLMClassifier | None,
         canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
     elif clean_unknown and (m := _WANT_INVOICE_HE_886_RX.match(body)) and not (m.group("b1") and m.group("b2")):
         canon = "תשלחו לי את החשבונית" + (" לפני שאני משלם" if m.group("b1") or m.group("b2") else "")
+        want = Intent.COPY_REQUEST
+    if not canon:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not want or (d2.secondary and not allow_secondary) or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז): חמישה ניסוחים. כמו 1075–1079 — ניסוח קנוני שכבר נקרא נכון, רק כשכל ההודעה
+# היא הביטוי, והתוצאה מתקבלת רק אם יצאה הכוונה הצפויה.
+#   (1) «it's / this is not mine to pay» — לבד, או אחרי «I can't pay this» ⇒ כמו «this is not my debt» (מחלוקת + השהיה).
+#       היה: «❓» לבד, ו**קושי + טיוטת פריסה** אחרי «I can't pay this». «not mine to decide» לא נכלל.
+#   (2) «can not pay (this month)» בלי «I / we» ⇒ כמו «I can't pay (this month)». היה «❓».
+#   (3) «the link it is broken / it won't open» בלי פיסוק ⇒ כמו «the link won't open». היה מחלוקת דחופה / «❓».
+#   (4) «(אני) לא יכול/ה / לא אוכל / לא מסוגל/ת לבצע (את ה)תשלום (החודש)» · «אין באפשרותי / ביכולתי לשלם / לבצע את התשלום»
+#       ⇒ כמו «לא יכול לשלם (החודש)» (קושי). היה «❓». «לא מצליח לבצע…» (תקלה?) ו«… עד יום שישי» לא נכללים.
+#   (5) «let me see / can I see / I want to see / show me the invoice first» ⇒ כמו «send me the invoice first» (בקשת העתק).
+#       היה «❓» (בלי «first» כבר נקרא נכון; «let me see the invoice» לבד — נכלל).
+_NOT_MINE_TO_PAY_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?P<cant>" + _CANT_EN_1079 + r"\s+pay(?:\s+(?:it|this|that))?\W+(?:(?:because|cause|cuz|as|since)\s+)?)?"
+    r"(?:it|this|that)(?:\s*['’]?s\s+not|\s+is\s+not|\s+isn['’]?t|\s+ain['’]?t)\s+mine\s+to\s+pay\W*$")
+_BARE_CAN_NOT_PAY_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"can\s+not\s+pay(?:\s+(?:it|this|that))?" + _TIME_EN_1079 + r"(?:\W+sorry)?\W*$")
+_LINK_FAULT_NOPUNCT_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:the|my|that|your|this)\s+(?:payment\s+)?link\s+it\s*"
+    r"(?:\s(?:does\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:work|open|load)"
+    r"|(?:\s+is\s+not|\s+isn['’]?t|['’]s\s+not)\s+(?:working|opening|loading)|(?:\s+is|['’]s)\s+broken)\W*$")
+_TIME_HE_1080 = r"(?P<when>\s+(?:כרגע|עכשיו|כעת|היו[םמ]|השבוע|החודש|השנה|בינתיי[םמ]|יותר|בזמ[ןנ]\s+הקרוב))?"
+_CANT_DO_PAYMENT_HE_1080_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?:(?:אני|אנחנו|אנו)\s+)?לא\s+(?:יכול|יכולה|יכולי[םמ]|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלי[םמ])\s+"
+    r"לבצע\s+(?:את\s+ה|ה)?תשלו[םמ]"
+    r"|אי[ןנ]\s+(?:באפשרותי|באפשרותנו|ביכולתי|ביכולתנו)\s+(?:לשל[םמ]|לבצע\s+(?:את\s+ה|ה)?תשלו[םמ]))"
+    + _TIME_HE_1080 + r"(?:\W+(?:מצטער|מצטערת|סליחה))?\W*$")
+_SEE_INVOICE_FIRST_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:(?:(?:i|we)(?:\s+(?:want|need|wish|would\s+like)|['’]d\s+like)\s+to|(?:can|could|may)\s+(?:i|we))"
+    r"\s+(?:first\s+)?(?:see|check|view|review|look\s+at)\s+(?:the|my|this|that)\s+(?:invoice|bill)\s+first"
+    r"|show\s+(?:me|us)\s+(?:the|my|this|that)\s+(?:invoice|bill)\s+first"
+    r"|let\s+(?:me|us)\s+(?:first\s+)?(?:see|check|view|review|look\s+at)\s+(?:the|my|this|that)\s+(?:invoice|bill)(?P<first>\s+first)?)"
+    + _TAIL_1075)
+
+
+def _leftovers_1080(text: str, ctx: Context, llm: LLMClassifier | None,
+                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or CRISIS_TAG in d.tags:
+        return d
+    body = " ".join((text or "").split())
+    tags = set(d.tags)
+    plain = not tags - {EN_FREE_TEXT_TAG}
+    clean_unknown = d.intent is Intent.UNKNOWN and plain and d.stop is Stop.NONE and not d.pause_until \
+        and d.escalate is not Escalation.URGENT
+    canon = want = None
+    allow_secondary = False
+    if (m := _NOT_MINE_TO_PAY_EN_1080_RX.match(body)) and plain and d.escalate is not Escalation.URGENT and (
+            clean_unknown if not m.group("cant") else d.intent in (Intent.CANT_PAY, Intent.UNKNOWN)):
+        canon, want = ("I can't pay this, " if m.group("cant") else "") + "this is not my debt", Intent.DISPUTE
+        allow_secondary = bool(m.group("cant"))
+    elif "payment_failed" not in tags and not tags - {EN_FREE_TEXT_TAG, "unread_sentence"} \
+            and d.intent in (Intent.UNKNOWN, Intent.HOW_TO_PAY, Intent.DISPUTE) and _LINK_FAULT_NOPUNCT_EN_1080_RX.match(body):
+        canon, want = "the link won't open", Intent.HOW_TO_PAY
+    elif clean_unknown and (m := _BARE_CAN_NOT_PAY_EN_1080_RX.match(body)):
+        canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
+    elif clean_unknown and (m := _CANT_DO_PAYMENT_HE_1080_RX.match(body)):
+        canon, want = "לא יכול לשלם" + (m.group("when") or ""), Intent.CANT_PAY
+    elif clean_unknown and (m := _SEE_INVOICE_FIRST_EN_1080_RX.match(body)):
+        canon = "send me the invoice first" if re.search(r"(?i)\bfirst\b", body) else "send me the invoice"
         want = Intent.COPY_REQUEST
     if not canon:
         return d

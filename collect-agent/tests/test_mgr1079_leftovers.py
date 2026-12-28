@@ -123,6 +123,5 @@ def test_he_want_invoice_unchanged_886(text, intent):
     assert _d(text).intent is intent
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1079 (א): «not mine to pay» אחרי «I can't pay this» עדיין נקרא כקושי")
-def test_leftover_not_mine_to_pay():
+def test_leftover_not_mine_to_pay():   # נסגר במנהל 1080 (היה xfail)
     assert _d("I can't pay this, it's not mine to pay").intent is Intent.DISPUTE
