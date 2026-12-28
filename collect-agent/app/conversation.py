@@ -11540,7 +11540,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unquantified_part_870(text, ctx, d)   # מנהל 1061 (מבקר 870)
         d = _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
         d = _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
-        return _question_interjection_1071(text, ctx, llm, drafter, d)   # מנהל 1071 (שארית 1070 א)
+        d = _question_interjection_1071(text, ctx, llm, drafter, d)   # מנהל 1071 (שארית 1070 א)
+        return _bare_link_ask_1075(text, ctx, llm, drafter, d)   # מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13605,6 +13606,53 @@ def _question_interjection_1071(text: str, ctx: Context, llm: LLMClassifier | No
     canon = _Q_INTERJECTION_1071_RX.sub(lambda m: m.group("q"), body)
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.HOW_TO_PAY or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א): הודעות קצרות ויומיומיות של לקוח שרוצה לשלם יצאו «❓ לא זיהיתי» בלי מענה:
+#   (1) «איפה הקישור» (בלי «?») / «איפה אפשר לשלם» / «where is the link» / «where do I pay» / «how the hell do I pay»
+#       ⇒ נקראות כמו «איך משלמים?» / «how do I pay» (HOW_TO_PAY — אותו מענה, אותו כלל שליחה).
+#   (2) «לא מצליח/ה/ים לשלם השבוע / החודש» ⇒ נקרא כמו «לא אצליח לשלם השבוע» (קושי) — פרק זמן, לא תקלה רגעית.
+#       «לא מצליח/ה לשלם» לבד או עם «היום / עכשיו» נשאר «❓ לא זיהיתי» בכוונה (נעול מ-730: לא ברור אם כסף או תקלה).
+# צר: רק כשיצא UNKNOWN נקי (בלי תגים מלבד en_free_text, בלי עצירה / השהיה / כוונה משנית), ורק כשכל ההודעה היא הביטוי
+# (מותר: ברכה / קריאת ביניים בפתח, «בבקשה» / «please» / סימני פיסוק בסוף). כל מילה נוספת ⇒ ללא שינוי.
+_LEAD_HE_1075 = r"^\W*(?:(?:שלו[םמ]|היי|הי|אהל[ןנ]|אוף|אוי|נו|סליחה|רגע)\W+)*"
+_TAIL_1075 = r"(?:\W+(?:בבקשה|please|pls|plz))?\W*$"
+_LINK_ASK_HE_1075_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?:איפה|היכ[ןנ])\s+(?:ה?(?:קישור|לינק)(?:\s+(?:לתשלו[םמ]|של\s+התשלו[םמ]|ששלחת[םמ]?(?:\s+לי)?))?"
+    r"|(?:אפשר|נית[ןנ])\s+לשל[םמ]))" + _TAIL_1075)
+_LEAD_EN_1075 = (r"^\W*(?:(?:damn(?:\s+it)?|dammit|darn(?:\s+it)?|ugh+|argh+|oh\s+no|oh\s+man|oh\s+god|omg|oops|shoot"
+                 r"|hi|hello|hey|sorry|ok|okay)\b\W*)*")
+_LINK_ASK_EN_1075_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 +
+    r"(?:where(?:\s*['’]s|\s+is)\s+(?:the|my|that|your|this)\s+(?:payment\s+|pay\s+)?link"
+    r"|where\s+(?:do|can|should|could)\s+(?:i|we)\s+pay(?:\s+(?:it|this))?|where\s+to\s+pay"
+    r"|how\s+the\s+(?:hell|heck)\s+(?:do|can|should)\s+(?:i|we)\s+pay(?:\s+(?:it|this|here))?)" + _TAIL_1075)
+_TRY_FAIL_HE_1075_RX = re.compile(
+    _LEAD_HE_1075 + r"(?P<lead>(?:(?:אני|אנחנו|אנו)\s+)?)לא\s+(?:מצליח(?:ה|י[םמ]|ות)?|הצלחתי|הצלחנו)\s+לשל[םמ]"
+    r"(?:\s+(?:את\s+זה|את\s+החשבונית|את\s+החוב))?\s+(?P<when>השבוע|החודש)\W*$")
+
+
+def _bare_link_ask_1075(text: str, ctx: Context, llm: LLMClassifier | None,
+                        drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE \
+            or d.pause_until or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    canon = ("איך משלמים?" if _LINK_ASK_HE_1075_RX.match(body)
+             else "how do I pay" if _LINK_ASK_EN_1075_RX.match(body) else None)
+    if canon:
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.HOW_TO_PAY or d2.secondary or d2.stop is not Stop.NONE:
+            return d
+        return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+    m = _TRY_FAIL_HE_1075_RX.match(body)
+    if not m:
+        return d
+    canon = f"{m.group('lead')}לא אצליח לשלם {m.group('when')}"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.CANT_PAY or d2.secondary or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 

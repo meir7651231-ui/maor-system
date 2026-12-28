@@ -50,6 +50,6 @@ def test_conditional_tail(text):
     assert d.intent is Intent.CANT_PAY or "deferral_no_commitment" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1073 (ב): «לא מצליח לשלם היום» לבד ⇒ UNKNOWN (מול «לא אצליח …» ⇒ קושי)")
+@pytest.mark.xfail(strict=True, reason="שארית 1073 (ב): «לא מצליח לשלם היום» לבד ⇒ UNKNOWN — ממתין להכרעת מוצר (730)")
 def test_matsliach_alone():
     assert _d("לא מצליח לשלם היום").intent is not Intent.UNKNOWN

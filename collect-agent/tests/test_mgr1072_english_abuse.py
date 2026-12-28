@@ -1,7 +1,7 @@
 """מנהל 1072 (מבקר 879): גסות באנגלית שמופנית לנמען ⇒ ABUSIVE / תג abusive; קללה אגבית באנגלית — לא.
 
 הרשימה צרה בכוונה (כמו 1070 בעברית): «hell» / «damn» / «pissed» / «screwed» בדיבור יומיומי אינם גסות.
-שארית 1072 (א): «how the hell do I pay» ⇒ עדיין «❓ לא זיהיתי» (המקבילה האנגלית של 1071) — xfail.
+שארית 1072 (א): «how the hell do I pay» ⇒ נסגרה במנהל 1075 (קישור תשלום).
 """
 import pytest
 
@@ -50,6 +50,5 @@ def test_casual_swearing_keeps_real_intent(text, intent):
     assert _d(text).intent == intent
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1072 (א): «how the hell do I pay» ⇒ UNKNOWN, לא קישור תשלום")
 def test_residual_how_the_hell_do_i_pay():
     assert _d("how the hell do I pay").intent == Intent.HOW_TO_PAY

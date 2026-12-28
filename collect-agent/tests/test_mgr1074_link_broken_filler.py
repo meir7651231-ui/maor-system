@@ -48,7 +48,6 @@ def test_real_content_unchanged(text, intent):
         assert "payment_failed" not in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="שארית 1074 (א): «damn, where is the link» ⇒ UNKNOWN (גם בלי «damn»)")
 def test_where_is_the_link():
     assert _d("damn, where is the link").intent is Intent.HOW_TO_PAY
 
