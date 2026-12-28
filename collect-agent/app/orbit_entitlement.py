@@ -277,8 +277,22 @@ def current(db) -> dict | None:
     return dict(r) if r else None
 
 
-def evaluate(ent: dict, today: date, *, trial_days: int, price_ils_month: int) -> dict:
-    """מצב-שליחה מהזכאות (טהור). אותם מפתחות כמו ``CollectService.trial()`` + פרטי-אורביט."""
+def _first_link_date(v: str | None) -> date | None:
+    if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        return None
+    try:
+        return date.fromisoformat(v)
+    except ValueError:
+        return None
+
+
+def evaluate(ent: dict, today: date, *, trial_days: int, price_ils_month: int,
+             first_linked: str | None = None) -> dict:
+    """מצב-שליחה מהזכאות (טהור). אותם מפתחות כמו ``CollectService.trial()`` + פרטי-אורביט.
+
+    ``first_linked`` (BACKLOG 1034, רק כשהדגל ``ORBIT_TRIAL_FROM_FIRST_LINK`` דלוק): תאריך הקישור הראשון של העסק
+    לאורביט. ניסיון שה-trial_start שלו מאוחר ממנו (ארגון חדש אחרי ביטול) נספר מהקישור הראשון — ``trial_start``
+    בתשובה נשאר של אורביט, ``trial_counted_from`` = הקישור הראשון. None / לא תקין / לא מוקדם ⇒ כמו קודם."""
     base = {"price_ils_month": price_ils_month, "trial_days": trial_days, "source": "orbit",
             "plan": ent["plan"], "status": ent["status"], "paid_until": ent["paid_until"] or None,
             "trial_start": ent["trial_start"] or None, "billing_url": ent["billing_url"] or None,
@@ -291,6 +305,10 @@ def evaluate(ent: dict, today: date, *, trial_days: int, price_ils_month: int) -
     st = ent["status"]
     if st == "trial":
         start = date.fromisoformat(ent["trial_start"])
+        first = _first_link_date(first_linked)
+        if first is not None and first < start:
+            start = first
+            base["trial_counted_from"] = first.isoformat()
         ends = start + timedelta(days=trial_days)
         left = (ends - today).days
         active = left > 0
