@@ -38,7 +38,7 @@ def test_coverage_counts_per_open_invoice(svc, fake_gi):
         _doc(7, "", []),                              # כלום
     ])
     got = api.get("/contact-coverage").json()
-    assert got == {"invoices": 7, "sms": 2, "email_only": 2, "none": 3}, got
+    assert got == {"invoices": 7, "sms": 2, "email_only": 2, "none": 3, "sms_waiting": 0}, got
     assert got == svc.contact_coverage()
 
 
@@ -53,12 +53,14 @@ def test_closed_invoices_not_counted(svc, fake_gi):
     api = _api(svc, fake_gi, [_doc(1, "050-1234567", []), _doc(2, "", [])])
     fake_gi.docs[:] = [fake_gi.docs[0]]                         # 2 נסגרה במקור (שולמה)
     api.post("/sync")
-    assert api.get("/contact-coverage").json() == {"invoices": 1, "sms": 1, "email_only": 0, "none": 0}
+    assert api.get("/contact-coverage").json() == \
+        {"invoices": 1, "sms": 1, "email_only": 0, "none": 0, "sms_waiting": 0}
 
 
 def test_empty_db(svc):
     api = TestClient(create_app(svc, owner_token=OWNER_TOKEN), headers=AUTH)
-    assert api.get("/contact-coverage").json() == {"invoices": 0, "sms": 0, "email_only": 0, "none": 0}
+    assert api.get("/contact-coverage").json() == \
+        {"invoices": 0, "sms": 0, "email_only": 0, "none": 0, "sms_waiting": 0}
 
 
 def test_no_pii_and_requires_auth(svc, fake_gi):
@@ -73,4 +75,4 @@ def test_csv_import_reports_coverage(svc):
     body = ("number,client,phone,email,amount,due\n5,A,0501234567,,10,2026-12-01\n"
             "6,B,03-5555555,b@example.com,20,2026-12-01\n")
     r = svc.import_csv(body.encode())
-    assert r["contacts"] == {"invoices": 2, "sms": 1, "email_only": 1, "none": 0}, r["contacts"]
+    assert r["contacts"] == {"invoices": 2, "sms": 1, "email_only": 1, "none": 0, "sms_waiting": 0}, r["contacts"]

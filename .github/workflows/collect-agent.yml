@@ -29,7 +29,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # מנהל 715: pytest סדרתי מלא = 10–13.5 דק׳ (20.7K בדיקות) ⇒ 15 דק׳ היו על הקצה. 25 דק׳ = מרווח, עדיין נכשל על תקיעה.
-    timeout-minutes: 25
+    # מנהל 1022: 37.4K בדיקות ⇒ הג'וב כולו 14.5–24.5 דק׳; `test (3.13)` בוטל פעמיים ב-26.12 על תקרת 25 הדק׳
+    # (52c484a6, b89ee6dd — «cancelled» אחרי 25:16) ⇒ 40 דק׳.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +73,9 @@ jobs:
           echo "TMPDIR=$RUNNER_TEMP/test-tmp" >> "$GITHUB_ENV"
           python3 -I scripts/tree_guard.py fs-snapshot "$RUNNER_TEMP/test-tmp-before.txt" "$RUNNER_TEMP/test-tmp"
       - name: pytest (יחידה + אבטחה + E2E + סימולציית 60 יום)
-        run: python -m pytest -q --basetemp="$RUNNER_TEMP/pytest-base"
+        # מנהל 1023: `-n auto` (pytest-xdist, כבר ב-requirements-dev.lock; ג'וב sqlcipher מריץ כך את הסוויטה המלאה
+        # מאז ומתמיד). סדרתי = 18–21 דק׳ ל-37.4K בדיקות וגדל ≈ 20 בדיקות להפעלה (שארית 1022 ה).
+        run: python -m pytest -q -n auto --basetemp="$RUNNER_TEMP/pytest-base"
       - name: שומר-עץ — הבדיקות לא השאירו קבצים בפרויקט (.venv/sqlite/demo-output…)
         run: python3 -I scripts/tree_guard.py check "$RUNNER_TEMP/tree-before.txt"
       - name: evals של מנוע השיחה (315 מקרים, נכשל על הפרת מעקה)
@@ -338,6 +342,20 @@ jobs:
         run: TZ=UTC node e2e/app-sender-verified.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — 🧾 «לדבריו/ה נשארו 300 ₪» (שארית 905 ג; בקרות בלי); 390 בהיר + /ui כהה (גבי עיצוב 25.12)"
         run: TZ=UTC node e2e/app-stated-remainder.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — ⚠️ «הבטחה מעל היתרה» + 💱 «הבטחה במטבע זר» (1015 ב / 1014 ב); 390 בהיר + /ui כהה (גבי עיצוב 26.12)"
+        run: TZ=UTC node e2e/app-promise-amount-chips.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — §19: כרטיס רצפת-מגן «הוכנה טיוטה עם קישור — ממתינה לאישורך» (לא «נשלח»); 390 בהיר + /ui כהה (גבי עיצוב 26.12)"
+        run: TZ=UTC node e2e/app-floor-draft-wording.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — §15: כותרת כרטיס ספק-בתשלום «שאל/ה אם כבר שילם/ה (לא בטוח/ה)» (לא «לא ברור»); 390 בהיר + /ui כהה (גבי עיצוב 26.12)"
+        run: TZ=UTC node e2e/app-payment-doubt-card.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — ❔ «תשלום כפול — לברר» (שארית 1035 ה); 390 בהיר + /ui כהה (גבי עיצוב 26.12)"
+        run: TZ=UTC node e2e/app-double-payment-chip.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — 🧾 חוסר באחוז / שבר «לדבריו/ה נשארו רבע (כ-… ₪)» (שארית 919 א); 390 בהיר + /ui כהה (גבי עיצוב 27.12)"
+        run: TZ=UTC node e2e/app-shortfall-share.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — §15 רך: כותרת «כתב/ה שאולי שילם/ה (לא בטוח/ה)» (לא «טוען/ת ששילם/ה»); 390 בהיר + /ui כהה (גבי עיצוב 27.12)"
+        run: TZ=UTC node e2e/app-paid-hedged-card.mjs "$RUNNER_TEMP/shots"
+      - name: "e2e /app/ + /ui — 📅 צ׳ק דחוי · 🚫 צ׳ק שבוטל · 🔁 הוראת קבע בוטלה (שאריות 866/867/864); 390 בהיר + /ui כהה (גבי עיצוב 27.12)"
+        run: TZ=UTC node e2e/app-check-standing-chips.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — כרטיס «תשובה לא נשלחה»: «שלח שוב» בזמן תקלה ⇒ 0 יציאות; הלקוח כתב שוב ⇒ הסבר במקום הכפתור; הספק חזר ⇒ יציאה אחת; 390px (מנהל 660/666/667)"

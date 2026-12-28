@@ -29,6 +29,11 @@ const CASES = [
   { key: 'B', text: 'שילמתי 900', want: false },
   { key: 'C', text: 'שילמתי, חסר עוד 999999', want: false },
 ];
+// גבי עיצוב 26.12 (backend 1b765589): הגנת השרת — ל-A יש 3 חשבוניות פתוחות: הכרטיס סוגר אחת (confirm_full:true),
+// מסך החשבוניות ב-/app את השנייה וטבלת החובות ב-/ui את השלישית (שתיהן: false ⇒ 409 ⇒ אישור ⇒ true). הכרטיס של A
+// נשאר פתוח כל עוד יש חשבונית פתוחה ⇒ היתרה המוצהרת עדיין «בתוקף» בשרת.
+// 409 + X-Gabi-Needs-Confirm על mark-paid = התשובה הצפויה (השרת עוצר עד אישור) — לא שגיאה
+const expected409 = new Set();
 
 await waitHealthy(base, srv);
 const errors = [];
@@ -43,9 +48,12 @@ const check = async (p, tag) => {
 };
 try {
   const mob = c => /^05/.test(c.phone || '');
-  const custs = (await api('/customers')).filter(c => (mob(c) || c.email) && !c.opted_out && !c.disputed && !c.paused_reason)
-    .sort((x, y) => mob(y) - mob(x));
-  ok(custs.length >= CASES.length, 'אין בדמו ארבעה לקוחות פנויים');
+  const openN = {};
+  for (const i of (await api('/dashboard?view=list')).invoices) if (i.status === 'open') openN[i.customer_id] = (openN[i.customer_id] || 0) + 1;
+  const custs = (await api('/customers')).filter(c => (mob(c) || c.email) && !c.opted_out && !c.disputed && !c.paused_reason && openN[c.id])
+    .sort((x, y) => (openN[y.id] - openN[x.id]) || (mob(y) - mob(x)));
+  ok(openN[custs[0]?.id] >= 3, `ל-A צריך 3 חשבוניות פתוחות: ${JSON.stringify(openN)}`);
+  ok(custs.length >= CASES.length, 'אין בדמו שלושה לקוחות פנויים עם חשבונית פתוחה');
   for (const [i, k] of CASES.entries()) {
     k.c = custs[i];
     k.r = await post('/conversation/inbound', mob(k.c) ? { channel: 'sms', sender: k.c.phone, text: k.text }
@@ -67,8 +75,8 @@ try {
     await ctx.addInitScript(t => { try { sessionStorage.setItem('gabi_owner_token', t); } catch { /* */ } }, TOKEN);
     const p = await ctx.newPage();
     p.on('pageerror', e => errors.push(`${scheme} pageerror: ${e.message}`));
-    p.on('console', m => { if (m.type() === 'error') errors.push(`${scheme} console: ${m.text()}`); });
-    p.on('response', x => { if (x.status() >= 400) errors.push(`${scheme} ${x.status()} ${x.url()}`); });
+    p.on('console', m => { if (m.type() === 'error' && !(expected409.size && /409/.test(m.text()))) errors.push(`${scheme} console: ${m.text()}`); });
+    p.on('response', x => { if (x.status() >= 400 && !(x.status() === 409 && expected409.has(x.url().replace(/^.*(\/invoices\/\d+\/mark-paid)$/, '$1')))) errors.push(`${scheme} ${x.status()} ${x.url()}`); });
     if (scheme === 'light') {
       await p.goto(`${base}/app/#/inbox`);
       for (const k of CASES) {
@@ -95,9 +103,11 @@ try {
         }
         await card.scrollIntoViewIfNeeded();
         await check(p, `/app ${k.key}`);
-        if (out && k.want) await card.screenshot({ path: `${out}/design-stated-remainder-${k.key}-app-390-light.png` });
+        if (out && k.key === 'A') await card.screenshot({ path: `${out}/design-stated-remainder-${k.key}-app-390-light.png` });
       }
-      // (2) המשך: «בדקתי» ⇒ הכפתור נפתח ⇒ חימוש «לסגור את כל #… למרות היתרה» ⇒ לחיצה שנייה סוגרת באמת (שרת)
+      // (2) המשך: «בדקתי» ⇒ הכפתור נפתח ⇒ חימוש «לסגור את כל #… למרות היתרה» ⇒ לחיצה שנייה שולחת confirm_full:false
+      //     (גבי עיצוב 27.12, הנחיית ראש-הצוות) ⇒ 409 ⇒ «לאשר: #N שולם במלואו? (לדבריו/ה נשארו 300 ₪)» ⇒ true ⇒ נסגר + הודעה
+      //     «✓ #N נסגר במלואו — …» עם «ביטול»
       { const k = CASES[0], card = p.getByTestId(`draft-${k.r.draft_id}`), box = card.getByTestId('paid-claim-actions');
         await box.getByTestId('paid-claim-confirm').locator('input').check();
         const btn = box.getByTestId('claim-mark-paid').first();
@@ -107,13 +117,78 @@ try {
         await box.scrollIntoViewIfNeeded();
         await check(p, '/app (2) חימוש');
         if (out) await box.screenshot({ path: `${out}/design-stated-remainder-paid-armed-app-390-light.png` });
-        const open0 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
+        const openA = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open');
+        for (const i of openA) expected409.add(`/invoices/${i.invoice_id}/mark-paid`);
+        const open0 = openA.length;
+        await p.waitForTimeout(450);
+        const m1 = p.waitForResponse(x => /\/mark-paid$/.test(x.url()));
+        await btn.click();
+        const y1 = await m1;
+        ok(y1.status() === 409 && JSON.parse(y1.request().postData()).confirm_full === false, `(2) שליחה ראשונה: ציפיתי 409 + false (${y1.status()})`);
+        await p.waitForFunction(() => /^לאשר: /.test(document.querySelector('[data-testid="claim-mark-paid"]')?.textContent?.trim() ?? ''));
+        ok(/^לאשר: \u2068#\S+\u2069 שולם במלואו\? \(לדבריו\/ה נשארו 300\u00a0₪\)$/.test((await btn.innerText()).trim()), `(2) אישור «${await btn.innerText()}»`);
+        ok((await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length === open0, '(2) נסגר בלי אישור');
+        await box.scrollIntoViewIfNeeded();
+        await check(p, '/app (2) אישור');
+        if (out) await box.screenshot({ path: `${out}/design-confirm-full-card-app-390-light.png` });
         await p.waitForTimeout(450);
         const mp = p.waitForResponse(x => /\/mark-paid$/.test(x.url()));
         await btn.click();
-        ok((await mp).ok(), '(2) mark-paid נכשל');
+        const y2 = await mp;
+        ok(y2.ok() && JSON.parse(y2.request().postData()).confirm_full === true, `(2) mark-paid מאושר נכשל (${y2.status()})`);
+        const toastA = p.getByTestId('toast');
+        await toastA.waitFor();
+        ok(/^✓ \u2068#\S+\u2069 נסגר במלואו — לדבריו\/ה נשארו 300\u00a0₪$/.test((await toastA.locator('span').first().innerText()).trim()), `(2) הודעה «${await toastA.innerText()}»`);
+        ok((await toastA.getByTestId('toast-action').innerText()).trim() === 'ביטול', '(2) אין «ביטול» בהודעה');
+        await check(p, '/app (2) הודעת סגירה');
+        if (out) await p.screenshot({ path: `${out}/design-confirm-full-toast-app-390-light.png` });
         const open1 = (await api('/dashboard?view=list')).invoices.filter(i => i.customer_id === k.c.id && i.status === 'open').length;
-        ok(open1 === open0 - 1, `(2) החשבונית לא נסגרה (${open0}⇒${open1})`); }
+        ok(open1 === open0 - 1, `(2) החשבונית לא נסגרה (${open0}⇒${open1})`);
+        // האישור השני שולח confirm_full:true ⇒ השרת רושם confirmed_full ב-audit
+        const au = (await api('/audit')).find(a => a.action === 'invoice_marked_paid');
+        ok(au && /"stated_remainder": ?true/.test(au.detail) && /"confirmed_full": ?true/.test(au.detail), `(2) audit ${JSON.stringify(au)}`); }
+      // (1) הגנת השרת ממסך החשבוניות: «שולם» ⇒ confirm_full:false ⇒ 409 ⇒ אזהרה בשורה ⇒ חימוש «לסגור את כל…» ⇒ true ⇒ נסגר
+      { const k = CASES[0];
+        const inv = (await api('/dashboard?view=list')).invoices.find(i => i.customer_id === k.c.id && i.status === 'open');
+        ok(inv, '(1) אין ל-A חשבונית פתוחה שנייה');
+        expected409.add(`/invoices/${inv.invoice_id}/mark-paid`);
+        await p.goto(`${base}/app/#/invoices`);
+        const row = p.locator('tr', { has: p.locator('.num', { hasText: new RegExp(`^${inv.number}$`) }) }).first();
+        await row.waitFor();
+        const btn = row.getByTestId('mark-paid');
+        await btn.click(); await p.waitForTimeout(450);
+        const r1 = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/mark-paid`));
+        await btn.click();
+        const x1 = await r1;
+        ok(x1.status() === 409 && x1.headers()['x-gabi-needs-confirm'] === 'stated_remainder', `(1) ציפיתי 409: ${x1.status()}`);
+        ok(JSON.parse(x1.request().postData()).confirm_full === false, '(1) הבקשה הראשונה לא ביקשה בדיקה');
+        const warn = p.getByTestId('paid-needs-confirm');
+        await warn.waitFor();
+        const wt = await warn.innerText();
+        ok(/נשארו 300/.test(wt) && /לחצו שוב «שולם» ואשרו סגירה מלאה/.test(wt), `(1) «${wt}»`);
+        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '(1) נסגר בלי אישור');
+        ok(/^לאשר: \u2068#\S+\u2069 שולם במלואו\? \(לדבריו\/ה נשארו 300\u00a0₪\)$/.test((await btn.innerText()).trim()), `(1) אישור «${await btn.innerText()}»`);
+        await warn.scrollIntoViewIfNeeded();
+        await check(p, '/app (1) חשבוניות 409');
+        if (out) await p.screenshot({ path: `${out}/design-paid-needs-confirm-app-390-light.png` });
+        await p.waitForTimeout(450);
+        const r2 = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/mark-paid`));
+        await btn.click();
+        const x2 = await r2;
+        ok(x2.ok() && JSON.parse(x2.request().postData()).confirm_full === true, `(1) סגירה מאושרת: ${x2.status()}`);
+        await warn.waitFor({ state: 'detached' });
+        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status !== 'open', '(1) לא נסגר אחרי אישור');
+        // «ביטול» בהודעה ⇒ unmark-paid ⇒ החשבונית חוזרת לגבייה + הודעה «↩ בוטל»
+        const t1 = p.getByTestId('toast');
+        await t1.waitFor();
+        ok(new RegExp(`^✓ \u2068#${inv.number}\u2069 נסגר במלואו`).test((await t1.innerText()).trim()), `(1) הודעה «${await t1.innerText()}»`);
+        const un = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/unmark-paid`));
+        await t1.getByTestId('toast-action').click();
+        ok((await un).ok(), '(1) unmark-paid נכשל');
+        await p.waitForFunction(() => /^↩ בוטל/.test(document.querySelector('[data-testid="toast"]')?.textContent?.trim() ?? ''));
+        ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '(1) לא חזרה לגבייה אחרי «ביטול»');
+        await check(p, '/app (1) אחרי ביטול');
+        if (out) await p.screenshot({ path: `${out}/design-confirm-full-undone-app-390-light.png` }); }
     }
     await p.goto(`${base}/ui`, { waitUntil: 'networkidle' });
     for (const k of CASES) {
@@ -124,11 +199,61 @@ try {
       if (k.want) ok((await chip.textContent()) === k.label, `/ui ${scheme} ${k.key}: «${await chip.textContent()}»`);
       await li.scrollIntoViewIfNeeded();
       await check(p, `/ui ${k.key} ${scheme}`);
-      if (out && k.want) await li.screenshot({ path: `${out}/design-stated-remainder-${k.key}-ui-390-${scheme}.png` });
+      if (out && k.key === 'A') await li.screenshot({ path: `${out}/design-stated-remainder-${k.key}-ui-390-${scheme}.png` });
+    }
+    // (1) אותה הגנה מטבלת החובות ב-/ui (כהה): «✓ שולם» ×2 ⇒ 409 ⇒ הודעה + «לאשר: #N שולם במלואו? (לדבריו/ה נשארו 300 ₪)»
+    //     (חמוש) ⇒ לחיצה אחת ⇒ true ⇒ נסגר ⇒ «✓ #N נסגר במלואו — …» + «ביטול» ⇒ unmark-paid ⇒ חזרה לגבייה (גבי עיצוב 27.12)
+    if (scheme === 'dark') {
+      const k = CASES[0];
+      const inv = (await api('/dashboard?view=list')).invoices.find(i => i.customer_id === k.c.id && i.status === 'open');
+      ok(inv, '(1) אין ל-A חשבונית פתוחה שלישית');
+      expected409.add(`/invoices/${inv.invoice_id}/mark-paid`);
+      const btn = p.locator(`#debts button.markpaid[data-iid="${inv.invoice_id}"]`);
+      await btn.scrollIntoViewIfNeeded();
+      await btn.click();
+      const r1 = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/mark-paid`));
+      await btn.click();
+      const x1 = await r1;
+      ok(x1.status() === 409 && JSON.parse(x1.request().postData()).confirm_full === false, `/ui (1) ציפיתי 409: ${x1.status()}`);
+      const note = p.locator('[data-testid="ui-paid-needs-confirm"]');
+      await note.waitFor();
+      ok(/נשארו 300/.test(await note.innerText()) && (await btn.innerText()).trim() === `לאשר: \u2068#${inv.number}\u2069 שולם במלואו? (לדבריו/ה נשארו 300\u00a0₪)`, `/ui (1) «${await note.innerText()}» / «${await btn.innerText()}»`);
+      ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '/ui (1) נסגר בלי אישור');
+      const m = await p.evaluate(measure390);
+      ok(m.pageScroll <= 0 && !m.overflow.length, `/ui (1) גלישה ${JSON.stringify(m.overflow.slice(0, 3))}`);
+      const { fails } = await scan(p);
+      ok(!fails.length, '/ui (1) ניגודיות < AA: ' + JSON.stringify(fails.slice(0, 3)));
+      await note.scrollIntoViewIfNeeded();
+      if (out) await p.screenshot({ path: `${out}/design-paid-needs-confirm-ui-390-dark.png` });
+      const r2 = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/mark-paid`));
+      await btn.click();   // האישור כבר חמוש ⇒ לחיצה אחת
+      const x2 = await r2;
+      ok(x2.ok() && JSON.parse(x2.request().postData()).confirm_full === true, `/ui (1) סגירה מאושרת: ${x2.status()}`);
+      await p.waitForLoadState('networkidle');
+      ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status !== 'open', '/ui (1) לא נסגר אחרי אישור');
+      const done = p.getByTestId('ui-paid-closed'), undo = p.getByTestId('ui-paid-undo');
+      await done.waitFor();
+      ok((await p.locator('#pdMsg').innerText()).trim() === `✓ \u2068#${inv.number}\u2069 נסגר במלואו — לדבריו/ה נשארו 300\u00a0₪`, `/ui (1) הודעה «${await done.innerText()}»`);
+      ok(await undo.isVisible() && (await undo.innerText()).trim() === 'ביטול', '/ui (1) אין «ביטול»');
+      const bx = await undo.boundingBox();
+      ok(bx && bx.height >= 44, `/ui (1) «ביטול» קטן מ-44px (${bx?.height})`);
+      await done.scrollIntoViewIfNeeded();
+      const m2 = await p.evaluate(measure390);
+      ok(m2.pageScroll <= 0 && !m2.overflow.length, `/ui (1) גלישה אחרי סגירה ${JSON.stringify(m2.overflow.slice(0, 3))}`);
+      const { fails: f2 } = await scan(p);
+      ok(!f2.length, '/ui (1) ניגודיות אחרי סגירה < AA: ' + JSON.stringify(f2.slice(0, 3)));
+      if (out) await p.screenshot({ path: `${out}/design-confirm-full-closed-ui-390-dark.png` });
+      const un = p.waitForResponse(x => x.url().endsWith(`/invoices/${inv.invoice_id}/unmark-paid`));
+      await undo.click();
+      ok((await un).ok(), '/ui (1) unmark-paid נכשל');
+      await p.waitForFunction(() => /^↩ בוטל/.test(document.querySelector('#pdMsg')?.textContent?.trim() ?? ''));
+      ok(!(await undo.isVisible()), '/ui (1) «ביטול» נשאר אחרי ביטול');
+      ok((await api('/dashboard?view=list')).invoices.find(i => i.invoice_id === inv.invoice_id).status === 'open', '/ui (1) לא חזרה לגבייה אחרי «ביטול»');
+      if (out) await p.screenshot({ path: `${out}/design-confirm-full-undone-ui-390-dark.png` });
     }
     await ctx.close();
   }
   ok(await outN() === ob0, 'משהו יצא ללקוח');
   ok(!errors.length, 'שגיאות:\n' + errors.join('\n'));
-  console.log('✓ app-stated-remainder: שארית 905 (ג) — «שילמתי, לא הכל — חסר 300» ⇒ 🧾 «לדבריו/ה נשארו 300 ₪» (/app + /ui, שורה אחת); «שולם» נעול עד «בדקתי», חימוש «את כל החשבונית למרות היתרה», סגירה אמיתית; בקרות «שילמתי 900» / מעל החוב בלי; 390 בהיר + /ui כהה, AA, ≥44px, אפס יציאות, 0 שגיאות');
+  console.log('✓ app-stated-remainder: שארית 905 (ג) — «שילמתי, לא הכל — חסר 300» ⇒ 🧾 «לדבריו/ה נשארו 300 ₪» (/app + /ui, שורה אחת); «שולם» נעול עד «בדקתי» ⇒ confirm_full:true (audit); הגנת השרת: מסך החשבוניות + טבלת /ui ⇒ 409 ⇒ אזהרה ⇒ אישור ⇒ נסגר; בקרות «שילמתי 900» / מעל החוב בלי; 390 בהיר + /ui כהה, AA, ≥44px, אפס יציאות, 0 שגיאות');
 } finally { await b.close(); srv.kill(); }

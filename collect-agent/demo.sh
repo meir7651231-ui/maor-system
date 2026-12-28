@@ -72,15 +72,18 @@ export OWNER_API_TOKEN="${OWNER_API_TOKEN:-$(python3 -c 'import secrets;print(se
 # בלי הסבר. עכשיו: curl נבדק מראש; תהליך שמת ⇒ עצירה מיידית עם הלוג שלו; לא עלה בזמן ⇒ הודעה ו-exit 1.
 command -v curl >/dev/null 2>&1 || {
   echo "❌ חסר curl (נדרש להמתנה לשרתים). macOS: מגיע עם המערכת · Debian/Ubuntu: apt install curl" >&2; exit 1; }
+# מנהל 1073: ב-CI (demo-clean debian:bookworm, Python 3.11, מכונה נקייה בלי ‎.pyc, c8cc35b4) שרת גבי לא ענה תוך 15 שניות
+# — ייבוא ראשון של app/conversation.py (19K שורות, אלפי תבניות) לוקח ≈6 שניות על מכונה מהירה ויותר על runner עמוס.
+# ההמתנה 60 שניות; תהליך שמת עדיין עוצר מיד עם הלוג שלו, כך ששרת שקרס לא מחכה את כל הזמן.
 wait_up() {  # URL PID שם LOG [-f = רק 2xx]
   local i
-  for i in $(seq 1 60); do
+  for i in $(seq 1 240); do
     if [[ "${5:-}" == "-f" ]]; then curl -sf -m 2 -o /dev/null "$1" && return 0
     else curl -s -m 2 -o /dev/null "$1" && return 0; fi
     kill -0 "$2" 2>/dev/null || { echo "❌ $3 יצא לפני שעלה (${1}). הפלט שלו:" >&2; cat "$4" >&2; exit 1; }
     sleep 0.25
   done
-  echo "❌ $3 לא עלה תוך 15 שניות: $1. הפלט שלו:" >&2; cat "$4" >&2; exit 1
+  echo "❌ $3 לא עלה תוך 60 שניות: $1. הפלט שלו:" >&2; cat "$4" >&2; exit 1
 }
 
 # --- mock של חשבונית ירוקה (תהליך נפרד, HTTP אמיתי) ---

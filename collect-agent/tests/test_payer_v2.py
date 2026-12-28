@@ -29,7 +29,8 @@ def test_payer_api_is_public_and_minimal(svc):
     # review חור 4: כפתור ניטרלי אחד + הדומיין המדויק של היעד (בלי Bit/Apple — סימני מסחר)
     assert v["methods"] == ["page"] and v["dry_run"] is True
     assert v["pay_host"] == "www.greeninvoice.co.il" and v["pay_provider"] == "חשבונית ירוקה"
-    flat = str(v)
+    # מנהל 1020: הקוד האקראי עצמו חוזר בתשובה ועלול להכיל «972» / «050» במקרה (נכשל פעם בשער ה-push) — מוציאים אותו
+    flat = str(v).replace(code, "")
     for leak in ("050", "972", "@example.com", "unsub", "_cust", "phone", "email"):
         assert leak not in flat, leak                                  # בלי פרטי קשר/טוקן הסרה
     assert pub.get("/api/pay/nope").status_code == 404

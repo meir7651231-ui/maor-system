@@ -6,7 +6,7 @@ import { fmtMoney } from '../lib/format.ts';
 import { dueGuessedNotice, noDueNotice } from '../lib/csvNoDue.ts';
 import { numberAliasNotice } from '../lib/csvNumberAlias.ts';
 import { RULES } from '../lib/domain.ts';
-import { corruptSettingsText, senderState, SENDER_STATE_TEXT, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, isFileOnlySource, FILE_ONLY_HEAD, CSV_CONFIRM_LINE, CONFIRM_OPEN_LINE, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
+import { corruptSettingsText, senderState, senderGoliveBlocked, SENDER_GOLIVE_BLOCK, SENDER_STATE_TEXT, diffPatch, needsPromoAck, PROMO_ACK_FIELD, explainImportError, fieldLocked, settingsOwnerOnly, explainSettingsError, draftFor, formDiff, mergeServerForm, restoreDraft, settingsDraft, SOURCE_EXPLAIN, SOURCE_SYSTEMS, isFileOnlySource, FILE_ONLY_HEAD, CSV_CONFIRM_LINE, CONFIRM_OPEN_LINE, sourceLabel, sourceSwitchNotice, toForm, validate, saveBlockers, type DesignSettings, type PayProvider, type SettingsForm } from '../lib/settings.ts';
 import { Button, Card, Field, inputCls, OwnerBadge } from '../components/ui.tsx';
 import { businessExportFileName, downloadJson, exportOwnerOnly } from '../lib/dataExport.ts';
 import { HolidayBanner } from '../components/HolidayBanner.tsx';
@@ -288,6 +288,7 @@ export function Settings() {
             <div className={`rounded-xl ring-1 ring-inset p-3 text-sm ${cls}`} data-testid="sender-status" data-state={st} role="status">
               <b data-testid="sender-status-label">{t.label}</b>
               <div className="mt-0.5">{t.note}</div>
+              {senderGoliveBlocked(st) && <div className="mt-1.5 font-bold" data-testid="sender-golive-block">{SENDER_GOLIVE_BLOCK}</div>}
             </div>
           );
         })()}

@@ -106,7 +106,12 @@ _GATE_HE = {
     "email_bounced": "מייל קודם לכתובת הזו חזר (הכתובת לא קיימת). כדאי לתקן את המייל בחשבונית ירוקה או לענות ב-SMS",
     "business_name": "שם העסק לא עובר את בדיקות ההגדרות (למשל כתובת אתר בתוך השם), ולכן ההודעה לא נשלחה. "
                      "תקנו את השם בהגדרות והכינו תשובה חדשה",
+    # R5/H3: בלי שם ספק (הכרעה 8.12)
+    "sms_sender_unverified": "שם השולח ב-SMS עוד לא אומת אצל ספק ה-SMS, ולכן התשובה לא נשלחה ב-SMS (ואין לה מעבר "
+                             "למייל). אחרי אימות השם — הכינו תשובה חדשה",
 }
+# R5/H3 (הכרעת Grok 25.12) = service.SENDER_UNVERIFIED (service מייבא מ-inbox ⇒ אין ייבוא הפוך; נעול בבדיקה)
+_SENDER_UNVERIFIED = "sms_sender_unverified"
 
 
 # מנהל 490 (מבקר 307🟡 L): המנוע (conversation.py, טהור) כותב לבעל העסק «לסמן/לתקן בחשבונית ירוקה» — המקור
@@ -300,7 +305,10 @@ _CARD_TAGS = ("paid_foreign_currency", "owner_hold_money", "hard_pause_money",
               "remainder_mismatch", "installments_left_claim", "balance_ambiguous", "offline_method_question",
               "paid_part_repaid", "partial_promise", "paid_wrong_account", "standing_order_claim",
               "opt_out_on_behalf", "link_declined", "lawyer_mentioned", "promise_after_date",
-              "conditional_promise", "stated_remainder")
+              "conditional_promise", "stated_remainder", "promise_over_balance", "promise_foreign_currency",
+              "payment_doubt", "promise_double_payment", "paid_hedged",
+              "postdated_check", "check_voided", "standing_order_cancelled",
+              "partial_promise_unquantified")   # מנהל 1061 (מבקר 870)
 
 
 # הכרעת Grok 16.12 (משפט 15.12 §1–§2): כרטיס של בקשה מפורשת להפסיק פנייה («אל תפנו אליי» — גם בניסוח מסויג,
@@ -1903,6 +1911,9 @@ class ConversationInbox:
         dr = self._get(draft_id)
         cust = self.db.one("SELECT * FROM customers WHERE id=?", (dr["customer_id"],))
         why = self._can_message(cust, dr)
+        via_email = why == _SENDER_UNVERIFIED and self._sender_fallback_ok(cust, dr)
+        if via_email:
+            why = None   # R5/H3: אותה תשובה שאושרה, במייל במקום ב-SMS (נבדק בשער המייל ב-_sender_fallback_ok)
         if why in ("outside_window", "trial_expired", "restore_hold"):
             return False  # נשאר approved; flush() ישלח בחלון הבא (critic 175: גם אחרי חידוש משחזור)
         if why:
@@ -1926,7 +1937,9 @@ class ConversationInbox:
                 self.svc.audit("system", "draft_blocked_amount_changed",
                                {"draft": draft_id, "was": dr["total_agorot"], "now": now_total})
             return False
-        msg = self._message(cust, dr)
+        msg = self._message(cust, {**dict(dr), "channel": "email", "to_addr": None} if via_email else dr)
+        if via_email and msg is not None:
+            self.svc.audit("system", "draft_sms_sender_fallback_email", {"draft": draft_id})
         if msg is None:
             self._drop_approved(draft_id, cust, "system:no_address",
                                 "אין ללקוח כתובת תקינה בערוץ הזה (נייד/מייל). עדכנו את פרטי הקשר ושלחו שוב")
@@ -2035,6 +2048,19 @@ class ConversationInbox:
                   "created_at) VALUES(?,'system','owner',?,?,1,?,?)",
                   (cust["id"] if cust else None, text, intent, card_mid, _iso(self.svc.clock())))
         return True
+
+    def _sender_fallback_ok(self, cust, dr) -> bool:
+        """R5/H3: תשובת SMS שנחסמה כי שם השולח לא אומת ⇒ יוצאת במייל, כשיש ללקוח מייל תקין, ערוץ מייל, Reply-To
+        תקין (כמו בתזכורת: «השיבו למייל» לא הולך לכתובת מתה), ושער המייל פתוח. **לא** למי שביקש להפסיק (אישור
+        הסרה, לקוח/ה שהוסר/ה, השהיית «אל תפנו אליי»): §2א — האישור יוצא באותו ערוץ, לא פנייה חדשה בערוץ אחר."""
+        if not cust or dr["channel"] != "sms" or dr["intent"] == Intent.OPT_OUT.value or cust["opted_out"] \
+                or (cust["paused_reason"] or "").split(":", 1)[0] in _STOP_CONTACT_TAGS:
+            return False
+        s = self.svc.s
+        email = cust["email"]
+        if "email" not in s.channels or not valid_email(email) or not valid_email(s.email_reply_to or ""):
+            return False
+        return self.svc.gate(cust, "email", email) is None
 
     @staticmethod
     def _addr(cust, channel: str) -> str | None:

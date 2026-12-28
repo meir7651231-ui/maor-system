@@ -24,7 +24,11 @@ def test_allowlist_has_the_three_tags_and_keeps_old():
         "offline_method_question", "paid_part_repaid",
         "partial_promise", "paid_wrong_account", "standing_order_claim", "opt_out_on_behalf",
         "link_declined", "lawyer_mentioned", "promise_after_date",
-        "conditional_promise", "stated_remainder"}
+        "conditional_promise", "stated_remainder",
+        "promise_over_balance", "promise_foreign_currency",
+        "payment_doubt", "promise_double_payment",
+        "paid_hedged", "partial_promise_unquantified",
+        "postdated_check", "check_voided", "standing_order_cancelled"}
 
 
 def test_detail_correction_reaches_card(svc, fake_gi):

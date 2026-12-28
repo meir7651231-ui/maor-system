@@ -9,9 +9,9 @@ import { fmtMoney } from '../lib/format.ts';
 import { ALREADY_DRAFT, ALREADY_DRAFT_CLOSED, alreadyDone, type Already } from '../lib/failure.ts';
 import { isPromiseOverLimit, markFreshWhenReady, promiseDecisionText, promiseUpdateAnchor } from '../lib/promiseRequest.ts';
 import { promiseDecisionLocked, holdSendLocked, OWNER_ONLY_TEXT } from '../lib/roles.ts';
-import { BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
+import { intentLabelOf, BADGE_CLASS, cardBadges } from '../lib/cardTags.ts';
 import { footerHint } from '../lib/footerHint.ts';
-import { armLabel, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
+import { armLabel, confirmFullLabel, statedFromNeed, FOREIGN_BADGE, FOREIGN_NOTE, isForeignPaid, isOverPaid, isRepaid, isStatedRemainder, paidClaimHead, REMAINDER_CONFIRM, remainderArmLabel, remainderPaidHead } from '../lib/paidClaim.ts';
 import { approveToast, draftQueuedAge, queueReasonText, STALE_NOTE, type ApproveResult } from '../lib/draftQueue.ts';
 
 const INTENT: Record<string, string> = {
@@ -136,7 +136,7 @@ function DraftCard({ d }: { d: Draft }) {
         <div className="flex flex-wrap items-center gap-2">
           <span data-testid="draft-esc" className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${cls}`}>{esc}</span>
           <b className="text-lg">{d.customer}</b>
-          <span className="text-sm text-ink-500">· {INTENT[d.intent] ?? d.intent} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
+          <span className="text-sm text-ink-500">· {intentLabelOf(d.intent, d.tags, INTENT)} · {d.channel === 'sms' ? '📱 SMS' : '✉️ מייל'}</span>
           {foreign && <span data-testid="draft-foreign" className="rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-300">{FOREIGN_BADGE}</span>}
           {badges.map(b => <span key={b.tag} data-testid={`draft-tag-${b.tag}`} title={b.title} className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${BADGE_CLASS[b.tone]}`}>{b.label}</span>)}
           <span className="ms-auto text-xs text-ink-500">{fmtWhenIL(d.created_at)}</span>
@@ -207,7 +207,10 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
   const [armedAt, setArmedAt] = useState(0);
   const [paying, setPaying] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);   // גבי עיצוב 25.12: יתרה מוצהרת ⇒ אישור מפורש לפני «שולם»
-  const rem = remainder !== null;
+  // גבי עיצוב 26.12 (905 ג, backend 1b765589): השרת החזיר 409 needsConfirm (יתרה מוצהרת שהכרטיס לא ידע) ⇒ אותה אזהרה
+  const [srvMsg, setSrvMsg] = useState<string | null>(null);
+  const [needFor, setNeedFor] = useState<string | null>(null);   // החשבונית שהשרת עצר (409) — הלחיצה הבאה עליה = true
+  const rem = remainder !== null || srvMsg !== null;
   // בחי מזהה הלקוח בממשק הוא פר-חשבונית (c<iid>) ⇒ ההתאמה לפי backendId (customers.id בשרת)
   const open = invoices.filter(i => i.status !== 'paid' && customerOf(i.customerId)?.backendId === customerId);
   if (!open.length) return null;
@@ -216,12 +219,17 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
     if (arm !== id) { setArm(id); setArmedAt(Date.now()); return; }
     if (Date.now() - armedAt < 400) return;
     setPaying(id);
-    try { await markPaid(id); } finally { setPaying(null); setArm(null); }
+    // גבי עיצוב 27.12 (הנחיית ראש-הצוות): שליחה ראשונה תמיד confirm_full:false (גם אחרי «בדקתי»); 409 ⇒ הכפתור נשאר
+    // חמוש עם «לאשר: #N שולם במלואו? (לדבריו/ה נשארו X ₪)» ⇒ הלחיצה הבאה שולחת true (השרת רושם confirmed_full)
+    const full = needFor === id;
+    let need: void | string = undefined;
+    try { need = await markPaid(id, full); if (typeof need === 'string') { setSrvMsg(need); setNeedFor(id); } }
+    finally { setPaying(null); if (typeof need === 'string') { setArm(id); setArmedAt(Date.now()); } else setArm(null); }
   };
   return (
     <div className={`mt-3 rounded-xl border p-3 ${rem ? 'bg-amber-50 border-amber-300' : 'bg-emerald-50 border-emerald-200'}`} data-testid="paid-claim-actions"
       data-over={over ? '1' : undefined} data-repaid={repaid ? '1' : undefined} data-remainder={rem ? '1' : undefined}>
-      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{rem ? remainderPaidHead(remainder) : paidClaimHead(foreign, over, repaid)}</p>
+      <p className="text-sm font-bold text-ink-900" data-testid="paid-claim-head">{srvMsg && remainder === null ? `⚠️ ${srvMsg}` : rem ? remainderPaidHead(remainder) : paidClaimHead(foreign, over, repaid)}</p>
       {rem && <label className="mt-2 flex items-start gap-2 text-sm text-ink-900 min-h-11 cursor-pointer" data-testid="paid-claim-confirm">
         <input type="checkbox" className="accent-[#10B981] h-5 w-5 mt-0.5 shrink-0" checked={checked}
           onChange={e => { setChecked(e.target.checked); if (!e.target.checked) setArm(null); }} />
@@ -231,7 +239,7 @@ function PaidClaimActions({ customerId, foreign = false, over = false, repaid = 
         {open.map(i => (
           <Button key={i.id} size="sm" variant={arm === i.id ? 'primary' : 'outline'} data-testid="claim-mark-paid"
             disabled={paying === i.id || (rem && !checked)} onClick={() => void click(i.id)}>
-            {paying === i.id ? 'מסמן…' : arm === i.id ? (rem ? remainderArmLabel(i.number) : armLabel(i.number, foreign, over, repaid)) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
+            {paying === i.id ? 'מסמן…' : arm === i.id ? (needFor === i.id ? confirmFullLabel(i.number, statedFromNeed(srvMsg) ?? remainder) : rem ? remainderArmLabel(i.number) : armLabel(i.number, foreign, over, repaid)) : <>✓ שולם · <span className="num">#{i.number}</span> · <span className="num">{fmtMoney(i.amount, i.currency)}</span></>}
           </Button>
         ))}
       </div>

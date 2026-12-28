@@ -1050,7 +1050,7 @@ test('הפעלה 149: אישור על נוסח ישן ⇒ התצוגה נטענ�
     assert.ok(t.includes('שום דבר לא נשלח') && t.includes('בדקו ואשרו שוב'));
   }
   const api = fs.readFileSync(new URL('../src/api.ts', import.meta.url), 'utf8');
-  assert.match(api, /r\.status === 409 && r\.headers\.get\('X-Gabi-Stale'\) === 'preview'\)/);
+  assert.match(api, /r\.status === 409 && r\.headers\.get\('X-Gabi-Stale'\) === 'preview'[,)]/);
   const mp = fs.readFileSync(new URL('../src/components/MessagePreview.tsx', import.meta.url), 'utf8');
   assert.match(mp, /if \(stalePreview\(e\) && pending\) \{/);
   assert.match(mp, /setPv\(fresh\); setConfirmOpen\(false\); setConfirmAmount\(false\); setBusy\(false\);/, 'התיבות סומנו על הסכום הישן ⇒ מתנקות');
@@ -2035,7 +2035,7 @@ test('מנהל 491: «שולם» בכרטיס «טוען/ת ששילם/ה» — 
   assert.match(src, /d\.intent === 'paid_claim' && <PaidClaimActions customerId=\{d\.customer_id\} foreign=\{foreign\} over=\{over\} repaid=\{repaid\}[\s\S]{0,120}?\/>/);
   const fn = src.slice(src.indexOf('function PaidClaimActions'));
   assert.match(fn, /i\.status !== 'paid' && customerOf\(i\.customerId\)\?\.backendId === customerId/);   // בחי: c<iid> ⇒ backendId
-  assert.match(fn, /await markPaid\(id\)/);                       // אותו מסלול של מסך החשבוניות (store ⇒ POST mark-paid)
+  assert.match(fn, /await markPaid\(id[,)]/);                       // אותו מסלול של מסך החשבוניות (store ⇒ POST mark-paid)
   assert.match(fn, /if \(arm !== id\) \{ setArm\(id\)/);           // לחיצה ראשונה מחמשת בלבד
   assert.match(fn, /Date\.now\(\) - armedAt < 400/);                // מגן דאבל-טאפ
   assert.match(fn, /data-testid="claim-mark-paid"/);

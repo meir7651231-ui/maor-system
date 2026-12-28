@@ -82,7 +82,8 @@ def test_never_hedge_cancels_promise(text, state):
     ("אשלם מחר, לא אשכח אף פעם", date(2027, 3, 26)), ("אשלם מחר, אף פעם לא איחרתי", date(2027, 3, 26)),
     ("I'll pay tomorrow, I'm never late", date(2027, 3, 26)),
     ("I'll pay tomorrow, maybe never late again", date(2027, 3, 26)),
-    ("אשלם מחר, אולי אף פעם לא אאחר", date(2027, 3, 26)), ("אשלם מחר אולי", date(2027, 3, 26)),
+    ("אשלם מחר, אולי אף פעם לא אאחר", date(2027, 3, 26)),
+    # «אשלם מחר אולי» הוצא במנהל 1060 (מבקר 868): «אולי» בסוף ⇒ hedged_promise, לא הבטחה עם מועד
 ])
 def test_never_without_hedge_untouched(text, expected):
     assert _d(text) == expected

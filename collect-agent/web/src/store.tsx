@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DEMO_TODAY, demoBusiness, demoCustomers, demoInvoices } from './data/demo.ts';
 import type { Business, Channel, Customer, Invoice, Step } from './lib/domain.ts';
 import { needsReminder } from './lib/stats.ts';
-import { api, apiEvents, loginRequest, logoutRequest, AuthError, detectBackend, fromDashboard, type Dashboard, type RestoreHold, type Health, type Draft, type Me, type OutMsg, type PendingRef, type Plan } from './api.ts';
+import { api, apiEvents, loginRequest, logoutRequest, AuthError, ApiError, detectBackend, fromDashboard, type Dashboard, type RestoreHold, type Health, type Draft, type Me, type OutMsg, type PendingRef, type Plan } from './api.ts';
 import { TOKEN_KEY, readToken } from './lib/auth.ts';
 const sessionStore = () => { try { return sessionStorage; } catch { return undefined; } };
 import type { WeekPoint } from './lib/series.ts';
@@ -12,6 +12,7 @@ import { systemNotices, type Notice } from './lib/notices.ts';
 import { ALREADY_APPROVED, alreadyDone, failPrefix, refreshOnReturn, retryDelayMs } from './lib/failure.ts';
 import { settingsDraft } from './lib/settings.ts';
 import { toastMs } from './lib/toast.ts';
+import { canUndoPaid, closedFullToast, UNDO_PAID_LABEL, undonePaidToast } from './lib/paidClaim.ts';
 import { cpLen } from './lib/textLength.ts';
 import { reminderQueuedText } from './lib/draftQueue.ts';
 
@@ -65,7 +66,9 @@ interface Ctx {
   notices: Notice[];
   customerOf: (id: string) => Customer;
   approveAndSend: (invoiceId: string, step: Step, channels: Channel[], opts?: { confirmOpen?: boolean; confirmAmount?: boolean; seenHash?: string }) => Promise<void>;
-  markPaid: (invoiceId: string) => void | Promise<void>;
+  /** גבי עיצוב 26.12 (905 ג): מחזיר את הודעת השרת כשנדרש אישור סגירה מלאה (409 needsConfirm) — שום דבר לא נסגר;
+   *  המסך מציג אותה וקורא שוב עם confirmFull=true. */
+  markPaid: (invoiceId: string, confirmFull?: boolean) => void | Promise<void | string>;
   reload: () => Promise<void>;
   toast: string | null;
   showToast: (t: string) => void;
@@ -73,6 +76,8 @@ interface Ctx {
   showFail: (t: string) => void;
   toastSticky: boolean;
   closeToast: () => void;
+  /** גבי עיצוב 27.12: הודעה עם פעולה אחת («ביטול») — נעלמת לבד אחרי זמן ארוך יותר; הודעה חדשה מחליפה אותה. */
+  toastAction: { label: string; run: () => void } | null;
 }
 const C = createContext<Ctx | null>(null);
 
@@ -104,16 +109,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { modeRef.current = mode; }, [mode]);
   // הפעלה 148: טיימר אחד ל-toast. קודם כל הודעה השאירה טיימר משלה, והטיימר של הודעה ישנה מחק הודעה חדשה אחרי שבריר שנייה
   const toastTimer = useRef<number | undefined>(undefined);
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
   const showToast = useCallback((t: string) => {
     window.clearTimeout(toastTimer.current);
     setToast(t); toastTimer.current = window.setTimeout(() => setToast(null), toastMs(t));
-    setSticky(false);
+    setSticky(false); setToastAction(null);
+  }, []);
+  const showToastAction = useCallback((t: string, label: string, run: () => void) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(t); setSticky(false); setToastAction({ label, run });
+    toastTimer.current = window.setTimeout(() => { setToast(null); setToastAction(null); }, Math.max(10000, toastMs(t)));
   }, []);
   // הפעלה 151: הודעת כשל לא נעלמת לבד. בעל עסק שהסיט מבט ל-4 שניות לא ידע שהפעולה לא בוצעה.
   // בלי טיימר; הודעה חדשה (כל סוג) מחליפה אותה, וסגירה ידנית או יציאה מהסשן מסירות אותה.
   const [toastSticky, setSticky] = useState(false);
-  const showFail = useCallback((t: string) => { window.clearTimeout(toastTimer.current); setToast(t); setSticky(true); }, []);
-  const closeToast = useCallback(() => { window.clearTimeout(toastTimer.current); setToast(null); setSticky(false); }, []);
+  const showFail = useCallback((t: string) => { window.clearTimeout(toastTimer.current); setToast(t); setSticky(true); setToastAction(null); }, []);
+  const closeToast = useCallback(() => { window.clearTimeout(toastTimer.current); setToast(null); setSticky(false); setToastAction(null); }, []);
 
   /** מנקה את הסשן ואת המידע האישי מהזיכרון (יציאה / סשן שפג) ⇒ מסך הכניסה. */
   const dropSession = useCallback((note: string | null) => {
@@ -262,7 +273,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         dropSession(null);
         showToast('יצאת מהמערכת. הסשן בוטל גם בשרת');
       },
-      me, authNote, stale, dataSeq, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, customerOf, retry: connect,
+      me, authNote, stale, dataSeq, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, toastAction, customerOf, retry: connect,
       // התור של המוק מוצג רק במצב מוק (לא בזמן טעינה/שגיאה — אחרת התג בניווט מציג ספירה בדויה)
       queue: live ? invoices.filter(i => pendingBy.has(i.id)) : mode === 'mock' ? needsReminder(invoices, today) : [],
       pendingOf: id => pendingBy.get(id),
@@ -289,21 +300,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         showToast('✓ אושר ונכנס לתור השליחה (דמו — לא נשלחה הודעה אמיתית)');
       },
-      markPaid: async id => {
+      markPaid: async (id, confirmFull = false) => {
         if (!live) { setInvoices(l => l.map(i => i.id === id ? { ...i, status: 'paid' } : i)); showToast('סומן כשולם 🎉'); return; }
         // מנהל 490 (מבקר 307🟡 M): בחי — POST /invoices/{iid}/mark-paid. השרת סוגר, מבטל תזכורות ומוריד כרטיס «שילמתי».
         // 400 «כבר לא פתוחה» (לחיצה כפולה / מכשיר אחר) ⇒ הודעת כשל + רענון, בלי «סומן».
-        try { await api.markPaid(Number(id)); }
+        let res: { number?: string; stated_remainder_text?: string | null } | undefined;
+        try { res = await api.markPaid(Number(id), confirmFull); }
         catch (e) {
           if (e instanceof AuthError) throw e;
+          if (e instanceof ApiError && e.needsConfirm && !confirmFull) return e.message;
           await reload().catch(() => { /* stale */ });
           showFail(failPrefix('לא סומן כשולם', (e as Error).message)); return;
         }
+        const num = (res && typeof res.number === 'string' && res.number) || invoices.find(x => x.id === id)?.number || '';
         await reload().catch(() => { /* stale ⇒ הפס «הנתונים לא עודכנו» */ });
+        // גבי עיצוב 27.12 (905 ג): נסגר מעל יתרה מוצהרת ⇒ הודעה עם «ביטול» (בעל העסק בלבד — לעובד/ת בלי כפתור)
+        const stated = res && typeof res.stated_remainder_text === 'string' && res.stated_remainder_text.trim() ? res.stated_remainder_text : null;
+        if (stated && num) {
+          const undo = async () => {
+            closeToast();
+            try { await api.unmarkPaid(Number(id)); }
+            catch (e) { if (e instanceof AuthError) throw e; showFail(failPrefix('לא בוטל', (e as Error).message)); return; }
+            await reload().catch(() => { /* stale */ });
+            showToast(undonePaidToast(num));
+          };
+          if (canUndoPaid(me)) showToastAction(closedFullToast(num, stated), UNDO_PAID_LABEL, () => { void undo(); });
+          else showToast(closedFullToast(num, stated));
+          return;
+        }
         showToast('✓ סומן כשולם — התזכורות ללקוח/ה על החשבונית הזו בוטלו');
       },
     };
-  }, [mode, health, today, business, customers, invoices, pendingBy, mergedBy, totals, series, sendWindow, restoreHold, csvFreshness, smsOutage, outbox, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, me, authNote, stale, dataSeq, dropSession, connect]);
+  }, [mode, health, today, business, customers, invoices, pendingBy, mergedBy, totals, series, sendWindow, restoreHold, csvFreshness, smsOutage, outbox, plans, drafts, notices, reload, toast, showToast, showFail, toastSticky, closeToast, toastAction, showToastAction, me, authNote, stale, dataSeq, dropSession, connect]);
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 export const useApp = () => {

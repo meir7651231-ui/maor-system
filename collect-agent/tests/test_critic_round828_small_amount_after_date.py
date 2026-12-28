@@ -17,7 +17,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="QQQQQQQQQQQQQQQQQQQQQQ: «אשלם לך מחר 50» בלי partial_promise")
+# מנהל 1013: נסגר (ה-xfail הוסר)
 @pytest.mark.parametrize("text", CASES)
 def test_small_amount_after_date_is_partial(text):
     d = _d(text)

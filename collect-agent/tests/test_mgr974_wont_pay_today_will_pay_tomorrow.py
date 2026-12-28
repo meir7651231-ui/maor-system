@@ -40,13 +40,15 @@ def test_fronted_day_refusal_is_promise(text, date):
 
 
 @pytest.mark.parametrize("text", [
-    "לא אשלם היום וגם לא מחר", "לא אשלם היום, אשלם מחר אם יהיה לי",
-    "לא אשלם היום, אשלם מחר?", "לא אשלם היום, אשלם מתישהו", "לא אשלם היום, אשלם כשיהיה לי",
+    # «…, אשלם מחר אם יהיה לי» / «…tomorrow if I can» הוצאו במנהל 1064 (מבקר 873) ⇒ hedged_promise
+    "לא אשלם היום וגם לא מחר",
+    # «…, אשלם מתישהו / כשיהיה לי / when I get paid» הוצאו במנהל 1066 (מבקר 874) ⇒ הבטחה עם מועד עמום (vague_date)
+    "לא אשלם היום, אשלם מחר?",
     "לא אשלם היום, אשלם היום בערב",   # אותו מועד שנשלל
     "לא אשלם לכם, אשלם מחר לעורך דין",   # הפסוקית שנשללה אינה מועד
     "היום לא אשלם", "היום לא אשלם, מחר גם לא", "היום לא אשלם לכם, מחר כן",
-    "I won't pay today, I'll pay tomorrow if I can", "I won't pay today, I won't pay tomorrow",
-    "I won't pay today, I'll pay when I get paid", "I won't pay today, I'll pay you never",
+    "I won't pay today, I won't pay tomorrow",
+    "I won't pay today, I'll pay you never",
     "today I won't pay", "today I won't pay, tomorrow neither",
 ])
 def test_still_dispute(text):

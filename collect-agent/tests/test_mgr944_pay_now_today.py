@@ -72,7 +72,8 @@ def test_explicit_dates_unchanged(text, expected):
     ("I can't pay now", Intent.CANT_PAY),
     ("I want to pay now", Intent.HOW_TO_PAY),
     ("I'll pay half now and half next month", Intent.PLAN_REQUEST),
-    ("I won't pay now, maybe next week", Intent.DISPUTE),
+    # מנהל 1064 (מבקר 873): דחייה עם «now» + «maybe» ⇒ deferral_no_commitment (היה DISPUTE)
+    ("I won't pay now, maybe next week", Intent.UNKNOWN),
 ])
 def test_intents_unchanged(text, intent):
     assert _d(text).intent == intent

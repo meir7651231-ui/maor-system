@@ -80,7 +80,10 @@ try {
   const dE = (await api('/conversation/drafts')).find(d => d.customer_id === A.id);
   ok(dE && dE.intent === 'dispute' && dE.escalate === 'urgent' && dE.owner_actions.some(x => x.includes(FIX)),
     'E בשרת: ' + JSON.stringify(dE && { i: dE.intent, e: dE.escalate, a: dE.owner_actions }));
+  // מנהל 1045: שני מעברי hash רצופים בלי המתנה נבלעו לפעמים ב-render אחד של React (המסך «חזר» לאותו route ⇒
+  //   בלי רענון ⇒ הכשל החולף של מבקר 287 — שוחזר דטרמיניסטית). מחכים שמסך הביניים יוצג לפני החזרה.
   await p.goto(base + '/app/#/settings');
+  await p.getByRole('heading', { name: 'הגדרות עסק', level: 1 }).waitFor();
   await p.goto(base + '/app/#/inbox');
   await card(dE).waitFor();
   ok((await acts(dE).textContent()).includes(FIX), 'E: פעולת התיקון לא מוצגת: ' + await acts(dE).textContent());

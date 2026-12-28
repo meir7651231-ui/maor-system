@@ -81,7 +81,7 @@ function LoadingSkeleton({ route }: { route: Route }) {
 
 function Routed() {
   const r = useRoute();
-  const { toast, toastSticky, closeToast, mode, reload } = useApp();
+  const { toast, toastSticky, closeToast, toastAction, mode, reload } = useApp();
   // מעבר מסך בחי ⇒ רענון מהשרת (התור/החשבוניות משתנים בשרת: ייבוא CSV, תכנון לילי, תשובות לקוחות)
   useEffect(() => { if (mode === 'live') void reload().catch(() => { /* כשל ⇒ store מסמן stale והשלד מציג «הנתונים לא עודכנו» */ }); }, [r, mode, reload]);
   // כבר מחובר ⇒ #/login מעביר לסקירה (גם מיד אחרי כניסה מוצלחת)
@@ -121,6 +121,13 @@ function Routed() {
               <span className="py-1.5 min-w-0 break-words">{toast}</span>
               <button type="button" data-testid="toast-close" aria-label="סגירת ההודעה" onClick={closeToast}
                 className="shrink-0 size-11 grid place-items-center rounded-lg cursor-pointer hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">✕</span></button>
+            </div>
+          : toastAction
+          /* גבי עיצוב 27.12 (905 ג): «✓ #N נסגר במלואו — לדבריו/ה נשארו X ₪ · ביטול» — כפתור 44px, הודעה polite */
+          ? <div data-testid="toast" data-action className="pointer-events-auto flex items-center gap-2 bg-ink-900 text-white rounded-xl ps-5 pe-1.5 py-1.5 shadow-pop font-medium max-w-full">
+              <span className="py-1.5 min-w-0 break-words">{toast}</span>
+              <button type="button" data-testid="toast-action" onClick={toastAction.run}
+                className="shrink-0 min-h-11 px-3 rounded-lg font-bold underline underline-offset-2 cursor-pointer hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white">{toastAction.label}</button>
             </div>
           : <div data-testid="toast" className="bg-ink-900 text-white rounded-xl px-5 py-3 shadow-pop font-medium max-w-full min-w-0 break-words">{toast}</div>)}{/* גבי עיצוב 15.12 (784): הודעה בלי רווחים (שמות עמודה ארוכים) גלשה מהמסך ב-360px — כמו ה-toast הדביק */}
       </div>

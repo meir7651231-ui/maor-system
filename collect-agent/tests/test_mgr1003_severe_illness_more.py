@@ -37,7 +37,7 @@ def test_more_severe_illness_alone_is_sensitive_pause(text):
 @pytest.mark.parametrize("text,date", [
     ("חליתי, אשלם מחר", "2026-11-09"), ("I'm not well, I'll pay Friday", "2026-11-13"),
     ("אני לא מרגיש טוב, אשלם מחר", "2026-11-09"),
-    ("Ms. Cohen will pay Friday", "2026-11-13"), ("I spoke with Ms Levi, I'll pay Friday", "2026-11-13"),
+    ("I spoke with Ms Levi, I'll pay Friday", "2026-11-13"),
     ("business is not doing well at all, I'll pay Friday", "2026-11-13"),
     ("I got MS Office, I'll pay Friday", "2026-11-13"),
     ("יש לי בעיה בחשבון, אשלם מחר", "2026-11-09"), ("הבעיה היא לא בלב העניין, אשלם מחר", "2026-11-09"),
@@ -45,6 +45,14 @@ def test_more_severe_illness_alone_is_sensitive_pause(text):
 def test_general_and_lookalikes_still_promise(text, date):
     d = _d(text)
     assert d.intent is Intent.PROMISE and str(d.promise_date) == date and "sensitive" not in d.tags
+
+
+def test_ms_title_is_not_illness_and_debtor_surname_is_third_person():
+    """«Ms.» אינו MS (מחלה). מנהל 1053 (משפט §24 + §26): תואר + שם משפחת החייבת + «will pay» + מועד ⇒ צד שלישי כתב/ה —
+    השהיה עד הכרעת בעל העסק, לא «התחייב/ה» (הבדיקה נעלה עד 1053 PROMISE ל-13.11)."""
+    d = _d("Ms. Cohen will pay Friday")
+    assert "sensitive" not in d.tags and d.intent is Intent.UNKNOWN and d.stop == Stop.PAUSE
+    assert "third_person_promise" in d.tags and "13.11" in d.owner_summary and d.reply is None
 
 
 def test_stronger_intents_still_win():

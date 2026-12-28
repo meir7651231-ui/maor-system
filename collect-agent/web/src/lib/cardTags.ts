@@ -71,6 +71,32 @@ export const CONDITIONAL_TAG = 'conditional_promise';
  *  הצ׳יפ מציג אותה (`stated_remainder_text` מהשרת, מעוצב במטבע החוב). לא מאומת — «לדבריו/ה». */
 export const STATED_REMAINDER_TAG = 'stated_remainder';
 export const STATED_REMAINDER_LABEL = '🧾 לדבריו/ה נשארו {amt}';
+/** גבי עיצוב 26.12 (שאריות 1015 (ב) + 1014 (ב)): «אשלם 2000 מחר» על יתרה 1,200 ₪ / «אשלם 300 דולר מחר» — האות היחיד היה
+ *  ⚠️ / 💱 בתחילת שורת הסיכום; כותרת הכרטיס אומרת «הבטיח/ה לשלם» ⇒ אישור מהיר עלול לפספס שהסכום לא מתאים לחוב. */
+export const PROMISE_OVER_TAG = 'promise_over_balance';
+export const PROMISE_FOREIGN_TAG = 'promise_foreign_currency';
+/** גבי עיצוב 26.12 (⚖️ משפט 25.12 §15, שארית מנהל 1006): «העברתי לך את הכסף? לא זוכרת» — המנוע נותן UNKNOWN + payment_doubt
+ *  (בלי טענה מוחלטת), אבל כותרת הכרטיס אמרה «· לא ברור». נוסח משפט לכרטיס: «שאל/ה אם כבר שילם/ה (לא בטוח/ה)». */
+export const PAYMENT_DOUBT_TAG = 'payment_doubt';
+/** גבי עיצוב 26.12 (שארית מנהל 1035 (ה)): «אשלם מחר בתשלום כפול» — ההבהרה «לא ברור אם סכום כפול או שני תשלומים» הייתה
+ *  רק בסוגריים בסוף הסיכום, והכותרת «הבטיח/ה לשלם» רגילה. ההכרעה מה זה אומר — מוצר (1035 (ו)); הצ׳יפ רק מסמן לברר. */
+export const DOUBLE_PAYMENT_TAG = 'promise_double_payment';
+/** גבי עיצוב 27.12 (שאריות 866 (א) · 867 (א) · 864): שלושה תגים שהמנוע מסמן והכרטיס לא הראה — צ׳ק דחוי (עוד לא כסף),
+ *  צ׳ק שבוטל / חזר (תשלום שלא עבר), הוראת קבע שבוטלה (התשלום הבא לא ירד לבד). */
+export const POSTDATED_CHECK_TAG = 'postdated_check';
+export const CHECK_VOIDED_TAG = 'check_voided';
+export const STANDING_ORDER_CANCELLED_TAG = 'standing_order_cancelled';
+export const PAYMENT_DOUBT_LABEL = 'שאל/ה אם כבר שילם/ה (לא בטוח/ה)';
+/** גבי עיצוב 27.12 (§15 מומלץ): «אני חושבת ששילמתי, לא בטוחה» נשאר PAID_CLAIM (השהיה), אבל בלי טענה מוחלטת בכותרת. */
+export const PAID_HEDGED_TAG = 'paid_hedged';
+export const PAID_HEDGED_LABEL = 'כתב/ה שאולי שילם/ה (לא בטוח/ה)';
+/** כותרת הכוונה בכרטיס: ספק בתשלום גובר על «לא ברור», טענה רכה על «טוען/ת ששילם/ה»; אחרת התווית הרגילה (ביט-זהה). */
+export const intentLabelOf = (intent: string, tags: readonly string[] | null | undefined, base: Record<string, string>): string => {
+  const has = (t: string) => Array.isArray(tags) && tags.includes(t);
+  if (intent === 'unknown' && has(PAYMENT_DOUBT_TAG)) return PAYMENT_DOUBT_LABEL;
+  if (intent === 'paid_claim' && has(PAID_HEDGED_TAG)) return PAID_HEDGED_LABEL;
+  return base[intent] ?? intent;
+};
 
 export type CardBadge = { tag: string; label: string; title: string; tone: 'critical' | 'warn' | 'info' };
 
@@ -104,6 +130,18 @@ export const BADGES: readonly CardBadge[] = [
     title: 'הבקשה להפסיק נכתבה בשם קרוב/ה. ההסרה חלה על המספר הזה כרגיל; שימו לב שמישהו אחר קורא את ההודעות שנשלחות אליו.' },
   { tag: CONDITIONAL_TAG, label: '⚠️ ישלם/תשלם רק בתנאי', tone: 'warn',
     title: 'הלקוח מוכן לשלם רק אם תעשו משהו (התנאי מופיע בסיכום). גבי לא אישר מועד, והתזכורות מושהות עד שתחליטו: לטפל בתנאי ולעדכן את הלקוח, או לענות שאין שינוי.' },
+  { tag: PROMISE_OVER_TAG, label: '⚠️ הבטחה מעל היתרה', tone: 'warn',
+    title: 'הלקוח הבטיח לשלם סכום גבוה מהיתרה הפתוחה. ייתכן טעות בסכום או חוב נוסף שלא רשום כאן — לבדוק לפני שמאשרים את המענה.' },
+  { tag: POSTDATED_CHECK_TAG, label: '📅 צ׳ק דחוי — עוד לא נפרע', tone: 'warn',
+    title: 'הלקוח כתב שמסר צ׳ק דחוי. צ׳ק דחוי אינו כסף שהתקבל עד שייפרע — סמנו «שולם» רק אחרי שהצ׳ק נפרע בבנק.' },
+  { tag: CHECK_VOIDED_TAG, label: '🚫 צ׳ק שבוטל / חזר', tone: 'warn',
+    title: 'הלקוח כתב שהצ׳ק בוטל או חזר — התשלום לא עבר והחוב עדיין פתוח. הטיוטה כוללת קישור לתשלום, לאישורכם.' },
+  { tag: STANDING_ORDER_CANCELLED_TAG, label: '🔁 הוראת קבע בוטלה', tone: 'warn',
+    title: 'הלקוח כתב שהוראת הקבע בוטלה — התשלומים הבאים כנראה לא ירדו לבד. כדאי לברר איך ישלם/תשלם מעכשיו.' },
+  { tag: DOUBLE_PAYMENT_TAG, label: '❔ «תשלום כפול» — לברר', tone: 'warn',
+    title: 'הלקוח כתב «בתשלום כפול». לא ברור אם הכוונה לסכום כפול או לשני תשלומים (זו לא טענה לחיוב כפול). כדאי לברר לפני שמאשרים את המענה.' },
+  { tag: PROMISE_FOREIGN_TAG, label: '💱 הבטחה במטבע זר', tone: 'warn',
+    title: 'הלקוח הבטיח לשלם במטבע שאינו מטבע החוב. גבי לא ממיר, ולא ברור אם זה כל החוב — לבדוק כמה ייכנס בפועל לפני שמאשרים.' },
   { tag: STATED_REMAINDER_TAG, label: '🧾 נקב/ה כמה נשאר', tone: 'info',
     title: 'הלקוח כתב ששילם חלק ונקב כמה נשאר לשלם. הסכום לא אומת ולא אושר ללקוח — לבדוק מול התנועות ולעדכן את היתרה.' },
   { tag: AFTER_DATE_TAG, label: '⏭ אחרי מועד — עוד בלי תאריך', tone: 'info',
