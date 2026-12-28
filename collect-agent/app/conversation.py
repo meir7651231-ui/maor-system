@@ -11587,7 +11587,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
         d = _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
         d = _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
-        return _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
+        d = _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
+        return _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14332,6 +14333,58 @@ def _you_owe_me_1088(text: str, ctx: Context, llm: LLMClassifier | None,
     # גם עם «?» — שאלה רטורית; העיקר: בלי הצעת פריסה
     if not any(rx.match(body) for rx in _YOU_OWE_ME_1088) \
             and not _YOU_OWE_ME_LOOSE_1088_RX.search(body):   # מנהל 1089: גם UNKNOWN — השורש כבר לא מחזיר קושי
+        return d
+    canon = "מגיע לי החזר"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
+
+
+# מנהל 1091 (שארית 1089 ג + א):
+# (ג) טענת-חוב-הפוכה בלי מושא + סירוב באותה הודעה — «אתם חייבים לי, אז אני לא משלם» / «אני לא משלם כי אתם חייבים לי» ⇒
+#     «לא זיהיתי», התזכורות המשיכו; כל חלק לבדו כבר מחלוקת («אתם חייבים לי» מ-1089, «אני לא משלם»). צר: בדיוק שני חלקים
+#     (פסיק / נקודה / «אז / לכן / כי / so / because»), אחד מהם הוא כל הטענה (`_YOU_OWE_ME_1088`) והשני לבדו מחלוקת נקייה.
+# (א) טענת-חוב-הפוכה + הבטחה — «אתם חייבים לי כסף ואשלם מחר» ⇒ ההבטחה נרשמת כמו קודם (מועד + השהיה), אבל הטענה הופיעה
+#     רק בציטוט. עכשיו שורה מפורשת לבעל העסק + תג; בלי שינוי במענה, במועד או בהסלמה. לא חל על תנאי / שאלה («אם אתם
+#     חייבים לי כסף…», «?») ולא על שלילה («אתם לא חייבים לי כסף»).
+COUNTER_CLAIM_PROMISE_TAG_1091 = "counter_claim_with_promise"
+_OWE_SPLIT_1091_RX = re.compile(
+    r"(?i)\s*[,;.!]+\s*(?:(?:אז|ולכ[ןנ]|לכ[ןנ]|כי|so|because|therefore)\s+)?|\s+(?:אז|לכ[ןנ]|כי|so|because|therefore)\s+")
+_OWE_LOOSE_EN_1091_RX = re.compile(
+    r"(?i)(?<![a-z])" + _OWE_SUBJ_EN_1088 + r"\s+(?:still\s+)?owes?\s+(?:me|us)\s+" + _OWE_OBJ_EN_1088 + r"(?![a-z])")
+_OWE_HYPO_BEFORE_1091_RX = re.compile(r"(?i)(?:(?<![\u05d0-\u05ea])(?:ה?א[םמ]|אילו|לו)|\b(?:if|whether|do|does|did|unless))\W*$")
+
+
+def _owe_leftovers_1091(text: str, ctx: Context, llm: LLMClassifier | None,
+                        drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.secondary or d.plan or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    if d.intent is Intent.PROMISE:   # (א)
+        if "?" in body:
+            return d
+        m = _YOU_OWE_ME_LOOSE_1088_RX.search(body) or _OWE_LOOSE_EN_1091_RX.search(body)
+        if m is None or _OWE_HYPO_BEFORE_1091_RX.search(body[: m.start()]):
+            return d
+        note = ("⚠️ באותה הודעה טען/ה גם שהעסק חייב לו/לה כסף — ההבטחה נרשמה כרגיל, והטענה לא נבדקה. "
+                "כדאי לברר אותה מולו/ה לפני המועד.")
+        return replace(d, tags=tuple(dict.fromkeys(d.tags + (COUNTER_CLAIM_PROMISE_TAG_1091,))),
+                       owner_summary=f"{d.owner_summary} {note}".strip(),
+                       owner_actions=tuple(dict.fromkeys(d.owner_actions + ("לבדוק את טענת הלקוח/ה שהעסק חייב לו/לה כסף",))))
+    if d.intent is not Intent.UNKNOWN or d.stop is not Stop.NONE:   # (ג)
+        return d
+    parts = [p.strip() for p in _OWE_SPLIT_1091_RX.split(body.strip().rstrip(".!,; ")) if p and p.strip()]
+    if len(parts) != 2:
+        return d
+    claim = [p for p in parts if any(rx.match(p) for rx in _YOU_OWE_ME_1088)]
+    if len(claim) != 1 or "?" in body:
+        return d
+    other = parts[1] if parts[0] is claim[0] else parts[0]
+    do = respond(other, ctx, llm=llm, drafter=drafter)
+    if do.intent is not Intent.DISPUTE or do.secondary or CRISIS_TAG in do.tags or do.stop is Stop.PERMANENT:
         return d
     canon = "מגיע לי החזר"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
