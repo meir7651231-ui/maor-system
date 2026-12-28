@@ -11,6 +11,7 @@ import { attachChargeTo, chargeDate, chargeToHist, histDedupKey, planNedarimSync
 import { chargesOnCards, findLostCharges, pendingForCard, pickLiveCharges, withoutTwins } from '../../lib/liveCharges';
 import appSrc from '../../App.tsx?raw';
 import storeSrc from '../useApp.ts?raw';
+import incomingSrc from '../../components/supporters/IncomingPayments.tsx?raw';
 
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -116,6 +117,36 @@ describe('💳 חיוב-אשראי שנרשם בכרטיס לא נמחק בסנ�
     expect(statuses.at(-1)).toBe('pending');
     await vi.advanceTimersByTimeAsync(850);
     expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('אותו חיוב כבר נרשם בענן אצל תורם אחר ⇒ לא נרשם גם כאן', async () => {
+    const s2 = sup({ id: 's2', name: 'תורם בית', phone: '0500000002' });
+    live = dbOf(sup(), s2);
+    cloudReturn = dbOf(sup(), { ...s2, hist: [h('9')] });
+    duringPull = () => attach(ch('9'));
+    await sync.startCloudSync(hooks());
+    expect(live.supporters.map((s) => s.hist?.length ?? 0)).toEqual([0, 1]);
+  });
+
+  it('חיוב ששויך והוסר כאן, ואז ייבוא שנתן את המספר שלו לשורה ישנה — בלי כפילות', async () => {
+    const row = { d: '2026-12-28', a: 180, c: '₪' as const };
+    live = dbOf(sup({ hist: [row] }));
+    cloudReturn = live;
+    duringPull = () => { attach(ch('9')); setSups([sup({ hist: [row] })]); setSups([sup({ hist: [{ ...row, txn: '9' }] })]); };
+    await sync.startCloudSync(hooks());
+    expect(live.supporters[0].hist).toHaveLength(1);
+  });
+
+  it('שיוך שלא הגיע לענן לא נשמר לדיסק — אחרי סגירה החיוב עדיין ממתין ומחובר מחדש', async () => {
+    live = dbOf(sup());
+    attach(ch('9'));
+    expect([...store.values()].join()).not.toContain('attached');
+  });
+
+  it('מסך תשלומים נכנסים: "טופל" רק אחרי שהחיוב בכרטיס ובענן', () => {
+    expect(incomingSrc.match(/await markAttached\(/g)).toHaveLength(3);
+    expect(incomingSrc).toContain("useApp.getState().cloud.status !== 'synced'");
+    expect(incomingSrc).toContain('markMany(chargesOnCards(useApp.getState().db.supporters, rest)');
   });
 
   it('כל שיוך של חיוב לכרטיס ב-store נרשם כ"שלנו" לפני השמירה', () => {

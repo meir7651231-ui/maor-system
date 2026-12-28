@@ -47,7 +47,9 @@ function save(): void {
     const k = nsLsKey(LS_BASE);
     // הצפנה מקומית פעילה ⇒ לעולם לא כותבים רשומות גלויות לדיסק
     if (!map.size || map.size > PERSIST_MAX || isCryptoActive()) localStorage.removeItem(k);
-    else localStorage.setItem(k, JSON.stringify(Object.fromEntries(map)));
+    // `attached` לא נשמר לדיסק: אחרי סגירה החיוב ממילא עוד ממתין בענן ומחובר מחדש — ואילו שיוך ישן
+    // שקם אחרי ימים היה עלול להחזיר חיוב שבינתיים הוסר או נרשם אצל תורם אחר
+    else localStorage.setItem(k, JSON.stringify(Object.fromEntries([...map].map(([id, { base, sent }]) => [id, { base, sent }]))));
   } catch { /* מכסה/חסום — זיכרון בלבד */ }
 }
 
@@ -62,7 +64,16 @@ export function notePending(prev: Db, next: Db): void {
     const before = new Map(a.map((x) => [x.id, x]));
     for (const x of b) {
       const old = before.get(x.id);
-      if (!old || old === x || map.has(keyOf(col, x.id))) continue;
+      if (!old || old === x) continue;
+      const p = map.get(keyOf(col, x.id));
+      if (p) {
+        // חיוב ששויך כאן והוסר כאן כבר לא "שלנו" (ייבוא מאוחר יותר עלול להשתמש באותו מספר)
+        if (p.attached?.length) {
+          const here = new Set(rowsOf((x as unknown as Rec).hist).map(histKey));
+          p.attached = p.attached.filter((k) => here.has(k));
+        }
+        continue;
+      }
       map.set(keyOf(col, x.id), { base: old as unknown as Rec });
       touched = true;
     }
@@ -210,6 +221,16 @@ export function noteAttached(prev: Supporter[], next: Supporter[]): void {
     touched = true;
   }
   if (touched) save();
+}
+
+/** בחיבור: חיוב שכבר רשום בענן אצל תורם כלשהו (שויך במחשב אחר) לא נרשם אצל תורם נוסף. */
+export function forgetAttachedElsewhere(cloudSupporters: Supporter[]): void {
+  ensure();
+  const mine = [...map.values()].filter((p) => p.attached?.length);
+  if (!mine.length) return;
+  const there = new Set<string>();
+  for (const s of cloudSupporters) for (const h of s.hist ?? []) there.add(histKey(h));
+  for (const p of mine) p.attached = p.attached!.filter((k) => !there.has(k));
 }
 
 /** חיוב שכבר נמצא בענן מפסיק להיות "שלנו" — אם יוסר משם, הוא לא קם לתחייה. */

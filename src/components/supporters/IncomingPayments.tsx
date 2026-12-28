@@ -11,13 +11,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { allMembers, useApp } from '../../store/useApp';
 import { Btn, Empty, Modal } from '../ui';
 import type { IncomingPayment } from '../../store/cloudSync';
-import { autoMatchCharges, candidateSupportersForCharge, strongMatchForCharge } from '../../lib/nedarimSync';
+import { autoMatchCharges, candidateSupportersForCharge, chargeDedupKey, strongMatchForCharge } from '../../lib/nedarimSync';
 import { normId, normPhone } from '../../lib/dedup';
 import { normSearch } from '../../lib/validate';
 import { integrationSetting, isSuperAdmin, termOf } from '../../lib/config';
 import { fmtDate, supCount, totalLabel } from './lib';
 import { LostChargesPanel } from './LostCharges';
-import { withoutTwins } from '../../lib/liveCharges';
+import { chargesOnCards, withoutTwins } from '../../lib/liveCharges';
 import { payBal } from '../courses/lib';
 import { enrollPhoneDigits, supPhoneContains, supPhoneVsPay } from './incomingMatch';
 import type { Supporter } from '../../types/domain';
@@ -109,7 +109,8 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
   // אחרי שיוך-לכרטיס: מסמנים את התשלום כטופל (יוצא מהרשימה) ומרעננים.
   async function afterMerge(p: IncomingPayment) {
     setMergeFor(null);
-    await markDone(p.id);
+    await markAttached([p]);
+    if (mod) await refresh(mod);
   }
 
   // ⚠️ תקרת-תצוגה: גיבוי-היסטורי גדול (אלפי ממתינים) ⇒ רינדור כולם מקפיא את
@@ -139,6 +140,20 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
     if (failed) toast('⚠ ' + failed + ' סימונים נכשלו — חלק מהעסקאות יופיעו שוב; נסו שוב');
     return failed;
   }
+  /** אחרי שיוך לכרטיס: "טופל" רק כשהחיוב באמת בכרטיס **ובענן** (28.12.2026) — אחרת עדכון שמגיע לפני
+   *  השמירה היה מוריד אותו מהכרטיס בזמן שהוא כבר לא ברשימה. לא הסתיים ⇒ נשאר ממתין, ו-App יסמן לבד. */
+  async function markAttached(charges: IncomingPayment[]) {
+    const instant = charges.filter((c) => !c.amount || !chargeDedupKey(c)); // ביטול / בלי מספר — אין לפי מה לבדוק אחר-כך
+    await markMany(instant.map((c) => c.id));
+    const rest = charges.filter((c) => !instant.includes(c));
+    if (!rest.length) return;
+    const until = Date.now() + 20_000;
+    while (useApp.getState().cloud.status !== 'synced') {
+      if (Date.now() > until) { toast('⏳ נרשם בכרטיס. יירד מהרשימה כשהסנכרון עם הענן יסתיים'); return; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await markMany(chargesOnCards(useApp.getState().db.supporters, rest).map((c) => c.id));
+  }
   // בחירה-מרובה → סימון-שנרשמו לכל המסומנים (בלי שיוך).
   async function bulkMark() {
     if (!mod) return;
@@ -166,7 +181,7 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
     const items = withoutTwins(matched, supporters);
     const twins = matched.length - items.length;
     const added = items.length ? attachBulk(items) : 0;
-    await markMany(items.map((it) => it.charge.id)); // רק המחוברים מסומנים handled
+    await markAttached(items.map((it) => it.charge)); // רק המחוברים מסומנים handled
     setSel(new Set());
     await refresh(mod);
     setBusy(false);
@@ -184,7 +199,7 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
     const items = withoutTwins(matched, supporters);
     const twins = matched.length - items.length;
     const added = items.length ? attachBulk(items) : 0;
-    await markMany(items.map((it) => it.charge.id).filter((x): x is string => !!x));
+    await markAttached(items.map((it) => it.charge as IncomingPayment));
     setSel(new Set());
     await refresh(mod);
     setBusy(false);

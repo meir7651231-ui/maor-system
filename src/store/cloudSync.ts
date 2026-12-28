@@ -13,7 +13,7 @@
 import { allNestedIds, ownSeqFloor } from '../lib/dupIds';
 import { AUTO_COMPAT_TRIED_KEY, compatModeOn, planAutoCompat, setCompatMode } from '../lib/fsCompat';
 import { deviceTag } from '../lib/ids';
-import { clearPending, confirmSent, keepPendingEdits, markSent, notePending } from '../lib/pendingEdits';
+import { clearPending, confirmSent, forgetAttachedElsewhere, keepPendingEdits, markSent, notePending } from '../lib/pendingEdits';
 import { mergeDonationsPreserving } from '../lib/cloud-merge';
 import { mergeDelLogs, type AuditEntry, type Db } from '../types/domain';
 import { diffDb, emptyDiff, ENTITY_COLLECTIONS, fullDbDiff, stripSupporterDonations, type DbDiff } from '../lib/cloud-diff';
@@ -236,6 +236,7 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
       // יורדת גם כאן; אין-מצבה ⇒ תוספת-אופליין אמיתית שנשמרת ונדחפת.
       const tombs = new Set(mergeDelLogs(local.delLog, cloudDb.delLog).map((e) => e.col + '|' + e.id));
       merged.delLog = mergeDelLogs(local.delLog, cloudDb.delLog);
+      forgetAttachedElsewhere(cloudDb.supporters);
       for (const col of ENTITY_COLLECTIONS) {
         const localList = local[col] as Array<{ id: string }>;
         const localById = new Map(localList.map((x) => [x.id, x]));
