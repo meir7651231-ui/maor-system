@@ -304,9 +304,10 @@ export async function startCloudSync(h: CloudSyncHooks): Promise<void> {
         },
         (err?: unknown) => {
           const info = describeErr(err);
+          clearTimeout(settleTimer); // שגיאה אחרי ההתאוששות ⇒ לא מכסים אותה ב"מסונכרן"
           lastError = info.msg; hooks?.setLastError?.(info.msg);
           setStat(hooks, 'error');
-          if (info.perm) return; // הרשאה — לא מנסים שוב בלולאה, מציגים שגיאה יציבה
+          if (info.perm) { recovering = false; return; } // הרשאה — לא מנסים שוב בלולאה, מציגים שגיאה יציבה
           if (recoverTimer) return;
           recoverTimer = setTimeout(() => {
             recoverTimer = null;

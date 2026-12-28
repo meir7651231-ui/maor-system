@@ -40,6 +40,7 @@ const dbOf = (...s: Supporter[]): Db => ({ ...emptyDb(), supporters: s });
 const ch = (txn: string, extra: Partial<SyncCharge> = {}): SyncCharge =>
   ({ id: 'nedarim-' + txn, amount: 180, currency: '₪', phone: '050-0000001', txnId: txn, reference: txn, d: '2026-12-28', ...extra });
 const h = (txn: string, extra: Partial<SyncCharge> = {}) => chargeToHist(ch(txn, extra));
+const money = (db: Db) => (db.supporters[0].hist ?? []).map((x) => x.a).sort((x, y) => x - y);
 const txns = (db: Db) => (db.supporters[0].hist ?? []).map((x) => x.txn);
 const doc = (s: Supporter): RemotePartial => ({ col: 'supporters', docs: [{ id: 's1', data: JSON.parse(JSON.stringify(s)), deleted: false }] });
 
@@ -207,8 +208,47 @@ describe('🧮 תרומה לא נספרת פעמיים', () => {
     cloudReturn = JSON.parse(JSON.stringify(live)) as Db;
     duringPull = () => setSups([sup({ hist: [{ ...keyless, txn: '1' }, { ...keyless, a: 20, txn: '2' }] })]);
     await sync.startCloudSync(hooks());
-    expect(live.supporters[0].hist).toEqual([{ ...keyless, txn: '1' }, { ...keyless, a: 20, txn: '2' }]);
-    expect((pushed.at(-1)!.sets[0].data as Supporter).hist).toHaveLength(2);
+    expect(money(live)).toEqual([20, 180]);
+  });
+
+  it('אותו ייבוא כשהכרטיס בענן קיבל בינתיים חיוב ממחשב אחר — לפני החיבור, ובזמן עבודה', async () => {
+    const before = [keyless, { ...keyless }];
+    const imported = [{ ...keyless, txn: '1' }, { ...keyless, txn: '2' }];
+    live = dbOf(sup({ hist: before }));
+    cloudReturn = dbOf(sup({ hist: [...before, h('7', { amount: 50 })] }));
+    duringPull = () => setSups([sup({ hist: imported })]);
+    await sync.startCloudSync(hooks());
+    expect(money(live)).toEqual([50, 180, 180]);
+    for (const p of pushed) for (const s of p.sets) expect((s.data as Supporter).hist?.length ?? 0).toBeLessThanOrEqual(3);
+
+    vi.useFakeTimers();
+    setSups([sup({ hist: [...imported, h('7', { amount: 50 })] })]);
+    remote!(doc(sup({ hist: [...before, h('7', { amount: 50 }), h('8', { amount: 60 })] })));
+    expect(money(live)).toEqual([50, 60, 180, 180]);
+  });
+
+  it('קובץ ישן עם אותו חיוב בלי מספר-עסקה לא מתווסף ליד השורה מהענן; חיוב חדש אמיתי כן', async () => {
+    live = dbOf(sup());
+    cloudReturn = dbOf(sup({ hist: [h('7')] }));
+    duringPull = () => setSups([sup({ hist: [{ d: '2026-12-28', a: 180, ref: '55' }, h('9')] })]);
+    await sync.startCloudSync(hooks());
+    expect(txns(live)).toEqual(['7', '9']);
+  });
+
+  it('שורה שהגיעה ממחשב אחר והוסרה שם לא נשארת כאן, גם כשיש כאן עריכה שלא נשלחה', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    setSups([sup({ notes: 'הערה' })]);
+    remote!(doc(sup({ hist: [h('5')] })));
+    expect(txns(live)).toEqual(['5']);
+    remote!(doc(sup()));
+    expect(txns(live)).toEqual([]);
+    // ושורה בלי מספר שהושלם לה מספר במחשב האחר נשארת אחת
+    remote!(doc(sup({ hist: [keyless] })));
+    remote!(doc(sup({ hist: [{ ...keyless, txn: '3' }] })));
+    expect(txns(live)).toEqual(['3']);
   });
 
   it('"מזג הכול" מדלג על מה שכנראה כבר נרשם ביד', () => {
@@ -259,6 +299,19 @@ describe('🛜 "מסונכרן" אמיתי', () => {
     expect(statuses.at(-1)).toBe('connecting');
     await vi.advanceTimersByTimeAsync(4100); // ארגון בלי כרטיסים לא נתקע
     expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('שגיאת-הרשאה אחרי התאוששות לא מכוסה ב"מסונכרן"', async () => {
+    live = dbOf(sup());
+    cloudReturn = live;
+    await sync.startCloudSync(hooks());
+    vi.useFakeTimers();
+    dropped!(new Error('net'));
+    await vi.advanceTimersByTimeAsync(3100);
+    remote!({ meta: {} } as RemotePartial);
+    dropped!(Object.assign(new Error('no'), { code: 'permission-denied' }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(statuses.at(-1)).toBe('error');
   });
 
   it('חיוב שנרשם תוך-כדי סוף ההתחברות ⇒ "ממתין" עד שנשלח', async () => {

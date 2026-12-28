@@ -92,7 +92,13 @@ export function confirmSent(sets: Array<{ col: string; id: string; data: unknown
     if (!byId) liveMaps.set(s.col, (byId = new Map(((live as unknown as Record<string, Array<{ id: string }>>)[s.col] ?? []).map((x) => [x.id, x]))));
     const now = byId.get(s.id);
     if (!now || sameValue(now, s.data)) map.delete(k);
-    else map.set(k, { base: s.data as Rec });
+    else {
+      const sent = s.data as Rec;
+      // שורות שהגיעו מהענן תוך-כדי השליחה מוכרות גם הן
+      const mine = new Set(rowsOf(sent.hist).map(histKey));
+      const seen = rowsOf(map.get(k)?.base.hist).filter((h) => !mine.has(histKey(h)));
+      map.set(k, { base: seen.length ? { ...sent, hist: [...rowsOf(sent.hist), ...seen] } : sent });
+    }
     touched = true;
   }
   if (touched) save();
@@ -170,17 +176,30 @@ const histKey = (h: unknown): string => {
   return txn ? 'txn:' + txn : ref ? 'ref:' + ref : 'row:' + [r.d, r.a, r.c, r.clearer].join('|');
 };
 
-/** חיובים בכרטיס: גרסת-הענן + השורות שנוספו **כאן** וטרם אושרו. שורה שהייתה בבסיס ואינה בענן
- *  הוסרה במקום אחר (מיזוג-כרטיסים/איפוס-ייבוא) ⇒ לא קמה לתחייה. */
-function keepNewHist(bases: unknown[], local: unknown, cloud: unknown): unknown {
-  // הענן עוד במצב שממנו יצאנו (או ששלחנו) ⇒ מה שכאן פשוט חדש יותר. בלי זה, ייבוא-חוזר שהשלים מספר-עסקה
-  // לשורה ישנה שינה לה את הזהות — והשורה הישנה מהענן נוספה לצידה (תרומה כפולה).
-  if (bases.some((b) => sameValue(b ?? [], cloud ?? []))) return local;
-  const base = bases[0];
-  if (!Array.isArray(local) || !local.length) return cloud;
-  const known = new Set([...(Array.isArray(base) ? base : []), ...(Array.isArray(cloud) ? cloud : [])].map(histKey));
-  const added = local.filter((h) => !known.has(histKey(h)));
-  return added.length ? [...(Array.isArray(cloud) ? cloud : []), ...added] : cloud;
+const rowsOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** אותו כסף: תאריך, סכום ומטבע (מטבע חסר = ₪). */
+const histMoney = (h: unknown): string => { const r = isObj(h) ? h : {}; return [r.d, r.a, r.c || '₪'].join('|'); };
+const hasTxn = (h: unknown): boolean => isObj(h) && !!String(h.txn ?? '').trim();
+
+/** חיובים בכרטיס: גרסת-הענן, **בתוספת** שורות חדשות באמת שנוספו כאן וטרם אושרו. שום דבר אחר
+ *  לא משתנה ביחס ל«הענן מנצח»:
+ *  - שורה שהענן כבר הכיר (`base`) ואינה בו עכשיו — הוסרה במקום אחר ⇒ לא קמה לתחייה.
+ *  - שורה ישנה שרק קיבלה כאן מספר-עסקה (ייבוא-חוזר / מיזוג כרטיסים) אינה חדשה: הזהות שלה השתנתה,
+ *    הכסף לא. היא "נבלעת" בשורה המקורית, אחרת התרומה נספרת פעמיים. */
+function keepNewHist(base: unknown, local: unknown, cloud: unknown): unknown {
+  const [b, l, c] = [rowsOf(base), rowsOf(local), rowsOf(cloud)];
+  const inBase = new Set(b.map(histKey));
+  const known = new Set([...inBase, ...c.map(histKey)]);
+  const here = new Set(l.map(histKey));
+  const originals = [...b, ...c.filter((h) => !inBase.has(histKey(h)))].filter((h) => !here.has(histKey(h)));
+  const added = l.filter((h) => {
+    if (known.has(histKey(h))) return false;
+    const i = originals.findIndex((o) => histMoney(o) === histMoney(h) && !(hasTxn(o) && hasTxn(h)));
+    if (i < 0) return true;
+    originals.splice(i, 1); // כל שורה מקורית בולעת אחת
+    return false;
+  });
+  return added.length ? [...c, ...added] : cloud;
 }
 
 /** גרסת-ענן של רשומה שיש לה עריכה מקומית שטרם אושרה ⇒ ממוזגת; אחרת ⇒ אותה הפניה. */
@@ -190,10 +209,16 @@ export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
   if (!p) return cloud;
   const bases = p.sent ? [p.base, p.sent] : [p.base];
   const merged = merge3(bases, local, cloud) as Rec;
+  // בסיס-החיובים מתקדם עם הענן: שורה שהגיעה משם ואחר-כך הוסרה שם לא תיראה כאילו נוספה כאן
+  const knownHist = p.base.hist;
+  if (MONEY[col]?.includes('hist') && !sameValue(knownHist, cloud.hist)) {
+    p.base = { ...p.base, hist: cloud.hist };
+    save();
+  }
   if (merged === cloud) return cloud;
   const out: Rec = { ...merged };
   for (const f of MONEY[col] ?? []) {
-    const v = f === 'hist' ? keepNewHist(bases.map((b) => b.hist), local.hist, cloud.hist) : cloud[f];
+    const v = f === 'hist' ? keepNewHist(knownHist, local.hist, cloud.hist) : cloud[f];
     if (v === undefined) delete out[f];
     else out[f] = v;
   }
