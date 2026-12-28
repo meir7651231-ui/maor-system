@@ -142,7 +142,7 @@
 - [x] ✅ (גבי חיבורים 26.12) **R5 × R4 — `sms_waiting` בכיסוי פרטי הקשר** `8dcc7b48`: כל עוד השם לא אומת, נייד בלי מסלול מייל = ממתינה. הכיסוי הציג אותן כ«עם נייד». עכשיו מפתח תוסף `sms_waiting` (= מספר ההמתנות בפועל). `integrations.md` §37ג. **לעיצוב:** להציג אותו יחד עם סטטוס השם.
 - [x] ✅ (גבי חיבורים 28.12, הכרעת Grok) **מפרט סטטוס שם השולח לעיצוב** `fd6a9ee3`: `team/spec-sms-sender-status.md` + שדה `sms.sender_status` = verified/pending/failed (failed = הספק דחה את השם). `integrations.md` §37ד.
 - [ ] 🟡 (חיבורים → **🎨 עיצוב**, 28.12, **שם השדה הסופי: `sms.sender_status`**) להציג לפי `team/spec-sms-sender-status.md`: מצב `failed` (⛔ «ספק ה-SMS דחה את שם השולח», **חוסם כמו pending**: אותה שורת מייל/המתנה, `sms_waiting` ו-🚫 golive) ושורת `sms_waiting` גם במצב `pending`. לקרוא את `sms.sender_status` במקום `sender_verified` (נפילה אליו בשרת ישן). המצבים verified/pending/changed כבר קיימים ב-`Settings.tsx`.
-- [x] ✅ (גבי חיבורים 28.12, **הכרעת Grok + הבעלים: כן**) `failed` חוסם SMS ועובר למייל כמו `pending`, כולל `sms_waiting` ו-golive. failed⇒verified (סימון מחדש) מחזיר SMS `5e918ec6`. `integrations.md` §37ה.
+- [x] ✅ (גבי חיבורים 28.12, **הכרעת Grok + הבעלים: כן**) `failed` חוסם SMS ועובר למייל כמו `pending`, כולל `sms_waiting` ו-golive. failed⇒verified (סימון מחדש) מחזיר SMS `85a99a62`. `integrations.md` §37ה.
 
 ## גבי מבקר
 - [x] ✅ `b88f91a` סבב ביקורת על שער «אישור רשימת הפתוחות» + `credit_review` (גבייה סוכן): מסלולים שבהם לקוח ששילם עדיין מקבל תזכורת.
