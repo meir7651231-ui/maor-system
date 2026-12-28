@@ -20,7 +20,7 @@ test('(1) חסימת העלייה לאוויר: ממתין / שם חדש ⇒ כ�
 test('(1) מחווט ב-/app (Settings) וב-/ui (NT.senderGolive, רק כשלא אומת)', () => {
   assert.match(src('../src/pages/Settings.tsx'), /\{senderGoliveBlocked\(st\) && <div className="mt-1\.5 font-bold" data-testid="sender-golive-block">\{SENDER_GOLIVE_BLOCK\}<\/div>\}/);
   assert.equal(noticesData().senderGolive, SENDER_GOLIVE_BLOCK);
-  assert.match(src('../../app/ui.html'), /\$\{v\?"":` — \$\{esc\(T\.note\)\}[^`]*data-testid="ui-sender-golive">\$\{esc\(NT\.senderGolive\)\}/);
+  assert.match(src('../../app/ui.html'), /\$\{k==="verified"\?"":` — \$\{esc\(T\.note\)\}[^`]*data-testid="ui-sender-golive">\$\{esc\(NT\.senderGolive\)\}/);
 });
 
 test('(2) §19: כרטיס /app ו-/ui מציגים owner_summary מהשרת; «נשלח קישור» מקומי רק כ-fallback בסימולטור', () => {
