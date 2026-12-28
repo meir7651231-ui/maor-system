@@ -11305,12 +11305,17 @@ _LIFE_EVENT_875 = re.compile(_either_FINALS_970(
 
 
 def _life_event_reading_875(tail: str, d3: Decision) -> bool:
-    if not _LIFE_EVENT_875.search(tail) or _HEDGE_NEG_873.search(tail) or d3.promise_date is not None:
+    if _HEDGE_NEG_873.search(tail) or d3.promise_date is not None:
         return False
-    if d3.intent is Intent.PROMISE:
-        return d3.stop in (Stop.NONE, Stop.PAUSE) and not d3.secondary
-    return (d3.intent is Intent.CANT_PAY and bool({"sensitive", "reservist"} & set(d3.tags))
-            and d3.stop is Stop.PAUSE and all(s is Intent.PROMISE for s in d3.secondary))
+    # מנהל 1069 (מבקר 877 · ooooooooooooooooooooooo 🔴): «…, אשלם אחרי הכימותרפיה / ההלוויה / כשאחזור מהשבעה / אחרי שאבא
+    # יצא מאשפוז» — לא ברשימה הסגורה, אבל ההמשך לבדו כבר נקרא «מצב רגיש» / «מילואים» עם השהיה ⇒ מתקבלת הקריאה הזו
+    # (המנוע עצמו תייג את ההמשך כרגיש; לקוח באבל / בטיפול לא יסומן «חולק/ת על החוב»). הרשימה נדרשת רק לקריאת ההבטחה.
+    sensitive = (d3.intent is Intent.CANT_PAY and bool({"sensitive", "reservist"} & set(d3.tags))
+                 and d3.stop is Stop.PAUSE and all(s is Intent.PROMISE for s in d3.secondary))
+    if sensitive:
+        return True
+    return (bool(_LIFE_EVENT_875.search(tail)) and d3.intent is Intent.PROMISE
+            and d3.stop in (Stop.NONE, Stop.PAUSE) and not d3.secondary)
 
 
 def _plain_refusal_ellipsis_try_973(text: str, ctx: Context, llm: LLMClassifier | None,
