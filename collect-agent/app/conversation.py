@@ -1996,6 +1996,10 @@ RX: dict[Intent, re.Pattern[str]] = {
         r"(?<!לא )(?:קשה|קשוח) (?:לי|לנו)(?: מאוד| מאד)?\s*(?:עכשיו|כרגע)?\s*(?:[.!,]|$)",
         r"(?:מצב|מצבי|מצבנו) (?:ה)?כלכלי", r"תקופה (?:קשה|לא פשוטה|מאתגרת)",
         _ws("פוטרתי", "פוטרנו", "פיטרו אותי"), _w("מובטל", "מובטלת", "אבטלה", "דמי אבטלה"),
+        # גבי מנוע (כיסוי יזום 28.12): «איבדתי את העבודה», «אין כסף» לבד, «אני בקשיים (כלכליים)», «money is tight»
+        r"(?<![\w])(?:איבדתי|איבדנו|הפסדתי)\s+(?:את\s+)?(?:ה)?(?:עבודה|פרנסה|משרה)(?![\w])",
+        r"^\W*(?:אין|אינ)\s+כספ\W*$", r"(?<![\w])(?:אני|אנחנו)\s+ב(?:קשיימ|קשיימ\s+כלכליימ|קשי\s+כלכלי)(?![\w])",
+        r"\bmoney(?:'?s|\s+is)\s+(?:really\s+|very\s+|super\s+|a\s+bit\s+)?tight\b",
         _w("מילואים", "במילואים", "צו 8", "צו שמונה"), r"(?:חולה|מחלה|מאושפז\w*|אשפוז|ניתוח|כימו|שבעה|(?:(?:אני|אנחנו|אנו|אנחנו עדיין|עדיין) ב?אבל|ימי (?:ה)?אבל|בתקופת (?:ה)?אבל|שנת (?:ה)?אבל|באבל)|בבית ה?חולים|בבי\"?ח|בטיפול נמרץ)",  # critic סבב 18: «בבית חולים» נפל ל-promise ושוחרר אוטומטית
         # מנהל 285: «פשטתי רגל» (פועל, גוף ראשון) ⇒ היה «לא ברור» / הצעת פריסה במקום כרטיס חדלות-פירעון דחוף
         _INSOLVENT_ME,
@@ -2195,6 +2199,22 @@ RX: dict[Intent, re.Pattern[str]] = {
         # מנהל 245 (qa3): חברת ביטוח משלמת — «הוגשה לחברת הביטוח, הם משלמים», «הביטוח יכסה». «הביטוח לא ישלם» ⇒ לא
         r"(?:ה)?ביטוח(?:\W+(?!(?:ש|ו)?(?:לא|אל|לעולם|אף|אם)(?![\w]))\S+){0,4}?\W+(?:ישלם|ישלמו|תשלם|משלם|משלמת|משלמים|יעביר|יעבירו|יכסה|יכסו|מכסה|מכסים)(?![\w])"),
     Intent.COPY_REQUEST: _rx(
+        # גבי מנוע (כיסוי יזום 28.12): וריאציות-פועל לבקשת חשבונית / קבלה / פירוט — «אני צריך / רוצה / מבקש / ארצה …»,
+        # «אפשר / רציתי לבקש / אשמח ל / תעבירו / תשלחי …», «חשבונית בבקשה», «I want / need / I'd like / can I get / could
+        # you send me / email me … the invoice / receipt / bill», «invoice please», «I never got the invoice». שלילה לפני
+        # הפועל («לא צריך חשבונית», «I don't need the invoice») לא נתפסת.
+        r"(?<![\w])(?<!לא\s)(?:רוצה|רוצימ|רוצות|צריכ|צריכה|צריכימ|ארצה|מבקש|מבקשת|מבקשימ|אבקש|נבקש)\s+(?:לקבל\s+)?(?:שוב\s+)?"
+        r"(?:בבקשה\s+)?(?:את\s+)?(?:ה)?(?:חשבונית|קבלה|פירוט|העתק|עותק)(?![\w])(?!\s+(?:מתוקנ|מעודכנ|חדש|אחר|נכונ|מתוקנת|מעודכנת|חדשה|אחרת|נכונה|מתוקנות|אחרות)(?![\w]))",
+        r"(?<![\w])(?<!לא\s)(?:אפשר|ניתנ|יש\s+מצב\s+ל?|אשמח\s+ל|רציתי\s+(?:לבקש\s+|לקבל\s+)?|תעבירו|תעביר|תעבירי|תשלחי|שלחי)"
+        r"(?:\s+(?:לי|לנו|בבקשה|שוב|לקבל))*\s*(?:את\s+)?(?:ה)?(?:חשבונית|קבלה|פירוט)(?![\w])(?!\s+(?:מתוקנ|מעודכנ|חדש|אחר|נכונ|מתוקנת|מעודכנת|חדשה|אחרת|נכונה|מתוקנות|אחרות)(?![\w]))",
+        r"^\W*(?:ה)?(?:חשבונית|קבלה)(?:\s+מס)?\s+(?:בבקשה|אפשר|תודה)\W*$",
+        r"\b(?<!n't\s)(?<!not\s)(?:(?:i|we)\s+(?:want|need|would\s+like)|(?:i|we)'?d\s+like|(?:can|could|may)\s+(?:i|we)\s+(?:get|have)"
+        r"|(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:send|email|e-mail|forward|give)(?:\s+(?:me|us))?"
+        r"|(?:please\s+|pls\s+)?(?:send|email|e-mail|forward)(?:\s+(?:me|us))?|need)\s+(?:a\s+copy\s+of\s+)?"
+        r"(?:the|an|a|my)\s+(?:invoice|receipt|bill)\b(?!\s+(?:is|was|says|shows|amount|to\s+be|split|in\s+|into|reduced|lowered|changed|fixed|corrected))",
+        r"^\W*(?:the\s+|an?\s+)?(?:invoice|receipt)\s*,?\s*(?:please|pls|thanks)\W*$",
+        r"\b(?:i|we)\s+(?:never|did\s*n'?t|did\s+not|have\s*n'?t|have\s+not)\s+(?:got|get|gotten|receive|received|see|seen)\s+"
+        r"(?:the|an|my|any)\s+(?:invoice|receipt)\b",
         r"(?:העתק|עותק|צילום) (?:של )?(?:ה)?(?:חשבונית|קבלה)", r"לא (?:קיבלתי|ראיתי|מצאתי|מוצא|מוצאת|רואה|רואים) (?:את )?(?:ה)?(?:חשבונית|חשבון)",
         r"(?:תשלחו|שלחו|תשלח|תוכלו לשלוח|אפשר לקבל) (?:לי )?(?:שוב )?(?:את )?(?:ה)?(?:חשבונית|פירוט|קבלה|חשבון)",
         r"(?:על מה|עבור מה|בשביל מה) (?:בדיוק )?(?:ה)?(?:חשבונית|חיוב|תשלום|סכום|זה)", r"(?:פירוט|פרטים) (?:של |על )?(?:ה)?(?:חשבונית|חיוב|עבודה)",
@@ -3182,7 +3202,10 @@ _extend(Intent.DISPUTE,
         r"\bi\s*(?:ain'?t|aint|am\s+not|'?m\s+not|won'?t\s+be|wont\s+be|will\s+not\s+be)\s+paying\b"
         r"(?!.{0,20}\b(?:today|now|until|till|before|this\s+week|yet|tonight|tomorrow|friday|monday|next)\b)",
         r"\b(?:u|you)\s+(?:can'?t|cant|cannot)\s+(?:charge|bill)\s+me\b",
-        r"\bi\s+never\s+ordered\s+(?:nothin'?g?|nothing|anything)\b", r"\b(?:ain'?t\s+|aint\s+)?nobody\s+ordered\s+(?:this|that|it)\b")
+        r"\bi\s+never\s+ordered\s+(?:nothin'?g?|nothing|anything)\b", r"\b(?:ain'?t\s+|aint\s+)?nobody\s+ordered\s+(?:this|that|it)\b",
+        # גבי מנוע (כיסוי יזום 28.12): בלי נושא — «never ordered anything from you»; «that's not what we agreed (on)»
+        r"^\W*never\s+ordered\s+(?:anything|nothing|this|that|it)\b",
+        r"\b(?:that'?s|that\s+is|this\s+is|it'?s)\s+not\s+what\s+(?:we|i)\s+agreed(?:\s+(?:on|to))?\b")
 _extend(Intent.WRONG_PERSON,
         r"\bi\s+(?:ain'?t|aint)\s+(?:the|that)\s+(?:guy|person|one|lady|woman|man|dude)\b", r"\bwrong\s*#",
         r"^\W*(?:i\s+)?(?:don'?t|dont|do\s+not)\s+know\s+(?:u|you|ya)\W*$", r"\bidk\s+who\s+(?:u|you)\s+(?:r|are)\b")
@@ -10251,7 +10274,13 @@ def _detect(text: str, ctx: Context | None, _split: bool) -> list[Intent]:
     if Intent.OPT_OUT in found and _s(r"\bstop calling me (?:sir|madam|ma'?am|mr|mrs|ms|bro|dude|that|names|by)\b", t):
         found.discard(Intent.OPT_OUT)
     # בקשת קבלה / "send me the invoice again" ⇒ copy_request (הענף מבדיל קבלה מהעתק חשבונית)
-    if not (found - {Intent.UNKNOWN, Intent.THANKS}) and (_s(_RECEIPT, t) or _s(r"\b(?:re)?send\b.{0,20}\binvoice\b", t)):
+    # גבי מנוע (כיסוי יזום 28.12): «לא רוצה / לא צריך קבלה», «I don't want / need a receipt», «no need for a receipt» —
+    # ויתור על המסמך, לא בקשה. («לא קיבלתי קבלה» = תלונה ⇒ בקשה, ללא שינוי.)
+    if not (found - {Intent.UNKNOWN, Intent.THANKS}) and (_s(_RECEIPT, t) or _s(r"\b(?:re)?send\b.{0,20}\binvoice\b", t)) \
+            and not _s(r"(?<![\w])(?:לא|אינ(?:י|נו)?)\s+(?:רוצה|רוצימ|רוצות|צריכ|צריכה|צריכימ|מעוניינ|מעוניינת|מעוניינימ)"
+                       r"\s+(?:לקבל\s+)?(?:ב)?(?:את\s+)?ה?קבל(?:ה|ות)(?![\w])|(?<![\w])אינ\s+צורכ\s+ב?ה?קבל(?:ה|ות)(?![\w])"
+                       r"|\b(?:do\s*n'?t|do\s+not|wo\s*n'?t)\s+(?:want|need)\s+(?:a|the|any|my)\s+receipts?\b"
+                       r"|\bno\s+need\s+for\s+(?:a|the|any)\s+receipts?\b", t):
         found.discard(Intent.UNKNOWN)
         found.add(Intent.COPY_REQUEST)
     # מנהל 877 (שארית 876 (ו) 🟠): «ביקשתי שלא תשלחו לי חשבונית נוספת», «אל תשלחו חשבונית», «אל תשלחו לי פירוט»,
@@ -11545,7 +11574,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
         d = _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
         d = _leftovers_1078(text, ctx, llm, drafter, d)   # מנהל 1078 (שאריות 1069 א · 1075 א · 1071 א · 1077 א)
-        return _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
+        d = _leftovers_1079(text, ctx, llm, drafter, d)   # מנהל 1079 (שאריות 1078 ה · א · ד · מבקר 886)
+        return _leftovers_1080(text, ctx, llm, drafter, d)   # מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13881,6 +13911,72 @@ def _leftovers_1079(text: str, ctx: Context, llm: LLMClassifier | None,
         canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
     elif clean_unknown and (m := _WANT_INVOICE_HE_886_RX.match(body)) and not (m.group("b1") and m.group("b2")):
         canon = "תשלחו לי את החשבונית" + (" לפני שאני משלם" if m.group("b1") or m.group("b2") else "")
+        want = Intent.COPY_REQUEST
+    if not canon:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not want or (d2.secondary and not allow_secondary) or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1080 (שאריות 1079 א · ג · ד · ה · ז): חמישה ניסוחים. כמו 1075–1079 — ניסוח קנוני שכבר נקרא נכון, רק כשכל ההודעה
+# היא הביטוי, והתוצאה מתקבלת רק אם יצאה הכוונה הצפויה.
+#   (1) «it's / this is not mine to pay» — לבד, או אחרי «I can't pay this» ⇒ כמו «this is not my debt» (מחלוקת + השהיה).
+#       היה: «❓» לבד, ו**קושי + טיוטת פריסה** אחרי «I can't pay this». «not mine to decide» לא נכלל.
+#   (2) «can not pay (this month)» בלי «I / we» ⇒ כמו «I can't pay (this month)». היה «❓».
+#   (3) «the link it is broken / it won't open» בלי פיסוק ⇒ כמו «the link won't open». היה מחלוקת דחופה / «❓».
+#   (4) «(אני) לא יכול/ה / לא אוכל / לא מסוגל/ת לבצע (את ה)תשלום (החודש)» · «אין באפשרותי / ביכולתי לשלם / לבצע את התשלום»
+#       ⇒ כמו «לא יכול לשלם (החודש)» (קושי). היה «❓». «לא מצליח לבצע…» (תקלה?) ו«… עד יום שישי» לא נכללים.
+#   (5) «let me see / can I see / I want to see / show me the invoice first» ⇒ כמו «send me the invoice first» (בקשת העתק).
+#       היה «❓» (בלי «first» כבר נקרא נכון; «let me see the invoice» לבד — נכלל).
+_NOT_MINE_TO_PAY_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?P<cant>" + _CANT_EN_1079 + r"\s+pay(?:\s+(?:it|this|that))?\W+(?:(?:because|cause|cuz|as|since)\s+)?)?"
+    r"(?:it|this|that)(?:\s*['’]?s\s+not|\s+is\s+not|\s+isn['’]?t|\s+ain['’]?t)\s+mine\s+to\s+pay\W*$")
+_BARE_CAN_NOT_PAY_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"can\s+not\s+pay(?:\s+(?:it|this|that))?" + _TIME_EN_1079 + r"(?:\W+sorry)?\W*$")
+_LINK_FAULT_NOPUNCT_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:the|my|that|your|this)\s+(?:payment\s+)?link\s+it\s*"
+    r"(?:\s(?:does\s+not|doesn['’]?t|won['’]?t|will\s+not)\s+(?:work|open|load)"
+    r"|(?:\s+is\s+not|\s+isn['’]?t|['’]s\s+not)\s+(?:working|opening|loading)|(?:\s+is|['’]s)\s+broken)\W*$")
+_TIME_HE_1080 = r"(?P<when>\s+(?:כרגע|עכשיו|כעת|היו[םמ]|השבוע|החודש|השנה|בינתיי[םמ]|יותר|בזמ[ןנ]\s+הקרוב))?"
+_CANT_DO_PAYMENT_HE_1080_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?:(?:אני|אנחנו|אנו)\s+)?לא\s+(?:יכול|יכולה|יכולי[םמ]|יכולות|אוכל|נוכל|מסוגל|מסוגלת|מסוגלי[םמ])\s+"
+    r"לבצע\s+(?:את\s+ה|ה)?תשלו[םמ]"
+    r"|אי[ןנ]\s+(?:באפשרותי|באפשרותנו|ביכולתי|ביכולתנו)\s+(?:לשל[םמ]|לבצע\s+(?:את\s+ה|ה)?תשלו[םמ]))"
+    + _TIME_HE_1080 + r"(?:\W+(?:מצטער|מצטערת|סליחה))?\W*$")
+_SEE_INVOICE_FIRST_EN_1080_RX = re.compile(
+    r"(?i)" + _LEAD_EN_1075 + r"(?:(?:(?:i|we)(?:\s+(?:want|need|wish|would\s+like)|['’]d\s+like)\s+to|(?:can|could|may)\s+(?:i|we))"
+    r"\s+(?:first\s+)?(?:see|check|view|review|look\s+at)\s+(?:the|my|this|that)\s+(?:invoice|bill)\s+first"
+    r"|show\s+(?:me|us)\s+(?:the|my|this|that)\s+(?:invoice|bill)\s+first"
+    r"|let\s+(?:me|us)\s+(?:first\s+)?(?:see|check|view|review|look\s+at)\s+(?:the|my|this|that)\s+(?:invoice|bill)(?P<first>\s+first)?)"
+    + _TAIL_1075)
+
+
+def _leftovers_1080(text: str, ctx: Context, llm: LLMClassifier | None,
+                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.secondary or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or CRISIS_TAG in d.tags:
+        return d
+    body = " ".join((text or "").split())
+    tags = set(d.tags)
+    plain = not tags - {EN_FREE_TEXT_TAG}
+    clean_unknown = d.intent is Intent.UNKNOWN and plain and d.stop is Stop.NONE and not d.pause_until \
+        and d.escalate is not Escalation.URGENT
+    canon = want = None
+    allow_secondary = False
+    if (m := _NOT_MINE_TO_PAY_EN_1080_RX.match(body)) and plain and d.escalate is not Escalation.URGENT and (
+            clean_unknown if not m.group("cant") else d.intent in (Intent.CANT_PAY, Intent.UNKNOWN)):
+        canon, want = ("I can't pay this, " if m.group("cant") else "") + "this is not my debt", Intent.DISPUTE
+        allow_secondary = bool(m.group("cant"))
+    elif "payment_failed" not in tags and not tags - {EN_FREE_TEXT_TAG, "unread_sentence"} \
+            and d.intent in (Intent.UNKNOWN, Intent.HOW_TO_PAY, Intent.DISPUTE) and _LINK_FAULT_NOPUNCT_EN_1080_RX.match(body):
+        canon, want = "the link won't open", Intent.HOW_TO_PAY
+    elif clean_unknown and (m := _BARE_CAN_NOT_PAY_EN_1080_RX.match(body)):
+        canon, want = "I can't pay" + (m.group("when") or ""), Intent.CANT_PAY
+    elif clean_unknown and (m := _CANT_DO_PAYMENT_HE_1080_RX.match(body)):
+        canon, want = "לא יכול לשלם" + (m.group("when") or ""), Intent.CANT_PAY
+    elif clean_unknown and (m := _SEE_INVOICE_FIRST_EN_1080_RX.match(body)):
+        canon = "send me the invoice first" if re.search(r"(?i)\bfirst\b", body) else "send me the invoice"
         want = Intent.COPY_REQUEST
     if not canon:
         return d
@@ -16239,6 +16335,18 @@ _PF_BARE_CANT_886 = _ci(
     r"\s+pay(?:\s+(?:it|this|the\s+(?:invoice|bill)))?(?:\s*,?\s*(?:because|since|as|cause|coz|cuz|-))?"
     r"|(?:(?:אני|אנחנו)\s+)?לא\s+(?:יכול|יכולה|יכולים|יכולות|מצליח|מצליחה|מצליחים|הצלחתי|הצלחנו)\s+לשלם"
     r"(?:\s+(?:את\s+זה|את\s+החשבונית|את\s+החוב))?(?:\s*,?\s*(?:כי|בגלל\s+ש|מכיוון\s+ש|-))?")
+# גבי מנוע (כיסוי יזום 28.12): קישור / דף תשלום תקול בניסוחים נוספים — «הקישור שבור / לא תקין / פג תוקף / תקוע», «יש
+# בעיה בקישור / עם הלינק», «האתר לא עובד», «can't open the link», «problem with the link», «the page won't load». נספרים
+# כמו _PF_LINK_EN_886: רק כשמלבד התקלה לא נשאר כלום (או רק פתיח «לא יכול לשלם»).
+_PF_LINK_MORE_COVER = _c(
+    r"(?<![\w])ה?(?:קישור|לינק)(?:\s+(?:של(?:כמ|כנ)?|ששלחתמ|לתשלומ))?\s+(?:כבר\s+|עדיינ\s+|פשוט\s+)?"
+    r"(?:שבור|נשבר|לא\s+(?:תקינ|תקפ|פעיל|זמינ)|פג(?:\s+(?:ה)?תוקפ\w*)?|תקוע|נתקע|מת)(?![\w])"
+    r"|(?<![\w])(?:יש\s+)?(?:בעיה|תקלה)\s+(?:ב|עמ\s+ה?)(?:קישור|לינק|אתר)(?![\w])"
+    r"|(?<![\w])ה?אתר(?:\s+של(?:כמ|כנ))?\s+לא\s+(?:עובד|נפתח|נטענ|עולה)(?![\w])"
+    r"|\b(?:(?:i|we)\s+)?(?:can\s*n?o?'?t|cannot|unable\s+to|could\s*n'?t|could\s+not)\s+open\s+(?:the|your|this|that)\s+(?:payment\s+)?(?:link|page)\b"
+    r"|\b(?:(?:there'?s|there\s+is|i\s+have|i'?ve\s+got)\s+)?(?:a\s+|an\s+|some\s+)?(?:problem|issue|something\s+wrong)\s+with\s+"
+    r"(?:the|your|this)\s+(?:payment\s+)?link\b"
+    r"|\bthe\s+(?:payment\s+)?(?:page|link|site)\s+(?:wo\s*n'?t|will\s+not|does\s*n'?t|does\s+not)\s+(?:load|open)\b")
 _PF_LINK_FILLER_1074 = _ci(
     r"^(?:(?:damn(?:\s+it)?|dammit|darn(?:\s+it)?|ugh+|argh+|oh\s+no|oh\s+man|oh\s+god|omg|oops|shoot|crap|shit"
     r"|hi|hello|hey|sorry)\b[\s,.;:!-]*)+"
@@ -16250,7 +16358,7 @@ def _cant_pay_is_technical_886(t: str, d: Decision, m: re.Match[str] | None) -> 
         return False
     if set(d.secondary) - {Intent.CANT_PAY, Intent.HOW_TO_PAY}:
         return False
-    link = _PF_LINK_EN_886.search(t)
+    link = _PF_LINK_EN_886.search(t) or _PF_LINK_MORE_COVER.search(t)   # גבי מנוע (כיסוי יזום 28.12)
     f = link or m or _PAY_FAILED_KNOWN.search(t)
     if not f:
         return False

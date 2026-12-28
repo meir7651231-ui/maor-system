@@ -32,16 +32,23 @@ test('הגדרות: התגית מתחת לשדה שם השולח, רק במצב 
 
 // גבי עיצוב 28.12 (הכרעת Grok: מאומת / ממתין / נכשל): «נכשל» רק מ-sender_status:"failed"; חסר ⇒ ביט-זהה
 import { senderGoliveBlocked as gb28, senderState as ss28, SENDER_STATE_TEXT as T28 } from '../src/lib/settings.ts';
-test('28.12: נכשל — רק כשהשרת מחזיר sender_status:"failed"; אומת גובר; שם ששונה ⇒ «חדש»; חסום לעלייה לאוויר', () => {
+test('28.12 (שרת fd6a9ee3): sender_status גובר — failed מגיע עם sender_verified:true; חסר ⇒ הבוליאני; שם ששונה ⇒ «חדש»', () => {
+  assert.equal(ss28(true, 'Gabi', 'Gabi', 'failed'), 'failed');        // הבאג שנתפס: «אומת» גבר על «נכשל»
   assert.equal(ss28(false, 'Gabi', 'Gabi', 'failed'), 'failed');
-  assert.equal(ss28(false, 'Gabi', 'Gabi'), 'pending');
-  assert.equal(ss28(false, 'Gabi', 'Gabi', 'whatever'), 'pending');
-  assert.equal(ss28(true, 'Gabi', 'Gabi', 'failed'), 'verified');
-  assert.equal(ss28(false, 'Gabi2', 'Gabi', 'failed'), 'changed');
-  assert.equal(ss28(undefined, 'Gabi', 'Gabi', 'failed'), null);
+  assert.equal(ss28(true, 'Gabi', 'Gabi', 'pending'), 'pending');
+  assert.equal(ss28(false, 'Gabi', 'Gabi', 'verified'), 'verified');
+  assert.equal(ss28(undefined, 'Gabi', 'Gabi', 'failed'), 'failed');   // שרת שמחזיר רק את הסטטוס
+  assert.equal(ss28(false, 'Gabi', 'Gabi'), 'pending');                // שרת ישן
+  assert.equal(ss28(true, 'Gabi', 'Gabi', 'whatever'), 'verified');
+  assert.equal(ss28(true, 'Gabi2', 'Gabi', 'failed'), 'changed');
+  assert.equal(ss28(undefined, 'Gabi', 'Gabi'), null);
+  assert.match(T28.failed.note, /עד שהשם יאושר, התזכורות יוצאות במייל במקום ב-SMS/);
+  assert.match(T28.failed.note, /בלי כתובת מייל הן ממתינות/);          // המפרט §4: לא «במייל» בלי הסייג
+  const ui = readFileSync(new URL('../../app/ui.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(ui, /\$\{v\?"":` — /);                          // ההסבר ב-/ui לפי המצב, לא לפי sender_verified
   assert.equal(T28.failed.label, '❌ אימות שם השולח נכשל');
   assert.equal(T28.failed.tone, 'bad');
-  assert.match(T28.failed.note, /בחרו שם אחר ושמרו/);
+  assert.match(T28.failed.note, /לבחור שם אחר ולשמור/);
   assert.doesNotMatch(T28.failed.note, /019|InforU/);
   assert.equal(gb28('failed'), true);
   const st = readFileSync(new URL('../src/pages/Settings.tsx', import.meta.url), 'utf8');

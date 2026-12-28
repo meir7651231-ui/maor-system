@@ -356,7 +356,7 @@ jobs:
         run: TZ=UTC node e2e/app-paid-hedged-card.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ + /ui — 📅 צ׳ק דחוי · 🚫 צ׳ק שבוטל · 🔁 הוראת קבע בוטלה (שאריות 866/867/864); 390 בהיר + /ui כהה (גבי עיצוב 27.12)"
         run: TZ=UTC node e2e/app-check-standing-chips.mjs "$RUNNER_TEMP/shots"
-      - name: "e2e /app/ + /ui — ❌ אימות שם השולח נכשל (sender_status:\"failed\"); 390 בהיר + כהה (גבי עיצוב 28.12)"
+      - name: "e2e /app/ + /ui — ❌ אימות שם השולח נכשל — sender_status אמיתי מהשרת (fd6a9ee3), בלי יירוט; 390 בהיר + כהה (גבי עיצוב 28.12)"
         run: TZ=UTC node e2e/app-sender-failed.mjs "$RUNNER_TEMP/shots"
       - name: "e2e /app/ — «אישור ההצעה» (הסדר) בזמן שהשירות עצור: טוסט «עדיין לא נשלחה» + queued_reason, אפס יציאות; 390px (מנהל 444, מבקר 271🟡)"
         run: TZ=UTC node e2e/app-plan-queued.mjs "$RUNNER_TEMP/shots"
