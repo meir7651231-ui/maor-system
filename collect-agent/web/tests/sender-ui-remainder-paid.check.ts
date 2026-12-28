@@ -15,8 +15,7 @@ test('(1) /ui: אותו נוסח כמו /app (NT.sender), שורה מעל הלו
   // מנהל 1013: loadSender רק **אחרי** שהלוח נטען ולא נעול — לפני כן נעל את המסך מחדש בכניסה חוזרת אחרי 401
   assert.match(ui, /if\(locked\)return;const t=d\.totals;\n(?:  \/\/[^\n]*\n)*  loadSender\(\);/);
   assert.doesNotMatch(ui, /async function loadDash\(ask\)\{\n  loadSender\(\);/);
-  assert.match(ui, /if\(typeof v!=="boolean"\)\{el\.hidden=true;return\}/);
-  assert.match(ui, /const k=v\?"verified":ss==="failed"\?"failed":"pending";\n  const T=NT\.sender\[k\]/);   // גבי עיצוב 28.12: + «נכשל»
+  assert.match(ui, /const k=\["verified","pending","failed"\]\.includes\(ss\)\?ss:typeof v==="boolean"\?\(v\?"verified":"pending"\):null;\n  if\(!k\)\{el\.hidden=true;return\}/);   // 28.12: sender_status גובר
 });
 
 test('(2) אזהרה עם הסכום שנכתב (רווח קשיח), אישור מפורש, חימוש «את כל החשבונית»', () => {
