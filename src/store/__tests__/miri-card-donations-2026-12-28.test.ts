@@ -10,6 +10,7 @@ import type { RemotePartial } from '../../lib/cloud';
 import { attachChargeTo, chargeDate, chargeToHist, histDedupKey, planNedarimSync, type SyncCharge } from '../../lib/nedarimSync';
 import { chargesOnCards, findLostCharges, pendingForCard, pickLiveCharges, withoutTwins } from '../../lib/liveCharges';
 import appSrc from '../../App.tsx?raw';
+import storeSrc from '../useApp.ts?raw';
 
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -47,9 +48,14 @@ const doc = (s: Supporter): RemotePartial => ({ col: 'supporters', docs: [{ id: 
 let live: Db;
 let statuses: string[] = [];
 let sync: typeof import('../cloudSync');
+let pending: typeof import('../../lib/pendingEdits');
 const hooks = () => ({ getDb: () => live, setDbFromRemote: (d: Db) => { live = d; }, toast: () => {}, setStatus: (s: string) => void statuses.push(s) });
 const setSups = (s: Supporter[]) => { const prev = live; live = { ...live, supporters: s }; sync.cloudOnDbChange(prev, live); };
-const attach = (c: SyncCharge) => setSups(attachChargeTo(live.supporters, 's1', c).supporters);
+const attach = (c: SyncCharge) => {
+  const next = attachChargeTo(live.supporters, 's1', c).supporters;
+  pending.noteAttached(live.supporters, next); // כמו ב-store
+  setSups(next);
+};
 
 beforeEach(async () => {
   vi.useRealTimers();
@@ -59,6 +65,7 @@ beforeEach(async () => {
   cloudReturn = duringPull = duringPush = remote = dropped = pushGate = null;
   vi.resetModules();
   sync = await import('../cloudSync');
+  pending = await import('../../lib/pendingEdits');
 });
 
 describe('💳 חיוב-אשראי שנרשם בכרטיס לא נמחק בסנכרון', () => {
@@ -109,6 +116,10 @@ describe('💳 חיוב-אשראי שנרשם בכרטיס לא נמחק בסנ�
     expect(statuses.at(-1)).toBe('pending');
     await vi.advanceTimersByTimeAsync(850);
     expect(statuses.at(-1)).toBe('synced');
+  });
+
+  it('כל שיוך של חיוב לכרטיס ב-store נרשם כ"שלנו" לפני השמירה', () => {
+    expect(storeSrc.match(/noteAttached\(get\(\)\.db\.supporters, (plan\.)?supporters\);\n\s+setDb\(/g)).toHaveLength(3);
   });
 
   it('App: אין חיבור ואין סימון "טופל" לפני שהסנכרון הסתיים', () => {
@@ -227,10 +238,29 @@ describe('🧮 תרומה לא נספרת פעמיים', () => {
     expect(money(live)).toEqual([50, 60, 180, 180]);
   });
 
+  it('ייבוא שהשלים מספר רק לחלק מהשורות הדומות, ומיזוג כרטיסים — בלי שורה נוספת', async () => {
+    const jan = (m: string, x = {}) => ({ d: `2026-${m}-05`, a: 180, c: '₪' as const, ref: '55', ...x });
+    const cases: Array<[object[], object[]]> = [
+      [[keyless, { ...keyless }], [{ ...keyless, txn: '1' }, { ...keyless }]],
+      [[jan('01'), jan('02'), jan('03')], [jan('01', { txn: '1' }), jan('02'), jan('03')]],
+      [[keyless, { ...keyless }], [{ ...keyless, txn: '1' }, { ...keyless }, h('9')]], // שורה מכרטיס כפול שמוזג
+    ];
+    for (const [before, after] of cases) for (const extra of [[], [h('7', { amount: 50 })]]) {
+      live = dbOf(sup({ hist: before }));
+      cloudReturn = live;
+      sync.stopCloudSync();
+      pending.clearPending();
+      await sync.startCloudSync(hooks());
+      setSups([sup({ hist: after })]);
+      remote!(doc(sup({ notes: 'הערה', hist: [...before, ...extra] })));
+      expect(live.supporters[0].hist).toHaveLength(before.length + extra.length);
+    }
+  });
+
   it('קובץ ישן עם אותו חיוב בלי מספר-עסקה לא מתווסף ליד השורה מהענן; חיוב חדש אמיתי כן', async () => {
     live = dbOf(sup());
     cloudReturn = dbOf(sup({ hist: [h('7')] }));
-    duringPull = () => setSups([sup({ hist: [{ d: '2026-12-28', a: 180, ref: '55' }, h('9')] })]);
+    duringPull = () => { setSups([sup({ hist: [{ d: '2026-12-28', a: 180, ref: '55' }] })]); attach(ch('9')); };
     await sync.startCloudSync(hooks());
     expect(txns(live)).toEqual(['7', '9']);
   });

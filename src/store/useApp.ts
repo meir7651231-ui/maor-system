@@ -6,6 +6,7 @@
  * - כל שינוי נתונים עובר דרך setDb() שמפעיל שמירה אוטומטית (debounced).
  * - מזהים נוצרים אך ורק דרך nextId().
  */
+import { noteAttached } from '../lib/pendingEdits';
 import { create } from 'zustand';
 import { mergeDelLogs,
   emptyAyin,
@@ -2662,6 +2663,7 @@ export const useApp = create<AppState>()((set, get) => {
       // handled בלי שנכתב ל-hist — אובדן-זיכוי קבוע. השער כולל עכשיו גם זיכויים.
       if (plan.summary.chargesAdded > 0 || plan.summary.refundsApplied > 0) {
         logAudit('🔴 חיבור-חי מנדרים', plan.summary.chargesAdded + ' חיובים + ' + plan.summary.refundsApplied + ' זיכויים חוברו לכרטיסים');
+        noteAttached(get().db.supporters, plan.supporters);
         setDb(() => ({ supporters: plan.supporters }));
       }
       return plan.handledChargeIds; // רק העסקאות שחוברו — לסימון handled
@@ -2672,6 +2674,7 @@ export const useApp = create<AppState>()((set, get) => {
       const { supporters, added } = attachChargeTo(get().db.supporters, supId, charge);
       if (added) {
         logAudit('🔗 שיוך-ידני תשלום-נכנס', 'עסקה חוברה לכרטיס ' + supId);
+        noteAttached(get().db.supporters, supporters);
         setDb(() => ({ supporters }));
       }
       return added;
@@ -2682,6 +2685,7 @@ export const useApp = create<AppState>()((set, get) => {
       const { supporters, added } = attachChargesBulk(get().db.supporters, items);
       if (added) {
         logAudit('🔗 שיוך-אצווה תשלומים-נכנסים', added + ' חיובים חוברו לכרטיסים');
+        noteAttached(get().db.supporters, supporters);
         setDb(() => ({ supporters }));
       }
       return added;

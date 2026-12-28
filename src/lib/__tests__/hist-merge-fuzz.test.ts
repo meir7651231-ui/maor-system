@@ -5,11 +5,11 @@
  */
 import { expect, it, vi } from 'vitest';
 import { emptyDb, type Db, type Supporter } from '../../types/domain';
-import { clearPending, confirmSent, keepPendingEdits, markSent, notePending } from '../pendingEdits';
+import { clearPending, confirmSent, keepPendingEdits, markSent, noteAttached, notePending } from '../pendingEdits';
 
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 
-interface Row { id: number; d: string; a: number; txn?: string }
+interface Row { id: number; d: string; a: number; txn?: string; ref?: string }
 let seed = 1;
 const rnd = (n: number): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n); };
 const card = (hist: Row[], notes: string) => ({ id: 's1', name: 'תורם', notes, hist });
@@ -22,7 +22,7 @@ it('אף תרומה לא נספרת פעמיים ולא קמה לתחייה, ו�
     seed = run * 7919;
     clearPending();
     let id = 0;
-    const row = (txn: boolean): Row => ({ id: ++id, d: '2026-12-0' + (1 + rnd(3)), a: 10 * (1 + rnd(3)), ...(txn ? { txn: 't' + id } : {}) });
+    const row = (txn: boolean): Row => ({ id: ++id, d: '2026-12-0' + (1 + rnd(3)), a: 10 * (1 + rnd(3)), ...(rnd(3) ? {} : { ref: 'קבע' }), ...(txn ? { txn: 't' + id } : {}) });
     let server = Array.from({ length: rnd(3) }, () => row(rnd(2) === 0));
     let [local, note, sentNote] = [server, '', ''];
     const mine: number[] = [];
@@ -36,8 +36,8 @@ it('אף תרומה לא נספרת פעמיים ולא קמה לתחייה, ו�
     for (let step = 0; step < 10; step++) {
       const op = rnd(7);
       if (op === 0) edit(local, 'הערה' + step);
-      if (op === 1) { const r = row(true); mine.push(r.id); edit([...local, r], note); }
-      if (op === 2) edit(local.map((r) => (r.txn ? r : { ...r, txn: 't' + r.id })), note); // ייבוא-חוזר
+      if (op === 1) { const r = row(true); mine.push(r.id); const next = [...local, r]; noteAttached(dbOf(local, note).supporters, dbOf(next, note).supporters); edit(next, note); }
+      if (op === 2) { const part = rnd(2); edit(local.map((r) => (r.txn || (part && rnd(2)) ? r : { ...r, txn: 't' + r.id })), note); } // ייבוא-חוזר, מלא או חלקי
       if (op === 3) server = [...server, row(rnd(3) > 0)];
       if (op === 4 && server.length) { const x = server[rnd(server.length)]; removed.add(x.id); server = server.filter((r) => r !== x); }
       if (op >= 3 && op <= 5 && rnd(3)) receive();
@@ -61,5 +61,5 @@ it('אף תרומה לא נספרת פעמיים ולא קמה לתחייה, ו�
     }
   }
   expect(kept).toBeGreaterThan(5000);
-  expect(held / kept).toBeLessThan(0.03);
+  expect(held / kept).toBeLessThan(0.05);
 });

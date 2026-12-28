@@ -10,15 +10,16 @@
  * תרומות/תשלומים ומוניהם מחוץ למיזוג הזה במכוון — להם מסלול-כסף משלהם
  * (mergeDonationsPreserving), ואין לגעת בו. יוצא-דופן אחד (28.12.2026): `hist` — חיובי-האשראי
  * שחוברו לכרטיס. לשורות שם אין rid ואף מסלול-כסף לא שמר עליהן, ולכן חיוב שחובר לפני
- * שהחיבור הושלם נמחק מהכרטיס בשקט. שורה שנוספה כאן ועוד לא אושרה — נשמרת (`keepNewHist`).
+ * שהחיבור הושלם נמחק מהכרטיס בשקט. חיוב ששויך כאן לכרטיס וטרם אושר — נשמר (`noteAttached`).
  */
-import type { Db } from '../types/domain';
+import type { Db, Supporter } from '../types/domain';
 import { ENTITY_COLLECTIONS } from './cloud-diff';
 import { isCryptoActive, nsLsKey } from '../store/persist';
 
 type Rec = Record<string, unknown>;
-/** base = הרשומה לפני העריכה הראשונה שטרם אושרה; sent = הגרסה שנשלחה ועוד לא אושרה. */
-interface Pending { base: Rec; sent?: Rec }
+/** base = הרשומה לפני העריכה הראשונה שטרם אושרה; sent = הגרסה שנשלחה ועוד לא אושרה;
+ *  attached = חיובי-אשראי שחוברו כאן לכרטיס וטרם הגיעו לענן (מספרי-עסקה). */
+interface Pending { base: Rec; sent?: Rec; attached?: string[] }
 
 const LS_BASE = 'maor_pending_edits';
 /** מעל זה (ייבוא/פעולת-המון) מסתפקים בזיכרון — לא מנפחים את localStorage. */
@@ -93,11 +94,8 @@ export function confirmSent(sets: Array<{ col: string; id: string; data: unknown
     const now = byId.get(s.id);
     if (!now || sameValue(now, s.data)) map.delete(k);
     else {
-      const sent = s.data as Rec;
-      // שורות שהגיעו מהענן תוך-כדי השליחה מוכרות גם הן
-      const mine = new Set(rowsOf(sent.hist).map(histKey));
-      const seen = rowsOf(map.get(k)?.base.hist).filter((h) => !mine.has(histKey(h)));
-      map.set(k, { base: seen.length ? { ...sent, hist: [...rowsOf(sent.hist), ...seen] } : sent });
+      const attached = stillMine(map.get(k)?.attached, (s.data as Rec).hist);
+      map.set(k, { base: s.data as Rec, ...(attached.length ? { attached } : {}) });
     }
     touched = true;
   }
@@ -177,30 +175,49 @@ const histKey = (h: unknown): string => {
 };
 
 const rowsOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-/** אותו כסף: תאריך, סכום ומטבע (מטבע חסר = ₪). */
-const histMoney = (h: unknown): string => { const r = isObj(h) ? h : {}; return [r.d, r.a, r.c || '₪'].join('|'); };
+const money = (h: unknown): string => { const r = isObj(h) ? h : {}; return [r.d, r.a, r.c || '₪'].join('|'); };
 const hasTxn = (h: unknown): boolean => isObj(h) && !!String(h.txn ?? '').trim();
 
-/** חיובים בכרטיס: גרסת-הענן, **בתוספת** שורות חדשות באמת שנוספו כאן וטרם אושרו. שום דבר אחר
- *  לא משתנה ביחס ל«הענן מנצח»:
- *  - שורה שהענן כבר הכיר (`base`) ואינה בו עכשיו — הוסרה במקום אחר ⇒ לא קמה לתחייה.
- *  - שורה ישנה שרק קיבלה כאן מספר-עסקה (ייבוא-חוזר / מיזוג כרטיסים) אינה חדשה: הזהות שלה השתנתה,
- *    הכסף לא. היא "נבלעת" בשורה המקורית, אחרת התרומה נספרת פעמיים. */
-function keepNewHist(base: unknown, local: unknown, cloud: unknown): unknown {
-  const [b, l, c] = [rowsOf(base), rowsOf(local), rowsOf(cloud)];
-  const inBase = new Set(b.map(histKey));
-  const known = new Set([...inBase, ...c.map(histKey)]);
-  const here = new Set(l.map(histKey));
-  const originals = [...b, ...c.filter((h) => !inBase.has(histKey(h)))].filter((h) => !here.has(histKey(h)));
-  const added = l.filter((h) => {
-    if (known.has(histKey(h))) return false;
-    const i = originals.findIndex((o) => histMoney(o) === histMoney(h) && !(hasTxn(o) && hasTxn(h)));
-    if (i < 0) return true;
-    originals.splice(i, 1); // כל שורה מקורית בולעת אחת
-    return false;
+/** חיובים בכרטיס: **גרסת-הענן, כמו תמיד** — ובנוסף רק חיובים ששויכו כאן בשמם (`noteAttached`) ועוד לא
+ *  הגיעו לענן. ייבוא קובץ, מיזוג כרטיסים וכל שינוי אחר ב-hist לא נוגעים בכלל הזה, ולכן לא יכולים
+ *  להכפיל שורה. אם מחשב אחר רשם בינתיים אותו סכום באותו יום בלי מספר — לא מוסיפים; החיוב נשאר ממתין. */
+function withAttached(attached: string[], base: unknown, local: unknown, cloud: unknown): unknown {
+  const c = rowsOf(cloud);
+  const there = new Set(c.map(histKey));
+  const since = c.filter((o) => !rowsOf(base).some((x) => sameValue(x, o)));
+  const mine = rowsOf(local).filter((h) => {
+    const k = histKey(h);
+    if (!attached.includes(k) || there.has(k)) return false;
+    there.add(k);
+    return !since.some((o) => money(o) === money(h) && !(hasTxn(o) && hasTxn(h)));
   });
-  return added.length ? [...c, ...added] : cloud;
+  return mine.length ? [...c, ...mine] : cloud;
 }
+
+/** רישום חיובי-אשראי שחוברו עכשיו לכרטיסים (לפני setDb): השורות שנוספו בסוף ה-hist. */
+export function noteAttached(prev: Supporter[], next: Supporter[]): void {
+  ensure();
+  const before = new Map(prev.map((s) => [s.id, s]));
+  let touched = false;
+  for (const s of next) {
+    const old = before.get(s.id);
+    if (!old || old === s) continue;
+    const keys = (s.hist ?? []).slice((old.hist ?? []).length).map(histKey);
+    if (!keys.length) continue;
+    const k = keyOf('supporters', s.id);
+    const p = map.get(k) ?? { base: old as unknown as Rec };
+    map.set(k, { ...p, attached: [...new Set([...(p.attached ?? []), ...keys])] });
+    touched = true;
+  }
+  if (touched) save();
+}
+
+/** חיוב שכבר נמצא בענן מפסיק להיות "שלנו" — אם יוסר משם, הוא לא קם לתחייה. */
+const stillMine = (attached: string[] | undefined, cloudHist: unknown): string[] => {
+  if (!attached?.length) return [];
+  const there = new Set(rowsOf(cloudHist).map(histKey));
+  return attached.filter((k) => !there.has(k));
+};
 
 /** גרסת-ענן של רשומה שיש לה עריכה מקומית שטרם אושרה ⇒ ממוזגת; אחרת ⇒ אותה הפניה. */
 export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
@@ -209,16 +226,12 @@ export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
   if (!p) return cloud;
   const bases = p.sent ? [p.base, p.sent] : [p.base];
   const merged = merge3(bases, local, cloud) as Rec;
-  // בסיס-החיובים מתקדם עם הענן: שורה שהגיעה משם ואחר-כך הוסרה שם לא תיראה כאילו נוספה כאן
-  const knownHist = p.base.hist;
-  if (MONEY[col]?.includes('hist') && !sameValue(knownHist, cloud.hist)) {
-    p.base = { ...p.base, hist: cloud.hist };
-    save();
-  }
+  const attached = stillMine(p.attached, cloud.hist);
+  if (attached.length !== (p.attached?.length ?? 0)) { p.attached = attached; save(); }
   if (merged === cloud) return cloud;
   const out: Rec = { ...merged };
   for (const f of MONEY[col] ?? []) {
-    const v = f === 'hist' ? keepNewHist(knownHist, local.hist, cloud.hist) : cloud[f];
+    const v = f === 'hist' && attached.length ? withAttached(attached, p.base.hist, local.hist, cloud.hist) : cloud[f];
     if (v === undefined) delete out[f];
     else out[f] = v;
   }
