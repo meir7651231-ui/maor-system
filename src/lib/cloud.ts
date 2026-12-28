@@ -681,6 +681,7 @@ export interface IncomingPayment {
   receipt?: string; // KabalaId — מספר-קבלת-נדרים (§46) → hist[].receipt
   last4?: string; // 4 ספרות אחרונות → hist[].last4
   kind?: string; // 'refund' (Amount<0) / 'cancel' (Amount 0) — פאזה-מודעת-כסף
+  raw?: Record<string, unknown>; // המטען המקורי (webhook) — שעת-העסקה כש-d חסר
   provider?: string; // 'sola' | חסר=נדרים — תווית-הסליקה ב-hist (המסמך נושא אותו; הוקלד 23.8)
 }
 
@@ -711,6 +712,12 @@ export async function fetchNedarimDonors(): Promise<NedarimDonor[]> {
  *  ⇒ **זורק** (ה-caller מציג 'שגיאת-חיבור' ולא 'אין תשלומים'/'הכול מסונכרן'). */
 export async function fetchIncomingPayments(): Promise<IncomingPayment[]> {
   const snap = await getDocs(query(collection(requireDb(), scopedCol('incomingPayments')), where('status', '==', 'pending')));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<IncomingPayment, 'id'>) }));
+}
+
+/** החיובים שכבר סומנו "טופל" — לאיתור חיובים שנעלמו מהכרטיסים (28.12.2026). זורק בכשל-קריאה. */
+export async function fetchHandledPayments(): Promise<IncomingPayment[]> {
+  const snap = await getDocs(query(collection(requireDb(), scopedCol('incomingPayments')), where('status', '==', 'handled')));
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<IncomingPayment, 'id'>) }));
 }
 

@@ -16,6 +16,7 @@ import { normId, normPhone } from '../../lib/dedup';
 import { normSearch } from '../../lib/validate';
 import { integrationSetting, isSuperAdmin, termOf } from '../../lib/config';
 import { fmtDate, supCount, totalLabel } from './lib';
+import { LostChargesPanel } from './LostCharges';
 import { payBal } from '../courses/lib';
 import { enrollPhoneDigits, supPhoneContains, supPhoneVsPay } from './incomingMatch';
 import type { Supporter } from '../../types/domain';
@@ -234,6 +235,7 @@ export function IncomingPaymentsModal(props: { onClose: () => void }) {
           {busy && <span style={{ fontSize: 12, color: 'var(--accent)' }}>מעבד…</span>}
         </div>
       )}
+      {!loading && !error && <LostChargesPanel />}
       {rows.length > SHOWN && (
         <div style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 10, marginBottom: 10, fontSize: 12.5, color: 'var(--ink-faint)' }}>
           מוצגים {SHOWN} הראשונים בלבד (מתוך {rows.length.toLocaleString('he-IL')}). לשיוך-ידני פרטני —

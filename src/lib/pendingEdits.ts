@@ -8,7 +8,9 @@
  * מגיע, ורק כשאותו שדה-בדיוק נערך בשני הצדדים — הענן מנצח, כמו קודם.
  *
  * תרומות/תשלומים ומוניהם מחוץ למיזוג הזה במכוון — להם מסלול-כסף משלהם
- * (mergeDonationsPreserving), ואין לגעת בו.
+ * (mergeDonationsPreserving), ואין לגעת בו. יוצא-דופן אחד (28.12.2026): `hist` — חיובי-האשראי
+ * שחוברו לכרטיס. לשורות שם אין rid ואף מסלול-כסף לא שמר עליהן, ולכן חיוב שחובר לפני
+ * שהחיבור הושלם נמחק מהכרטיס בשקט. שורה שנוספה כאן ועוד לא אושרה — נשמרת (`keepNewHist`).
  */
 import type { Db } from '../types/domain';
 import { ENTITY_COLLECTIONS } from './cloud-diff';
@@ -160,6 +162,23 @@ const MONEY: Record<string, readonly string[]> = {
   enrollments: ['payments'],
 };
 
+/** זהות של שורת-חיוב: מספר-עסקה, אחרת אסמכתא, אחרת התוכן עצמו. */
+const histKey = (h: unknown): string => {
+  const r = isObj(h) ? h : {};
+  const txn = String(r.txn ?? '').trim();
+  const ref = String(r.ref ?? '').trim();
+  return txn ? 'txn:' + txn : ref ? 'ref:' + ref : 'row:' + [r.d, r.a, r.c, r.clearer].join('|');
+};
+
+/** חיובים בכרטיס: גרסת-הענן + השורות שנוספו **כאן** וטרם אושרו. שורה שהייתה בבסיס ואינה בענן
+ *  הוסרה במקום אחר (מיזוג-כרטיסים/איפוס-ייבוא) ⇒ לא קמה לתחייה. */
+function keepNewHist(base: unknown, local: unknown, cloud: unknown): unknown {
+  if (!Array.isArray(local) || !local.length) return cloud;
+  const known = new Set([...(Array.isArray(base) ? base : []), ...(Array.isArray(cloud) ? cloud : [])].map(histKey));
+  const added = local.filter((h) => !known.has(histKey(h)));
+  return added.length ? [...(Array.isArray(cloud) ? cloud : []), ...added] : cloud;
+}
+
 /** גרסת-ענן של רשומה שיש לה עריכה מקומית שטרם אושרה ⇒ ממוזגת; אחרת ⇒ אותה הפניה. */
 export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
   ensure();
@@ -170,8 +189,9 @@ export function keepPendingEdits(col: string, local: Rec, cloud: Rec): Rec {
   if (merged === cloud) return cloud;
   const out: Rec = { ...merged };
   for (const f of MONEY[col] ?? []) {
-    if (cloud[f] === undefined) delete out[f];
-    else out[f] = cloud[f];
+    const v = f === 'hist' ? keepNewHist(p.base.hist, local.hist, cloud.hist) : cloud[f];
+    if (v === undefined) delete out[f];
+    else out[f] = v;
   }
   return out;
 }

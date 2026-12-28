@@ -51,6 +51,7 @@ export interface SyncCharge {
   category?: string;
   kevaId?: string;
   kind?: string; // 'refund' (Amount<0) / 'cancel' (Amount 0) / חסר=חיוב רגיל — פאזה-מודעת-כסף
+  raw?: Record<string, unknown>; // המטען המקורי של ה-CallBack — מקור לתאריך כש-d חסר
   provider?: string; // 'sola' | חסר=נדרים — קובע את תווית-הסליקה ב-hist (🐛 23.8 "זה לא נכנס במקום הנכון")
 }
 
@@ -139,10 +140,24 @@ export function providerClearer(provider?: string): string {
   return /sola/i.test(provider || '') ? 'סולה' : 'נדרים';
 }
 
+/** תאריך-העסקה (ISO): השדה `d`, אחרת שעת-העסקה מהמטען המקורי, אחרת זמן-הקליטה **לפי השעון
+ *  המקומי**. (28.12.2026) `at` נשמר ב-UTC, ולכן חיוב מ-01:16 בלילה נרשם בכרטיס ביום הקודם —
+ *  ובתחילת-חודש גם בחודש הקודם. */
+export function chargeDate(charge: SyncCharge): string {
+  const d = (charge.d || '').trim();
+  if (d) return d;
+  const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(charge.raw?.TransactionTime ?? ''));
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const at = (charge.at || '').trim();
+  const t = at.length > 10 ? new Date(at) : null;
+  if (!t || Number.isNaN(t.getTime())) return at.slice(0, 10);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
 /** בניית רשומת-hist מעסקה (רק שדות לא-ריקים; d/a/c תמיד). */
 export function chargeToHist(charge: SyncCharge): HistEntry {
   const h: HistEntry = {
-    d: (charge.d || (charge.at || '').slice(0, 10) || '').trim(),
+    d: chargeDate(charge),
     a: charge.amount,
     c: curOf(charge),
     clearer: providerClearer(charge.provider),
@@ -169,7 +184,7 @@ export function chargeDedupKey(charge: SyncCharge): string {
   return ref ? 'ref:' + ref : '';
 }
 /** מפתח-דדופ מרשומת-hist קיימת (מקביל ל-chargeDedupKey). */
-function histDedupKey(h: HistEntry): string {
+export function histDedupKey(h: HistEntry): string {
   const txn = (h.txn || '').trim();
   if (txn) return 'txn:' + txn;
   const ref = (h.ref || '').trim();
@@ -193,7 +208,10 @@ export function withNedarimHok(sp: Supporter, charge: SyncCharge): Supporter {
   const keva = (charge.kevaId || '').trim();
   if (!keva) return sp;
   if (sp.hok && !sp.hok.kevaId) return sp; // הו"ק ידני — לא דורסים
-  const cd = (charge.d || charge.at || '').slice(0, 10);
+  const cd = chargeDate(charge);
+  // (28.12.2026) חיוב ישן שמוחזר לכרטיס לא מחזיר את הוראת-הקבע לסכום/ליום הישנים
+  const newer = !!sp.hok && (sp.hist ?? []).some((h) => h.kevaId && h.a > 0 && h.d > cd);
+  if (newer) return sp;
   const prevStart = sp.hok?.startedAt || '';
   return {
     ...sp,
@@ -314,6 +332,15 @@ export function candidateSupportersForCharge(charge: SyncCharge, supporters: Sup
   }
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map((x) => x.sp);
+}
+
+/** האם העסקה שייכת לכרטיס: 'key' = מפתח ודאי (מזהה/ת"ז/טלפון/מייל) · 'name' = שם מלא זהה בלבד. */
+export function chargeMatchesCard(charge: SyncCharge, sp: Supporter): 'key' | 'name' | null {
+  const ck = keysOf({ extId: charge.toremId, zeout: charge.zeout, phone: charge.phone, email: charge.email });
+  const sk = new Set(supMatchKeys(sp));
+  if (ck.some((k) => sk.has(k))) return 'key';
+  const n = nameSortKey(charge.name || '');
+  return n.includes(' ') && nameSortKey(sp.name) === n ? 'name' : null;
 }
 
 /** 🧲 מילוי-אם-ריק (23.8, בקשת-הבעלים "שם יכנס לשם, טלפון לטלפון, הכל במקום"):

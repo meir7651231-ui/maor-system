@@ -16,6 +16,7 @@ import { CallBtn } from '../CallBtn';
 import { hebDateFull } from '../../lib/hebrew';
 import { Btn, Empty, Field, FormError, Modal, Select, StickyBackBar, TextInput } from '../ui';
 import { HebDateInput } from '../HebDateInput';
+import { CardPendingCharges, LastDonationLine } from './CardCharges';
 import { allSupPhones, chipStyle, fmtDate, HOK_CAT, hokMethodLabel, hokRecordedThisMonth, isoToday, RECUR_MODES, recurDates, recurDef, recurStatus, SEGULA_OFFSETS, segulaStatus, supCount, type RecurCal, type RecurMode, supDonEvents, supLast, supScore, supTier, totalLabel } from './lib';
 import { deliverReceipt, receiptFmtOf, receiptLines } from '../../lib/receipt';
 import { guardDemo } from '../../lib/exportGate';
@@ -400,9 +401,8 @@ export function SupporterDetail(props: { supporter: Supporter; onBack: () => voi
   // (supDonEvents); בלעדיו: הקבלות בלבד (ההתנהגות הקודמת).
   const donRows = histOn
     ? supDonEvents(dsp, config)
-    : [...dsp.donations]
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .map((d) => ({ date: d.date, amount: d.amount, cur: d.cur || ('₪' as const), src: 'קבלה ' + d.rid, rid: d.rid }));
+    // הדגל מכבה את **הקובץ ההיסטורי** בלבד; חיוב-אשראי חי (clearer) הוא תרומה — תמיד מוצג (28.12.2026)
+    : supDonEvents({ ...dsp, first: '', last: '', hist: (dsp.hist ?? []).filter((h) => !!h.clearer) }, config);
   // הכרעת 9.8 "לכולל": שורת-הסטטיסטיקה כוללת את הקובץ ההיסטורי
   const statsLine =
     supCount(dsp) +
@@ -785,6 +785,8 @@ export function SupporterDetail(props: { supporter: Supporter; onBack: () => voi
             </Btn>
           )}
         </div>
+        <LastDonationLine rows={donRows} />
+        {cloudReady && integrationOn(config, 'payments') && <CardPendingCharges supporter={sp} />}
         {donRows.length === 0 ? (
           <Empty>{'עדיין אין ' + termOf(config, 'entity.donations', 'תרומות') + ' מתועדות — רשמו עם "➕ רישום ' + termOf(config, 'entity.donation', 'תרומה') + '"'}</Empty>
         ) : (
@@ -817,7 +819,7 @@ export function SupporterDetail(props: { supporter: Supporter; onBack: () => voi
                     </td>
                     <td>{(r.rid && dsp.donations.find((d) => d.rid === r.rid)?.cat) || '—'}</td>
                     <td style={{ direction: 'ltr', textAlign: 'right', color: 'var(--ink-faint)' }}>
-                      {histOn ? r.src : r.rid}
+                      {histOn || !r.rid ? r.src : r.rid}
                     </td>
                     {/* 🧾 הורדה חוזרת פר-תרומה (P3, לגאסי supReceipt) — רק לתרומות עם קבלה.
                         היו אמוג׳י-בלבד (🧾/📧) עם title בלבד — נעלם-הפשר במגע. עכשיו תווית

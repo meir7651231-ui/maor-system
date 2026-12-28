@@ -868,7 +868,7 @@ export function SupportersView() {
             {integrationOn(config, 'payments') && cloudOn && (
               <Btn
                 onClick={() => setIncomingOpen(true)}
-                title={nedPending > 400 ? 'החיבור-החי מושהה (מעל 400 ממתינים) — בצעו מיזוג/סנכרון ידני' : 'תשלומים שדווחו מחברת-הסליקה — ממתינים לרישום'}
+                title={nedPending > 400 ? 'מעל 400 ממתינים — רק חיובים מ-45 הימים האחרונים נרשמים לבד בכרטיסים; את השאר יש לשייך כאן' : 'תשלומים שדווחו מחברת-הסליקה — ממתינים לרישום'}
               >
                 💰 תשלומים נכנסים
                 {nedPending > 0 && (

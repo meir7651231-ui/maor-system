@@ -7,7 +7,7 @@
  * במובייל (≤760px) גם צֹהַר חוזרת לשלד העליון — הפתרון הפשוט והעמיד
  * לגלילה אופקית. הקישורים/גייטינג/מונחים זהים בשני השלדים (מערך NAV אחד).
  */
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useApp, type View } from './store/useApp';
 import { nsLsKey, parseBackupFile } from './store/persist';
 import { applyFavicon, featureOn, integrationOn, isDemoSlug, isAdminUser, isSuperAdmin, moduleOn, publicSiteOn, roleOf, telephonyOn, termOf, tuitionDemoOn } from './lib/config';
@@ -18,6 +18,8 @@ import { setDemoLocked, setExportBlocked } from './lib/exportGate';
 import { DEMO_EXPORT_BLOCKED_MSG, installDemoLock, isDemoSession } from './lib/demoLock';
 import { hebDateFull } from './lib/hebrew';
 import { isoToday } from './lib/date-util';
+import { chargesOnCards, pickLiveCharges } from './lib/liveCharges';
+import { chargeDedupKey } from './lib/nedarimSync';
 import { freshenDemoDb } from './lib/demoFresh';
 import { todaySessions } from './components/home/homeData';
 import { Btn, Modal } from './components/ui';
@@ -101,8 +103,8 @@ const AskMaorModal = lazy(async () => ({ default: (await import('./components/As
 const BUILDER_PREV_LS = 'maor_builder_prev';
 
 /** צבע נקודת הסטטוס של סנכרון הענן — ירוק = synced. */
-/** תקרת החיבור-החי מנדרים: מעל זה = גיבוי-בּאלק (לא טפטוף בזמן-אמת) ⇒ מדולג
- *  בחיבור-החי כדי לא להקפיא את הדפדפן; עובר למסך 🔄 הידני. (תקרית 19.8: משיכת
+/** תקרת סבב-חיבור-חי מנדרים: מעל זה = גיבוי-בּאלק ⇒ רק החיובים החדשים נכנסים (עד
+ *  התקרה), כדי לא להקפיא את הדפדפן; השאר במסך 🔄 הידני. (תקרית 19.8: משיכת
  *  reset מ-2019 העמידה ~12K ממתינים ⇒ החיבור-החי הקפיא/הפיל את האתר על כל טעינה.) */
 const NED_LIVE_MAX = 400;
 
@@ -201,37 +203,50 @@ export default function App() {
     let unsub: (() => void) | null = null;
     void import('./store/cloudSync').then((m) => {
       if (!alive) return;
-      unsub = m.watchIncomingPayments((rows) => {
-        useApp.setState({ nedPending: rows.length }); // חיווי-מונה (תג + "מושהה") — תמיד
-        // 🐛 נחיל-סולה C3: ערימת-סולה הממתינה (אישור-ידני במכוון) נספרה בתקרת
-        // NED_LIVE_MAX והשתיקה את החיבור-החי של נדרים. סולה מסוננת מהחיבור-החי.
-        const nedRows = rows.filter((r) => r.provider !== 'sola');
-        if (!nedRows.length) return;
-        // ⚠️ חיבור-חי מיועד ל**טפטוף בזמן-אמת** (חיוב-חדש בודד מה-webhook). גיבוי-
-        // היסטורי גדול (מאות/אלפי ממתינים, למשל משיכת reset מ-2019) **לא** מעובד
-        // כאן — זה היה מריץ אלפי חישובים + אלפי כתיבות-ענן סינכרונית על כל טעינה
-        // ומקפיא/מפיל את הדפדפן (תקרית 19.8). מעל הסף ⇒ מדלגים; הבּאלק עובר למסך
-        // 🔄 הידני עם תצוגה-מקדימה (מנה אחת, לא לולאה). ratchet: nedarim-backfill-guard.
-        if (nedRows.length > NED_LIVE_MAX) return;
-        // attachOnly ⇒ מחזיר רק את מזהי-העסקאות שחוברו לכרטיס-קיים; מה שלא-תואם
-        // נשאר pending (ל-🔄 הידני) ⇒ לא מסמנים handled ולא יוצרים כרטיסים.
-        const handled = applyNedarimAuto(nedRows);
-        for (const id of handled) void m.markIncomingPayment(id).catch(() => {});
-        // 🔍 שיוך-אוטומטי לחיובים-מתוכננים (בקשת-בעלים 25.8): מה שלא-חובר לכרטיס
-        // נבדק גם מול הפלנים הפתוחים (D-/R-/S-). התאמה חד-משמעית ⇒ chargeXxx רץ,
-        // המסמך הרשמי נופק, וה-incoming מסומן handled בענן.
-        const stillPending = nedRows.filter((r) => !handled.includes(r.id));
-        if (stillPending.length) {
-          const { matched } = autoMatchPlanned(stillPending);
-          for (const id of matched) void m.markIncomingPayment(id).catch(() => {});
-        }
-      });
+      // חיווי-מונה (תג) + הרשומות עצמן — תמיד, גם לפני שהסנכרון הסתיים
+      unsub = m.watchIncomingPayments((rows) => useApp.setState({ nedPending: rows.length, incomingRows: rows }));
     });
     return () => {
       alive = false;
       if (unsub) unsub();
+      useApp.setState({ nedPending: 0, incomingRows: [] });
     };
-  }, [nedAutoOn, applyNedarimAuto, autoMatchPlanned]);
+  }, [nedAutoOn]);
+  // ⚠️ (מאור, 28.12.2026 — «תרם באשראי ולא רואים אצלו») מחברים **רק אחרי שהסנכרון הסתיים**, ומסמנים
+  // "טופל" רק חיוב שכבר נמצא בכרטיס **ובענן**. קודם החיבור והסימון רצו שניהם ברגע הפתיחה, גרסת-הענן
+  // של הכרטיס דרסה את החיוב, והוא כבר לא היה ברשימת-הממתינים ⇒ נעלם.
+  const incomingRows = useApp((s) => s.incomingRows);
+  const cloudSynced = cloud.status === 'synced';
+  const chargesDone = useRef(new Set<string>()); // סומנו/טופלו בסשן הזה — לא מעבדים פעמיים
+  const chargesSeen = useRef<unknown>(null); // תצלום-הממתינים האחרון שעבר חיבור
+  useEffect(() => {
+    if (!nedAutoOn || !cloudSynced || !incomingRows.length) return;
+    const done = chargesDone.current;
+    const markHandled = (ids: string[]) => {
+      for (const id of ids) done.add(id);
+      if (ids.length) void import('./store/cloudSync').then((m) => ids.forEach((id) => void m.markIncomingPayment(id).catch(() => done.delete(id))));
+    };
+    const rows = incomingRows.filter((r) => !done.has(r.id));
+    // מסונכרנים + החיוב בכרטיס ⇒ הוא גם בענן ⇒ בטוח להוריד מרשימת-הממתינים
+    markHandled(chargesOnCards(useApp.getState().db.supporters, rows).map((r) => r.id));
+    if (chargesSeen.current === incomingRows) return; // אותם ממתינים כמו קודם — אין מה לחבר מחדש
+    chargesSeen.current = incomingRows;
+    // 🐛 נחיל-סולה C3: סולה (אישור-ידני במכוון) מסוננת מהחיבור-החי. בלי מספר-עסקה/אסמכתא ⇒ שיוך-ידני.
+    const live = rows.filter((r) => r.provider !== 'sola').filter((r) => !done.has(r.id) && !!chargeDedupKey(r));
+    // ⚠️ ערימת-באלק (משיכת-עבר, אלפי ממתינים) לא מעובדת כאן — תקרית 19.8 (הקפאת-דפדפן). מעל
+    // NED_LIVE_MAX נכנסים רק החיובים החדשים, עד אותה תקרה; השאר במסך 🔄 הידני. ratchet: nedarim-backfill-guard.
+    const nedRows = pickLiveCharges(live, isoToday(), NED_LIVE_MAX);
+    if (!nedRows.length) return;
+    // attachOnly ⇒ רק לכרטיס-קיים תואם; מה שלא-תואם נשאר ממתין ומוצג בכרטיס/ברשימה.
+    const handled = applyNedarimAuto(nedRows);
+    // ביטול (סכום 0) לא נרשם בכרטיס ⇒ מסומן מיד; חיוב/זיכוי יסומנו בסיבוב הבא, אחרי שעלו לענן
+    markHandled(nedRows.filter((r) => !r.amount && handled.includes(r.id)).map((r) => r.id));
+    // 🔍 שיוך-אוטומטי לחיובים-מתוכננים (בקשת-בעלים 25.8): מה שלא-חובר לכרטיס
+    // נבדק גם מול הפלנים הפתוחים (D-/R-/S-). התאמה חד-משמעית ⇒ chargeXxx רץ,
+    // המסמך הרשמי נופק, וה-incoming מסומן handled בענן.
+    const stillPending = nedRows.filter((r) => !handled.includes(r.id));
+    if (stillPending.length) markHandled(autoMatchPlanned(stillPending).matched);
+  }, [nedAutoOn, cloudSynced, incomingRows, applyNedarimAuto, autoMatchPlanned]);
 
   // 📞 תזכורות-שלא-נכנס (בקשת-בעלים 25.8): פעם-ביום בסטארט-אפ, זורע אירוע-שיחה
   // בלוח לפלנים שעברו-תאריכם ולא-חויבו. spId=planId מונע כפילות (nsLsKey לא
