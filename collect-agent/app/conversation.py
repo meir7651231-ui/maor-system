@@ -11581,7 +11581,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _first_x_then_pay_1083(text, ctx, llm, drafter, d)   # מנהל 1083 (מבקר 889)
         d = _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
         d = _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
-        return _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
+        d = _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
+        return _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14219,6 +14220,68 @@ def _cond_with_date_1086(text: str, ctx: Context, llm: LLMClassifier | None,
                     continue
                 return replace(dr, owner_summary=dated.replace(_clip(rest), _clip(text)))
     return d
+
+
+# מנהל 1087 (שארית 1086 ז): «התנאי» הוא רק הקישור / פרטי התשלום — דבר שגבי שולח לבד. היה לא אחיד: «אשלם אם תשלחו לי את
+# הקישור» ⇒ הבטחה מותנית («העברנו את הבקשה לבעל העסק») בזמן ש-«אם תשלחו לי קישור אשלם» ⇒ קישור; «I will pay tomorrow if
+# you send me the payment details» ⇒ מותנית בזמן ש-«… if you send me the link» ⇒ הבטחה עם מועד + קישור; ו-«I'll pay once
+# you send me the bank details» ⇒ 🔴 מחלוקת. עכשיו: בלי מועד ⇒ כמו «תשלחו קישור ואשלם» (קישור נשלח); עם מועד ⇒ כמו
+# «אשלם <מועד> אם תשלחו לי את הקישור» (הבטחה עם מועד + קישור). צר: כל ההודעה היא «פועל תשלום [מועד] + מילת-תנאי + שלחו
+# קישור / פרטי תשלום» (או בסדר הפוך), בלי «?», בלי סכום, והקריאה הקנונית חייבת לצאת נקייה.
+_SEND_LINK_HE_1087 = (r"(?:ת?שלח[וי]?|תעביר[וי]?|תביא[וי]?|תתנו|תת[ןנ])(?:\s+(?:לי|לנו))?\s+(?:את\s+)?"
+                      r"(?:ה?(?:קישור|לינק)(?:\s+(?:לתשלו[םמ]|של\s+התשלו[םמ]))?|ה?פרטי[םמ](?:\s+לתשלו[םמ])?"
+                      r"|פרטי\s+ה?(?:תשלו[םמ]|חשבו[ןנ]|בנק|העברה))")
+_SEND_LINK_EN_1087 = (r"(?:send|text|e-?mail|give|forward|share)(?:\s+(?:me|us))?(?:\s+over)?\s+"
+                      r"(?:(?:the|a|your|my)\s+)?(?:(?:payment\s+|pay\s+)?link|(?:payment|bank|account|wire|transfer)\s+details"
+                      r"|details)")
+_WHEN_1087 = r"(?P<w>(?:\s+[^\s.,;!?]+){0,4}?)"
+_LINK_COND_1087 = (
+    (re.compile(_LEAD_HE_1075 + _PAY_HE_1081 + _WHEN_1087 + r"\W+" + _IF_CONN_HE_1085 + _SEND_LINK_HE_1087 + _TAIL_1075), True),
+    (re.compile(_LEAD_HE_1075 + _IF_CONN_HE_1085 + _SEND_LINK_HE_1087 + r"\W+(?:אז\s+)?" + _PAY_HE_1081 + _WHEN_1087
+                + _TAIL_1075), True),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _PAY_EN_1081 + _WHEN_1087 + r"\W+" + _IF_CONN_EN_1085 + _SEND_LINK_EN_1087
+                + _TAIL_1075), False),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _IF_CONN_EN_1085 + _SEND_LINK_EN_1087 + r"\W+(?:then\s+)?" + _PAY_EN_1081
+                + _WHEN_1087 + _TAIL_1075), False),
+)
+
+
+def _link_condition_1087(text: str, ctx: Context, llm: LLMClassifier | None,
+                         drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.PROMISE, Intent.DISPUTE, Intent.HOW_TO_PAY, Intent.UNKNOWN) or CRISIS_TAG in d.tags \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.promised_agorot or d.plan:
+        return d
+    cond = bool({"conditional_promise", "conditional_discount"} & set(d.tags))
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, he) for rx, he in _LINK_COND_1087 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    m, he = hit
+    when = m.group("w").strip()
+    if not when:
+        if d.intent is Intent.HOW_TO_PAY:                     # כבר נענה בקישור
+            return d
+        canon = "תשלחו קישור ואשלם" if he else "send me the link and I'll pay"
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.HOW_TO_PAY or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} \
+                or d2.stop is not Stop.NONE or d2.escalate is Escalation.URGENT:
+            return d
+    else:
+        if d.intent is Intent.PROMISE and d.promise_date and not cond:   # כבר הבטחה עם מועד (וגם: עוצר רקורסיה)
+            return d
+        dw = respond(("אשלם " if he else "I will pay ") + when, ctx, llm=llm, drafter=drafter)
+        if dw.intent is not Intent.PROMISE or not dw.promise_date or dw.secondary or set(dw.tags) - {EN_FREE_TEXT_TAG} \
+                or dw.promised_agorot or dw.plan:
+            return d
+        canon = f"אשלם {when} אם תשלחו לי את הקישור" if he else f"I will pay {when} if you send me the link"
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.PROMISE or d2.promise_date != dw.promise_date or set(d2.tags) - {EN_FREE_TEXT_TAG} \
+                or set(d2.secondary) - {Intent.HOW_TO_PAY} or d2.stop is Stop.PERMANENT or d2.escalate is Escalation.URGENT:
+            return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
