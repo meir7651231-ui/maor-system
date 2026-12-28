@@ -98,10 +98,15 @@ def test_owner_summary_quotes_customer_words():
 
 
 @pytest.mark.xfail(strict=True, reason="שארית 977 (א): «should» + סייג אחרי המועד נקרא כהבטחה נקייה")
-@pytest.mark.parametrize("text", ["you should receive the check on Thursday, hopefully",
-                                  "you should receive the check on Thursday if the post works"])
+@pytest.mark.parametrize("text", ["you should receive the check on Thursday if the post works"])
 def test_residue_hedged_should(text):
     assert _d(text).intent is not Intent.PROMISE
+
+
+def test_hedged_should_hopefully_closed_1067():
+    # נסגר אגב מנהל 1067 («hopefully» בסוף ההודעה ⇒ hedged_promise)
+    d = _d("you should receive the check on Thursday, hopefully")
+    assert d.intent is not Intent.PROMISE and "hedged_promise" in d.tags and d.pause_until is None
 
 
 @pytest.mark.xfail(strict=True, reason="שארית 977 (ב): «I can't not pay by Friday» — שלילה כפולה בלי «no way» לא מזוהה")

@@ -704,6 +704,17 @@ _P = r"(?<![\w])(?:ו?(?:כש|ש|ה|ב|ל|מ){0,2})?"
 _E = r"(?![\w])"
 
 
+# מנהל 1067 (🔴 קיים מהגרסה הראשונה): «נוכל» הוא גם הפועל «נהיה מסוגלים» — «לא נוכל לשלם השבוע», «מתי נוכל לשלם?»,
+# «נוכל להעביר מחר» נרשמו «השיב/ה בגסות» (ABUSIVE / תג abusive). שם העצם («רמאי») נספר רק כשההקשר חד: אחרי כינוי /
+# מילת הדגשה («אתה נוכל», «חתיכת נוכל», «איזה נוכל»), עם ה״א הידיעה («הנוכל הזה»), לפני תואר («נוכל אחד / קטן»),
+# או כשזו כל ההודעה — ואף פעם לא לפני שם פועל («נוכל לשלם»). «נוכלים / נוכלת / נוכלות» חד-משמעיים ונשארים ברשימה.
+_CROOK_NOUN_1067 = (
+    r"(?:(?<![\w])(?:אתה|אתם|אתן|הוא|היא|יא|איזה|חתיכת|סתם|ממש|כזה|בן אדם|בנאדם)\s+נוכל(?![\w])(?!\s+ל[א-ת]{2,})"
+    r"|(?<![\w])ו?ש?הנוכל(?![\w])"
+    r"|(?<![\w])נוכל\s+(?:אחד|קטן|גדול|מסריח|עלוב|שכמוך|שכמותך|בן נוכל)(?![\w])"
+    r"|^\W*נוכל\W*$)")
+
+
 def _w(*words: str) -> str:
     """מילה שלמה עם תחיליות מותרות."""
     return _P + "(?:" + "|".join(words) + ")" + _E
@@ -1293,7 +1304,7 @@ _EN_SALARY_HOSTILE = re.compile(
     r"|pigs\s+(?:fly|can\s+fly)|hell\s+freezes|you\s+people|scam\w*|leav(?:e|ing)\s+(?:you|this|the)|unsubscrib\w*"
     r"|no\s+longer|never\s+again|forget\s+(?:it|you|about)|screw\s+you|f\W*off|go\s+to\s+hell)\b", re.I)
 _HE_SALARY_HOSTILE = (r"(?<![\w])(?:מבטל|מבטלת|מבטלים|אבטל|נבטל|לבטל|ביטול|נגמר|נגמרה|נמאס|פעם אחרונה|לא מבטיח|לא מבטיחה"
-                      r"|לא מבטיחים|עוזב|עוזבת|עוזבים|אעזוב|מפסיק|מפסיקה|מפסיקים|אפסיק|לעולם לא|שכחו מזה|תשכחו|רמאי|נוכל)(?![\w])")
+                      r"|לא מבטיחים|עוזב|עוזבת|עוזבים|אעזוב|מפסיק|מפסיקה|מפסיקים|אפסיק|לעולם לא|שכחו מזה|תשכחו|רמאי)(?![\w])|" + _CROOK_NOUN_1067)
 
 
 def _salary_cond_hostile_tail(t: str) -> bool:
@@ -2228,7 +2239,8 @@ RX: dict[Intent, re.Pattern[str]] = {
     Intent.ABUSIVE: _rx(
         _w("בן זונה", "בת זונה", "זונה", "זונות", "מניאק", "מניאקים", "מזדיין", "תזדיין", "תזדיינו", "לך תזדיין",
            "חרא", "חארות", "לעזאזל", "לכו לעזאזל", "תמותו", "שרמוטה", "שרמוטות", "כוס אמק", "כוסאמק", "כוס אמא שלך", "אידיוט", "אידיוטים",
-           "מטומטם", "מטומטמים", "טמבל", "טמבלים", "דביל", "דבילים", "מפגר", "מפגרים", "אפסים", "נוכלים", "נוכל", "גנבים", "גנב", "רמאים", "חלאות", "חלאה", "סתום", "תסתום"),
+           "מטומטם", "מטומטמים", "טמבל", "טמבלים", "דביל", "דבילים", "מפגר", "מפגרים", "אפסים", "נוכלים", "נוכלת", "נוכלות", "גנבים", "גנב", "רמאים", "חלאות", "חלאה", "סתום", "תסתום"),
+        _CROOK_NOUN_1067,
         r"\bf+u+c+k", r"\bidiot",
         # מבקר 755: «are you scammers?» / «this is a scam» = חשש-הונאה (_PHISH), לא גסות. נשאר: «ur scamming me», «you scammers!»
         r"\bscam(?:ming|med)\b", r"\b(?:you|u|ya)\s+(?:\w+\s+)?scammers?\b(?![\s\w]*\?)", r"\bscammers?\s*!"),
@@ -11432,7 +11444,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _half_now_rest_later_card_1022(text, ctx, d)   # מנהל 1022 (מבקר 836)
         d = _unsure_payment_question_822(text, ctx, llm, drafter, d)   # גבי מנוע (מבקר 822)
         d = _unquantified_part_870(text, ctx, d)   # מנהל 1061 (מבקר 870)
-        return _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
+        d = _hedged_promise_1060(text, ctx, d)   # מנהל 1060 (מבקר 868)
+        return _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13206,9 +13219,12 @@ HEDGED_PROMISE_TAG_1060 = "hedged_promise"
 _HP_VERB_1060 = (r"(?:[אנ](?:שלמ|עביר|סדיר|פקיד|שלח|סגור)(?![א-ת])"
                  r"|(?:(?:i|we)(?:\s+will|['’]ll|\s+can|\s+could)|ill)\s+(?:pay|transfer|wire|send|settle|deposit)\b)")
 _HP_LEAD_1060_RX = re.compile(
-    r"(?i)^\W*(?:(?:אני|אנחנו|אנו)\s+)?(?:אולי|י?יתכנ\s+ש|יכול\s+להיות\s+ש|maybe|perhaps|possibly)\s*"
+    r"(?i)^\W*(?:(?:אני|אנחנו|אנו)\s+)?(?P<hw>אולי|י?יתכנ\s+ש|יכול\s+להיות\s+ש|maybe|perhaps|possibly"
+    # מנהל 1067 (שארית 1060 ב): גם «כנראה / נראה לי ש / מקווה ש / probably / hopefully» — הערכה, לא התחייבות
+    r"|כנראה(?:\s+ש)?|נראה\s+לי\s+ש|(?:מקווה|מקווימ|מקוות)\s+ש|probably|hopefully)\s*"
     r"(?:(?:אני|אנחנו|אנו)\s+)?" + _HP_VERB_1060)
-_HP_TAIL_1060_RX = re.compile(r"(?i)[\s,]+(?:אולי|maybe|perhaps|possibly)[\s.!…]*$")
+_HP_TAIL_1060_RX = re.compile(r"(?i)[\s,]+(?P<hw>אולי|כנראה|maybe|perhaps|possibly|probably|hopefully)[\s.!…]*$")
+_HP_SOFT_WORDS_1067 = ("כנראה", "נראה לי", "מקוו", "probably", "hopefully")
 _HP_OWN_COND_1060_RX = re.compile(
     r"(?i)(?<![\w])(?<!גמ\s)(?<!אפילו\s)(?<!even\s)(?:רק\s+)?(?:אמ|בתנאי\s+ש)\s*(?:אני\s+)?(?:אקבל|נקבל|תי?כנס|יי?כנס|תגיע|יגיע|יהיה\s+לי|יהיו\s+לי|תהיה\s+לי"
     # מנהל 1062 (מבקר 871 · iiiiiiiiiiiiiiiiiiiiiii): גם תנאי זיכרון / זמן / הגעה — «אם אזכור», «אם לא אשכח», «אם אספיק»,
@@ -13227,8 +13243,9 @@ def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
             or _HP_SKIP_TAGS_1060 & set(d.tags):
         return d
     nt = normalize(" ".join((text or "").split()))
-    if _HP_LEAD_1060_RX.search(nt) or _HP_TAIL_1060_RX.search(nt):
-        why = "ניסוח מסויג («אולי»)"
+    if (m := _HP_LEAD_1060_RX.search(nt) or _HP_TAIL_1060_RX.search(nt)):
+        hw = m.group("hw")
+        why = "ניסוח מסויג («כנראה»)" if any(hw.startswith(w) for w in _HP_SOFT_WORDS_1067) else "ניסוח מסויג («אולי»)"
     elif _HP_OWN_COND_1060_RX.search(nt) and _s(_HP_VERB_1060, nt) and not _SECOND_PART_827_RX.search(text or ""):
         # חלוקה («300 מחר והשאר ביום שישי אם אקבל משכורת») — התנאי על החלק השני בלבד; נשאר אצל מנהל 1012
         why = "מותנה באמצעים של הלקוח/ה («אם…»)"
@@ -13245,6 +13262,34 @@ def _hedged_promise_1060(text: str, ctx: Context, d: Decision) -> Decision:
         owner_summary=(f"⏳ {who} כתב/ה שאולי ישלם/תשלם{when} — {why}, לא הבטחה מוצקה. לא נרשמה הבטחה ולא נשלח מענה "
                        f"אוטומטי; התזכורות ממשיכות כרגיל. ההודעה: \"{_clip(text)}\""),
         owner_actions=("לחזור ללקוח/ה ולקבוע מועד תשלום מוסכם",))
+
+
+# מנהל 1067 (שארית 1064 ג · מהערת מבקר 873): אי-יכולת שמוגבלת למועד + המשך **מסויג** — «לא אוכל לשלם היום, אולי מחר»,
+# «לא אוכל לשלם עכשיו, מחר נדבר», «לא אוכל לשלם היום, אולי אשלם מחר» ⇒ נרשמו «התחייב/ה לשלם עד 9.11» + השהיה, על
+# התחייבות שלא ניתנה. עכשיו אותה קריאה שמקבל «לא אשלם היום, <אותו המשך>» (985 / 1064): כרטיס ⏳ «דחייה בלי התחייבות»
+# או hedged_promise, בלי מענה, התזכורות ממשיכות. צר: רק «לא אוכל / נוכל / אצליח / נצליח / אספיק + פועל תשלום + מועד»
+# בפתח ההודעה, רק כשיצא PROMISE, ורק כשהקריאה המקבילה יוצאת אחד משני התגים. «לא אוכל לשלם היום, מחר» / «…, אשלם מחר»
+# / «…, מחר בטוח» נשארים הבטחה (נעול מ-793).
+_CANT_TODAY_1067_RX = re.compile(
+    r"^(?P<lead>\W*(?:(?:אני|אנחנו|אנו)\s+)?)לא\s+(?:אוכל|נוכל|אצליח|נצליח|אספיק|נספיק)\s+"
+    r"(?:לשל[םמ]|להעביר|להסדיר|להפקיד)(?P<rest>\s+(?:היו[םמ]|עכשיו|כרגע|הערב|הבוקר|השבוע|החודש)(?![א-ת]).*)$", re.S)
+
+
+def _cant_today_soft_rest_1067(text: str, ctx: Context, llm: LLMClassifier | None,
+                               drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.PROMISE or d.secondary or d.plan or "?" in (text or "") or CRISIS_TAG in d.tags \
+            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    flat = " ".join((text or "").split())
+    m = _CANT_TODAY_1067_RX.match(flat)
+    if not m:
+        return d
+    canon = f"{m.group('lead')}לא אשלם{m.group('rest')}"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.UNKNOWN or d2.secondary or d2.stop is not Stop.NONE or d2.pause_until \
+            or not {DEFERRAL_NO_COMMITMENT_TAG, HEDGED_PROMISE_TAG_1060} & set(d2.tags):
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
 
 # גבי מנוע (QA46-T2 · שארית 1012 א): חלוקה חשופה **בלי פועל** — «חצי ביום שני וחצי ביום חמישי», «600 מחר ו-600 ביום
