@@ -11542,7 +11542,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _cant_today_soft_rest_1067(text, ctx, llm, drafter, d)   # מנהל 1067 (שארית 1064 ג)
         d = _question_interjection_1071(text, ctx, llm, drafter, d)   # מנהל 1071 (שארית 1070 א)
         d = _bare_link_ask_1075(text, ctx, llm, drafter, d)   # מנהל 1075 (שאריות 1074 א · 1073 ב · 1072 א)
-        return _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
+        d = _unrecognized_charge_1076(text, ctx, llm, drafter, d)   # מנהל 1076 (מבקר 882 + 883)
+        return _charge_question_1077(text, ctx, llm, drafter, d)   # מנהל 1077 (שאריות 1076 א–ד · 1075 ג)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -13693,6 +13694,60 @@ def _unrecognized_charge_1076(text: str, ctx: Context, llm: LLMClassifier | None
     if d2.intent is not want or d2.secondary or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1077 (שאריות 1076 א–ד · 1075 ג): עוד ניסוחים קצרים של אותן שאלות שיצאו «❓ לא זיהיתי».
+# כל שורה: (תבנית, ניסוח קנוני שכבר נקרא נכון, הכוונה שחייבת לצאת ממנו). צר כמו 1075 / 1076: רק UNKNOWN נקי,
+# ורק כשכל ההודעה היא הביטוי (מותר: ברכה / קריאת ביניים בפתח, «בבקשה» / פיסוק בסוף).
+_UNREC_EN_1077 = (r"(?:(?:i|we)\s+)?(?:do\s+not|don['’]?t|did\s+not|didn['’]?t)\s+(?:recogni[sz]e|know)"
+                  r"\s+(?:this|that|the)\s+" + _CHARGE_NOUN_EN_1076)
+_SEND_DETAILS_EN_1077 = (r"\W+(?:(?:and|so)\s+)?(?:please\s+|pls\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+|pls\s+)?"
+                         r"send\s+(?:(?:me|us)\s+)?(?:(?:the|more|some|any|full)\s+)?"
+                         r"(?:details|info|information|proof)")
+_CHARGE_HE_1077 = r"ה(?:חיוב|חוב|תשלו[םמ]|חשבו[ןנ]|כס[ףפ])\s+הזה|החשבונית\s+(?:הזאת|הזו|הזה)"
+_RULES_1077 = tuple((re.compile(rx), canon, want) for rx, canon, want in (
+    # 1076 (ב): «I don't know this charge» ⇒ כמו «I don't recognize this charge» (מחלוקת + השהיה)
+    (r"(?i)" + _LEAD_EN_1075 + r"(?:(?:i|we)\s+)?(?:do\s+not|don['’]?t)\s+know\s+(?:this|that|the)\s+"
+     + _CHARGE_NOUN_EN_1076 + r"\W*$", "this is not my debt", Intent.DISPUTE),
+    # 1076 (א): אי-הכרת חיוב + «please send details» ⇒ מחלוקת (הטיוטה ממילא מחכה לבעל העסק)
+    (r"(?i)" + _LEAD_EN_1075 + _UNREC_EN_1077 + _SEND_DETAILS_EN_1077 + _TAIL_1075,
+     "this is not my debt", Intent.DISPUTE),
+    # 1076 (ב): «I don't know / have no idea what this charge is» / «what charge is this» ⇒ בקשת פירוט
+    (r"(?i)" + _LEAD_EN_1075 + r"(?:(?:(?:i|we)\s+)?(?:do\s+not|don['’]?t)\s+know|(?:(?:i|we)\s+have\s+)?no\s+idea)\s+what\s+"
+     r"(?:this|that|the)\s+" + _CHARGE_NOUN_EN_1076 + r"\s+is(?:\s+(?:for|about))?\W*$", "what is this charge?", Intent.COPY_REQUEST),
+    (r"(?i)" + _LEAD_EN_1075 + r"(?:what|which)\s+" + _CHARGE_NOUN_EN_1076 + r"\s+is\s+(?:this|that)\W*$",
+     "what is this charge?", Intent.COPY_REQUEST),
+    (_LEAD_HE_1075 + r"(?:(?:אני|אנחנו)\s+)?לא\s+יודע(?:ת|י[םמ]|ות)?\s+מה\s+(?:זה\s+)?(?:" + _CHARGE_HE_1077 + r")\W*$",
+     "מה זה החיוב הזה?", Intent.COPY_REQUEST),
+    (_LEAD_HE_1075 + r"מה\s+זה\s+ה(?:כס[ףפ]|חשבו[ןנ]|תשלו[םמ]|חוב)\s+הזה\W*$", "מה זה החיוב הזה?", Intent.COPY_REQUEST),
+    # 1076 (ג): «where can I see the invoice» / «איפה החשבונית?» ⇒ בקשת העתק
+    (r"(?i)" + _LEAD_EN_1075 + r"(?:where\s+(?:can|do|could)\s+(?:i|we)\s+(?:see|find|view|get)|where(?:\s*['’]s|\s+is)"
+     r"|(?:can|could|may)\s+(?:i|we)\s+(?:see|view|get))\s+(?:the|my|this|that)\s+(?:invoice|bill)" + _TAIL_1075,
+     "send me the invoice", Intent.COPY_REQUEST),
+    (_LEAD_HE_1075 + r"(?:(?:איפה|היכ[ןנ])(?:\s+(?:אפשר|נית[ןנ])\s+לראות\s+את|\s+רואי[םמ]\s+את)?|(?:אפשר|נית[ןנ])\s+לראות\s+את)"
+     r"\s+החשבונית" + _TAIL_1075, "תשלחו לי את החשבונית", Intent.COPY_REQUEST),
+    # 1075 (ג): «מה הקישור» / «יש קישור» בלי «?» ⇒ כמו עם «?»
+    (_LEAD_HE_1075 + r"(?:מה|יש)\s+ה?(?:קישור|לינק)(?:\s+לתשלו[םמ])?" + _TAIL_1075, "מה הקישור?", Intent.HOW_TO_PAY),
+    # 1076 (ד): «where is the link? it does not work» ⇒ כמו «the link does not work» (תקלה בתשלום)
+    (r"(?i)" + _LEAD_EN_1075 + r"where(?:\s*['’]s|\s+is)\s+(?:the|my|that|your|this)\s+(?:payment\s+)?link\W+"
+     r"(?:it|the\s+link)\s+(?:does\s+not|doesn['’]?t|is\s+not|isn['’]?t)\s+(?:work|working)\W*$",
+     "the link does not work", Intent.HOW_TO_PAY),
+))
+
+
+def _charge_question_1077(text: str, ctx: Context, llm: LLMClassifier | None,
+                          drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE \
+            or d.pause_until or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    for rx, canon, want in _RULES_1077:
+        if rx.match(body):
+            d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+            if d2.intent is not want or d2.secondary or d2.stop is Stop.PERMANENT:
+                return d
+            return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+    return d
 
 
 def _start_paying_1054(text: str, ctx: Context, llm: LLMClassifier | None,

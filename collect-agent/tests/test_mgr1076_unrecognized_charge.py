@@ -54,7 +54,3 @@ def test_he_what_is_this_charge_reads_like_copy_request(text):
 def test_not_widened(text, intent):
     assert _d(text).intent is intent
 
-
-@pytest.mark.xfail(strict=True, reason="שארית 1076 (א): אי-הכרת חיוב + בקשת פרטים באותה הודעה ⇒ UNKNOWN")
-def test_remainder_unrecognized_plus_details():
-    assert _d("I don't recognize this charge, please send details").intent is not Intent.UNKNOWN
