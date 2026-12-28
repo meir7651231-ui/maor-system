@@ -18,7 +18,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="nnnnnnnnnnnnnnnnnnnnnnn: «לא אוכל לשלם החודש» ⇒ UNKNOWN")
 @pytest.mark.parametrize("text", CASES)
 def test_future_cant_pay(text):
     d = _d(text)
