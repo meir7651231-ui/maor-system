@@ -840,6 +840,7 @@ class CollectService:
     def settings_view(self) -> dict:
         from . import settings_api
         view = {**settings_api.public_view(self.s), "profile": settings_api.profile(self.db)}
+        view["business"]["sms_sender_status"] = self.sender_status()   # R5/H3: verified/pending/failed
         if getattr(self, "settings_corrupt", None):   # מנהל 606: הגדרה שמורה פגומה ⇒ ברירת מחדל + אומרים זאת
             view["corrupt_settings"] = list(self.settings_corrupt)
         return view
@@ -852,6 +853,7 @@ class CollectService:
         rows = [(r["external_id"] or "", r["source"] or "", r["number"] or "") for r in
                 self.db.q("SELECT external_id, source, number FROM invoices WHERE status='open'")]
         view["source"]["switch_preview"] = source_switch_preview(rows, self.s.source_system)
+        view["sms"]["sender_status"] = self.sender_status()   # R5/H3 (team/spec-sms-sender-status.md)
         return view
 
     def update_design_settings(self, body: dict, actor: str = "owner", is_owner: bool = True) -> dict:
@@ -1058,6 +1060,20 @@ class CollectService:
         """שם השולח הנוכחי ב-SMS אומת אצל הספק ⇔ השם שאומת == השם שמוגדר. החלפת שם ⇒ לא מאומת עד אימות חדש."""
         from . import settings_api
         return settings_api.sender_verified(self.s)
+
+    def sender_status(self) -> str:
+        """R5/H3 · מקור יחיד לסטטוס שם השולח במסך (team/spec-sms-sender-status.md):
+        pending — השם לא אומת (או ריק): אין SMS, מייל במקום / המתנה + כרטיס.
+        failed — השם סומן מאומת, אבל ספק ה-SMS דחה את **שם השולח** אחרי הסימון ואחרי ה-SMS האחרון שיצא.
+        verified — מאומת, בלי דחייה כזו. SMS שיצא בהצלחה / סימון מחדש ⇒ חוזר ל-verified."""
+        if not self.sender_verified():
+            return "pending"
+        last_ok = self.db.one("SELECT MAX(created_at) m FROM messages WHERE direction='out' AND channel='sms'")["m"]
+        marked = self.db.one("SELECT MAX(id) i FROM audit WHERE action='sms_sender_verified_set'")["i"] or 0
+        # סדר הסימון מול הדחייה לפי id (אותה שנייה אפשרית); מול ה-SMS שיצא — לפי זמן, כמו sms_outage
+        hit = self.db.one("SELECT 1 FROM audit WHERE action='sms_providers_failed' AND id>? AND at>? "
+                          "AND detail LIKE '%\"sender\": true%'", (marked, last_ok or ""))
+        return "failed" if hit else "verified"
 
     def mark_sender_verified(self, name: str | None, actor: str = "system") -> bool:
         """רישום השם שאומת אצל ספק ה-SMS (None/"" ⇒ אף שם). מוק עד שיש לספק API אימות (מסמך 019 — ממתין למאיר).
@@ -5442,6 +5458,9 @@ class CollectService:
             log_sms.warning("sms_providers_failed: %s", internal_error(e)[:500])
             if getattr(e, "sms_account_blocked", False):
                 d["account"] = True   # מבקר 424 HHHHHHH ⇒ התראה מהכשל הראשון (sms_outage)
+                from .integrations.sms import sms_sender_error
+                if sms_sender_error(internal_error(e)):
+                    d["sender"] = True   # R5/H3: הספק דחה את שם השולח ⇒ sender_status «נכשל»
             self.audit("system", "sms_providers_failed", d)
 
     def sms_outage(self) -> dict | None:
