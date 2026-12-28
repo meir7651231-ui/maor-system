@@ -11582,7 +11582,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _short_charge_question_1084(text, ctx, llm, drafter, d)   # מנהל 1084 (מבקר 890)
         d = _if_x_then_pay_1085(text, ctx, llm, drafter, d)   # מנהל 1085 (מבקר 891)
         d = _cond_with_date_1086(text, ctx, llm, drafter, d)   # מנהל 1086 (מבקר 892)
-        return _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
+        d = _link_condition_1087(text, ctx, llm, drafter, d)   # מנהל 1087 (שארית 1086 ז)
+        return _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14280,6 +14281,50 @@ def _link_condition_1087(text: str, ctx: Context, llm: LLMClassifier | None,
         if d2.intent is not Intent.PROMISE or d2.promise_date != dw.promise_date or set(d2.tags) - {EN_FREE_TEXT_TAG} \
                 or set(d2.secondary) - {Intent.HOW_TO_PAY} or d2.stop is Stop.PERMANENT or d2.escalate is Escalation.URGENT:
             return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
+
+
+# מנהל 1088 (מבקר 893 🔴): טענת-חוב-הפוכה בלשון «חייבים לי» — «אתם חייבים לי כסף» ⇒ קושי + טיוטת פריסה (הסוכן הציע
+# ללקוח לפרוס חוב שהלקוח טוען שהעסק חייב לו); «אתם חייבים לי 300 שקל» / «החברה חייבת לי כסף» / «you owe me money» ⇒
+# «לא זיהיתי», בלי השהיה. «מגיע לי החזר» כבר מחלוקת — עכשיו גם אלה. צר: כל ההודעה היא הטענה, הנושא הוא העסק, המושא
+# כסף / סכום (לא «תשובה», «חשבונית», «התנצלות»), בלי שלילה.
+_OWE_AMT_1088 = r"(?:[\d][\d,.]*\s*(?:שקלי[םמ]|שקל|ש[\"״']ח|₪|nis|ils|shekels?|dollars?|bucks|\$)?|[₪$]\s*[\d][\d,.]*)"
+_OWE_SUBJ_HE_1088 = r"(?:את[םמןנה]?|החברה|העסק|הסטודיו|המשרד)"   # בלי «הם» — אולי צד שלישי (מעסיק)
+_OWE_OBJ_HE_1088 = r"(?:(?:הרבה\s+)?כס[ףפ]|כספי[םמ]|" + _OWE_AMT_1088 + r")"
+_OWE_SUBJ_EN_1088 = r"(?:you(?:\s+guys|\s+people)?|the\s+(?:company|business|studio|office))"
+_OWE_OBJ_EN_1088 = r"(?:(?:a\s+lot\s+of\s+|some\s+)?money|" + _OWE_AMT_1088 + r")"
+_YOU_OWE_ME_1088 = (
+    re.compile(_LEAD_HE_1075 + _OWE_SUBJ_HE_1088 + r"\s+(?:עדיי[ןנ]\s+)?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)\s+(?:עדיי[ןנ]\s+)?"
+               + _OWE_OBJ_HE_1088 + _TAIL_1075),
+    # הדגשת ההיפוך — «אתם בכלל חייבים לי» / «זה אתם שחייבים לי (כסף)» / «actually you owe me» — גם בלי מושא
+    re.compile(_LEAD_HE_1075 + r"(?:זה\s+" + _OWE_SUBJ_HE_1088 + r"\s+ש|" + _OWE_SUBJ_HE_1088 + r"\s+(?:בכלל|בעצ[םמ])\s+)"
+               r"חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)(?:\s+" + _OWE_OBJ_HE_1088 + r")?" + _TAIL_1075),
+    re.compile(r"(?i)" + _LEAD_EN_1075 + _OWE_SUBJ_EN_1088 + r"\s+(?:still\s+)?owes?\s+(?:me|us)\s+" + _OWE_OBJ_EN_1088
+               + _TAIL_1075),
+    re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?:actually\W+|in\s+fact\W+|it(?:['’]s|\s+is)\s+)" + _OWE_SUBJ_EN_1088
+               + r"\s+(?:who\s+|that\s+)?owes?\s+(?:me|us)(?:\s+" + _OWE_OBJ_EN_1088 + r")?" + _TAIL_1075),
+)
+# קושי-שגוי: «… חייבים לי כסף» בתוך משפט ארוך יותר נקרא «אין לי כסף» ⇒ טיוטת פריסה. כשהנושא הוא העסק — מחלוקת.
+_YOU_OWE_ME_LOOSE_1088_RX = re.compile(
+    r"(?<![\u05d0-\u05ea])" + _OWE_SUBJ_HE_1088 + r"\s+(?:(?:עדיי[ןנ]|בכלל|בעצ[םמ])\s+)?ש?חייב(?:י[םמ]|ת|ות)?\s+(?:לי|לנו)\s+"
+    + _OWE_OBJ_HE_1088 + r"(?![\u05d0-\u05ea])")
+
+
+def _you_owe_me_1088(text: str, ctx: Context, llm: LLMClassifier | None,
+                     drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.UNKNOWN, Intent.CANT_PAY) or CRISIS_TAG in d.tags or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT or d.secondary:
+        return d
+    body = " ".join((text or "").split())
+    # גם עם «?» — שאלה רטורית; העיקר: בלי הצעת פריסה
+    if not any(rx.match(body) for rx in _YOU_OWE_ME_1088) \
+            and not (d.intent is Intent.CANT_PAY and _YOU_OWE_ME_LOOSE_1088_RX.search(body)):
+        return d
+    canon = "מגיע לי החזר"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or CRISIS_TAG in d2.tags or d2.stop is Stop.PERMANENT:
+        return d
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
 
