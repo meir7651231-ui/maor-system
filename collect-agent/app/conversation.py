@@ -14416,13 +14416,17 @@ _WONT_PAY_UNTIL_SEC_1092 = frozenset({Intent.CALLBACK, Intent.COPY_REQUEST, Inte
 
 def _wont_pay_until_1092(text: str, ctx: Context, llm: LLMClassifier | None,
                          drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.DISPUTE or not d.secondary or set(d.secondary) - _WONT_PAY_UNTIL_SEC_1092 \
+    if d.intent is not Intent.DISPUTE or set(d.secondary) - _WONT_PAY_UNTIL_SEC_1092 \
             or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.plan:
         return d
     body = " ".join((text or "").split())
     if "?" in body:
         return d
-    hit = next(((m, he) for rx, he in _WONT_PAY_UNTIL_1092 if (m := rx.match(body))), None)
+    # מנהל 1101 (מבקר 902 · oooooooooooooooooooooooo 🟠): אותו תנאי באנגלית מדוברת — «not paying until you call me» /
+    # «im not paying until you send the invoice» / «not gonna pay till you call me» נשארו «🔴 חולק/ת על החוב» כי רשימת
+    # הסירוב כאן דרשה נושא + won't / will not. וגם «…till you send the link» (בלי כוונה משנית בקריאה הקודמת) ⇒ רק
+    # כשהקריאה הקנונית היא בקשת קישור נקייה. הבטחה מותנית עדיין דורשת כוונה משנית מוכרת, כמו ב-1092.
+    hit = next(((m, he) for rx, he in _WONT_PAY_UNTIL_1092 + _WONT_PAY_UNTIL_1101 if (m := rx.match(body))), None)
     if hit is None:
         return d
     m, he = hit
@@ -14431,8 +14435,8 @@ def _wont_pay_until_1092(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     canon = f"אם {demand} אשלם" if he else f"if you {demand} I will pay"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
-    cond = d2.intent is Intent.PROMISE and "conditional_promise" in d2.tags and d2.promise_date is None \
-        and not set(d2.secondary) - _WONT_PAY_UNTIL_SEC_1092
+    cond = bool(d.secondary) and d2.intent is Intent.PROMISE and "conditional_promise" in d2.tags \
+        and d2.promise_date is None and not set(d2.secondary) - _WONT_PAY_UNTIL_SEC_1092
     link = d2.intent is Intent.HOW_TO_PAY and not d2.secondary
     if not (cond or link) or d2.escalate is Escalation.URGENT or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags \
             or set(d2.tags) - {EN_FREE_TEXT_TAG, "conditional_promise"}:
@@ -14531,6 +14535,10 @@ _WHEN_EN_1094 = (
 _REFUSE_EN_1100 = (
     r"(?:(?:(?:i|we)(?:\s+am|\s+are|['’]?m|['’]?re)?\s+)?(?:not|ain['’]?t)\s+(?:paying|gonna\s+pay|going\s+to\s+pay)"
     r"|(?:(?:i|we)\s+)?(?:won['’]?t|will\s+not)\s+(?:be\s+paying|pay)|no\s+payments?)")
+_WONT_PAY_UNTIL_1101 = (
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1100 + r"\s+(?:until|till|unless)\s+you\s+" + _IF_DEMAND_EN_1085
+                + _TAIL_1075), False),
+)
 _WONT_PAY_UNTIL_SELF_1094 = (
     (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\s+(?:עד|לפני)\s+(?P<w>" + _WHEN_HE_1094 + r")" + _TAIL_1075), True),
     (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\s+(?:until|till|before)\s+(?P<w>" + _WHEN_EN_1094 + r")"

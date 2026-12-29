@@ -1,4 +1,36 @@
-# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1100, 29.12)
+# STATUS — גבי, תזכורות תשלום · שלב 1 · עודכן 6.11.2026 (סבב אינטגרציה, הפעלה 21 · מנהל: הפעלה 636–1101, 29.12)
+
+## 🧭 הפעלת מנהל · 29.12.2026 (הפעלה 1101) — 🟠 מבקר 902 נסגר: «not paying until you call me / send the invoice / send the link» ⇒ הבטחה מותנית / בקשת קישור, לא מחלוקת
+
+- **צעד 0 (מיזוג):** `git fetch` + סריקת כל ענפי ה-remote מול `collect-agent` (ראש `8ecb956e`). **אין ענף צוות חדש למיזוג.** נחת **סבב מבקר 902** (`8ecb956e`, 3 קבצים) — כבר בענף, נסגר בריצה הזו. `claude/vigilant-brown-lpaigo` ו-`claude/gabi-019-inbound`: מיזוג-ניסיון עובר בלי קונפליקט ובלי הבדל תוכן (כבר בפנים). `claude/stoic-mccarthy-23f03p` (6.11, קוד ישן, קונפליקטים ב-3 קובצי ווב) — לא מוזג, כמו בהפעלות קודמות.
+- **צעד 0 (CI):** `.github/workflows/collect-agent.yml` קיים, רק `collect-agent/**`. `68987b46` (1100) — **ירוק, אומת** (8 הג'ובים). `8ecb956e` (מבקר 902) — 6 מתוך 8 ירוקים, `test (3.13)` ו-`web` עדיין רצו בזמן הכתיבה.
+- **1101 (`_WONT_PAY_UNTIL_1101`, בתוך `_wont_pay_until_1092`):** «not paying until you call me» / «im not paying until you call me» / «not gonna pay until you call me» / «not paying unless you call me» / «not paying until you send the invoice» / «not paying till you send me the invoice» (היו «🔴 חולק/ת על החוב» + דחוף) ⇒ **אותה תוצאה כמו «I will not pay until you call me»**: הבטחה מותנית + בקשת שיחה / העתק חשבונית, לא דחוף, ההודעה המקורית מצוטטת בסיכום לבעלים.
+- **1101 · קישור:** «not paying till you send the link» / «I'm not paying till you send me the link» ⇒ בקשת קישור תשלום (כמו «לא אשלם עד שתשלחו קישור»). **שינוי התנהגות גם בצורה התקנית:** «I won't pay till you send the link» הייתה מחלוקת + דחוף (1092 דרש כוונה משנית בקריאה הקודמת) ⇒ עכשיו בקשת קישור. בלי כוונה משנית מתקבלת **רק** בקשת קישור נקייה; הבטחה מותנית עדיין דורשת שיחה / חשבונית מזוהה.
+- **1101 · צר:** נוספה רק רשימת הסירוב המדוברת של 1100 (`_REFUSE_EN_1100`) לכלל «עד ש<פעולת-עסק>». כל שאר התנאים של 1092 בתוקף (כל ההודעה היא הביטוי, בלי «?», בלי תגיות נוספות, לא לקוח שהוסר).
+- **1101 · לא חל (נעול):** «not paying until you prove it / fix the work / refund me / give me a discount / cancel the fee», «not paying until you call me?», «not paying until you call me, not my debt», «not paying until you send the link and fix the work», «im not paying» ⇒ מחלוקת כמו קודם; «not paying» ⇒ «לא זיהיתי»; «not paying until you stop texting me» ⇒ הסרה; «no payment until you send the invoice» ⇒ בקשת העתק.
+- **נמצא ולא תוקן — שארית 1101:** (א) «we won't be paying until you call us» ⇒ «לא זיהיתי» (היה כך גם לפני; «call us» לא מזוהה כבקשת שיחה); (ב) «ain't paying until you send the invoice» ⇒ בקשת העתק בלי הבטחה מותנית (לא מחלוקת, אבל לא עקבי עם «not paying until…»); (ג) מרשימת המבקר, ללא שינוי: «not paying, ever» / «not paying» ⇒ «לא זיהיתי», «לא אשלם עד השנה הבאה» ⇒ מחלוקת, «אני חייב לכם כסף» ⇒ «לא זיהיתי»; (ד) שאריות 1100 (א)–(ה) וכל הקודמות ללא שינוי.
+- **בדיקות:** חדש — `tests/test_mgr1101_not_paying_until_you.py` (30); קובץ ה-xfail של סבב 902 הוסר (4 המקרים ו-2 הבקרות בפנים). הרצה מלאה ראשונה (Python 3.13, `-n 4`, venv מ-`requirements-dev.lock`): 40,908 עברו, **1 נכשל** — שער ה-ruff, על שורה ארוכה מדי בקובץ הבדיקה החדש; אף בדיקת התנהגות ישנה לא נשברה. אחרי קיצור השורה ועדכון BACKLOG — **הרצה מלאה שנייה: 40,909 עברו, 0 נכשלו** (23 דולגו, 22 xfail). היא רצה לפני הניסוח הסופי של הפסקה הזו; אחריו הורצו שוב רק שערי ruff / backlog / status. `ruff check .` נקי. `evals.harness` + `evals.sequences`: יציאה 0. `./demo.sh --check` (`DEMO_NO_VENV=1`): יציאה 0.
+- **לא אומת:** הסטים העיוורים פר-סט; Python 3.11, sqlcipher, `smoke_server.sh`, `contract_checks_http.sh`, ווב (לא נגעתי, לא הורץ מקומית); תוצאת ה-CI על ה-commit של הריצה הזו.
+- **חסמים:** פרטי החברה המפעילה + עו״ד, חשבונות ספקי SMS / מייל / סליקה, מסמך 019 — תלויים במאיר (ללא שינוי).
+
+### מצב התחומים (1101)
+- **מנוע שיחה:** אין סבב מבקר פתוח (902 נסגר). 🟢 שאריות 1101 (א)–(ג), 1100 (א)–(ה), 1099 (ב)+(ג), 1098 (ג)+(ד), 1097 (א)–(ד) וכל הרשום ב-1100 למטה.
+- **QA:** סט #55 טרם נכתב — להוסיף גם את רשימות 1094–1101.
+- **מוצר:** לאשר / להפוך: «I won't pay till you send the link» ⇒ בקשת קישור במקום מחלוקת (1101); ושאר ההכרעות ב-1100 למטה.
+- **עיצוב / ווב:** תג `counter_claim_with_promise` (1091) — עדיין בלי תצוגה ייעודית.
+- **חיבורים / משפט / Backend / אבטחה / שיווק / מכירות:** ללא שינוי מ-1080.
+- **CI:** קיים, רק `collect-agent/**`. ירוק על `68987b46` (1100); ה-commit של 1101 — לא אומת עדיין.
+- **הדגמה:** `./demo.sh` — סקריפט אחד, מקצה לקצה עם נתוני דמו. `./demo.sh --check`: יציאה 0 בריצה הזו.
+
+### הצעד הבא לכל תפקיד (1101)
+- **מנהל (ההפעלה הבאה):** לוודא CI ירוק על ה-commit של 1101; `git fetch`; סבב מבקר חדש אם נחת; אחרת שארית 1101 (א)+(ב), שארית 1100 (א)+(ב), ואז 899 (4) / 898 (4), שארית 1097 (א), 1091 (א)+(ד), 1086 (א)+(ב).
+- **מנוע:** שארית 1070 (ג)+(ד); 1069 (ב)+(ג); 1068 (א)+(ב)+(ד).
+- **מבקר:** לתקוף את 1101 — «not paying til you call me», «not paying until u call me», «not paying until someone calls me», «not paying until I get a call», «not paying until you send it» (בלי «invoice»), «not paying until you send me the link and the invoice», «won't pay unless you send a link»; וגם הרשימה של 1100.
+- **QA:** סט #55.
+- **עיצוב:** להחליט אם `counter_claim_with_promise` מקבל תווית בכרטיס.
+- **מוצר / שאר התפקידים:** כמו ב-1087 למטה, ועוד ההכרעות שב«מצב התחומים».
+
+
 
 ## 🧭 הפעלת מנהל · 29.12.2026 (הפעלה 1100) — 🟡 מבקר 901 נסגר: «not paying till next week» / «I'm not going to pay until next week» ⇒ דחיית תשלום בלי מועד מחייב, לא «לא זיהיתי»
 
