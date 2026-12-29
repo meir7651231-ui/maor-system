@@ -11590,7 +11590,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
         d = _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
         d = _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
-        return _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
+        d = _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
+        return _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14501,6 +14502,61 @@ def _wont_pay_unless_1093(text: str, ctx: Context, llm: LLMClassifier | None,
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
     return replace(d2, owner_summary=summary, tags=tags)
+
+
+# מנהל 1094 (מבקר 896 · iiiiiiiiiiiiiiiiiiiiiiii 🔴): «לא אשלם עד סוף החודש» / «לא אשלם עד שאקבל משכורת» / «לא אשלם לפני
+# המשכורת» / «I won't pay until I get paid» ⇒ יצא «🔴 חולק/ת על החוב» + דחוף. הלקוח לא חולק — הוא דוחה את התשלום למועד /
+# לאירוע **שלו**. «אשלם רק אחרי שאקבל משכורת» כבר הבטחה בלי תאריך; עכשיו אותה קריאה גם בניסוח השלילי, עם הערה בכרטיס.
+# צר: כל ההודעה היא «סירוב + עד / לפני + <מועד או אירוע מרשימה סגורה>» (מועד בלוח, משכורת / כסף שנכנס, מכירת רכב / דירה,
+# בן-זוג שחוזר), והקריאה הקנונית «אשלם רק אחרי <…>» חייבת לצאת הבטחה נקייה (לא מותנית, לא דחופה). כל דבר אחר —
+# «עד שתוכיחו שאני חייב», «until hell freezes over», «עד שאקבל הסבר» — נשאר מחלוקת.
+_WHEN_HE_1094 = (
+    r"(?:מחר(?:תיי[םמ])?|סוף\s+ה(?:חודש|שבוע|שנה)|(?:תחילת|אמצע)\s+ה(?:חודש|שבוע)(?:\s+הבא)?"
+    r"|ה?(?:שבוע|חודש)\s+הבא|ה?-?\s?\d{1,2}(?:\s+(?:ל|ב)חודש)?|\d{1,2}[./]\d{1,2}"
+    r"|יו[םמ]\s+(?:ראשו[ןנ]|שני|שלישי|רביעי|חמישי|שישי)(?:\s+הבא)?"
+    r"|ה(?:משכורת|שכר|קצבה|פנסיה)(?:\s+(?:שלי|שלנו|הבאה))?"
+    r"|ש(?:אקבל|נקבל|תיכנס|תכנס|תגיע|ייכנס|יכנס|יגיע)(?:\s+(?:לי|לנו))?\s+(?:את\s+)?ה?(?:משכורת|שכר|קצבה|פנסיה|כס[ףפ])(?:\s+(?:שלי|שלנו))?"
+    r"|ש(?:ישלמו|ישל[םמ])\s+(?:לי|לנו)"
+    r"|ש(?:אמכור|נמכור)\s+את\s+ה(?:רכב|אוטו|דירה|בית)"
+    r"|ש(?:ה?בעל|בעלי|אשתי|ה?אישה)(?:\s+שלי)?\s+(?:יחזור|תחזור|יחזרו)(?:\s+מ\S+)?)")
+_WHEN_EN_1094 = (
+    r"(?:tomorrow|payday|pay\s+day|(?:the\s+)?end\s+of\s+(?:the|this)\s+(?:month|week)|next\s+(?:week|month)"
+    r"|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|the\s+\d{1,2}(?:st|nd|rd|th)?"
+    r"|(?:i|we)\s+get\s+(?:paid|my\s+(?:salary|paycheck|pay\s+check|wages|pension)|our\s+(?:salary|wages))"
+    r"|(?:my|our)\s+(?:salary|paycheck|pay\s+check|wages|pension)\s+(?:comes?\s+in|arrives?|is\s+in|clears?)"
+    r"|i\s+sell\s+(?:my|the)\s+(?:car|house|apartment))")
+_WONT_PAY_UNTIL_SELF_1094 = (
+    (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\s+(?:עד|לפני)\s+(?P<w>" + _WHEN_HE_1094 + r")" + _TAIL_1075), True),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\s+(?:until|till|before)\s+(?P<w>" + _WHEN_EN_1094 + r")"
+                + _TAIL_1075), False),
+)
+_WONT_PAY_UNTIL_SELF_TAGS_1094 = frozenset({"vague_date", "promise_after_date", EN_FREE_TEXT_TAG})
+WONT_PAY_UNTIL_SELF_NOTE_1094 = "(כתב/ה בשלילה — «לא אשלם עד…»: נקרא כדחיית התשלום, לא כמחלוקת על החוב.)"
+
+
+def _wont_pay_until_self_1094(text: str, ctx: Context, llm: LLMClassifier | None,
+                              drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.DISPUTE or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT \
+            or ctx.state == State.OPTED_OUT or d.plan:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, he) for rx, he in _WONT_PAY_UNTIL_SELF_1094 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    m, he = hit
+    when = m.group("w").strip()
+    canon = f"אשלם רק אחרי {when}" if he else f"I will pay after {when}"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    # בלי מועד מחייב: «לא אשלם עד X» אינו «אשלם עד X+1» — קריאה קנונית עם תאריך סופי ⇒ ללא שינוי (נשאר מחלוקת)
+    if d2.intent is not Intent.PROMISE or d2.promise_date is not None or d2.secondary or d2.plan \
+            or d2.escalate is Escalation.URGENT \
+            or d2.stop is Stop.PERMANENT or set(d2.tags) - _WONT_PAY_UNTIL_SELF_TAGS_1094:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
+    return replace(d2, owner_summary=_note_before_quote_848(summary, WONT_PAY_UNTIL_SELF_NOTE_1094), tags=tags)
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
