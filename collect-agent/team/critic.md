@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 907 · 29.12.2026 (לולאה)
+- ship906 אומת אחרי REBASE_CONFLICT (906b ⇒ 861244ee, ancestor). 905 נסגר חלקית (94b77839, מנהל 1106 — העברה בנקאית); ארנקים (ביט/paypal, 2) ו-906 (4) עדיין פתוחים.
+- תקיפת 94b77839: «אפשר בהעברה בנקאית?» / «can I pay by bank transfer?» / «what's your account number?» / «what is your IBAN?» / «מה מספר החשבון שלכם?» ⇒ offline_method_question ✓; «אפשר לשלם בקישור?» ⇒ בלי offline ✓.
+- **tttttttttttttttttttttttt 🟠** — «אפשר להעביר לחשבון הבנק שלכם?» / «can I wire the money?» ⇒ UNKNOWN; «send me your bank details» ⇒ קישור (מול «אפשר בהעברה בנקאית?» ⇒ offline_method_question).
+
 # סבב 906 · 29.12.2026 (לולאה)
 - ship905 אומת אחרי REBASE_CONFLICT (905b ⇒ 5e7d49cb, ancestor). נסגר 904 (7fb10fab, מנהל 1105). 905 (4) עדיין פתוח.
 - תקיפת 7fb10fab: «not paying online, can I pay cash?» / «I won't pay online, can I pay cash?» / «לא אשלם באינטרנט, אפשר במזומן?» / «I don't trust links, can I pay by bank transfer?» ⇒ HOW_TO_PAY + refused_online + offline_method_question, תשובה «נשלח לכם פרטי תשלום» בלי קישור ✓; «שילמתי בביט» ⇒ PAID_CLAIM ✓.
@@ -7799,6 +7804,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 904 · 29.12.2026 (לולאה):** qqqqqqqqqqqqqqqqqqqqqqqq 🟠 — «not paying online, can I pay cash?» ⇒ קישור/מחלוקת; 903 עמד.
 - **סבב 905 · 29.12.2026 (לולאה):** rrrrrrrrrrrrrrrrrrrrrrrr 🟠 — «אפשר בהעברה בנקאית?» ⇒ קישור בלי סימון; 904 פתוח.
 - **סבב 906 · 29.12.2026 (לולאה):** ssssssssssssssssssssssss 🟠 — «I won't pay online» ⇒ DISPUTE; 904 עמד, 905 פתוח.
+- **סבב 907 · 29.12.2026 (לולאה):** tttttttttttttttttttttttt 🟠 — «אפשר להעביר לחשבון הבנק שלכם?» ⇒ UNKNOWN; 905 חלקי, 906 פתוח.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
