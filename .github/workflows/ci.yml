@@ -93,6 +93,38 @@ jobs:
           path: ${{ runner.temp }}/dialer-shots
           retention-days: 7
 
+  # 🧾 רישום שטח (29.12): הדף העצמאי public/shetach בדפדפן אמיתי, כולל כשהשרת כבוי.
+  shetach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Hebrew font for the screenshots
+        run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-core
+      - name: Build
+        run: npx vite build
+      - name: Field log in a real browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          SHOTS_DIR: ${{ runner.temp }}/shetach-shots
+        run: |
+          mkdir -p "$SHOTS_DIR"
+          node e2e/shetach-smoke.mjs
+          node e2e/shetach-attack-a.mjs
+          node e2e/shetach-attack-b.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shetach-shots
+          path: ${{ runner.temp }}/shetach-shots
+          retention-days: 7
+
   # סריקת-תלויות מדווחת (לא-חוסמת בשלב זה — ביקורת-האמון 24.8): מציפה CVEs
   # בלוג-הריצה; החמרה לחוסם = החלטת-בעלים בהמשך.
   audit:
