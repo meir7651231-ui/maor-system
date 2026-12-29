@@ -11593,7 +11593,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
         d = _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
         d = _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
-        return _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
+        d = _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
+        return _cant_until_invoice_1099(text, ctx, llm, drafter, d)   # מנהל 1099 (מבקר 900)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14636,6 +14637,54 @@ def _cant_until_you_fix_1097(text: str, ctx: Context, llm: LLMClassifier | None,
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
     return replace(d2, owner_summary=summary, tags=tags)
+
+
+# מנהל 1099 (מבקר 900 · mmmmmmmmmmmmmmmmmmmmmmmm 🟠): «I can't pay until you send me the invoice» / «I can't pay until you
+# call me» / «I can't pay without an invoice» / «לא יכול לשלם עד שאקבל חשבונית» ⇒ יצא קושי + טיוטת 3 תשלומים — לקוח
+# שמחכה לחשבונית או לשיחה קיבל הצעת פריסה. «לא אוכל לשלם עד שתשלחו חשבונית» כבר בקשת העתק ו-«לא אוכל לשלם עד שתתקשרו
+# אליי» כבר בקשת שיחה; עכשיו אותה קריאה. צר: כל ההודעה היא «לא יכול / אוכל לשלם» + תנאי חשבונית / שיחה מרשימה סגורה,
+# הקריאה הראשונה היא «לא זיהיתי» נקי או קושי בלי תגים (מותרת רק כוונה משנית של העתק / שיחה), והקריאה הקנונית
+# חייבת לצאת בקשת העתק / שיחה נקייה. «עד שאקבל משכורת» / «עד שתשלחו קישור» / «עד שתתקנו…» — לא כאן.
+_CANT_HE_1099 = r"(?:(?:אני|אנחנו)\s+)?לא\s+(?:אוכל|נוכל|יכול(?:ה|י[םמ]|ות)?)\s+לשל[םמ]\s+"
+_DOC_HE_1099 = r"(?:את\s+)?ה?(?:חשבונית|קבלה)"
+_CANT_EN_1099 = r"(?:i|we)\s+(?:can(?:'|\u2019)?t|cannot|can\s+not)\s+pay\s+"
+_DOC_EN_1099 = r"(?:an?|the|my|our)\s+(?:invoice|receipt|bill)"
+_CANT_UNTIL_INVOICE_1099 = (
+    (re.compile(_LEAD_HE_1075 + _CANT_HE_1099 + r"(?:עד\s+ש(?:תשלחו|תשלח|אקבל|נקבל)\s+(?:(?:לי|לנו)\s+)?" + _DOC_HE_1099
+                + r"(?:\s+(?:לי|לנו))?|בלי\s+" + _DOC_HE_1099 + r")" + _TAIL_1075),
+     "לא אוכל לשלם עד שתשלחו חשבונית", Intent.COPY_REQUEST),
+    (re.compile(_LEAD_HE_1075 + _CANT_HE_1099 + r"עד\s+ש(?:תתקשרו|תתקשר|תחזרו|תחזור)\s+(?:אליי|אלי|אלינו)" + _TAIL_1075),
+     "לא אוכל לשלם עד שתתקשרו אליי", Intent.CALLBACK),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _CANT_EN_1099 + r"(?:until\s+(?:you\s+send\s+(?:(?:me|us)\s+)?|(?:i|we)\s+"
+                r"(?:get|receive|have|see)\s+)" + _DOC_EN_1099 + r"|without\s+" + _DOC_EN_1099 + r")" + _TAIL_1075),
+     "please send me the invoice", Intent.COPY_REQUEST),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _CANT_EN_1099 + r"until\s+you\s+(?:call|phone|ring)\s+(?:me|us)(?:\s+back)?"
+                + _TAIL_1075), "please call me", Intent.CALLBACK),
+)
+
+
+def _cant_until_invoice_1099(text: str, ctx: Context, llm: LLMClassifier | None,
+                             drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.UNKNOWN, Intent.CANT_PAY) or set(d.tags) - {EN_FREE_TEXT_TAG} \
+            or set(d.secondary or ()) - {Intent.COPY_REQUEST, Intent.CALLBACK} \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT \
+            or (d.intent is Intent.UNKNOWN and (d.secondary or d.pause_until or d.stop is not Stop.NONE)):
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((c, w) for rx, c, w in _CANT_UNTIL_INVOICE_1099 if rx.match(body)), None)
+    if hit is None:
+        return d
+    canon, want = hit
+    if body == canon:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not want or d2.secondary or d2.plan or d2.stop is Stop.PERMANENT \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG}:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)), tags=tags)
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —

@@ -44,13 +44,13 @@ def test_critic_controls(text):
     ("לא יכול לשלם", Intent.CANT_PAY),
     ("לא יכול לשלם עד שאקבל משכורת", Intent.CANT_PAY),
     ("לא אוכל לשלם עד שאקבל משכורת", Intent.CANT_PAY),
-    ("לא יכול לשלם עד שתשלחו חשבונית", Intent.CANT_PAY),
-    ("לא יכול לשלם עד שתתקשרו אליי", Intent.CANT_PAY),
+    ("לא יכול לשלם עד שתשלחו חשבונית", Intent.COPY_REQUEST),      # מנהל 1099 (מבקר 900)
+    ("לא יכול לשלם עד שתתקשרו אליי", Intent.CALLBACK),            # מנהל 1099
     ("לא אוכל לשלם עד שתשלחו חשבונית", Intent.COPY_REQUEST),
     ("לא אוכל לשלם עד שתתקשרו אליי", Intent.CALLBACK),
     ("לא אוכל לשלם עד שתתקנו את הטעות?", Intent.UNKNOWN),
     ("לא אוכל לשלם עד שתחזירו לי תשובה", Intent.UNKNOWN),
-    ("I can't pay until you send me an invoice", Intent.CANT_PAY),
+    ("I can't pay until you send me an invoice", Intent.COPY_REQUEST),   # מנהל 1099
 ])
 def test_not_applied(text, intent):
     assert _d(text).intent is intent
