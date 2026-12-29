@@ -26,6 +26,7 @@ on:
           - sms           # smsOutbox (SMS_*)
           - yemot         # yemotProxy (YEMOT_TOKEN)
           - dialer        # yemotDialer — חיוג מהדפדפן דרך ימות (המפתח מהכספת פר-ארגון; בלי סוד-גלובלי)
+          - dialer-check  # לא פורס כלום — בודק ש-yemotDialer החיה מסרבת למי שלא מחובר
           - dialer-remove # מחיקת yemotDialer בלבד — הדרך חזרה (החיוג נכבה, הכפתורים חוזרים ל-tel:)
           - sheets        # sheetsNightly (GOOGLE_SA)
           - everything    # הכול — רק אחרי שכל הסודות קיימים!
@@ -74,6 +75,7 @@ jobs:
             sms)        F="functions:smsOutbox" ;;
             yemot)      F="functions:yemotProxy" ;;
             dialer)     F="functions:yemotDialer" ;;
+            dialer-check) F="__dialer_check__" ;;
             dialer-remove) F="__dialer_remove__" ;;
             sheets)     F="functions:sheetsNightly" ;;
             everything) F="functions" ;;
@@ -88,10 +90,25 @@ jobs:
           echo "flist=$F" >> "$GITHUB_OUTPUT"
 
       - name: פריסה
-        if: ${{ steps.t.outputs.flist != '__status__' && steps.t.outputs.flist != '__logs__' && steps.t.outputs.flist != '__indexes__' && steps.t.outputs.flist != '__rules__' && steps.t.outputs.flist != '__solapeek__' && steps.t.outputs.flist != '__solarun__' && steps.t.outputs.flist != '__dialer_remove__' }}
+        if: ${{ steps.t.outputs.flist != '__status__' && steps.t.outputs.flist != '__logs__' && steps.t.outputs.flist != '__indexes__' && steps.t.outputs.flist != '__rules__' && steps.t.outputs.flist != '__solapeek__' && steps.t.outputs.flist != '__solarun__' && steps.t.outputs.flist != '__dialer_remove__' && steps.t.outputs.flist != '__dialer_check__' }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: npx firebase-tools@13 deploy --project maor-system --only "${{ steps.t.outputs.flist }}" --non-interactive
+
+      - name: בדיקת yemotDialer החיה
+        if: ${{ steps.t.outputs.flist == '__dialer_check__' || steps.t.outputs.flist == 'functions:yemotDialer' }}
+        run: |
+          U=https://us-central1-maor-system.cloudfunctions.net/yemotDialer
+          want() { # תיאור · קוד-מצופה · טקסט-מצופה · ארגומנטים ל-curl
+            local what="$1" code="$2" text="$3"; shift 3
+            local out; out=$(curl -s --max-time 30 -w '\n%{http_code}' "$@" "$U")
+            if [ "$(tail -1 <<<"$out")" = "$code" ] && grep -q -- "$text" <<<"$out"; then echo "✅ $what ($code)"; else echo "::error::$what — התקבל: $(head -c 300 <<<"$out")"; exit 1; fi
+          }
+          J='Content-Type: application/json'
+          want 'GET נדחה' 405 'POST only'
+          want 'בלי כניסה' 401 'signed-out' -X POST -H "$J" -d '{"org":"mavr-hchsd"}'
+          want 'אסימון מזויף' 401 'signed-out' -X POST -H "$J" -H 'Authorization: Bearer a.b.c' -d '{"org":"mavr-hchsd"}'
+          want 'ארגון לא תקין' 400 'bad-org' -X POST -H "$J" -d '{"org":"../x"}'
 
       - name: מחיקת yemotDialer
         if: ${{ steps.t.outputs.flist == '__dialer_remove__' }}
