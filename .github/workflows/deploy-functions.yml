@@ -26,6 +26,7 @@ on:
           - sms           # smsOutbox (SMS_*)
           - yemot         # yemotProxy (YEMOT_TOKEN)
           - dialer        # yemotDialer — חיוג מהדפדפן דרך ימות (המפתח מהכספת פר-ארגון; בלי סוד-גלובלי)
+          - dialer-remove # מחיקת yemotDialer בלבד — הדרך חזרה (החיוג נכבה, הכפתורים חוזרים ל-tel:)
           - sheets        # sheetsNightly (GOOGLE_SA)
           - everything    # הכול — רק אחרי שכל הסודות קיימים!
           - status        # לא פורס כלום — מדווח מה פרוס ואילו סודות קיימים
@@ -73,6 +74,7 @@ jobs:
             sms)        F="functions:smsOutbox" ;;
             yemot)      F="functions:yemotProxy" ;;
             dialer)     F="functions:yemotDialer" ;;
+            dialer-remove) F="__dialer_remove__" ;;
             sheets)     F="functions:sheetsNightly" ;;
             everything) F="functions" ;;
             status)     F="__status__" ;;
@@ -86,10 +88,16 @@ jobs:
           echo "flist=$F" >> "$GITHUB_OUTPUT"
 
       - name: פריסה
-        if: ${{ steps.t.outputs.flist != '__status__' && steps.t.outputs.flist != '__logs__' && steps.t.outputs.flist != '__indexes__' && steps.t.outputs.flist != '__rules__' && steps.t.outputs.flist != '__solapeek__' && steps.t.outputs.flist != '__solarun__' }}
+        if: ${{ steps.t.outputs.flist != '__status__' && steps.t.outputs.flist != '__logs__' && steps.t.outputs.flist != '__indexes__' && steps.t.outputs.flist != '__rules__' && steps.t.outputs.flist != '__solapeek__' && steps.t.outputs.flist != '__solarun__' && steps.t.outputs.flist != '__dialer_remove__' }}
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: npx firebase-tools@13 deploy --project maor-system --only "${{ steps.t.outputs.flist }}" --non-interactive
+
+      - name: מחיקת yemotDialer
+        if: ${{ steps.t.outputs.flist == '__dialer_remove__' }}
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: npx firebase-tools@13 functions:delete yemotDialer --region us-central1 --project maor-system --force --non-interactive
 
       # דוח-מצב עמוק: אילו פונקציות פרוסות בפועל + אילו סודות קיימים (גרסאות
       # בלבד — ערכי-הסודות לעולם לא מודפסים). הפעלה: יעד 'status' / ענף deploy-fn/status.

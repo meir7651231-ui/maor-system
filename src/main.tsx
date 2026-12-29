@@ -7,6 +7,8 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 // המגובבים ⇒ ייבוא-עצל מלשונית ישנה נופל (404). רענון-עצמי חד-פעמי מרים את
 // ה-index הטרי; שומר-קצב (60ש׳) מונע לולאת-רענונים אם גם הרענון נכשל.
 window.addEventListener('vite:preloadError', (e) => {
+  // 📞 החייגן הוא תוספת: אם הוא לא נטען ממשיכים בלעדיו, ולא מרעננים דף שיש בו אולי הקלדה פתוחה
+  if (/PhoneBar|webPhone|jssip/i.test(String((e as Event & { payload?: unknown }).payload))) return;
   const KEY = 'maor_chunk_reload';
   let last = 0;
   try { last = Number(sessionStorage.getItem(KEY) ?? 0); } catch { /* storage חסום */ }

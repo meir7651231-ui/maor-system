@@ -54,6 +54,7 @@ const credentials = createDialer({
   verifyIdToken: async (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()), // אסימון-אמולטור (לא חתום)
   readOrg: (s) => read('platformOrgs/' + s),
   readSecrets: (s) => read('orgSecrets/' + s),
+  emailVerified: async (m) => m === BOSS,
   fetchImpl: async (_url, init) => {
     yemotCalls++;
     const ok = init.body.get('token') === KEY;
@@ -199,14 +200,19 @@ http().on('connect', (_req, sock) => {
 await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
 await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE', headers: own });
 const sup = (id, name, phone) => [`orgs/${ORG}/supporters/${id}`, { id, skey: '_shared_', name, phone, email: '', address: '', city: '', idNum: '', cat: '', forWho: '', notes: '', donations: [], count: 0, ils: 0, usd: 0, first: '', last: '', nextDate: '' }];
+const OFF = 'offorg', OFFBOSS = 'other@example.com';
 const config = { slug: ORG, orgName: 'בדיקה', theme: 'or-rishon', modules: {}, features: {}, telephony: { enabled: true }, integrations: { phone: { enabled: true } } };
 await commit([
   [`platformOrgs/${ORG}`, { orgName: 'בדיקה', provisioned: true, manager: BOSS, members: [BOSS, DANA], memberConfigs: { [DANA]: { displayName: 'דנה' } }, config }],
+  // ארגון אחר, בלי החייגן — שום דבר לא אמור להיטען אצלו
+  [`platformOrgs/${OFF}`, { orgName: 'אחר', provisioned: true, manager: OFFBOSS, members: [OFFBOSS], config: { slug: OFF, orgName: 'אחר', theme: 'or-rishon', modules: {}, features: {}, telephony: { enabled: true } } }],
+  [`orgs/${OFF}/meta/org`, { v: 6, seq: 1, receiptSeq: 0, donationSeq: 0, orgName: 'אחר' }],
+  [`orgs/${OFF}/supporters/sA`, sup('sA', 'תורם אלף', '050-0000001')[1]],
   [`orgSecrets/${ORG}`, { yemotToken: KEY }],
   [`orgs/${ORG}/meta/org`, { v: 6, seq: 1, receiptSeq: 0, donationSeq: 0, orgName: 'בדיקה' }],
   sup('sA', 'תורם אלף', '050-0000001'), sup('sB', 'תורמת תפוסה', '050-0000002'), sup('sC', 'תורם צליל', '050-0000003'), sup('sD', 'תורם חול', '+1 718 555 0100'),
 ]);
-for (const email of [BOSS, DANA]) await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: 'POST', headers: own, body: JSON.stringify({ email, password: PASS, emailVerified: true }) });
+for (const email of [BOSS, DANA, OFFBOSS]) await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: 'POST', headers: own, body: JSON.stringify({ email, password: PASS, emailVerified: true }) });
 
 const b = await chromium.launch({
   executablePath: CHROME, ignoreDefaultArgs: ['--mute-audio'],
@@ -250,19 +256,19 @@ pbx.answer = (sdp, kind) => peer.evaluate(([s, k]) => window.answer(s, k), [sdp,
 pbx.offer = () => peer.evaluate(() => window.offer());
 pbx.accept = (sdp) => peer.evaluate((s) => window.accept(s), sdp);
 
-const page = await open();
+const page = await open(), mainPage = page;
 let shotN = 0;
 const shot = async (n) => { if (process.env.SHOTS_LOG) console.log('SHOT ' + n + ' ' + (await page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64')); return SHOTS ? page.screenshot({ path: join(SHOTS, String(++shotN).padStart(2, '0') + '-' + n + '.png') }) : null; };
 const until = async (fn, ms = 15_000) => { const t = Date.now(); for (;;) { if (await fn()) return true; if (Date.now() - t > ms) return false; await sleep(150); } };
-const login = async (p, mail) => {
-  await p.goto(`http://localhost:${PORT}/?org=${ORG}`);
+const login = async (p, mail, org = ORG) => {
+  await p.goto(`http://localhost:${PORT}/?org=${org}`);
   await p.getByText('כניסה', { exact: true }).first().click();
   await p.locator('input[type=email]').first().fill(mail);
   await p.locator('input[type=password]').first().fill(PASS);
   await p.locator('input[type=password]').first().press('Enter');
   return until(async () => (await p.locator('[title*="מסונכרן עם הענן"]').count()) > 0);
 };
-const openCard = async (name) => {
+const openCard = async (name, page = mainPage) => {
   const box = page.getByPlaceholder(/חיפוש לפי שם/).first();
   await page.locator('nav.side-nav button', { hasText: 'תורמים' }).first().click();
   if (!(await box.waitFor({ timeout: 2500 }).then(() => true, () => false))) { await page.getByRole('button', { name: /כל התומכים/ }).first().click(); await box.waitFor(); }
@@ -274,16 +280,21 @@ const openCard = async (name) => {
 const bar = page.locator('.phone-bar');
 const barSays = (t, ms) => until(async () => (await bar.count()) > 0 && (await bar.innerText()).includes(t), ms);
 const btn = (name) => bar.getByRole('button', { name, exact: true }).click();
-const dial = () => page.locator('a[href^="tel:"]').first().click();
+// מחזיר האם הלחיצה נתפסה (true) או שהקישור נשאר tel: רגיל (false)
+const dial = async (p = mainPage) => {
+  await p.evaluate(() => { window.tel = null; window.addEventListener('click', (e) => { if (e.target.closest?.('a[href^="tel:"]')) setTimeout(() => { window.tel = e.defaultPrevented; }); }, { capture: true, once: true }); });
+  await p.locator('a[href^="tel:"]').first().click();
+  return p.evaluate(() => new Promise((r) => setTimeout(() => r(window.tel), 60)));
+};
 
 try {
   console.log('— א. לפני שנקבעה שלוחה: הכול כמו היום');
   check(await login(page, BOSS), 'כניסת המנהלת וסנכרון');
   check(await until(() => issued.some((x) => x.code === 'no-ext')), 'השרת ענה: אין שלוחה');
   await openCard('תורם אלף');
-  await dial();
+  const free = await dial();
   await sleep(800);
-  check((await bar.count()) === 0 && pbx.registers === 0 && yemotCalls === 0, 'אין סרגל, אין הודעה ואין חיבור — הקישור נשאר tel: רגיל');
+  check(free === false && (await bar.count()) === 0 && pbx.registers === 0 && yemotCalls === 0, 'אין סרגל, אין הודעה ואין חיבור — הקישור נשאר tel: רגיל');
 
   console.log('— ב. המנהלת קובעת שלוחות');
   await page.goto('about:blank');
@@ -317,7 +328,10 @@ try {
   await sleep(7000);
   check(!(await bar.innerText()).includes('לא מגיע קול'), 'והקול של הצד השני מגיע לעובדת');
   await btn('השתקה');
-  check(await barSays('ביטול השתקה'), 'השתקה');
+  const energy = () => peer.evaluate(async () => { let n = 0; (await window.pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp') n += r.totalAudioEnergy ?? 0; }); return n; });
+  await sleep(1000);
+  const e0 = await energy(); await sleep(2500); const quiet = (await energy()) - e0;
+  check((await barSays('ביטול השתקה')) && quiet < 1e-4, 'השתקה: שום קול לא יוצא (' + quiet.toExponential(1) + ')');
   await shot('active');
   await page.locator('nav.side-nav button', { hasText: 'תורמים' }).first().click();
   check((await bar.innerText()).includes('בשיחה'), 'מעבר בין מסכים לא מנתק');
@@ -363,6 +377,7 @@ try {
   await tab2.goto(`http://localhost:${PORT}/?org=${ORG}`);
   await sleep(4000);
   check(pbx.registers === regs, 'לשונית שנייה לא מתחברת במקביל');
+  check((await tab2.locator('[title*="מסונכרן עם הענן"]').count()) > 0, 'והיא מחוברת למערכת כרגיל');
   await tab2.close();
   pbx.ws.terminate();
   check(await until(() => pbx.registers > regs, 20_000), 'אחרי נפילת-רשת החיבור חוזר לבד');
@@ -371,13 +386,23 @@ try {
   await sleep(2500);
   check((await dana.locator('.phone-bar').count()) === 0 && yemotCalls === calls, 'אצלה הכול כמו היום, בלי הודעות');
 
+  console.log('— ז2. ארגון אחר, בלי החייגן');
+  const other = await open(), seen = [];
+  other.on('request', (r) => seen.push(r.url()));
+  const before = issued.length;
+  check(await login(other, OFFBOSS, OFF), 'כניסה וסנכרון בארגון האחר');
+  await openCard('תורם אלף', other);
+  const plainTel = await dial(other);
+  await sleep(1500);
+  check(plainTel === false && (await other.locator('.phone-bar').count()) === 0 && issued.length === before && !seen.some((u) => /PhoneBar|jssip|yemot/i.test(u)), 'שום קובץ, פנייה או סרגל של החייגן; הקישור נשאר tel:');
+
   console.log('— ח. מספר בחו"ל (אחרון: הדפדפן פותח לקישור tel: חלון-אישור משלו, שעוצר את הדף)');
   const n = pbx.calls.length;
   await page.keyboard.press('Escape'); // «מי מתקשר?» נשאר פתוח מהשיחה שנדחתה
   await openCard('תורם חול');
-  await dial();
+  const abroad = await dial();
   await sleep(700);
-  check(pbx.calls.length === n, 'מספר בחו"ל לא מחויג דרך ימות');
+  check(abroad === false && pbx.calls.length === n, 'מספר בחו"ל לא מחויג דרך ימות');
 
   check(!logs.some((l) => /should-never-leave/i.test(l) || issued.some((x) => x.ha1 && l.includes(x.ha1))), 'שום פרט-חיבור לא נכתב ליומן הדפדפן');
   check(errs.length === 0, 'אפס שגיאות: ' + errs.join(' | ').slice(0, 300));

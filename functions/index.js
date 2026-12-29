@@ -217,7 +217,7 @@ exports.smsOutbox = onSchedule({ schedule: 'every 1 minutes', secrets: ['SMS_API
  * באינטרנט היה מפעיל איתו את מערכת-הטלפון של הארגון (כולל קריאת סיסמאות וחיוג על חשבונו).
  * מעכשיו: מנהל/ת הארגון בלבד, עם המפתח של אותו ארגון. המפתח הגלובלי — למייל-על בלבד, בלי org.
  */
-exports.yemotProxy = onRequest({ secrets: ['YEMOT_TOKEN'] }, async (req, res) => {
+exports.yemotProxy = onRequest({ secrets: ['YEMOT_TOKEN'], maxInstances: 2 }, async (req, res) => {
   res.set('Access-Control-Allow-Origin', '*');
   res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.set('Cache-Control', 'no-store');
@@ -250,8 +250,12 @@ exports.yemotProxy = onRequest({ secrets: ['YEMOT_TOKEN'] }, async (req, res) =>
     if (k !== 'action' && k !== 'org' && k !== 'token') form.set(k, String(v));
   }
   form.set('token', token); // בגוף הבקשה ולא בכתובת — שלא יישאר בלוגים
-  const r = await fetch('https://www.call2all.co.il/ym/api/' + action, { method: 'POST', body: form });
-  res.status(r.status).send(await r.text());
+  try {
+    const r = await fetch('https://www.call2all.co.il/ym/api/' + action, { method: 'POST', body: form, signal: AbortSignal.timeout(20_000) });
+    res.status(r.status).send(await r.text());
+  } catch {
+    res.status(502).send('yemot down');
+  }
 });
 
 /**

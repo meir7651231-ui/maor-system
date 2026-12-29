@@ -28,7 +28,7 @@ export const PHONE_IDLE: PhoneView = { state: 'offline', number: '', answeredAt:
 /** מה עושים כשפרטי-החיבור לא הגיעו: שקט (לעובד/ת אין חייגן) · הודעה בלבד · הודעה וניסיון נוסף. טהור. */
 export function failurePlan(code: string): 'quiet' | 'tell' | 'retry' {
   if (['off', 'no-ext', 'no-key', 'not-member'].includes(code)) return 'quiet';
-  if (['unverified', 'no-account', 'not-browser', 'no-password', 'yemot-refused', 'signed-out', 'bad-org'].includes(code)) return 'tell';
+  if (['unverified', 'manager-unverified', 'no-account', 'not-browser', 'no-password', 'yemot-refused', 'signed-out', 'bad-org'].includes(code)) return 'tell';
   return 'retry';
 }
 /** 10ש׳ ⇐ 30ש׳ ⇐ דקה ⇐ 5 דקות. */
@@ -85,6 +85,8 @@ export class WebPhone {
   private everRegistered = false;
   private renewed = false;
   private rejoin = false;
+  /** ההודעה המוצגת היא על החיבור (ולא סיבת-סיום של שיחה) ⇒ נמחקת כשמתחברים. */
+  private note = false;
   private drops = 0;
   private attempt = 0;
   private gen = 0;
@@ -120,21 +122,25 @@ export class WebPhone {
     if (gen !== this.gen) return; // נותק בינתיים
     this.host = c.host;
     this.set({ callerId: c.callerId });
-    const ua = new sip.UA({
-      sockets: [new sip.WebSocketInterface(c.wsUrl)],
-      uri: `sip:${c.username}@${c.host}`,
-      ha1: c.ha1,
-      realm: c.realm,
-      register_expires: 300,
-      session_timers: false,
-    });
+    let ua: SipUa;
+    try {
+      ua = new sip.UA({
+        sockets: [new sip.WebSocketInterface(c.wsUrl)],
+        uri: `sip:${c.username}@${c.host}`,
+        ha1: c.ha1,
+        realm: c.realm,
+        register_expires: 300,
+        session_timers: false,
+      });
+    } catch { this.connectFailed('no-account', 'פרטי השלוחה שהתקבלו מימות המשיח לא תקינים'); return; }
     this.ua = ua;
     ua.on('registered', () => {
       if (ua !== this.ua) return;
       this.registered = this.everRegistered = true;
       this.renewed = this.rejoin = false;
       this.attempt = this.drops = 0;
-      if (!this.call) this.set({ state: 'ready', canRetry: false, ...(this.view.state === 'ready' ? {} : { message: '' }) });
+      if (!this.call) this.set({ state: 'ready', canRetry: false, ...(this.note ? { message: '' } : {}) });
+      this.note = false;
     });
     ua.on('disconnected', () => { // ‏JsSIP מתחבר שוב לבד
       if (ua !== this.ua) return;
@@ -143,6 +149,7 @@ export class WebPhone {
       if (this.call?.incoming && !this.call.answeredAt) this.hangup(); // אין דרך לדעת שהמתקשר ויתר
       if (this.call) return;
       const blocked = !this.everRegistered && this.drops === 3; // פעם אחת, לא בכל ניסיון
+      if (blocked) this.note = true;
       this.set({ state: 'offline', ...(blocked ? { message: 'אין חיבור לשרת השיחות של ימות המשיח. אם האינטרנט מסונן, צריך לאשר אותו אצל חברת הסינון' } : {}) });
     });
     ua.on('registrationFailed', (e) => {
@@ -186,9 +193,10 @@ export class WebPhone {
   private connectFailed(code: string, message: string) {
     const plan = failurePlan(code);
     if (plan === 'quiet') { this.set({ state: 'offline', message: '', canRetry: false }); return; }
-    if (plan === 'tell') { this.set({ state: 'offline', message, canRetry: true, needsMail: code === 'unverified' }); return; }
+    if (plan === 'tell') { this.note = true; this.set({ state: 'offline', message, canRetry: true, needsMail: code === 'unverified' }); return; }
     // תקלת-רשת: בשקט בפעמיים הראשונות, ואז מספרים לעובד/ת — וממשיכים לנסות
     const wait = retryDelay(this.attempt++);
+    if (this.attempt === 3) this.note = true;
     this.set({ state: 'offline', ...(this.attempt === 3 ? { message: message || 'החיוג מהדפדפן לא מתחבר. ממשיכים לנסות, ובינתיים הכפתורים עובדים כרגיל', canRetry: true } : {}) });
     const gen = this.gen;
     this.timer = setTimeout(() => { if (gen === this.gen) void this.connect(); }, wait);
@@ -231,14 +239,14 @@ export class WebPhone {
     call.answering = true;
     call.stopRing();
     if (!(await this.openMic(call))) return;
-    try { call.session?.answer(this.media(call)); } catch { this.hangup(); this.finish(call, NO_WEBRTC); }
+    try { call.session?.answer(this.media(call)); } catch { call.reason = NO_WEBRTC; this.hangup(); this.finish(call, NO_WEBRTC); }
   }
 
   hangup(): void {
     const call = this.call;
     if (!call) return;
     if (!call.session) { this.finish(call, 'השיחה בוטלה'); return; } // עוד מחכים למיקרופון
-    try { call.session.terminate(); } catch { this.finish(call, 'השיחה הסתיימה'); }
+    try { call.session.terminate(); } catch { this.finish(call, call.reason || 'השיחה הסתיימה'); }
   }
 
   toggleMute(): void {
@@ -252,12 +260,13 @@ export class WebPhone {
 
   dismiss(): void { this.set({ message: '', canRetry: false, needsMail: false }); }
   /** הודעה מהמסך (למשל "הקישור נשלח"). */
-  tell(message: string): void { this.set({ message, needsMail: false }); }
+  tell(message: string): void { this.note = false; this.set({ message, needsMail: false }); }
 
   /* ── פנימי ── */
   private begin(incoming: boolean, number: string): Call {
     const call: Call = { incoming, number, answeredAt: 0, session: null, mic: null, answering: false, reason: '', stopRing: () => {}, stops: [] };
     this.call = call;
+    this.note = false;
     this.set({ number, answeredAt: 0, muted: false, message: '', canRetry: false });
     return call;
   }

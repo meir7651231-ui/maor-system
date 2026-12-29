@@ -69,7 +69,12 @@ const VIEW_LOADERS = {
   settings: () => import('./components/settings/SettingsView'),
 } as const;
 /** 📞 חיוג מהדפדפן — נטען רק כש-integrations.phone דלוק. */
-const PhoneBar = lazy(async () => ({ default: (await import('./components/telephony/PhoneBar')).PhoneBar }));
+const PhoneBar = lazy(() =>
+  import('./components/telephony/PhoneBar').then(
+    (m) => ({ default: m.PhoneBar }),
+    () => ({ default: (() => null) as unknown as typeof import('./components/telephony/PhoneBar').PhoneBar }), // לא נטען ⇒ בלי חייגן, לא מסך-שגיאה
+  ),
+);
 const CloudDiagPage = lazy(() => import('./components/cloud/CloudDiagPage'));
 const FamiliesView = lazy(async () => ({ default: (await VIEW_LOADERS.families()).FamiliesView }));
 const CoursesView = lazy(async () => ({ default: (await VIEW_LOADERS.courses()).CoursesView }));
@@ -1589,6 +1594,9 @@ export default function App() {
         <CallerLookup
           key={incomingNumber ?? ''}
           initialNumber={incomingNumber ?? undefined}
+          onNavigate={() => {
+            if (window.location.hash) window.location.hash = '';
+          }}
           onClose={() => {
             // רק ה-hash שלו: מסך אחר (למשל #manage) שהיה פתוח כשנכנסה שיחה — נשאר
             if (window.location.hash === '#caller') window.location.hash = '';

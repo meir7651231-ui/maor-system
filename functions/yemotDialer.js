@@ -16,6 +16,12 @@ const credentials = createDialer({
   verifyIdToken: (t) => getAuth().verifyIdToken(t),
   readOrg: (slug) => read('platformOrgs/' + slug),
   readSecrets: (slug) => read('orgSecrets/' + slug),
+  emailVerified: async (email) => {
+    try { const u = await getAuth().getUserByEmail(email); return u.emailVerified === true && !u.disabled; } catch (e) {
+      if (e && (e.code === 'auth/user-not-found' || e.code === 'auth/invalid-email')) return false;
+      throw e;
+    }
+  },
   fetchImpl: (...a) => fetch(...a),
 });
 

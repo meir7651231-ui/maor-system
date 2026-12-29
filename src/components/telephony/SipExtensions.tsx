@@ -2,6 +2,8 @@
  * 📞 שלוחות לחיוג מהדפדפן — המנהל/ת קובע/ת איזו שלוחה בימות המשיח שייכת לכל עובד/ת.
  * נשמר ב-memberConfigs (שדה אחד, בלי לדרוס כרטיסים אחרים). שדה ריק ⇒ הכפתורים מחייגים כמו היום.
  */
+import { useEffect, useState } from 'react';
+import { Btn } from '../ui';
 import type { EmployeeOverride } from '../../lib/cloudConfig';
 
 export interface SipRow { email: string; name: string; ext: string }
@@ -21,6 +23,21 @@ export function sipRows(manager: string, employees: string[], cfgs: Record<strin
 }
 
 export function SipExtensions(props: { rows: SipRow[]; onSave: (email: string, ext: string) => Promise<void>; toast: (m: string) => void }) {
+  // השרת לא נותן חיוג לאף עובד/ת עד שהמייל של המנהל/ת מאומת ⇒ מציגים את זה כאן, עם הקישור
+  const [verified, setVerified] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    void import('../../store/cloudSync').then((m) => m.refreshEmailVerified()).then((ok) => { if (alive) setVerified(ok); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  async function sendMail() {
+    try {
+      await (await import('../../store/cloudSync')).resendEmailVerification();
+      props.toast('שלחנו קישור לאישור למייל שלך');
+    } catch {
+      props.toast('השליחה נכשלה. מנסים שוב בעוד דקה');
+    }
+  }
   async function save(el: HTMLInputElement, row: SipRow) {
     const v = el.value.trim();
     if (v === row.ext) return;
@@ -41,6 +58,12 @@ export function SipExtensions(props: { rows: SipRow[]; onSave: (email: string, e
         לכל עובד/ת שלוחה משלו/ה בימות המשיח. שדה ריק: הכפתורים מחייגים כמו היום.
         כשעובד/ת עוזב/ת, צריך גם למחוק את החשבון של השלוחה בימות המשיח.
       </div>
+      {!verified && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, margin: '6px 0' }}>
+          <span>החיוג יתחיל לעבוד אחרי שהמייל שלך יאושר.</span>
+          <Btn sm onClick={() => void sendMail()}>לשלוח לי קישור לאישור</Btn>
+        </div>
+      )}
       {props.rows.map((r) => (
         <div key={r.email} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
           <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }} dir="auto">{r.name || r.email}</span>

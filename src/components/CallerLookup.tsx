@@ -13,7 +13,7 @@ import { Modal, Btn } from './ui';
 import { WaBtn } from './WaBtn';
 import { CallBtn } from './CallBtn';
 
-export function CallerLookup({ initialNumber, onClose }: { initialNumber?: string; onClose: () => void }) {
+export function CallerLookup({ initialNumber, onClose, onNavigate }: { initialNumber?: string; onClose: () => void; /** מעבר לכרטיס: סוגר מסך אחר שפתוח מעליו. */ onNavigate?: () => void }) {
   const db = useApp((s) => s.db);
   const config = useApp((s) => s.config);
   const selectFamily = useApp((s) => s.selectFamily);
@@ -47,10 +47,12 @@ export function CallerLookup({ initialNumber, onClose }: { initialNumber?: strin
     if (!c) return;
     if (c.famId) selectFamily(c.famId);
     else go(c.view);
+    onNavigate?.();
     onClose();
   };
   const newFamily = () => {
     go('families');
+    onNavigate?.();
     onClose();
   };
 

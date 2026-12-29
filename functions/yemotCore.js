@@ -14,6 +14,8 @@ const API_BASE = 'https://www.call2all.co.il/ym/api/';
 const TTL_MS = 10 * 60_000;
 /** בקשת-רענון חוזרת בתוך החלון הזה מקבלת את מה שכבר נקרא — דפדפן תקוע לא מציף את ימות. */
 const FRESH_MIN_MS = 30_000;
+/** כישלון נשמר לזמן קצר, ובקשות מקבילות חולקות פנייה אחת — עובד/ת אחד/ת לא יציף את ימות. */
+const FAIL_MS = 30_000;
 
 class DialerError extends Error {
   constructor(status, code, message) {
@@ -62,10 +64,11 @@ function extensionOf(doc, email) {
   return /^\d{1,6}$/.test(ext) ? ext : '';
 }
 
-/** deps נוספים: readSecrets(slug) · fetchImpl · now() */
+/** deps נוספים: readSecrets(slug) · emailVerified(email) ⇒ האם לחשבון עם המייל הזה יש מייל מאומת · fetchImpl · now() */
 function createDialer(deps) {
   const now = deps.now ?? Date.now;
   const cache = new Map();
+  const pending = new Map();
 
   async function readAccount(token, ext) {
     let data = null;
@@ -90,7 +93,7 @@ function createDialer(deps) {
     const username = String(acc.id ?? '');
     const password = String(acc.password ?? '');
     // בלי הרשאה מתאימה הסיסמה חוזרת ריקה או כטקסט — לא חותמים על זה
-    if (!/^[\w=.@-]{1,64}$/.test(username) || !/^[\x21-\x7e]{6,128}$/.test(password)) {
+    if (!/^[\w=.-]{1,64}$/.test(username) || !/^[\x21-\x7e]{6,128}$/.test(password) || /^(\*+|unauthorized|hidden|null|undefined)$/i.test(password)) {
       throw new DialerError(502, 'no-password', 'למפתח של הארגון אין הרשאה לחשבונות השיחה בימות המשיח');
     }
     return {
@@ -110,16 +113,26 @@ function createDialer(deps) {
     const ext = extensionOf(doc, email);
     if (!ext) throw new DialerError(404, 'no-ext', 'לא נקבעה לך שלוחה');
     mustVerify(who); // רק למי שיש שלוחה — שאר העובדים לא רואים הודעה על חיוג שאין להם
+    // המנהל/ת קובע/ת מי חבר/ה ואיזו שלוחה ⇒ סומכים על זה רק כשחשבון המנהל/ת מאומת (נבדק מול Auth, לא מהדפדפן)
+    if (!who.manager && !(await deps.emailVerified(low(doc.manager)))) {
+      throw new DialerError(403, 'manager-unverified', 'כדי להפעיל את החיוג, מנהל/ת הארגון צריך/ה להיכנס למערכת ולאשר את כתובת המייל');
+    }
     // המפתח נקרא בכל בקשה, לפני המטמון: מפתח שנמחק מהכספת מפסיק לעבוד מיד
     const token = String((await deps.readSecrets(org))?.yemotToken ?? '').trim();
     if (!token) throw new DialerError(503, 'no-key', 'עוד לא הוכנס מפתח של ימות המשיח');
     const key = JSON.stringify([org, ext, crypto.createHash('sha256').update(token).digest('hex')]);
     const hit = cache.get(key);
-    if (hit && now() - hit.at < (fresh ? FRESH_MIN_MS : TTL_MS)) return hit.value;
-    const value = await readAccount(token, ext);
-    if (cache.size > 200) cache.clear();
-    cache.set(key, { value, at: now() });
-    return value;
+    if (hit && now() - hit.at < (hit.error ? FAIL_MS : fresh ? FRESH_MIN_MS : TTL_MS)) {
+      if (hit.error) throw hit.error;
+      return hit.value;
+    }
+    if (!pending.has(key)) {
+      const save = (entry) => { if (cache.size > 200) cache.clear(); cache.set(key, { ...entry, at: now() }); };
+      pending.set(key, readAccount(token, ext)
+        .then((value) => { save({ value }); return value; }, (error) => { save({ error }); throw error; })
+        .finally(() => pending.delete(key)));
+    }
+    return pending.get(key);
   };
 }
 

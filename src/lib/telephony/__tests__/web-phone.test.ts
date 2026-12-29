@@ -5,6 +5,7 @@ import { dialFromHref, isIsraeliDial, normalizeDial } from '../phoneNumber';
 import { failReason, failurePlan, retryDelay } from '../webPhone';
 import { extProblem, sipRows } from '../../../components/telephony/SipExtensions';
 import appSrc from '../../../App.tsx?raw';
+import mainSrc from '../../../main.tsx?raw';
 import cloudSrc from '../../cloud.ts?raw';
 import engineSrc from '../webPhone.ts?raw';
 import barSrc from '../../../components/telephony/PhoneBar.tsx?raw';
@@ -83,6 +84,8 @@ describe('🛡 ratchet — גידור ופרטיות', () => {
     expect(appSrc).toContain("import('./components/telephony/PhoneBar')");
     expect(barSrc).not.toContain('location.hash'); // שינוי-hash סוגר מסכים פתוחים
     expect(appSrc).not.toMatch(/from '\.\/components\/telephony\/PhoneBar'/);
+    expect(appSrc).toContain('לא נטען ⇒ בלי חייגן, לא מסך-שגיאה');
+    expect(mainSrc).toContain('/PhoneBar|webPhone|jssip/i');
     expect(panelSrc).toContain("integrationOn(config, 'phone') && org && (");
   });
   it('JsSIP ב-import דינמי בלבד; הענן לא גורר את המנוע', () => {

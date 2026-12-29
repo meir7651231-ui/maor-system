@@ -16,7 +16,7 @@ const ORGS = {
   'org-gone': { deleted: true, manager: 'boss@example.com', members: [] },
 };
 const acc = (ext, extra = {}) => ({ id: 'user' + ext, customerExtension: ext, transport: 'wss', password: 'pw-for-' + ext + '-x', callerid: '0720000000', ...extra });
-function setup({ secrets = { 'org-a': { yemotToken: 'KEY-A' } }, reply, verified = true } = {}) {
+function setup({ secrets = { 'org-a': { yemotToken: 'KEY-A' } }, reply, verified = true, bossVerified = true } = {}) {
   const calls = [];
   let t = 1_000_000;
   const store = structuredClone(secrets);
@@ -24,6 +24,7 @@ function setup({ secrets = { 'org-a': { yemotToken: 'KEY-A' } }, reply, verified
     verifyIdToken: async (x) => { if (x === 'expired') throw new Error('x'); return { email: x, email_verified: verified }; },
     readOrg: async (s) => ORGS[s] ?? null,
     readSecrets: async (s) => store[s] ?? null,
+    emailVerified: async (m) => m === 'boss@example.com' && bossVerified,
     now: () => t,
     fetchImpl: async (url, init) => {
       calls.push({ url, body: String(init.body) });
@@ -75,6 +76,29 @@ describe('📞 yemotCore', () => {
     // yemotProxy נשען על memberOf — גם שם מייל לא-מאומת נעצר
     const deps = { verifyIdToken: async () => ({ email: 'boss@example.com', email_verified: false }), readOrg: async (x) => ORGS[x] };
     expect(await codeOf(memberOf({ org: 'org-a', idToken: 'x' }, deps))).toBe('unverified');
+  });
+
+  it('מנהל/ת בלי מייל מאומת: אף עובד/ת לא מקבל/ת פרטים (מי שתפס כתובת של מנהל/ת לא מחלק שלוחות)', async () => {
+    const s = setup({ bossVerified: false });
+    expect(await codeOf(s.get({ org: 'org-a', idToken: 'dana@example.com' }))).toBe('manager-unverified');
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it('בקשות מקבילות וכישלונות חוזרים לא מציפים את ימות', async () => {
+    const s = setup();
+    await Promise.all(Array.from({ length: 50 }, () => s.get({ org: 'org-a', idToken: 'dana@example.com' })));
+    expect(s.calls).toHaveLength(1);
+    const f = setup({ reply: () => ({ json: async () => ({ responseStatus: 'ERROR' }) }) });
+    for (let i = 0; i < 20; i++) expect(await codeOf(f.get({ org: 'org-a', idToken: 'dana@example.com', fresh: true }))).toBe('yemot-refused');
+    expect(f.calls).toHaveLength(1);
+    f.later(31_000);
+    await codeOf(f.get({ org: 'org-a', idToken: 'dana@example.com' }));
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it('סיסמה מוסתרת לא נחתמת', async () => {
+    const s = setup({ reply: () => ({ json: async () => ({ responseStatus: 'OK', accounts: [acc(2, { password: '********' })] }) }) });
+    expect(await codeOf(s.get({ org: 'org-a', idToken: 'dana@example.com' }))).toBe('no-password');
   });
 
   it('ימות לא עונה / דוחה את המפתח — קוד ברור, בלי מידע גולמי', async () => {
