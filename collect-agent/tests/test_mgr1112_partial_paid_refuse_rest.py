@@ -20,7 +20,7 @@ PARTIAL = [
     ("לא אשלם, שילמתי חצי", None),
 ]
 UNTOUCHED = [
-    ("I already paid 500, I won't pay the rest, the invoice is wrong", Intent.DISPUTE),
+    # «…, the invoice is wrong» עבר ל-1114 (מבקר 911): נימוק אחרי הסירוב כבר לא מוחק את התשלום החלקי.
     ("I won't pay the rest", Intent.DISPUTE),
     ("לא אשלם את השאר", Intent.DISPUTE),
     ("I already paid, I won't pay the late fee", Intent.DISPUTE),

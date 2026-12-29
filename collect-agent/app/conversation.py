@@ -11617,6 +11617,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
         d = _refuse_online_promise_1111(text, ctx, llm, drafter, d)   # מנהל 1111 (שארית 1109 ב · 1110 ד)
         d = _partial_paid_refuse_rest_1112(text, ctx, llm, drafter, d)   # מנהל 1112 (מבקר 910)
+        d = _partial_refuse_variants_1114(text, ctx, llm, drafter, d)   # מנהל 1114 (מבקר 911)
         return _opt_out_paid_note_1113(text, ctx, llm, drafter, d)   # מנהל 1113 (שארית 1112 א)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
@@ -15534,6 +15535,59 @@ def _partial_paid_refuse_rest_1112(text: str, ctx: Context, llm: LLMClassifier |
 
 def _fmt_ils_1112(agorot: int) -> str:
     return f"{agorot // 100:,} ₪" if agorot % 100 == 0 else f"{agorot / 100:,.2f} ₪"
+
+
+# מנהל 1114 (מבקר 911 · xxxxxxxxxxxxxxxxxxxxxxxx 🟠): וריאנטים של 1112 שאיבדו את התשלום החלקי — מושא לפני הפועל («שילמתי
+# 500, את השאר לא אשלם» / «I paid 500, the rest I won't pay»), נימוק אחרי הסירוב («…אבל לא אשלם את השאר כי השירות היה
+# גרוע» / «…but I won't pay the rest, the service was bad» / «…, the invoice is wrong»), וסכום במטבע אחר («I paid $500,
+# I won't pay the rest»). **ההחלטה נשארת מחלוקת** כמו ב-1112 (דחוף, השהיה, אותה טיוטה) — מוסיפים רק `partial`, הסכום
+# (אם בשקלים), שורה בכרטיס ופעולת בדיקה. רק בסדר «טענת-תשלום ⇒ סירוב [⇒ נימוק]», רק כשהחלק שלפני הסירוב **לבדו** נקרא
+# טענת-תשלום חלקית נקייה; במטבע אחר — רק כשהסירוב אומר במפורש «השאר / היתרה / the rest» (הלקוח/ה עצמו/ה אומר/ת שזה
+# חלק), בלי סכום ובלי המרה. נימוק שמתחיל בתנאי («until / unless / עד ש / אם») ⇒ לא נוגעים.
+_REST_WORD_1114 = r"(?:(?:ה?שאר|ה?יתרה|כל\s+השאר)|the\s+(?:rest|remainder|balance|remaining(?:\s+(?:amount|balance))?))"
+_REST_FIRST_REFUSE_1114 = (
+    r"(?:(?:את\s+)?(?:ה?שאר|ה?יתרה|כל\s+השאר)\s+(?:(?:אני|אנחנו)\s+)?לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ]"
+    r"|מתכוו[ןנ]\s+לשל[םמ]|מתכוונת\s+לשל[םמ])"
+    r"|the\s+(?:rest|remainder|balance)\s+(?:i|we)\s*(?:won['’]?t|will\s+not|refuse\s+to"
+    r"|(?:am|are|['’]?m|['’]?re)\s+not\s+(?:going\s+to|gonna))\s+pay"
+    r"|the\s+(?:rest|remainder|balance)\s+(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+not\s+paying)")
+_REASON_TAIL_1114 = (r"(?:(?:\s*[,.;:!—–-]+\s*(?!(?:until|unless|if|עד|אלא|א[םמ])(?![\w]))(?:(?:כי|because|since|cause)\s+)?"
+                     r"|\s+(?:כי|because|since|cause)\s+)\S.*?)?")
+_PARTIAL_REFUSE_REASON_1114_RX = re.compile(
+    r"(?i)^(?P<rest>.*?\S)(?:\s*[,.;:!—–-]+\s*(?:(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|but|אבל|ו(?=לא))\s*)?"
+    r"|\s+(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|but|אבל|ו(?=לא))\s*)(?P<ref>" + _REST_FIRST_REFUSE_1114 + r"|" + _REFUSE_REST_1112
+    + r")" + _REASON_TAIL_1114 + r"\s*[.!]*$", re.S)
+
+
+def _partial_refuse_variants_1114(text: str, ctx: Context, llm: LLMClassifier | None,
+                                  drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    if d.intent is not Intent.DISPUTE or d.secondary != (Intent.PAID_CLAIM,) or d.paid_agorot is not None:
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"} or not d.owner_summary:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    m = _PARTIAL_REFUSE_REASON_1114_RX.match(body)
+    if m is None:
+        return d
+    d2 = respond(m.group("rest").strip(), ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PAID_CLAIM or d2.secondary or d2.plan:
+        return d
+    extra = set(d2.tags) - {EN_FREE_TEXT_TAG}
+    if extra == {"partial"}:
+        amount = f" ({_fmt_ils_1112(d2.paid_agorot)})" if d2.paid_agorot else ""
+        paid = d2.paid_agorot
+    elif extra == {"paid_foreign_currency"} and re.search(r"(?i)" + _REST_WORD_1114, m.group("ref")):
+        amount, paid = " (במטבע שאינו מטבע החוב — לא בוצעה המרה)", None
+    else:
+        return d
+    note = f" טוען/ת גם ששילם/ה חלק{amount} ומסרב/ת לשלם את היתרה — לבדוק את התשלום ולעדכן יתרה."
+    check = tuple(a for a in d2.owner_actions if a not in d.owner_actions and "אנגלית" not in a)
+    return replace(d, tags=("partial", *d.tags), paid_agorot=paid,
+                   owner_summary=d.owner_summary + note, owner_actions=(*d.owner_actions, *check))
 
 
 # מנהל 1113 (שארית 1112 א): הסרה + טענת תשלום — «I already paid 500. stop texting me» / «כבר שילמתי. תפסיקו לשלוח לי
