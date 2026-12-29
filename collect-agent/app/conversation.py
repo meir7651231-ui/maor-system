@@ -11597,7 +11597,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
         d = _cant_until_invoice_1099(text, ctx, llm, drafter, d)   # מנהל 1099 (מבקר 900)
         d = _bare_refusal_1103(text, ctx, llm, drafter, d)   # מנהל 1103 (מבקר 903)
-        return _bare_refusal_reason_1104(text, ctx, llm, drafter, d)   # מנהל 1104 (שארית 1103 א + ב)
+        d = _bare_refusal_reason_1104(text, ctx, llm, drafter, d)   # מנהל 1104 (שארית 1103 א + ב)
+        return _refuse_online_ask_offline_1105(text, ctx, llm, drafter, d)   # מנהל 1105 (מבקר 904)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15142,6 +15143,72 @@ def _bare_refusal_reason_1104(text: str, ctx: Context, llm: LLMClassifier | None
     if d2.intent is not Intent.DISPUTE or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} or d2.stop is Stop.PERMANENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1105 (מבקר 904 · qqqqqqqqqqqqqqqqqqqqqqqq 🟠): לקוח/ה שדוחה את התשלום **אונליין** ושואל/ת על אמצעי אחר — «not paying
+# online, can I pay cash?» / «I don't trust links, can I pay by bank transfer?» / «לא משלם בכרטיס, אפשר בהעברה?» — קיבל/ה
+# טיוטה עם הקישור (בדיוק מה שסירב/ה לו), ובלי `offline_method_question`; ו-«I won't pay online, can I pay cash?» / «לא
+# אשלם באינטרנט, אפשר במזומן?» נקראו «🔴 חולק/ת על החוב» + השהיה, אף שהלקוח/ה מבקש/ת לשלם.
+# עכשיו: כשכל ההודעה היא «<דחיית אונליין סגורה> + <שאלה>», והשאלה לבדה נקראת «איך משלמים» נקי — מחליטים לפי השאלה,
+# **בלי הקישור בטיוטה** («נשלח לכם פרטי תשלום בהקדם»), עם `offline_method_question`, והכרטיס עולה לבעל העסק ואומר
+# שהלקוח/ה לא רוצה לשלם אונליין. לא מחלוקת, בלי השהיה (כמו «can I pay cash?»). רק מ-HOW_TO_PAY נקי או מ-DISPUTE שהכוונה
+# המשנית היחידה שלו היא HOW_TO_PAY. לא נתפסים: דחייה בלי שאלה («I won't pay online» נשאר מחלוקת, «not paying online»
+# נשאר «לא זיהיתי»), שאלה שאינה «איך משלמים» («…, is there another way?»), וכל הודעה עם טענה נוספת («…? the invoice is
+# wrong» — השאר לבדו לא נקרא HOW_TO_PAY נקי).
+_ONLINE_WAY_EN_1105 = (r"(?:online|on\s*-?\s*line|over\s+the\s+internet|on\s+the\s+internet|on\s+the\s+web"
+                       r"|(?:by|with|via|using)\s+(?:a\s+|my\s+|the\s+)?(?:credit\s+|debit\s+)?card"
+                       r"|(?:by|with|via|through|using|on)\s+(?:a\s+|the\s+|your\s+|that\s+|this\s+|any\s+)?(?:payment\s+)?links?)")
+_REFUSE_ONLINE_1105_RX = re.compile(
+    r"(?i)^(?:(?:sorry|no|nope|look|listen|hi|hey|hello|סליחה|לא|היי|שלו[םמ]|תשמעו?)\s*[,.!-]*\s+)?(?:"
+    r"(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?(?:not|ain['’]?t)\s+(?:paying|gonna\s+pay|going\s+to\s+pay)(?:\s+(?:it|this|that))?\s+"
+    + _ONLINE_WAY_EN_1105
+    + r"|(?:i|we)\s*(?:won['’]?t|will\s+not|don['’]?t|do\s+not|can['’]?t|cannot|can\s+not|never|refuse\s+to"
+      r"|would\s+rather\s+not|['’]?d\s+rather\s+not|prefer\s+not\s+to|don['’]?t\s+want\s+to|do\s+not\s+want\s+to)\s+pay"
+      r"(?:\s+(?:it|this|that))?\s+" + _ONLINE_WAY_EN_1105
+    + r"|(?:i|we)\s+(?:don['’]?t|do\s+not|never|won['’]?t|will\s+not)\s+(?:trust|click(?:\s+on)?|open|use|do)\s+"
+      r"(?:any\s+|the\s+|your\s+|these\s+|those\s+|that\s+|this\s+)?(?:payment\s+)?(?:links?|online\s+payments?)"
+    + r"|(?:אני\s+|אנחנו\s+)?לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ]|רוצה\s+לשל[םמ]|רוצי[םמ]\s+לשל[םמ]|מוכ[ןנ]\s+לשל[םמ]"
+      r"|מוכנה\s+לשל[םמ])\s+(?:באינטרנט|אונליי[ןנ]|ברשת|בכרטיס(?:\s+אשראי)?|באשראי|בקישור|בלינק|דר[ךכ]\s+ה?קישור|דר[ךכ]\s+ה?לינק)"
+    + r"|(?:אני\s+|אנחנו\s+)?לא\s+(?:לוח[ץצ]|לוחצת|לוחצי[םמ]|סומ[ךכ]|סומכת|סומכי[םמ]|פותח|פותחת|פותחי[םמ]|נכנס|נכנסת|נכנסי[םמ])\s+"
+      r"(?:על\s+|ל)(?:ה?קישורי[םמ]|ה?קישור|ה?לינקי[םמ]|ה?לינק)"
+    r")\s*(?P<sep>[,.;:!—–-]+|\s(?:so|but|אז|אבל)\b)\s*(?P<rest>\S.*)$", re.S)
+REFUSED_ONLINE_TAG_1105 = "refused_online"
+
+
+def _refuse_online_ask_offline_1105(text: str, ctx: Context, llm: LLMClassifier | None,
+                                    drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    if not (d.intent is Intent.HOW_TO_PAY and not d.secondary and d.stop is Stop.NONE
+            or d.intent is Intent.DISPUTE and d.secondary == (Intent.HOW_TO_PAY,)):
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence", "offline_method_question"}:
+        return d
+    body = " ".join((text or "").split())
+    m = _REFUSE_ONLINE_1105_RX.match(body)
+    if m is None:
+        return d
+    rest = m.group("rest").strip()
+    if "?" not in rest:
+        return d
+    d2 = respond(rest, replace(ctx, payment_link=""), llm=llm, drafter=drafter)
+    if d2.intent is not Intent.HOW_TO_PAY or d2.secondary or d2.stop is not Stop.NONE or d2.plan \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG, "offline_method_question"}:
+        return d
+    no_link = "ואין קישור תשלום מוגדר"
+    summary = d2.owner_summary or ""
+    if no_link not in summary:
+        return d
+    summary = summary.replace(no_link, "ולא רוצה לשלם אונליין / בקישור — "
+                              + ("הקישור לא נשלח" if ctx.payment_link else "ואין קישור תשלום מוגדר"), 1)
+    actions = tuple(a for a in d2.owner_actions if ctx.payment_link == "" or not a.startswith("להגדיר קישור תשלום"))
+    tags = d2.tags
+    if "offline_method_question" not in tags:
+        summary = summary.replace("שאל/ה איך משלמים", "שאל/ה אם אפשר לשלם באמצעי אחר (על זה לא עניתי — רק אתם יודעים)", 1)
+        actions = ("לענות ללקוח/ה באיזה אמצעי אחר אפשר לשלם", *actions)
+        tags = ("offline_method_question", *tags)
+    summary = summary.replace(_clip(rest), _clip(text))
+    return replace(d2, owner_summary=summary, owner_actions=actions, tags=(*tags, REFUSED_ONLINE_TAG_1105))
 
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,

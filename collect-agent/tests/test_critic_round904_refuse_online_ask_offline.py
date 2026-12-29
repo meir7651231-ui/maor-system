@@ -23,7 +23,7 @@ def _ok(d):
     return d.intent != Intent.DISPUTE and "offline_method_question" in d.tags
 
 
-@pytest.mark.xfail(strict=True, reason="qqqqqqqqqqqqqqqqqqqqqqqq: not paying online + cash ⇒ link/DISPUTE")
+# נסגר במנהל 1105 (`_refuse_online_ask_offline_1105`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_refuse_online_ask_offline(text):
     d = _d(text)
