@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 899 · 29.12.2026 (לולאה)
+- ship898 אומת (6584ed3d, ancestor, בלי קונפליקט). 898 (4) עדיין פתוח — לא תוקן מאז.
+- תקיפה: «לא אוכל לשלם עד שתשלחו קישור» ⇒ HOW_TO_PAY ✓; «לא אוכל לשלם עד שתתקשרו אליי» ⇒ CALLBACK ✓; «לא אוכל לשלם עד שתשלחו חשבונית» ⇒ COPY_REQUEST ✓; «I can't pay until you send me the invoice» ⇒ CANT_PAY + פריסה (שארית).
+- **llllllllllllllllllllllll 🔴** — «לא אשלם עד השבוע הבא / החודש הבא» / «I won't pay until next week / the end of the month» ⇒ DISPUTE (מול «לא אשלם עד סוף החודש» ⇒ PROMISE).
+
 # סבב 898 · 29.12.2026 (לולאה)
 - ship897 אומת (47693395, ancestor, בלי קונפליקט). נסגרו 896 (efe9c437, מנהל 1094) ו-897 (d24e3d94, מנהל 1095). אין xfail פתוח לפני הממצא.
 - תקיפה: «לא אשלם עד סוף החודש / עד שאקבל משכורת» / «I won't pay until I get paid» ⇒ PROMISE ✓; «לא אשלם עד יום חמישי / עד מחר» ⇒ promise_after_date ✓; «לא אשלם עד שתוכיחו שאני חייב» / «עד שאני מת» ⇒ DISPUTE ✓; «לא אוכל לשלם עד שאקבל משכורת» / «אוכל לשלם רק אחרי המשכורת» ⇒ CANT_PAY ✓. שארית: «I won't pay until the end of the month» ⇒ DISPUTE.
@@ -7751,6 +7756,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 896 · 28.12.2026 (לולאה):** iiiiiiiiiiiiiiiiiiiiiiii 🔴 — «לא אשלם עד סוף החודש» ⇒ DISPUTE; 895 עמד.
 - **סבב 897 · 29.12.2026 (לולאה):** jjjjjjjjjjjjjjjjjjjjjjjj 🟠 — «לא אוכל לשלם עד שאקבל משכורת» ⇒ UNKNOWN; 896 פתוח.
 - **סבב 898 · 29.12.2026 (לולאה):** kkkkkkkkkkkkkkkkkkkkkkkk 🟠 — «לא אוכל לשלם עד שתתקנו את הטעות» ⇒ לא מחלוקת; 896/897 עמדו.
+- **סבב 899 · 29.12.2026 (לולאה):** llllllllllllllllllllllll 🔴 — «לא אשלם עד השבוע הבא» ⇒ DISPUTE; 898 פתוח.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
