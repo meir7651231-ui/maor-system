@@ -215,6 +215,7 @@ const b = await chromium.launch({
 });
 const open = async () => {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ignoreHTTPSErrors: true, serviceWorkers: 'block', permissions: ['microphone'] });
+  await c.addInitScript(() => { try { localStorage.debug = 'JsSIP:RTCSession,JsSIP:WARN*,JsSIP:ERROR*'; } catch { /* about:blank */ } }); // יומן-אבחון, מודפס רק בכשל
   const p = await c.newPage();
   p.setDefaultTimeout(10_000);
   p.on('pageerror', (e) => errs.push(String(e)));
@@ -377,7 +378,7 @@ try {
 
   check(!logs.some((l) => /should-never-leave|ha1/i.test(l)), 'שום פרט-חיבור לא נכתב ליומן הדפדפן');
   check(errs.length === 0, 'אפס שגיאות: ' + errs.join(' | ').slice(0, 300));
-} catch (e) { bad++; console.log('❌ ' + String(e).slice(0, 700)); console.log('  sip: ' + trail.slice(-12).join('\n       ')); await shot('error'); }
+} catch (e) { bad++; console.log('❌ ' + String(e).slice(0, 700)); console.log('  sip: ' + trail.slice(-12).join('\n       ')); console.log('  log: ' + logs.slice(-45).map((l) => l.slice(0, 220)).join('\n       ')); await shot('error'); }
 await b.close();
 console.log(bad ? `\n❌ ${bad} כשלים` : '\n✅ הכול עבר');
 process.exit(bad ? 1 : 0);
