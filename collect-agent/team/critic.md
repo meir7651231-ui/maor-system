@@ -17,6 +17,11 @@
 
 - **מנהל 1076 (28.12):** ttttttttttttttttttttttt ✓ (882) · uuuuuuuuuuuuuuuuuuuuuuu ✓ (883) — 8 ה-xfail הוסרו (`_unrecognized_charge_1076`: «I don't recognize / never heard of this charge» ⇒ כמו «this is not my debt»; «מה החיוב הזה?» / «על מה הכסף?» ⇒ כמו «מה זה החיוב הזה?»; רק UNKNOWN נקי, רק כשזו כל ההודעה). כיווני תקיפה: BACKLOG «שארית 1076».
 
+# סבב 903 · 29.12.2026 (לולאה)
+- ship902 אומת (8ecb956e, ancestor, בלי קונפליקט). נסגר 902 (1c533f7d, מנהל 1101). אין xfail פתוח לפני הממצא.
+- תקיפת 1c533f7d: «not paying until you call me» / «not gonna pay until you call me» / «not paying until you send the invoice» ⇒ conditional ✓; «not paying till you send the link» ⇒ HOW_TO_PAY ✓; «not paying until you prove it / refund me» ⇒ DISPUTE ✓.
+- **pppppppppppppppppppppppp 🟠** — «not paying» / «not gonna pay» / «שכחו מזה, לא משלם» ⇒ UNKNOWN (מול «im not paying» / «לא משלם וזהו» ⇒ DISPUTE).
+
 # סבב 902 · 29.12.2026 (לולאה)
 - ship901 אומת (b7179ea8, ancestor, בלי קונפליקט). נסגר 901 (68987b46, מנהל 1100). אין xfail פתוח לפני הממצא.
 - תקיפת 68987b46: «not paying till next week» / «I'm not going to pay until next week» / «im not paying till payday» ⇒ PROMISE ✓; «not gonna pay until friday» ⇒ promise_after_date 13.11 ✓; «not paying until you prove it» ⇒ DISPUTE ✓. שארית: «not paying, ever» / «not paying» ⇒ UNKNOWN.
@@ -7775,6 +7780,7 @@ commit אחד (QA, `23ad1de4`): שומר העץ רץ גם אחרי evals, demo, 
 - **סבב 900 · 29.12.2026 (לולאה):** mmmmmmmmmmmmmmmmmmmmmmmm 🟠 — «I can't pay until you send me the invoice» ⇒ CANT_PAY; 898 עמד, 899 פתוח.
 - **סבב 901 · 29.12.2026 (לולאה):** nnnnnnnnnnnnnnnnnnnnnnnn 🟡 — «not paying till next week» ⇒ UNKNOWN; 899/900 עמדו.
 - **סבב 902 · 29.12.2026 (לולאה):** oooooooooooooooooooooooo 🟠 — «not paying until you call me» ⇒ DISPUTE; 901 עמד.
+- **סבב 903 · 29.12.2026 (לולאה):** pppppppppppppppppppppppp 🟠 — «not paying» ⇒ UNKNOWN; 902 עמד.
 - **סבב 49 · 11.11.2026 (מתוזמן):** 3 commits של הצוות עקביים. 🟡 אישור הסדר מהדשבורד עם סכום חריג נתקע ⇒ תיבה; 🟡 התראת amount_check בלי כותרת ⇒ תוקן. שניהם צולמו.
 - **סבב 48 · 11.11.2026 (מתוזמן):** 3 commits של הצוות תקינים (amount_check משולב נכון עם 32.1). 🟠 תשובות שיחה עקפו את בדיקת הסכום החריג ⇒ confirm_amount גם בטיוטות ובהסדר + תיבה בממשק.
 - **סבב 47 · 11.11.2026 (מתוזמן):** 4 commits של הצוות (מייל/תאריכים) תקינים; מטבע זר תקין. 🟡 מספר ריק ⇒ קישור תשלום עם invoice= ריק ועמוד חייב עם רווח ⇒ תוקן.
