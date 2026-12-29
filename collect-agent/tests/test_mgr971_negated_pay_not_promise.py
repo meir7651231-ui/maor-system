@@ -78,7 +78,7 @@ def test_continuation_other_intents():
     ("I'm not paying", Intent.DISPUTE, None),
     ("לא אמרתי שאשלם מחר", Intent.UNKNOWN, None),
     ("I'm not going to pay tomorrow", Intent.UNKNOWN, None),
-    ("I'm not paying before Friday", Intent.UNKNOWN, None),
+    # «I'm not paying before Friday» עבר ל-test_mgr1096 (דחיית תשלום בלי מועד מחייב; עדיין לא הבטחה ליום שישי)
     ("אני לא משלם מחר", Intent.UNKNOWN, None),
 ])
 def test_locked_unchanged(text, intent, when):

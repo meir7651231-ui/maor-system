@@ -14532,13 +14532,19 @@ _WONT_PAY_UNTIL_SELF_1094 = (
                 + _TAIL_1075), False),
 )
 _WONT_PAY_UNTIL_SELF_TAGS_1094 = frozenset({"vague_date", "promise_after_date", EN_FREE_TEXT_TAG})
+# מנהל 1096 (שארית 1094 ב): בהווה / ברבים — «אני לא משלם עד ה-15» / «אנחנו לא נשלם עד סוף החודש» / «I'm not paying
+# until friday» — יצא «❓ לא זיהיתי» (עלה לבעל העסק בלי השהיה), בזמן ש«לא אשלם עד ה-15» כבר דחייה. עכשיו אותה קריאה.
+_WONT_PAY_UNTIL_SELF_FROM_1096 = frozenset({Intent.DISPUTE, Intent.UNKNOWN})
 WONT_PAY_UNTIL_SELF_NOTE_1094 = "(כתב/ה בשלילה — «לא אשלם עד…»: נקרא כדחיית התשלום, לא כמחלוקת על החוב.)"
 
 
 def _wont_pay_until_self_1094(text: str, ctx: Context, llm: LLMClassifier | None,
                               drafter: LLMDrafter | None, d: Decision) -> Decision:
-    if d.intent is not Intent.DISPUTE or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is Stop.PERMANENT \
-            or ctx.state == State.OPTED_OUT or d.plan:
+    if d.intent not in _WONT_PAY_UNTIL_SELF_FROM_1096 or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.plan:
+        return d
+    # מנהל 1096 (שארית 1094 ב): מ«לא זיהיתי» רק כשהוא נקי — בלי עצירה, בלי השהיה, לא דחוף
+    if d.intent is Intent.UNKNOWN and (d.stop is not Stop.NONE or d.pause_until or d.escalate is Escalation.URGENT):
         return d
     body = " ".join((text or "").split())
     if "?" in body:
