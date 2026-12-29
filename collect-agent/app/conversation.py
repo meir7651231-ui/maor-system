@@ -11592,7 +11592,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
         d = _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
         d = _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
-        return _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
+        d = _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
+        return _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14590,6 +14591,42 @@ def _cant_until_salary_1095(text: str, ctx: Context, llm: LLMClassifier | None,
             or d2.escalate is Escalation.URGENT:
         return d
     return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
+
+
+# מנהל 1097 (מבקר 898 · kkkkkkkkkkkkkkkkkkkkkkkk 🟠): «לא אוכל לשלם עד שתתקנו את הטעות» / «לא אוכל לשלם עד שתחזירו לי את
+# הכסף» ⇒ יצא «❓ לא זיהיתי»; «לא יכול לשלם עד שתורידו את הקנס» / «I can't pay until you fix the mistake» ⇒ קושי + טיוטת
+# פריסה — גבי הציע תשלומים ללקוח שטוען לטעות בחיוב. «לא אשלם עד שתתקנו את הטעות» כבר מחלוקת; עכשיו אותה קריאה.
+# צר: כל ההודעה היא «לא אוכל / יכול לשלם עד ש<פועל תיקון של העסק, מרשימה סגורה>…», הקריאה הראשונה היא «לא זיהיתי» נקי
+# או קושי נקי, והקריאה הקנונית «לא אשלם עד ש…» חייבת לצאת מחלוקת נקייה. «עד שתשלחו חשבונית» / «עד שתתקשרו» — לא כאן.
+_CANT_UNTIL_YOU_FIX_1097 = (
+    (re.compile(_LEAD_HE_1075 + r"(?:(?:אני|אנחנו)\s+)?לא\s+(?:אוכל|נוכל|יכול(?:ה|י[םמ]|ות)?)\s+לשל[םמ]\s+עד\s+ש"
+                r"(?P<r>(?:תתקנו|תחזירו|תורידו|תבטלו|תזכו|תסירו|תפחיתו)\s+(?!(?:(?:לי|לנו|אליי|אלינו)\s+)?(?:תשובה|טלפו[ןנ]|צלצול|הודעה))\S.*?)" + _TAIL_1075), "לא אשלם עד ש"),
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + r"(?:i|we)\s+(?:can(?:'|\u2019)?t|cannot|can\s+not)\s+pay\s+until\s+you\s+"
+                r"(?P<r>(?:fix|refund|correct|cancel|remove|waive|reverse|credit|drop)\s+\S.*?)" + _TAIL_1075),
+     "I won't pay until you "),
+)
+
+
+def _cant_until_you_fix_1097(text: str, ctx: Context, llm: LLMClassifier | None,
+                             drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in (Intent.UNKNOWN, Intent.CANT_PAY) or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT \
+            or (d.intent is Intent.UNKNOWN and (d.pause_until or d.stop is not Stop.NONE)):
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    hit = next(((m, pre) for rx, pre in _CANT_UNTIL_YOU_FIX_1097 if (m := rx.match(body))), None)
+    if hit is None:
+        return d
+    canon = hit[1] + hit[0].group("r").strip()
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or d2.plan or d2.stop is Stop.PERMANENT \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG}:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
+    return replace(d2, owner_summary=summary, tags=tags)
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
