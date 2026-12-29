@@ -281,7 +281,7 @@ await tap('הקודם'); ok('הרישום של אתמול שם', await count() =
 await tap('היום'); await tap('שעות עבודה'); await tap('בחירת עובד  ▼'); await picks('מאיר');
 await tap('שעת כניסה: --:--'); await time(22, '00'); await tap('שעת יציאה: --:--'); await time(6, '00');
 ok('משמרת לילה שנרשמת אחריה נרשמת על אתמול', (await text()).includes('נרשם על אתמול') && (await text()).includes('יום חמישי 31.12.2026'), await text());
-await tap('שמירה'); await pg.getByText('מאיר').waitFor(); ok('ומוצגת ביום שלה', (await text()).includes('יום חמישי 31.12.2026') && await count() === 2);
+await tap('שמירה'); await pg.locator('.row').nth(1).waitFor(); ok('ומוצגת ביום שלה', (await text()).includes('יום חמישי 31.12.2026') && await count() === 2);
 await b2.close(); await down();
 
 ok('אין בקשות לשום מקום אחר', leaked.length === 0, leaked.join());
