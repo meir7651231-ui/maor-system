@@ -7,7 +7,7 @@
 import { allMembers, useApp } from '../../store/useApp';
 import { downloadCsv, type Cell } from '../../lib/csvx';
 import { featureOn, termOf } from '../../lib/config';
-import { eventsCsvRows, familiesImportFormatRows, supportersImportFormatRows } from '../../lib/exportRows';
+import { eventsCsvRows, extraPhonesCell, familiesImportFormatRows, supportersImportFormatRows } from '../../lib/exportRows';
 import { Btn, Empty } from '../ui';
 import { Section, SectionNote } from './lib';
 import { ageOf, fmtDate, STATUS_META } from '../families/lib';
@@ -25,6 +25,7 @@ export function exportFamiliesCsv(): void {
       'אימייל', 'עיר', 'כתובת', 'קהילה', 'מצב משפחתי', 'שפה', 'קופת צדקה', 'ספח מלא', 'הנחה',
       'מדד אמינות', 'מס׳ ' + termOf(config, 'entity.members', 'בני משפחה'), 'מס׳ ילדים',
       termOf(config, 'nav.courses', 'קורסים'), 'יתרת תשלומים', 'תאריך הצטרפות', 'הערות',
+      'טלפונים נוספים', // בסוף — עמודות קיימות לא זזות
     ],
   ];
   for (const f of db.families) {
@@ -37,6 +38,7 @@ export function exportFamiliesCsv(): void {
       f.phone2, f.email, f.city, f.address, f.community, f.maritalStatus, f.language, f.tzedaka,
       f.fullSefach ? 'כן' : 'לא', f.discount, f.cred?.score ?? '', f.members.length,
       f.members.filter((m) => !m.isParent).length, ens.length, bal, fmtDate(f.createdAt), f.notes,
+      extraPhonesCell(f.phones),
     ]);
   }
   if (!downloadCsv('maor-families.csv', rows)) return; // 🔒 סירוב-דמו — בלי "ירד" אחרי הודעת-הדמו
@@ -132,6 +134,7 @@ export function ExportSection() {
       [
         'שם', 'טלפון', 'אימייל', 'כתובת', 'קטגוריה', 'ייעוד', 'מס׳ ' + termOf(config, 'entity.donations', 'תרומות'), 'סה"כ ₪', 'סה"כ $',
         'שווי כולל (₪)', termOf(config, 'entity.donation', 'תרומה') + ' ראשונה', termOf(config, 'entity.donation', 'תרומה') + ' אחרונה', 'ציון', 'דרגה', 'הערות',
+        'טלפונים נוספים', // בסוף — עמודות קיימות לא זזות
       ],
     ];
     for (const sp of db.supporters) {
@@ -140,7 +143,7 @@ export function ExportSection() {
       rows.push([
         sp.name, sp.phone, sp.email, sp.address, sp.cat, sp.forWho, supCount(sp), supIls(sp), supUsd(sp),
         Math.round(supTotalIls(sp, db.usdRate)), fmtDate(sp.first), fmtDate(supLast(sp)), score, supTier(score).label,
-        sp.notes,
+        sp.notes, extraPhonesCell(sp.phones),
       ]);
     }
     if (!downloadCsv('maor-supporters.csv', rows)) return; // 🔒 סירוב-דמו — בלי "ירד" אחרי הודעת-הדמו

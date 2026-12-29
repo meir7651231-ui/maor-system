@@ -54,7 +54,7 @@ exports.paymentsWebhook = onRequest({ secrets: ['PAY_SECRET'] }, async (req, res
   // נדרים-פלוס (וספקים אחרים) קוראים כ-CallBack — לעיתים GET, לעיתים POST,
   // לעיתים query ולעיתים body. מאחדים את שלושתם ובוררים סובלני-שמות (paymentMap).
   if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).send('POST/GET only');
-  const p = { ...(req.query ?? {}), ...(req.body ?? {}) };
+  const p = { ...req.query, ...req.body };
   if (!secretOk(p.secret, process.env.PAY_SECRET)) return res.status(403).send('bad secret');
   const m = mapPaymentCallback(p);
   if (!/^[a-z0-9-]{2,40}$|^root$/.test(m.org)) return res.status(400).send('bad org');

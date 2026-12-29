@@ -173,7 +173,7 @@ export function autoReply(tenant, { nowIsOpen, sendOpenReply = false } = {}) {
 /** מחיל פעולת-הסכמה. action: 'subscribe' | 'stop'. מחזיר ledger חדש. */
 export function applyConsent(ledger, { number, action, ts = '' }) {
   const e164 = toE164(number) || number;
-  const l = { ...(ledger || {}) };
+  const l = { ...ledger };
   if (!e164) return l;
   l[e164] = { status: action === 'stop' ? 'stopped' : 'subscribed', ts };
   return l;

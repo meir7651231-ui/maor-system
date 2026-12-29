@@ -73,7 +73,7 @@ function isApproved(r) {
  *   writes — רשומות-לכתיבה (doc-id דטרמיניסטי `sola-<xRefNum>` ⇒ דדופ בין-ריצות);
  *   lastDateIso — התאריך המאוחר ביותר שנראה (ל-cursor-החלון של המשיכה הבאה).
  */
-function planSolaWrites(rows, org) {
+function planSolaWrites(rows, _org) {
   const writes = [];
   let lastDateIso = '';
   for (const r of Array.isArray(rows) ? rows : []) {

@@ -6,11 +6,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import importSrc from '../ImportSection.tsx?raw';
+import { familyDupKeys } from '../../../lib/importDedup';
+import { emptyFamily } from '../../../types/domain';
 
 describe('🛡 ratchet — ייבוא JSON: משפחה בלי טלפון מתווספת (לא מדולגת)', () => {
   it('הדילוג מותנה ב-normalizePhone (רק כפילות מאומתת מדולגת)', () => {
-    // התנאי החדש: מוסיפים אם אין טלפון, או אם אין כפילות מאומתת
-    expect(importSrc).toContain('!normalizePhone(f.phone) || !existing.has(famKey(f.name, f.phone))');
+    // התנאי: מוסיפים אם אין כפילות מאומתת. מ-4.12.2026 הכפילות נבדקת על **כל** טלפוני-המשפחה
+    // (familyDupKeys — ראשי/נוסף/phones[]); משפחה בלי שום טלפון ⇒ אין מפתחות ⇒ .some=false ⇒ מתווספת.
+    expect(importSrc).toContain('parsed.families.filter((f) => !familyDupKeys(f).some((k) => existing.has(k)))');
+    expect(familyDupKeys({ ...emptyFamily(), name: 'כהן', phone: '', phone2: '' })).toEqual([]);
     // הבאג הישן — סינון גורף לפי famKey בלבד — לא קיים יותר
     expect(importSrc).not.toContain('parsed.families.filter((f) => !existing.has(famKey(f.name, f.phone)))');
   });
