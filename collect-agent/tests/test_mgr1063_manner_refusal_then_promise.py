@@ -47,7 +47,7 @@ def test_rest_with_amount_stays_partial(text):
 
 
 @pytest.mark.parametrize("text", [
-    "לא אשלם באשראי",                          # בלי המשך
+    # «לא אשלם באשראי» לבדו: מנהל 1107 (מבקר 906) — דחיית אמצעי, לא מחלוקת (tests/test_mgr1107_refuse_online_only.py)
     "לא אשלם כלום",
     "לא אשלם באשראי, אשלם בהעברה",              # המשך בלי מועד
     "לא אשלם באשראי, אשלם מחר אם יהיה לי",      # תנאי

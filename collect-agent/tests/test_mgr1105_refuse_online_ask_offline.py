@@ -19,15 +19,14 @@ CASH = ["not paying online, can I pay cash?", "I won't pay online, can I pay cas
 TRANSFER = ["I don't trust links, can I pay by bank transfer?", "not paying by card, can I do a bank transfer?",
             "לא משלם בכרטיס, אפשר בהעברה?"]
 OTHER = ["אני לא לוחץ על קישורים, איך אפשר לשלם אחרת?", "I never click on links, how can I pay?"]
-UNCHANGED = [("I won't pay online", Intent.DISPUTE), ("לא אשלם באינטרנט", Intent.DISPUTE),
-             ("not paying online", Intent.UNKNOWN),
-             ("I won't pay online, can I pay cash? the invoice is wrong", Intent.DISPUTE),
+# מנהל 1107 (מבקר 906): «I won't pay online» / «לא אשלם באינטרנט» / «not paying online» / «…, is there another
+# way?» עברו ל-`tests/test_mgr1107_refuse_online_only.py` (כבר לא מחלוקת / «לא זיהיתי»)
+UNCHANGED = [("I won't pay online, can I pay cash? the invoice is wrong", Intent.DISPUTE),
              ("I won't pay online. the invoice is wrong, can I pay cash?", Intent.DISPUTE),
              ("I won't pay, can I pay cash?", Intent.DISPUTE),
              ("לא אשלם באינטרנט כי החשבונית שגויה, אפשר במזומן?", Intent.DISPUTE),
              ("לא אשלם באינטרנט, למה אתם מציקים?", Intent.DISPUTE),
              ("not paying online, why do you keep texting me?", Intent.UNKNOWN),
-             ("I don't pay online, is there another way?", Intent.UNKNOWN),
              ("I already paid online, can I pay cash?", Intent.PAID_CLAIM)]
 
 
