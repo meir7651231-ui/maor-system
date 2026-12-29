@@ -301,13 +301,21 @@
 
   // ---- חלונות ----
 
-  var dialogNode = null, toastTimer = 0;
+  var dialogNode = null, toastTimer = 0, settleTimer = 0;
 
-  function closeDialog() { if (dialogNode) { document.body.removeChild(dialogNode); dialogNode = null; } }
+  /** המסך התחלף: מתעלמים מנגיעות לרגע, אחרת נגיעה כפולה לוחצת על מה שהופיע מתחת לאצבע. */
+  function settle() {
+    clearTimeout(settleTimer);
+    document.body.className = 'settling';
+    settleTimer = setTimeout(function () { document.body.className = ''; }, 350);
+  }
+
+  function closeDialog() { if (dialogNode) { settle(); document.body.removeChild(dialogNode); dialogNode = null; } }
 
   /** main.run מחזיר false כדי להשאיר את החלון פתוח. */
   function dialog(o) {
     closeDialog();
+    settle();
     var foot = el('div', 'bar foot', [
       o.main && btn(o.main.text, o.main.cls, function () { if (o.main.run() !== false && dialogNode === shade) closeDialog(); }),
       o.second && btn(o.second.text, '', function () { closeDialog(); if (o.second.run) o.second.run(); })
@@ -506,7 +514,7 @@
   // ---- טופס רישום ----
 
   function entryForm(type, old) {
-    var f = { type: type, editId: old ? old.id : 0, uid: uid() }, saving = false, start = -1, end = -1, yesterday = false;
+    var f = { type: type, old: old, uid: uid() }, saving = false, start = -1, end = -1, yesterday = false;
     var worker, mode, hours, what, amount, supplier, from, payment;
     var startButton, endButton, total, clockPart;
     var site = namePicker(SITES), when = whenField(false);
@@ -654,9 +662,10 @@
         uid: f.uid,
         t: [hours, what, amount, supplier, from].map(function (i) { return i ? i.value : ''; }),
         site: site.value(), worker: worker ? worker.value() : '', other: !!worker && worker.isOther(),
-        mode: mode ? mode.index : 0, start: start, end: end, pay: payment ? payment.index : -1, when: when.touched ? when.value() : 0
+        mode: mode ? mode.index : 0, start: start, end: end, pay: payment ? payment.index : -1, when: when.touched || old ? when.value() : 0
       };
     };
+    f.same = function (d) { var mine = f.draft(); mine.uid = d.uid; return JSON.stringify(mine) === JSON.stringify(d); };
     f.restore = function (d) {
       f.uid = d.uid;
       [hours, what, amount, supplier, from].forEach(function (i, k) { if (i) i.value = d.t[k]; });
@@ -959,7 +968,7 @@
     tabs.forEach(function (b, i) { b.className = i === index ? 'on' : ''; b.setAttribute('aria-pressed', String(i === index)); });
     var node = index === 1 ? tasks.node : index === 2 ? shopping.node : form ? form.node : records.node;
     if (index === 1) tasks.refresh();
-    if (content.firstChild !== node) { clear(content); content.appendChild(node); content.scrollTop = 0; }
+    if (content.firstChild !== node) { settle(); clear(content); content.appendChild(node); content.scrollTop = 0; }
     arm();
   }
 
@@ -1004,9 +1013,19 @@
     try {
       sessionStorage.setItem('fieldlog.draft', JSON.stringify({
         tab: tab, task: tasks.draft(), shop: shopping.draft(),
-        form: form && { type: form.type, id: form.editId, d: form.draft() }
+        form: form && { type: form.type, old: form.old, d: form.draft() }
       }));
     } catch (e) { /* הטיוטה היא רק נוחות */ }
+  }
+
+  /** old הוא הרישום כפי שהיה בתחילת העריכה, ולכן שינוי מלשונית אחרת עדיין יתגלה בשמירה. */
+  function restoreForm(type, old, d) {
+    var now = old && byId(data.entries, old.id);
+    if (old && !now) { toast('הרישום שערכת נמחק בינתיים'); return; }
+    if (old ? entryForm(type, now).same(d) : data.entries.some(function (e) { return e.uid === d.uid; })) return; // הספיק להישמר
+    form = entryForm(type, old);
+    form.restore(d);
+    toast('שוחזר טופס שעוד לא נשמר');
   }
 
   function restoreDraft() {
@@ -1015,13 +1034,7 @@
     if (!s) return;
     tasks.restore(s.task);
     shopping.restore(s.shop);
-    var saved = s.form && s.form.d, old = saved && byId(data.entries, s.form.id);
-    // רישום שהספיק להישמר לפני שהדף נסגר, או עריכה של רישום שנמחק, לא חוזרים כטופס
-    if (saved && (s.form.id ? old : !data.entries.some(function (e) { return e.uid === saved.uid; }))) {
-      form = entryForm(TYPE[s.form.type] ? s.form.type : EXPENSE, old);
-      form.restore(saved);
-      toast('שוחזר טופס שעוד לא נשמר');
-    }
+    if (s.form) restoreForm(TYPE[s.form.type] ? s.form.type : EXPENSE, s.form.old, s.form.d);
     tab = s.tab === 1 || s.tab === 2 ? s.tab : 0;
   }
 
@@ -1060,7 +1073,7 @@
     Promise.all([navigator.serviceWorker.getRegistration(), caches.match('./'), caches.match('app.js'), caches.match('style.css')]).then(function (x) {
       cached = !!(x[0] && x[0].active && x[1] && x[2] && x[3]);
       show(cached ? '✓ הדף שמור במכשיר ונפתח גם בלי אינטרנט.' :
-        'הדף עוד לא מוכן לעבודה בלי אינטרנט. צריך להשאיר אותו פתוח עם חיבור עד שיופיע כאן ✓');
+        'הדף עוד לא מוכן לעבודה בלי אינטרנט. צריך להשאיר אותו פתוח עם חיבור עד שהשורה הזאת תתחלף.');
     }, function () { cached = false; });
   }
 

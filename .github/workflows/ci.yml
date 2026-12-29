@@ -116,6 +116,8 @@ jobs:
         run: |
           mkdir -p "$SHOTS_DIR"
           node e2e/shetach-smoke.mjs
+          node e2e/shetach-attack-a.mjs
+          node e2e/shetach-attack-b.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

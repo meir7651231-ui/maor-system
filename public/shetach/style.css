@@ -91,3 +91,4 @@ input::placeholder { color: #666; }
 .toast { position: fixed; bottom: 2rem; left: 50%; -webkit-transform: translateX(-50%); transform: translateX(-50%); background: #000; color: #fff; font-size: 1.5rem; font-weight: bold; border-radius: 2rem; padding: .75rem 2rem; z-index: 3; }
 .copybox { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
 .retry { margin: 0 2rem; padding: 0 2rem; font-size: 1.5rem; flex: none; }
+.settling * { pointer-events: none; }
