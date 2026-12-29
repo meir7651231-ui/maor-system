@@ -11614,7 +11614,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _refuse_online_only_1107(text, ctx, llm, drafter, d)   # מנהל 1107 (מבקר 906)
         d = _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
         d = _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
-        return _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
+        d = _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
+        return _refuse_online_promise_1111(text, ctx, llm, drafter, d)   # מנהל 1111 (שארית 1109 ב · 1110 ד)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15438,6 +15439,47 @@ def _refuse_paid_claim_1110(text: str, ctx: Context, llm: LLMClassifier | None,
         return replace(d2, owner_summary=summary.replace(_clip(rest), _clip(text)))
     return d
 
+
+# מנהל 1111 (שארית 1109 ב · 1110 ד): דחיית-אונליין (הרשימה הסגורה של 1105) + הבטחה לשלם באמצעי אחר — «I won't pay
+# online, I'll pay cash tomorrow» / «לא אשלם באינטרנט, אשלם במזומן מחר» / «I won't pay online, I'll bring a check on
+# Friday» נקראו «🔴 חולק/ת על החוב» (דחוף) + «נחזור אליכם לברר את העניין»: «won't pay / לא אשלם» נקרא כסירוב לחוב, אף
+# שהלקוח/ה מתחייב/ת לשלם ונותן/ת מועד. עכשיו: כשההודעה היא הדחייה הסגורה + מפריד + שאר, והשאר **לבדו** נקרא הבטחה
+# נקייה עם מועד (בלי משני, בלי הסדר, בלי תגים אחרים, בלי «?») — ההחלטה היא של השאר: PROMISE, השהיה עד המועד, **בלי
+# הקישור בטיוטה** (בדיוק מה שסירב/ה לו), `refused_online`, והכרטיס עולה לבעל העסק (NORMAL, לא דחוף) ואומר שהתשלום לא
+# יגיע בקישור. רק מ-DISPUTE שהמשני שלו הוא ההבטחה. כל טענה נוספת בשאר («…, I'll pay tomorrow but the invoice is wrong»
+# / «…, I'll pay half tomorrow») ⇒ לא נוגעים.
+def _refuse_online_promise_1111(text: str, ctx: Context, llm: LLMClassifier | None,
+                                drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    # גם מהבטחה נקייה שכבר נקראה נכון («לא אשלם בקישור, אעביר ביום חמישי» / «I don't trust links, I'll pay cash on
+    # Monday»): הטיוטה שלה הסתיימה ב-«לתשלום: <קישור>» — בדיוק מה שהלקוח/ה סירב/ה לו.
+    already = d.intent is Intent.PROMISE and not d.secondary and d.stop is Stop.PAUSE and d.promise_date is not None
+    if not already and (d.intent is not Intent.DISPUTE or d.secondary != (Intent.PROMISE,)):
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"}:
+        return d
+    body = " ".join((text or "").split())
+    m = _REFUSE_ONLINE_1105_RX.match(body)
+    if m is None:
+        return d
+    rest = m.group("rest").strip()
+    if "?" in rest:
+        return d
+    d2 = respond(rest, replace(ctx, payment_link=""), llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or d2.secondary or d2.plan or d2.stop is not Stop.PAUSE \
+            or d2.promise_date is None or set(d2.tags) - {EN_FREE_TEXT_TAG}:
+        return d
+    if already and (d2.promise_date, d2.pause_until) != (d.promise_date, d.pause_until):
+        return d
+    summary = d2.owner_summary or ""
+    if _clip(rest) not in summary:
+        return d
+    summary = summary.replace(_clip(rest), _clip(text)) + (
+        " כתב/ה שלא ישלם/תשלם אונליין / בקישור — "
+        + ("הקישור לא נשלח, התשלום צפוי להגיע בדרך אחרת." if ctx.payment_link else "התשלום צפוי להגיע בדרך אחרת."))
+    escalate = Escalation.NORMAL if d2.escalate is Escalation.NONE else d2.escalate
+    return replace(d2, owner_summary=summary, escalate=escalate, tags=(*d2.tags, REFUSED_ONLINE_TAG_1105))
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,
 # just give me a week», «I never said I won't pay, give me until Friday», «I'm not saying I won't pay», «לא אמרתי שלא
