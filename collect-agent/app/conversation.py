@@ -14528,9 +14528,17 @@ _WHEN_EN_1094 = (
     r"|(?:i|we)\s+get\s+(?:paid|my\s+(?:salary|paycheck|pay\s+check|wages|pension)|our\s+(?:salary|wages))"
     r"|(?:my|our)\s+(?:salary|paycheck|pay\s+check|wages|pension)\s+(?:comes?\s+in|arrives?|is\s+in|clears?)"
     r"|i\s+sell\s+(?:my|the)\s+(?:car|house|apartment))")
+_REFUSE_EN_1100 = (
+    r"(?:(?:(?:i|we)(?:\s+am|\s+are|['’]?m|['’]?re)?\s+)?(?:not|ain['’]?t)\s+(?:paying|gonna\s+pay|going\s+to\s+pay)"
+    r"|(?:(?:i|we)\s+)?(?:won['’]?t|will\s+not)\s+(?:be\s+paying|pay)|no\s+payments?)")
 _WONT_PAY_UNTIL_SELF_1094 = (
     (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\s+(?:עד|לפני)\s+(?P<w>" + _WHEN_HE_1094 + r")" + _TAIL_1075), True),
     (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\s+(?:until|till|before)\s+(?P<w>" + _WHEN_EN_1094 + r")"
+                + _TAIL_1075), False),
+    # מנהל 1100 (מבקר 901 · nnnnnnnnnnnnnnnnnnnnnnnn 🟡): אותה דחייה באנגלית מדוברת — בלי נושא («not paying till next
+    # week»), «going to / gonna» («I'm not going to pay until next week»), «im» בלי גרש, «won't be paying», «ain't
+    # paying», «no payment until…» — יצאו «❓ לא זיהיתי». רק לכלל הזה: רשימת הסירוב של 1093 (תנאים שתלויים בעסק) לא הורחבה.
+    (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1100 + r"\s+(?:until|till|before)\s+(?P<w>" + _WHEN_EN_1094 + r")"
                 + _TAIL_1075), False),
 )
 _WONT_PAY_UNTIL_SELF_TAGS_1094 = frozenset({"vague_date", "promise_after_date", EN_FREE_TEXT_TAG})
