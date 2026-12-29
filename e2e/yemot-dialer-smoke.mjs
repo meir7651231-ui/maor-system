@@ -139,11 +139,11 @@ async function onSip(ws, m) {
   if (m.method === 'CANCEL') { respond(ws, m, 200, 'OK'); if (call) { call.ended = 'cancel'; respond(ws, call.m, 487, 'Request Terminated', [], '', call.tag); } }
 }
 /** שיחה נכנסת אל העובד/ת; מחזיר את הקוד הסופי, ומאשר (ACK). */
-async function ringIn(from) {
-  const id = rnd(), tag = rnd(), sdp = await pbx.offer();
+async function ringIn(from, offer) {
+  const id = rnd(), tag = rnd(), sdp = offer ?? (await pbx.offer());
   const head = (method, seq, to, branch) => [`${method} ${pbx.contact} SIP/2.0`, `Via: SIP/2.0/WSS sip.yemot.co.il;branch=z9hG4bK${branch}`, 'Max-Forwards: 70', `From: <sip:${from}@sip.yemot.co.il>;tag=${tag}`, 'To: ' + to, 'Call-ID: ' + id, `CSeq: ${seq} ${method}`, 'Contact: <sip:pbx@sip.yemot.co.il;transport=ws>'];
   const to = `<sip:acc1@sip.yemot.co.il>`, br = rnd();
-  const call = { id, number: from, ended: '', code: 0, incoming: true };
+  const call = { id, number: from, ended: '', code: 0, incoming: true, sdp };
   pbx.calls.push(call);
   pbx.pending.set(id, async (m) => {
     const code = +m.first.split(' ')[1];
@@ -345,7 +345,7 @@ try {
   check(await barSays('שיחה נכנסת'), 'הסרגל מצלצל');
   check(await until(async () => (await page.getByRole('dialog').innerText().catch(() => '')).includes('תורם אלף')), 'ונפתח «מי מתקשר?» עם שם התורם');
   await shot('incoming');
-  const c2 = await ringIn('0500000009');
+  const c2 = await ringIn('0500000009', c1.sdp); // אותה הצעה — שלא יחליף את הצד השני של השיחה הראשונה
   check(await until(() => c2.code === 486), 'שיחה שנייה באותו זמן מקבלת תפוס');
   await btn('מענה');
   check(await barSays('בשיחה') && c1.code === 200, 'מענה');
@@ -373,6 +373,7 @@ try {
 
   console.log('— ח. מספר בחו"ל (אחרון: הדפדפן פותח לקישור tel: חלון-אישור משלו, שעוצר את הדף)');
   const n = pbx.calls.length;
+  await page.keyboard.press('Escape'); // «מי מתקשר?» נשאר פתוח מהשיחה שנדחתה
   await openCard('תורם חול');
   await dial();
   await sleep(700);
