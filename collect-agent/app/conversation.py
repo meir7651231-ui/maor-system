@@ -11612,7 +11612,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _bare_refusal_reason_1104(text, ctx, llm, drafter, d)   # מנהל 1104 (שארית 1103 א + ב)
         d = _refuse_online_ask_offline_1105(text, ctx, llm, drafter, d)   # מנהל 1105 (מבקר 904)
         d = _refuse_online_only_1107(text, ctx, llm, drafter, d)   # מנהל 1107 (מבקר 906)
-        return _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
+        d = _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
+        return _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15355,6 +15356,37 @@ def _bank_transfer_variants_1108(text: str, ctx: Context, llm: LLMClassifier | N
     elif kind == "req":
         summary = summary.replace(asked, "ביקש/ה פרטי חשבון בנק כדי לשלם בהעברה בנקאית", 1)
     return replace(d2, owner_summary=summary)
+
+
+# מנהל 1109 (מבקר 908 · uuuuuuuuuuuuuuuuuuuuuuuu 🔴): דחיית-אונליין (הרשימה הסגורה של 1105) + טענת תשלום — «לא אשלם
+# באינטרנט, כבר שילמתי במזומן» / «I won't pay online, I already paid in cash» / «לא אשלם בקישור, כבר העברתי» / «I won't
+# pay online, I paid by bank transfer yesterday» נקראו «🔴 חולק/ת על החוב»: «won't pay / לא אשלם» נקרא כסירוב לחוב, ובעל
+# העסק לא התבקש לבדוק תשלום שנעשה. הלקוח/ה לא חולק/ת — אומר/ת ששילם/ה, ולכן לא ישלם/תשלם שוב בקישור. עכשיו: כשההודעה
+# היא הדחייה הסגורה + מפריד + שאר, והשאר **לבדו** נקרא טענת-תשלום נקייה (בלי משני, בלי תגים אחרים, בלי «?») — ההחלטה
+# היא של השאר (אותה טיוטה, אותה השהיה «עד שתבדקו», לא דחוף), והכרטיס מצטט את כל ההודעה. רק מ-DISPUTE שהמשני שלו הוא
+# טענת-התשלום. כל טענה נוספת בשאר («…, you charged me twice» / «…, I paid but the invoice is wrong») ⇒ לא נוגעים.
+def _refuse_online_paid_claim_1109(text: str, ctx: Context, llm: LLMClassifier | None,
+                                   drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    if d.intent is not Intent.DISPUTE or d.secondary != (Intent.PAID_CLAIM,):
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"}:
+        return d
+    body = " ".join((text or "").split())
+    m = _REFUSE_ONLINE_1105_RX.match(body)
+    if m is None:
+        return d
+    rest = m.group("rest").strip()
+    if "?" in rest:
+        return d
+    d2 = respond(rest, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PAID_CLAIM or d2.secondary or d2.plan or set(d2.tags) - {EN_FREE_TEXT_TAG}:
+        return d
+    summary = d2.owner_summary or ""
+    if _clip(rest) not in summary:
+        return d
+    return replace(d2, owner_summary=summary.replace(_clip(rest), _clip(text)))
 
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,

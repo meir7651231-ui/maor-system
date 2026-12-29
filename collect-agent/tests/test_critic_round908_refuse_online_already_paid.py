@@ -19,7 +19,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="uuuuuuuuuuuuuuuuuuuuuuuu: won't pay online + already paid ⇒ DISPUTE")
 @pytest.mark.parametrize("text", CASES)
 def test_refuse_online_already_paid(text):
     d = _d(text)
