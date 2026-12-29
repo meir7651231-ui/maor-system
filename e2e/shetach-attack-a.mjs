@@ -70,7 +70,7 @@ function hands(pg) {
   }), store);
   /** מדמה מעבר לאפליקציה אחרת וחזרה */
   h.vis = (hidden) => pg.evaluate((v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
-  h.dbl = async (loc) => { const b = await loc.boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2; await pg.touchscreen.tap(x, y); await pg.touchscreen.tap(x, y); await sleep(250); };
+  h.dbl = async (loc) => { await pg.waitForFunction(() => !document.body.className); const b = await loc.boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2; await pg.touchscreen.tap(x, y); await pg.touchscreen.tap(x, y); await sleep(250); };
   return h;
 }
 
@@ -267,7 +267,7 @@ const tests = {
       const seen = (loc) => loc.evaluate((n) => { n.scrollIntoView({ block: 'nearest' }); const r = n.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight + 1 && (t === n || n.contains(t)); });
       if (!(await seen(h.inp('סכום בשקלים')))) bad.push('שדה הסכום');
       if (!(await seen(pg.getByRole('button', { name: 'שמירה', exact: true })))) bad.push('כפתור שמירה');
-      await pg.locator('.bar', { hasText: 'בלי אתר' }).getByRole('button', { name: 'הוספה' }).tap(); await sleep(150);
+      await pg.locator('.bar', { hasText: 'בלי אתר' }).getByRole('button', { name: 'הוספה' }).tap(); await sleep(450);
       if (!(await seen(pg.locator('.dialog input')))) bad.push('שדה בחלון הוספה');
       if (!(await seen(pg.locator('.dialog').getByRole('button', { name: 'הוספה', exact: true })))) bad.push('כפתור הוספה בחלון');
       await h.tap('ביטול'); await h.tap('ביטול');
