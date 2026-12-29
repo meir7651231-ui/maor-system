@@ -20,7 +20,6 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="tttttttttttttttttttttttt: «אפשר להעביר לחשבון הבנק שלכם?» ⇒ UNKNOWN / קישור")
 @pytest.mark.parametrize("text", CASES)
 def test_bank_transfer_variants(text):
     d = _d(text)

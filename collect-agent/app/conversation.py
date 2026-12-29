@@ -11611,7 +11611,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _bare_refusal_1103(text, ctx, llm, drafter, d)   # מנהל 1103 (מבקר 903)
         d = _bare_refusal_reason_1104(text, ctx, llm, drafter, d)   # מנהל 1104 (שארית 1103 א + ב)
         d = _refuse_online_ask_offline_1105(text, ctx, llm, drafter, d)   # מנהל 1105 (מבקר 904)
-        return _refuse_online_only_1107(text, ctx, llm, drafter, d)   # מנהל 1107 (מבקר 906)
+        d = _refuse_online_only_1107(text, ctx, llm, drafter, d)   # מנהל 1107 (מבקר 906)
+        return _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15286,6 +15287,73 @@ def _refuse_online_only_1107(text: str, ctx: Context, llm: LLMClassifier | None,
             return d
         summary = summary.replace(asked, "כתב/ה שלא ישלם/תשלם אונליין / בקישור (לא שאל/ה על אמצעי אחר — רק אתם יודעים "
                                   "מה להציע)", 1)
+    return replace(d2, owner_summary=summary)
+
+
+# מנהל 1108 (מבקר 907 · tttttttttttttttttttttttt 🟠): ניסוחים אחרים של אותה בקשת העברה בנקאית (1106) — «אפשר להעביר לחשבון
+# הבנק שלכם?» / «אפשר לעשות העברה?» / «אני רוצה להעביר בהעברה בנקאית» / «can I wire the money?» ⇒ «לא זיהיתי»; «send me
+# your bank details» / «תשלחו לי פרטי חשבון בנק» ⇒ «נשלח קישור תשלום» בלי סימון — בעל העסק לא יודע שמבקשים פרטי חשבון.
+# עכשיו: כש**כל** ההודעה היא אחת משלוש צורות סגורות — שאלה («אפשר / can I» + העברה / לחשבון הבנק), רצון («אני רוצה /
+# I'd like to» + העברה), או בקשת פרטי חשבון (אותה רשימה של 1107) — קוראים אותה כמו «אפשר בהעברה בנקאית?» / «can I pay
+# by bank transfer?» דרך המסלול של 1106: אותה טיוטה ללקוח/ה, `offline_method_question`, הכרטיס עולה לבעל העסק.
+# רק מ-UNKNOWN נקי או מ-HOW_TO_PAY נקי שלא סומן. לא נתפסים: «העברה בביט» (לא בנקאית), «אפשר להעביר לכם?» / «can I
+# transfer?» (בלי העברה / חשבון / מושא), «אפשר להעביר מחר?» (הבטחה), «אשלם אחרי שתשלחו לי פרטי בנק» (תנאי, נעול ב-1087),
+# וכל הודעה עם טענה נוספת.
+_HE_PAY_OBJ_1108 = r"(?:\s+(?:לכ[םמ]|את\s+זה|את\s+הכס[ףפ]|את\s+התשלו[םמ]|את\s+הסכו[םמ]|את\s+החוב))?"
+_HE_TRANSFER_TARGET_1108 = (r"(?:ב?העברה(?:\s+בנקאית)?(?:\s+לחשבו[ןנ](?:\s+ה?בנק)?(?:\s+שלכ[םמ])?)?"
+                            r"|(?:ישירות\s+)?לחשבו[ןנ](?:\s+ה?בנק)?(?:\s+שלכ[םמ])?(?:\s+בהעברה(?:\s+בנקאית)?)?)")
+_EN_MONEY_OBJ_1108 = r"(?:\s+(?:you\s+)?(?:the\s+money|it|the\s+payment|the\s+amount|the\s+funds|the\s+balance))"
+_EN_ACCT_TARGET_1108 = r"(?:\s+(?:directly\s+)?(?:in)?to\s+your\s+(?:bank\s+)?account)"
+_EN_TRANSFER_ACT_1108 = (
+    r"(?:(?:just\s+)?wire" + _EN_MONEY_OBJ_1108 + r"?" + _EN_ACCT_TARGET_1108 + r"?"
+    r"|(?:just\s+)?transfer(?:" + _EN_MONEY_OBJ_1108 + _EN_ACCT_TARGET_1108 + r"?|" + _EN_ACCT_TARGET_1108 + r")"
+    r"|(?:do|make|send)\s+(?:a|the)\s+(?:bank\s+|wire\s+)transfer" + _EN_ACCT_TARGET_1108 + r"?"
+    r"|pay\s+(?:by|via|with|through)\s+(?:a\s+)?wire)(?:\s+(?:to\s+you|instead|directly))?")
+_BANK_TRANSFER_Q_1108_RX = re.compile(
+    r"(?i)^(?:(?:hi|hey|hello|היי|שלו[םמ])\s*[,.!]*\s+)?(?:"
+    r"(?:אפשר|נית[ןנ]|יש\s+אפשרות|(?:אני\s+)?(?:יכול|יכולה)|(?:אנחנו\s+)?יכולי[םמ])\s+(?:לשל[םמ]|להעביר|לעשות|לבצע)"
+    + _HE_PAY_OBJ_1108 + r"\s+" + _HE_TRANSFER_TARGET_1108
+    + r"|(?:can|could|may)\s+(?:i|we)\s+" + _EN_TRANSFER_ACT_1108 + r")\s*\?+$")
+_BANK_TRANSFER_WISH_1108_RX = re.compile(
+    r"(?i)^(?:(?:hi|hey|hello|היי|שלו[םמ])\s*[,.!]*\s+)?(?:"
+    r"(?:(?:אני|אנחנו)\s+)?(?:רוצה|רוצי[םמ]|מעדי[ףפ]|מעדיפה|מעדיפי[םמ]|אשמח|נשמח|מבקש|מבקשת|מבקשי[םמ])\s+(?:לשל[םמ]|להעביר|לעשות|לבצע)"
+    + _HE_PAY_OBJ_1108 + r"\s+" + _HE_TRANSFER_TARGET_1108
+    + r"|(?:i|we)(?:\s+want\s+to|\s+would\s+like\s+to|['’]d\s+like\s+to|\s+(?:would\s+)?prefer\s+to|['’]d\s+prefer\s+to"
+      r"|['’]d\s+rather|\s+would\s+rather)\s+" + _EN_TRANSFER_ACT_1108 + r")\s*[.!]*$")
+
+
+def _bank_transfer_variants_1108(text: str, ctx: Context, llm: LLMClassifier | None,
+                                 drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.secondary or d.stop is not Stop.NONE:
+        return d
+    if d.intent is Intent.HOW_TO_PAY:
+        if d.escalate is not Escalation.NONE:
+            return d
+    elif d.intent is not Intent.UNKNOWN:
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"}:
+        return d
+    body = " ".join((text or "").split())
+    if _BANK_TRANSFER_Q_1108_RX.match(body):
+        kind = "q"
+    elif _BANK_TRANSFER_WISH_1108_RX.match(body):
+        kind = "wish"
+    elif _BANK_REQ_1107_RX.match(body.rstrip(".! ")):
+        kind = "req"
+    else:
+        return d
+    synth = "אפשר בהעברה בנקאית?" if _HEB_1107_RX.search(body) else "can I pay by bank transfer?"
+    d2 = respond(synth, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.HOW_TO_PAY or "offline_method_question" not in d2.tags:
+        return d
+    summary = (d2.owner_summary or "").replace(_clip(synth), _clip(text))
+    asked = "שאל/ה אם אפשר לשלם בהעברה בנקאית"
+    if _clip(text) not in summary or asked not in summary:
+        return d
+    if kind == "wish":
+        summary = summary.replace(asked, "רוצה לשלם בהעברה בנקאית", 1)
+    elif kind == "req":
+        summary = summary.replace(asked, "ביקש/ה פרטי חשבון בנק כדי לשלם בהעברה בנקאית", 1)
     return replace(d2, owner_summary=summary)
 
 
