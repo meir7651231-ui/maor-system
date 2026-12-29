@@ -455,8 +455,8 @@
     if (type === HOURS) {
       worker = namePicker(WORKERS);
       mode = choice(['כניסה ויציאה', 'מספר שעות'], false);
-      startButton = btn('', 'pick', function () { pickTime(start < 0 ? 7 * 60 : start, function (m) { setClock(m, end); }); });
-      endButton = btn('', 'pick', function () { pickTime(end < 0 ? 16 * 60 : end, function (m) { setClock(start, m); }); });
+      startButton = btn('', 'pick', function () { pickTime(start < 0 ? 7 * 60 : start, function (m) { error.textContent = ''; setClock(m, end); }); });
+      endButton = btn('', 'pick', function () { pickTime(end < 0 ? 16 * 60 : end, function (m) { error.textContent = ''; setClock(start, m); }); });
       total = el('div', 'total');
       clockPart = el('div', 'near', [el('div', 'bar', [startButton, endButton]), total]);
       hours = field('מספר שעות', true, 'למשל 8 או 7.5');
@@ -508,6 +508,7 @@
 
     function save() {
       if (saving) return;
+      error.textContent = '';
       var e = { type: type, value: null, start: -1, end: -1, site: site.value(), worker: '', what: '', payment: '', supplier: '', from: '' };
       if (type === HOURS) {
         e.worker = worker.value();
@@ -662,6 +663,13 @@
     /** מסמן משימה שהיעד שלה עבר בזמן שהדף פתוח. */
     p.tick = function () { if (lateIds() !== shownLate) p.refresh(); };
     p.removed = site.removed;
+    p.draft = function () { return { text: p.text.value, qty: p.qty.value, site: site.value(), due: due.value(), time: due.hasTime }; };
+    p.restore = function (d) {
+      p.text.value = d.text;
+      p.qty.value = d.qty;
+      site.set(d.site);
+      if (d.due) due.set(d.due, d.time);
+    };
     p.refresh();
     return p;
   }
@@ -873,7 +881,7 @@
   function saveDraft() {
     try {
       sessionStorage.setItem('fieldlog.draft', JSON.stringify({
-        tab: tab, task: tasks.text.value, shop: shopping.text.value, qty: shopping.qty.value,
+        tab: tab, task: tasks.draft(), shop: shopping.draft(),
         form: form && { type: form.type, id: form.editId, d: form.draft() }
       }));
     } catch (e) { /* הטיוטה היא רק נוחות */ }
@@ -883,9 +891,8 @@
     var s = null;
     try { s = JSON.parse(sessionStorage.getItem('fieldlog.draft')); } catch (e) { /* אין טיוטה */ }
     if (!s) return;
-    tasks.text.value = s.task;
-    shopping.text.value = s.shop;
-    shopping.qty.value = s.qty;
+    tasks.restore(s.task);
+    shopping.restore(s.shop);
     if (s.form) { form = entryForm(s.form.type, byId(data.entries, s.form.id)); form.restore(s.form.d); }
     tab = s.tab;
   }

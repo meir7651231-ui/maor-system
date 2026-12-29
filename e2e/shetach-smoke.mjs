@@ -203,6 +203,11 @@ ok('משימה שעבר יעדה מסומנת וראשונה', await pg.locator(
 await shot('tasks');
 await tap('בוצע', 0); await pg.locator('.row.done').waitFor(); ok('בוצע מוריד את הסימון ועובר לסוף', await pg.locator('.late').count() === 0 && (await pg.locator('.row').last().innerText()).includes('ארון חשמל'));
 
+await inp('משימה').fill('טיוטת משימה'); await tap('בלי אתר  ▼'); await picks('בויאן'); await tap('תאריך'); await pg.locator('.dialog .cells .on').tap();
+await pg.reload(); await pg.getByLabel('משימה', { exact: true }).waitFor();
+ok('טיוטת משימה נשמרת עם האתר והיעד', await inp('משימה').inputValue() === 'טיוטת משימה' && (await text()).includes('בויאן ▼') && await pg.getByRole('button', { name: 'תאריך', exact: true }).count() === 0);
+await inp('משימה').fill(''); await tap('ניקוי'); await tap('בויאן  ▼'); await picks('בלי אתר');
+
 /* ── קניות ── */
 await tap('קניות'); await inp('פריט').fill('סיליקון'); await inp('כמות').fill('3 שפופרות'); await tap('הוספת פריט'); await pg.locator('.row').first().waitFor();
 await inp('פריט').fill('כבל 3x2.5'); await tap('הוספת פריט'); await pg.locator('.row').nth(1).waitFor();

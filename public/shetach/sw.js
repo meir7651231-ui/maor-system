@@ -1,6 +1,6 @@
 /* רישום שטח: פותח את הדף גם בלי אינטרנט. מטפל רק בתיקייה הזאת, ולא נוגע בשאר אורביט.
    V נגזר מתוכן הקבצים. אחרי כל שינוי בהם מעדכנים אותו (הבדיקה shetach.test.ts אומרת לאיזה ערך). */
-var V = 'shetach-bc9ec9e4';
+var V = 'shetach-e675e966';
 var SHELL = ['./', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 /* ?v= כדי לא לקבל עותק ישן ששמור בדרך אצל GitHub */
