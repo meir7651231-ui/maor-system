@@ -288,6 +288,32 @@ await tap('היום'); await tap('שעות עבודה'); await tap('בחירת �
 await tap('שעת כניסה: --:--'); await time(22, '00'); await tap('שעת יציאה: --:--'); await time(6, '00');
 ok('משמרת לילה שנרשמת אחריה נרשמת על אתמול', (await text()).includes('הרישום הוא על אתמול') && (await text()).includes('יום חמישי 31.12.2026'), await text());
 await tap('שמירה'); await pg.locator('.row').nth(1).waitFor(); ok('ומוצגת ביום שלה', (await text()).includes('יום חמישי 31.12.2026') && await count() === 2);
+await c2.close();
+
+/* ── ממצאי הסבב השני: תאריך שלא זז, שיתוף שלא נגמר, נתונים שנמחקו ── */
+const at = async (iso) => {
+  const c = await b2.newContext({ viewport: TABLET, hasTouch: true, timezoneId: 'Asia/Jerusalem', acceptDownloads: true });
+  pg = await c.newPage(); watch(pg); await pg.clock.install({ time: new Date(iso) }); await pg.goto(URL0); return c;
+};
+const work = async (a, b) => { await tap('שעות עבודה'); await tap('בחירת עובד  ▼'); await picks('דימי'); await tap('שעת כניסה: --:--'); await time(a, '00'); await tap('שעת יציאה: --:--'); await time(b, '00'); };
+let c3 = await at('2026-12-30T05:50:00Z'); await work(8, 16); await pg.clock.fastForward(900000);
+ok('משמרת של אתמול לא עוברת להיום כשמגיעה שעת הכניסה', (await text()).includes('יום שלישי 29.12.2026'), await text());
+await tap('שמירה'); await pg.locator('.row').waitFor(); ok('ונשמרת על אתמול', (await text()).includes('יום שלישי 29.12.2026')); await c3.close();
+
+c3 = await at('2026-12-30T14:30:00Z'); await work(8, 16); await pg.clock.fastForward(16.5 * 3600e3); await tap('שמירה'); await pg.locator('.row').waitFor();
+ok('טופס שנשאר פתוח עד הבוקר נשמר על היום שבו מולא', (await text()).includes('יום רביעי 30.12.2026'), await text());
+await pg.evaluate(() => { navigator.canShare = () => true; navigator.share = () => new Promise(() => {}); });
+await tap('ייצוא כל הרישומים ושיתוף');
+const [d3] = await Promise.all([pg.waitForEvent('download'), tap('שמירה בטאבלט')]);
+ok('חלון שיתוף שלא מודיע שנסגר לא חוסם שמירה לטאבלט', !!d3); await tap('הקובץ שם');
+const vis = (hidden) => pg.evaluate((v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+await (await c3.newCDPSession(pg)).send('Storage.clearDataForOrigin', { origin: `http://localhost:${PORT}`, storageTypes: 'indexeddb' });
+await vis(true); await vis(false); await pg.getByText('הנתונים נמחקו מהדפדפן').waitFor();
+await pg.goBack(); await pg.locator('.dialog').waitFor({ state: 'detached' }); await tap('הוצאה'); await inp('מה קנית').fill('בינתיים'); await tap('שמירה'); await pg.locator('.row').waitFor();
+await pg.clock.fastForward(16000); await pg.getByText('הנתונים נמחקו מהדפדפן').waitFor();
+await tap('להחזיר'); await pg.getByText('הרישומים הוחזרו').waitFor(); await tap('כל הימים');
+ok('נתונים שנמחקו: ההצעה חוזרת אחרי "חזרה", ושום רישום לא נדרס', await count() === 2 && (await text()).includes('בינתיים') && (await text()).includes('דימי: 8:00'), await text());
+await pg.reload(); await tap('כל הימים'); ok('והכול בדיסק', await count() === 2); await c3.close();
 await b2.close(); await down();
 
 ok('אין בקשות לשום מקום אחר', leaked.length === 0, leaked.join());

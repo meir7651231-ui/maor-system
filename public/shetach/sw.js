@@ -1,6 +1,6 @@
 /* רישום שטח: פותח את הדף גם בלי אינטרנט. מטפל רק בתיקייה הזאת, ולא נוגע בשאר אורביט.
    V נגזר מתוכן הקבצים. אחרי כל שינוי בהם מעדכנים אותו (הבדיקה shetach.test.ts אומרת לאיזה ערך). */
-var V = 'shetach-5a329cd6';
+var V = 'shetach-8ec5a987';
 /* אותו סדר כמו בבדיקה: V הוא הגיבוב של ארבעת אלה בדיוק */
 var CORE = ['./', 'app.js', 'style.css', 'manifest.webmanifest'];
 var ICONS = ['icon-192.png', 'icon-512.png'];
@@ -23,7 +23,7 @@ function fill() {
       if ('shetach-' + fnv(texts.join('')) !== V) throw new Error('not the files of ' + V);
       return caches.open(V).then(function (c) {
         return Promise.all(CORE.map(function (u, i) { return c.put(u, rs[i]); })
-          .concat(ICONS.map(function (u) { return get(u).then(function (r) { return c.put(u, r); }).catch(function () { /* בלי אייקון אפשר */ }); })));
+          .concat(ICONS.map(function (u) { return get(u).then(function (r) { if (/^image\//.test(r.headers.get('Content-Type'))) return c.put(u, r); }).catch(function () { /* בלי אייקון אפשר */ }); })));
       });
     });
   });
@@ -37,7 +37,12 @@ self.addEventListener('activate', function (e) {
 });
 
 /* אם דף אחר באתר ניקה את המטמון, ממלאים אותו שוב בפתיחה הבאה עם אינטרנט */
+var filling = null;
 function refill() {
+  if (!filling) filling = check().then(function () { filling = null; });
+  return filling;
+}
+function check() {
   return caches.open(V).then(function (c) {
     return Promise.all(CORE.map(function (u) { return c.match(u); }));
   }).then(function (hits) { if (!hits.every(Boolean)) return fill(); }).catch(function () { /* ננסה בפתיחה הבאה */ });

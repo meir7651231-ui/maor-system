@@ -97,6 +97,24 @@
           return out.id;
         });
       },
+      /** מחזיר הכול בפעולה אחת. מה שנרשם בינתיים נשאר: מזהה תפוס מוחלף בחדש, ומה שכבר הוחזר לא נכפל. */
+      restore: function (rows) {
+        return run(['entries', 'items', 'names'], 'readwrite', function (tx) {
+          ['entries', 'items', 'names'].forEach(function (name) {
+            var s = tx.objectStore(name), there = [];
+            s.openCursor().onsuccess = function (e) {
+              var c = e.target.result;
+              if (c) { there.push(c.value); c['continue'](); return; }
+              var missing = rows[name].filter(function (row) {
+                return !there.some(function (t) { return name === 'names' ? t.kind === row.kind && t.name === row.name : t.uid === row.uid; });
+              });
+              function taken(row) { return there.some(function (t) { return t.id === row.id; }); }
+              missing.forEach(function (row) { if (!taken(row)) s.put(row); });
+              missing.filter(taken).forEach(function (row) { var copy = JSON.parse(JSON.stringify(row)); delete copy.id; s.put(copy); });
+            };
+          });
+        });
+      },
       del: function (store, id) {
         return run([store], 'readwrite', function (tx) { tx.objectStore(store)['delete'](id); });
       }
@@ -117,19 +135,21 @@
     });
   }
 
-  /** הדפדפן מחק את הנתונים בזמן שהדף פתוח, ומה שהיה מוצג עוד בזיכרון. */
-  function wiped(before) {
+  var lost = null; // העותק היחיד, אחרי שהדפדפן מחק את הנתונים. נשמר עד שבוחרים מה לעשות
+
+  function wiped(before) { lost = lost || before; askRestore(); }
+
+  function askRestore() {
     dialog({
       title: 'הנתונים נמחקו מהדפדפן',
-      text: 'הרישומים שהיו פתוחים כאן עוד בזיכרון (' + before.entries.length + '). אפשר להחזיר אותם עכשיו, לפני שהדף נסגר.',
+      text: 'הרישומים שהיו פתוחים כאן עוד בזיכרון (' + lost.entries.length + '). אפשר להחזיר אותם עכשיו, לפני שהדף נסגר.',
       main: {
         text: 'להחזיר', cls: 'head-c', run: function () {
-          Promise.all(['entries', 'items', 'names'].map(function (n) {
-            return Promise.all(before[n].map(function (row) { return store.put(n, row); }));
-          })).then(reload).then(function () { showAll(); toast('הרישומים הוחזרו'); }, notSaved);
+          store.restore(lost).then(function () { lost = null; return reload(); })
+            .then(function () { showAll(); toast('הרישומים הוחזרו'); }, notSaved);
         }
       },
-      second: { text: 'לא, להתחיל מחדש' }
+      second: { text: 'לא, להתחיל מחדש', run: function () { lost = null; } }
     });
   }
 
@@ -198,13 +218,14 @@
   function timeText(ms) { return clock(minutesOf(ms)); }
   function isoDay(ms) { var d = new Date(ms); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
   function midnight(ms, plus) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (plus || 0)).getTime(); }
-  /** השעון מראה זמן מלפני שהדף נכתב, או שיש כבר רישום של יום שעוד לא הגיע. */
-  function clockWrong() {
-    var now = Date.now();
-    return now < WRITTEN || data.entries.some(function (e) { return e.time > now + DAY_MS; });
+  /** הרישום הכי רחוק בעתיד, אם יש. סימן שהשעון טועה עכשיו, או שטעה כשרשמו אותו. */
+  function future() {
+    return data.entries.reduce(function (max, e) { return Math.max(max, e.time); }, Date.now() + DAY_MS);
   }
+  function clockWrong() { return Date.now() < WRITTEN || future() > Date.now() + DAY_MS; }
   function clockNote() {
-    return clockWrong() ? 'כדאי לבדוק את התאריך בטאבלט. עכשיו הוא מראה ' + dateText(Date.now()) + ', וזה לא מסתדר עם הרישומים.' : '';
+    if (Date.now() < WRITTEN) return 'השעון בטאבלט מראה ' + dateText(Date.now()) + '. כדאי לתקן אותו בהגדרות לפני שרושמים.';
+    return clockWrong() ? 'יש רישום על ' + dateText(future()) + ', והיום ' + dateText(Date.now()) + '. אם התאריך של היום נכון, כדאי לתקן את הרישום ההוא.' : '';
   }
   function setMinutes(ms, min) { var d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(min / 60), min % 60).getTime(); }
 
@@ -639,11 +660,21 @@
       });
     }
 
-    function busy(on) { saving = on; saveButton.textContent = on ? 'שומר…' : 'שמירה'; }
+    function slow() {
+      if (saving && form === f) {
+        dialog({
+          title: 'השמירה מתעכבת', text: 'הרישום עוד לא נשמר. אפשר לטעון את הדף מחדש, ומה שמילאת יחזור.',
+          main: { text: 'לטעון מחדש', cls: 'black', run: function () { saveDraft(); location.reload(); } }, second: { text: 'להמתין' }
+        });
+      }
+    }
+
+    function busy(on) { if (on) setTimeout(slow, 10000); saving = on; saveButton.textContent = on ? 'שומר…' : 'שמירה'; }
 
     /** הרישום השתנה או נמחק בלשונית אחרת בזמן שהטופס הזה היה פתוח. לא דורסים. */
     function changedElsewhere(e) {
       reload().then(function () {
+        if (lost) return; // הכול נמחק, והחלון שמציע להחזיר כבר פתוח
         var now = byId(data.entries, old.id);
         dialog({
           title: now ? 'הרישום השתנה בינתיים' : 'הרישום נמחק בינתיים',
@@ -657,13 +688,20 @@
       }, notSaved);
     }
 
-    f.draft = function () {
+    function state() {
       return {
         uid: f.uid,
         t: [hours, what, amount, supplier, from].map(function (i) { return i ? i.value : ''; }),
         site: site.value(), worker: worker ? worker.value() : '', other: !!worker && worker.isOther(),
-        mode: mode ? mode.index : 0, start: start, end: end, pay: payment ? payment.index : -1, when: when.touched || old ? when.value() : 0
+        mode: mode ? mode.index : 0, start: start, end: end, pay: payment ? payment.index : -1
       };
+    }
+    /** מהרגע שהתחילו למלא, התאריך עומד במקום. אחרת טופס שנשאר פתוח עד מחר היה עובר ליום הלא נכון. */
+    function started() { return JSON.stringify(state()) !== empty; }
+    f.draft = function () {
+      var d = state();
+      d.when = when.touched || old || started() ? when.value() : 0;
+      return d;
     };
     f.same = function (d) { var mine = f.draft(); mine.uid = d.uid; return JSON.stringify(mine) === JSON.stringify(d); };
     f.restore = function (d) {
@@ -684,7 +722,7 @@
       if (JSON.stringify(f.draft()) === initial) closeForm();
       else confirm('לצאת בלי לשמור?', 'מה שמילאת בטופס יימחק.', 'יציאה', closeForm, 'חזרה לטופס');
     };
-    f.tick = function () { if (type === HOURS) setClock(start, end); else dated(); };
+    f.tick = function () { if (!started()) dated(); };
     f.nameRemoved = function (kind, name) {
       if (old) return; // בעריכה נשאר מה שנרשם במקור
       site.removed(kind, name);
@@ -708,7 +746,7 @@
       if (last && names(SITES).indexOf(last.site) >= 0) site.set(last.site);
       if (last && payment) payment.select(PAY.indexOf(last.payment));
     }
-    var initial = JSON.stringify(f.draft());
+    var empty = JSON.stringify(state()), initial = JSON.stringify(f.draft());
     return f;
   }
 
@@ -755,7 +793,7 @@
       if (i.due) d.push('יעד: ' + dateText(i.due) + (i.dueHasTime ? ' ' + timeText(i.due) : ''));
       return el('div', 'row ' + (i.done ? 'done' : late ? 'late' : task ? 'task' : 'shop'), [
         btn((i.done ? '✓ ' : '') + word, 'check ' + (i.done ? 't3' : 'green'), function () {
-          if (Math.abs(Date.now() - moved) < 500) return; // השורה זזה, ונגיעה כפולה הייתה מסמנת את הבאה אחריה
+          if (Math.abs(Date.now() - moved) < 350) return; // השורה זזה, ונגיעה כפולה הייתה מסמנת את הבאה אחריה
           var copy = JSON.parse(JSON.stringify(i));
           copy.done = !i.done;
           put('items', copy, i).then(function () { moved = Date.now(); p.refresh(); }, itemFailed);
@@ -781,7 +819,7 @@
     p.removed = site.removed;
     p.draft = function () { return { text: p.text.value, qty: p.qty.value, site: site.value(), due: due.value(), time: due.hasTime, uid: id }; };
     p.restore = function (d) {
-      if (data.items.some(function (i) { return i.uid === d.uid; })) return; // כבר נשמר לפני שהדף נסגר
+      if (data.items.some(function (i) { return d.uid && i.uid === d.uid; })) return; // כבר נשמר לפני שהדף נסגר
       id = d.uid;
       p.text.value = d.text;
       p.qty.value = d.qty;
@@ -795,7 +833,7 @@
   // ---- רשימת הרישומים ----
 
   var day = 0, allDays = false, limit = PAGE, shownToday = 0; // day=0: היום, ומתחלף לבד בחצות
-  var sharing = false, records = {}, offlineText = '', cached = null;
+  var sharing = false, records = {}, offlineText = '', cached = null, tries = 0, rest = 0;
 
   function dayStart() { return midnight(day || Date.now()); }
 
@@ -878,7 +916,10 @@
   // ---- ייצוא ----
 
   /** טקסט שמתחיל בתו כזה היה נקרא באקסל כנוסחה. גרש בתחילתו מונע את זה. */
-  function csvText(s) { return /^[\s\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF"']*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(s) ? "'" + s : s; }
+  function csvText(s) {
+    s = s.replace(/;/g, ','); // אקסל שמפריד בנקודה-פסיק היה שובר כאן עמודה
+    return /^[\s\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF"']*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/.test(s) ? "'" + s : s;
+  }
 
   /** שעות מדויקות (8:20 = 8.3333), כדי שסכום של עמודה שלמה באקסל ייצא נכון. */
   function csvHours(e) { return e.start < 0 ? fixed2(e.value) : String(Number((shift(e.start, e.end) / 60).toFixed(4))); }
@@ -902,7 +943,7 @@
   }
 
   function exportAll(share) {
-    if (sharing) return;
+    if (share && sharing) return;
     var list = newestFirst().reverse();
     if (!list.length) { message('אין מה לייצא', 'עדיין אין רישומים במכשיר.'); return; }
     var now = Date.now(), text = csv(list), sum = checksum(), type = 'text/csv';
@@ -977,6 +1018,7 @@
   function closeForm() { form = null; selectTab(0); refresh(); }
 
   function saved(e) {
+    closeDialog();
     if (!allDays && midnight(e.time) !== dayStart()) day = e.time; // שהרישום יופיע מיד ברשימה
     closeForm();
     saveDraft();
@@ -1022,7 +1064,7 @@
   function restoreForm(type, old, d) {
     var now = old && byId(data.entries, old.id);
     if (old && !now) { toast('הרישום שערכת נמחק בינתיים'); return; }
-    if (old ? entryForm(type, now).same(d) : data.entries.some(function (e) { return e.uid === d.uid; })) return; // הספיק להישמר
+    if (old ? entryForm(type, now).same(d) : data.entries.some(function (e) { return d.uid && e.uid === d.uid; })) return; // הספיק להישמר
     form = entryForm(type, old);
     form.restore(d);
     toast('שוחזר טופס שעוד לא נשמר');
@@ -1039,10 +1081,11 @@
   }
 
   function tick() {
+    if (lost && !dialogNode) askRestore();
     tasks.tick();
     if (form) form.tick();
     if (midnight(Date.now()) !== shownToday) refresh();
-    if (cached === false) prepare();
+    if (cached === false && --rest <= 0) prepare();
   }
 
   function start() {
@@ -1062,6 +1105,7 @@
     window.addEventListener('pagehide', saveDraft);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { saveDraft(); return; }
+      sharing = false; // יש מכשירים שלא מודיעים שחלון השיתוף נסגר
       // אולי הדף פתוח פעמיים, או שעבר זמן: קוראים שוב מהמכשיר
       reload().then(function () { showAll(); tick(); }, function () { /* נשאר מה שמוצג */ });
     });
@@ -1073,12 +1117,14 @@
     Promise.all([navigator.serviceWorker.getRegistration(), caches.match('./'), caches.match('app.js'), caches.match('style.css')]).then(function (x) {
       cached = !!(x[0] && x[0].active && x[1] && x[2] && x[3]);
       show(cached ? '✓ הדף שמור במכשיר ונפתח גם בלי אינטרנט.' :
-        'הדף עוד לא מוכן לעבודה בלי אינטרנט. צריך להשאיר אותו פתוח עם חיבור עד שהשורה הזאת תתחלף.');
+        tries < 6 ? 'הדף עוד לא מוכן לעבודה בלי אינטרנט. צריך להשאיר אותו פתוח עם חיבור עד שהשורה הזאת תתחלף.' :
+          'הדף עוד לא מוכן לעבודה בלי אינטרנט, וההכנה לא מצליחה ברשת הזאת. כדאי לפתוח אותו פעם אחת ברשת אחרת.');
     }, function () { cached = false; });
   }
 
-  /** אם החיבור נקטע באמצע ההכנה, tick מנסה שוב עד שזה מצליח. */
+  /** אם החיבור נקטע באמצע ההכנה, tick מנסה שוב, כל פעם אחרי המתנה ארוכה יותר (עד 10 דקות). */
   function prepare() {
+    rest = Math.min(Math.pow(2, tries++), 40);
     navigator.serviceWorker.register('sw.js').then(function (reg) {
       var sw = reg.installing || reg.waiting;
       if (sw) sw.addEventListener('statechange', checkCache);
@@ -1095,7 +1141,7 @@
     }
     cached = false;
     prepare();
-    window.addEventListener('online', function () { if (!cached) prepare(); });
+    window.addEventListener('online', function () { if (!cached) { tries = 0; prepare(); } });
   }
 
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); }); // בלי הצעות התקנה באמצע העבודה
