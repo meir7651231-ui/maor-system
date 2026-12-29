@@ -11616,7 +11616,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
         d = _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
         d = _refuse_online_promise_1111(text, ctx, llm, drafter, d)   # מנהל 1111 (שארית 1109 ב · 1110 ד)
-        return _partial_paid_refuse_rest_1112(text, ctx, llm, drafter, d)   # מנהל 1112 (מבקר 910)
+        d = _partial_paid_refuse_rest_1112(text, ctx, llm, drafter, d)   # מנהל 1112 (מבקר 910)
+        return _opt_out_paid_note_1113(text, ctx, llm, drafter, d)   # מנהל 1113 (שארית 1112 א)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15534,6 +15535,43 @@ def _partial_paid_refuse_rest_1112(text: str, ctx: Context, llm: LLMClassifier |
 def _fmt_ils_1112(agorot: int) -> str:
     return f"{agorot // 100:,} ₪" if agorot % 100 == 0 else f"{agorot / 100:,.2f} ₪"
 
+
+# מנהל 1113 (שארית 1112 א): הסרה + טענת תשלום — «I already paid 500. stop texting me» / «כבר שילמתי. תפסיקו לשלוח לי
+# הודעות» / «I won't pay the rest, I already paid 500. stop texting me» ⇒ הכרטיס אמר רק «הוסר/ה לצמיתות» (ולפעמים «טענה
+# נגד החוב»): בעל העסק לא קיבל שורה שאומרת שנטען תשלום שצריך לבדוק, ואחרי ההסרה גבי כבר לא יזכיר לו. **ההחלטה לא
+# משתנה** (הסרה לצמיתות, אותה תשובה, אותם תגים, בלי `paid_agorot`) — מוסיפים רק שורה בכרטיס ופעולת «לבדוק בבנק/בסליקה».
+# «חלק» והסכום נלקחים רק ממשפט בהודעה ש**לבדו** נקרא טענת-תשלום; אם אין כזה — נוסח כללי בלי סכום.
+_OPT_OUT_MSG_MARK_1113 = ' ההודעה: "'
+_CHECK_PAYMENT_ACTION_1113 = "לבדוק בבנק/בסליקה ולסמן בחשבונית ירוקה"
+
+
+def _opt_out_paid_note_1113(text: str, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.OPT_OUT or Intent.PAID_CLAIM not in d.secondary or CRISIS_TAG in d.tags:
+        return d
+    summary = d.owner_summary or ""
+    if "ששילם/ה" in summary.split(_OPT_OUT_MSG_MARK_1113)[0]:
+        return d
+    body = (text or "").strip()
+    partial, amount = False, None
+    for seg in (p.strip() for p in re.split(r"[.!;\n]+", body)):
+        if not seg or seg == body or "?" in seg:
+            continue
+        d2 = respond(seg, ctx, llm=llm, drafter=drafter)
+        if d2.intent is Intent.OPT_OUT or Intent.PAID_CLAIM not in (d2.intent, *d2.secondary):
+            continue
+        partial, amount = "partial" in d2.tags, d2.paid_agorot
+        break
+    amt = f" ({_fmt_ils_1112(amount)})" if amount else ""
+    if partial:
+        note = f" טוען/ת גם ששילם/ה חלק{amt} — לבדוק את התשלום ולעדכן יתרה (ההסרה בתוקף)."
+    else:
+        note = f" טוען/ת גם ששילם/ה{amt} — לבדוק את התשלום, ואם התקבל לסגור את החשבונית (ההסרה בתוקף)."
+    head, sep, tail = summary.partition(_OPT_OUT_MSG_MARK_1113)
+    actions = d.owner_actions if _CHECK_PAYMENT_ACTION_1113 in d.owner_actions \
+        else (_CHECK_PAYMENT_ACTION_1113, *d.owner_actions)
+    return replace(d, owner_summary=head + note + sep + tail, owner_actions=actions)
+
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,
 # just give me a week», «I never said I won't pay, give me until Friday», «I'm not saying I won't pay», «לא אמרתי שלא
 # אשלם, תן לי עד יום שישי» — נקרא DISPUTE («חולק/ת על החוב», כרטיס דחוף + השהיה): מילות הסירוב נקראו בלי השלילה שלפניהן.
@@ -18253,7 +18291,8 @@ def _decide(t: str, intents: list[Intent], ctx: Context) -> Decision:
         wants_channel = _s(r"(?:רק|אלא)\s+(?:ב|דרך\s+)?(?:ה)?(?:סמס|מסרון|sms|מייל|אימייל|וואטסאפ|ווטסאפ|טלפון|קישור|לינק)"
                            r"|תשלחו\s+(?:לי\s+)?(?:רק\s+)?(?:ה)?(?:קישור|לינק)|\bonly\s+(?:by\s+|via\s+)?(?:sms|text|email)\b", t)
         wants_pay = bool(allset & {Intent.PROMISE, Intent.HOW_TO_PAY, Intent.PLAN_REQUEST}) or _s(
-            r"(?<![\w])(?:אשלם|נשלם|משלם|משלמת|משלמים|אעביר|נעביר|מעביר|מעבירה)(?![\w])|\bi(?:'ll| will| am going to)\s+(?:pay|transfer)\b", t)
+            # מנהל 1113: «לא אשלם את השאר. תפסיקו» נקרא «כתב/ה שמתכוון/ת לשלם» — הפועל נספר בלי השלילה שלפניו.
+            r"(?<![\w])(?<!לא )(?<!ולא )(?:אשלם|נשלם|משלם|משלמת|משלמים|אעביר|נעביר|מעביר|מעבירה)(?![\w])|\bi(?:'ll| will| am going to)\s+(?:pay|transfer)\b", t)
         # critic סבב 114: «כן… ותפסיקו לשלוח» אחרי הצעת פריסה ⇒ ההסכמה לפריסה לא אובדת בשקט
         accepts_plan = ctx.state == State.AWAITING_PLAN_REPLY and _s(
             r"^\W*(?:כן|מתאים|מאשר|מאשרת|מסכים|מסכימה|בסדר|yes|yeah|yep|ok|okay|sure|that works|deal)(?![\w])", t)

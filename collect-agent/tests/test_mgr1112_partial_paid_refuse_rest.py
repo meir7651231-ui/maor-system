@@ -51,4 +51,5 @@ def test_dispute_stays_and_carries_the_partial_payment(text, paid):
 def test_untouched(text, intent):
     d = _d(text)
     assert d.intent is intent and "partial" not in d.tags and d.paid_agorot is None
-    assert "ששילם/ה חלק" not in (d.owner_summary or "")
+    # מנהל 1113: בהסרה ההחלטה לא משתנה, אבל הכרטיס כן אומר שנטען תשלום חלקי (שארית 1112 א נסגרה).
+    assert ("ששילם/ה חלק" in (d.owner_summary or "")) is (intent is Intent.OPT_OUT)
