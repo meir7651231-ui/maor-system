@@ -11590,6 +11590,7 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _you_owe_me_1088(text, ctx, llm, drafter, d)   # מנהל 1088 (מבקר 893)
         d = _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
         d = _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
+        d = _wont_pay_until_us_1102(text, ctx, llm, drafter, d)   # מנהל 1102 (שארית 1101 א + ב)
         d = _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
         d = _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
         d = _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
@@ -14539,6 +14540,49 @@ _WONT_PAY_UNTIL_1101 = (
     (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1100 + r"\s+(?:until|till|unless)\s+you\s+" + _IF_DEMAND_EN_1085
                 + _TAIL_1075), False),
 )
+# מנהל 1102 (שארית 1101 א + ב): שתי צורות של אותו תנאי שנשארו מחוץ ל-1092 / 1101 —
+# (א) «עד שתתקשרו אלינו» באנגלית: «we won't pay until you call us» ⇒ «🔴 חולק/ת על החוב» + דחוף, «we won't be paying
+#     until you call us» ⇒ «❓ לא זיהיתי» — כי «call us» לא נקרא כבקשת שיחה, ו-1092 דורש כוונה משנית מוכרת;
+# (ב) «ain't paying until you send the invoice» / «won't be paying until you call me» ⇒ רק בקשת העתק / שיחה, בלי
+#     ההבטחה המותנית (הקריאה הקודמת לא ראתה סירוב, אז 1092 — שנכנס רק ממחלוקת — לא רץ).
+# שתיהן ⇒ אותה קריאה כמו «I will not pay until you call me / send the invoice». צר: כל ההודעה היא הביטוי, בלי «?»,
+# בלי כוונה משנית / תגיות, והקריאה הקנונית חייבת לצאת הבטחה מותנית **עם** בקשת שיחה / העתק. «no payment until…» —
+# בלי נושא ובלי פועל, נשאר בקשה בלבד (נעול ב-1101).
+_WONT_PAY_UNTIL_US_FROM_1102 = frozenset({Intent.DISPUTE, Intent.UNKNOWN, Intent.CALLBACK, Intent.COPY_REQUEST})
+_WONT_PAY_UNTIL_US_SEC_1102 = frozenset({Intent.CALLBACK, Intent.COPY_REQUEST})
+_NO_PAYMENT_1102_RX = re.compile(r"(?i)^\W*no\s+payments?\b")
+_US_1102_RX = re.compile(r"(?i)\bus\b")
+
+
+def _wont_pay_until_us_1102(text: str, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent not in _WONT_PAY_UNTIL_US_FROM_1102 or d.secondary or set(d.tags) - {EN_FREE_TEXT_TAG} \
+            or d.stop is Stop.PERMANENT or ctx.state == State.OPTED_OUT or d.plan:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body or _NO_PAYMENT_1102_RX.match(body):
+        return d
+    m = next((m for rx, he in _WONT_PAY_UNTIL_1092 + _WONT_PAY_UNTIL_1101 if not he and (m := rx.match(body))), None)
+    if m is None:
+        return d
+    demand = m.group("v").strip()
+    demand_me = _US_1102_RX.sub("me", demand)
+    if d.intent is Intent.DISPUTE and demand_me == demand:   # 1092 כבר הכריע על הצורה הזו
+        return d
+    canon = f"I will not pay until you {demand_me}"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.PROMISE or "conditional_promise" not in d2.tags or d2.promise_date is not None \
+            or not d2.secondary or set(d2.secondary) - _WONT_PAY_UNTIL_US_SEC_1102 \
+            or d2.escalate is Escalation.URGENT or d2.stop is Stop.PERMANENT or CRISIS_TAG in d2.tags \
+            or set(d2.tags) - {EN_FREE_TEXT_TAG, "conditional_promise"}:
+        return d
+    tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
+    summary = d2.owner_summary or ""
+    for c in (canon, f"if you {demand_me} I will pay"):   # 1092 כבר החליף את הקנוני שלו בטקסט הקנוני שלנו
+        summary = summary.replace(_clip(c), _clip(text)).replace(_clip(c).lower(), _clip(text))
+    return replace(d2, owner_summary=summary, tags=tags)
+
+
 _WONT_PAY_UNTIL_SELF_1094 = (
     (re.compile(_LEAD_HE_1075 + _REFUSE_HE_1093 + r"\s+(?:עד|לפני)\s+(?P<w>" + _WHEN_HE_1094 + r")" + _TAIL_1075), True),
     (re.compile(r"(?i)" + _LEAD_EN_1075 + _REFUSE_EN_1093 + r"\s+(?:until|till|before)\s+(?P<w>" + _WHEN_EN_1094 + r")"
