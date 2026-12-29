@@ -2,6 +2,7 @@
  * מנוע מרכז-הגבייה (פאזה 5) — "כל החייבים" חוצה-חוגים. נגזרת טהורה מ-payBal הקיים
  * (אפס-סכמה, אפס-נגיעה-בקבלות — רק תזכורת). ממוין מהחוב-הגבוה.
  */
+import { familyContactPhone } from '../families/lib';
 import type { Db, Enrollment } from '../../types/domain';
 import { payBal } from './lib';
 
@@ -29,7 +30,7 @@ export function collectionList(db: Db): DebtRow[] {
       const m = f.members.find((x) => x.id === e.memberId);
       if (m) {
         name = m.first + ' · ' + f.name;
-        phone = f.phone || m.phone || '';
+        phone = familyContactPhone(f, m);
         break;
       }
     }

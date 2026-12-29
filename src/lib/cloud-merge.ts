@@ -6,7 +6,7 @@
 import { emptyAyin, mergeDelLogs, type AyinCase, type DelEntry, type Db } from '../types/domain';
 import { ENTITY_COLLECTIONS, type EntityCol } from './cloud-diff';
 import { AYIN_STAGES } from './ayin';
-import { healFamilyIds, healSupporterIds } from './dupIds';
+import { healFamilyIds, healNestedIds, healSupporterIds } from './dupIds';
 import { keepPendingEdits } from './pendingEdits';
 
 /**
@@ -75,7 +75,8 @@ export function sanitizeIncoming(col: string, item: Record<string, unknown>): Re
   for (const f of fields ?? []) {
     if (!Array.isArray(out[f])) out = { ...out, [f]: [] };
   }
-  return healRecord(col, out);
+  // 🧬 (לילה 16.12): חיובים-מתוכננים / מסמכי-משפחה / רכיבי-מוצר עם מזהה כפול ⇒ אותו ריפוי כמו ב-migrate
+  return healNestedIds(col, healRecord(col, out));
 }
 
 /**

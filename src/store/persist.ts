@@ -7,7 +7,7 @@
  * אין שרת. הנתונים חיים אצל הלקוח — ולכן כל שכבה כאן קריטית.
  */
 import { deviceTag } from '../lib/ids';
-import { allNestedIds, dedupeIds, healFamilyIds, healSupporterIds, ownSeqFloor } from '../lib/dupIds';
+import { allNestedIds, dedupeIds, healFamilyIds, healNestedIds, healSupporterIds, NESTED_HEAL_COLLECTIONS, ownSeqFloor } from '../lib/dupIds';
 import { openDB, type IDBPDatabase } from 'idb';
 import { isoLocal } from '../lib/date-util';
 import { diffDb, ENTITY_COLLECTIONS, type DbDiff } from '../lib/cloud-diff';
@@ -748,6 +748,20 @@ export function migrate(raw: unknown): Db | null {
     const list = merged[col] as unknown as Array<{ id?: unknown }>;
     const healed = dedupeIds(list, col);
     if (healed !== list) { (merged as unknown as Record<string, unknown>)[col] = healed; migrateHealed = true; }
+  }
+  // 🧬 (לילה 16.12.2026): רשימות-פנימיות שנשארו בלי ריפוי — חיובים-מתוכננים (חיוב אחד סימן שני "תאומים" כחויבו),
+  // מסמכי-משפחה ורכיבי-מוצר. אותו כלל כמו בעדכון-החי (cloud-merge.sanitizeIncoming); תקין ⇒ אותה הפניה.
+  for (const col of NESTED_HEAL_COLLECTIONS) {
+    const list = (merged as unknown as Record<string, unknown>)[col];
+    if (!Array.isArray(list)) continue;
+    let changed = false;
+    const healed = (list as object[]).map((x) => {
+      if (!x || typeof x !== 'object') return x;
+      const h = healNestedIds(col, x);
+      if (h !== x) changed = true;
+      return h;
+    });
+    if (changed) { (merged as unknown as Record<string, unknown>)[col] = healed; migrateHealed = true; }
   }
   for (const f of merged.families) {
     scanId(f.id);

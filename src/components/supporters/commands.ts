@@ -31,7 +31,7 @@ export interface Command {
 }
 
 export interface CommandContext {
-  supporters: readonly { id: string; name: string; phone?: string }[];
+  supporters: readonly { id: string; name: string; phone?: string; phones?: readonly ({ num?: string } | null)[] }[];
   cockpitOn: boolean;
   importOn: boolean;
   customReportOn: boolean;
@@ -72,7 +72,8 @@ export function buildCommands(ctx: CommandContext): Command[] {
       label: sp.name || 'ללא שם',
       hint: 'פתיחת כרטיס',
       group: 'תורם',
-      keywords: (sp.name || '') + ' ' + (sp.phone || ''),
+      // 🐛 עד 17.12: רק sp.phone ⇒ הקלדת מספר שנשמר ב"טלפונים נוספים" (phones[]) לא מצאה את הכרטיס.
+      keywords: [sp.name || '', sp.phone || '', ...(Array.isArray(sp.phones) ? sp.phones : []).map((p) => p?.num || '')].join(' '),
     });
   }
   return out;

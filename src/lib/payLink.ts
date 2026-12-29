@@ -98,14 +98,17 @@ export function supporterPayPerson(sp: { name: string; phone?: string; phones?: 
   return { name: sp.name, phone: (sp.phone || '').trim() || extra, email: sp.email, street: sp.address, city: sp.city, idNum: sp.idNum };
 }
 
-/** פרטי-משלם לתשלום-חוג: המשלם = המשפחה (טלפון/מייל/כתובת של המשפחה, נפילה לטלפון-החבר);
+/** פרטי-משלם לתשלום-חוג: המשלם = המשפחה (טלפון/מייל/כתובת של המשפחה, נפילה לטלפון-החבר, לטלפון-2 ולטלפונים-הנוספים);
  *  השם כפי שמוצג היום. **בלי ת"ז** — ת"ז-הילד אינה של המשלם. טהור. */
 export function familyPayPerson(
   name: string,
-  fam: { phone?: string; phone2?: string; email?: string; address?: string; city?: string } | undefined,
+  fam: { phone?: string; phone2?: string; phones?: readonly { num?: string }[]; email?: string; address?: string; city?: string } | undefined,
   member?: { phone?: string },
 ): PayPerson {
-  return { name, phone: (fam?.phone || '').trim() || (member?.phone || '').trim() || (fam?.phone2 || '').trim(), email: fam?.email, street: fam?.address, city: fam?.city };
+  // 🐛 עד 19.12: משפחה שהמספר שלה רק ב"טלפונים נוספים" (phones[], 13.10) הגיעה לעמוד-הסליקה בלי טלפון.
+  // הסדר הקיים נשמר (ראשי ⇒ חבר ⇒ טלפון-2); phones[] רק כנפילה אחרונה.
+  const extra = (fam?.phones ?? []).map((x) => (x?.num ?? '').trim()).find((x) => x) ?? '';
+  return { name, phone: (fam?.phone || '').trim() || (member?.phone || '').trim() || (fam?.phone2 || '').trim() || extra, email: fam?.email, street: fam?.address, city: fam?.city };
 }
 
 /** כתובת עמוד-הסולה של הארגון: מהאשף (payments.solaPayUrl); חסר ⇒ ברירת-המחדל של הארגון
