@@ -308,7 +308,7 @@ const [d3] = await Promise.all([pg.waitForEvent('download'), tap('שמירה ב�
 ok('חלון שיתוף שלא מודיע שנסגר לא חוסם שמירה לטאבלט', !!d3); await tap('הקובץ שם');
 const vis = (hidden) => pg.evaluate((v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
 await (await c3.newCDPSession(pg)).send('Storage.clearDataForOrigin', { origin: `http://localhost:${PORT}`, storageTypes: 'indexeddb' });
-await vis(true); await vis(false); await pg.getByText('הנתונים נמחקו מהדפדפן').waitFor();
+await pg.waitForTimeout(700); await vis(true); await vis(false); await pg.getByText('הנתונים נמחקו מהדפדפן').waitFor();
 await pg.goBack(); await pg.locator('.dialog').waitFor({ state: 'detached' }); await tap('הוצאה'); await inp('מה קנית').fill('בינתיים'); await tap('שמירה'); await pg.locator('.row').waitFor();
 await pg.clock.fastForward(16000); await pg.getByText('הנתונים נמחקו מהדפדפן').waitFor();
 await tap('להחזיר'); await pg.getByText('הרישומים הוחזרו').waitFor(); await tap('כל הימים');

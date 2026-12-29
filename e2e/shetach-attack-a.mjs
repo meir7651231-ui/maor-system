@@ -86,9 +86,10 @@ const tests = {
     await old.pg.getByText('✓ הדף שמור במכשיר').waitFor({ timeout: 15000 });
     await old.expense('לפני העדכון', '100');
     await old.tap('הוצאה'); await old.inp('מה קנית').fill('באמצע הקלדה');
+    const before = await old.pg.evaluate(async () => (await caches.keys()).find((n) => n.startsWith('shetach-')));
     S1.ver = 2;
     const neu = await open(ctx, S1.url);
-    for (let i = 0; i < 40 && !(await neu.pg.evaluate(async () => ((k) => k.length === 1 && k[0] !== window.__v)((await caches.keys()).filter((n) => n.startsWith('shetach-'))))); i++) await sleep(200);
+    for (let i = 0; i < 40 && !(await neu.pg.evaluate(async (v) => { const k = (await caches.keys()).filter((n) => n.startsWith('shetach-')); return k.length === 1 && k[0] !== v; }, before)); i++) await sleep(200);
     await neu.pg.reload(); await neu.pg.locator('.row').first().waitFor();
     ok('עדכון: הגרסה החדשה נטענה והרישום הישן שם', await neu.pg.evaluate(() => window.__ver) === 2 && (await neu.disk()).length === 1);
     await old.tap('שמירה'); await old.pg.locator('.row', { hasText: 'באמצע' }).waitFor();
