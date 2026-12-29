@@ -11,20 +11,21 @@ import { Btn } from '../ui';
 
 const TITLES: Partial<Record<PhoneState, string>> = { calling: 'מחייג…', ringing: 'מצלצל…', incoming: 'שיחה נכנסת', active: 'בשיחה' };
 
-/** הכתובת הפנימית הקיימת שפותחת את «מי מתקשר?» (מספר חסוי ⇒ חלון ריק). טהור. */
-export const callerHash = (number: string): string => (number ? '#call=' + encodeURIComponent(number) : '#caller');
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 
-export function PhoneBar() {
+/** ‏onIncoming פותח את «מי מתקשר?» דרך state ולא דרך ה-hash — שינוי-hash סוגר מסכים פתוחים. */
+export function PhoneBar(props: { onIncoming: (number: string) => void }) {
   const [v, setV] = useState<PhoneView>(PHONE_IDLE);
   const [now, setNow] = useState(0);
   const ref = useRef<WebPhone | null>(null);
+  const incoming = useRef(props.onIncoming);
+  useEffect(() => { incoming.current = props.onIncoming; });
 
   useEffect(() => {
     const phone = new WebPhone({
       loadSip,
       credentials: async (fresh) => (await import('../../store/cloudSync')).fetchDialerCredentials(fresh),
-      onIncoming: (n) => { window.location.hash = callerHash(n); },
+      onIncoming: (n) => incoming.current(n),
     });
     ref.current = phone;
     const off = phone.subscribe(setV);
@@ -43,7 +44,8 @@ export function PhoneBar() {
     // ימות לא תומכת בשני מכשירים על אותו חשבון ⇒ רק לשונית אחת מתחברת, והבאה מחליפה אותה כשהיא נסגרת
     const abort = new AbortController();
     let release = () => {};
-    const run = () => { void phone.connect(); };
+    let held = !navigator.locks;
+    const run = () => { held = true; void phone.connect(); };
     if (navigator.locks) {
       navigator.locks.request(nsLsKey('maor_webphone'), { signal: abort.signal }, () => {
         if (abort.signal.aborted) return undefined;
@@ -53,11 +55,14 @@ export function PhoneBar() {
     } else run();
 
     const bye = () => phone.disconnect();
+    const back = (e: PageTransitionEvent) => { if (e.persisted && held) run(); }; // חזרה עם כפתור «אחורה»
     const guard = (e: BeforeUnloadEvent) => { if (phone.busy) e.preventDefault(); };
     window.addEventListener('pagehide', bye);
+    window.addEventListener('pageshow', back);
     window.addEventListener('beforeunload', guard);
     return () => {
       window.removeEventListener('pagehide', bye);
+      window.removeEventListener('pageshow', back);
       window.removeEventListener('beforeunload', guard);
       document.removeEventListener('click', onClick, true);
       abort.abort();
@@ -109,7 +114,7 @@ export function PhoneBar() {
       {v.state === 'active' && <Btn onClick={() => ref.current?.toggleMute()}>{v.muted ? 'ביטול השתקה' : 'השתקה'}</Btn>}
       {inCall && <Btn kind="danger" onClick={() => ref.current?.hangup()}>ניתוק</Btn>}
       {!inCall && v.needsMail && <Btn sm onClick={() => void sendMail()}>לשלוח לי קישור לאישור</Btn>}
-      {!inCall && v.canRetry && <Btn sm onClick={() => void ref.current?.connect(true)}>ניסיון חוזר</Btn>}
+      {!inCall && v.canRetry && <Btn sm onClick={() => ref.current?.retry()}>ניסיון חוזר</Btn>}
       {!inCall && <Btn sm onClick={() => ref.current?.dismiss()} title="סגירת ההודעה">✕</Btn>}
     </div>
   );

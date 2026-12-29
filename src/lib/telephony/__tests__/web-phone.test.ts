@@ -4,7 +4,6 @@ import { busyDetector } from '../busyTone';
 import { dialFromHref, isIsraeliDial, normalizeDial } from '../phoneNumber';
 import { failReason, failurePlan, retryDelay } from '../webPhone';
 import { extProblem, sipRows } from '../../../components/telephony/SipExtensions';
-import { callerHash } from '../../../components/telephony/PhoneBar';
 import appSrc from '../../../App.tsx?raw';
 import cloudSrc from '../../cloud.ts?raw';
 import engineSrc from '../webPhone.ts?raw';
@@ -25,23 +24,24 @@ describe('📞 מספרים', () => {
 });
 
 /** מזין רצף [סוג, משך-במ"ש] בדגימות של 40 מ"ש; מחזיר את רגע-הזיהוי או 0. */
-function play(seq: Array<['silence' | 'tone' | 'other', number]>, needed = 8): number {
+type Seg = ['silence' | 'tone' | 'other', number];
+function play(seq: Seg[], needed = 8): number {
   const d = busyDetector(() => needed);
   let t = 1000;
   for (const [k, ms] of seq) for (let i = 0; i < ms / 40; i++) { t += 40; if (d(k, t)) return t - 1000; }
   return 0;
 }
-const loop = <T,>(n: number, ...x: T[]): T[] => Array.from({ length: n }, () => x).flat();
+const loop = (n: number, ...x: Seg[]): Seg[] => Array.from({ length: n }, () => x).flat();
 
 describe('📞 צליל-תפוס', () => {
   it('חצי שנייה צליל וחצי שקט מזוהה תוך כמה שניות', () => {
-    const at = play([['silence', 400], ...loop(10, ['tone', 500] as const, ['silence', 500] as const).map((x) => [...x] as ['tone' | 'silence', number])]);
+    const at = play([['silence', 400], ...loop(10, ['tone', 500], ['silence', 500])]);
     expect(at).toBeGreaterThan(3000);
     expect(at).toBeLessThan(6000);
   });
   it('צליל-חיוג, דיבור וצליל רצוף לא מנתקים', () => {
-    expect(play(loop(8, ['tone', 1000] as ['tone', number], ['silence', 3000] as ['silence', number]) as never)).toBe(0);
-    expect(play(loop(20, ['other', 400] as ['other', number], ['silence', 400] as ['silence', number]) as never)).toBe(0);
+    expect(play(loop(8, ['tone', 1000], ['silence', 3000]))).toBe(0);
+    expect(play(loop(20, ['other', 400], ['silence', 400]))).toBe(0);
     expect(play([['tone', 30_000]])).toBe(0);
   });
 });
@@ -59,10 +59,6 @@ describe('📞 הודעות וניסיונות', () => {
     expect(failReason({ incoming: false, status: 403 })).toContain('יחידות');
     expect(failReason({ incoming: true, cause: 'Canceled' })).toBe('שיחה שלא נענתה');
     expect(failReason({ incoming: false, status: 503 })).toContain('503');
-  });
-  it('שיחה נכנסת פותחת את «מי מתקשר?» הקיים; מספר חסוי — חלון ריק', () => {
-    expect(callerHash('0521234567')).toBe('#call=0521234567');
-    expect(callerHash('')).toBe('#caller');
   });
 });
 
@@ -85,6 +81,7 @@ describe('🛡 ratchet — גידור ופרטיות', () => {
     expect(appSrc).toMatch(/const phoneOn = .*cloud\.membership === 'member'.*telephonyOn\(config\) && integrationOn\(config, 'phone'\);/);
     expect(appSrc).toContain('{phoneOn && (');
     expect(appSrc).toContain("import('./components/telephony/PhoneBar')");
+    expect(barSrc).not.toContain('location.hash'); // שינוי-hash סוגר מסכים פתוחים
     expect(appSrc).not.toMatch(/from '\.\/components\/telephony\/PhoneBar'/);
     expect(panelSrc).toContain("integrationOn(config, 'phone') && org && (");
   });

@@ -1575,15 +1575,23 @@ export default function App() {
 
       {phoneOn && (
         <Suspense fallback={null}>
-          <PhoneBar key={cloud.user?.email ?? ''} />
+          <PhoneBar
+            key={cloud.user?.email ?? ''}
+            onIncoming={(n) => {
+              setIncomingNumber(n || null);
+              setCallerOpen(true);
+            }}
+          />
         </Suspense>
       )}
 
       {callerOpen && telephonyOn(config) && (
         <CallerLookup
+          key={incomingNumber ?? ''}
           initialNumber={incomingNumber ?? undefined}
           onClose={() => {
-            if (window.location.hash) window.location.hash = '';
+            // רק ה-hash שלו: מסך אחר (למשל #manage) שהיה פתוח כשנכנסה שיחה — נשאר
+            if (window.location.hash === '#caller') window.location.hash = '';
             setCallerOpen(false);
             setIncomingNumber(null);
           }}

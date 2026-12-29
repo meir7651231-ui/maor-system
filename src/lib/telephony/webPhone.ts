@@ -47,6 +47,7 @@ export function failReason(p: { incoming: boolean; cause?: string; status?: numb
   return 'השיחה לא יצאה' + (s ? ' (' + s + ')' : '');
 }
 
+const NO_WEBRTC = 'הדפדפן חוסם שיחות קול (WebRTC). צריך לאפשר אותן בהגדרות הדפדפן או הסינון';
 const MIC_ERRORS: Record<string, string> = {
   NotAllowedError: 'הדפדפן לא קיבל אישור למיקרופון. מאשרים בסמל שליד כתובת האתר ומנסים שוב',
   NotFoundError: 'לא נמצא מיקרופון במחשב',
@@ -61,7 +62,7 @@ interface SipEvent {
 }
 interface SipSession {
   on: On; connection: RTCPeerConnection | null; remote_identity: { uri: { user: string } };
-  answer: (o: object) => void; terminate: (o?: object) => void; sendDTMF: (d: string, o: object) => void;
+  answer: (o: object) => void; terminate: (o?: object) => void; mute: (o: object) => void; unmute: (o: object) => void;
 }
 interface SipUa { on: On; start: () => void; stop: () => void; call: (target: string, o: object) => SipSession }
 export interface SipLib {
@@ -131,7 +132,7 @@ export class WebPhone {
     ua.on('registered', () => {
       if (ua !== this.ua) return;
       this.registered = this.everRegistered = true;
-      this.renewed = false;
+      this.renewed = this.rejoin = false;
       this.attempt = this.drops = 0;
       if (!this.call) this.set({ state: 'ready', canRetry: false, ...(this.view.state === 'ready' ? {} : { message: '' }) });
     });
@@ -139,6 +140,7 @@ export class WebPhone {
       if (ua !== this.ua) return;
       this.registered = false;
       this.drops++;
+      if (this.call?.incoming && !this.call.answeredAt) this.hangup(); // אין דרך לדעת שהמתקשר ויתר
       if (this.call) return;
       const blocked = !this.everRegistered && this.drops === 3; // פעם אחת, לא בכל ניסיון
       this.set({ state: 'offline', ...(blocked ? { message: 'אין חיבור לשרת השיחות של ימות המשיח. אם האינטרנט מסונן, צריך לאשר אותו אצל חברת הסינון' } : {}) });
@@ -169,7 +171,17 @@ export class WebPhone {
       this.deps.onIncoming(number);
     });
     ua.start();
+    // השרת התחבר אבל לא אישר את ההרשמה ⇒ לא נשארים תלויים לנצח
+    this.timer = setTimeout(() => {
+      if (ua !== this.ua || this.view.state !== 'connecting') return;
+      this.ua = null;
+      ua.stop();
+      this.connectFailed('network', '');
+    }, 30_000);
   }
+
+  /** לחיצה על «ניסיון חוזר» — אם גם הוא נכשל, אומרים את זה מיד. */
+  retry(): void { this.attempt = 2; void this.connect(true); }
 
   private connectFailed(code: string, message: string) {
     const plan = failurePlan(code);
@@ -196,7 +208,7 @@ export class WebPhone {
   }
 
   /* ── פעולות ── */
-  get canDial(): boolean { return this.registered; }
+  get canDial(): boolean { return this.registered && !!this.ua; }
   get busy(): boolean { return !!this.call; }
 
   /** נקרא מתוך לחיצה של העובד/ת — אחרת הדפדפן חוסם את הקול. */
@@ -208,7 +220,9 @@ export class WebPhone {
     this.set({ state: 'calling' });
     if (!(await this.openMic(call))) return;
     if (!this.ua) { this.finish(call, 'החייגן התנתק'); return; }
-    this.attach(this.ua.call(`sip:${number}@${this.host}`, this.media(call)));
+    try {
+      this.attach(this.ua.call(`sip:${number}@${this.host}`, this.media(call)));
+    } catch { this.finish(call, NO_WEBRTC); }
   }
 
   async answer(): Promise<void> {
@@ -216,7 +230,8 @@ export class WebPhone {
     if (this.view.state !== 'incoming' || !call || call.answering) return;
     call.answering = true;
     call.stopRing();
-    if (await this.openMic(call)) call.session?.answer(this.media(call));
+    if (!(await this.openMic(call))) return;
+    try { call.session?.answer(this.media(call)); } catch { this.hangup(); this.finish(call, NO_WEBRTC); }
   }
 
   hangup(): void {
@@ -228,7 +243,10 @@ export class WebPhone {
 
   toggleMute(): void {
     const muted = !this.view.muted;
-    this.call?.mic?.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+    const session = this.call?.session;
+    if (!session) return;
+    // דרך JsSIP ולא ישירות על המיקרופון: אחרת המתנה וחזרה ממנה היו מדליקות אותו בשקט
+    if (muted) session.mute({ audio: true }); else session.unmute({ audio: true });
     this.set({ muted });
   }
 
@@ -337,7 +355,7 @@ export class WebPhone {
     this.audio.srcObject = null;
     this.set({ state: this.idleState(), answeredAt: 0, muted: false, message: reason });
     if (!this.rejoin) return;
-    this.rejoin = false;
+    this.rejoin = this.registered = false;
     const ua = this.ua;
     this.ua = null;
     ua?.stop();

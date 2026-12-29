@@ -39,6 +39,7 @@ export function SipExtensions(props: { rows: SipRow[]; onSave: (email: string, e
       <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>📞 שלוחות לחיוג מהדפדפן</summary>
       <div style={{ fontSize: 12, color: 'var(--ink-faint)', margin: '6px 0' }}>
         לכל עובד/ת שלוחה משלו/ה בימות המשיח. שדה ריק: הכפתורים מחייגים כמו היום.
+        כשעובד/ת עוזב/ת, צריך גם למחוק את החשבון של השלוחה בימות המשיח.
       </div>
       {props.rows.map((r) => (
         <div key={r.email} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>

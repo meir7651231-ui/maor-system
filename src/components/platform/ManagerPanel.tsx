@@ -226,7 +226,7 @@ export function ManagerPanel(props: { onClose: () => void }) {
     if (!mod) return;
     const { setEmployeeField } = await import('../../lib/cloudConfig');
     await setEmployeeField(slug, email, 'sipExt', ext);
-    await refresh(mod);
+    setOrg(await mod.fetchOrgCloudConfig(slug)); // בלי refresh מלא — הרשימה נשארת פתוחה לשלוחה הבאה
   }
   function toggleDesignationFor(email: string, p: string) {
     const cur = (org ? overrideOf(email, org) : {}).designations ?? [];
