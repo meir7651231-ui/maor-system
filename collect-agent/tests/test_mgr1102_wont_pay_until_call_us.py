@@ -29,7 +29,7 @@ UNCHANGED = [("we won't pay until you call us, not our debt", Intent.DISPUTE),
              ("ain't paying till you send the link", Intent.HOW_TO_PAY),
              ("no payment until you send the invoice", Intent.COPY_REQUEST),
              ("no payment until you call me", Intent.CALLBACK),
-             ("ain't paying", Intent.UNKNOWN),
+             ("ain't paying", Intent.DISPUTE),   # מנהל 1103 (מבקר 903): היה UNKNOWN
              ("I ain't paying", Intent.DISPUTE),
              ("call us", Intent.UNKNOWN)]
 

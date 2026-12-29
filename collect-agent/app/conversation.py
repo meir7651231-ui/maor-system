@@ -11595,7 +11595,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
         d = _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
         d = _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
-        return _cant_until_invoice_1099(text, ctx, llm, drafter, d)   # מנהל 1099 (מבקר 900)
+        d = _cant_until_invoice_1099(text, ctx, llm, drafter, d)   # מנהל 1099 (מבקר 900)
+        return _bare_refusal_1103(text, ctx, llm, drafter, d)   # מנהל 1103 (מבקר 903)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15069,6 +15070,41 @@ def _en_never_refusal_996(text: str, ctx: Context, llm: LLMClassifier | None,
         return d
     return replace(d2, tags=tuple(dict.fromkeys(d2.tags + (EN_NEVER_REFUSAL_TAG_996,))),
                    owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1103 (מבקר 903 · pppppppppppppppppppppppp 🟠): סירוב חשוף בניסוח מקוצר — «not paying» / «not paying, ever» /
+# «not gonna pay» / «שכחו מזה, לא משלם» — נקרא «❓ לא זיהיתי»: לא מסומן אדום ולא עוצר תזכורות, בזמן ש-«im not paying» /
+# «I won't pay» / «לא משלם» כבר «🔴 חולק/ת על החוב». 996 השאיר את «not paying» לבדו בחוץ במכוון; המבקר ביקש את ההפך.
+# עכשיו: כשההודעה **כולה** סירוב כזה (בלי שאלה, בלי שום תוספת, רק מ«לא זיהיתי» נקי) ⇒ אותה החלטה כמו «I won't pay» /
+# «לא משלם». בעברית רק עם פתיח «שכחו / עזבו (מזה)» — הסירוב עצמו חייב כבר להיקרא מחלוקת לבדו.
+# לא נתפסים: «not paying yet / today / now», «no payment», «not paying?», «שכחו מזה» / «forget it» לבדם.
+_BARE_REFUSAL_EN_1103_RX = re.compile(
+    r"(?i)(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?(?:not|ain['’]?t)\s+(?:paying|gonna\s+pay|going\s+to\s+pay)" + _OBJ_996)
+_FORGET_LEAD_HE_1103_RX = re.compile(
+    r"^(?:ת?שכחו|ת?שכח|תשכחי|שכחי|ת?עזבו|ת?עזוב|תעזבי|עזבי)(?:\s+(?:מזה|את\s+זה|אותי|אותנו))?\s*[,.!\-–—]*\s+(?P<r>\S.*)$")
+
+
+def _bare_refusal_1103(text: str, ctx: Context, llm: LLMClassifier | None,
+                       drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT \
+            or "?" in (text or "") or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE or d.plan:
+        return d
+    body = " ".join((text or "").split()).strip(" .!,;-")
+    if not body:
+        return d
+    if _HEB_LETTER.search(body):
+        m = _FORGET_LEAD_HE_1103_RX.match(body)
+        canon = m.group("r").strip() if m else ""
+        if not re.fullmatch(_REFUSE_HE_1093, canon):
+            return d
+    elif _BARE_REFUSAL_EN_1103_RX.fullmatch(body):
+        canon = "I won't pay"
+    else:
+        return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
 
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,

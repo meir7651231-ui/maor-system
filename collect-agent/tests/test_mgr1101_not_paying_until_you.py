@@ -64,7 +64,7 @@ def test_other_demands_stay_dispute(text):
     assert _d(text).intent is Intent.DISPUTE
 
 
-@pytest.mark.parametrize("text,intent", [("not paying", Intent.UNKNOWN),
+@pytest.mark.parametrize("text,intent", [("not paying", Intent.DISPUTE),   # מנהל 1103: היה UNKNOWN
                                          ("not paying until you stop texting me", Intent.OPT_OUT),
                                          ("no payment until you send the invoice", Intent.COPY_REQUEST)])
 def test_neighbours_unchanged(text, intent):

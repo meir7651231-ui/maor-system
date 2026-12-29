@@ -57,7 +57,7 @@ def test_same_reading_as_standard_phrasing(text, ref):
     ("not paying till next week?", Intent.UNKNOWN),
     ("not paying a cent until next week", Intent.UNKNOWN),
     ("not paying until next week because the work was not done", Intent.UNKNOWN),
-    ("not paying", Intent.UNKNOWN), ("not gonna pay", Intent.UNKNOWN), ("no payment", Intent.UNKNOWN),
+    ("not paying", Intent.DISPUTE), ("not gonna pay", Intent.DISPUTE), ("no payment", Intent.UNKNOWN),
     ("im not paying", Intent.DISPUTE), ("not paying till next week, not my debt", Intent.DISPUTE),
     ("not paying until you prove it", Intent.DISPUTE), ("not paying until hell freezes over", Intent.DISPUTE),
 ])
