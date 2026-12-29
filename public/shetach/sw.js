@@ -1,22 +1,34 @@
 /* רישום שטח: פותח את הדף גם בלי אינטרנט. מטפל רק בתיקייה הזאת, ולא נוגע בשאר אורביט.
    V נגזר מתוכן הקבצים. אחרי כל שינוי בהם מעדכנים אותו (הבדיקה shetach.test.ts אומרת לאיזה ערך). */
-var V = 'shetach-e675e966';
-var SHELL = ['./', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+var V = 'shetach-e46499c8';
+/* אותו סדר כמו בבדיקה: V הוא הגיבוב של ארבעת אלה בדיוק */
+var CORE = ['./', 'app.js', 'style.css', 'manifest.webmanifest'];
+var ICONS = ['icon-192.png', 'icon-512.png'];
 
 /* ?v= כדי לא לקבל עותק ישן ששמור בדרך אצל GitHub */
-function fresh(url) { return new Request(url + '?v=' + V, { cache: 'reload' }); }
-
-self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(V).then(function (c) {
-    return Promise.all(SHELL.map(function (u) {
-      return fetch(fresh(u)).then(function (r) {
-        if (!r.ok) throw new Error(u + ' ' + r.status);
-        return c.put(u, r);
+function get(url) {
+  return fetch(new Request(url + '?v=' + V, { cache: 'reload' })).then(function (r) {
+    if (!r.ok || r.redirected) throw new Error(url + ' ' + r.status);
+    return r;
+  });
+}
+function fnv(t) {
+  for (var h = 0x811c9dc5, i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return ('0000000' + (h >>> 0).toString(16)).slice(-8);
+}
+/* הכול או כלום: דף חסימה של סינון, עותק ישן בדרך או ערבוב גרסאות לא נכנסים למטמון. האייקונים הם רק תוספת */
+function fill() {
+  return Promise.all(CORE.map(get)).then(function (rs) {
+    return Promise.all(rs.map(function (r) { return r.clone().text(); })).then(function (texts) {
+      if ('shetach-' + fnv(texts.join('')) !== V) throw new Error('not the files of ' + V);
+      return caches.open(V).then(function (c) {
+        return Promise.all(CORE.map(function (u, i) { return c.put(u, rs[i]); })
+          .concat(ICONS.map(function (u) { return get(u).then(function (r) { return c.put(u, r); }).catch(function () { /* בלי אייקון אפשר */ }); })));
       });
-    }));
-  }).then(function () { return self.skipWaiting(); }));
-});
-
+    });
+  });
+}
+self.addEventListener('install', function (e) { e.waitUntil(fill().then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k.indexOf('shetach-') === 0 && k !== V; })
@@ -27,13 +39,10 @@ self.addEventListener('activate', function (e) {
 /* אם דף אחר באתר ניקה את המטמון, ממלאים אותו שוב בפתיחה הבאה עם אינטרנט */
 function refill() {
   return caches.open(V).then(function (c) {
-    return Promise.all(SHELL.map(function (u) {
-      return c.match(u).then(function (hit) {
-        return hit || fetch(fresh(u)).then(function (r) { if (r.ok) return c.put(u, r); });
-      });
-    }));
-  }).catch(function () { /* אין אינטרנט, ננסה בפתיחה הבאה */ });
+    return Promise.all(CORE.map(function (u) { return c.match(u); }));
+  }).then(function (hits) { if (!hits.every(Boolean)) return fill(); }).catch(function () { /* ננסה בפתיחה הבאה */ });
 }
+self.addEventListener('message', function (e) { e.waitUntil(refill()); });
 
 self.addEventListener('fetch', function (e) {
   var req = e.request;

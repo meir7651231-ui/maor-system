@@ -169,7 +169,7 @@ const [dl] = await Promise.all([pg.waitForEvent('download'), tap('שמירה ב�
 const buf = readFileSync(await dl.path());
 const csv = buf.toString('utf8');
 ok('CSV: ‏BOM ושם', buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf && /^רישום שטח \d{4}-\d\d-\d\d \d\d-\d\d\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-ok('CSV: תוכן', csv.split('\r\n').length === 7 && csv.includes('"ברגים, ""8 מ״מ""",ACE,1250.90') && csv.includes('22:00,06:20,8.33') && csv.includes('סכום חסר') && csv.includes("'=דלק") && !/[\u2068\u2069]/.test(csv), csv);
+ok('CSV: תוכן', csv.split('\r\n').length === 7 && csv.includes('"ברגים, ""8 מ״מ""",ACE,1250.90') && csv.includes('22:00,06:20,8.3333') && csv.includes('סכום חסר') && csv.includes("'=דלק") && !/[\u2068\u2069]/.test(csv), csv);
 ok('CSV: ישן קודם', csv.indexOf('דלק') < csv.indexOf('ברגים'));
 ok('הורדה לא נחשבת ייצוא לפני אישור', (await text()).includes('עוד לא נשמר עותק'));
 await tap('הוא לא שם, להעתיק כטקסט');
@@ -185,6 +185,7 @@ await pg.evaluate(() => {
 });
 await tap('ייצוא כל הרישומים ושיתוף'); await pg.waitForFunction(() => window.__shared);
 const sh = await pg.evaluate(() => window.__shared);
+await tap('כן, נשלח');
 ok('שיתוף: אותו קובץ, בתוך הנגיעה', sh.active && sh.type === 'text/csv' && sh.bytes === buf.length && sh.name.endsWith('.csv'), JSON.stringify(sh));
 
 /* ── מחיקה ── */
@@ -223,7 +224,7 @@ await pg.reload(); await pg.waitForTimeout(1500);
 await ctx.close(); await down();
 [ctx, pg] = await open();
 await pg.goto(URL0); await pg.locator('.row').first().waitFor({ timeout: 15000 });
-ok('בלי שרת ואחרי סגירת הדפדפן: הדף והרישומים שם', await count() === 3 && await pg.getByText('✓ הדף שמור במכשיר').isVisible());
+ok('בלי שרת ואחרי סגירת הדפדפן: הדף והרישומים שם', await count() === 3); await pg.getByText('✓ הדף שמור במכשיר').waitFor({ timeout: 10000 });
 await tap('הוצאה'); await inp('מה קנית').fill('אופליין'); await inp('סכום בשקלים').fill('50'); await tap('שמירה'); await pg.getByText('אופליין').waitFor();
 await pg.goto(URL0 + '?x=1'); await pg.getByText('אופליין').waitFor();
 ok('רישום בלי שרת נשמר', await count() === 4);
@@ -285,7 +286,7 @@ ok('בחצות הרשימה עוברת ליום החדש', (await text()).includ
 await tap('הקודם'); ok('הרישום של אתמול שם', await count() === 1);
 await tap('היום'); await tap('שעות עבודה'); await tap('בחירת עובד  ▼'); await picks('מאיר');
 await tap('שעת כניסה: --:--'); await time(22, '00'); await tap('שעת יציאה: --:--'); await time(6, '00');
-ok('משמרת לילה שנרשמת אחריה נרשמת על אתמול', (await text()).includes('נרשם על אתמול') && (await text()).includes('יום חמישי 31.12.2026'), await text());
+ok('משמרת לילה שנרשמת אחריה נרשמת על אתמול', (await text()).includes('הרישום הוא על אתמול') && (await text()).includes('יום חמישי 31.12.2026'), await text());
 await tap('שמירה'); await pg.locator('.row').nth(1).waitFor(); ok('ומוצגת ביום שלה', (await text()).includes('יום חמישי 31.12.2026') && await count() === 2);
 await b2.close(); await down();
 
