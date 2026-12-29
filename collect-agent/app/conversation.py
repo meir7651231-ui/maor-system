@@ -589,7 +589,17 @@ _OFFLINE_METHODS_948 = (
     ("מזומן", r"(?<![\w])(?:ב|ה|ל)?מזומנ(?:ימ)?(?![\w])|\bcash\b(?!\s*-?\s*(?:flow|problems?|issues?|shortage|crunch|strapped|poor))"),
     ("צ׳ק", r"(?<![\w])(?:ב|ה|ל)?(?:צ['׳’]?ק(?:ימ)?|שיק(?:ימ)?|המחא(?:ה|ות))(?![\w])|\b(?:cheques?|checks)\b"
              r"|\b(?:by|with|via|a|take|accept|personal|post-?dated)\s+check\b"),
+    # מנהל 1106 (מבקר 905 · rrrrrrrrrrrrrrrrrrrrrrrr 🟠): גם העברה בנקאית — «אפשר בהעברה בנקאית?» / «can I pay by bank
+    # transfer?» / «by wire transfer?» / «מה מספר החשבון שלכם?». הקישור לא עושה העברה, ופרטי החשבון רק אצל בעל העסק.
+    # ביט / פייבוקס / פייפאל נשארים בחוץ (הכרעת מוצר 948: דף התשלום עשוי להציע אותם; «אפשר לשלם בביט?» נעול ב-730).
+    # «העברה בביט / בפייבוקס» אינה העברה בנקאית.
+    ("העברה בנקאית", r"(?<![\w])(?:ב|ה|ל)?העבר(?:ה|ת|ות)(?:\s+(?:ה)?בנקאי(?:ת|ות))?(?![\w])(?!\s+(?:ב|ל|דרכ\s+)?(?:ה)?(?:ביט|פייבוקס|פיי\s*בוקס|פייפאל|פייפל)(?![\w]))"
+                      r"|\b(?:bank|wire)\s+transfers?\b|\bwire\b(?!\s*-?\s*(?:less|d\b))"),
 )
+# «מה מספר החשבון שלכם?» / «what are your bank details?» — רק בשאלה (עם «?»). «אשלם אחרי שתשלחו לי פרטי בנק» (תנאי, 1087)
+# נשאר כמו שננעל שם: קישור, בלי הסלמה.
+_BANK_DETAILS_Q_1106 = (r"(?<![\w])(?:מספר|פרטי)\s+(?:ה)?(?:חשבונ(?:\s+(?:ה)?בנק)?|בנק)(?![\w])"
+                        r"|\b(?:bank\s+)?account\s+(?:number|details)\b|\bbank\s+details\b|\biban\b")
 _LINK_METHOD_948 = (r"(?<![\w])(?:ב|ה|ל)?(?:כרטיס|אשראי|קישור|לינק|אונליינ)(?![\w])"
                     r"|\b(?:card|credit|debit|online|link)\b")
 _METHOD_NEG_948 = (r"(?:אינ|בלי|ללא|לא|במקומ)\s+(?:לי\s+|לנו\s+|עליי\s+|עלי\s+)?(?:את\s+)?$"
@@ -611,6 +621,8 @@ def _offline_method_948(t: str) -> str | None:
         m = _s(pat, t)
         if m and not _s(_METHOD_NEG_948, t[:m.start()]) and not _m(_METHOD_NEG_AFTER_948, t[m.end():]):
             found.append(label)
+    if "העברה בנקאית" not in found and "?" in t and _s(_BANK_DETAILS_Q_1106, t):
+        found.append("העברה בנקאית")
     return " / ".join(found) or None
 
 

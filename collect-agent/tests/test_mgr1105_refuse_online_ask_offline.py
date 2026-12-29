@@ -15,9 +15,10 @@ LINK = "https://pay.example/x"
 CASH = ["not paying online, can I pay cash?", "I won't pay online, can I pay cash?",
         "לא אשלם באינטרנט, אפשר במזומן?", "I don't trust links so can I pay by check?",
         "we're not paying by card. do you take cash?", "אנחנו לא משלמים באשראי, אפשר לשלם בצ'ק?"]
-OTHER = ["I don't trust links, can I pay by bank transfer?", "not paying by card, can I do a bank transfer?",
-         "לא משלם בכרטיס, אפשר בהעברה?", "אני לא לוחץ על קישורים, איך אפשר לשלם אחרת?",
-         "I never click on links, how can I pay?"]
+# מנהל 1106 (מבקר 905): העברה בנקאית היא אמצעי שהכרטיס נוקב בו — שלושת מקרי ההעברה עברו ל-TRANSFER
+TRANSFER = ["I don't trust links, can I pay by bank transfer?", "not paying by card, can I do a bank transfer?",
+            "לא משלם בכרטיס, אפשר בהעברה?"]
+OTHER = ["אני לא לוחץ על קישורים, איך אפשר לשלם אחרת?", "I never click on links, how can I pay?"]
 UNCHANGED = [("I won't pay online", Intent.DISPUTE), ("לא אשלם באינטרנט", Intent.DISPUTE),
              ("not paying online", Intent.UNKNOWN),
              ("I won't pay online, can I pay cash? the invoice is wrong", Intent.DISPUTE),
@@ -38,7 +39,7 @@ def _d(text, ctx=None):
     return respond(text, ctx or _ctx())
 
 
-@pytest.mark.parametrize("text", CASH + OTHER)
+@pytest.mark.parametrize("text", CASH + TRANSFER + OTHER)
 def test_how_to_pay_without_link(text):
     assert _ctx().payment_link == LINK
     d = _d(text)
@@ -56,6 +57,13 @@ def test_card_names_the_method(text, method):
     d = _d(text)
     assert f"אם אפשר לשלם ב{method}" in d.owner_summary
     assert f"לענות ללקוח/ה אם אפשר לשלם ב{method}" in d.owner_actions
+
+
+@pytest.mark.parametrize("text", TRANSFER)
+def test_card_names_the_transfer_1106(text):
+    d = _d(text)
+    assert "אם אפשר לשלם בהעברה בנקאית " in d.owner_summary
+    assert "לענות ללקוח/ה אם אפשר לשלם בהעברה בנקאית" in d.owner_actions
 
 
 @pytest.mark.parametrize("text", OTHER)

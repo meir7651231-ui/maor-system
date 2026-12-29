@@ -11,16 +11,25 @@ import pytest
 from app.conversation import respond
 from evals.harness import build_ctx
 
-CASES = ["אפשר בהעברה בנקאית?", "can I pay by bank transfer?", "אפשר לשלם בביט?", "can I pay with paypal?"]
+# מנהל 1106: העברה בנקאית נסגרה (ה-xfail הוסר). ביט / פייפאל נשארים פתוחים — הכרעת מוצר 948 (דף התשלום עשוי להציע
+# אותם; «אפשר לשלם בביט?» נעול כ«נשלח לבד» ב-test_mgr730) — ולכן ה-xfail עליהם נשאר, עם הסיבה.
+TRANSFER = ["אפשר בהעברה בנקאית?", "can I pay by bank transfer?"]
+WALLET = ["אפשר לשלם בביט?", "can I pay with paypal?"]
 
 
 def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="rrrrrrrrrrrrrrrrrrrrrrrr: «אפשר בהעברה בנקאית?» ⇒ קישור בלי לשאול")
-@pytest.mark.parametrize("text", CASES)
+@pytest.mark.parametrize("text", TRANSFER)
 def test_transfer_method(text):
+    d = _d(text)
+    assert "offline_method_question" in d.tags, (d.intent, d.tags)
+
+
+@pytest.mark.xfail(strict=True, reason="rrrrrrrrrrrrrrrrrrrrrrrr (חלק פתוח): ביט / פייפאל — הכרעת מוצר 948")
+@pytest.mark.parametrize("text", WALLET)
+def test_wallet_method(text):
     d = _d(text)
     assert "offline_method_question" in d.tags, (d.intent, d.tags)
 

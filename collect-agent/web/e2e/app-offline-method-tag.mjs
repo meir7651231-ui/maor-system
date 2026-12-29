@@ -1,7 +1,7 @@
 // גבי עיצוב 23.12 (מנהל 948 · מבקר 769): «אפשר לשלם במזומן?» / «can I pay by check?» — המנוע תייג
 // `offline_method_question`, אבל ה-allowlist של הכרטיס השמיט אותו ⇒ הכרטיס נראה כמו «שאל/ה איך משלמים» רגיל, עם טיוטת
 // קישור מוכנה לאישור, והשאלה (רק בעל העסק יודע אם מקבלים מזומן/צ׳ק) הסתתרה בשורת הסיכום. מול שרת DEMO=1 אמיתי, בלי יירוט:
-//  /app 390 בהיר: צ׳יפ «💵 שאל/ה על מזומן או צ׳ק» עם הנחיה · בקרה «איך משלמים?» — בלי צ׳יפ.
+//  /app 390 בהיר: צ׳יפ «💵 שאל/ה על מזומן, צ׳ק או העברה» עם הנחיה · בקרה «איך משלמים?» — בלי צ׳יפ.
 //  /ui 390 בהיר+כהה + דסקטופ: אותו צ׳יפ + שורת «מה לעשות» (NT.badges). בלי גלישה/חיתוך, ≥44px, AA, אפס יציאות, 0 שגיאות.
 // הרצה: node e2e/app-offline-method-tag.mjs [תיקיית-צילומים]
 import { createRequire } from 'node:module';
@@ -21,7 +21,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
 const H = { Authorization: `Bearer ${TOKEN}` };
 const api = async (p, o = {}) => { const r = await fetch(base + p, { ...o, headers: { ...H, ...(o.headers || {}) } }); ok(r.ok, `${p}: ${r.status} ${await r.clone().text()}`); return r.json(); };
 const post = (p, body) => api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-const LABEL = '💵 שאל/ה על מזומן או צ׳ק', HOW = 'לא עונה על השאלה';
+const LABEL = '💵 שאל/ה על מזומן, צ׳ק או העברה', HOW = 'לא עונה על השאלה';
 
 await waitHealthy(base, srv);
 const errors = [];
