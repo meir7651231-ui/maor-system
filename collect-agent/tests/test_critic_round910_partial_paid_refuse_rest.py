@@ -20,7 +20,7 @@ def _d(text):
     return respond(text, build_ctx({"total": 120000, "name": "דנה כהן"}))
 
 
-@pytest.mark.xfail(strict=True, reason="wwwwwwwwwwwwwwwwwwwwwwww: partial paid + refuse rest ⇒ DISPUTE without partial")
+# מנהל 1112: נסגר (`_partial_paid_refuse_rest_1112`) — ה-xfail הוסר.
 @pytest.mark.parametrize("text", CASES)
 def test_partial_paid_refuse_rest(text):
     d = _d(text)

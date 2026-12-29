@@ -11615,7 +11615,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
         d = _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
         d = _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
-        return _refuse_online_promise_1111(text, ctx, llm, drafter, d)   # מנהל 1111 (שארית 1109 ב · 1110 ד)
+        d = _refuse_online_promise_1111(text, ctx, llm, drafter, d)   # מנהל 1111 (שארית 1109 ב · 1110 ד)
+        return _partial_paid_refuse_rest_1112(text, ctx, llm, drafter, d)   # מנהל 1112 (מבקר 910)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15480,6 +15481,58 @@ def _refuse_online_promise_1111(text: str, ctx: Context, llm: LLMClassifier | No
         + ("הקישור לא נשלח, התשלום צפוי להגיע בדרך אחרת." if ctx.payment_link else "התשלום צפוי להגיע בדרך אחרת."))
     escalate = Escalation.NORMAL if d2.escalate is Escalation.NONE else d2.escalate
     return replace(d2, owner_summary=summary, escalate=escalate, tags=(*d2.tags, REFUSED_ONLINE_TAG_1105))
+
+# מנהל 1112 (מבקר 910 · wwwwwwwwwwwwwwwwwwwwwwww 🟠): תשלום חלקי + סירוב ליתרה — «כבר שילמתי 500, לא אשלם את השאר» /
+# «I already paid 500, I won't pay the rest» / «לא אשלם עוד, כבר שילמתי חצי» / «I won't pay more, I already paid half»
+# נקראו «🔴 חולק/ת על החוב» בלי זכר לתשלום החלקי: בעל העסק לא ידע שנטען תשלום של 500 ₪ שצריך לבדוק ולקזז. הסירוב
+# ליתרה הוא מחלוקת אמיתית — **ההחלטה נשארת מחלוקת** (דחוף, השהיה, אותה טיוטה). עכשיו: כשההודעה היא סירוב חשוף מהרשימה
+# הסגורה של 1110 (עם או בלי «את השאר / היתרה / עוד / יותר / the rest / the balance / more / anything else») + מפריד +
+# שאר (בכל סדר), והשאר **לבדו** נקרא טענת-תשלום חלקית נקייה (`partial`, בלי משני, בלי תגים אחרים, בלי «?») — מוסיפים
+# למחלוקת את `partial`, את הסכום שנטען (אם נאמר), שורה בכרטיס ופעולת «לבדוק בבנק/בסליקה». רק מ-DISPUTE שהמשני שלו
+# הוא טענת-התשלום ובלי תגים. כל טענה נוספת («…and the invoice is wrong») ⇒ לא נוגעים.
+_REST_OBJ_1112 = (r"(?:\s+(?:(?:את\s+)?(?:ה?שאר|ה?יתרה|כל\s+השאר)|יותר|עוד(?:\s+(?:שקל|אגורה|כלו[םמ]))?|שו[םמ]\s+דבר\s+נוס[ףפ]"
+                  r"|(?:the|any\s+of\s+the)\s+(?:rest|remainder|balance|remaining(?:\s+(?:amount|balance))?)"
+                  r"|(?:any\s*)?more|anything\s+(?:else|more)|another\s+(?:cent|penny|shekel|dime)))?")
+_REFUSE_REST_1112 = _REFUSE_1110 + _REST_OBJ_1112
+_REFUSE_THEN_PARTIAL_1112_RX = re.compile(
+    r"(?i)^\W*" + _REFUSE_REST_1112
+    + r"(?:\s*[,.;:!—–-]+\s*(?:(?:כי|because|since|cause|אבל|but)\s+)?|\s+(?:כי|because|since|cause|אבל|but)\s+)(?P<rest>\S.*)$",
+    re.S)
+_PARTIAL_THEN_REFUSE_1112_RX = re.compile(
+    r"(?i)^(?P<rest>.*?\S)(?:\s*[,.;:!—–-]+\s*(?:(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|but|אבל|ו(?=לא))\s*)?"
+    r"|\s+(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|but|אבל|ו(?=לא))\s*)" + _REFUSE_REST_1112 + r"\s*[.!]*$", re.S)
+
+
+def _partial_paid_refuse_rest_1112(text: str, ctx: Context, llm: LLMClassifier | None,
+                                   drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    if d.intent is not Intent.DISPUTE or d.secondary != (Intent.PAID_CLAIM,) or d.paid_agorot is not None:
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"} or not d.owner_summary:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    for rx in (_REFUSE_THEN_PARTIAL_1112_RX, _PARTIAL_THEN_REFUSE_1112_RX):
+        m = rx.match(body)
+        if m is None:
+            continue
+        rest = m.group("rest").strip()
+        d2 = respond(rest, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.PAID_CLAIM or d2.secondary or d2.plan or "partial" not in d2.tags \
+                or set(d2.tags) - {"partial", EN_FREE_TEXT_TAG}:
+            continue
+        amount = f" ({_fmt_ils_1112(d2.paid_agorot)})" if d2.paid_agorot else ""
+        note = f" טוען/ת גם ששילם/ה חלק{amount} ומסרב/ת לשלם את היתרה — לבדוק את התשלום ולעדכן יתרה."
+        check = tuple(a for a in d2.owner_actions if a not in d.owner_actions and "אנגלית" not in a)
+        return replace(d, tags=("partial", *d.tags), paid_agorot=d2.paid_agorot,
+                       owner_summary=d.owner_summary + note, owner_actions=(*d.owner_actions, *check))
+    return d
+
+
+def _fmt_ils_1112(agorot: int) -> str:
+    return f"{agorot // 100:,} ₪" if agorot % 100 == 0 else f"{agorot / 100:,.2f} ₪"
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,
 # just give me a week», «I never said I won't pay, give me until Friday», «I'm not saying I won't pay», «לא אמרתי שלא
