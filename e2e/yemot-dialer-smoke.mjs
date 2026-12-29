@@ -325,7 +325,7 @@ try {
   check(await until(() => pbx.calls[0].ended === 'bye'), 'ניתוק מסיים את השיחה גם במרכזייה');
   check(await barSays('השיחה הסתיימה'), 'והסרגל אומר שהסתיימה');
 
-  console.log('— ה. תפוס, צליל-תפוס, ביטול, חו"ל');
+  console.log('— ה. תפוס, צליל-תפוס, ביטול');
   await openCard('תורמת תפוסה');
   await dial();
   check(await barSays('תפוס'), 'מספר תפוס');
@@ -339,11 +339,6 @@ try {
   await barSays('מצלצל');
   await btn('ניתוק');
   check(await until(() => pbx.calls.at(-1).ended === 'cancel'), 'ביטול לפני מענה מגיע למרכזייה');
-  const n = pbx.calls.length;
-  await openCard('תורם חול');
-  await dial();
-  await sleep(700);
-  check(pbx.calls.length === n, 'מספר בחו"ל לא מחויג דרך ימות');
 
   console.log('— ו. שיחה נכנסת');
   const c1 = await ringIn('0500000001');
@@ -376,7 +371,14 @@ try {
   await sleep(2500);
   check((await dana.locator('.phone-bar').count()) === 0 && yemotCalls === calls, 'אצלה הכול כמו היום, בלי הודעות');
 
-  check(!logs.some((l) => /should-never-leave|ha1/i.test(l)), 'שום פרט-חיבור לא נכתב ליומן הדפדפן');
+  console.log('— ח. מספר בחו"ל (אחרון: הדפדפן פותח לקישור tel: חלון-אישור משלו, שעוצר את הדף)');
+  const n = pbx.calls.length;
+  await openCard('תורם חול');
+  await dial();
+  await sleep(700);
+  check(pbx.calls.length === n, 'מספר בחו"ל לא מחויג דרך ימות');
+
+  check(!logs.some((l) => /should-never-leave/i.test(l) || issued.some((x) => x.ha1 && l.includes(x.ha1))), 'שום פרט-חיבור לא נכתב ליומן הדפדפן');
   check(errs.length === 0, 'אפס שגיאות: ' + errs.join(' | ').slice(0, 300));
 } catch (e) { bad++; console.log('❌ ' + String(e).slice(0, 700)); console.log('  sip: ' + trail.slice(-12).join('\n       ')); console.log('  log: ' + logs.slice(-45).map((l) => l.slice(0, 220)).join('\n       ')); await shot('error'); }
 await b.close();
