@@ -6,7 +6,7 @@
 
   // אותה בנייה מוגשת גם בכתובות אחרות. הרישומים נשמרים לפי כתובת, לכן יש רק אחת.
   var PREVIEW = window.FIELDLOG_STORE || null;
-  if (!PREVIEW && !/^(orbit-il\.com|localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  if (!PREVIEW && !/^(https:\/\/orbit-il\.com|http:\/\/localhost:\d+)$/.test(location.origin)) {
     location.replace('https://orbit-il.com/shetach/');
     return;
   }
@@ -135,7 +135,7 @@
   function overdue(i) { return i.kind === TASK && !i.done && i.due !== 0 && i.due < Date.now(); }
 
   function notSaved() {
-    message('לא נשמר', 'לא הצלחתי לשמור במכשיר. ייתכן שאין מקום פנוי. מה שמילאת נשאר על המסך.');
+    message('לא נשמר', 'השינוי לא נשמר במכשיר. ייתכן שאין מקום פנוי. אפשר לנסות שוב.');
   }
 
   // ---- טקסט, מספרים וזמן ----
@@ -158,13 +158,11 @@
   /** סכומים ושעות נשמרים במאיות. מחזיר 1- אם זה לא מספר תקין עם עד שתי ספרות אחרי הנקודה. */
   function hundredths(s) {
     s = s.replace(/[\s₪]/g, '');
-    if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, '');
+    if (/^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, '');
     else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
-    var m = /^(\d{0,8})(?:\.(\d*))?$/.exec(s);
+    var m = /^(\d{0,8})(?:\.(\d{0,2}))?$/.exec(s); // 1.250 נדחה: לא ברור אם הכוונה לאלף
     if (!m || !(m[1] || m[2])) return -1;
-    var frac = (m[2] || '').replace(/0+$/, '');
-    if (frac.length > 2) return -1;
-    return Number(m[1] || 0) * 100 + Number((frac + '00').slice(0, 2));
+    return Number(m[1] || 0) * 100 + Number(((m[2] || '') + '00').slice(0, 2));
   }
 
   function fixed2(v) { return Math.floor(v / 100) + '.' + two(v % 100); }
@@ -353,7 +351,7 @@
   function namePicker(kind) {
     var workers = kind === WORKERS, selected = '', isOther = false, p = {};
     var drop = btn('', 'pick w4', open);
-    p.other = field('שם העובד', false, 'שם העובד');
+    p.other = field(workers ? 'שם העובד' : '', false, 'שם העובד');
     p.other.className = 'near';
     p.node = el('div', '', [
       el('div', 'bar', [drop, btn('הוספה', 'head-c w2', ask), btn('הסרה', 'red w2', remove)]), p.other]);
@@ -412,19 +410,19 @@
 
   /** תאריך ושעה. ברישומים מתמלא לעכשיו, ובמשימות אפשר להשאיר ריק. */
   function whenField(optional) {
-    var w = { touched: false, hasTime: false }, ms = 0, hasDate = false;
+    var w = { touched: false, hasTime: false, onChange: null }, ms = 0, hasDate = false;
     var date = btn('', 'w4', function () {
       pickDate(hasDate ? ms : Date.now(), !optional, function (day) {
         ms = setMinutes(day, w.hasTime ? minutesOf(ms) : 0);
         hasDate = w.touched = true;
-        show();
+        changed();
       });
     });
     var time = btn('', 'w2', function () {
       pickTime(minutesOf(w.hasTime ? ms : Date.now()), function (min) {
         ms = setMinutes(hasDate ? ms : Date.now(), min); // שעה בלי תאריך = היום
         hasDate = w.hasTime = w.touched = true;
-        show();
+        changed();
       });
     });
     w.node = el('div', 'bar', [date, time, optional && btn('ניקוי', 'w2', function () { w.clear(); })]);
@@ -432,6 +430,7 @@
     w.set = function (v, withTime) { ms = v; hasDate = true; w.hasTime = withTime; show(); };
     /** 0 = לא נבחר יעד. יעד בלי שעה הוא סוף אותו יום. */
     w.value = function () { return !hasDate ? 0 : w.hasTime ? ms : midnight(ms, 1) - 1000; };
+    function changed() { show(); if (w.onChange) w.onChange(); }
     function show() {
       date.textContent = hasDate ? dateText(ms) : 'תאריך';
       time.textContent = w.hasTime ? timeText(ms) : 'שעה';
@@ -443,7 +442,7 @@
   // ---- טופס רישום ----
 
   function entryForm(type, old) {
-    var f = { type: type, editId: old ? old.id : 0 }, saving = false, start = -1, end = -1;
+    var f = { type: type, editId: old ? old.id : 0 }, saving = false, start = -1, end = -1, yesterday = false;
     var worker, mode, hours, what, amount, supplier, from, payment;
     var startButton, endButton, total, clockPart;
     var site = namePicker(SITES), when = whenField(false);
@@ -462,12 +461,12 @@
       clockPart = el('div', 'near', [el('div', 'bar', [startButton, endButton]), total]);
       hours = field('מספר שעות', true, 'למשל 8 או 7.5');
       hours.className = 'near';
+      when.onChange = function () { setClock(start, end); };
       mode.onChange = function () { modeChanged(); if (mode.index === 1) hours.focus(); };
       add('עובד', worker.node);
       add('שעות', el('div', '', [mode.node, clockPart, hours]));
       mode.select(0);
       modeChanged();
-      setClock(-1, -1);
     } else {
       if (type === EXPENSE) add('מה קנית', what = field('מה קנית'));
       else add('ממי התקבל', from = field('ממי התקבל'));
@@ -481,15 +480,26 @@
     parts.push(error, el('div', 'bar below save', [btn('שמירה', 'w2 t' + type, save), btn('ביטול', '', function () { f.close(); })]));
     f.node = el('div', 'page', parts);
 
-    function modeChanged() { clockPart.hidden = mode.index !== 0; hours.hidden = mode.index !== 1; }
+    function modeChanged() { clockPart.hidden = mode.index !== 0; hours.hidden = mode.index !== 1; setClock(start, end); }
 
     function setClock(s, e) {
       start = s;
       end = e;
       startButton.textContent = 'שעת כניסה: ' + (s < 0 ? '--:--' : clock(s));
       endButton.textContent = 'שעת יציאה: ' + (e < 0 ? '--:--' : clock(e));
-      total.textContent = s < 0 || e < 0 || s === e ? '' : 'סך הכול ' + duration(shift(s, e)) + (e < s ? ', יציאה למחרת' : '');
+      dated();
+      total.textContent = s < 0 || e < 0 || s === e ? '' : 'סך הכול ' + duration(shift(s, e)) + (e < s ? ', יציאה למחרת' : '') +
+        (yesterday ? '. נרשם על אתמול.' : '');
     }
+
+    /** מי שרושם בבוקר משמרת לילה שהתחילה ב-22:00 מתכוון לאתמול, כי 22:00 של היום עוד לא הגיע. */
+    function dated() {
+      if (old || when.touched) { yesterday = false; return; }
+      yesterday = type === HOURS && mode.index === 0 && start >= 0 && end >= 0 && end < start && start > minutesOf(Date.now());
+      when.set(autoTime(), true);
+    }
+
+    function autoTime() { var now = Date.now(); return yesterday ? setMinutes(midnight(now, -1), minutesOf(now)) : now; }
 
     function fail(text, input) {
       error.textContent = text;
@@ -529,7 +539,7 @@
         }
       }
       // לא נגעו בתאריך: רישום חדש מקבל את רגע השמירה, ועריכה משאירה את המקורי
-      e.time = when.touched ? when.value() : old ? old.time : Date.now();
+      e.time = when.touched ? when.value() : old ? old.time : autoTime();
       if (old) e.id = old.id;
       saving = true;
       put('entries', e).then(function () { saved(e); }, function () { saving = false; notSaved(); });
@@ -558,7 +568,7 @@
       if (JSON.stringify(f.draft()) === initial) closeForm();
       else confirm('לצאת בלי לשמור?', 'מה שמילאת בטופס יימחק.', 'יציאה', closeForm, 'חזרה לטופס');
     };
-    f.tick = function () { if (!old && !when.touched) when.set(Date.now(), true); };
+    f.tick = function () { if (type === HOURS) setClock(start, end); else dated(); };
     f.nameRemoved = function (kind, name) {
       if (old) return; // בעריכה נשאר מה שנרשם במקור
       site.removed(kind, name);
@@ -589,7 +599,7 @@
   // ---- משימות וקניות ----
 
   function itemsPage(kind) {
-    var task = kind === TASK, p = {}, shownLate = '', adding = false;
+    var task = kind === TASK, p = {}, shownLate = '', adding = false, moved = 0;
     p.text = field(task ? 'משימה' : 'פריט');
     p.qty = field('כמות');
     var site = namePicker(SITES), due = whenField(true), error = el('div', 'error'), list = el('div', 'below');
@@ -628,9 +638,10 @@
       if (i.due) d.push('יעד: ' + dateText(i.due) + (i.dueHasTime ? ' ' + timeText(i.due) : ''));
       return el('div', 'row ' + (i.done ? 'done' : late ? 'late' : task ? 'task' : 'shop'), [
         btn((i.done ? '✓ ' : '') + word, 'check ' + (i.done ? 't3' : 'green'), function () {
+          if (Date.now() - moved < 500) return; // השורה זזה, ונגיעה כפולה הייתה מסמנת את הבאה אחריה
           var copy = JSON.parse(JSON.stringify(i));
           copy.done = !i.done;
-          put('items', copy).then(p.refresh, notSaved);
+          put('items', copy).then(function () { moved = Date.now(); p.refresh(); }, notSaved);
         }),
         el('div', 'texts', [
           el('div', 'main', isolate(i.text) + (i.qty ? ', כמות: ' + isolate(i.qty) : '')),
@@ -658,7 +669,7 @@
   // ---- רשימת הרישומים ----
 
   var day = 0, allDays = false, limit = PAGE, shownToday = 0; // day=0: היום, ומתחלף לבד בחצות
-  var records = {}, offlineText = '';
+  var records = {}, offlineText = '', cached = null;
 
   function dayStart() { return midnight(day || Date.now()); }
 
@@ -709,10 +720,14 @@
 
   function lastCopy() {
     var last = data.meta.filter(function (m) { return m.key === 'export'; })[0];
-    if (!last) return 'עוד לא יצא עותק.';
-    var added = data.entries.filter(function (e) { return e.id > last.maxId; }).length;
-    return 'ייצוא אחרון: ' + dateText(last.time) + ' ' + timeText(last.time) +
-      (added === 0 ? '.' : added === 1 ? ', ומאז נוסף רישום אחד.' : ', ומאז נוספו ' + added + ' רישומים.');
+    if (!last) return 'עוד לא נשמר עותק.';
+    return 'ייצוא אחרון: ' + dateText(last.time) + ' ' + timeText(last.time) + (last.sum === checksum() ? '.' : ', ומאז היו שינויים.');
+  }
+
+  function checksum() {
+    var text = csv(newestFirst().reverse()), h = 0;
+    for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+    return h;
   }
 
   function entryRow(e) {
@@ -756,13 +771,12 @@
   function exportAll(share) {
     var list = newestFirst().reverse();
     if (!list.length) { message('אין מה לייצא', 'עדיין אין רישומים במכשיר.'); return; }
-    var now = Date.now(), text = csv(list), type = 'text/csv';
+    var now = Date.now(), text = csv(list), sum = checksum(), type = 'text/csv';
     var name = 'רישום שטח ' + isoDay(now) + ' ' + timeText(now).replace(':', '-') + '.csv', file = null;
     try { file = new File([text], name, { type: type }); } catch (e) { /* דפדפן ישן, בלי שיתוף קבצים */ }
 
     function done() {
-      var maxId = list.reduce(function (m, e) { return Math.max(m, e.id); }, 0);
-      put('meta', { key: 'export', time: now, maxId: maxId }).then(refresh, function () { /* רק שורת המידע לא תתעדכן */ });
+      put('meta', { key: 'export', time: now, sum: sum }).then(refresh, function () { /* רק שורת המידע לא תתעדכן */ });
     }
     function save(title, more) {
       var url = URL.createObjectURL(new Blob([text], { type: type })), a = el('a');
@@ -772,11 +786,10 @@
       a.click();
       document.body.removeChild(a);
       setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-      done();
-      dialog({
-        title: title, text: 'הקובץ אמור להיות בתיקיית ההורדות, בשם:\n' + isolate(name) + more,
-        main: { text: 'אישור', cls: 'black', run: function () {} },
-        second: { text: 'הקובץ לא שם? העתקה כטקסט', run: function () { copyText(list); } }
+      dialog({ // נרשם כייצוא רק כשאומרים שהקובץ הגיע
+        title: title, text: 'כדאי לבדוק שהוא בתיקיית ההורדות, בשם:\n' + isolate(name) + more,
+        main: { text: 'הקובץ שם', cls: 'black', run: done },
+        second: { text: 'הוא לא שם, להעתיק כטקסט', run: function () { copyText(list); } }
       });
     }
 
@@ -784,10 +797,10 @@
     try { canShare = !!(share && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { /* לא נתמך */ }
     if (canShare) {
       navigator.share({ files: [file] }).then(done, function (e) {
-        if (!e || e.name !== 'AbortError') save('השיתוף לא נפתח, אז הקובץ נשמר', '\nאפשר לצרף אותו משם בוואטסאפ.');
+        if (!e || e.name !== 'AbortError') save('השיתוף לא נפתח, אז הקובץ ירד לטאבלט', '\nאפשר לצרף אותו משם בוואטסאפ.');
       });
-    } else if (share) save('הדפדפן הזה לא משתף קבצים, אז הקובץ נשמר', '\nאפשר לצרף אותו משם בוואטסאפ.');
-    else save('הקובץ נשמר', '');
+    } else if (share) save('הדפדפן הזה לא משתף קבצים, אז הקובץ ירד לטאבלט', '\nאפשר לצרף אותו משם בוואטסאפ.');
+    else save('הקובץ ירד לטאבלט', '');
   }
 
   /** מוצא אחרון, לדפדפן שלא משתף ולא מוריד: אותם רישומים כטקסט להדבקה. */
@@ -829,8 +842,12 @@
     closeForm();
     saveDraft();
     toast('נשמר');
-    // בקשה מהדפדפן לא לפנות את הרישומים כשנגמר המקום. בכרום אין על זה שאלה למשתמש
-    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (x) { /* לא נתמך */ }
+    keep();
+  }
+
+  /** בקשה מהדפדפן לא לפנות את הרישומים כשנגמר המקום. בכרום אין על זה שאלה למשתמש. */
+  function keep() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) { /* לא נתמך */ }
   }
 
   function nameRemoved(kind, name) {
@@ -877,6 +894,7 @@
     tasks.tick();
     if (form) form.tick();
     if (midnight(Date.now()) !== shownToday) refresh();
+    if (cached === false) checkCache();
   }
 
   function start() {
@@ -891,6 +909,7 @@
     restoreDraft();
     refresh();
     selectTab(tab);
+    keep();
     setInterval(tick, 15000);
     window.addEventListener('pagehide', saveDraft);
     document.addEventListener('visibilitychange', function () {
@@ -900,14 +919,22 @@
     });
   }
 
+  function show(t) { offlineText = t; records.offline.textContent = t; }
+
+  function checkCache() {
+    Promise.all([caches.match('./'), caches.match('app.js'), caches.match('style.css')]).then(function (hits) {
+      cached = hits.every(Boolean);
+      if (cached) show('✓ הדף שמור במכשיר ונפתח גם בלי אינטרנט.');
+    }, function () { cached = false; });
+  }
+
   function offline() {
     var no = 'הדפדפן הזה לא שומר את הדף במכשיר, ולכן צריך אינטרנט כדי לפתוח אותו.';
-    function show(t) { offlineText = t; records.offline.textContent = t; }
     if (PREVIEW) return;
     if (!('serviceWorker' in navigator)) { show(no); return; }
     show('הדף עוד לא מוכן לעבודה בלי אינטרנט. צריך להשאיר אותו פתוח עוד רגע עם חיבור.');
     navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
-      .then(function () { show('✓ הדף שמור במכשיר ונפתח גם בלי אינטרנט.'); }, function () { if (!navigator.serviceWorker.controller) show(no); });
+      .then(checkCache, function () { if (!navigator.serviceWorker.controller) show(no); });
   }
 
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); }); // בלי הצעות התקנה באמצע העבודה

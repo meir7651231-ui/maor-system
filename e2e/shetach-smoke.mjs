@@ -35,6 +35,7 @@ const errors = [];
 const outside = [];
 
 const profile = mkdtempSync(join(tmpdir(), 'shetach-'));
+const NOW = new Date('2026-12-30T21:30:30Z'); // 23:30 בישראל
 const TABLET = { width: 800, height: 1280 };
 async function open(extra = {}) {
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -42,6 +43,7 @@ async function open(extra = {}) {
     args: ['--no-sandbox', '--host-resolver-rules=MAP meorhachessed.com 127.0.0.1'], ...extra,
   });
   ctx.on('request', (r) => { if (!r.url().startsWith(`http://localhost:${PORT}/`) && !r.url().startsWith('blob:')) outside.push(r.url()); });
+  await ctx.clock.setFixedTime(NOW);
   const pg = ctx.pages()[0] ?? await ctx.newPage();
   watch(pg);
   return [ctx, pg];
@@ -53,7 +55,7 @@ function watch(pg) {
 
 await up();
 let [ctx, pg] = await open();
-const text = async () => (await pg.locator('#app').innerText()).replace(/[\u2068\u2069]/g, '');
+const text = async () => (await pg.locator('#app').innerText()).replace(/[\u2068\u2069]/g, '').replace(/ +/g, ' ');
 const tap = (name, nth = 0) => pg.locator('.dialog:visible, #app').last().getByRole('button', { name, exact: true }).nth(nth).tap();
 const inp = (label) => pg.getByLabel(label, { exact: true });
 const count = () => pg.locator('.row').count();
@@ -96,11 +98,11 @@ await pg.getByText('נשמר', { exact: true }).waitFor();
 ok('משמרת לילה נשמרה', await count() === 1 && (await text()).includes('דימי: 8:20 שעות') && (await text()).includes('כניסה 22:00, יציאה 06:20 למחרת, אתר: בויאן'), await text());
 
 await tap('שעות עבודה');
-ok('האתר מתמלא מהרישום האחרון', (await text()).includes('בויאן  ▼'));
+ok('האתר מתמלא מהרישום האחרון', (await text()).includes('בויאן ▼'));
 await tap('מספר שעות'); await tap('בחירת עובד  ▼'); await picks('אחר'); await tap('שמירה');
 ok('אחר: חובה שם', (await text()).includes('צריך לכתוב את שם העובד'));
 await inp('שם העובד').fill('יוסי');
-for (const bad of ['', '.', '0', '25', '1.234', 'abc']) { await inp('מספר שעות').fill(bad); await tap('שמירה'); ok(`שעות '${bad}' נדחות`, await pg.locator('.error').innerText() !== '' && await pg.locator('h1').isVisible()); }
+for (const bad of ['', '.', '0', '25', '1.234', '1.250', 'abc']) { await inp('מספר שעות').fill(bad); await tap('שמירה'); ok(`שעות '${bad}' נדחות`, await pg.locator('.error').innerText() !== '' && await pg.locator('h1').isVisible()); }
 await inp('מספר שעות').fill('7,5'); await tap('בויאן  ▼'); await picks('בלי אתר'); await tap('שמירה');
 await pg.locator('.row').nth(1).waitFor();
 ok('שעות ידניות, חדש למעלה', (await pg.locator('.row').first().innerText()).includes('7.5 שעות'));
@@ -108,7 +110,7 @@ ok('שעות ידניות, חדש למעלה', (await pg.locator('.row').first()
 /* ── הוצאה בלי סכום, ואז השלמה ── */
 await tap('הוצאה'); await tap('שמירה');
 ok('הוצאה: חובה מה קנית', (await text()).includes('צריך לכתוב מה קנית'));
-ok('הוצאה ראשונה לא ממולאת מראש', (await text()).includes('בלי אתר  ▼') && await pg.locator('.choice .on').count() === 0);
+ok('הוצאה ראשונה לא ממולאת מראש', (await text()).includes('בלי אתר ▼') && await pg.locator('.choice .on').count() === 0);
 await inp('מה קנית').fill('ברגים, "8 מ״מ"'); await tap('אשראי'); await inp('ספק').fill('ACE'); await tap('בלי אתר  ▼'); await picks('בויאן');
 await shot('expense'); await tap('שמירה'); await pg.locator('.row').nth(2).waitFor();
 ok('סכום חסר מוצג', await pg.locator('.missing').count() === 1);
@@ -120,12 +122,12 @@ ok('הסכום הושלם באותה שורה ובאותה שעה', await count(
 
 /* ── רישום ליום קודם, וסינון ── */
 await tap('הוצאה');
-ok('תשלום ואתר מתמלאים מהאחרון', (await text()).includes('בויאן  ▼') && await pg.locator('.choice .on').innerText() === 'אשראי');
+ok('תשלום ואתר מתמלאים מהאחרון', (await text()).includes('בויאן ▼') && await pg.locator('.choice .on').innerText() === 'אשראי');
 await tap('אשראי'); await inp('מה קנית').fill('=דלק');
-const y = new Date(Date.now() - 864e5);
+const y = new Date(NOW - 864e5);
 const il = (d, o) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jerusalem', ...o }).format(d);
 await pg.locator('button', { hasText: /^יום / }).first().tap(); await shot('date');
-if (il(y, { month: 'numeric' }) !== il(new Date(), { month: 'numeric' })) await tap('הקודם');
+if (il(y, { month: 'numeric' }) !== il(NOW, { month: 'numeric' })) await tap('הקודם');
 await pg.locator('.dialog .cells button', { hasText: new RegExp(`^${il(y, { day: 'numeric' })}$`) }).tap();
 await tap('שמירה'); await pg.getByText('=דלק').waitFor();
 ok('רישום של אתמול מוצג ביום שלו', await count() === 1);
@@ -169,10 +171,12 @@ const csv = buf.toString('utf8');
 ok('CSV: ‏BOM ושם', buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf && /^רישום שטח \d{4}-\d\d-\d\d \d\d-\d\d\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
 ok('CSV: תוכן', csv.split('\r\n').length === 7 && csv.includes('"ברגים, ""8 מ״מ""",ACE,1250.90') && csv.includes('22:00,06:20,8.33') && csv.includes('סכום חסר') && csv.includes("'=דלק") && !/[\u2068\u2069]/.test(csv), csv);
 ok('CSV: ישן קודם', csv.indexOf('דלק') < csv.indexOf('ברגים'));
-await tap('הקובץ לא שם? העתקה כטקסט');
+ok('הורדה לא נחשבת ייצוא לפני אישור', (await text()).includes('עוד לא נשמר עותק'));
+await tap('הוא לא שם, להעתיק כטקסט');
 ok('העתקה כטקסט', await pg.getByText('הרישומים הועתקו').isVisible());
 await tap('אישור');
-ok('שורת הייצוא האחרון', (await text()).includes('ייצוא אחרון: יום'));
+await Promise.all([pg.waitForEvent('download'), tap('שמירה בטאבלט')]); await tap('הקובץ שם'); await pg.getByText('ייצוא אחרון: יום').waitFor();
+ok('שורת הייצוא האחרון', !(await text()).includes('ומאז היו שינויים'));
 
 /* ── ייצוא: שיתוף ── */
 await pg.evaluate(() => {
@@ -186,6 +190,7 @@ ok('שיתוף: אותו קובץ, בתוך הנגיעה', sh.active && sh.type 
 /* ── מחיקה ── */
 await tap('מחיקה', 0); await shot('delete'); await tap('ביטול'); ok('ביטול מחיקה', await count() === 4);
 await tap('מחיקה', 0); await tap('מחיקה'); await pg.waitForTimeout(300); ok('מחיקה', await count() === 3 && !(await text()).includes('משה כהן'));
+ok('מחיקה אחרי ייצוא מסומנת', (await text()).includes('ומאז היו שינויים'));
 
 /* ── משימות ── */
 await tap('משימות'); await tap('הוספת משימה');
@@ -273,6 +278,10 @@ await pg.clock.fastForward(75000); ok('סומנה באיחור לבד', await pg
 await tap('רישום'); await pg.clock.fastForward(180000);
 ok('בחצות הרשימה עוברת ליום החדש', (await text()).includes('יום שישי 1.1.2027') && await count() === 0, await text());
 await tap('הקודם'); ok('הרישום של אתמול שם', await count() === 1);
+await tap('היום'); await tap('שעות עבודה'); await tap('בחירת עובד  ▼'); await picks('מאיר');
+await tap('שעת כניסה: --:--'); await time(22, '00'); await tap('שעת יציאה: --:--'); await time(6, '00');
+ok('משמרת לילה שנרשמת אחריה נרשמת על אתמול', (await text()).includes('נרשם על אתמול') && (await text()).includes('יום חמישי 31.12.2026'), await text());
+await tap('שמירה'); await pg.getByText('מאיר').waitFor(); ok('ומוצגת ביום שלה', (await text()).includes('יום חמישי 31.12.2026') && await count() === 2);
 await b2.close(); await down();
 
 ok('אין בקשות לשום מקום אחר', leaked.length === 0, leaked.join());

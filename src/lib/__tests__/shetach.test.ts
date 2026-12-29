@@ -3,12 +3,15 @@
  * 1. שינוי בקבצים בלי עדכון V ב-sw.js ⇒ טאבלט שכבר פתח את הדף נשאר על הגרסה הישנה לנצח.
  * 2. הדף מנותק מאורביט: בלי אינדוקס, בלי בקשות החוצה, בלי מגע במפתחות ובמטמון של אורביט.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import app from '../../../public/shetach/app.js?raw';
-import css from '../../../public/shetach/style.css?raw';
 import html from '../../../public/shetach/index.html?raw';
 import manifest from '../../../public/shetach/manifest.webmanifest?raw';
 import sw from '../../../public/shetach/sw.js?raw';
+
+// vitest מרוקן ייבוא של CSS, גם עם ‎?raw‎ — לכן קוראים מהדיסק
+const css = readFileSync('public/shetach/style.css', 'utf8');
 
 function fnv(text: string): string {
   let h = 0x811c9dc5;

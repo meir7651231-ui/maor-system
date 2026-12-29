@@ -1,9 +1,10 @@
 /* רישום שטח: פותח את הדף גם בלי אינטרנט. מטפל רק בתיקייה הזאת, ולא נוגע בשאר אורביט.
    V נגזר מתוכן הקבצים. אחרי כל שינוי בהם מעדכנים אותו (הבדיקה shetach.test.ts אומרת לאיזה ערך). */
-var V = 'shetach-ed6bd8a3';
+var V = 'shetach-bc9ec9e4';
 var SHELL = ['./', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
-function fresh(url) { return new Request(url, { cache: 'reload' }); }
+/* ?v= כדי לא לקבל עותק ישן ששמור בדרך אצל GitHub */
+function fresh(url) { return new Request(url + '?v=' + V, { cache: 'reload' }); }
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) {
