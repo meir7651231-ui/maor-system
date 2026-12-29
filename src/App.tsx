@@ -70,8 +70,7 @@ const VIEW_LOADERS = {
 } as const;
 /** 📞 חיוג מהדפדפן — נטען רק כש-integrations.phone דלוק. */
 const PhoneBar = lazy(() =>
-  import('./components/telephony/PhoneBar').then(
-    (m) => ({ default: m.PhoneBar }),
+  import('./components/telephony/PhoneBar').then((m) => ({ default: m.PhoneBar })).catch(
     () => ({ default: (() => null) as unknown as typeof import('./components/telephony/PhoneBar').PhoneBar }), // לא נטען ⇒ בלי חייגן, לא מסך-שגיאה
   ),
 );
