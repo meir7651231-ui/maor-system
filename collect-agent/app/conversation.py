@@ -14536,6 +14536,8 @@ _WONT_PAY_UNTIL_SELF_TAGS_1094 = frozenset({"vague_date", "promise_after_date", 
 # מנהל 1096 (שארית 1094 ב): בהווה / ברבים — «אני לא משלם עד ה-15» / «אנחנו לא נשלם עד סוף החודש» / «I'm not paying
 # until friday» — יצא «❓ לא זיהיתי» (עלה לבעל העסק בלי השהיה), בזמן ש«לא אשלם עד ה-15» כבר דחייה. עכשיו אותה קריאה.
 _WONT_PAY_UNTIL_SELF_FROM_1096 = frozenset({Intent.DISPUTE, Intent.UNKNOWN})
+# מנהל 1098: קריאה קנונית ידועה שיוצאת הבטחה נקייה בלי תאריך (נעולה ב-1094) — משמשת כשהמועד שננקב נותן תאריך סופי
+_WONT_PAY_UNTIL_NO_DATE_CANON_1098 = "אשלם רק אחרי סוף החודש"
 WONT_PAY_UNTIL_SELF_NOTE_1094 = "(כתב/ה בשלילה — «לא אשלם עד…»: נקרא כדחיית התשלום, לא כמחלוקת על החוב.)"
 
 
@@ -14557,7 +14559,14 @@ def _wont_pay_until_self_1094(text: str, ctx: Context, llm: LLMClassifier | None
     when = m.group("w").strip()
     canon = f"אשלם רק אחרי {when}" if he else f"I will pay after {when}"
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
-    # בלי מועד מחייב: «לא אשלם עד X» אינו «אשלם עד X+1» — קריאה קנונית עם תאריך סופי ⇒ ללא שינוי (נשאר מחלוקת)
+    # מנהל 1098 (מבקר 899): הקריאה הקנונית נותנת תאריך סופי («אחרי השבוע הבא» ⇒ 19.11) — «לא אשלם עד X» אינו «אשלם עד
+    # X+1», אז לא רושמים את התאריך; אבל זו גם לא מחלוקת. אותה תוצאה כמו «לא אשלם עד סוף החודש»: הבטחה בלי מועד מחייב.
+    if d2.intent is Intent.PROMISE and d2.promise_date is not None and not d2.secondary and not d2.plan \
+            and d2.escalate is not Escalation.URGENT and d2.stop is not Stop.PERMANENT \
+            and not set(d2.tags) - _WONT_PAY_UNTIL_SELF_TAGS_1094 - {"promise_over_limit"}:
+        canon = _WONT_PAY_UNTIL_NO_DATE_CANON_1098
+        d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    # בלי מועד מחייב: קריאה קנונית שעדיין נושאת תאריך סופי ⇒ ללא שינוי
     if d2.intent is not Intent.PROMISE or d2.promise_date is not None or d2.secondary or d2.plan \
             or d2.escalate is Escalation.URGENT \
             or d2.stop is Stop.PERMANENT or set(d2.tags) - _WONT_PAY_UNTIL_SELF_TAGS_1094:

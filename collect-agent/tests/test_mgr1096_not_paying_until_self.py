@@ -43,8 +43,7 @@ def test_same_reading_as_1094(present, future):
 @pytest.mark.parametrize("text,intent", [
     ("אני לא משלם מחר", Intent.UNKNOWN),
     ("אני לא משלם עד סוף החודש?", Intent.UNKNOWN),
-    ("אני לא משלם עד סוף השבוע", Intent.UNKNOWN),
-    ("I'm not paying until the end of the month", Intent.UNKNOWN),
+    # «אני לא משלם עד סוף השבוע» / «I'm not paying until the end of the month» — עברו ל-test_mgr1098
     ("I'm not going to pay until friday", Intent.UNKNOWN),
     ("אני לא משלם עד שאקבל הסבר", Intent.DISPUTE),
     ("אני לא משלם שקל עד מחר", Intent.DISPUTE),
