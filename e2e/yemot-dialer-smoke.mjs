@@ -82,6 +82,7 @@ function dialerFn(req, res) {
 
 // ── המרכזייה המדומה ──
 const REALM = 'sip.yemot.co.il.wss';
+const trail = []; // לאבחון בכשל
 const pbx = { ws: null, contact: '', registers: 0, badAuth: 0, answer: null, offer: null, calls: [], pending: new Map() };
 const parse = (text) => {
   const [head, body = ''] = text.split(/\r\n\r\n/);
@@ -116,7 +117,7 @@ async function onSip(ws, m) {
     pbx.contact = off ? '' : m.h.contact[0].match(/<([^>]+)>/)[1];
     pbx.ws = ws;
     if (!off) pbx.registers++;
-    return respond(ws, m, 200, 'OK', off ? [] : [`Contact: ${m.h.contact[0].split(';')[0]};expires=300`], '', rnd());
+    return respond(ws, m, 200, 'OK', off ? [] : [`Contact: <${pbx.contact}>;expires=300`], '', rnd());
   }
   if (m.method === 'INVITE') {
     const ok = authOk(m);
@@ -185,7 +186,7 @@ https({ key: readFileSync(join(dir, 'k')), cert: readFileSync(join(dir, 'c')) },
   wss.handleUpgrade(req, sock, head, (ws) => ws.on('message', (d) => {
     const text = String(d);
     if (!text.trim()) return; // ‏keep-alive
-    if (process.env.DEBUG) console.log('  sip<', text.split('\r\n')[0]);
+    trail.push(text.split('\r\n')[0]);
     onSip(ws, parse(text)).catch((e) => { bad++; console.log('❌ מרכזייה: ' + e); });
   }));
 }).listen(TLS);
@@ -250,7 +251,7 @@ pbx.accept = (sdp) => peer.evaluate((s) => window.accept(s), sdp);
 
 const page = await open();
 let shotN = 0;
-const shot = (n) => (SHOTS ? page.screenshot({ path: join(SHOTS, String(++shotN).padStart(2, '0') + '-' + n + '.png') }) : null);
+const shot = async (n) => { if (process.env.SHOTS_LOG) console.log('SHOT ' + n + ' ' + (await page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64')); return SHOTS ? page.screenshot({ path: join(SHOTS, String(++shotN).padStart(2, '0') + '-' + n + '.png') }) : null; };
 const until = async (fn, ms = 15_000) => { const t = Date.now(); for (;;) { if (await fn()) return true; if (Date.now() - t > ms) return false; await sleep(150); } };
 const login = async (p, mail) => {
   await p.goto(`http://localhost:${PORT}/?org=${ORG}`);
@@ -376,7 +377,7 @@ try {
 
   check(!logs.some((l) => /should-never-leave|ha1/i.test(l)), 'שום פרט-חיבור לא נכתב ליומן הדפדפן');
   check(errs.length === 0, 'אפס שגיאות: ' + errs.join(' | ').slice(0, 300));
-} catch (e) { bad++; console.log('❌ ' + String(e).slice(0, 700)); await shot('error'); }
+} catch (e) { bad++; console.log('❌ ' + String(e).slice(0, 700)); console.log('  sip: ' + trail.slice(-12).join('\n       ')); await shot('error'); }
 await b.close();
 console.log(bad ? `\n❌ ${bad} כשלים` : '\n✅ הכול עבר');
 process.exit(bad ? 1 : 0);

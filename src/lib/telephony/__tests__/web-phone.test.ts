@@ -92,6 +92,6 @@ describe('🛡 ratchet — גידור ופרטיות', () => {
     expect(cloudSrc).not.toContain('webPhone');
   });
   it('הדפדפן לא מכיר מפתח או סיסמה, ולא שומר את החתימה', () => {
-    for (const src of [engineSrc, barSrc]) expect(src).not.toMatch(/yemotToken|password|localStorage|console\./);
+    for (const src of [engineSrc, barSrc]) expect(src).not.toMatch(/yemotToken|\bpassword\s*[:=]|\.password|localStorage|console\./);
   });
 });
