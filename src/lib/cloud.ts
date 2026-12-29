@@ -9,6 +9,7 @@
  * כל השגיאות למשתמש — בעברית. כשל ענן לעולם אינו עוצר את העבודה המקומית.
  */
 import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { DialerCredentialsError, type DialerCredentials } from './telephony/dialerTypes';
 import { initAppCheck } from './appCheck';
 import {
   EmailAuthProvider,
@@ -769,6 +770,25 @@ export async function pullSola(pullUrl: string, opts: { reset?: boolean } = {}):
   const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; added?: number; scanned?: number; window?: string; debug?: string };
   if (!r.ok || j.ok === false) throw new Error(j.error || 'משיכה נכשלה (' + r.status + ')');
   return j;
+}
+
+/** 📞 פרטי-החיבור לחיוג מהדפדפן (ימות המשיח) — חתימת-חיבור לשלוחה של העובד/ת בלבד; מפתח
+ *  הארגון והסיסמה נשארים בשרת. ארגון-שורש/לא-מחובר ⇒ 'off' (שקט, הכפתורים כמו היום). */
+export async function fetchDialerCredentials(fresh: boolean): Promise<DialerCredentials> {
+  const auth = requireAuth();
+  const user = auth.currentUser;
+  const projectId = auth.app.options.projectId;
+  if (!user || !projectId || scope.cloudRoot || scope.slug === 'default') throw new DialerCredentialsError('off', '');
+  const token = await user.getIdToken(fresh); // רענון ⇒ גם אישור-מייל שנעשה עכשיו נכנס לטוקן
+  const r = await fetch('https://us-central1-' + projectId + '.cloudfunctions.net/yemotDialer', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ org: scope.slug, fresh }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const j = (await r.json().catch(() => ({}))) as Partial<DialerCredentials> & { ok?: boolean; code?: string; error?: string };
+  if (!r.ok || !j.ok || !j.username || !j.ha1) throw new DialerCredentialsError(j.code ?? 'network', j.error ?? '');
+  return j as DialerCredentials;
 }
 
 /** 📇 סנכרון אנשי-קשר ל-Google **בקליק** (1.9) — קורא ל-gcontactsSyncNow עם

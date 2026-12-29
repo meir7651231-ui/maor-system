@@ -37,7 +37,9 @@ describe('🗝 ratchet — כספת-מפתחות פר-ארגון', () => {
     expect(functionsSrc).toContain('async function orgSecretsOf(');
     expect(functionsSrc).toContain('sec.smsApiKey || process.env.SMS_API_KEY');
     expect(functionsSrc).toContain('sec.smtpUrl || process.env.SMTP_URL');
-    expect(functionsSrc).toContain('sec.yemotToken || process.env.YEMOT_TOKEN');
+    // 29.12: ימות — בלי נפילה-לגלובלי לארגון (המפתח הגלובלי שייך לארגון אחר), ומנהל/ת בלבד
+    expect(functionsSrc).toContain("token = (await orgSecretsOf(db, org)).yemotToken || '';");
+    expect(functionsSrc).toContain("if (!who.manager) return res.status(403).send('managers only');");
     // תור בלי מפתח — continue (יישלח כשיוגדר), לא error
     expect(functionsSrc).toMatch(/if \(!apiKey\) continue;/);
     expect(functionsSrc).toMatch(/if \(!smtpUrl\) continue;/);

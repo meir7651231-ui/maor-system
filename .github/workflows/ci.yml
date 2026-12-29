@@ -58,6 +58,38 @@ jobs:
       - name: Firestore Rules red-team (emulator)
         run: npm run test:rules
 
+  # 📞 חיוג מהדפדפן (29.12): שיחות אמיתיות בין שני דפים, מול מרכזייה מדומה ואמולטורים.
+  dialer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npx vite build
+      - name: Browser dialing against a fake switchboard
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          SHOTS_DIR: ${{ runner.temp }}/dialer-shots
+        run: |
+          mkdir -p "$SHOTS_DIR"
+          npx firebase emulators:exec --only firestore,auth --project demo-maor 'node e2e/yemot-dialer-smoke.mjs'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dialer-shots
+          path: ${{ runner.temp }}/dialer-shots
+          retention-days: 7
+
   # סריקת-תלויות מדווחת (לא-חוסמת בשלב זה — ביקורת-האמון 24.8): מציפה CVEs
   # בלוג-הריצה; החמרה לחוסם = החלטת-בעלים בהמשך.
   audit:

@@ -68,6 +68,8 @@ const VIEW_LOADERS = {
   reports: () => import('./components/reports/ReportsView'),
   settings: () => import('./components/settings/SettingsView'),
 } as const;
+/** 📞 חיוג מהדפדפן — נטען רק כש-integrations.phone דלוק. */
+const PhoneBar = lazy(async () => ({ default: (await import('./components/telephony/PhoneBar')).PhoneBar }));
 const CloudDiagPage = lazy(() => import('./components/cloud/CloudDiagPage'));
 const FamiliesView = lazy(async () => ({ default: (await VIEW_LOADERS.families()).FamiliesView }));
 const CoursesView = lazy(async () => ({ default: (await VIEW_LOADERS.courses()).CoursesView }));
@@ -192,6 +194,8 @@ export default function App() {
     void init();
   }, [init]);
 
+  // 📞 חיוג מהדפדפן: רק בארגון שהדליק, ורק לחבר/ת-ארגון מחובר/ת
+  const phoneOn = cloud.enabled && !!cloud.user && !cloud.needUnlock && cloud.membership === 'member' && telephonyOn(config) && integrationOn(config, 'phone');
   // 🔴 חיבור-אוטומטי-לייב מנדרים: כשהענן מחובר וההרחבה 'payments' דלוקה, מאזינים
   // לתשלומים-הנכנסים הממתינים (onSnapshot) — כל חיוב חדש שה-webhook כותב נכנס
   // לכרטיס-התומך התואם מיד (לפי מפתחות), ואז מסומן handled. שקט, אידמפוטנטי
@@ -1567,6 +1571,12 @@ export default function App() {
             setDedupOpen(false);
           }}
         />
+      )}
+
+      {phoneOn && (
+        <Suspense fallback={null}>
+          <PhoneBar key={cloud.user?.email ?? ''} />
+        </Suspense>
       )}
 
       {callerOpen && telephonyOn(config) && (

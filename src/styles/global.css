@@ -3002,6 +3002,32 @@ button.hm-tier:focus-visible {
   filter: brightness(1.1);
 }
 
+/* 📞 סרגל-השיחה (29.12) — מעל כל חלון, כולל החלון «מי מתקשר?» שנפתח בשיחה נכנסת */
+.phone-bar {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1150;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: max-content;
+  max-width: min(94vw, 760px);
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel, #fff);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+.phone-bar-sub {
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
 @media (max-width: 760px) {
   .dialer-chip {
     bottom: calc(70px + env(safe-area-inset-bottom));

@@ -51,6 +51,8 @@ export interface EmployeeOverride {
    * Rules v3 (מנהל מעדכן memberConfigs) מכסים אותו בלי שינוי-Rules. חסר ⇒ המייל.
    */
   displayName?: string;
+  /** 📞 השלוחה של העובד/ת בימות המשיח (integrations.phone) — ספרות. חסר ⇒ הכפתורים מחייגים כמו היום. */
+  sipExt?: string;
 }
 
 /** מסמך ארגון בפלטפורמה — platformOrgs/{slug}.
@@ -299,6 +301,11 @@ export async function deleteOrgMemberConfig(slug: string, email: string): Promis
  */
 export async function clearEmployeeField(slug: string, email: string, field: string): Promise<void> {
   await updateDoc(doc(cloudDb(), PLATFORM_ORGS, slug), new FieldPath('memberConfigs', email, field), deleteField());
+}
+
+/** כתיבת שדה-יחיד בכרטיס-העובד (בלי לדרוס כרטיסים שנערכו במסך אחר); '' ⇒ מחיקת השדה. */
+export async function setEmployeeField(slug: string, email: string, field: keyof EmployeeOverride & string, value: string): Promise<void> {
+  await updateDoc(doc(cloudDb(), PLATFORM_ORGS, slug), new FieldPath('memberConfigs', email, field), value || deleteField());
 }
 
 /**

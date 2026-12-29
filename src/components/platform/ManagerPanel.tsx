@@ -24,7 +24,8 @@ import {
 } from './lib';
 import { FEATURES } from '../../types/features';
 import { WIZARD_SECTIONS } from '../builder/sections';
-import { featureOn, termOf } from '../../lib/config';
+import { featureOn, integrationOn, termOf } from '../../lib/config';
+import { SipExtensions, sipRows } from '../telephony/SipExtensions';
 import { isoToday } from '../../lib/date-util';
 import { agoLabel, goalProgress, quietWorkers, teamCsvRows, teamIntel, teamSummary, trendOf } from './teamIntel';
 import { openTasksFor, overdueContactTaskDrafts, PRI_LABELS, taskStatsFor } from '../../lib/worktasks';
@@ -220,6 +221,13 @@ export function ManagerPanel(props: { onClose: () => void }) {
     }
     await refresh(mod);
   }
+  /** 📞 שלוחת-ימות לחיוג מהדפדפן — כתיבת השדה הבודד בלבד. */
+  async function setExtFor(email: string, ext: string) {
+    if (!mod) return;
+    const { setEmployeeField } = await import('../../lib/cloudConfig');
+    await setEmployeeField(slug, email, 'sipExt', ext);
+    await refresh(mod);
+  }
   function toggleDesignationFor(email: string, p: string) {
     const cur = (org ? overrideOf(email, org) : {}).designations ?? [];
     void setDesignationsFor(email, cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]);
@@ -307,6 +315,9 @@ export function ManagerPanel(props: { onClose: () => void }) {
           <h3 style={{ fontSize: 14, margin: '14px 0 6px' }}>העובדות ({employees.length})</h3>
           {employees.length === 0 && (
             <div style={{ fontSize: 12.5, color: 'var(--ink-faint)' }}>אין עדיין עובדות מאושרות.</div>
+          )}
+          {integrationOn(config, 'phone') && org && (
+            <SipExtensions rows={sipRows(org.manager ?? managerMail, employees, org.memberConfigs)} onSave={setExtFor} toast={toast} />
           )}
           {employees.map((email) => {
             const ov = org ? overrideOf(email, org) : {};

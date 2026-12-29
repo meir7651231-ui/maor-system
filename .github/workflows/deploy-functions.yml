@@ -25,6 +25,7 @@ on:
           - payments      # paymentsWebhook (PAY_SECRET)
           - sms           # smsOutbox (SMS_*)
           - yemot         # yemotProxy (YEMOT_TOKEN)
+          - dialer        # yemotDialer — חיוג מהדפדפן דרך ימות (המפתח מהכספת פר-ארגון; בלי סוד-גלובלי)
           - sheets        # sheetsNightly (GOOGLE_SA)
           - everything    # הכול — רק אחרי שכל הסודות קיימים!
           - status        # לא פורס כלום — מדווח מה פרוס ואילו סודות קיימים
@@ -71,6 +72,7 @@ jobs:
             payments)   F="functions:paymentsWebhook" ;;
             sms)        F="functions:smsOutbox" ;;
             yemot)      F="functions:yemotProxy" ;;
+            dialer)     F="functions:yemotDialer" ;;
             sheets)     F="functions:sheetsNightly" ;;
             everything) F="functions" ;;
             status)     F="__status__" ;;

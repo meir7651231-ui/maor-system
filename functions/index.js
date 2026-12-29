@@ -23,6 +23,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { getStorage } = require('firebase-admin/storage');
 const crypto = require('crypto');
 const { mapPaymentCallback, sanitizeDedupKey } = require('./paymentMap');
+const { memberOf, DialerError } = require('./yemotCore');
 
 initializeApp();
 
@@ -211,24 +212,45 @@ exports.smsOutbox = onSchedule({ schedule: 'every 1 minutes', secrets: ['SMS_API
 /**
  * 📞 yemotProxy — פרוקסי לימות-המשיח (אין CORS אצלם ⇒ הדפדפן לא יכול ישירות).
  * האפליקציה קוראת עם action+params; הפונקציה מוסיפה את הטוקן ומעבירה.
+ *
+ * 🔒 29.12.2026: עד כאן הפונקציה לא בדקה מי קורא — אם הייתה נפרסת אחרי הזנת מפתח, כל אחד
+ * באינטרנט היה מפעיל איתו את מערכת-הטלפון של הארגון (כולל קריאת סיסמאות וחיוג על חשבונו).
+ * מעכשיו: מנהל/ת הארגון בלבד, עם המפתח של אותו ארגון. המפתח הגלובלי — למייל-על בלבד, בלי org.
  */
 exports.yemotProxy = onRequest({ secrets: ['YEMOT_TOKEN'] }, async (req, res) => {
   res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.set('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).send('');
   const action = String(req.query.action ?? '');
   if (!/^[A-Za-z]{2,40}$/.test(action)) return res.status(400).send('bad action');
-  // ‏9.8: ‏?org=slug ⇒ הטוקן של הארגון מהכספת; בלעדיו — הגלובלי (השורש)
   const org = String(req.query.org ?? '');
-  if (org && !/^[a-z0-9-]{1,40}$/.test(org)) return res.status(400).send('bad org');
-  const sec = org ? await orgSecretsOf(getFirestore(), org) : {};
-  const token = sec.yemotToken || process.env.YEMOT_TOKEN || '';
-  if (!token) return res.status(503).send('no token');
-  const url = new URL('https://www.call2all.co.il/ym/api/' + action);
-  url.searchParams.set('token', token);
-  for (const [k, v] of Object.entries(req.query)) {
-    if (k !== 'action' && k !== 'org') url.searchParams.set(k, String(v));
+  const bearer = /^Bearer (.+)$/i.exec(req.get('authorization') || '');
+  const db = getFirestore();
+  let token = '';
+  try {
+    const verifyIdToken = (t) => require('firebase-admin/auth').getAuth().verifyIdToken(t);
+    if (org) {
+      const readOrg = async (slug) => { const d = await db.doc('platformOrgs/' + slug).get(); return d.exists ? d.data() : null; };
+      const who = await memberOf({ org, idToken: bearer && bearer[1] }, { verifyIdToken, readOrg });
+      if (!who.manager) return res.status(403).send('managers only');
+      token = (await orgSecretsOf(db, org)).yemotToken || ''; // בלי נפילה לגלובלי — הוא של ארגון אחר
+    } else {
+      const tok = await verifyIdToken(String((bearer && bearer[1]) || ''));
+      const supers = String(process.env.SUPER_ADMIN_EMAILS || '').toLowerCase().split(/[,\s]+/).filter(Boolean);
+      if (tok.email_verified !== true || !supers.includes(String(tok.email || '').toLowerCase())) return res.status(403).send('forbidden');
+      token = process.env.YEMOT_TOKEN || '';
+    }
+  } catch (e) {
+    return res.status(e instanceof DialerError ? e.status : 401).send('unauthorized');
   }
-  const r = await fetch(url.toString());
+  if (!token) return res.status(503).send('no token');
+  const form = new URLSearchParams();
+  for (const [k, v] of Object.entries(req.query)) {
+    if (k !== 'action' && k !== 'org' && k !== 'token') form.set(k, String(v));
+  }
+  form.set('token', token); // בגוף הבקשה ולא בכתובת — שלא יישאר בלוגים
+  const r = await fetch('https://www.call2all.co.il/ym/api/' + action, { method: 'POST', body: form });
   res.status(r.status).send(await r.text());
 });
 
@@ -475,3 +497,7 @@ Object.assign(exports, require('./solaPull'));
 // 📇 סנכרון אנשי-קשר ל-Google (People API, 1.9) — מתוזמן-יומי + on-demand.
 // דורמנטי בלי GCONTACTS_CLIENT_ID/SECRET ו-refresh-token פר-ארגון בכספת.
 Object.assign(exports, require('./gcontactsSync'));
+
+// 📞 חיוג מהדפדפן דרך ימות המשיח (29.12) — פרטי-חיבור לעובד/ת המחובר/ת. דורמנטי בלי
+// integrations.phone + yemotToken בכספת + sipExt בכרטיס-העובד.
+Object.assign(exports, require('./yemotDialer'));

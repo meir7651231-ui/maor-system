@@ -30,7 +30,7 @@ export const INTEGRATION_LABELS: Record<string, string> = {
   payments: '💳 סליקה והוראות קבע',
   whatsapp: '💬 הודעות וואטסאפ',
   sms: '📱 הודעות SMS',
-  phone: '📞 מערכת טלפונית (ימות המשיח)',
+  phone: '📞 חיוג מהדפדפן (ימות המשיח)',
   gcal: '📅 ייצוא ליומן Google/Outlook (ICS)',
   drive: '☁️ גיבוי ענן אוטומטי',
   sheets: '📊 גיליון חי להנהלה',
@@ -63,7 +63,7 @@ export const INTEGRATION_STATUS: Record<string, IntegrationStatus> = {
   drive: 'included', // 3 שכבות גיבוי + סנכרון-ענן opt-in
   sheets: 'roadmap', // שרת-מוכן-בריפו (functions/) — ממתין ל-Blaze+deploy
   sms: 'roadmap', // שרת-מוכן-בריפו (functions/)
-  phone: 'roadmap', // שרת-מוכן-בריפו (functions/)
+  phone: 'live', // חיוג מהדפדפן — lib/telephony/webPhone.ts (המפתח: yemotToken בכספת + שלוחה לעובד/ת)
   mail: 'roadmap', // צרור-הלילה — mailOutbox בשרת (functions/), ממתין ל-Blaze+deploy
   gcontacts: 'roadmap', // People API בשרת (functions/gcontactsSync) — ממתין ל-OAuth של הבעלים
 };
