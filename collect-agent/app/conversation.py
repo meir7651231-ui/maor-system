@@ -11591,7 +11591,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _owe_leftovers_1091(text, ctx, llm, drafter, d)   # מנהל 1091 (שארית 1089 א + ג)
         d = _wont_pay_until_1092(text, ctx, llm, drafter, d)   # מנהל 1092 (מבקר 895)
         d = _wont_pay_unless_1093(text, ctx, llm, drafter, d)   # מנהל 1093 (שארית 1092 א + ב)
-        return _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
+        d = _wont_pay_until_self_1094(text, ctx, llm, drafter, d)   # מנהל 1094 (מבקר 896)
+        return _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -14557,6 +14558,32 @@ def _wont_pay_until_self_1094(text: str, ctx: Context, llm: LLMClassifier | None
     tags = d2.tags + ((EN_FREE_TEXT_TAG,) if EN_FREE_TEXT_TAG in d.tags and EN_FREE_TEXT_TAG not in d2.tags else ())
     summary = (d2.owner_summary or "").replace(_clip(canon), _clip(text)).replace(_clip(canon).lower(), _clip(text))
     return replace(d2, owner_summary=_note_before_quote_848(summary, WONT_PAY_UNTIL_SELF_NOTE_1094), tags=tags)
+
+
+# מנהל 1095 (מבקר 897 · jjjjjjjjjjjjjjjjjjjjjjjj 🟠): «לא אוכל לשלם עד שאקבל משכורת» / «לא אוכל לשלם לפני המשכורת» /
+# «אוכל לשלם רק אחרי המשכורת» ⇒ יצא «❓ לא זיהיתי», בזמן ש«לא יכול לשלם עד שאקבל משכורת» / «אין לי איך לשלם עד שתיכנס
+# המשכורת» כבר קושי + טיוטת פריסה. עכשיו אותה קריאה. צר: רק UNKNOWN נקי, כל ההודעה היא «לא אוכל / נוכל לשלם עד / לפני
+# <מרשימת 1094>» או «אוכל / נוכל לשלם רק אחרי <…>», והקריאה הקנונית «לא יכול לשלם עד <…>» חייבת לצאת קושי נקי.
+_CANT_UNTIL_1095_RX = re.compile(
+    _LEAD_HE_1075 + r"(?:(?:אני|אנחנו)\s+)?(?:לא\s+(?:אוכל|נוכל)\s+לשל[םמ]\s+(?:עד|לפני)"
+    r"|(?:אוכל|נוכל)\s+לשל[םמ]\s+רק\s+אחרי)\s+(?P<w>" + _WHEN_HE_1094 + r")" + _TAIL_1075)
+
+
+def _cant_until_salary_1095(text: str, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or d.tags or d.stop is not Stop.NONE or d.pause_until \
+            or ctx.state == State.OPTED_OUT or d.escalate is Escalation.URGENT:
+        return d
+    body = " ".join((text or "").split())
+    m = None if "?" in body else _CANT_UNTIL_1095_RX.match(body)
+    if not m:
+        return d
+    canon = f"לא יכול לשלם עד {m.group('w').strip()}"
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.CANT_PAY or d2.secondary or d2.tags or d2.stop is Stop.PERMANENT \
+            or d2.escalate is Escalation.URGENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)))
 
 
 # מנהל 1084 (מבקר 890): שאלת-החיוב הקצרה — «מה החיוב?» / «מה החוב (שלי)?» / «what is the charge?» — ובקשת-ההצגה —
