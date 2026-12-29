@@ -11596,7 +11596,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _cant_until_salary_1095(text, ctx, llm, drafter, d)   # מנהל 1095 (מבקר 897)
         d = _cant_until_you_fix_1097(text, ctx, llm, drafter, d)   # מנהל 1097 (מבקר 898)
         d = _cant_until_invoice_1099(text, ctx, llm, drafter, d)   # מנהל 1099 (מבקר 900)
-        return _bare_refusal_1103(text, ctx, llm, drafter, d)   # מנהל 1103 (מבקר 903)
+        d = _bare_refusal_1103(text, ctx, llm, drafter, d)   # מנהל 1103 (מבקר 903)
+        return _bare_refusal_reason_1104(text, ctx, llm, drafter, d)   # מנהל 1104 (שארית 1103 א + ב)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15101,6 +15102,42 @@ def _bare_refusal_1103(text: str, ctx: Context, llm: LLMClassifier | None,
         canon = "I won't pay"
     else:
         return d
+    d2 = respond(canon, ctx, llm=llm, drafter=drafter)
+    if d2.intent is not Intent.DISPUTE or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} or d2.stop is Stop.PERMANENT:
+        return d
+    return replace(d2, owner_summary=(d2.owner_summary or "").replace(_clip(canon), _clip(text)) or d2.owner_summary)
+
+
+# מנהל 1104 (שארית 1103 א + ב): שתי צורות סירוב שנשארו «❓ לא זיהיתי» אחרי 1103, בלי סימון אדום ובלי עצירת תזכורות —
+# (א) סירוב מקוצר + נימוק: «not paying because the work was bad» / «ain't paying cause it's wrong», בזמן ש-«I'm not
+#     paying because the work was bad» כבר «🔴 חולק/ת על החוב»; (ב) רבים בעברית: «לא נשלם» / «אנחנו לא נשלם (לכם)»,
+#     בזמן ש-«לא אשלם» כבר מחלוקת (ולכן גם «שכחו מזה, לא נשלם» של 1103 לא נתפס).
+# עכשיו: קוראים את הצורה המלאה («I'm not paying because …» / «לא אשלם») ומקבלים את התוצאה רק אם היא מחלוקת נקייה —
+# בלי כוונה משנית, בלי תגיות, בלי הסרה. רק מ«לא זיהיתי» נקי, בלי «?», כל ההודעה היא הביטוי.
+# לא נתפסים: «not paying because I already paid / I have no money» (כבר נקראים «שילמתי» / קושי), «not paying, the work
+# was bad» (בלי מילת נימוק), «לא נשלם היום» / «לא נשלם?» / «לא נשלם עד מחר».
+_REFUSAL_REASON_EN_1104_RX = re.compile(
+    r"(?i)(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?(?:not|ain['’]?t)\s+(?:paying|gonna\s+pay|going\s+to\s+pay)"
+    r"\s*,?\s+(?:because|['’]?cause|cuz|coz|bc)\s+(?P<why>\S.*)")
+_REFUSE_PLURAL_HE_1104_RX = re.compile(
+    r"(?:אנחנו\s+)?לא\s+נשל[םמ](?:\s+(?:לכ[םמ]|ל[ךכ]|אותו|אותה|את\s+זה|את\s+החוב|את\s+החשבונית|את\s+החשבו[ןנ]))?")
+
+
+def _bare_refusal_reason_1104(text: str, ctx: Context, llm: LLMClassifier | None,
+                              drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if d.intent is not Intent.UNKNOWN or d.secondary or CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT \
+            or "?" in (text or "") or set(d.tags) - {EN_FREE_TEXT_TAG} or d.stop is not Stop.NONE or d.plan:
+        return d
+    body = " ".join((text or "").split()).strip(" .!,;-")
+    if _HEB_LETTER.search(body):
+        if not _REFUSE_PLURAL_HE_1104_RX.fullmatch(body):
+            return d
+        canon = re.sub(r"נשל[םמ]", "אשלם", re.sub(r"^אנחנו\s+", "", body), count=1)
+    else:
+        m = _REFUSAL_REASON_EN_1104_RX.fullmatch(body)
+        if not m:
+            return d
+        canon = "I'm not paying because " + m.group("why")
     d2 = respond(canon, ctx, llm=llm, drafter=drafter)
     if d2.intent is not Intent.DISPUTE or d2.secondary or set(d2.tags) - {EN_FREE_TEXT_TAG} or d2.stop is Stop.PERMANENT:
         return d

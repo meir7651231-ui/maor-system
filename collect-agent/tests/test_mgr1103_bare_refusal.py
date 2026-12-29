@@ -17,7 +17,7 @@ EN = ["Not paying.", "Not paying!!", "not paying ever", "not paying, period", "n
 HE = ["תשכחו מזה, לא משלם", "עזבו, לא משלם", "שכחו מזה לא משלמת", "שכחו מזה, אני לא משלם"]
 UNCHANGED = [("not paying yet", Intent.UNKNOWN), ("not paying?", Intent.UNKNOWN), ("no payment", Intent.UNKNOWN),
              ("forget it", Intent.UNKNOWN), ("שכחו מזה", Intent.UNKNOWN), ("שכחו מזה, לא משלם?", Intent.UNKNOWN),
-             ("שכחו מזה, לא משלם עד מחר", Intent.UNKNOWN), ("not paying because the work was bad", Intent.UNKNOWN),
+             ("שכחו מזה, לא משלם עד מחר", Intent.UNKNOWN), ("not paying, the work was bad", Intent.UNKNOWN),
              ("not paying today", Intent.PROMISE), ("not paying until friday", Intent.PROMISE),
              ("not paying until you call me", Intent.PROMISE), ("not paying till you send the link", Intent.HOW_TO_PAY),
              ("עזבו אותי, לא אשלם", Intent.OPT_OUT)]
