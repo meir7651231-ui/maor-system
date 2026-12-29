@@ -11613,7 +11613,8 @@ def respond(text: str, ctx: Context, *, llm: LLMClassifier | None = None,
         d = _refuse_online_ask_offline_1105(text, ctx, llm, drafter, d)   # מנהל 1105 (מבקר 904)
         d = _refuse_online_only_1107(text, ctx, llm, drafter, d)   # מנהל 1107 (מבקר 906)
         d = _bank_transfer_variants_1108(text, ctx, llm, drafter, d)   # מנהל 1108 (מבקר 907)
-        return _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
+        d = _refuse_online_paid_claim_1109(text, ctx, llm, drafter, d)   # מנהל 1109 (מבקר 908)
+        return _refuse_paid_claim_1110(text, ctx, llm, drafter, d)   # מנהל 1110 (מבקר 909)
     finally:
         _DEBTOR_NAMES_732.reset(_tok)
 
@@ -15387,6 +15388,55 @@ def _refuse_online_paid_claim_1109(text: str, ctx: Context, llm: LLMClassifier |
     if _clip(rest) not in summary:
         return d
     return replace(d2, owner_summary=summary.replace(_clip(rest), _clip(text)))
+
+
+# מנהל 1110 (מבקר 909 · vvvvvvvvvvvvvvvvvvvvvvvv 🔴): סירוב חשוף + טענת תשלום, בלי «אונליין» — «לא אשלם, כבר שילמתי» /
+# «I won't pay, I already paid» / «I'm not paying again, I already paid» / «כבר שילמתי, לא אשלם שוב» נקראו «🔴 חולק/ת על
+# החוב» (דחוף), בעוד «לא משלם שוב, כבר שילמתי» / «I already paid, not paying again» נקראו טענת-תשלום — תלוי-סדר. הלקוח/ה
+# לא חולק/ת על החוב: אומר/ת ששילם/ה ולכן לא ישלם/תשלם שוב, ובעל העסק צריך לבדוק את התשלום. עכשיו: כשההודעה היא סירוב
+# חשוף מהרשימה הסגורה שלמטה (גוף ראשון, בלי מושא חוץ מ-«את זה / לכם / it / this», עם או בלי «שוב / פעמיים / again /
+# twice») + מפריד / «כי · because · אבל · but» + שאר — או שאר + מפריד / «אז · ולכן · so» + הסירוב — והשאר **לבדו** נקרא
+# טענת-תשלום נקייה (בלי משני, בלי תגים אחרים, בלי «?»): ההחלטה היא של השאר, והכרטיס מצטט את כל ההודעה. רק מ-DISPUTE
+# שהמשני שלו הוא טענת-התשלום. כל טענה נוספת («…, I already paid half» / «…, you charged me twice» / «…and the invoice
+# is wrong») ⇒ לא נוגעים. סירוב חשוף לבדו («לא אשלם» / «לא אשלם פעמיים») ⇒ נשאר מחלוקת.
+_HE_REFUSE_1110 = (r"(?:(?:אני|אנחנו)\s+)?לא\s+(?:אשל[םמ]|נשל[םמ]|משל[םמ]|משלמת|משלמי[םמ]|מתכוו[ןנ]\s+לשל[םמ]|מתכוונת\s+לשל[םמ])"
+                   r"(?:\s+(?:את\s+זה|לכ[םמ]|על\s+זה))?(?:\s+(?:שוב|פעמיי[םמ]|עוד\s+פע[םמ]|פע[םמ]\s+(?:שנייה|שניה|נוספת)))?")
+_EN_REFUSE_1110 = (r"(?:(?:i|we)\s*(?:won['’]?t|will\s+not|refuse\s+to|(?:am|are|['’]?m|['’]?re)\s+not\s+(?:going\s+to|gonna))\s+pay"
+                   r"|(?:(?:i|we)\s*(?:am|are|['’]?m|['’]?re)\s+)?not\s+paying)"
+                   r"(?:\s+(?:it|this|that|you|for\s+(?:it|this|that)))?(?:\s+(?:again|twice|a\s+second\s+time|one\s+more\s+time))?")
+_REFUSE_1110 = r"(?:" + _HE_REFUSE_1110 + r"|" + _EN_REFUSE_1110 + r")"
+_REFUSE_THEN_REST_1110_RX = re.compile(
+    r"(?i)^\W*" + _REFUSE_1110 + r"(?:\s*[,.;:!—–-]+\s*(?:(?:כי|because|since|cause|אבל|but)\s+)?|\s+(?:כי|because|since|cause|אבל|but)\s+)"
+    r"(?P<rest>\S.*)$", re.S)
+_REST_THEN_REFUSE_1110_RX = re.compile(
+    r"(?i)^(?P<rest>.*?\S)(?:\s*[,.;:!—–-]+\s*(?:(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|ו(?=לא))\s*)?|\s+(?:אז|ולכ[ןנ]|לכ[ןנ]|so|and|ו(?=לא))\s*)"
+    + _REFUSE_1110 + r"\s*[.!]*$", re.S)
+
+
+def _refuse_paid_claim_1110(text: str, ctx: Context, llm: LLMClassifier | None,
+                            drafter: LLMDrafter | None, d: Decision) -> Decision:
+    if CRISIS_TAG in d.tags or ctx.state == State.OPTED_OUT or d.plan or d.stop is Stop.PERMANENT:
+        return d
+    if d.intent is not Intent.DISPUTE or d.secondary != (Intent.PAID_CLAIM,):
+        return d
+    if set(d.tags) - {EN_FREE_TEXT_TAG, "unread_sentence"}:
+        return d
+    body = " ".join((text or "").split())
+    if "?" in body:
+        return d
+    for rx in (_REFUSE_THEN_REST_1110_RX, _REST_THEN_REFUSE_1110_RX):
+        m = rx.match(body)
+        if m is None:
+            continue
+        rest = m.group("rest").strip()
+        d2 = respond(rest, ctx, llm=llm, drafter=drafter)
+        if d2.intent is not Intent.PAID_CLAIM or d2.secondary or d2.plan or set(d2.tags) - {EN_FREE_TEXT_TAG}:
+            continue
+        summary = d2.owner_summary or ""
+        if _clip(rest) not in summary:
+            continue
+        return replace(d2, owner_summary=summary.replace(_clip(rest), _clip(text)))
+    return d
 
 
 # מנהל 998 (מבקר 816 · EEEEEEEEEEEEEEEEEEEEEE 🟠): מי שמצהיר/ה במפורש שהוא/היא **לא** מסרב/ת — «I'd never refuse to pay,

@@ -23,7 +23,7 @@ UNCHANGED = [
     ("I won't pay online, I already paid half", Intent.DISPUTE),
     ("I won't pay online, I don't owe you anything", Intent.DISPUTE),
     ("I won't pay online, did you get my payment?", Intent.DISPUTE),
-    ("I won't pay, I already paid in cash", Intent.DISPUTE),          # לא דחיית-אונליין — סירוב כללי
+    ("I won't pay, I already paid in cash", Intent.PAID_CLAIM),       # מנהל 1110 (מבקר 909): סירוב חשוף + «שילמתי»
     ("I won't pay online, I already paid, stop texting me", Intent.OPT_OUT),
     ("I won't pay online", Intent.HOW_TO_PAY),
     ("כבר שילמתי במזומן", Intent.PAID_CLAIM),
