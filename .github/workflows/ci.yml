@@ -5,7 +5,7 @@ jobs:
   shetach:
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    env: { CHROME_PATH: /usr/bin/google-chrome, PHASE: before }
+    env: { CHROME_PATH: /usr/bin/google-chrome, PHASE: after }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
