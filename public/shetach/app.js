@@ -145,8 +145,10 @@
       text: 'הרישומים שהיו פתוחים כאן עוד בזיכרון (' + lost.entries.length + '). אפשר להחזיר אותם עכשיו, לפני שהדף נסגר.',
       main: {
         text: 'להחזיר', cls: 'head-c', run: function () {
-          store.restore(lost).then(function () { lost = null; return reload(); })
-            .then(function () { showAll(); toast('הרישומים הוחזרו'); }, notSaved);
+          var rows = lost;
+          if (!rows) return; // כבר הוחזר
+          store.restore(rows).then(function () { lost = null; return reload(); })
+            .then(function () { closeDialog(); showAll(); toast('הרישומים הוחזרו'); }, notSaved);
         }
       },
       second: { text: 'לא, להתחיל מחדש', run: function () { lost = null; } }
@@ -535,7 +537,7 @@
   // ---- טופס רישום ----
 
   function entryForm(type, old) {
-    var f = { type: type, old: old, uid: uid() }, saving = false, start = -1, end = -1, yesterday = false;
+    var f = { type: type, old: old, uid: uid() }, saving = false, start = -1, end = -1, yesterday = false, asOf = Date.now(), empty = '';
     var worker, mode, hours, what, amount, supplier, from, payment;
     var startButton, endButton, total, clockPart;
     var site = namePicker(SITES), when = whenField(false);
@@ -606,11 +608,12 @@
     /** רושמים עבודה שכבר נעשתה. שעת כניסה שעוד לא הגיעה היום היא של אתמול. */
     function dated() {
       if (old || when.touched) { yesterday = false; return; }
-      yesterday = type === HOURS && mode.index === 0 && start >= 0 && end >= 0 && start !== end && start > minutesOf(Date.now());
+      if (!frozen()) asOf = Date.now();
+      yesterday = type === HOURS && mode.index === 0 && start >= 0 && end >= 0 && start !== end && start > minutesOf(asOf);
       when.set(autoTime(), true);
     }
 
-    function autoTime() { var now = Date.now(); return yesterday ? setMinutes(midnight(now, -1), minutesOf(now)) : now; }
+    function autoTime() { return yesterday ? setMinutes(midnight(asOf, -1), minutesOf(asOf)) : asOf; }
 
     function fail(text, input) {
       error.textContent = text;
@@ -690,39 +693,44 @@
 
     function state() {
       return {
-        uid: f.uid,
         t: [hours, what, amount, supplier, from].map(function (i) { return i ? i.value : ''; }),
         site: site.value(), worker: worker ? worker.value() : '', other: !!worker && worker.isOther(),
         mode: mode ? mode.index : 0, start: start, end: end, pay: payment ? payment.index : -1
       };
     }
-    /** מהרגע שהתחילו למלא, התאריך עומד במקום. אחרת טופס שנשאר פתוח עד מחר היה עובר ליום הלא נכון. */
+    /** asOf: מתי מילאו. מהרגע שהתחילו למלא (ובמשמרת, שיש כניסה ויציאה), התאריך עומד במקום. אחרת טופס שנשאר פתוח עד מחר היה עובר ליום הלא נכון. */
     function started() { return JSON.stringify(state()) !== empty; }
+    function frozen() { return started() && !(type === HOURS && mode.index === 0 && (start < 0 || end < 0)); }
     f.draft = function () {
       var d = state();
-      d.when = when.touched || old || started() ? when.value() : 0;
+      d.uid = f.uid;
+      d.when = when.touched || old ? when.value() : 0;
+      d.at = !old && frozen() ? asOf : 0;
       return d;
     };
     f.same = function (d) { var mine = f.draft(); mine.uid = d.uid; return JSON.stringify(mine) === JSON.stringify(d); };
     f.restore = function (d) {
-      f.uid = d.uid;
+      f.uid = d.uid || f.uid;
+      if (d.at) asOf = d.at;
       [hours, what, amount, supplier, from].forEach(function (i, k) { if (i) i.value = d.t[k]; });
       site.set(d.site);
       if (worker) {
         if (d.other) worker.setOther(d.worker); else worker.set(d.worker);
         mode.select(d.mode);
+        start = d.start;
+        end = d.end;
         modeChanged();
-        setClock(d.start, d.end);
       }
       if (payment) payment.select(d.pay);
       if (d.when) { when.set(d.when, true); when.touched = true; }
+      if (worker) setClock(start, end); else dated();
     };
     f.close = function () {
       if (saving) return;
       if (JSON.stringify(f.draft()) === initial) closeForm();
       else confirm('לצאת בלי לשמור?', 'מה שמילאת בטופס יימחק.', 'יציאה', closeForm, 'חזרה לטופס');
     };
-    f.tick = function () { if (!started()) dated(); };
+    f.tick = dated;
     f.nameRemoved = function (kind, name) {
       if (old) return; // בעריכה נשאר מה שנרשם במקור
       site.removed(kind, name);
@@ -746,7 +754,8 @@
       if (last && names(SITES).indexOf(last.site) >= 0) site.set(last.site);
       if (last && payment) payment.select(PAY.indexOf(last.payment));
     }
-    var empty = JSON.stringify(state()), initial = JSON.stringify(f.draft());
+    empty = JSON.stringify(state());
+    var initial = JSON.stringify(f.draft());
     return f;
   }
 
@@ -820,7 +829,7 @@
     p.draft = function () { return { text: p.text.value, qty: p.qty.value, site: site.value(), due: due.value(), time: due.hasTime, uid: id }; };
     p.restore = function (d) {
       if (data.items.some(function (i) { return d.uid && i.uid === d.uid; })) return; // כבר נשמר לפני שהדף נסגר
-      id = d.uid;
+      id = d.uid || id;
       p.text.value = d.text;
       p.qty.value = d.qty;
       site.set(d.site);

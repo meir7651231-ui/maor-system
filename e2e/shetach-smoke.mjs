@@ -314,6 +314,17 @@ await pg.clock.fastForward(16000); await pg.getByText('הנתונים נמחקו
 await tap('להחזיר'); await pg.getByText('הרישומים הוחזרו').waitFor(); await tap('כל הימים');
 ok('נתונים שנמחקו: ההצעה חוזרת אחרי "חזרה", ושום רישום לא נדרס', await count() === 2 && (await text()).includes('בינתיים') && (await text()).includes('דימי: 8:00'), await text());
 await pg.reload(); await tap('כל הימים'); ok('והכול בדיסק', await count() === 2); await c3.close();
+
+/* ── טופס שנטען מחדש או מתוקן למחרת ── */
+c3 = await at('2026-12-30T14:30:00Z'); await work(8, 16); await pg.clock.fastForward(16.5 * 3600e3);
+await tap('שעת יציאה: 16:00'); await pg.locator('.dialog .cells button', { hasText: /^30$/ }).tap(); await tap('אישור'); await tap('שמירה'); await pg.locator('.row').waitFor();
+ok('תיקון שעה למחרת לא מעביר את המשמרת ליום אחר', (await text()).includes('יום רביעי 30.12.2026') && (await text()).includes('8:30 שעות'), await text()); await c3.close();
+c3 = await at('2026-12-30T14:30:00Z'); await tap('הוצאה'); await pg.reload(); await inp('מה קנית').waitFor(); await pg.clock.setSystemTime(new Date('2026-12-31T07:00:00Z')); await pg.reload();
+await inp('מה קנית').fill('בוקר'); await tap('שמירה'); await pg.locator('.row').waitFor();
+ok('טופס ריק שחזר למחרת נרשם על היום החדש', (await text()).includes('יום חמישי 31.12.2026'), await text()); await c3.close();
+c3 = await at('2026-12-30T04:30:00Z'); await tap('שעות עבודה'); await tap('בחירת עובד  ▼'); await picks('דימי'); await pg.reload(); await pg.getByRole('button', { name: 'דימי  ▼' }).waitFor();
+await tap('שעת כניסה: --:--'); await time(14, '00'); await tap('שעת יציאה: --:--'); await time(22, '00');
+ok('טופס שחזר באמצע עדיין מזהה משמרת של אתמול', (await text()).includes('הרישום הוא על אתמול') && (await text()).includes('יום שלישי 29.12.2026'), await text()); await c3.close();
 await b2.close(); await down();
 
 ok('אין בקשות לשום מקום אחר', leaked.length === 0, leaked.join());
